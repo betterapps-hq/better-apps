@@ -7,9 +7,9 @@
     "api:update": "node src/reports.ts --update"
   },
   "devDependencies": {
-    "@microsoft/api-extractor": "^7.60.1",
+    "@microsoft/api-extractor": "^7.60.2",
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "typescript": "catalog:"
   }
 }

@@ -48,11 +48,11 @@
   "devDependencies": {
     "@better-apps/database-drizzle": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "@vitest/coverage-v8": "catalog:",
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "0.45.4",
-    "prettier": "3.9.10",
+    "prettier": "3.10.1",
     "ts-morph": "28.0.0",
     "typescript": "catalog:",
     "vitest": "catalog:",
