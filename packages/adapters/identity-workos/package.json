@@ -36,9 +36,9 @@
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "@vitest/coverage-v8": "catalog:",
-    "@workos-inc/node": "12.1.0",
+    "@workos-inc/node": "12.4.1",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "vite-plus": "catalog:"

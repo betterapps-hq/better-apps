@@ -39,14 +39,14 @@
     "drizzle-orm": "^0.45.2"
   },
   "devDependencies": {
-    "@neondatabase/serverless": "1.2.0",
+    "@neondatabase/serverless": "1.2.2",
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "@types/pg": "8.23.1",
     "@vitest/coverage-v8": "catalog:",
     "drizzle-orm": "0.45.4",
     "miniflare": "4.20260730.0",
-    "mysql2": "3.24.6",
+    "mysql2": "3.26.1",
     "pg": "8.23.1",
     "typescript": "catalog:",
     "vitest": "catalog:",
