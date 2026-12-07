@@ -38,7 +38,7 @@
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "@vitest/coverage-v8": "catalog:",
     "drizzle-orm": "0.45.4",
     "typescript": "catalog:",
