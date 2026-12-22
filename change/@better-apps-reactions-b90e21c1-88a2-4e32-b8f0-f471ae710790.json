@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Save moves and deletions of comments' threads on MySQL. Their `reactionMove` ids were longer than the 36 characters a MySQL `id` column holds, so each one failed. The id is now the thread's own",
-  "packageName": "@better-apps/reactions",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
