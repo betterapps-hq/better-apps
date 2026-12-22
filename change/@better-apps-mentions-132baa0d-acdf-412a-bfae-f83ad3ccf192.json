@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Keep mentions with records that move to another organization. Sources report moves with `move` and `moveGroups`, and no longer pass `orgId` when they `add` a mention, since mentions asks the record's subject type. An index on `authorId` makes removing a user's mentions fast, so run `better-apps generate` to add it",
+  "packageName": "@better-apps/mentions",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

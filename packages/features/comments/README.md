@@ -128,7 +128,8 @@ createBetterApps({
 ```
 
 Each mention's record is the comment, `comments.comment`, and its group the thread. Edits drop users a comment no longer
-mentions, and deleting a comment or thread removes its mentions.
+mentions, deleting a comment or thread removes its mentions, and a thread that moves to another organization takes its
+mentions along.
 
 ## In the browser
 
