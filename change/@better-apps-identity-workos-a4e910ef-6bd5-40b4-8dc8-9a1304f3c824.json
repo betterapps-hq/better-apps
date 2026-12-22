@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Say whether WorkOS has verified a user's email address, as `emailVerified`",
+  "packageName": "@better-apps/identity-workos",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

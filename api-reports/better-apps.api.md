@@ -34,6 +34,7 @@ export type ActionInput<Schema> = [Schema] extends [StandardSchemaV1] ? InferSch
 
 // @public
 export interface Actor {
+    anonymous?: boolean | undefined;
     orgId: string | null;
     roles: readonly string[];
     // (undocumented)
@@ -61,6 +62,10 @@ export type Author = {
     type: "external";
     name: string;
     id?: string | undefined;
+} | {
+    type: "guest";
+    name: string;
+    id: string;
 } | {
     type: "system";
     name: string;
@@ -280,6 +285,7 @@ export interface DeliveryReport {
 
 // @public
 export interface EmitOptions {
+    author?: Author | undefined;
     availableAt?: Date | undefined;
     later?: boolean | undefined;
 }
@@ -389,8 +395,18 @@ export interface GrantArgs {
 
 // @public
 export interface GrantCheck extends SubjectRef {
+    actor: Actor | null;
     // (undocumented)
     request: Request;
+}
+
+// @public
+export function guestCookie(request: Request, input?: GuestCookieOptions): string;
+
+// @public
+export interface GuestCookieOptions {
+    domain?: string | undefined;
+    maxAge?: number | undefined;
 }
 
 // @public
@@ -414,6 +430,7 @@ export interface Identity {
 export interface IdentityUser {
     // (undocumented)
     email?: string | null | undefined;
+    emailVerified?: boolean | undefined;
     // (undocumented)
     id: string;
     // (undocumented)
@@ -482,6 +499,16 @@ export type RouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 // @public
 export type Row = Record<string, unknown>;
+
+// @public
+export interface Share {
+    metadata: Readonly<Record<string, unknown>> | null;
+    person: {
+        id: string;
+        name: string;
+        email?: string | undefined;
+    } | null;
+}
 
 // @public
 export interface SortBy {
@@ -564,7 +591,7 @@ export interface SubjectDefinition {
 
 // @public
 export interface SubjectGrants {
-    canViewMany(checks: readonly GrantCheck[], args: GrantArgs, context: SubjectContext): readonly boolean[] | Promise<readonly boolean[]>;
+    getShares(checks: readonly GrantCheck[], args: GrantArgs, context: SubjectContext): readonly (readonly Share[])[] | Promise<readonly (readonly Share[])[]>;
 }
 
 // @public
@@ -581,6 +608,8 @@ export interface Subjects {
     canViewMany(checks: readonly SubjectCheck[]): Promise<boolean[]>;
     getOrgId(ref: SubjectRef, actor?: Actor | null): Promise<string | null>;
     getOrgIds(refs: readonly SubjectRef[], actor?: Actor | null): Promise<(string | null)[]>;
+    getVisitor(ref: SubjectRef, options: VisitorOptions): Promise<Visitor>;
+    getVisitors(checks: readonly SubjectCheck[]): Promise<Visitor[]>;
     has(subjectType: string): boolean;
     isPublic(ref: SubjectRef): Promise<boolean>;
     isPublicMany(refs: readonly SubjectRef[]): Promise<boolean[]>;
@@ -608,6 +637,19 @@ export interface TableSchema {
 
 // @public
 export interface ViewOptions {
+    request?: Request | null | undefined;
+}
+
+// @public
+export interface Visitor {
+    author: Author | null;
+    shares: readonly Share[];
+}
+
+// @public
+export interface VisitorOptions {
+    // (undocumented)
+    actor: Actor | null;
     request?: Request | null | undefined;
 }
 

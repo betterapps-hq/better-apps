@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite"
 import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { getMigrations } from "better-auth/db/migration"
+import { anonymous } from "better-auth/plugins/anonymous"
 import { organization } from "better-auth/plugins/organization"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { betterAuthIdentity } from "./index.js"
@@ -27,6 +28,25 @@ async function createAuthWithoutOrganizations() {
   const auth = betterAuth({ ...common, database })
   await migrate(auth.options)
   return { auth, ...helpers(auth.handler, database) }
+}
+
+/** A Better Auth instance where people can sign in without an account, and still join organizations. */
+async function createAuthWithAnonymous() {
+  const database = new DatabaseSync(":memory:")
+  const auth = betterAuth({ ...common, database, plugins: [organization(), anonymous()] })
+  await migrate(auth.options)
+  const signInAnonymously = async () => {
+    const response = await auth.handler(
+      new Request(`${baseURL}/api/auth/sign-in/anonymous`, { method: "POST", headers: { origin: baseURL } })
+    )
+    const { user } = (await response.json()) as { user: { id: string } }
+    const cookie = response.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ")
+    return { user, headers: new Headers({ cookie }) }
+  }
+  return { auth, signInAnonymously, ...helpers(auth.handler, database) }
 }
 
 async function migrate(options: BetterAuthOptions) {
@@ -142,6 +162,33 @@ describe("betterAuthIdentity", () => {
       })
     })
 
+    it("says who signed in without an account, in an organization and out of one", async () => {
+      const { auth, signInAnonymously, signUp, addMembers, request } = await createAuthWithAnonymous()
+      const identity = betterAuthIdentity(auth)
+      const ada = await signUp("Ada Lovelace", "ada@example.com")
+      const visitor = await signInAnonymously()
+      const outside = { userId: visitor.user.id, orgId: null, roles: [], anonymous: true }
+      expect(await identity.getActor(request(visitor.headers))).toEqual(outside)
+      expect(await identity.getActor(request(ada.headers))).toStrictEqual({
+        userId: ada.user.id,
+        orgId: null,
+        roles: []
+      })
+      expect(await identity.getActorsFor([visitor.user.id, ada.user.id], null)).toStrictEqual([
+        outside,
+        { userId: ada.user.id, orgId: null, roles: [] }
+      ])
+
+      const acme = await auth.api.createOrganization({ body: { name: "Acme", slug: "acme" }, headers: ada.headers })
+      addMembers(acme.id, [visitor.user.id])
+      await auth.api.setActiveOrganization({ body: { organizationId: acme.id }, headers: visitor.headers })
+      const inside = { userId: visitor.user.id, orgId: acme.id, roles: ["member"], anonymous: true }
+      expect(await identity.getActor(request(visitor.headers))).toEqual(inside)
+      expect(await identity.getActorsFor([visitor.user.id], acme.id)).toEqual([inside])
+      // The address Better Auth makes up for them isn't theirs.
+      expect(await identity.getUsers?.([visitor.user.id])).toMatchObject([{ emailVerified: false }])
+    })
+
     it("acts as nobody once the session expires", async () => {
       const { auth, database, signUp, request } = await createAuth()
       const ada = await signUp("Ada Lovelace", "ada@example.com")
@@ -216,15 +263,21 @@ describe("betterAuthIdentity", () => {
   })
 
   describe("getUsers", () => {
-    it("looks up names, emails and avatars, leaving out users that don't exist", async () => {
+    it("looks up names, emails, whether they're verified, and avatars, leaving out users that don't exist", async () => {
       const { auth, database, addUsers, ada, grace } = await createOrganizationApp()
       database.prepare("UPDATE user SET image = ? WHERE id = ?").run("https://example.com/grace.png", grace.user.id)
       const [unnamed] = addUsers(1, () => "")
       const identity = betterAuthIdentity(auth)
       expect(await identity.getUsers?.([grace.user.id, "missing", ada.user.id, unnamed!, grace.user.id])).toEqual([
-        { id: grace.user.id, name: "Grace Hopper", email: "grace@example.com", image: "https://example.com/grace.png" },
-        { id: ada.user.id, name: "Ada Lovelace", email: "ada@example.com", image: null },
-        { id: unnamed, name: null, email: "user0@example.com", image: null }
+        {
+          id: grace.user.id,
+          name: "Grace Hopper",
+          email: "grace@example.com",
+          emailVerified: false,
+          image: "https://example.com/grace.png"
+        },
+        { id: ada.user.id, name: "Ada Lovelace", email: "ada@example.com", emailVerified: false, image: null },
+        { id: unnamed, name: null, email: "user0@example.com", emailVerified: true, image: null }
       ])
       expect(await identity.getUsers?.([])).toEqual([])
     })
@@ -242,7 +295,13 @@ describe("betterAuthIdentity", () => {
       const { auth, acme } = await createOrganizationApp()
       const identity = betterAuthIdentity(auth)
       expect(await identity.searchUsers?.("  GRACE ", { orgId: acme.id })).toEqual([
-        { id: expect.any(String), name: "Grace Hopper", email: "grace@example.com", image: null }
+        {
+          id: expect.any(String),
+          name: "Grace Hopper",
+          email: "grace@example.com",
+          emailVerified: false,
+          image: null
+        }
       ])
       expect((await identity.searchUsers?.("example.com", { orgId: acme.id }))?.map((user) => user.name)).toEqual([
         "Ada Lovelace",

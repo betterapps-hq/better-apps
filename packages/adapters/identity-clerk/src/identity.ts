@@ -9,7 +9,12 @@ export interface ClerkUser {
   username: string | null
   imageUrl: string
   primaryEmailAddressId: string | null
-  emailAddresses: readonly { id: string; emailAddress: string }[]
+  emailAddresses: readonly {
+    id: string
+    emailAddress: string
+    /** Whether Clerk has checked that the address is the user's: `verified` when it has. */
+    verification: { status: string } | null
+  }[]
 }
 
 /** A membership in a Clerk organization, the fields the identity reads. */
@@ -177,8 +182,14 @@ function roleName(role: string): string {
 
 function toProfile(user: ClerkUser): IdentityUser {
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || null
-  const email = user.emailAddresses.find((address) => address.id === user.primaryEmailAddressId)?.emailAddress ?? null
-  return { id: user.id, name, email, image: user.imageUrl || null }
+  const primary = user.emailAddresses.find((address) => address.id === user.primaryEmailAddressId)
+  return {
+    id: user.id,
+    name,
+    email: primary?.emailAddress ?? null,
+    emailVerified: primary?.verification?.status === "verified",
+    image: user.imageUrl || null
+  }
 }
 
 function isNotFound(error: unknown): boolean {

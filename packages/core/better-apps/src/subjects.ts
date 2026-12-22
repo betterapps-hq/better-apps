@@ -1,6 +1,7 @@
 import type { DatabaseAdapter } from "./database.js"
 import { BetterAppsError } from "./errors.js"
-import type { Actor, Identity } from "./identity.js"
+import { guestId } from "./guest.js"
+import type { Actor, Author, Identity } from "./identity.js"
 import type { ErrorContext } from "./outbox.js"
 
 /** A record features attach things to, such as an invoice: its subject type and id. */
@@ -26,12 +27,46 @@ export interface SubjectCheck extends SubjectRef {
 
 /** Options for a single `canView` check. */
 export interface ViewOptions {
-  /** The request the person asking made, so grants it carries count. See `SubjectCheck.request`. */
+  /** The request the person asking made, so shares it carries count. See `SubjectCheck.request`. */
   request?: Request | null | undefined
 }
 
-/** A subject a feature's grants are asked about, and the request whose grants count. */
+/** Who `getVisitor` is about: the signed-in user, or `null`, and the request they made. */
+export interface VisitorOptions {
+  actor: Actor | null
+  /** The request the visitor made. Without it, nothing counts as shared with them. */
+  request?: Request | null | undefined
+}
+
+/** Something that lets a visitor see a record besides the app's rules, such as a link they opened. */
+export interface Share {
+  /** Whatever the app stored with it, such as whether it lets people comment. Better Apps never acts on it. */
+  metadata: Readonly<Record<string, unknown>> | null
+  /**
+   * The person it was made for, or `null` for anyone. Features tell people apart by the `id`, so it must differ from the
+   * `id` of anyone else the app names as an `external` author.
+   */
+  person: { id: string; name: string; email?: string | undefined } | null
+}
+
+/** Who's visiting a record, and what was shared with them. */
+export interface Visitor {
+  /**
+   * What was shared with them on this record, the latest last. Empty when nothing was. When shares name several people,
+   * only the latest person's are here, beside the ones for anyone.
+   */
+  shares: readonly Share[]
+  /**
+   * Who their writes belong to: the signed-in user, else the person a share was made for, else a guest a share for anyone
+   * let in. `null` for someone unknown, such as a visitor to a public page.
+   */
+  author: Author | null
+}
+
+/** A subject a feature's grants are asked about, and whose request it is. */
 export interface GrantCheck extends SubjectRef {
+  /** The signed-in user who made the request, or `null` for a signed-out visitor. */
+  actor: Actor | null
   request: Request
 }
 
@@ -46,20 +81,22 @@ export interface GrantArgs {
 }
 
 /**
- * Access a request carries besides the app's rules, such as a share link a visitor opened, which a feature declares as
- * its `grants`. It only widens checks that pass the request, and only for seeing subjects.
+ * What requests carry besides the app's rules, such as a share link a visitor opened, which a feature declares as its
+ * `grants`. It only counts in checks that pass the request. A share lets its visitor see the record, and anything more
+ * takes a rule the app wrote.
  */
 export interface SubjectGrants {
   /**
-   * Which of the subjects each check's request may see, in the same order. It's asked only about checks the app's rules
-   * refuse, once per call of `canViewMany`, with every request in it, such as one per live connection, so it can read
-   * what they all carry in one query. A subject asked twice for the same request is asked once.
+   * What's shared through each check's request, in the same order: a list for each check, the latest share last, and
+   * empty when nothing is. It's called once for many checks, with every request in them, such as one per live
+   * connection, so it can read what they all carry in one query. The same subject, request and actor are asked about
+   * once.
    */
-  canViewMany(
+  getShares(
     checks: readonly GrantCheck[],
     args: GrantArgs,
     context: SubjectContext
-  ): readonly boolean[] | Promise<readonly boolean[]>
+  ): readonly (readonly Share[])[] | Promise<readonly (readonly Share[])[]>
 }
 
 /** A feature's grants, and the feature they're reported as. */
@@ -134,7 +171,7 @@ export interface Subjects {
   getOrgIds(refs: readonly SubjectRef[], actor?: Actor | null): Promise<(string | null)[]>
   /**
    * Whether someone can see a subject. A signed-out visitor, `null`, sees only public subjects. With the request they
-   * made, access it carries, such as a share link, counts too.
+   * made, what's shared through it, such as with a link, counts too.
    */
   canView(actor: Actor | null, ref: SubjectRef, options?: ViewOptions): Promise<boolean>
   /**
@@ -142,10 +179,48 @@ export interface Subjects {
    * feature's grants for the checks the app's rules refuse, with every request among them.
    */
   canViewMany(checks: readonly SubjectCheck[]): Promise<boolean[]>
+  /**
+   * Who's visiting a subject, and what was shared with them on it. It says nothing about whether they can see it, which
+   * `canView` answers. A feature asks it before letting anyone but a signed-in user write.
+   */
+  getVisitor(ref: SubjectRef, options: VisitorOptions): Promise<Visitor>
+  /** `getVisitor` for many checks, in the same order, with one call of each feature's grants. */
+  getVisitors(checks: readonly SubjectCheck[]): Promise<Visitor[]>
   /** Whether signed-out visitors can see a subject. */
   isPublic(ref: SubjectRef): Promise<boolean>
   /** `isPublic` for many subjects, in the same order, with one `publicReadMany` call per subject type. */
   isPublicMany(refs: readonly SubjectRef[]): Promise<boolean[]>
+}
+
+/** Whoever a share was made for last, if any of them was made for someone. */
+const lastPerson = (shares: readonly Share[]) => shares.flatMap(({ person }) => person ?? []).at(-1)
+
+/**
+ * The shares for anyone, and those for whoever was named last. One browser can hold shares made for several people, such
+ * as links opened from a shared inbox, and it acts as one of them at a time.
+ */
+function forOnePerson(shares: readonly Share[]): readonly Share[] {
+  const latest = lastPerson(shares)
+  return shares.filter(({ person }) => !person || person.id === latest?.id)
+}
+
+/** Who a visitor's writes belong to. Signing in wins, then the person a share names, then the guest their cookie names. */
+async function authorOf(
+  { actor, request, subjectType, subjectId }: SubjectCheck,
+  shares: readonly Share[]
+): Promise<Author | null> {
+  if (actor) {
+    return { type: "user", userId: actor.userId }
+  }
+  const person = lastPerson(shares)
+  if (person) {
+    return { type: "external", name: person.name, id: person.id }
+  }
+  if (shares.length === 0 || !request) {
+    return null
+  }
+  const id = await guestId(request, { subjectType, subjectId })
+  return id === null ? null : { type: "guest", name: "", id }
 }
 
 /** The app's subject types, from its options and its features, answering access checks. */
@@ -245,53 +320,83 @@ export function createSubjects(
     })
 
   /**
-   * Widens the app's answers with the grants each check's request carries, asking each feature once about every refused
-   * check that carries a request, with repeated ones asked once.
+   * What's shared through each check's request, in every feature's order, the latest last. Checks without a request have
+   * nothing shared. Each feature is asked once, about each distinct subject, request and actor.
    */
-  const canViewMany = async (checks: readonly SubjectCheck[]): Promise<boolean[]> => {
-    const allowed = await byRules(checks)
+  const sharesOf = async (checks: readonly SubjectCheck[]): Promise<Share[][]> => {
+    const shares = checks.map((): Share[] => [])
     if (grants.length === 0) {
-      return allowed
+      return shares
     }
-    const requestIds = new Map<Request, number>()
+    const ids = new Map<object, number>()
+    const idOf = (value: object | null): number | null => {
+      if (value === null) {
+        return null
+      }
+      const id = ids.get(value) ?? ids.size
+      ids.set(value, id)
+      return id
+    }
     const asked = new Map<string, { check: GrantCheck; indexes: number[] }>()
-    for (const [index, { subjectType, subjectId, request }] of checks.entries()) {
-      if (allowed[index] || !request) {
+    for (const [index, { subjectType, subjectId, actor, request }] of checks.entries()) {
+      if (!request) {
         continue
       }
-      if (!requestIds.has(request)) {
-        requestIds.set(request, requestIds.size)
-      }
-      const key = JSON.stringify([requestIds.get(request), subjectType, subjectId])
-      const found = asked.get(key) ?? { check: { subjectType, subjectId, request }, indexes: [] }
+      const key = JSON.stringify([idOf(request), idOf(actor), subjectType, subjectId])
+      const found = asked.get(key) ?? { check: { subjectType, subjectId, actor, request }, indexes: [] }
       found.indexes.push(index)
       asked.set(key, found)
     }
     if (asked.size === 0) {
-      return allowed
+      return shares
     }
     const askedChecks = [...asked.values()].map(({ check }) => check)
-    const requests = [...requestIds.keys()]
+    const requests = [...new Set(askedChecks.map(({ request }) => request))]
     const answers = await Promise.all(
       grants.map(async ({ feature, grants: granted }) => {
         const reportError = (error: unknown) => options.reportError?.(error, { feature }, requests)
         try {
-          return await granted.canViewMany(askedChecks, { reportError }, context)
+          const lists = await granted.getShares(askedChecks, { reportError }, context)
+          // A share is what lets someone in, so an answer that isn't a list of them shares nothing.
+          return askedChecks.map((_, position) => (Array.isArray(lists[position]) ? lists[position] : []))
         } catch (error) {
-          // A grant that fails grants nothing, rather than failing the check and other features' grants with it.
+          // A feature that fails shares nothing, rather than failing the check and other features' shares with it.
           reportError(error)
-          return askedChecks.map(() => false)
+          return []
         }
       })
     )
     for (const [position, { indexes }] of [...asked.values()].entries()) {
-      if (answers.some((granted) => granted[position] === true)) {
-        for (const index of indexes) {
-          allowed[index] = true
-        }
+      const found = answers.flatMap((answer) => answer[position] ?? [])
+      for (const index of indexes) {
+        shares[index] = found
       }
     }
+    return shares
+  }
+
+  /** Widens the app's answers with what's shared, asking only about the checks the app's rules refuse. */
+  const canViewMany = async (checks: readonly SubjectCheck[]): Promise<boolean[]> => {
+    const allowed = await byRules(checks)
+    const refused = [...allowed.keys()].filter((index) => !allowed[index])
+    const shares = await sharesOf(refused.map((index) => checks[index] as SubjectCheck))
+    for (const [position, index] of refused.entries()) {
+      allowed[index] = (shares[position] ?? []).length > 0
+    }
     return allowed
+  }
+
+  const getVisitors = async (checks: readonly SubjectCheck[]): Promise<Visitor[]> => {
+    for (const { subjectType } of checks) {
+      definitionOf(subjectType)
+    }
+    const found = await sharesOf(checks)
+    return Promise.all(
+      checks.map(async (check, index) => {
+        const shares = forOnePerson(found[index] ?? [])
+        return { shares, author: await authorOf(check, shares) }
+      })
+    )
   }
 
   const subjects: Subjects = {
@@ -321,6 +426,11 @@ export function createSubjects(
       return allowed === true
     },
     canViewMany,
+    async getVisitor(ref, { actor, request }) {
+      const [visitor] = await getVisitors([{ ...ref, actor, request }])
+      return visitor ?? { shares: [], author: null }
+    },
+    getVisitors,
     // The same rules as lists, so a subject type with only `publicReadMany` answers alike either way.
     async isPublic(ref) {
       const [allowed] = await isPublicMany([ref])

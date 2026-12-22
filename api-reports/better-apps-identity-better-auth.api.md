@@ -58,6 +58,7 @@ export interface BetterAuthInstance {
         }): Promise<{
             user: {
                 id: string;
+                isAnonymous?: boolean | null | undefined;
             };
             session: {
                 userId: string;

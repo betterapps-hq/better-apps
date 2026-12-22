@@ -108,6 +108,8 @@ export interface WorkOSUser {
     // (undocumented)
     email: string;
     // (undocumented)
+    emailVerified: boolean;
+    // (undocumented)
     firstName: string | null;
     // (undocumented)
     id: string;

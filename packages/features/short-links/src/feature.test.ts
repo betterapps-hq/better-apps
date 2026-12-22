@@ -354,6 +354,25 @@ describe("access through a link", () => {
     expect(answer.headers.get("set-cookie")).not.toContain("Secure")
   })
 
+  it("shares a record once for each working link to it, with anyone who has one", async () => {
+    const { app, api, as } = setup()
+    const create = async (subjectId: string) =>
+      api.create({ target: { subjectType: "invoice", subjectId }, grantsView: true }, as("ada"))
+    const [first, second, elsewhere] = [await create("inv-1"), await create("inv-1"), await create("inv-2")]
+    const holder = request(`better-apps-links=${[first.code, elsewhere.code, second.code].join(".")}`)
+    const share = { metadata: null, person: null }
+    // The guest's cookie names who they are, and a link's doesn't.
+    expect(await app.subjects.getVisitor(inv1, { actor: null, request: holder })).toEqual({
+      shares: [share, share],
+      author: null
+    })
+    await api.update({ id: first.id, enabled: false }, as("ada"))
+    expect((await app.subjects.getVisitor(inv1, { actor: null, request: holder })).shares).toEqual([share])
+    await api.update({ id: second.id, enabled: false }, as("ada"))
+    expect(await app.subjects.getVisitor(inv1, { actor: null, request: holder })).toEqual({ shares: [], author: null })
+    expect(await app.subjects.canView(null, inv1, { request: holder })).toBe(false)
+  })
+
   it("reads every request's links in one query, and none for subject types links can't grant", async () => {
     const { app, api, as } = setup()
     const first = await api.create({ target: inv1, grantsView: true }, as("ada"))

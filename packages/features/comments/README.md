@@ -82,11 +82,11 @@ as "Former user".
 - Reads count the [access grants](../../core/better-apps/README.md#access-grants) the request carries, such as a share
   link to the subject: `listThreads`, `getThread` and `countThreads`. Someone the app's rules refuse then reads the
   subject's default threads as a signed-out reader does, with names and no user ids. Writes never count a grant, so a
-  link never lets anyone comment, reply, resolve or delete. A grant to the subject reaches its default threads and their
-  comments as `comments.thread` and `comments.comment` subjects too, so their reactions show.
+  link never lets anyone comment, reply, resolve or delete. What's shared of the subject is shared of its default
+  threads and their comments too, as `comments.thread` and `comments.comment` subjects, so their reactions show.
 - Server code that passes neither an actor nor a request is [trusted](../../core/better-apps/README.md#trusted-calls),
   so it skips access checks. With `actor: null`, it's a signed-out caller. A trusted call still needs an author to
-  write: a user, or an external or system author with a name and an optional id.
+  write: a user, or an external or system author with a name and an optional id. A guest can't be an author.
 - Before hooks run after the access check, keyed by action. They may change the input, but not the subject or thread. A
   hook that throws a `CommentsError` returns its code; any other error returns `REJECTED_BY_HOOK`.
 

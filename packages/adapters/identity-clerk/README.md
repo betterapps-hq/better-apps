@@ -44,7 +44,7 @@ Sign-in, sessions and the UI stay with Clerk's own packages.
   users who aren't members. An organization that no longer exists has no members. With no organization, it builds an
   actor for every user that exists.
 - `getUsers` reads users 100 per call. A user's name is their first and last name, or their username, and their email is
-  the primary one.
+  the primary one, with `emailVerified` when Clerk has verified that address.
 - `searchUsers` uses Clerk's search among the organization's members, which also matches usernames and phone numbers.
 - Outside an organization, `searchUsers` searches every user only when `searchOutsideOrgs` is true, for apps without
   organizations. It's false by default, so nobody outside an organization can look through every user's name and email.

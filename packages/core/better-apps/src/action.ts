@@ -12,7 +12,10 @@ export interface ActionContext<Input> {
   db: DatabaseAdapter
   /** The user the call acts for, or `null` when nobody is signed in. */
   actor: Actor | null
-  /** Who the call's writes are attributed to: the actor, or an author server code names. `null` without either. */
+  /**
+   * Who the call's writes are attributed to: the actor, or an author server code names. `null` without either, so a
+   * visitor a share let in counts as signed out until the action asks `subjects.getVisitor` who they are.
+   */
   author: Author | null
   identity: Identity
   /** Who can see the app's subjects, for checking access to what the action attaches to. */

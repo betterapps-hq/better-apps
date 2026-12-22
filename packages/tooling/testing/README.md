@@ -38,7 +38,7 @@ database.sqlite.prepare("SELECT COUNT(*) AS count FROM note").get()
 - `testIdentity(users)` acts as the user a request's `x-better-apps-test-user` header names, and as nobody without one.
   `identity.headers(userId)` sets it, and `identity.actor(userId)` returns the actor for `app.api` calls. Each user
   belongs to at most one organization, and `getActorsFor`, `getUsers` and `searchUsers` follow it. It trusts the header,
-  so never use it outside tests.
+  so never use it outside tests. A user's `emailVerified` and `anonymous` reach their profile and their actor.
 - `createStatements(schema)` returns the SQL that creates the tables, for tests that build the database themselves.
 
 Needs Node 24 or later, for `node:sqlite`.

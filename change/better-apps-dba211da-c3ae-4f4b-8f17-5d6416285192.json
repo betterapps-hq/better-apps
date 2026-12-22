@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Say who's visiting a record without an account. `subjects.getVisitor` and `getVisitors` return what was shared with someone and who their writes belong to: a user, a person a share was made for, or a guest, whose id comes from the cookie `guestCookie` writes. Breaking: a feature's `grants` now returns lists of shares from `getShares` instead of yes or no from `canViewMany`, and is asked once for each signed-in user, and `Author` has a new `guest` type. `emit` takes an `author`, users can have `emailVerified`, and actors can be `anonymous`",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
