@@ -52,6 +52,11 @@ export interface MentionChanges {
         keep: readonly string[];
         excerpt?: string | null | undefined;
     }[] | undefined;
+    move?: readonly {
+        subjectType: string;
+        subjectId: string;
+    }[] | undefined;
+    moveGroups?: readonly string[] | undefined;
     remove?: readonly {
         subjectType: string;
         subjectId: string;
@@ -136,8 +141,6 @@ export interface NewMention {
     excerpt?: string | null | undefined;
     // (undocumented)
     groupId?: string | null | undefined;
-    // (undocumented)
-    orgId: string | null;
     // (undocumented)
     subjectId: string;
     // (undocumented)

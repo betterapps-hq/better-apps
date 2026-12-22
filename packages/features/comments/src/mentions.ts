@@ -13,12 +13,11 @@ export const commentMentions = defineMentionSource({
   subjectTypes: [subjectType],
   events: {
     "comment.mentioned": (event) => {
-      const { userId, orgId, thread, comment } = event.data as CommentsEventData["comment.mentioned"]
+      const { userId, thread, comment } = event.data as CommentsEventData["comment.mentioned"]
       return {
         add: [
           {
             userId,
-            orgId: orgId === "" ? null : orgId,
             authorId: comment.authorType === "user" ? comment.authorId : null,
             subjectType,
             subjectId: comment.id,
@@ -38,6 +37,10 @@ export const commentMentions = defineMentionSource({
     "comment.deleted": (event) => {
       const { comment } = event.data as CommentsEventData["comment.deleted"]
       return { remove: [{ subjectType, subjectId: comment.id }] }
+    },
+    "thread.moved": (event) => {
+      const { thread } = event.data as CommentsEventData["thread.moved"]
+      return { moveGroups: [thread.id] }
     },
     "thread.deleted": (event) => {
       const { thread } = event.data as CommentsEventData["thread.deleted"]

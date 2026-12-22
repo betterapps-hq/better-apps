@@ -40,14 +40,20 @@ createBetterApps({
 
 - Sources turn another feature's events into mentions, such as comments' `commentMentions`. Declare one with
   `defineMentionSource({ feature, subjectTypes, events })`, where each event returns mentions to `add`, records to
-  `edit` or `remove`, groups to remove with `removeGroups`, and users to remove with `removeUsers`. Redelivered events
-  are safe.
+  `edit`, `move` or `remove`, groups to move or remove with `moveGroups` and `removeGroups`, and users to remove with
+  `removeUsers`. Redelivered events are safe.
 - Each mention has the user mentioned, the author, the record holding it as a subject, such as `comments.comment`, an
   optional group, such as the thread, and an excerpt of up to 280 characters with mentions as tokens.
 - `listMentions({ cursor, limit })` lists the signed-in user's mentions in the organization they're acting in, newest
   first, 20 a page by default and at most 50, with the users they name. Access is checked when listing, through the
   app's subject types, so mentions in records the user can no longer see stay hidden. Access grants the request carries,
   such as a share link the user opened, count too.
+- Mentions follow a record that moves to another organization: they're listed in the one it's in now, and no longer in
+  the one it left. A source reports a move with `move: [{ subjectType, subjectId }]` for a record, or
+  `moveGroups: [groupId]` for a group whose records all moved, such as a thread. It never says which organization, since
+  events can arrive late or out of order. Mentions asks the subject type's `getOrgId` instead, when it adds a mention
+  and when one moves. With comments as a source, call `app.api.comments.moveSubject` when a record moves, and the
+  mentions in its threads follow.
 - `removeUser({ userId })`, from server code only, removes every mention a user made or received.
 
 Run `better-apps generate` to add the `mention` table to your schema.
