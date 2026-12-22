@@ -10,6 +10,7 @@ import {
   type BetterAppsFeature,
   type ErrorContext,
   type Identity,
+  type Share,
   type SubjectArgs,
   type SubjectDefinition
 } from "./index.js"
@@ -19,6 +20,8 @@ const gus: Actor = { userId: "gus", orgId: "globex", roles: [] }
 const solo: Actor = { userId: "solo", orgId: null, roles: [] }
 
 const identity: Identity = { getActor: async () => null, getActorsFor: async () => [] }
+
+const forAnyone: Share = { metadata: null, person: null }
 
 const orgs: Record<string, string> = { "inv-1": "acme", "inv-2": "globex" }
 
@@ -182,11 +185,12 @@ describe("subjects", () => {
     const shares = defineFeature({
       id: "shares",
       grants: {
-        canViewMany: (checks) => {
+        getShares: (checks) => {
           asked.push(checks.map((check) => check.subjectId))
-          return checks.map(
-            ({ subjectType, subjectId, request }) =>
-              subjectType === "invoice" && (request.headers.get("x-share") ?? "").split(",").includes(subjectId)
+          return checks.map(({ subjectType, subjectId, request }) =>
+            subjectType === "invoice" && (request.headers.get("x-share") ?? "").split(",").includes(subjectId)
+              ? [forAnyone]
+              : []
           )
         }
       }
@@ -214,16 +218,18 @@ describe("subjects", () => {
     expect(asked).toEqual([["inv-2", "draft"]])
 
     // Checks carrying different requests, such as one per live connection, are asked together, and repeats once.
+    // Another person's check of the same request is no repeat, since a share can depend on who's signed in.
     asked.length = 0
     const other = new Request("https://app.test/", { headers: { "x-share": "inv-3" } })
     const many = await subjects.canViewMany([
       { actor: null, ...inv2, request },
       { actor: solo, ...inv2, request },
+      { actor: null, ...inv2, request },
       { actor: null, ...inv2, request: other },
       { actor: null, subjectType: "invoice", subjectId: "inv-3", request: other }
     ])
-    expect(many).toEqual([true, true, false, true])
-    expect(asked).toEqual([["inv-2", "inv-2", "inv-3"]])
+    expect(many).toEqual([true, true, true, false, true])
+    expect(asked).toEqual([["inv-2", "inv-2", "inv-2", "inv-3"]])
   })
 
   it("lets grants report an error they recovered from to the app's onError, as their feature's", async () => {
@@ -231,9 +237,9 @@ describe("subjects", () => {
     const shares = defineFeature({
       id: "shares",
       grants: {
-        canViewMany: (checks, { reportError }) => {
+        getShares: (checks, { reportError }) => {
           reportError(failure)
-          return checks.map(() => false)
+          return checks.map(() => [])
         }
       }
     })
@@ -249,14 +255,14 @@ describe("subjects", () => {
     const broken = defineFeature({
       id: "broken",
       grants: {
-        canViewMany: () => {
+        getShares: () => {
           throw failure
         }
       }
     })
     const shares = defineFeature({
       id: "shares",
-      grants: { canViewMany: (checks) => checks.map((check) => check.subjectId === "inv-2") }
+      grants: { getShares: (checks) => checks.map((check) => (check.subjectId === "inv-2" ? [forAnyone] : [])) }
     })
     const onError = vi.fn<(error: unknown, context: ErrorContext) => void>()
     const { subjects } = setup({ invoice, page }, [broken, shares], onError)
@@ -281,9 +287,9 @@ describe("subjects", () => {
     const shares = defineFeature({
       id: "shares",
       grants: {
-        canViewMany: (checks, { reportError }) => {
+        getShares: (checks, { reportError }) => {
           reportError(new Error("A link's maker couldn't be checked."))
-          return checks.map(() => false)
+          return checks.map(() => [])
         }
       },
       actions: {

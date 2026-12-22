@@ -8,6 +8,8 @@ interface DirectoryUser {
   lastName?: string
   username?: string
   email?: string
+  /** Clerk's verification status of the email. The default is `verified`, and `null` is none at all. */
+  verification?: string | null
   /** The default is an avatar URL. */
   image?: string
   /** Roles by organization id, such as `{ acme: "org:admin" }`. */
@@ -26,7 +28,17 @@ function mockClerk(
     username: user.username ?? null,
     imageUrl: user.image ?? `https://img.clerk.com/${user.id}`,
     primaryEmailAddressId: user.email ? `idn_${user.id}` : null,
-    emailAddresses: user.email ? [{ id: `idn_${user.id}`, emailAddress: user.email }] : []
+    emailAddresses: user.email
+      ? [
+          // Another address of theirs, which says nothing about the primary one.
+          { id: `idn_${user.id}_other`, emailAddress: `other-${user.email}`, verification: { status: "verified" } },
+          {
+            id: `idn_${user.id}`,
+            emailAddress: user.email,
+            verification: user.verification === null ? null : { status: user.verification ?? "verified" }
+          }
+        ]
+      : []
   })
   const client = {
     authenticateRequest: vi.fn<ClerkIdentityClient["authenticateRequest"]>(async () => auth),
@@ -273,6 +285,24 @@ describe("clerkIdentity", () => {
   })
 
   describe("getUsers", () => {
+    it("reports an email as verified only when Clerk verified the primary one", async () => {
+      const directory = ["verified", "unverified", "failed", "expired", null].map((verification) => ({
+        id: `user_${verification}`,
+        email: `${verification}@example.com`,
+        verification
+      }))
+      const users = await clerkIdentity({ clerkClient: mockClerk(directory) }).getUsers?.(
+        directory.map((user) => user.id)
+      )
+      expect(users?.map((user) => [user.email, user.emailVerified])).toEqual([
+        ["verified@example.com", true],
+        ["unverified@example.com", false],
+        ["failed@example.com", false],
+        ["expired@example.com", false],
+        ["null@example.com", false]
+      ])
+    })
+
     it("looks up names, primary emails and avatars, leaving out users that don't exist", async () => {
       const identity = clerkIdentity({ clerkClient: mockClerk(people) })
       expect(
@@ -282,10 +312,17 @@ describe("clerkIdentity", () => {
           id: "user_grace",
           name: "Grace Hopper",
           email: "grace@example.com",
+          emailVerified: true,
           image: "https://img.clerk.com/user_grace"
         },
-        { id: "user_alan", name: "alan", email: "alan@example.com", image: "https://img.clerk.com/user_alan" },
-        { id: "user_noname", name: null, email: null, image: null }
+        {
+          id: "user_alan",
+          name: "alan",
+          email: "alan@example.com",
+          emailVerified: true,
+          image: "https://img.clerk.com/user_alan"
+        },
+        { id: "user_noname", name: null, email: null, emailVerified: false, image: null }
       ])
       expect(await identity.getUsers?.([])).toEqual([])
     })
@@ -308,6 +345,7 @@ describe("clerkIdentity", () => {
           id: "user_grace",
           name: "Grace Hopper",
           email: "grace@example.com",
+          emailVerified: true,
           image: "https://img.clerk.com/user_grace"
         }
       ])

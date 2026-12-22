@@ -5,10 +5,14 @@ export interface TestUser {
   id: string
   name?: string | null | undefined
   email?: string | null | undefined
+  /** Whether the provider has checked the user's email address. The default leaves it out, which counts as unchecked. */
+  emailVerified?: boolean | undefined
   image?: string | null | undefined
   /** The organization the user belongs to. The default is none. */
   orgId?: string | null | undefined
   roles?: readonly string[] | undefined
+  /** Whether the user signed in without saying who they are, as with Better Auth's anonymous sign-in. */
+  anonymous?: boolean | undefined
 }
 
 /** An identity that acts as whichever test user a request names. */
@@ -31,11 +35,17 @@ export function testIdentity(
   options: { userTable?: string | undefined } = {}
 ): TestIdentity {
   const byId = new Map(users.map((user) => [user.id, user]))
-  const toActor = (user: TestUser): Actor => ({ userId: user.id, orgId: user.orgId ?? null, roles: user.roles ?? [] })
+  const toActor = (user: TestUser): Actor => ({
+    userId: user.id,
+    orgId: user.orgId ?? null,
+    roles: user.roles ?? [],
+    ...(user.anonymous ? { anonymous: true } : {})
+  })
   const toProfile = (user: TestUser): IdentityUser => ({
     id: user.id,
     name: user.name ?? null,
     email: user.email ?? null,
+    ...(user.emailVerified === undefined ? {} : { emailVerified: user.emailVerified }),
     image: user.image ?? null
   })
   const actor = (userId: string) => {

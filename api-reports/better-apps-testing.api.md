@@ -49,8 +49,10 @@ export function testIdentity(users: readonly TestUser[], options?: {
 
 // @public
 export interface TestUser {
+    anonymous?: boolean | undefined;
     // (undocumented)
     email?: string | null | undefined;
+    emailVerified?: boolean | undefined;
     // (undocumented)
     id: string;
     // (undocumented)

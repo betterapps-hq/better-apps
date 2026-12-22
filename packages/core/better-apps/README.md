@@ -74,7 +74,7 @@ Run `better-apps generate` from `@better-apps/cli` to write the schema file that
   `usesSubjects` lists the subject types it needs.
 - `routes` are public pages and endpoints outside the action URLs, such as a short link's redirect. See
   [Routes](#routes).
-- `grants` widens who can see subjects through what a request carries, such as a share link. See
+- `grants` says what's shared through a request, such as with a link its sender opened. See
   [Access grants](#access-grants).
 
 An action's handler receives its checked `input`, the `db` adapter, the `actor`, the `author`, the `identity` adapter,
@@ -127,43 +127,93 @@ export const app = createBetterApps({
 - Features declare subject types for their own records, such as comments' `comments.comment`, so a reaction on a comment
   follows the comment's access.
 - Actions and subscribers check access through `context.subjects`, and server code through `app.subjects`:
-  `canView(actor, { subjectType, subjectId })`, `canViewMany`, `isPublic`, `isPublicMany`, `getOrgId` and `getOrgIds`.
-  The lists make one call per subject type. `null` as the actor is a signed-out visitor. Checks receive the `db`,
-  `identity` and `subjects` as a second argument, for subject types that read Better Apps' tables.
+  `canView(actor, { subjectType, subjectId })`, `canViewMany`, `isPublic`, `isPublicMany`, `getVisitor`, `getVisitors`,
+  `getOrgId` and `getOrgIds`. The lists make one call per subject type. `null` as the actor is a signed-out visitor.
+  Checks receive the `db`, `identity` and `subjects` as a second argument, for subject types that read Better Apps'
+  tables.
 
 ## Access grants
 
 A feature can let a request see subjects the app's rules don't let its sender see, such as a record shared through a
-link. It declares `grants`, whose `canViewMany(checks, { reportError }, context)` says which subject each check's
-`request` may see.
+link. It declares `grants`, whose `getShares(checks, { reportError }, context)` returns what's shared through each
+check's `request`: a list for each check, the latest share last.
 
 ```ts
-const shares = defineFeature({
-  id: "shares",
-  grants: { canViewMany: async (checks) => sharedWith(checks) }
+const passes = defineFeature({
+  id: "passes",
+  grants: {
+    getShares: async (checks) =>
+      Promise.all(
+        checks.map(async ({ request, subjectType, subjectId }) => {
+          const pass = await readPass(request)
+          return pass && subjectType === "invoice" && pass.invoiceId === subjectId
+            ? [{ person: { id: `pass:${pass.id}`, name: pass.name }, metadata: { canComment: true } }]
+            : []
+        })
+      )
+  }
 })
 
 await app.subjects.canView(actor, { subjectType: "invoice", subjectId }, { request })
 ```
 
-- Grants count only in checks that pass the request: `canView(actor, ref, { request })`, or `request` on a check given
+- A share has the `person` it was made for, or `null` for anyone, and `metadata`, the app's own data. Better Apps hands
+  the metadata back and never acts on it. A `person.id` must differ from the id of anyone else the app names as an
+  `external` author, since features tell people apart by it.
+- One share lets its visitor see the record, and does nothing more. Changing anything takes a rule the app wrote, which
+  reads the shares with [`getVisitor`](#visitors).
+- Shares count only in checks that pass the request: `canView(actor, ref, { request })`, or `request` on a check given
   to `canViewMany`. Without it, only the app's rules answer.
-- Pass the request only for checks about the person who made it, and only for reading. Checks for other people, such as
-  who a mention reaches, and checks before a write leave it out, so a grant never lets anyone change anything.
-- Only the checks the app's rules refuse are asked of grants: each feature's once per `canViewMany` call, with every
-  request in it, such as one per live connection, so a grant can read what they all carry in one query. A subject asked
-  twice for the same request is asked once.
-- A signed-in user and a signed-out visitor are granted alike. `isPublic` stays about the app's rules.
-- Grants that recover from an error, such as a lookup that failed and so granted nothing, pass it to `reportError`. It
-  goes to the app's `onError` as the feature's, with a checked request's `waitUntil` when one has it, and the check goes
-  on. A grant that throws grants nothing for that check, and its error goes to `onError` the same way.
+- Pass the request only for checks about the person who made it. Checks for other people, such as who a mention reaches,
+  leave it out, and so do checks before a write, unless the app has a rule for what was shared.
+- `canView` and `canViewMany` ask only about the checks the app's rules refuse. Each feature is asked once per call,
+  with every request in it, such as one per live connection, so it can read what they all carry in one query. Repeated
+  checks are asked once for each actor, record and request.
+- Each check has its `actor`, or `null` for a signed-out visitor, so a share can depend on who's signed in. `isPublic`
+  stays about the app's rules.
+- A feature that recovers from an error, such as a lookup that failed and so shared nothing, passes it to `reportError`.
+  It goes to the app's `onError` as the feature's, with a checked request's `waitUntil` when one has it, and the check
+  goes on. A feature that throws shares nothing for that check, and its error goes to `onError` the same way.
+
+## Visitors
+
+`getVisitor` says who's visiting a record and what was shared with them, whether or not they have an account:
+
+```ts
+const invoice = { subjectType: "invoice", subjectId }
+const { author, shares } = await app.subjects.getVisitor(invoice, { actor, request })
+const mayComment = shares.some((share) => share.metadata?.canComment === true)
+```
+
+| Visitor        | How they got in       | `author`                                                      |
+| -------------- | --------------------- | ------------------------------------------------------------- |
+| A user         | They signed in        | `{ type: "user", userId }`, whatever was shared with them     |
+| A named person | A share made for them | `{ type: "external", name, id }`, with the share's `person`   |
+| A guest        | A share for anyone    | `{ type: "guest", name: "", id }`, or `null` without a cookie |
+| Someone else   | A public page         | `null`                                                        |
+
+- It reports facts and decides nothing, so ask `canView` whether they can see the record.
+- An action's `actor` and `author` stay `null` for guests and named people, so a feature that never calls `getVisitor`
+  treats them as signed out.
+- Someone who opened shares made for several people acts as one of them at a time: `shares` keeps the ones for whoever
+  came last, in the order of the app's `features`, and every share for anyone.
+- `getVisitors(checks)` answers for many at once, in order, for lists and live connections.
+- A guest's id comes from a cookie, `better-apps-guest`. Send `guestCookie(request, { domain, maxAge })` as `Set-Cookie`
+  when someone opens something shared with anyone. It keeps the secret the browser already has, for a year unless
+  `maxAge` says otherwise, in seconds.
+- The cookie holds a random secret, and the id is a hash of it and the record. So the id is safe to show to others, and
+  differs on every record. Clearing cookies, or another browser, makes a new guest.
+
+The [visitors spec](docs/visitors.md) covers what short links and comments will build on this.
 
 ## Identity
 
 The identity adapter reads the signed-in user from a standard `Request`, so one adapter works on any framework.
-`getActor(request)` returns `{ userId, orgId, roles }` or `null`. `getActorsFor(userIds, orgId)` builds actors for other
-users in one call, leaving out non-members. Optional `getUsers` and `searchUsers` look up names and suggestions.
-`localIdentity()` is for apps without sign-in: every request acts as one local user, outside any organization.
+`getActor(request)` returns `{ userId, orgId, roles }` or `null`, with `anonymous: true` for a user who signed in
+without saying who they are. `getActorsFor(userIds, orgId)` builds actors for other users in one call, leaving out
+non-members. Optional `getUsers` and `searchUsers` look up names and suggestions. A user's `emailVerified` says whether
+the provider checked that the address is theirs, and without an answer, treat it as unchecked. `localIdentity()` is for
+apps without sign-in: every request acts as one local user, outside any organization.
 [`@better-apps/identity-better-auth`](../../adapters/identity-better-auth/README.md),
 [`@better-apps/identity-clerk`](../../adapters/identity-clerk/README.md) and
 [`@better-apps/identity-workos`](../../adapters/identity-workos/README.md) read users from those providers.
@@ -283,6 +333,8 @@ await client.notes.add({ text: "Hi" })
 - `emit(type, data, { availableAt })` writes an event that's due at that time, such as a recheck scheduled for tomorrow.
   The first `app.deliverEvents()` run at or after it delivers the event, and runs before then don't read it, so a
   scheduled event costs nothing until it's due. It implies `later`.
+- An event has the `actor` and `author` of the call that emitted it. `emit(type, data, { author })` names someone else,
+  such as the guest [`getVisitor`](#visitors) returned.
 - Events nobody subscribes to aren't written. The outbox table, `betterAppsEvent`, is generated only when a feature
   subscribes to events.
 

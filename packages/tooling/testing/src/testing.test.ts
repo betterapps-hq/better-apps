@@ -265,6 +265,19 @@ describe("testIdentity", () => {
     expect(await identity.getActorsFor(["solo"], null)).toEqual([{ userId: "solo", orgId: null, roles: [] }])
   })
 
+  it("says whose address is verified and who signed in anonymously, for the users that set it", async () => {
+    const people = testIdentity([
+      { id: "ada", email: "ada@example.com", emailVerified: true },
+      { id: "bob", email: "bob@example.com", emailVerified: false },
+      { id: "carol", email: "carol@example.com" },
+      { id: "visitor", anonymous: true }
+    ])
+    const users = await people.getUsers?.(["ada", "bob", "carol"])
+    expect(users?.map((user) => user.emailVerified)).toEqual([true, false, undefined])
+    expect(people.actor("visitor")).toEqual({ userId: "visitor", orgId: null, roles: [], anonymous: true })
+    expect(people.actor("ada")).toStrictEqual({ userId: "ada", orgId: null, roles: [] })
+  })
+
   it("looks up and searches users", async () => {
     expect(await identity.getUsers?.(["grace", "nobody"])).toEqual([
       { id: "grace", name: "Grace Hopper", email: null, image: null }

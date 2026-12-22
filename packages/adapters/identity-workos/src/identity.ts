@@ -5,6 +5,7 @@ import type { Actor, Identity, IdentityUser } from "better-apps"
 export interface WorkOSUser {
   id: string
   email: string
+  emailVerified: boolean
   name?: string | null | undefined
   firstName: string | null
   lastName: string | null
@@ -258,7 +259,7 @@ export function workosIdentity(options: WorkOSIdentityOptions): Identity {
 
 function toProfile(user: WorkOSUser): IdentityUser {
   const name = user.name || [user.firstName, user.lastName].filter(Boolean).join(" ") || null
-  return { id: user.id, name, email: user.email, image: user.profilePictureUrl }
+  return { id: user.id, name, email: user.email, emailVerified: user.emailVerified, image: user.profilePictureUrl }
 }
 
 /** The actor a session or access token names, in its organization with its roles, or outside any organization. */

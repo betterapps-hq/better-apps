@@ -1,7 +1,8 @@
-import type { BetterAppsEvent } from "better-apps"
+import { createTestApp } from "@better-apps/testing"
+import { defineFeature, type BetterAppsEvent, type Share } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { expectCode, setup, sharing, subjects } from "../test/app.js"
-import { commentSubjectTypes } from "./index.js"
+import { commentSubjectTypes, comments } from "./index.js"
 
 // Gus's organization owns inv-globex; Bob, in another one, sees it only through a grant, such as a share link.
 const shared = { subjectType: "invoice", subjectId: "inv-globex" } as const
@@ -71,6 +72,78 @@ describe("comments a request's grant reaches", () => {
     expect(await app.subjects.canView(null, thread(staff.thread.id), { request })).toBe(false)
     expect(await app.subjects.canView(null, thread(open.thread.id))).toBe(false)
     expect(await app.subjects.canView(null, thread(open.thread.id), { request: sharing("inv-1") })).toBe(false)
+  })
+
+  it("say who a thread and its comments were shared with, as for their record", async () => {
+    const forSam: Share = { metadata: { plan: "gold" }, person: { id: "sam@client.example", name: "Sam Reyes" } }
+    const forMembers: Share = { metadata: null, person: null }
+    const seenBy = { gus: true }
+    const { app, identity } = createTestApp({
+      subjects: { invoice: { canView: ({ actor }) => Object.hasOwn(seenBy, actor.userId) } },
+      features: [
+        comments({ subjects: { invoice: { canComment: () => true, visibility: { staff: () => true } } } }),
+        defineFeature({
+          id: "shares",
+          grants: {
+            getShares: (checks) =>
+              checks.map(({ actor, subjectType, request }) => {
+                if (subjectType !== "invoice") {
+                  return []
+                }
+                if (request.headers.has("x-sam")) {
+                  return [forSam]
+                }
+                return actor ? [forMembers] : []
+              })
+          }
+        })
+      ],
+      users: [{ id: "gus" }, { id: "bob" }]
+    })
+    const invoice = { subjectType: "invoice", subjectId: "inv-1" } as const
+    const gus = { actor: identity.actor("gus") }
+    const open = await app.api.comments.createThread({ ...invoice, body: "Due Friday" }, gus)
+    const staff = await app.api.comments.createThread({ ...invoice, body: "Margins", visibility: "staff" }, gus)
+    const thread = { subjectType: commentSubjectTypes.thread, subjectId: open.thread.id }
+    const comment = { subjectType: commentSubjectTypes.comment, subjectId: open.comment.id }
+
+    const sams = new Request("https://app.test/", { headers: { "x-sam": "1" } })
+    const sam = { shares: [forSam], author: { type: "external", name: "Sam Reyes", id: "sam@client.example" } }
+    expect(await app.subjects.getVisitor(thread, { actor: null, request: sams })).toEqual(sam)
+    expect(await app.subjects.getVisitor(comment, { actor: null, request: sams })).toEqual(sam)
+    const hidden = { subjectType: commentSubjectTypes.thread, subjectId: staff.thread.id }
+    expect(await app.subjects.getVisitor(hidden, { actor: null, request: sams })).toEqual({ shares: [], author: null })
+
+    // A share that depends on who's signed in reaches the thread for them, and for nobody else.
+    const request = new Request("https://app.test/")
+    expect(await app.subjects.canView(identity.actor("bob"), thread, { request })).toBe(true)
+    expect(await app.subjects.canView(null, thread, { request })).toBe(false)
+  })
+
+  it("don't reach threads a record left behind in the organization it moved from", async () => {
+    let owner = "globex"
+    const { app, api, as } = setup({}, { invoice: { ...subjects.invoice, getOrgId: () => owner } })
+    const { thread, comment } = await api.createThread({ ...shared, body: "Due Friday" }, as("gus"))
+    const refs = [
+      { subjectType: commentSubjectTypes.thread, subjectId: thread.id },
+      { subjectType: commentSubjectTypes.comment, subjectId: comment.id }
+    ]
+    const request = sharing("inv-globex")
+    const seen = async () =>
+      app.subjects.canViewMany([shared, ...refs].map((ref) => ({ actor: null, ...ref, request })))
+    expect(await seen()).toEqual([true, true, true])
+    owner = "acme"
+    // The record is still shared, but its new organization never wrote those comments.
+    expect(await seen()).toEqual([true, false, false])
+  })
+
+  it("never let a guest be named as a comment's author", async () => {
+    const { api, open, events } = await seeded()
+    const before = events().length
+    const author = { type: "guest", name: "Sam", id: "0123456789abcdef" } as const
+    await expectCode(api.createThread({ ...shared, body: "Hi" }, { author }), "INVALID_INPUT")
+    await expectCode(api.reply({ threadId: open.thread.id, body: "Hi" }, { author }), "INVALID_INPUT")
+    expect(events()).toHaveLength(before)
   })
 
   it("reach a live viewer whose request carries the grant, as a signed-out reader sees them", async () => {

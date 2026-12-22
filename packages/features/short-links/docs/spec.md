@@ -179,13 +179,14 @@ may not have the random part such a link needs.
 1. Opening such a link sets an HTTP-only cookie, `Secure` over HTTPS, with `SameSite=Lax`. It holds the link's code and,
    for a link in an organization's scope, the scope, as `code~scope` with the scope in base64url. The cookie keeps the
    last 20 such links opened, or fewer when 20 would make it longer than 3,800 characters.
-2. The feature declares a core access grant (see [Access grants](#access-grants)). Core asks it once per check about
-   every request in the check, such as one per live viewer. It reads their links by code, 90 codes to a query, or by
-   record when the check names fewer records than that takes, and reads nothing when no checked subject type has
-   `grantView` on. A link counts only for a cookie entry with both its code and its scope, so `pricing-k3j9x0a1bz7q` in
-   one organization's scope never matches the same code in another's. It grants viewing a record to a request when a
-   link in that request's cookie points to it, is turned on, hasn't expired, its subject type's `grantView` isn't
-   `false`, and the record's organization, looked up once per record, is still the link's and owns it.
+2. The feature declares a core access grant (see [Access grants](../../../core/better-apps/README.md#access-grants)).
+   Core asks it once per check about every request in the check, such as one per live viewer. It reads their links by
+   code, 90 codes to a query, or by record when the check names fewer records than that takes, and reads nothing when no
+   checked subject type has `grantView` on. A link counts only for a cookie entry with both its code and its scope, so
+   `pricing-k3j9x0a1bz7q` in one organization's scope never matches the same code in another's. It grants viewing a
+   record to a request when a link in that request's cookie points to it, is turned on, hasn't expired, its subject
+   type's `grantView` isn't `false`, and the record's organization, looked up once per record, is still the link's and
+   owns it. Each such link is one share for anyone, without metadata, and the one opened last comes last.
 3. Read checks that pass the request, such as `app.subjects.canView(actor, ref, { request })`, then allow the record,
    for signed-in people and signed-out visitors alike.
 

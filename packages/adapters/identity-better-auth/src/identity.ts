@@ -37,7 +37,7 @@ export interface BetterAuthInstance {
       asResponse?: false | undefined
       returnHeaders?: false | undefined
     }): Promise<{
-      user: { id: string }
+      user: { id: string; isAnonymous?: boolean | null | undefined }
       session: { userId: string; activeOrganizationId?: string | null | undefined }
     } | null>
   }
@@ -59,7 +59,10 @@ interface UserRow {
   id: string
   name: string
   email: string
+  emailVerified?: boolean | null | undefined
   image?: string | null | undefined
+  /** Only with the anonymous plugin. */
+  isAnonymous?: boolean | null | undefined
 }
 
 interface MemberRow {
@@ -69,17 +72,26 @@ interface MemberRow {
 
 // Cloudflare D1 binds at most 100 parameters per statement, so ids are queried 90 at a time, leaving room for the rest.
 const idsPerQuery = 90
-const userFields = ["id", "name", "email", "image"]
 // A search reads an organization of up to this many members in full, and reads at most this many users in a larger one.
 const searchedInFull = 1000
 
 /**
  * An identity that reads users from a Better Auth instance: the signed-in user from the request's session, and, with
- * the organization plugin, the session's active organization and the member's roles in it. It never writes sessions, so
- * sign-in, refresh and sign-out stay with Better Auth.
+ * the organization plugin, the session's active organization and the member's roles in it. With the anonymous plugin,
+ * people who signed in without an account are `anonymous`. It never writes sessions, so sign-in, refresh and sign-out
+ * stay with Better Auth.
  */
 export function betterAuthIdentity(auth: BetterAuthInstance, options: BetterAuthIdentityOptions = {}): Identity {
-  const organizations = auth.options.plugins?.some((plugin) => plugin.id === "organization") ?? false
+  const hasPlugin = (id: string) => auth.options.plugins?.some((plugin) => plugin.id === id) ?? false
+  const organizations = hasPlugin("organization")
+  const userFields = [
+    "id",
+    "name",
+    "email",
+    "emailVerified",
+    "image",
+    ...(hasPlugin("anonymous") ? ["isAnonymous"] : [])
+  ]
   const searchOutsideOrgs = options.searchOutsideOrgs ?? !organizations
   const database = async () => (await auth.$context).adapter
 
@@ -121,21 +133,20 @@ export function betterAuthIdentity(auth: BetterAuthInstance, options: BetterAuth
       if (!result) {
         return null
       }
-      const userId = result.user.id
       const orgId = result.session.activeOrganizationId
       if (!orgId || !organizations) {
-        return { userId, orgId: null, roles: [] }
+        return toActor(result.user)
       }
       const db = await database()
       const member = await db.findOne<MemberRow>({
         model: "member",
         where: [
           { field: "organizationId", value: orgId },
-          { field: "userId", value: userId }
+          { field: "userId", value: result.user.id }
         ]
       })
       // A session can name an organization the user has since left. They act outside it until they choose another.
-      return member ? { userId, orgId, roles: parseRoles(member.role) } : { userId, orgId: null, roles: [] }
+      return member ? toActor(result.user, { orgId, role: member.role }) : toActor(result.user)
     },
     getActorsFor: async (userIds, orgId) => {
       const ids = unique(userIds)
@@ -145,12 +156,16 @@ export function betterAuthIdentity(auth: BetterAuthInstance, options: BetterAuth
       const db = await database()
       if (orgId === null) {
         const users = await findUsers(db, ids)
-        return ids.flatMap((id): Actor[] => (users.has(id) ? [{ userId: id, orgId: null, roles: [] }] : []))
+        return ids.flatMap((id) => {
+          const user = users.get(id)
+          return user ? [toActor(user)] : []
+        })
       }
       const [users, members] = await Promise.all([findUsers(db, ids), findMembers(db, orgId, ids)])
-      return ids.flatMap((id): Actor[] => {
+      return ids.flatMap((id) => {
+        const user = users.get(id)
         const member = members.get(id)
-        return member && users.has(id) ? [{ userId: id, orgId, roles: parseRoles(member.role) }] : []
+        return user && member ? [toActor(user, { orgId, role: member.role })] : []
       })
     },
     getUsers: async (userIds) => {
@@ -241,6 +256,16 @@ export function betterAuthIdentity(auth: BetterAuthInstance, options: BetterAuth
   }
 }
 
+/** The actor a user is, in an organization with their roles there, or outside any organization. */
+function toActor(user: Pick<UserRow, "id" | "isAnonymous">, member?: { orgId: string; role: string }): Actor {
+  return {
+    userId: user.id,
+    orgId: member?.orgId ?? null,
+    roles: member ? parseRoles(member.role) : [],
+    ...(user.isAnonymous === true ? { anonymous: true } : {})
+  }
+}
+
 /** Better Auth's organization plugin stores several roles as one comma-separated string. */
 function parseRoles(role: string): string[] {
   return unique(
@@ -252,7 +277,13 @@ function parseRoles(role: string): string[] {
 }
 
 function toProfile(user: UserRow): IdentityUser {
-  return { id: user.id, name: user.name || null, email: user.email, image: user.image ?? null }
+  return {
+    id: user.id,
+    name: user.name || null,
+    email: user.email,
+    emailVerified: user.emailVerified === true,
+    image: user.image ?? null
+  }
 }
 
 function unique(values: readonly string[]): string[] {

@@ -78,6 +78,9 @@ export interface ClerkUser {
     emailAddresses: readonly {
         id: string;
         emailAddress: string;
+        verification: {
+            status: string;
+        } | null;
     }[];
     // (undocumented)
     firstName: string | null;

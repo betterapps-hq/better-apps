@@ -82,10 +82,11 @@ const noteMentions = defineMentionSource({
 const shares = defineFeature({
   id: "shares",
   grants: {
-    canViewMany: (checks) =>
-      checks.map(
-        ({ subjectType, subjectId, request }) =>
-          subjectType === "note" && (request.headers.get("x-share") ?? "").split(",").includes(subjectId)
+    getShares: (checks) =>
+      checks.map(({ subjectType, subjectId, request }) =>
+        subjectType === "note" && (request.headers.get("x-share") ?? "").split(",").includes(subjectId)
+          ? [{ metadata: null, person: null }]
+          : []
       )
   }
 })
