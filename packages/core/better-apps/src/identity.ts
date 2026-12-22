@@ -5,16 +5,28 @@ export interface Actor {
   orgId: string | null
   /** The user's roles in that organization. */
   roles: readonly string[]
+  /**
+   * Whether the user signed in without saying who they are, such as with Better Auth's anonymous sign-in. They have a
+   * user id, and nobody knows who's behind it. Left out for everyone else.
+   */
+  anonymous?: boolean | undefined
 }
 
 /**
- * Who a write is attributed to: a signed-in user, or, from server code, someone outside the identity provider, such as
- * an email sender or a sync job. An external or system author's `id` is one the app assigns, such as an email address,
- * so features can tell that author's writes apart.
+ * Who a write is attributed to:
+ *
+ * - `user`: a signed-in user.
+ * - `external`: someone outside the identity provider whom the app or a share vouches for, such as an email sender, or
+ *   the person a link was made for. The `id` is one the app assigns, such as an email address, so features can tell
+ *   that author's writes apart.
+ * - `guest`: someone a share for anyone let in. The `id` tells them apart from other guests on the same record. Nobody
+ *   checked the `name`, which is one they typed, or `""` without one.
+ * - `system`: the app itself, such as a sync job.
  */
 export type Author =
   | { type: "user"; userId: string }
   | { type: "external"; name: string; id?: string | undefined }
+  | { type: "guest"; name: string; id: string }
   | { type: "system"; name: string; id?: string | undefined }
 
 /** What features show for a user, such as a comment's author. */
@@ -22,6 +34,8 @@ export interface IdentityUser {
   id: string
   name: string | null
   email?: string | null | undefined
+  /** Whether the provider has checked that `email` is the user's. Without an answer, treat it as unchecked. */
+  emailVerified?: boolean | undefined
   image?: string | null | undefined
 }
 

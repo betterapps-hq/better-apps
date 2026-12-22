@@ -29,8 +29,8 @@ export interface BetterAppsFeature {
    */
   routes?: Readonly<Record<string, RouteDefinition>> | undefined
   /**
-   * Access a request carries besides the app's rules, such as a share link a visitor opened. Subject checks that pass
-   * the request ask it about subjects the app's rules refuse.
+   * What requests carry besides the app's rules, such as a share link a visitor opened. A share lets its visitor see the
+   * record, and tells the app's other rules what was shared and with whom.
    */
   grants?: SubjectGrants | undefined
   /** The feature's configuration, kept for inference and for other features to read. */

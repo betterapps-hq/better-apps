@@ -1,5 +1,5 @@
 import { checkMentions } from "@better-apps/mentions"
-import type { Author, WriteOperation } from "better-apps"
+import type { WriteOperation } from "better-apps"
 import { accessTo, isDeclaredVisibility, orgOf, requireView, subjectOf } from "./access.js"
 import { checkAnchor, checkContent, checkFields, checkMetadata, stableJson, type CheckedContent } from "./content.js"
 import { CommentsError } from "./errors.js"
@@ -23,6 +23,7 @@ import {
   runHook,
   threadAccess,
   wrote,
+  type CommentAuthor,
   type Config,
   type Context
 } from "./runtime.js"
@@ -66,7 +67,7 @@ function requireFields(declared: Config["threadFields"], values: Record<string, 
 function commentRow(
   id: string,
   thread: CommentThread,
-  author: Author,
+  author: CommentAuthor,
   content: CheckedContent,
   createdAt: Date,
   fields: Record<string, unknown>
@@ -456,7 +457,7 @@ async function changeStatus(config: Config, context: Context, status: "open" | "
 export const resolveThread = (config: Config, context: Context) => changeStatus(config, context, "resolved")
 export const reopenThread = (config: Config, context: Context) => changeStatus(config, context, "open")
 
-function createdByCaller(thread: CommentThread, author: Author): boolean {
+function createdByCaller(thread: CommentThread, author: CommentAuthor): boolean {
   return author.type === "user" && thread.createdBy === author.userId
 }
 

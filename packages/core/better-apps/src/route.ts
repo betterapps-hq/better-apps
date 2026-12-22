@@ -16,7 +16,7 @@ export interface RouteContext {
   /** The app's database. A `batch` also writes the events the route has emitted so far, so they commit together. */
   db: DatabaseAdapter
   identity: Identity
-  /** Who can see the app's subjects. Pass the request to its checks for the person making it, so grants count. */
+  /** Who can see the app's subjects. Pass the request to its checks for the person making it, so shares count. */
   subjects: Subjects
   now: Date
   /** The signed-in user, read from the request the first time it's called, or `null` when nobody is signed in. */
@@ -27,10 +27,10 @@ export interface RouteContext {
    */
   waitUntil(promise: Promise<unknown>): void
   /**
-   * Emits one of the feature's events, with no actor. It's written to the outbox with the route's next `db.batch`, or
-   * once the response is sent and the work handed to `waitUntil` is done, then delivered to subscribers, or by the next
-   * `app.deliverEvents()` with `later`. Events nobody subscribes to are dropped, and so are events not yet written when
-   * the handler throws.
+   * Emits one of the feature's events, with no actor, and no author unless `options` names one. It's written to the
+   * outbox with the route's next `db.batch`, or once the response is sent and the work handed to `waitUntil` is done,
+   * then delivered to subscribers, or by the next `app.deliverEvents()` with `later`. Events nobody subscribes to are
+   * dropped, and so are events not yet written when the handler throws.
    */
   emit(type: string, data: unknown, options?: EmitOptions): void
 }

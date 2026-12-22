@@ -1,4 +1,4 @@
-import type { ActionContext, Actor, SubjectArgs, SubjectCheck, SubjectRef, Subjects } from "better-apps"
+import type { ActionContext, Actor, Share, SubjectArgs, SubjectCheck, SubjectRef, Subjects } from "better-apps"
 import { CommentsError } from "./errors.js"
 import type { CommentRules } from "./options.js"
 import type { CommentThread } from "./schema.js"
@@ -154,6 +154,39 @@ export async function viewThreads(
     }
   }
   return views
+}
+
+/**
+ * What's shared of each thread through a request: whatever is shared of its subject, for a default thread in its
+ * subject's current organization, and nothing for any other.
+ */
+export async function sharesOfThreads(
+  rules: Readonly<Record<string, CommentRules>>,
+  subjects: Subjects,
+  pairs: readonly { actor: Actor | null; thread: CommentThread; request: Request }[]
+): Promise<(readonly Share[])[]> {
+  const shares = pairs.map((): readonly Share[] => [])
+  const placed = await inPlace(
+    rules,
+    subjects,
+    // Without the actor, since a subject type that can't say whose its records are would fail the lookup for a member.
+    pairs.map(({ thread }) => ({ actor: null, thread }))
+  )
+  const candidates = [...pairs.entries()].filter(
+    ([index, { thread }]) => placed[index] && thread.visibility === "default"
+  )
+  const visitors = await subjects.getVisitors(
+    candidates.map(([, { actor, thread, request }]) => ({
+      actor,
+      subjectType: thread.subjectType,
+      subjectId: thread.subjectId,
+      request
+    }))
+  )
+  for (const [position, [index]] of candidates.entries()) {
+    shares[index] = visitors[position]?.shares ?? []
+  }
+  return shares
 }
 
 /**

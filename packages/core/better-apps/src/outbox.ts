@@ -117,7 +117,7 @@ export function createOutbox(options: {
         type,
         data: data ?? null,
         actor: scope.actor,
-        author: scope.author,
+        author: options?.author ?? scope.author,
         silent: scope.silent,
         createdAt: scope.now,
         availableAt: due ?? new Date(),

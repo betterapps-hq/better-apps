@@ -26,21 +26,27 @@ export interface Config {
 
 export type Context = ActionContext<unknown>
 
+/** Who can write a comment: anyone but a guest, whose name nobody checked and readers couldn't tell apart. */
+export type CommentAuthor = Exclude<Author, { type: "guest" }>
+
 /** The author of a write, or `UNAUTHENTICATED` without one. */
-export function requireAuthor(context: Context): Author {
+export function requireAuthor(context: Context): CommentAuthor {
   if (!context.author) {
     throw new CommentsError("UNAUTHENTICATED", "Sign in to comment.")
+  }
+  if (context.author.type === "guest") {
+    throw new CommentsError("INVALID_INPUT", "A guest can't write comments. Name a user, external or system author.")
   }
   return context.author
 }
 
 /** The id stored for an author: a user id, or the id server code gave an external or system author. */
-export function authorIdOf(author: Author): string {
+export function authorIdOf(author: CommentAuthor): string {
   return author.type === "user" ? author.userId : (author.id ?? "")
 }
 
 /** Whether an author wrote a comment. */
-export function wrote(author: Author, comment: Comment): boolean {
+export function wrote(author: CommentAuthor, comment: Comment): boolean {
   return comment.authorType === author.type && comment.authorId === authorIdOf(author)
 }
 

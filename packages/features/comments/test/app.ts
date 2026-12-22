@@ -67,10 +67,11 @@ export function sharing(...invoiceIds: string[]): Request {
 const shares = defineFeature({
   id: "shares",
   grants: {
-    canViewMany: (checks) =>
-      checks.map(
-        ({ subjectType, subjectId, request }) =>
-          subjectType === "invoice" && (request.headers.get("x-share") ?? "").split(",").includes(subjectId)
+    getShares: (checks) =>
+      checks.map(({ subjectType, subjectId, request }) =>
+        subjectType === "invoice" && (request.headers.get("x-share") ?? "").split(",").includes(subjectId)
+          ? [{ metadata: null, person: null }]
+          : []
       )
   }
 })

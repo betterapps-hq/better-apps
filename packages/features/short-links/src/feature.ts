@@ -8,6 +8,7 @@ import {
   type GrantArgs,
   type GrantCheck,
   type RouteContext,
+  type Share,
   type SubjectContext,
   type SubjectGrants,
   type SubjectRef,
@@ -1308,21 +1309,25 @@ function chunks<Item>(items: readonly Item[], size = 90): Item[][] {
   return lists
 }
 
+/** What every link shares: a look at its record, for anyone who has it. */
+const forAnyone: Share = { metadata: null, person: null }
+
 /**
- * Which subjects each request may see through the links in its cookie: one query for every request's links, then each
- * subject is granted by a link to it in that request's cookie that's on, unexpired, and in the record's current
- * organization. Subject types whose links can't grant access cost nothing. Nothing is kept between checks, so a link
- * turned off counts at once, even for a live connection that reuses its request.
+ * What's shared through the links in each request's cookie, one share per link, the one opened last at the end. One
+ * query reads every request's links, and a link counts for its own subject when it's in that request's cookie, on,
+ * unexpired, and in the record's current organization. Subject types whose links can't grant access cost nothing.
+ * Nothing is kept between checks, so turning a link off counts at once, even for a live connection that reuses its
+ * request.
  */
 function grantsFor(config: Config): SubjectGrants {
   return {
-    async canViewMany(checks: readonly GrantCheck[], { reportError }: GrantArgs, context: SubjectContext) {
+    async getShares(checks: readonly GrantCheck[], { reportError }: GrantArgs, context: SubjectContext) {
       const entriesOf = checks.map(({ subjectType, request }) =>
         grantsOn(config, subjectType) ? grantEntries(request, config.cookie.name) : []
       )
       const entries = entriesOf.flat()
       if (entries.length === 0) {
-        return checks.map(() => false)
+        return checks.map(() => [])
       }
       const now = new Date()
       // A link counts only for an entry with its code and its scope, so the same code in another scope never matches.
@@ -1345,7 +1350,7 @@ function grantsFor(config: Config): SubjectGrants {
       )
       const found = [...new Set(links.flat())]
       if (found.length === 0) {
-        return checks.map(() => false)
+        return checks.map(() => [])
       }
       // The record's organization must still be the link's, looked up once per record however many links it has.
       const records = new Map(found.map((row) => [recordKey(refOf(row)), refOf(row)]))
@@ -1363,7 +1368,7 @@ function grantsFor(config: Config): SubjectGrants {
           }
         }
       }
-      return checks.map((_, index) => (links[index] ?? []).some((row) => valid.has(row)))
+      return checks.map((_, index) => (links[index] ?? []).filter((row) => valid.has(row)).map(() => forAnyone))
     }
   }
 }

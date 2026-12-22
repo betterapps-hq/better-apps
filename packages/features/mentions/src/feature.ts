@@ -4,9 +4,11 @@ import {
   defineFeature,
   type BetterAppsEvent,
   type DatabaseAdapter,
+  type EventContext,
   type EventHandler,
   type FeatureSchema,
   type IdentityUser,
+  type SubjectRef,
   type Where
 } from "better-apps"
 import { z } from "zod"
@@ -18,7 +20,7 @@ export const mentionModel = "mention"
 /** One user mentioned in one record, such as a comment. */
 export type Mention = {
   id: string
-  /** The organization of the record, or `""` when the app has none. */
+  /** The organization the record is in now, or `""` for none. It follows the record when that moves. */
   orgId: string
   /** The user mentioned. */
   userId: string
@@ -36,10 +38,9 @@ export type Mention = {
   createdAt: Date
 }
 
-/** A mention a source adds. */
+/** A mention a source adds. Its organization is the one the record is in, which mentions asks the record's subject type. */
 export interface NewMention {
   userId: string
-  orgId: string | null
   authorId?: string | null | undefined
   subjectType: string
   subjectId: string
@@ -62,6 +63,10 @@ export interface MentionChanges {
         excerpt?: string | null | undefined
       }[]
     | undefined
+  /** Records that moved to another organization. Their mentions go to the one each record is in now. */
+  move?: readonly { subjectType: string; subjectId: string }[] | undefined
+  /** Groups that moved to another organization, such as threads. Their mentions go to the one their records are in now. */
+  moveGroups?: readonly string[] | undefined
   /** Records whose mentions are all removed, such as deleted comments. */
   remove?: readonly { subjectType: string; subjectId: string }[] | undefined
   /** Groups whose mentions are all removed, such as deleted threads. */
@@ -112,6 +117,8 @@ export interface MentionPage {
 }
 
 const excerptLength = 280
+/** How many mentions to read at once when finding a group's organization. The first page nearly always says. */
+const groupPage = 50
 
 /** The mentions table. */
 export const mentionsSchema: FeatureSchema = {
@@ -130,7 +137,8 @@ export const mentionsSchema: FeatureSchema = {
     indexes: [
       { fields: ["userId", "orgId", "createdAt"], name: "mention_by_user" },
       { fields: ["subjectType", "subjectId", "userId"], name: "mention_by_subject", unique: true },
-      { fields: ["feature", "groupId"], name: "mention_by_group" }
+      { fields: ["feature", "groupId"], name: "mention_by_group" },
+      { fields: ["authorId"], name: "mention_by_author" }
     ]
   }
 }
@@ -167,47 +175,109 @@ function decodeCursor(cursor: string): { time: Date; id: string } {
 
 const excerptOf = (text: string | null | undefined) => (text ? truncateText(text, excerptLength) : null)
 
-async function addMention(db: DatabaseAdapter, feature: string, mention: NewMention, at: Date): Promise<void> {
-  const where: Where[] = [
-    { field: "subjectType", value: mention.subjectType },
-    { field: "subjectId", value: mention.subjectId },
-    { field: "userId", value: mention.userId }
-  ]
-  if (await db.findOne({ model: mentionModel, where })) {
-    return
-  }
-  try {
-    await db.create({
+/** What changing the mentions table for one event takes. */
+interface Delivery extends Pick<EventContext, "db" | "subjects"> {
+  /** The feature whose event it is, which its mentions are recorded under. */
+  feature: string
+  event: BetterAppsEvent
+}
+
+const inRecord = ({ subjectType, subjectId }: SubjectRef): Where[] => [
+  { field: "subjectType", value: subjectType },
+  { field: "subjectId", value: subjectId }
+]
+
+async function orgOfRecord({ subjects, event }: Delivery, { subjectType, subjectId }: SubjectRef): Promise<string> {
+  return (await subjects.getOrgId({ subjectType, subjectId }, event.actor)) ?? ""
+}
+
+/** The organization of the records in a group. A deleted record has none, so it looks for one that still does. */
+async function orgOfGroup({ db, subjects, event }: Delivery, group: readonly Where[]): Promise<string> {
+  let after: { id: string } | undefined
+  for (;;) {
+    const rows = await db.findMany<Pick<Mention, "id" | "subjectType" | "subjectId">>({
       model: mentionModel,
-      data: {
-        orgId: mention.orgId ?? "",
-        userId: mention.userId,
-        authorId: mention.authorId ?? null,
-        feature,
-        subjectType: mention.subjectType,
-        subjectId: mention.subjectId,
-        groupId: mention.groupId ?? null,
-        excerpt: excerptOf(mention.excerpt),
-        createdAt: mention.createdAt ?? at
-      }
+      where: group,
+      sortBy: { field: "id", direction: "asc" },
+      after,
+      limit: groupPage,
+      select: ["id", "subjectType", "subjectId"]
     })
-  } catch (error) {
-    // Another delivery of the same event added it first.
-    if (!(await db.findOne({ model: mentionModel, where }))) {
-      throw error
+    const orgIds = await subjects.getOrgIds(
+      rows.map(({ subjectType, subjectId }) => ({ subjectType, subjectId })),
+      event.actor
+    )
+    const orgId = orgIds.find((found) => found !== null && found !== "")
+    const last = rows.at(-1)
+    if (orgId || !last || rows.length < groupPage) {
+      return orgId ?? ""
     }
+    after = { id: last.id }
   }
 }
 
-async function applyChanges(db: DatabaseAdapter, feature: string, changes: MentionChanges, at: Date): Promise<void> {
-  for (const mention of changes.add ?? []) {
-    await addMention(db, feature, mention, at)
+/**
+ * Puts the mentions `where` matches in the organization `currentOrg` finds. Events can arrive late and out of order, so
+ * none is trusted to say where a record is. It asks again after each write, since a later move may have been handled
+ * between the two. `storedOrg` is the organization the mentions are stored with, when it's known.
+ */
+async function followMove(
+  db: DatabaseAdapter,
+  where: readonly Where[],
+  currentOrg: () => Promise<string>,
+  storedOrg?: string
+): Promise<void> {
+  let stored = storedOrg
+  let orgId = await currentOrg()
+  while (orgId !== stored) {
+    await db.updateMany({ model: mentionModel, where, update: { orgId } })
+    stored = orgId
+    orgId = await currentOrg()
   }
-  for (const { subjectType, subjectId, keep, excerpt } of changes.edit ?? []) {
-    const record: Where[] = [
-      { field: "subjectType", value: subjectType },
-      { field: "subjectId", value: subjectId }
-    ]
+}
+
+async function addMention(delivery: Delivery, mention: NewMention): Promise<void> {
+  const { db, feature, event } = delivery
+  const record = inRecord(mention)
+  const where: Where[] = [...record, { field: "userId", value: mention.userId }]
+  const currentOrg = async () => orgOfRecord(delivery, mention)
+  let row = await db.findOne<Mention>({ model: mentionModel, where })
+  if (!row) {
+    const orgId = await currentOrg()
+    try {
+      row = await db.create<Mention>({
+        model: mentionModel,
+        data: {
+          orgId,
+          userId: mention.userId,
+          authorId: mention.authorId ?? null,
+          feature,
+          subjectType: mention.subjectType,
+          subjectId: mention.subjectId,
+          groupId: mention.groupId ?? null,
+          excerpt: excerptOf(mention.excerpt),
+          createdAt: mention.createdAt ?? event.createdAt
+        }
+      })
+    } catch (error) {
+      // Another delivery of the same event added it first.
+      row = await db.findOne<Mention>({ model: mentionModel, where })
+      if (!row) {
+        throw error
+      }
+    }
+  }
+  // The record may have moved before the mention was there to move with it.
+  await followMove(db, record, currentOrg, row.orgId)
+}
+
+async function applyChanges(delivery: Delivery, changes: MentionChanges): Promise<void> {
+  const { db, feature } = delivery
+  for (const mention of changes.add ?? []) {
+    await addMention(delivery, mention)
+  }
+  for (const { keep, excerpt, ...ref } of changes.edit ?? []) {
+    const record = inRecord(ref)
     const dropped: Where[] =
       keep.length === 0 ? record : [...record, { field: "userId", operator: "not_in", value: [...keep] }]
     await db.deleteMany({ model: mentionModel, where: dropped })
@@ -215,14 +285,18 @@ async function applyChanges(db: DatabaseAdapter, feature: string, changes: Menti
       await db.updateMany({ model: mentionModel, where: record, update: { excerpt: excerptOf(excerpt) } })
     }
   }
-  for (const { subjectType, subjectId } of changes.remove ?? []) {
-    await db.deleteMany({
-      model: mentionModel,
-      where: [
-        { field: "subjectType", value: subjectType },
-        { field: "subjectId", value: subjectId }
-      ]
-    })
+  for (const ref of changes.move ?? []) {
+    await followMove(db, inRecord(ref), async () => orgOfRecord(delivery, ref))
+  }
+  for (const groupId of changes.moveGroups ?? []) {
+    const group: Where[] = [
+      { field: "feature", value: feature },
+      { field: "groupId", value: groupId }
+    ]
+    await followMove(db, group, async () => orgOfGroup(delivery, group))
+  }
+  for (const ref of changes.remove ?? []) {
+    await db.deleteMany({ model: mentionModel, where: inRecord(ref) })
   }
   for (const groups of chunks(changes.removeGroups ?? [])) {
     await db.deleteMany({
@@ -257,7 +331,7 @@ function handlersOf(sources: readonly MentionSource[]) {
         await previous?.(event, context)
         const changes = toChanges(event)
         if (changes) {
-          await applyChanges(context.db, source.feature, changes, event.createdAt)
+          await applyChanges({ db: context.db, subjects: context.subjects, feature: source.feature, event }, changes)
         }
       }
     }

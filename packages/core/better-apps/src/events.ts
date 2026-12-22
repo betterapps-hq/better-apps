@@ -52,6 +52,11 @@ export interface EmitOptions {
    * run at or after that time, and implies `later`, so it's never delivered in this run.
    */
   availableAt?: Date | undefined
+  /**
+   * Who did what the event says, when it isn't the author of the call, such as the guest whose comment was added. Read
+   * it from `subjects.getVisitor`, since a call's own `author` is `null` for guests and people a link was made for.
+   */
+  author?: Author | undefined
 }
 
 /** Handles another feature's event. Throwing leaves the event in the outbox to be retried. */

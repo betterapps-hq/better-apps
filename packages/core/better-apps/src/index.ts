@@ -44,6 +44,7 @@ export { defineFeature, type BetterAppsFeature } from "./feature.js"
 export { localIdentity, type Actor, type Author, type Identity, type IdentityUser, type LocalUser } from "./identity.js"
 export type { BetterAppsOptions } from "./options.js"
 export type { DeliverOptions, DeliveryReport, ErrorContext } from "./outbox.js"
+export { guestCookie, type GuestCookieOptions } from "./guest.js"
 export { defineRoute, type RouteContext, type RouteDefinition, type RouteMethod } from "./route.js"
 export type {
   DatabaseSchema,
@@ -58,6 +59,7 @@ export {
   defineSubject,
   type GrantArgs,
   type GrantCheck,
+  type Share,
   type SubjectArgs,
   type SubjectCheck,
   type SubjectContext,
@@ -65,7 +67,9 @@ export {
   type SubjectGrants,
   type SubjectRef,
   type Subjects,
-  type ViewOptions
+  type ViewOptions,
+  type Visitor,
+  type VisitorOptions
 } from "./subjects.js"
 export type {
   InferSchemaInput,

@@ -2,6 +2,36 @@
   "name": "@better-apps/mentions",
   "entries": [
     {
+      "date": "Tue, 22 Dec 2026 21:24:07 GMT",
+      "version": "0.2.1",
+      "tag": "@better-apps/mentions_v0.2.1",
+      "comments": {
+        "patch": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/mentions",
+            "comment": "Bump better-apps to v0.2.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
+      "date": "Tue, 22 Dec 2026 21:13:43 GMT",
+      "version": "0.2.0",
+      "tag": "@better-apps/mentions_v0.2.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/mentions",
+            "commit": "ce62cfb562e7975478188c1daa43e9ba46b0a74e",
+            "comment": "Keep mentions with records that move to another organization. Sources report moves with `move` and `moveGroups`, and no longer pass `orgId` when they `add` a mention, since mentions asks the record's subject type. An index on `authorId` makes removing a user's mentions fast, so run `better-apps generate` to add it"
+          }
+        ]
+      }
+    },
+    {
       "date": "Tue, 22 Dec 2026 11:57:16 GMT",
       "version": "0.1.1",
       "tag": "@better-apps/mentions_v0.1.1",

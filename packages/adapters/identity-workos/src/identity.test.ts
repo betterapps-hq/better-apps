@@ -95,6 +95,8 @@ interface DirectoryUser {
   firstName?: string
   lastName?: string
   email?: string
+  /** The default is true. */
+  emailVerified?: boolean
   /** Memberships by organization id. */
   orgs?: Record<string, Pick<WorkOSMembership, "status" | "role" | "roles">>
 }
@@ -105,6 +107,7 @@ function mockWorkOS(directory: DirectoryUser[]) {
   const toUser = (user: DirectoryUser): WorkOSUser => ({
     id: user.id,
     email: user.email ?? `${user.id}@example.com`,
+    emailVerified: user.emailVerified ?? true,
     name: user.name ?? null,
     firstName: user.firstName ?? null,
     lastName: user.lastName ?? null,
@@ -165,7 +168,7 @@ const people: DirectoryUser[] = [
     email: "alan@example.com",
     orgs: { org_acme: { ...member, status: "inactive" } }
   },
-  { id: "user_noname", email: "noname@example.com" }
+  { id: "user_noname", email: "noname@example.com", emailVerified: false }
 ]
 
 const many = (count: number, orgs?: DirectoryUser["orgs"]): DirectoryUser[] =>
@@ -434,7 +437,7 @@ describe("workosIdentity", () => {
   })
 
   describe("getUsers", () => {
-    it("looks up names, emails and avatars, leaving out users that don't exist", async () => {
+    it("looks up names, emails, whether they're verified, and avatars, leaving out users that don't exist", async () => {
       const identity = workosIdentity({ workos: mockWorkOS(people), cookiePassword })
       expect(
         await identity.getUsers?.(["user_grace", "user_missing", "user_ada", "user_noname", "user_grace"])
@@ -443,10 +446,23 @@ describe("workosIdentity", () => {
           id: "user_grace",
           name: "Grace Hopper",
           email: "grace@example.com",
+          emailVerified: true,
           image: "https://img.workos.test/user_grace"
         },
-        { id: "user_ada", name: "Ada Lovelace", email: "ada@example.com", image: "https://img.workos.test/user_ada" },
-        { id: "user_noname", name: null, email: "noname@example.com", image: "https://img.workos.test/user_noname" }
+        {
+          id: "user_ada",
+          name: "Ada Lovelace",
+          email: "ada@example.com",
+          emailVerified: true,
+          image: "https://img.workos.test/user_ada"
+        },
+        {
+          id: "user_noname",
+          name: null,
+          email: "noname@example.com",
+          emailVerified: false,
+          image: "https://img.workos.test/user_noname"
+        }
       ])
     })
 
@@ -499,6 +515,7 @@ describe("workosIdentity", () => {
           id: "user_grace",
           name: "Grace Hopper",
           email: "grace@example.com",
+          emailVerified: true,
           image: "https://img.workos.test/user_grace"
         }
       ])

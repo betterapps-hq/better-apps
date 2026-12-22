@@ -82,10 +82,11 @@ const noteMentions = defineMentionSource({
 const shares = defineFeature({
   id: "shares",
   grants: {
-    canViewMany: (checks) =>
-      checks.map(
-        ({ subjectType, subjectId, request }) =>
-          subjectType === "note" && (request.headers.get("x-share") ?? "").split(",").includes(subjectId)
+    getShares: (checks) =>
+      checks.map(({ subjectType, subjectId, request }) =>
+        subjectType === "note" && (request.headers.get("x-share") ?? "").split(",").includes(subjectId)
+          ? [{ metadata: null, person: null }]
+          : []
       )
   }
 })
@@ -106,12 +107,13 @@ function setup() {
 }
 
 describe("mentions", () => {
-  it("declares its table, with lookups by user, record and group", () => {
+  it("declares its table, with lookups by user, record, group and author", () => {
     const tables = getFeatureTables([mentions({ sources: [noteMentions] })])
     expect(tables.mention?.indexes?.map((index) => [index.name, index.unique ?? false])).toEqual([
       ["mention_by_user", false],
       ["mention_by_subject", true],
-      ["mention_by_group", false]
+      ["mention_by_group", false],
+      ["mention_by_author", false]
     ])
   })
 

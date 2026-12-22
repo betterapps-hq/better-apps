@@ -1,8 +1,26 @@
 # Change Log - @better-apps/mentions
 
-<!-- This log was last generated on Tue, 22 Dec 2026 11:57:16 GMT and should not be manually modified. -->
+<!-- This log was last generated on Tue, 22 Dec 2026 21:24:07 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.2.1
+
+Tue, 22 Dec 2026 21:24:07 GMT
+
+### Patches
+
+- Bump better-apps to v0.2.0
+
+## 0.2.0
+
+Tue, 22 Dec 2026 21:13:43 GMT
+
+### Minor changes
+
+- Keep mentions with records that move to another organization. Sources report moves with `move` and `moveGroups`, and
+  no longer pass `orgId` when they `add` a mention, since mentions asks the record's subject type. An index on
+  `authorId` makes removing a user's mentions fast, so run `better-apps generate` to add it (ajcraswell@gmail.com)
 
 ## 0.1.1
 

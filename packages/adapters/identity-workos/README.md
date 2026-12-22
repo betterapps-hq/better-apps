@@ -57,7 +57,8 @@ Authorization: Bearer <access token>
   and leaves out users who aren't members. An organization that no longer exists has no members. With no organization,
   it builds an actor for every user that exists.
 - `getUsers` asks for each user and remembers the answer for a minute, users that don't exist too. It remembers up to
-  1,000 users and forgets the least recently used first. A user's name is their name, or their first and last name.
+  1,000 users and forgets the least recently used first. A user's name is their name, or their first and last name, and
+  `emailVerified` says whether WorkOS has verified their email, up to a minute late.
 - WorkOS has no text search, so `searchUsers` lists the organization's users 100 at a time and keeps those whose name or
   email matches, ignoring case, until it has enough. It reads at most the first 1,000 users, so in a larger organization
   people further down the list aren't suggested.
