@@ -16,7 +16,7 @@ Two tables. `shortLink` holds the links:
 | --------------- | ------------ | ------------------------------------------------------------------------------------------------------ |
 | `code`          | string       | The code in the short URL, in lowercase, since codes aren't case-sensitive. Unique within its `scope`. |
 | `scope`         | string       | Whose codes it's among: `""` for the app's, or an organization's id for one made on its domains.       |
-| `owner`         | string       | `user:{userId}` or `org:{orgId}`, so a list of a person's and their organization's links is one query. |
+| `owner`         | string       | `user:{userId}` or `org:{orgId}`.                                                                      |
 | `orgId`         | string       | The organization the link was made in, or `""` outside any.                                            |
 | `createdBy`     | string       | The user who made it.                                                                                  |
 | `url`           | string, null | The target of a URL link.                                                                              |
@@ -36,7 +36,9 @@ Indexes:
 - The unique index on `(code, scope)` keeps codes unique within each scope. It serves opening a link, which is one read,
   and a second on an organization's domain only when the first misses, and reading the links a grant cookie holds by
   their codes.
-- `(owner, createdAt)` serves lists of a person's or an organization's links, newest first.
+- `(owner, orgId, createdAt)` serves lists of a person's or an organization's own links, newest first, and removing them
+  when the owner goes.
+- `(createdBy, orgId, createdAt)` serves the links a member made in their organization, whoever owns them.
 - `(orgId, createdAt)` serves a manager's list of every link made in their organization.
 - `(subjectType, subjectId, createdAt)` serves a record's links and removing them when the record goes.
 
@@ -365,7 +367,8 @@ link's host wouldn't, such as when the page is on an organization's domain and t
   the caller's own, `user`, or their organization's, `org`. `sort: "clicks"` lists the most opened first, then the
   newest, such as for top links. Clicks keep coming while someone pages, so a link can move between pages, and a cursor
   works only with the order it came from. No index covers this order, so the database sorts the caller's links for each
-  page, which suits the hundreds of links an organization has, not millions.
+  page, which suits the hundreds of links an organization has, not millions. [How a list is read](#how-a-list-is-read)
+  has the queries.
 - `update({ id, url?, grantsView?, enabled?, expiresAt? })` changes a link and returns it. `grantsView` only takes
   `false`.
 - `remove({ id })` removes a link and returns `{ removed }`.
@@ -390,6 +393,30 @@ reach the record the link grants access to from the host `origin` gives.
 Errors are `ShortLinksError`s: `UNAUTHENTICATED`, `FORBIDDEN` when a rule refuses, `NOT_FOUND` for links and records the
 caller can't see or manage, `INVALID_INPUT` for a code, URL, target, owner or expiry that isn't allowed, and `CONFLICT`
 for a code that's taken in the link's scope.
+
+### How a list is read
+
+`list` asks for each kind of link the caller manages with a query of its own, then puts the answers together:
+
+| Caller                    | Queries                                                                                                        |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| In no organization        | The links they own that were made outside any.                                                                 |
+| Member of an organization | The links they own in it, the links they made in it, and the links they own that were made outside any.        |
+| Manager of its links      | Every link made in it, and the links they own that were made outside any.                                      |
+| Any, with `owner: "user"` | The links they own in their organization, if they have one, and the links they own that were made outside any. |
+| Any, with `owner: "org"`  | The links their organization owns, or, for a member who isn't a manager, the ones of those they made.          |
+
+- One query for all of them would join them with `OR`, which no index serves. SQLite then reads every link made outside
+  any organization, by anyone. Each query here follows an index that starts with the owner, the maker or the caller's
+  organization, so it reads none of those but the caller's own.
+- `orgId` is part of the owner and maker indexes for the same reason. With `(owner, createdAt)`, SQLite without
+  statistics rates that index and `(orgId, createdAt)` equal, and can take the second.
+- Each query has the page's order, cursor and size, so the first links of their answers together are the page. A link in
+  two answers, such as one a member both owns and made, is listed once.
+- Links that tie on every key but `id` are put in order by one more query for those ids. Databases compare strings in
+  their own ways, and the next page starts after an id as the database compares it, so an order made in JavaScript could
+  skip or repeat a link. A page where more than 90 links tie is read in halves, to stay under D1's limit of 100 bound
+  parameters.
 
 ## Events
 
