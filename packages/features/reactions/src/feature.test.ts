@@ -1,4 +1,4 @@
-import type { SQLInputValue } from "node:sqlite"
+import type { DatabaseSync, SQLInputValue } from "node:sqlite"
 import { createTestApp } from "@better-apps/testing"
 import {
   defineAction,
@@ -14,6 +14,17 @@ import { isEmoji, moveModel, normalizeEmoji, reactionEvents, reactionModel, reac
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 2, 9, minute))
+
+/** Ids, from every table, that MySQL's 36-character `id` columns would refuse. */
+function longIds(sqlite: DatabaseSync) {
+  const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
+  return tables.flatMap(({ name }) =>
+    sqlite
+      .prepare(`SELECT id FROM "${String(name)}" WHERE length(id) > 36`)
+      .all()
+      .map(({ id }) => `${String(name)}: ${String(id)}`)
+  )
+}
 
 describe("isEmoji", () => {
   it("accepts one emoji, with modifiers, joiners, flags and keycaps", () => {
@@ -657,10 +668,21 @@ describe("toClientEvent", () => {
   })
 })
 
-describe("with comments", () => {
-  // The id of a thread's row in reactions' table of move turns.
-  const turnId = (threadId: string) => JSON.stringify(["comments.thread", threadId])
+describe("a record with a 255-character id", () => {
+  it("gets rows whose own ids fit MySQL's id columns", async () => {
+    const { api, as, database } = setup()
+    const page = { subjectType: "page", subjectId: "p".repeat(255) } as const
+    await api.react({ ...page, emoji: "👍" }, as("ada"))
+    await api.react({ ...page, emoji: "👍" }, as("bob"))
+    await api.unreact({ ...page, emoji: "👍" }, as("bob"))
+    await api.moveSubject({ ...page, toOrgId: "globex" })
+    const count = (table: string) => database.sqlite.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get()
+    expect([count(reactionModel), count("reactionRemoval")]).toEqual([{ count: 1 }, { count: 1 }])
+    expect(longIds(database.sqlite)).toEqual([])
+  })
+})
 
+describe("with comments", () => {
   // Comments' subject types and events, as @better-apps/comments declares them, without its tables.
   function withComments({ open = false } = {}) {
     const threads = new Map([["t-1", { orgId: "acme", comments: new Set(["c-1", "c-2"]) }]])
@@ -725,7 +747,7 @@ describe("with comments", () => {
       database.sqlite.prepare(`SELECT COUNT(*) AS count FROM ${reactionModel} WHERE orgId = ?`).get(orgId)
     // Where reactions expect the thread to be, from the move they follow, or deleted.
     const turn = (threadId: string) =>
-      database.sqlite.prepare(`SELECT toOrgId, deleted FROM ${moveModel} WHERE id = ?`).get(turnId(threadId))
+      database.sqlite.prepare(`SELECT toOrgId, deleted FROM ${moveModel} WHERE id = ?`).get(threadId)
     return {
       api: app.api.reactions,
       emit: app.api.comments.emit,
@@ -963,13 +985,31 @@ describe("with comments", () => {
     expect(setup.inOrg("globex")).toEqual({ count: 20 })
   })
 
+  it("write ids that fit MySQL's id columns as threads move and are deleted", async () => {
+    const setup = withComments()
+    // Comments' ids are ULIDs.
+    const threadId = "01JFQ8Z5N3V7K2M4P6R8T0W1XY"
+    const commentId = "01JFQ8Z5N3V7K2M4P6R8T0W1XZ"
+    setup.threads.set(threadId, { orgId: "acme", comments: new Set([commentId]) })
+    await setup.api.react({ ...comment(commentId), emoji: "👍" }, setup.as("bob"))
+    setup.threads.set(threadId, { orgId: "globex", comments: new Set([commentId]) })
+    await setup.emit(moved(threadId, "globex", [commentId]))
+    expect(longIds(setup.database.sqlite)).toEqual([])
+    expect(setup.turn(threadId)).toEqual({ toOrgId: "globex", deleted: 0 })
+    setup.threads.delete(threadId)
+    const thread = { id: threadId, orgId: "globex" }
+    await setup.emit({ type: "thread.deleted", data: { thread, commentIds: [commentId] } })
+    expect(longIds(setup.database.sqlite)).toEqual([])
+    expect(setup.turn(threadId)).toEqual({ toOrgId: "", deleted: 1 })
+  })
+
   it("clear a turn no move or deletion has written for 30 days when another thread moves", async () => {
     const setup = withComments()
     await setup.emit({ type: "thread.deleted", data: { thread: { id: "t-old", orgId: "acme" }, commentIds: [] } })
     expect(setup.turn("t-old")).toEqual({ toOrgId: "", deleted: 1 })
     setup.database.sqlite
       .prepare(`UPDATE ${moveModel} SET heldAt = ? WHERE id = ?`)
-      .run(Date.now() - 31 * 24 * 60 * 60_000, turnId("t-old"))
+      .run(Date.now() - 31 * 24 * 60 * 60_000, "t-old")
     setup.threads.set("t-1", { orgId: "globex", comments: new Set(["c-1", "c-2"]) })
     await setup.emit(moved("t-1", "globex", ["c-1", "c-2"]))
     expect(setup.turn("t-old")).toBeUndefined()
@@ -1211,7 +1251,7 @@ describe("with comments", () => {
       setup.threads.delete("t-big")
       run(
         `INSERT INTO ${moveModel} (id, toOrgId, deleted, claim, heldAt) VALUES (?, '', 1, 'deleted', ?)`,
-        turnId("t-big"),
+        "t-big",
         Date.now()
       )
     })

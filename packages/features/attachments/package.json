@@ -46,6 +46,8 @@
     "react": "^19.0.0"
   },
   "devDependencies": {
+    "@better-apps/cli": "workspace:*",
+    "@better-apps/database-drizzle": "workspace:*",
     "@better-apps/react": "workspace:*",
     "@better-apps/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

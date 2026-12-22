@@ -1,8 +1,17 @@
 # Change Log - @better-apps/reactions
 
-<!-- This log was last generated on Tue, 22 Dec 2026 11:57:16 GMT and should not be manually modified. -->
+<!-- This log was last generated on Tue, 22 Dec 2026 21:06:01 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.1.2
+
+Tue, 22 Dec 2026 21:06:01 GMT
+
+### Patches
+
+- Save moves and deletions of comments' threads on MySQL. Their `reactionMove` ids were longer than the 36 characters a
+  MySQL `id` column holds, so each one failed. The id is now the thread's own (ajcraswell@gmail.com)
 
 ## 0.1.1
 

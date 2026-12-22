@@ -677,7 +677,11 @@ interface Turn {
   toOrgId: string
 }
 
-const turnId = (ref: ReactionSubject) => JSON.stringify([ref.subjectType, ref.subjectId])
+/**
+ * The id of a record's turn row: the record's own id, which fits the 36 characters MySQL's `id` columns hold. Only
+ * comments' threads are followed, so it needs no subject type.
+ */
+const turnId = (ref: ReactionSubject) => ref.subjectId
 
 const findTurn = async (db: Context["db"], subject: ReactionSubject) =>
   db.findOne<ReactionMove>({ model: moveModel, where: [{ field: "id", value: turnId(subject) }] })
