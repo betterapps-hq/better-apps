@@ -92,7 +92,10 @@ export const shortLinksSchema: FeatureSchema = {
     },
     indexes: [
       { fields: ["code", "scope"], name: "short_link_code", unique: true },
-      { fields: ["owner", "createdAt"], name: "short_link_by_owner" },
+      // The owner and maker indexes hold `orgId` so that lists use them. Without it, SQLite rates the organization index
+      // as good as these, and with it reads every link made outside any organization, where `orgId` is `""`.
+      { fields: ["owner", "orgId", "createdAt"], name: "short_link_by_owner" },
+      { fields: ["createdBy", "orgId", "createdAt"], name: "short_link_by_maker" },
       { fields: ["orgId", "createdAt"], name: "short_link_by_org" },
       { fields: ["subjectType", "subjectId", "createdAt"], name: "short_link_by_subject" }
     ]

@@ -49,7 +49,6 @@ import type {
   CreateLinkInput,
   LinkHosts,
   LinkRules,
-  LinkSort,
   LinkSource,
   LinkSubject,
   ListLinksInput,
@@ -60,6 +59,7 @@ import type {
   SubjectTypeOf,
   UpdateLinkInput
 } from "./options.js"
+import { decodeCursor, encodeCursor, readPage } from "./pages.js"
 import { clickModel, linkModel, shortLinksSchema, type ClickRow, type LinkRow } from "./schema.js"
 
 /** A page of links, in the order `list` was asked for: newest first, or most opened first with `sort: "clicks"`. */
@@ -749,48 +749,30 @@ async function get(config: Config, context: Context): Promise<ShortLink> {
   return present(prefixer(config, context.request), await requireLink(config, context, id))
 }
 
-/** The sort keys of each order, the first ones first. */
-const sortKeys: Record<LinkSort, readonly ("clicks" | "createdAt" | "id")[]> = {
-  newest: ["createdAt", "id"],
-  clicks: ["clicks", "createdAt", "id"]
-}
-
-/** The largest click count a cursor carries: the most a 32-bit integer column, as `clicks` is in most schemas, holds. */
-const maxClicks = 2_147_483_647
-
-/** A cursor after a row: its values of the order's sort keys. */
-function encodeCursor(row: LinkRow, sort: LinkSort): string {
-  const values = sortKeys[sort].map((key) => (key === "createdAt" ? row.createdAt.toISOString() : row[key]))
-  return btoa(JSON.stringify(values)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
-}
-
-function decodeCursor(cursor: string, sort: LinkSort): Partial<Pick<LinkRow, "clicks" | "createdAt" | "id">> {
-  try {
-    const values = JSON.parse(atob(cursor.replace(/-/g, "+").replace(/_/g, "/"))) as unknown[]
-    const keys = sortKeys[sort]
-    const [clicks, time, id] = keys.length === 3 ? values : [0, ...values]
-    const createdAt = new Date(String(time))
-    const year = createdAt.getUTCFullYear()
-    // Values every database takes, so a tampered cursor fails here rather than in the query: clicks within a 32-bit
-    // integer column, a date within years 1 to 9999, and an id of printable characters.
-    if (
-      Array.isArray(values) &&
-      values.length === keys.length &&
-      Number.isInteger(clicks) &&
-      (clicks as number) >= 0 &&
-      (clicks as number) <= maxClicks &&
-      typeof time === "string" &&
-      year >= 1 &&
-      year <= 9999 &&
-      typeof id === "string" &&
-      /^[!-~]{1,255}$/.test(id)
-    ) {
-      return keys.length === 3 ? { clicks: clicks as number, createdAt, id } : { createdAt, id }
-    }
-  } catch {
-    // Reported below.
+/**
+ * The links a caller manages, in the parts `list` asks for: those made in their organization, and their own made
+ * outside any. An index serves each part, so the database doesn't read everyone's links to find the caller's. A link can
+ * be in two parts.
+ */
+async function managedParts(config: Config, actor: Actor, owner: OwnerType | undefined): Promise<Where[][]> {
+  const orgId = actor.orgId ?? ""
+  const inside: Where = { field: "orgId", value: orgId }
+  const mine: Where = { field: "owner", value: ownerKey("user", actor.userId) }
+  const made: Where = { field: "createdBy", value: actor.userId }
+  // Whoever made it, a link made outside any organization is managed by its owner alone.
+  const ownOutside: Where[] = [mine, { field: "orgId", value: "" }]
+  if (orgId === "") {
+    return owner === "org" ? [] : [ownOutside]
   }
-  throw new ShortLinksError("INVALID_INPUT", "That page cursor isn't valid.")
+  if (owner === "user") {
+    return [[mine, inside], ownOutside]
+  }
+  const manager = await managesOrg(config, actor, orgId)
+  if (owner === "org") {
+    return [[{ field: "owner", value: ownerKey("org", orgId) }, inside, ...(manager ? [] : [made])]]
+  }
+  // A manager sees every link made in the organization. Others see the ones they own or made.
+  return manager ? [[inside], ownOutside] : [[mine, inside], [made, inside], ownOutside]
 }
 
 async function list(config: Config, context: Context): Promise<LinkPage> {
@@ -798,58 +780,35 @@ async function list(config: Config, context: Context): Promise<LinkPage> {
   if ((input.subjectType === undefined) !== (input.subjectId === undefined)) {
     throw new ShortLinksError("INVALID_INPUT", "Pass both `subjectType` and `subjectId` to list a record's links.")
   }
-  const where: Where[] = []
-  if (input.subjectType !== undefined && input.subjectId !== undefined) {
-    where.push({ field: "subjectType", value: input.subjectType }, { field: "subjectId", value: input.subjectId })
-  }
-  const { actor } = context
+  const record: Where[] =
+    input.subjectType !== undefined && input.subjectId !== undefined
+      ? [
+          { field: "subjectType", value: input.subjectType },
+          { field: "subjectId", value: input.subjectId }
+        ]
+      : []
+  let parts: Where[][] = [[]]
   if (!context.trusted) {
-    if (!actor) {
+    if (!context.actor) {
       throw new ShortLinksError("UNAUTHENTICATED", "Sign in to see your links.")
     }
-    // Lists hold the links the caller manages: those made in their organization, and their own made outside any. A link
-    // made outside any organization is always its maker's, so owning or making it is the same there.
-    const scope = actor.orgId ?? ""
-    const manager = actor.orgId !== null && (await managesOrg(config, actor, actor.orgId))
-    const mine: Where = { field: "owner", value: ownerKey("user", actor.userId) }
-    const made: Where = { field: "createdBy", value: actor.userId }
-    if (input.owner === "org") {
-      if (scope === "") {
-        return { links: [], cursor: null }
-      }
-      where.push({ field: "owner", value: ownerKey("org", scope) }, ...(manager ? [] : [made]))
-    } else {
-      where.push({ field: "orgId", operator: "in", value: [...new Set([scope, ""])] })
-      if (input.owner === "user") {
-        where.push(mine)
-      } else {
-        // A manager sees every link made in the organization. Others see the ones they own or made.
-        where.push(
-          { ...mine, connector: "OR" },
-          { ...made, connector: "OR" },
-          ...(manager ? [{ field: "orgId", value: scope, connector: "OR" } satisfies Where] : [])
-        )
-      }
-    }
-  } else if (where.length === 0) {
+    parts = await managedParts(config, context.actor, input.owner)
+  } else if (record.length === 0) {
     throw new ShortLinksError("INVALID_INPUT", "Server code without an actor lists one record's links at a time.")
   }
   const limit = input.limit ?? limits.linksPerPage
   const sort = input.sort ?? "newest"
   const after = input.cursor === undefined ? undefined : decodeCursor(input.cursor, sort)
-  const rows = await context.db.findMany<LinkRow>({
-    model: linkModel,
-    where,
-    sortBy: sortKeys[sort].map((field) => ({ field, direction: "desc" as const })),
-    after,
-    limit: limit + 1
-  })
-  const page = rows.slice(0, limit)
+  const { rows, more } = await readPage(
+    context.db,
+    parts.map((part) => [...part, ...record]),
+    { sort, after, limit }
+  )
   const prefix = prefixer(config, context.request)
-  const last = page.at(-1)
+  const last = rows.at(-1)
   return {
-    links: await Promise.all(page.map(async (row) => present(prefix, row))),
-    cursor: rows.length > limit && last ? encodeCursor(last, sort) : null
+    links: await Promise.all(rows.map(async (row) => present(prefix, row))),
+    cursor: more && last ? encodeCursor(last, sort) : null
   }
 }
 
