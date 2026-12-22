@@ -456,6 +456,25 @@ describe("listReactions", () => {
     })
   })
 
+  it("show a call with `actor: null` what a signed-out visitor sees, and refuse it the rest", async () => {
+    const { api, as } = setup()
+    const page = { subjectType: "page", subjectId: "home" } as const
+    await api.react({ ...inv1, emoji: "👍" }, as("ada"))
+    await api.react({ ...page, emoji: "👍" }, as("ada"))
+    const signedOut = { actor: null }
+    const onInvoice = { subjectType: "invoice", subjectIds: ["inv-1"] } as const
+    expect(await api.listReactions(onInvoice, signedOut)).toEqual({ "inv-1": [] })
+    expect(await api.listReactions({ subjectType: "page", subjectIds: ["home"] }, signedOut)).toEqual({
+      home: [{ emoji: "👍", count: 1, reacted: false }]
+    })
+    await expectCode(api.listReactors({ ...inv1, emoji: "👍" }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.listReactors({ ...page, emoji: "👍" }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.removeReactions(inv1, signedOut), "UNAUTHENTICATED")
+    // Server code that names no one is trusted.
+    expect((await api.listReactors({ ...inv1, emoji: "👍" })).userIds).toEqual(["ada"])
+    expect(await api.removeReactions(inv1)).toEqual({ removed: 1, done: true })
+  })
+
   it("take at most 50 records", async () => {
     const { post } = setup()
     const subjectIds = Array.from({ length: 51 }, (_, index) => `inv-${index}`)

@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Check access for server calls with `actor: null` and no request, as for a signed-out visitor. They skipped every check, so they could read and remove reactions on any record. For a trusted call, pass neither `actor` nor `request`",
+  "packageName": "@better-apps/reactions",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

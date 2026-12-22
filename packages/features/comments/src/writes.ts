@@ -16,7 +16,6 @@ import type {
 } from "./options.js"
 import {
   authorIdOf,
-  callerOf,
   mentionScope,
   forbid,
   loadThread,
@@ -98,17 +97,16 @@ async function writableMetadata(context: Context, rules: CommentRules, metadata:
 
 export async function createThread(config: Config, context: Context) {
   const author = requireAuthor(context)
-  const caller = callerOf(context)
   const original = context.input as CreateThreadInput
   const { subjectType, subjectId } = original
   const rules = subjectOf(config.subjects, subjectType)
   const ref = { subjectType, subjectId }
-  const orgId = await orgOf(context.subjects, caller, ref)
+  const orgId = await orgOf(context.subjects, context, ref)
   const requireAccess = async (visibility: string) => {
     if (!isDeclaredVisibility(rules, visibility)) {
       throw new CommentsError("INVALID_INPUT", `The "${subjectType}" subject type has no "${visibility}" visibility.`)
     }
-    const access = await accessTo(rules, context.subjects, caller, ref, visibility)
+    const access = await accessTo(rules, context.subjects, context, ref, visibility)
     requireView(access)
     forbid(access.comment, "You can't comment here.")
     return access
@@ -311,9 +309,9 @@ export async function editComment(config: Config, context: Context) {
   const original = context.input as EditCommentInput
   const comment = await loadComment(context, original.commentId)
   const thread = await loadThread(context, comment.threadId)
-  const { caller, access } = await threadAccess(config, context, thread)
+  const { access } = await threadAccess(config, context, thread)
   requireView(access)
-  forbid(caller.trusted || (wrote(author, comment) && access.comment), "Only the author can edit this comment.")
+  forbid(context.trusted || (wrote(author, comment) && access.comment), "Only the author can edit this comment.")
   if (comment.deletedAt || comment.body === null) {
     throw new CommentsError("INVALID_INPUT", "A deleted comment can't be edited.")
   }

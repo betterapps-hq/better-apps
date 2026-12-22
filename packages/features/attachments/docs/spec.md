@@ -214,8 +214,10 @@ All of them go through subject types, so a file follows its record's access.
   keeps the files on it, even from the person who attached them, until a moderator takes them off. **Reordering** needs
   `canUpload` too.
 - **Deleting a file kept on its own** needs its owner, or a member `canManage` allows. It comes off every record too.
-- **Server code** that passes neither an actor nor a request is trusted: it reads and removes anything, and attaches as
-  above. It can't upload, since a file is always someone's.
+- **Server code** that passes neither an actor nor a request is
+  [trusted](../../../core/better-apps/README.md#trusted-calls): it reads and removes anything, and attaches as above. It
+  can't upload, since a file is always someone's. With `actor: null`, it's a signed-out visitor, who sees only files on
+  public records.
 - A file someone can't see answers `NOT_FOUND`, as if it didn't exist.
 
 Attachments declares a subject type for files, `attachments.file`, with these rules, so other features can attach to a

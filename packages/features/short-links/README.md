@@ -73,7 +73,8 @@ with a catch-all route at `/s` in TanStack Start.
 - Only a link's managers read, change and remove it. For a link made outside any organization, that's its owner. For a
   link made in one, it's the member who owns or made it, while they're a member, and the members `canManage` allows. So
   someone who leaves can't change what they left behind, and the organization can turn it off. Others get `NOT_FOUND`.
-  Server code that passes neither an actor nor a request can manage any link.
+  Server code that passes neither an actor nor a request is [trusted](../../core/better-apps/README.md#trusted-calls),
+  so it can manage any link. With `actor: null`, it's a signed-out visitor and manages none.
 - Opening a link needs nothing. Whether the visitor can then see the record is up to the app, unless the link grants
   access.
 

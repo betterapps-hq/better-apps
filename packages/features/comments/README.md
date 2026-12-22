@@ -84,8 +84,9 @@ as "Former user".
   subject's default threads as a signed-out reader does, with names and no user ids. Writes never count a grant, so a
   link never lets anyone comment, reply, resolve or delete. A grant to the subject reaches its default threads and their
   comments as `comments.thread` and `comments.comment` subjects too, so their reactions show.
-- Server code that passes neither an actor nor a request is trusted, so it skips access checks. It still needs an author
-  to write: a user, or an external or system author with a name and an optional id.
+- Server code that passes neither an actor nor a request is [trusted](../../core/better-apps/README.md#trusted-calls),
+  so it skips access checks. With `actor: null`, it's a signed-out caller. A trusted call still needs an author to
+  write: a user, or an external or system author with a name and an optional id.
 - Before hooks run after the access check, keyed by action. They may change the input, but not the subject or thread. A
   hook that throws a `CommentsError` returns its code; any other error returns `REJECTED_BY_HOOK`.
 

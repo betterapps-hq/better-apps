@@ -181,9 +181,11 @@ Every action is a POST to `/api/apps/domains/<action>`, and `app.api.domains.<ac
   domains are on. A settings screen needs nothing else.
 - A `Domain` has `id`, `hostname`, `kind`, `status`, `certificate`, `primary`, `records`, `error`, `createdAt`,
   `lastCheckedAt`, `nextCheckAt` and `verifiedAt`.
-- The organization is the actor's. Server code that passes neither an actor nor a request is trusted, and names the
-  organization with `orgId` in the input of `list`, `add`, `check`, `remove` and `setPrimary`, such as to give a new
-  organization a subdomain when it signs up. A call with an actor that names another organization gets `FORBIDDEN`.
+- The organization is the actor's. Server code that passes neither an actor nor a request is
+  [trusted](../../../core/better-apps/README.md#trusted-calls), and names the organization with `orgId` in the input of
+  `list`, `add`, `check`, `remove` and `setPrimary`, such as to give a new organization a subdomain when it signs up. A
+  call with an actor that names another organization gets `FORBIDDEN`, and one with `actor: null` gets
+  `UNAUTHENTICATED`.
 - A domain id from another organization gets `NOT_FOUND`, the same as one that doesn't exist.
 
 ### Errors

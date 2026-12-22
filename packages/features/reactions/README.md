@@ -82,8 +82,9 @@ export const app = createBetterApps({
 - `removeReactions({ subjectType, subjectId, emoji?, userId? })` removes reactions on a record, for callers
   `canModerate` allows and for server code: all of them, or one emoji's, one person's, or both. Each call removes up to
   100 and returns `{ removed, done }`; call it again until `done` is `true`. The browser client does that for you.
-- Server code calls them for a user by passing `actor`. Server code that passes neither an actor nor a request reads
-  without access checks, but can't react, since a reaction is always someone's.
+- Server code calls them for a user by passing `actor`, or for a signed-out visitor with `actor: null`. Server code that
+  passes neither an actor nor a request is [trusted](../../core/better-apps/README.md#trusted-calls): it reads and
+  removes without access checks, but can't react, since a reaction is always someone's.
 - Errors are `ReactionsError`s: `UNAUTHENTICATED`, `NOT_FOUND` for records the caller can't see, `FORBIDDEN` when
   `canReact` or `canModerate` refuses, `INVALID_INPUT` for an emoji the record doesn't allow, `LIMIT_EXCEEDED` past
   `maxPerUser` or `maxEmojis`, and `CONFLICT` when a person's reactions on a record keep changing while one is saved.

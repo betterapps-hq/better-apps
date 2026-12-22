@@ -1159,6 +1159,19 @@ describe("permissions", () => {
     await expect(api.lookup({ hostname: "acme.yourapp.com" })).resolves.toMatchObject({ orgId: "acme" })
   })
 
+  it("refuse server code that passes `actor: null`, like a signed-out visitor", async () => {
+    const { api } = setup()
+    const { id: domainId } = await api.add({ kind: "subdomain", label: "acme", orgId: "acme" })
+    const visitor = { actor: null }
+    const refused = { code: "UNAUTHENTICATED" }
+    await expect(api.list({ orgId: "acme" }, visitor)).rejects.toMatchObject(refused)
+    await expect(api.add({ kind: "subdomain", label: "other", orgId: "acme" }, visitor)).rejects.toMatchObject(refused)
+    await expect(api.check({ domainId, orgId: "acme" }, visitor)).rejects.toMatchObject(refused)
+    await expect(api.setPrimary({ domainId: null, orgId: "acme" }, visitor)).rejects.toMatchObject(refused)
+    await expect(api.remove({ domainId, orgId: "acme" }, visitor)).rejects.toMatchObject(refused)
+    await expect(api.list({ orgId: "acme" })).resolves.toMatchObject({ domains: [{ id: domainId, primary: true }] })
+  })
+
   it("keep one set of domains for an app without organizations", async () => {
     const { api } = setup()
     await api.add({ kind: "subdomain", label: "solo", orgId: null })

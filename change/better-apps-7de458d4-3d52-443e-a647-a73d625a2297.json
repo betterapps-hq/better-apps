@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Treat `app.api` calls with `actor: null` and no request as a signed-out visitor's. Features took them for trusted server code and skipped every access check. A call is trusted only when it passes neither `actor` nor `request`, with or without an `author`, and action handlers read that from the new `trusted` field on their context",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

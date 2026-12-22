@@ -40,9 +40,15 @@ export interface CreateBetterAppsOptions<
 export interface ApiCallOptions {
   /** The request the call serves. The identity adapter reads the actor from it. */
   request?: Request | undefined
-  /** The actor to act as, instead of reading one from `request`. `null` acts as a signed-out visitor. */
+  /**
+   * The actor to act as, instead of reading one from `request`. `null` acts as a signed-out visitor. A call without
+   * an actor or a request is trusted, so it skips access checks, and `undefined` is the same as leaving it out.
+   */
   actor?: Actor | null | undefined
-  /** Attributes the call's writes to someone other than the actor, such as an email sender or a system job. */
+  /**
+   * Attributes the call's writes to someone other than the actor, such as an email sender or a system job. It doesn't
+   * change whose access is checked, or whether the call is trusted.
+   */
   author?: Author | undefined
   /** The original time of an imported change. The default is now. */
   createdAt?: Date | undefined
@@ -118,6 +124,7 @@ interface Call {
   silent: boolean
   source: "http" | "api"
   request: Request | null
+  trusted: boolean
   waitUntil: ((promise: Promise<unknown>) => void) | undefined
 }
 
@@ -306,6 +313,7 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
         silent: call.silent,
         source: call.source,
         request: call.request,
+        trusted: call.trusted,
         emit: events.emit
       })
       await events.flush()
@@ -353,6 +361,8 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
           silent: silent ?? false,
           source: "api",
           request: request ?? null,
+          // `actor: null` names a signed-out visitor, so only a call that leaves the actor out can be trusted.
+          trusted: given === undefined && !request,
           waitUntil
         })
       }
@@ -489,6 +499,7 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
         silent: false,
         source: "http",
         request,
+        trusted: false,
         waitUntil: context.waitUntil?.bind(context)
       })
       return Response.json(output ?? null)

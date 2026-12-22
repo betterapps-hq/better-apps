@@ -26,6 +26,13 @@ export interface ActionContext<Input> {
   /** The request, for an HTTP call or an `app.api` call that passed one. */
   request: Request | null
   /**
+   * Whether the app's own server code makes the call for nobody in particular, so it skips access checks: an `app.api`
+   * call that passes neither an `actor` nor a `request`. An `author` doesn't change it, since it says who wrote
+   * something, not who's asking. A call with `actor: null`, or a request nobody is signed in to, is a signed-out
+   * visitor's, and is never trusted.
+   */
+  trusted: boolean
+  /**
    * Emits one of the feature's events. It's written to the outbox with the action's next `db.batch`, or after the
    * handler returns, and delivered to subscribers once written, or by the next `app.deliverEvents()` with `later`.
    * Events nobody subscribes to are dropped.

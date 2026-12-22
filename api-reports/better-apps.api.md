@@ -18,6 +18,7 @@ export interface ActionContext<Input> {
     silent: boolean;
     source: "http" | "api";
     subjects: Subjects;
+    trusted: boolean;
 }
 
 // @public

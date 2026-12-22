@@ -173,6 +173,29 @@ describe("access", () => {
     expect(read.status).toBe(401)
   })
 
+  it("refuses `actor: null` like a signed-out visitor, and trusts a call that names no one", async () => {
+    const { api, as } = setup()
+    const staff = await api.createThread({ ...onInvoice, visibility: "staff", body: "Internal note" }, as("sam"))
+    const threadId = staff.thread.id
+    const signedOut = { actor: null }
+    await expectCode(api.getThread({ threadId }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.listThreads(onInvoice, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.countThreads({ subjectType: "invoice", subjectIds: ["inv-1"] }, signedOut), "UNAUTHENTICATED")
+    // An author says who wrote something, so it opens nothing for a visitor.
+    const author = { type: "system", name: "Importer" } as const
+    const visitor = { actor: null, author }
+    await expectCode(api.createThread({ ...onInvoice, body: "Hi" }, visitor), "UNAUTHENTICATED")
+    await expectCode(api.reply({ threadId, body: "Hi" }, visitor), "UNAUTHENTICATED")
+    await expectCode(api.editComment({ commentId: staff.comment.id, body: "Changed" }, visitor), "UNAUTHENTICATED")
+    await expectCode(api.deleteThread({ threadId }, visitor), "UNAUTHENTICATED")
+
+    await api.reply({ threadId, body: "Imported" }, { author })
+    expect((await api.getThread({ threadId })).comments.map((comment) => comment.bodyText)).toEqual([
+      "Internal note",
+      "Imported"
+    ])
+  })
+
   it("lets viewers who can't comment read but not write, such as on a locked invoice", async () => {
     const { api, as } = setup()
     const { thread } = await api.createThread(
