@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Find a record's threads by index when counting, moving, removing or recounting them. These read every thread in the app, so counts on a page slowed down as comments grew. Both indexes on `commentThread` now start with the record. Run `better-apps generate` and create a migration to get them",
+  "packageName": "@better-apps/comments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

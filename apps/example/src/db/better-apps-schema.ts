@@ -37,8 +37,8 @@ export const commentThread = sqliteTable(
     metadata: text("metadata", { mode: "json" })
   },
   (table) => [
-    index("comment_thread_by_activity").on(table.orgId, table.subjectType, table.subjectId, table.lastActivityAt),
-    index("comment_thread_by_creation").on(table.orgId, table.subjectType, table.subjectId, table.createdAt)
+    index("comment_thread_by_activity").on(table.subjectType, table.subjectId, table.orgId, table.lastActivityAt),
+    index("comment_thread_by_creation").on(table.subjectType, table.subjectId, table.orgId, table.createdAt)
   ]
 )
 
@@ -242,7 +242,8 @@ export const attachment = sqliteTable(
   (table) => [
     uniqueIndex("attachment_by_file_on_record").on(table.subjectType, table.subjectId, table.orgId, table.fileId),
     uniqueIndex("attachment_slot").on(table.subjectType, table.subjectId, table.orgId, table.slot),
-    index("attachment_by_file").on(table.fileId)
+    index("attachment_by_file").on(table.fileId),
+    index("attachment_by_creator").on(table.createdBy)
   ]
 )
 

@@ -61,7 +61,7 @@ One row per stored file.
 | `createdBy`       | string       | The user who uploaded it.                                                                        |
 | `name`            | string       | The file name, cleaned up: no folders or control characters, at most 255 characters.             |
 | `contentType`     | string       | The media type, lowercased, such as `image/png`.                                                 |
-| `size`            | number       | Bytes.                                                                                           |
+| `size`            | number       | Bytes, stored as a bigint so files over 2 GB fit on every database.                              |
 | `storageKey`      | string       | Where the bytes are in the storage adapter: `attachments/{id}`.                                  |
 | `status`          | enum         | `pending` until its bytes are confirmed, `ready` after, `deleted` while its bytes are removed.   |
 | `subjectType`     | string, null | For a file uploaded for records of one subject type: that type, whose limits it was checked by.  |
@@ -101,16 +101,16 @@ Indexes:
 - `(subjectType, subjectId, orgId, slot)`, unique: no record holds more than `maxFiles`, even when two uploads finish at
   the same moment. This is how reactions hold `maxPerUser`.
 - `(fileId)` serves a file's records.
+- `(createdBy)` serves handing a person's attachments to another user.
 
 `attachmentRemoval` remembers each attachment removed and each file deleted in the last hour, by its id. A second
 removal of the same one, such as a person deleting a draft while the sweep removes it, fails with its events, so each is
 reported once. Reactions does the same for its reactions.
 
 `attachmentMove` holds where attachments expect each comments' thread whose move or deletion they followed to be, keyed
-by `JSON.stringify([subjectType, subjectId])`: `toOrgId`, the organization of the move they're following, or `deleted`.
-`claim` is a new value each time a move takes the row. `heldAt` is when a move or deletion last wrote it, and rows
-nothing has written for 30 days are cleared as moves start or threads are deleted. See
-[Records that change](#records-that-change).
+by the thread's id: `toOrgId`, the organization of the move they're following, or `deleted`. `claim` is a new value each
+time a move takes the row. `heldAt` is when a move or deletion last wrote it, and rows nothing has written for 30 days
+are cleared as moves start or threads are deleted. See [Records that change](#records-that-change).
 
 ## Ownership
 

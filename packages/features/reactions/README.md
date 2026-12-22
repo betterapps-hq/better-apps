@@ -214,5 +214,5 @@ reaction's `slot`, its place among the person's reactions on the record, keep ea
 Counts and first uses are grouped from an index on the record, organization and emoji. `reactionRemoval` remembers each
 reaction removed in the last hour by its id, so a second removal of it fails rather than being reported twice.
 `reactionMove` holds where reactions expect each comments' thread whose move or deletion they followed to be, keyed by
-the thread, with a new `claim` each time a move takes it, until no move or deletion has written it for 30 days. Run
+the thread's id, with a new `claim` each time a move takes it, until no move or deletion has written it for 30 days. Run
 `better-apps generate` from [`@better-apps/cli`](../../tooling/cli/README.md) to add them to your schema.

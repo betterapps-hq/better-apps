@@ -666,6 +666,12 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@better-apps/cli':
+        specifier: workspace:*
+        version: link:../../tooling/cli
+      '@better-apps/database-drizzle':
+        specifier: workspace:*
+        version: link:../../adapters/database-drizzle
       '@better-apps/react':
         specifier: workspace:*
         version: link:../../integrations/react
