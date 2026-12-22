@@ -1,8 +1,22 @@
 # Change Log - @better-apps/comments
 
-<!-- This log was last generated on Thu, 12 Nov 2026 03:29:03 GMT and should not be manually modified. -->
+<!-- This log was last generated on Tue, 22 Dec 2026 11:57:16 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.1.1
+
+Tue, 22 Dec 2026 11:57:16 GMT
+
+### Patches
+
+- Check access for server calls with `actor: null` and no request, as for a signed-out visitor. They skipped every
+  check, so they could read and change any thread, staff threads included. For a trusted call, pass neither `actor` nor
+  `request` (ajcraswell@gmail.com)
+- Bump @better-apps/anchors to v0.1.1
+- Bump @better-apps/mentions to v0.1.1
+- Bump @better-apps/react to v0.1.2
+- Bump better-apps to v0.1.2
 
 ## 0.1.0
 

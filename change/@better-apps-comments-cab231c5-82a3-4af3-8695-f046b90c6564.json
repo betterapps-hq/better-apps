@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Check access for server calls with `actor: null` and no request, as for a signed-out visitor. They skipped every check, so they could read and change any thread, staff threads included. For a trusted call, pass neither `actor` nor `request`",
-  "packageName": "@better-apps/comments",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

@@ -2,6 +2,21 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Tue, 22 Dec 2026 11:57:16 GMT",
+      "version": "0.1.2",
+      "tag": "better-apps_v0.1.2",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "47d8f1a2bafb4b4bdb02722028386ec711213d8d",
+            "comment": "Treat `app.api` calls with `actor: null` and no request as a signed-out visitor's. Features took them for trusted server code and skipped every access check. A call is trusted only when it passes neither `actor` nor `request`, with or without an `author`, and action handlers read that from the new `trusted` field on their context"
+          }
+        ]
+      }
+    },
+    {
       "date": "Thu, 12 Nov 2026 03:29:03 GMT",
       "version": "0.1.0",
       "tag": "better-apps_v0.1.0",
