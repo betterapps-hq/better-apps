@@ -55,7 +55,7 @@ export type AttachmentFile = {
  * pages write only while the row still names that organization, so an older move never writes after a newer one.
  */
 export type AttachmentMove = {
-  /** The record, as `JSON.stringify([subjectType, subjectId])`. */
+  /** The record's own id. Only comments' threads are followed, so it needs no subject type. */
   id: string
   /** The organization the move being followed took the record to, or `""` for none. */
   toOrgId: string
@@ -92,7 +92,8 @@ export const attachmentsSchema: FeatureSchema = {
       createdBy: { type: "string" },
       name: { type: "string" },
       contentType: { type: "string" },
-      size: { type: "number" },
+      // An integer column on PostgreSQL or MySQL holds at most 2,147,483,647, so files over 2 GB need a bigint.
+      size: { type: "number", bigint: true },
       storageKey: { type: "string" },
       status: { type: ["pending", "ready", "deleted"], defaultValue: "pending" },
       subjectType: { type: "string", required: false },
@@ -125,7 +126,8 @@ export const attachmentsSchema: FeatureSchema = {
     indexes: [
       { fields: ["subjectType", "subjectId", "orgId", "fileId"], name: "attachment_by_file_on_record", unique: true },
       { fields: ["subjectType", "subjectId", "orgId", "slot"], name: "attachment_slot", unique: true },
-      { fields: ["fileId"], name: "attachment_by_file" }
+      { fields: ["fileId"], name: "attachment_by_file" },
+      { fields: ["createdBy"], name: "attachment_by_creator" }
     ]
   },
   // A removal writes a row keyed by the attachment's id, so a second removal of it, such as a cleanup racing a person

@@ -1,0 +1,57 @@
+import { generateSchema } from "@better-apps/cli"
+import { drizzleAdapter } from "@better-apps/database-drizzle"
+import { drizzle as drizzleMysql } from "drizzle-orm/mysql-proxy"
+import { drizzle as drizzlePg } from "drizzle-orm/pg-proxy"
+import { describe, expect, it, vi } from "vite-plus/test"
+import { setup } from "../test/app.js"
+import { attachments, memoryStorage } from "./index.js"
+
+describe("the attachments tables", () => {
+  it("find a person's files and attachments by index when they go to another user", async () => {
+    const { api, database } = setup()
+    const { sqlite } = database
+    const prepare = vi.spyOn(sqlite, "prepare")
+    await api.moveUser({ userId: "solo", toUserId: "bob" })
+    const updates = prepare.mock.calls.map(([sql]) => sql).filter((sql) => sql.startsWith('update "attachment'))
+    prepare.mockRestore()
+    const plans = updates.flatMap((sql) => sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all())
+    expect(plans.map(({ detail }) => detail)).toEqual([
+      expect.stringContaining("INDEX attachment_file_by_owner (owner=?)"),
+      expect.stringContaining("INDEX attachment_file_by_creator (createdBy=?)"),
+      expect.stringContaining("INDEX attachment_by_creator (createdBy=?)")
+    ])
+  })
+
+  it.each([
+    [
+      "PostgreSQL",
+      drizzleAdapter(
+        drizzlePg(async () => ({ rows: [] })),
+        { provider: "pg" }
+      )
+    ],
+    [
+      "MySQL",
+      drizzleAdapter(
+        drizzleMysql(async () => ({ rows: [] })),
+        { provider: "mysql" }
+      )
+    ]
+  ])("store sizes over 2 GB on %s", async (_, database) => {
+    const feature = attachments({ storage: memoryStorage(), subjects: { invoice: {} } })
+    const { code } = await generateSchema({ database, features: [feature] })
+    expect(code).toMatch(/size: bigint\(["']size["'], \{ mode: ["']number["'] \}\)\.notNull\(\)/)
+  })
+
+  it("read a size over 2 GB back as a number", async () => {
+    const { api, as, app } = setup({ maxSize: 5_000_000_000 })
+    const size = 3_000_000_000
+    const { file } = await api.createUpload(
+      { subjectType: "booking", name: "film.mp4", contentType: "video/mp4", size },
+      as("bob")
+    )
+    expect(await app.db.findOne({ model: "attachmentFile", where: [{ field: "id", value: file.id }] })).toMatchObject({
+      size
+    })
+  })
+})

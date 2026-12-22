@@ -6,7 +6,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 import { neon, neonConfig, Pool as NeonPool } from "@neondatabase/serverless"
 import { defineFeature } from "better-apps"
 import { drizzle as drizzleD1 } from "drizzle-orm/d1"
-import { boolean, int, json, mysqlTable, text as mysqlText, timestamp, varchar } from "drizzle-orm/mysql-core"
+import { bigint, boolean, int, json, mysqlTable, text as mysqlText, timestamp, varchar } from "drizzle-orm/mysql-core"
 import { drizzle as drizzleMysqlProxy } from "drizzle-orm/mysql-proxy"
 import { drizzle as drizzleMysql } from "drizzle-orm/mysql2"
 import { drizzle as drizzleNeonHttp } from "drizzle-orm/neon-http"
@@ -29,6 +29,7 @@ export const comments = defineFeature({
         body: { type: "string", required: true },
         authorName: { type: "string", required: false, fieldName: "author" },
         score: { type: "number", required: true, defaultValue: 0 },
+        views: { type: "number", required: false, bigint: true },
         pinned: { type: "boolean", required: true, defaultValue: false },
         tags: { type: "string[]", required: false },
         metadata: { type: "json", required: false },
@@ -52,6 +53,7 @@ const comment = sqliteTable("comment", {
   body: text("body").notNull(),
   author: text("author"),
   score: integer("score").default(0).notNull(),
+  views: integer("views"),
   pinned: integer("pinned", { mode: "boolean" }).default(false).notNull(),
   tags: text("tags", { mode: "json" }),
   metadata: text("metadata", { mode: "json" }),
@@ -73,6 +75,7 @@ const pgComment = pgCore.pgTable("comment", {
   body: pgCore.text("body").notNull(),
   author: pgCore.text("author"),
   score: pgCore.integer("score").default(0).notNull(),
+  views: pgCore.bigint("views", { mode: "number" }),
   pinned: pgCore.boolean("pinned").default(false).notNull(),
   tags: pgCore.text("tags").array(),
   metadata: pgCore.jsonb("metadata"),
@@ -96,6 +99,7 @@ function defineMysqlSchema(metadata: "json" | "text") {
     body: mysqlText("body").notNull(),
     author: mysqlText("author"),
     score: int("score").default(0).notNull(),
+    views: bigint("views", { mode: "number" }),
     pinned: boolean("pinned").default(false).notNull(),
     tags: mysqlText("tags"),
     metadata: metadata === "json" ? json("metadata") : mysqlText("metadata"),
@@ -118,7 +122,8 @@ const mysqlStandInSchema = defineMysqlSchema("text")
 const sqliteTables = [
   `CREATE TABLE comment (
     id TEXT PRIMARY KEY, subject_id TEXT NOT NULL, body TEXT NOT NULL, author TEXT, score INTEGER DEFAULT 0 NOT NULL,
-    pinned INTEGER DEFAULT false NOT NULL, tags TEXT, metadata TEXT, created_at INTEGER NOT NULL, updated_at INTEGER
+    views INTEGER, pinned INTEGER DEFAULT false NOT NULL, tags TEXT, metadata TEXT, created_at INTEGER NOT NULL,
+    updated_at INTEGER
   )`,
   `CREATE TABLE reaction (
     id TEXT PRIMARY KEY, comment_id TEXT NOT NULL REFERENCES comment(id) ON DELETE CASCADE, emoji TEXT NOT NULL
@@ -129,8 +134,8 @@ const postgresTables = `
   DROP TABLE IF EXISTS reaction, comment;
   CREATE TABLE comment (
     id text PRIMARY KEY, subject_id text NOT NULL, body text NOT NULL, author text, score integer DEFAULT 0 NOT NULL,
-    pinned boolean DEFAULT false NOT NULL, tags text[], metadata jsonb, created_at timestamp DEFAULT now() NOT NULL,
-    updated_at timestamp
+    views bigint, pinned boolean DEFAULT false NOT NULL, tags text[], metadata jsonb,
+    created_at timestamp DEFAULT now() NOT NULL, updated_at timestamp
   );
   CREATE TABLE reaction (
     id text PRIMARY KEY, comment_id text NOT NULL REFERENCES comment(id) ON DELETE CASCADE, emoji text NOT NULL
@@ -141,7 +146,7 @@ const mysqlTables = `
   DROP TABLE IF EXISTS reaction, comment;
   CREATE TABLE comment (
     id varchar(36) PRIMARY KEY, subject_id text NOT NULL, body text NOT NULL, author text, score int DEFAULT 0 NOT NULL,
-    pinned boolean DEFAULT false NOT NULL, tags text, metadata json,
+    views bigint, pinned boolean DEFAULT false NOT NULL, tags text, metadata json,
     created_at timestamp(3) DEFAULT CURRENT_TIMESTAMP(3) NOT NULL, updated_at timestamp(3) NULL
   );
   CREATE TABLE reaction (

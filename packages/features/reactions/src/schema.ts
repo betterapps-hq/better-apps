@@ -15,7 +15,7 @@ export const moveModel = "reactionMove"
  * pages write only while the row still names that organization, so an older move never writes after a newer one.
  */
 export type ReactionMove = {
-  /** The record, as `JSON.stringify([subjectType, subjectId])`. */
+  /** The record's own id. Only comments' threads are followed, so it needs no subject type. */
   id: string
   /** The organization the move being followed took the record to, or `""` for none. */
   toOrgId: string
