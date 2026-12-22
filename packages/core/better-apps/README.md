@@ -204,7 +204,7 @@ const mayComment = shares.some((share) => share.metadata?.canComment === true)
 - The cookie holds a random secret, and the id is a hash of it and the record. So the id is safe to show to others, and
   differs on every record. Clearing cookies, or another browser, makes a new guest.
 
-The [visitors spec](docs/visitors.md) covers what short links and comments will build on this.
+[Visitors and shared access](docs/visitors.md) covers the rules behind this, and what each feature shares and allows.
 
 ## Identity
 
