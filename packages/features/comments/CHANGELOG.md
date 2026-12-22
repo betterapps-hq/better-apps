@@ -1,8 +1,18 @@
 # Change Log - @better-apps/comments
 
-<!-- This log was last generated on Tue, 22 Dec 2026 21:06:01 GMT and should not be manually modified. -->
+<!-- This log was last generated on Tue, 22 Dec 2026 21:13:43 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.1.3
+
+Tue, 22 Dec 2026 21:13:43 GMT
+
+### Patches
+
+- Keep the mentions in a thread's comments listed when `moveSubject` moves it to another organization. They were missing
+  from everyone's list (ajcraswell@gmail.com)
+- Bump @better-apps/mentions to v0.2.0
 
 ## 0.1.2
 

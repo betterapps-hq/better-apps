@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Keep the mentions in a thread's comments listed when `moveSubject` moves it to another organization. They were missing from everyone's list",
-  "packageName": "@better-apps/comments",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
