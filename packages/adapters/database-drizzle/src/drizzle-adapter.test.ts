@@ -72,6 +72,20 @@ describe.each(databases)("drizzleAdapter on $name", ({ connect, dispose, unavail
       expect(found).toMatchObject({ metadata: database.provider === "pg" ? 123 : "123", tags: ["true"] })
     })
 
+    it("reads a bigint field back as a number, past what 32 bits hold", async () => {
+      const views = 3_000_000_000
+      expect(await addComment({ id: "c1", views })).toMatchObject({ views })
+      const [batched] = await adapter.batch([
+        { type: "create", model: "comment", data: { id: "c2", subjectId: "post", body: "Hi", views: views + 1 } }
+      ])
+      expect(batched).toMatchObject({ views: views + 1 })
+      const found = await adapter.findMany({
+        model: "comment",
+        where: [{ field: "views", operator: "gt", value: views }]
+      })
+      expect(found).toMatchObject([{ id: "c2", views: views + 1 }])
+    })
+
     it("keeps a given id and accepts dates sent as strings", async () => {
       const created = await addComment({ id: "c1", createdAt: "2026-01-02T03:04:05.678Z" })
       expect(created.id).toBe("c1")

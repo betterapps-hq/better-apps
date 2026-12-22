@@ -1,4 +1,4 @@
-import type { SQLInputValue } from "node:sqlite"
+import type { DatabaseSync, SQLInputValue } from "node:sqlite"
 import { createTestApp } from "@better-apps/testing"
 import {
   defineAction,
@@ -9,7 +9,7 @@ import {
   type SubjectDefinition
 } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { subjects, users } from "../test/app.js"
+import { setup as setupApp, subjects, users } from "../test/app.js"
 import { attachmentEvents, attachmentModel, attachments, fileModel, memoryStorage, moveModel } from "./index.js"
 
 // Comments' subject types and events, as @better-apps/comments declares them, without its tables.
@@ -76,9 +76,7 @@ function withComments() {
     )
   // Where attachments expect the thread to be, from the move they follow, or deleted.
   const turn = (threadId: string) =>
-    database.sqlite
-      .prepare(`SELECT toOrgId, deleted FROM ${moveModel} WHERE id = ?`)
-      .get(JSON.stringify(["comments.thread", threadId]))
+    database.sqlite.prepare(`SELECT toOrgId, deleted FROM ${moveModel} WHERE id = ?`).get(threadId)
   /** Puts a file on a comment or thread, as a person posting it. */
   const attach = async (subjectType: "comments.comment" | "comments.thread", subjectId: string) => {
     const created = await app.api.attachments.createUpload(
@@ -146,6 +144,17 @@ async function deliverLater(setup: ReturnType<typeof withComments>) {
   } finally {
     vi.useRealTimers()
   }
+}
+
+/** Ids, from every table, that MySQL's 36-character `id` columns would refuse. */
+function longIds(sqlite: DatabaseSync) {
+  const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
+  return tables.flatMap(({ name }) =>
+    sqlite
+      .prepare(`SELECT id FROM "${String(name)}" WHERE length(id) > 36`)
+      .all()
+      .map(({ id }) => `${String(name)}: ${String(id)}`)
+  )
 }
 
 /** A thread in acme with 15 comments of two files each, 30 in all, so a move takes two pages: 20, then 10. */
@@ -296,13 +305,31 @@ describe("with comments", () => {
     expect(setup.inOrg("globex")).toEqual([30, 30])
   })
 
+  it("writes ids that fit MySQL's id columns as threads move and are deleted", async () => {
+    const setup = withComments()
+    // Comments' ids are ULIDs.
+    const threadId = "01JFQ8Z5N3V7K2M4P6R8T0W1XY"
+    const commentId = "01JFQ8Z5N3V7K2M4P6R8T0W1XZ"
+    setup.threads.set(threadId, { orgId: "acme", comments: new Set([commentId]) })
+    await setup.attach("comments.comment", commentId)
+    setup.threads.set(threadId, { orgId: "globex", comments: new Set([commentId]) })
+    await setup.emit(moved(threadId, "globex", [commentId]))
+    expect(longIds(setup.database.sqlite)).toEqual([])
+    expect(setup.turn(threadId)).toEqual({ toOrgId: "globex", deleted: 0 })
+    setup.threads.delete(threadId)
+    const thread = { id: threadId, orgId: "globex" }
+    await setup.emit({ type: "thread.deleted", data: { thread, commentIds: [commentId] } })
+    expect(longIds(setup.database.sqlite)).toEqual([])
+    expect(setup.turn(threadId)).toEqual({ toOrgId: "", deleted: 1 })
+  })
+
   it("clears turn rows nothing has written for 30 days as a move starts", async () => {
     const setup = withComments()
     const days = (count: number) => Date.now() - count * 24 * 60 * 60_000
     const remember = (threadId: string, heldAt: number) =>
       setup.database.sqlite
         .prepare(`INSERT INTO ${moveModel} (id, toOrgId, deleted, claim, heldAt) VALUES (?, 'acme', 0, ?, ?)`)
-        .run(JSON.stringify(["comments.thread", threadId]), threadId, heldAt)
+        .run(threadId, threadId, heldAt)
     remember("t-old", days(31))
     remember("t-recent", days(29))
     setup.threads.set("t-1", { orgId: "globex", comments: new Set(["c-1", "c-2"]) })
@@ -435,7 +462,7 @@ describe("with comments", () => {
       setup.threads.delete("t-big")
       run(
         `INSERT INTO ${moveModel} (id, toOrgId, deleted, claim, heldAt) VALUES (?, '', 1, 'deleted', ?)`,
-        JSON.stringify(["comments.thread", "t-big"]),
+        "t-big",
         Date.now()
       )
     })
@@ -501,5 +528,19 @@ describe("with comments", () => {
     await deliver()
     expect(events("cleanup.continued")).toHaveLength(2)
     expect(count(attachmentModel)).toBe(0)
+  })
+})
+
+describe("a record with a 255-character id", () => {
+  it("gets rows whose own ids fit MySQL's id columns", async () => {
+    const { api, upload, database, count } = setupApp()
+    const page = { subjectType: "page", subjectId: "p".repeat(255) } as const
+    await upload("bob", page)
+    await api.moveSubject({ ...page, toOrgId: "globex" })
+    expect(count(attachmentModel)).toBe(1)
+    expect(longIds(database.sqlite)).toEqual([])
+    await api.removeSubject(page)
+    expect(count("attachmentRemoval")).toBeGreaterThan(0)
+    expect(longIds(database.sqlite)).toEqual([])
   })
 })

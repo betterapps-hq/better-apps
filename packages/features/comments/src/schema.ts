@@ -104,10 +104,11 @@ export function commentsSchema(additional: AdditionalFields = {}): FeatureSchema
         metadata: { type: "json", required: false },
         ...additional.thread
       },
+      // Both start with the record, since counts, moves and removals look its threads up in every organization.
       // Better Auth's schema format indexes declared fields only, so ties on time are broken by the id outside the index.
       indexes: [
-        { fields: ["orgId", "subjectType", "subjectId", "lastActivityAt"], name: "comment_thread_by_activity" },
-        { fields: ["orgId", "subjectType", "subjectId", "createdAt"], name: "comment_thread_by_creation" }
+        { fields: ["subjectType", "subjectId", "orgId", "lastActivityAt"], name: "comment_thread_by_activity" },
+        { fields: ["subjectType", "subjectId", "orgId", "createdAt"], name: "comment_thread_by_creation" }
       ]
     },
     [commentModel]: {
