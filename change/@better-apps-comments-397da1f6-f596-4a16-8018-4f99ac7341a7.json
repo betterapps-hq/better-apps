@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Share a thread and its comments with whoever their record is shared with, as the same person and with the same metadata, through the new `getShares`. It needs the version of `better-apps` that has it. A guest can't be a comment's author",
-  "packageName": "@better-apps/comments",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

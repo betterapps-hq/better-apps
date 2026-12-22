@@ -2,6 +2,27 @@
   "name": "@better-apps/identity-workos",
   "entries": [
     {
+      "date": "Tue, 22 Dec 2026 21:24:07 GMT",
+      "version": "0.2.0",
+      "tag": "@better-apps/identity-workos_v0.2.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/identity-workos",
+            "commit": "04fd8e9657974ddd23030fa2ebcd9025bd7bdba4",
+            "comment": "Say whether WorkOS has verified a user's email address, as `emailVerified`"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/identity-workos",
+            "comment": "Bump better-apps to v0.2.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Tue, 22 Dec 2026 11:57:16 GMT",
       "version": "0.1.2",
       "tag": "@better-apps/identity-workos_v0.1.2",

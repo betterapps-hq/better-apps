@@ -2,6 +2,21 @@
   "name": "@better-apps/database-drizzle",
   "entries": [
     {
+      "date": "Tue, 22 Dec 2026 21:24:07 GMT",
+      "version": "0.2.0",
+      "tag": "@better-apps/database-drizzle_v0.2.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump better-apps to v0.2.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Tue, 22 Dec 2026 11:57:16 GMT",
       "version": "0.1.2",
       "tag": "@better-apps/database-drizzle_v0.1.2",

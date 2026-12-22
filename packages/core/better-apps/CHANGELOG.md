@@ -1,8 +1,20 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Tue, 22 Dec 2026 11:57:16 GMT and should not be manually modified. -->
+<!-- This log was last generated on Tue, 22 Dec 2026 21:24:07 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.2.0
+
+Tue, 22 Dec 2026 21:24:07 GMT
+
+### Minor changes
+
+- Say who's visiting a record without an account. `subjects.getVisitor` and `getVisitors` return what was shared with
+  someone and who their writes belong to: a user, a person a share was made for, or a guest, whose id comes from the
+  cookie `guestCookie` writes. Breaking: a feature's `grants` now returns lists of shares from `getShares` instead of
+  yes or no from `canViewMany`, and is asked once for each signed-in user, and `Author` has a new `guest` type. `emit`
+  takes an `author`, users can have `emailVerified`, and actors can be `anonymous` (ajcraswell@gmail.com)
 
 ## 0.1.2
 
