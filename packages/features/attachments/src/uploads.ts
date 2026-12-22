@@ -1,7 +1,7 @@
 // Uploads: `createUpload` checks and writes a pending row and says where to send the bytes, the bytes go straight to
 // storage or through the upload route, and `completeUpload` checks what arrived and marks the file ready.
 import type { Actor, SubjectRef, WriteOperation } from "better-apps"
-import { canSeeFiles, isTrusted, orgOf, orgOwner, requireActor, userOwner, type Context } from "./access.js"
+import { canSeeFiles, orgOf, orgOwner, requireActor, userOwner, type Context } from "./access.js"
 import { checkLimits, settingsOf, type Config, type Limits } from "./config.js"
 import { AttachmentsError } from "./errors.js"
 import { cleanContentType, cleanName } from "./files.js"
@@ -172,7 +172,7 @@ const expiredUpload = () => new AttachmentsError("CONFLICT", "That upload expire
 /** The caller's own upload, or `NOT_FOUND`. Trusted server code can finish anyone's. */
 async function ownUpload(context: Context, fileId: string): Promise<AttachmentFile> {
   const file = await context.db.findOne<AttachmentFile>({ model: fileModel, where: [{ field: "id", value: fileId }] })
-  const mine = file !== null && (isTrusted(context) || file.createdBy === context.actor?.userId)
+  const mine = file !== null && (context.trusted || file.createdBy === context.actor?.userId)
   if (!file || !mine || file.status === "deleted") {
     throw new AttachmentsError("NOT_FOUND", "That upload doesn't exist, or it expired.")
   }
@@ -184,7 +184,7 @@ async function ownUpload(context: Context, fileId: string): Promise<AttachmentFi
  * its record, so finishing again never renews a signed URL. Trusted server code sees every file.
  */
 async function presentFinished(config: Config, context: Context, file: AttachmentFile): Promise<FileInfo> {
-  if (!isTrusted(context) && !(await canSeeFiles(context, context.actor, [file]))[0]) {
+  if (!context.trusted && !(await canSeeFiles(context, context.actor, [file]))[0]) {
     throw new AttachmentsError("NOT_FOUND", "That upload doesn't exist, or it expired.")
   }
   return present(config, file)
@@ -196,7 +196,7 @@ async function presentFinished(config: Config, context: Context, file: Attachmen
  */
 export async function completeUpload(config: Config, context: Context): Promise<CompleteUploadResult> {
   const { fileId } = context.input as { fileId: string }
-  if (!isTrusted(context)) {
+  if (!context.trusted) {
     requireActor(context, "Sign in to upload files.")
   }
   const file = await ownUpload(context, fileId)
@@ -272,7 +272,7 @@ export async function completeUpload(config: Config, context: Context): Promise<
   }
   try {
     // Who can add files may have changed since the upload started, such as on a record that's locked now.
-    if (!isTrusted(context)) {
+    if (!context.trusted) {
       await requireUploader(settingsOf(config, ref.subjectType), context, ref)
     }
     const [attached] = await addLinks(config, context, ref, [ready], {

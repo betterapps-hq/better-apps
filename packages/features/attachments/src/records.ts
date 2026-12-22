@@ -3,7 +3,6 @@ import type { Actor, SubjectRef, WriteOperation } from "better-apps"
 import {
   canPlaceIn,
   canSeeFiles,
-  isTrusted,
   isUnkept,
   orgOf,
   orgOwner,
@@ -126,7 +125,7 @@ export async function addLinks(
   if (added.failed.size === 0) {
     committed?.()
   }
-  const visible = isTrusted(context) || (actor !== null && (await context.subjects.canView(actor, ref)))
+  const visible = context.trusted || (actor !== null && (await context.subjects.canView(actor, ref)))
   if (!visible || (await orgOf(context.subjects, ref, actor)) !== orgId) {
     await removeLinks(config, context, added.links, "withdrawn")
     throw new AttachmentsError("NOT_FOUND", "That record doesn't exist, or you can't see it.")
@@ -148,7 +147,7 @@ export async function attach(config: Config, context: Context): Promise<{ files:
   const input = context.input as AttachInput
   const settings = settingsOf(config, input.subjectType)
   const ref: SubjectRef = { subjectType: input.subjectType, subjectId: input.subjectId }
-  const trusted = isTrusted(context)
+  const { trusted } = context
   const actor = trusted ? null : await requireUploader(settings, context, ref)
   const { author } = context
   const userId = actor?.userId ?? (author?.type === "user" ? author.userId : null)
@@ -227,7 +226,7 @@ export async function detach(config: Config, context: Context): Promise<{ remove
   const input = context.input as DetachInput
   const settings = settingsOf(config, input.subjectType)
   const ref: SubjectRef = { subjectType: input.subjectType, subjectId: input.subjectId }
-  const trusted = isTrusted(context)
+  const { trusted } = context
   if (!trusted) {
     const actor = requireActor(context, "Sign in to remove files.")
     if (!(await context.subjects.canView(actor, ref))) {
@@ -346,7 +345,7 @@ export async function getFile(config: Config, context: Context): Promise<FileInf
   if (!file || file.status === "deleted") {
     throw fileNotFound()
   }
-  if (!isTrusted(context)) {
+  if (!context.trusted) {
     const [allowed] = await canSeeFiles(context, context.actor, [file], context.request)
     if (!allowed) {
       throw context.actor ? fileNotFound() : new AttachmentsError("UNAUTHENTICATED", "Sign in to see this file.")
@@ -417,7 +416,7 @@ export async function deleteFile(config: Config, context: Context): Promise<{ de
   if (!file || file.status === "deleted") {
     return { deleted: false }
   }
-  if (!isTrusted(context)) {
+  if (!context.trusted) {
     const actor = requireActor(context, "Sign in to delete files.")
     if (file.status === "pending" || isUnkept(file)) {
       if (file.createdBy !== actor.userId) {

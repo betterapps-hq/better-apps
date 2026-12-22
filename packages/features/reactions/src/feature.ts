@@ -13,7 +13,6 @@ import {
 import { z } from "zod"
 import {
   isModerator,
-  isTrusted,
   orgOf,
   orgsOf,
   requireModerator,
@@ -854,7 +853,7 @@ async function listReactors(config: Config, context: Context): Promise<ReactorPa
   if (settings.reactorVisibility === "hidden" && !(await isModerator(settings.rules, context, input))) {
     throw new ReactionsError("FORBIDDEN", "Who reacted is kept private here.")
   }
-  if (settings.reactorVisibility === "viewers" && !isTrusted(context)) {
+  if (settings.reactorVisibility === "viewers" && !context.trusted) {
     const { actor } = context
     if (!actor) {
       throw new ReactionsError("UNAUTHENTICATED", "Sign in to see who reacted.")

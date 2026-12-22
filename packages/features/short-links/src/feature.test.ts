@@ -598,6 +598,25 @@ describe("managing links", () => {
     expect((await post("list", {})).status).toBe(401)
   })
 
+  it("refuses `actor: null` like a signed-out visitor, and trusts a call that names no one", async () => {
+    const { api, as } = setup()
+    const { id, code } = await api.create({ target: inv1 }, as("ada"))
+    const signedOut = { actor: null }
+    const days = { from: "2026-11-01", to: "2026-11-02" }
+    await expectCode(api.get({ id }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.list({ ...inv1 }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.update({ id, enabled: false }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.remove({ id }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.clicksByDay({ id, ...days }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.clickTotals({ ids: [id], ...days }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.clicksBy({ ids: [id], by: "host", ...days }, signedOut), "UNAUTHENTICATED")
+
+    expect(await api.get({ id })).toMatchObject({ code, enabled: true })
+    expect((await api.update({ id, enabled: false })).enabled).toBe(false)
+    expect((await api.clickTotals({ ids: [id], ...days })).links).toEqual([{ id, clicks: 0 }])
+    expect(await api.remove({ id })).toEqual({ removed: true })
+  })
+
   it("lets only a link's managers read, change and remove it", async () => {
     const { api, as, post, identity } = setup()
     const org = await api.create({ target: docs }, as("ada"))

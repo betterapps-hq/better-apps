@@ -8,7 +8,7 @@ import {
   type IdentityUser,
   type StandardSchemaV1
 } from "better-apps"
-import { accessTo, mentionable, nothing, orgOf, subjectOf, type Access, type Caller } from "./access.js"
+import { accessTo, mentionable, nothing, orgOf, subjectOf, type Access } from "./access.js"
 import { CommentsError } from "./errors.js"
 import type { BodyFormat } from "./formats.js"
 import type { BeforeHooks, CommentRules, HookArgs } from "./options.js"
@@ -25,17 +25,6 @@ export interface Config {
 }
 
 export type Context = ActionContext<unknown>
-
-/**
- * Who a call acts as. Server code that passes neither an actor nor a request is trusted, so its reads and writes skip
- * access checks; server code acting for a request or an actor is checked as that user.
- */
-export function callerOf(context: Context): Caller {
-  return {
-    actor: context.actor,
-    trusted: context.source === "api" && context.actor === null && context.request === null
-  }
-}
 
 /** The author of a write, or `UNAUTHENTICATED` without one. */
 export function requireAuthor(context: Context): Author {
@@ -73,13 +62,12 @@ export async function loadThread(context: Context, threadId: string): Promise<Co
  */
 export async function threadAccess(config: Config, context: Context, thread: CommentThread, request?: Request | null) {
   const rules = subjectOf(config.subjects, thread.subjectType)
-  const caller = callerOf(context)
   const ref = { subjectType: thread.subjectType, subjectId: thread.subjectId }
   let access: Access = nothing
-  if (caller.trusted || (await orgOf(context.subjects, caller, ref)) === thread.orgId) {
-    access = await accessTo(rules, context.subjects, caller, ref, thread.visibility, request)
+  if (context.trusted || (await orgOf(context.subjects, context, ref)) === thread.orgId) {
+    access = await accessTo(rules, context.subjects, context, ref, thread.visibility, request)
   }
-  return { rules, caller, access }
+  return { rules, access }
 }
 
 /** Refuses an action the caller can view but can't take. */

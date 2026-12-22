@@ -53,6 +53,8 @@ Server code calls the same actions through `app.api`, typed per feature:
 await app.api.notes.add({ text: "Imported" }, { author: { type: "system", name: "Importer" }, silent: true })
 ```
 
+The options say who a call is for. See [Trusted calls](#trusted-calls).
+
 Run `better-apps generate` from `@better-apps/cli` to write the schema file that `drizzle-kit` reads. Test features with
 [`@better-apps/testing`](../../tooling/testing/README.md).
 
@@ -76,7 +78,20 @@ Run `better-apps generate` from `@better-apps/cli` to write the schema file that
   [Access grants](#access-grants).
 
 An action's handler receives its checked `input`, the `db` adapter, the `actor`, the `author`, the `identity` adapter,
-`subjects`, `now`, `silent`, `source` (`http` or `api`), the `request` and `emit`.
+`subjects`, `now`, `silent`, `source` (`http` or `api`), the `request`, `trusted` and `emit`.
+
+## Trusted calls
+
+Features check the access of whoever a call is for. Server code says who that is:
+
+- `actor` names the user, and `request` acts as the user signed in to it.
+- `actor: null` is a signed-out visitor, and so is a request nobody is signed in to. Pass
+  `{ actor: session?.actor ?? null }` for a visitor who may not be signed in.
+- A call that passes neither is trusted, such as an import or a scheduled job, so it skips access checks.
+  `actor: undefined` is the same as passing none, so don't pass an actor that may be `undefined`.
+- `author` says who wrote something, not who's asking. A call that passes only an `author` is trusted.
+
+An action's handler reads the answer from `trusted`, which is always `false` over HTTP.
 
 ## Subjects
 

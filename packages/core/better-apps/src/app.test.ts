@@ -8,6 +8,7 @@ import {
   defineFeature,
   eventModel,
   type Actor,
+  type ApiCallOptions,
   type BetterAppsEvent,
   type BetterAppsFeature,
   type ErrorContext,
@@ -62,13 +63,14 @@ const notes = defineFeature({
       }
     }),
     whoAmI: defineAction({
-      handler: ({ actor, author, now, silent, source, request }) => ({
+      handler: ({ actor, author, now, silent, source, request, trusted }) => ({
         actor,
         author,
         now: now.toISOString(),
         silent,
         source,
-        hasRequest: request !== null
+        hasRequest: request !== null,
+        trusted
       })
     }),
     fail: defineAction({
@@ -136,7 +138,15 @@ describe("app.api", () => {
         createdAt,
         silent: true
       })
-    ).toEqual({ actor: ada, author, now: createdAt.toISOString(), silent: true, source: "api", hasRequest: true })
+    ).toEqual({
+      actor: ada,
+      author,
+      now: createdAt.toISOString(),
+      silent: true,
+      source: "api",
+      hasRequest: true,
+      trusted: false
+    })
   })
 
   it("acts as the given actor, or as nobody without one", async () => {
@@ -146,6 +156,30 @@ describe("app.api", () => {
       author: { type: "user", userId: "ada" }
     })
     expect(await app.api.notes.whoAmI()).toMatchObject({ actor: null, author: null, silent: false, hasRequest: false })
+  })
+
+  it.each<[string, ApiCallOptions | undefined]>([
+    ["no options", undefined],
+    ["only an author, such as an import's", { author: { type: "system", name: "Importer" }, silent: true }],
+    ["an undefined actor and request", { actor: undefined, request: undefined }]
+  ])("trusts a call with %s", async (_, options) => {
+    const { app } = setup()
+    expect(await app.api.notes.whoAmI(undefined, options)).toMatchObject({ actor: null, trusted: true })
+  })
+
+  it.each<[string, ApiCallOptions]>([
+    ["a signed-out visitor", { actor: null }],
+    ["a signed-out visitor, whoever its author is", { actor: null, author: { type: "system", name: "Importer" } }],
+    ["a request nobody is signed in to", { request: post("/") }],
+    ["a signed-out visitor's request", { actor: null, request: post("/") }]
+  ])("doesn't trust a call for %s", async (_, options) => {
+    const { app } = setup()
+    expect(await app.api.notes.whoAmI(undefined, options)).toMatchObject({ actor: null, trusted: false })
+  })
+
+  it("doesn't trust a call for an actor", async () => {
+    const { app } = setup()
+    expect(await app.api.notes.whoAmI(undefined, { actor: ada })).toMatchObject({ actor: ada, trusted: false })
   })
 
   it("calls server-only actions", async () => {
@@ -181,6 +215,14 @@ describe("app.handler", () => {
       source: "http",
       silent: false
     })
+  })
+
+  it("never trusts a request, signed in or not", async () => {
+    const { app } = setup()
+    const signedOut = await app.handler(post("/api/apps/notes/whoAmI"))
+    expect(await signedOut.json()).toMatchObject({ actor: null, trusted: false })
+    const signedIn = await app.handler(post("/api/apps/notes/whoAmI", undefined, { "x-user": "ada" }))
+    expect(await signedIn.json()).toMatchObject({ actor: ada, trusted: false })
   })
 
   it("answers on a custom base path", async () => {

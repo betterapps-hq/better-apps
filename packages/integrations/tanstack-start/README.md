@@ -137,8 +137,9 @@ The reader gets the context the server entry passed, plus what global request mi
 - `client()` sends each call to `app.handler` with the served request's headers, such as its cookies, and the app's
   `basePath`. Errors are thrown as `BetterAppsClientError`s, as in the browser. Create it while Start serves a request;
   outside one it throws.
-- Outside a request, such as in a script or a scheduled job, a call needs an `actor`, or it rejects. Inside global
-  request middleware the request context isn't ready yet, so calls there wait for delivery.
+- Outside a request, such as in a script or a scheduled job, a call needs an `actor`, or it rejects. `api` never makes a
+  [trusted call](../../core/better-apps/README.md#trusted-calls); use `app.api` for those. Inside global request
+  middleware the request context isn't ready yet, so calls there wait for delivery.
 - The package imports `@tanstack/react-start/server`, so it's for server code only. Start removes server function bodies
   and server route handlers from the browser bundle, with the imports only they use, and its import protection reports a
   server-only module that reaches the browser.

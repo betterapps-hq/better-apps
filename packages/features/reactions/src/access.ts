@@ -2,15 +2,11 @@ import type { ActionContext, Actor, SubjectRef, Subjects } from "better-apps"
 import { ReactionsError } from "./errors.js"
 import type { ReactionRules } from "./options.js"
 
-export type Context = ActionContext<unknown>
-
 /**
- * Server code that passes neither an actor nor a request is trusted, so its reads skip access checks. It can't react,
- * since a reaction is always someone's.
+ * What the actions receive. A `trusted` call's reads and removals skip access checks, but it can't react, since a
+ * reaction is always someone's.
  */
-export function isTrusted(context: Context): boolean {
-  return context.source === "api" && context.actor === null && context.request === null
-}
+export type Context = ActionContext<unknown>
 
 /** The organization that owns a subject, or `""` when the app has none. */
 export async function orgOf(subjects: Subjects, ref: SubjectRef, actor: Actor | null): Promise<string> {
@@ -38,7 +34,7 @@ export async function viewable(
   refs: readonly SubjectRef[],
   { request }: ReadOptions = {}
 ): Promise<boolean[]> {
-  if (isTrusted(context)) {
+  if (context.trusted) {
     return refs.map(() => true)
   }
   const { actor, subjects } = context
@@ -57,7 +53,7 @@ export async function requireView(context: Context, ref: SubjectRef, options: Re
   if (allowed) {
     return
   }
-  if (!context.actor && !isTrusted(context)) {
+  if (!context.actor && !context.trusted) {
     throw new ReactionsError("UNAUTHENTICATED", "Sign in to see these reactions.")
   }
   throw new ReactionsError("NOT_FOUND", "That record doesn't exist, or you can't see it.")
@@ -89,7 +85,7 @@ export async function requireReactor(rules: ReactionRules, context: Context, ref
  * `canModerate` allows on it. A grant the request carries, such as a share link, never makes anyone a moderator.
  */
 export async function isModerator(rules: ReactionRules, context: Context, ref: SubjectRef): Promise<boolean> {
-  if (isTrusted(context)) {
+  if (context.trusted) {
     return true
   }
   const { actor, subjects } = context
@@ -101,7 +97,7 @@ export async function isModerator(rules: ReactionRules, context: Context, ref: S
 
 /** Allows trusted server code, and signed-in users who can see the subject and moderate its reactions. */
 export async function requireModerator(rules: ReactionRules, context: Context, ref: SubjectRef): Promise<void> {
-  if (isTrusted(context)) {
+  if (context.trusted) {
     return
   }
   const { actor, subjects } = context

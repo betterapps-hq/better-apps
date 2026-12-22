@@ -1,4 +1,4 @@
-import type { Actor, SubjectArgs, SubjectCheck, SubjectRef, Subjects } from "better-apps"
+import type { ActionContext, Actor, SubjectArgs, SubjectCheck, SubjectRef, Subjects } from "better-apps"
 import { CommentsError } from "./errors.js"
 import type { CommentRules } from "./options.js"
 import type { CommentThread } from "./schema.js"
@@ -17,11 +17,8 @@ export interface Access {
   granted: boolean
 }
 
-/** Who a call acts as. Server code that names no actor is trusted, so access checks pass. */
-export interface Caller {
-  actor: Actor | null
-  trusted: boolean
-}
+/** Who a call acts as, which its context says. Access checks pass for a trusted call. */
+export type Caller = Pick<ActionContext<unknown>, "actor" | "trusted">
 
 const everything: Access = { view: true, comment: true, moderate: true, signInMayHelp: false, granted: false }
 

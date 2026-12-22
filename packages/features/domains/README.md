@@ -64,7 +64,8 @@ again. Call `app.api.domains.removeAll({ orgId })` when an organization is delet
   `{ domainId, orgId, hostname, kind, status, verified, primary }`, or `null`, ignoring case, a trailing dot and a port.
   `getPrimary({ orgId })`, server only, returns an organization's primary domain. `removeAll({ orgId })`, server only,
   removes an organization's domains, from the provider too.
-- Server code that passes neither an actor nor a request names the organization with `orgId`.
+- Server code that passes neither an actor nor a request is [trusted](../../core/better-apps/README.md#trusted-calls),
+  and names the organization with `orgId`. With `actor: null`, it gets `UNAUTHENTICATED`, like a signed-out visitor.
 - Errors are `DomainsError`s: `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `CONFLICT`,
   `LIMIT_EXCEEDED`, `RATE_LIMITED` and `PROVIDER_ERROR`, which answers 502.
 

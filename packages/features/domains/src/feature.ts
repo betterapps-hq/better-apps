@@ -54,19 +54,12 @@ export interface HostnameMatch {
   primary: boolean
 }
 
+/** What the actions receive. A `trusted` call names the organization in the input and skips `canManage`. */
 type Context = ActionContext<unknown>
-
-/**
- * Server code that passes neither an actor nor a request is trusted: it names the organization in the input and skips
- * `canManage`.
- */
-function isTrusted(context: Context): boolean {
-  return context.source === "api" && context.actor === null && context.request === null
-}
 
 /** The organization a call acts on, and the actor, or `null` for trusted server code. */
 function orgOf(context: Context, input: { orgId?: string | null | undefined }): { orgId: string; actor: Actor | null } {
-  if (isTrusted(context)) {
+  if (context.trusted) {
     return { orgId: input.orgId ?? "", actor: null }
   }
   const { actor } = context

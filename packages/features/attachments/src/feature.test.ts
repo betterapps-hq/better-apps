@@ -1080,6 +1080,37 @@ describe("taking files off and reordering", () => {
   })
 })
 
+describe("server code", () => {
+  it("is refused like a signed-out visitor when it passes `actor: null`, and trusted when it names no one", async () => {
+    const { api, as, upload, send } = setup()
+    const { file } = await upload("bob", inv1)
+    const draft = await upload("bob", { subjectType: "invoice" })
+    const started = await api.createUpload({ ...inv1, name: "a.txt", contentType: "text/plain", size: 3 }, as("bob"))
+    await send(started.upload, "abc")
+    const visitor = { actor: null }
+    const refused = { code: "UNAUTHENTICATED" }
+    const onInvoice = { subjectType: "invoice", subjectIds: ["inv-1"] } as const
+    expect(await api.listFiles(onInvoice, visitor)).toEqual({ "inv-1": [] })
+    await expect(api.getFile({ fileId: file.id }, visitor)).rejects.toMatchObject(refused)
+    await expect(api.completeUpload({ fileId: started.file.id }, visitor)).rejects.toMatchObject(refused)
+    await expect(api.detach({ ...inv1, fileId: file.id }, visitor)).rejects.toMatchObject(refused)
+    await expect(api.deleteFile({ fileId: draft.file.id }, visitor)).rejects.toMatchObject(refused)
+    // An author says who attaches the file, not that the call may.
+    await expect(
+      api.attach({ ...inv1, fileIds: [draft.file.id] }, { ...visitor, author: { type: "user", userId: "bob" } })
+    ).rejects.toMatchObject(refused)
+
+    expect(await api.getFile({ fileId: file.id })).toMatchObject({ id: file.id })
+    await api.completeUpload({ fileId: started.file.id })
+    await api.attach({ ...inv1, fileIds: [draft.file.id] }, { author: { type: "user", userId: "bob" } })
+    expect(await api.detach({ ...inv1, fileId: file.id })).toEqual({ removed: true })
+    expect((await api.listFiles(onInvoice))["inv-1"]?.map((entry) => entry.id)).toEqual([
+      started.file.id,
+      draft.file.id
+    ])
+  })
+})
+
 describe("files on their own", () => {
   it("belong to the organization by default, or to their uploader", async () => {
     const { api, as, upload } = setup()

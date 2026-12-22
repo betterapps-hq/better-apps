@@ -5,16 +5,7 @@ import { limits } from "./content.js"
 import { decodeCursor, encodeCursor } from "./cursor.js"
 import { CommentsError } from "./errors.js"
 import type { CommentEventData, ThreadEventData } from "./events.js"
-import {
-  callerOf,
-  forbid,
-  loadThread,
-  lookupUsers,
-  mentionScope,
-  threadAccess,
-  type Config,
-  type Context
-} from "./runtime.js"
+import { forbid, loadThread, lookupUsers, mentionScope, threadAccess, type Config, type Context } from "./runtime.js"
 import { commentModel, threadModel, type Comment, type CommentThread } from "./schema.js"
 
 /** A page of threads, with the users they name. */
@@ -74,17 +65,16 @@ export async function listThreads(config: Config, context: Context): Promise<Thr
   }
   const { subjectType, subjectId } = input
   const rules = subjectOf(config.subjects, subjectType)
-  const caller = callerOf(context)
   const ref = { subjectType, subjectId }
-  const access = await accessTo(rules, context.subjects, caller, ref, "default", context.request)
+  const access = await accessTo(rules, context.subjects, context, ref, "default", context.request)
   let visibilities: string[] = ["default"]
-  if (caller.trusted) {
+  if (context.trusted) {
     visibilities = ["default", ...Object.keys(rules.visibility ?? {})]
-  } else if (caller.actor && access.view && !access.granted) {
-    visibilities = await visibleTo(rules, { actor: caller.actor, subjectType, subjectId })
+  } else if (context.actor && access.view && !access.granted) {
+    visibilities = await visibleTo(rules, { actor: context.actor, subjectType, subjectId })
   }
   requireView(access)
-  const orgId = await orgOf(context.subjects, caller, ref)
+  const orgId = await orgOf(context.subjects, context, ref)
   const where: Where[] = [
     { field: "orgId", value: orgId },
     { field: "subjectType", value: subjectType },
@@ -123,7 +113,7 @@ export async function listThreads(config: Config, context: Context): Promise<Thr
   const last = threads.at(-1)
   const cursor = rows.length > limit && last ? encodeCursor(last[orderField], last.id) : null
   // Someone who sees the threads only through a grant, such as a share link, sees them as a signed-out reader does.
-  if ((!caller.actor && !caller.trusted) || access.granted) {
+  if ((!context.actor && !context.trusted) || access.granted) {
     return { threads: threads.map(publicThread), cursor, users: {} }
   }
   const users = await lookupUsers(
@@ -136,7 +126,7 @@ export async function listThreads(config: Config, context: Context): Promise<Thr
 export async function getThread(config: Config, context: Context): Promise<ThreadWithComments> {
   const input = context.input as { threadId: string; cursor?: string | undefined; limit?: number | undefined }
   const thread = await loadThread(context, input.threadId)
-  const { caller, access } = await threadAccess(config, context, thread, context.request)
+  const { access } = await threadAccess(config, context, thread, context.request)
   requireView(access)
   const limit = pageSize(input.limit, limits.commentsPerPage)
   const after = input.cursor === undefined ? undefined : decodeCursor(input.cursor)
@@ -154,7 +144,7 @@ export async function getThread(config: Config, context: Context): Promise<Threa
   const last = comments.at(-1)
   const cursor = rows.length > limit && last ? encodeCursor(last.createdAt, last.id) : null
   const users = await lookupUsers(context, [thread.createdBy, thread.resolvedBy ?? "", ...namedUsers(config, comments)])
-  if ((!caller.actor && !caller.trusted) || access.granted) {
+  if ((!context.actor && !context.trusted) || access.granted) {
     return {
       thread: publicThread(thread),
       comments: comments.map((comment) => publicComment(config, comment, users)),
@@ -172,13 +162,12 @@ export async function countThreads(
   const input = context.input as { subjectType: string; subjectIds: string[]; status?: "open" | "resolved" | undefined }
   const { subjectType } = input
   const rules = subjectOf(config.subjects, subjectType)
-  const caller = callerOf(context)
   const subjectIds = [...new Set(input.subjectIds)]
-  const { actor } = caller
+  const { actor } = context
   let allowed: readonly boolean[] = subjectIds.map(() => true)
   // Subjects seen only through a grant the request carries, such as a share link, count their default threads.
   const granted = new Set<string>()
-  if (!caller.trusted) {
+  if (!context.trusted) {
     allowed = await context.subjects.canViewMany(subjectIds.map((subjectId) => ({ actor, subjectType, subjectId })))
     const refused = subjectIds.filter((_, index) => !allowed[index])
     const { request } = context
@@ -200,7 +189,7 @@ export async function countThreads(
   const viewable = subjectIds.filter((_, index) => allowed[index])
   const allVisibilities = ["default", ...Object.keys(rules.visibility ?? {})]
   const visibleOn = async (subjectId: string) => {
-    if (caller.trusted) {
+    if (context.trusted) {
       return allVisibilities
     }
     return actor && !granted.has(subjectId) ? visibleTo(rules, { actor, subjectType, subjectId }) : ["default"]
@@ -208,7 +197,7 @@ export async function countThreads(
   const details = await Promise.all(
     viewable.map(async (subjectId) => ({
       subjectId,
-      orgId: await orgOf(context.subjects, caller, { subjectType, subjectId }),
+      orgId: await orgOf(context.subjects, context, { subjectType, subjectId }),
       visible: new Set(await visibleOn(subjectId))
     }))
   )
@@ -256,7 +245,7 @@ export async function suggestMentions(config: Config, context: Context): Promise
     // Suggestions for a new thread are checked as if it were a default thread on the subject.
     thread = {
       id: "",
-      orgId: await orgOf(context.subjects, callerOf(context), { subjectType, subjectId }),
+      orgId: await orgOf(context.subjects, context, { subjectType, subjectId }),
       subjectType,
       subjectId,
       visibility: "default",

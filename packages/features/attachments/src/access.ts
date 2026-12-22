@@ -2,6 +2,10 @@ import type { ActionContext, Actor, DatabaseAdapter, SubjectRef, Subjects } from
 import { AttachmentsError } from "./errors.js"
 import { attachmentModel, type Attachment, type AttachmentFile } from "./schema.js"
 
+/**
+ * What the actions receive. A `trusted` call's reads and removals skip access checks, but it can't upload, since a file
+ * is always someone's.
+ */
 export type Context = ActionContext<unknown>
 
 /** What access checks read: the database and the app's subjects. */
@@ -17,14 +21,6 @@ export function chunks<Item>(items: readonly Item[], size = chunkSize): Item[][]
     lists.push(items.slice(start, start + size))
   }
   return lists
-}
-
-/**
- * Server code that passes neither an actor nor a request is trusted, so its reads and removals skip access checks. It
- * can't upload, since a file is always someone's.
- */
-export function isTrusted(context: Context): boolean {
-  return context.source === "api" && context.actor === null && context.request === null
 }
 
 /** The organization that owns a subject, or `""` when the app has none. */
@@ -52,7 +48,7 @@ export async function canSeeRecords(
 
 /** Which records a caller can see the files of: trusted server code sees all of them. */
 export async function viewable(context: Context, refs: readonly SubjectRef[]): Promise<boolean[]> {
-  if (isTrusted(context)) {
+  if (context.trusted) {
     return refs.map(() => true)
   }
   return canSeeRecords(context.subjects, context.actor, refs, context.request)

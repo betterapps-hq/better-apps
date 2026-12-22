@@ -111,6 +111,7 @@ export const limits = {
   ...codeLimits
 } as const
 
+/** What the actions receive. A `trusted` call manages any link, but can't make one, since a link is someone's. */
 type Context = ActionContext<unknown>
 
 /** Short links' settings, checked once when the feature is created. */
@@ -342,11 +343,6 @@ async function present(prefix: Prefixer, row: LinkRow): Promise<ShortLink> {
   return toLink(row, await prefix.of(row))
 }
 
-/** Server code that passes neither an actor nor a request is trusted. It can't make links, since a link is someone's. */
-function isTrusted(context: Context): boolean {
-  return context.source === "api" && context.actor === null && context.request === null
-}
-
 /** How links work on a subject type, or `undefined` for one the feature doesn't have. */
 function rulesFor(config: Config, subjectType: string | null): LinkRules | undefined {
   return subjectType !== null && Object.hasOwn(config.subjects, subjectType) ? config.subjects[subjectType] : undefined
@@ -370,7 +366,7 @@ async function managesOrg(config: Config, actor: Actor, orgId: string): Promise<
  * link made in one, a member who owns or made it and the organization's managers.
  */
 async function manages(config: Config, context: Context, row: LinkRow): Promise<boolean> {
-  if (isTrusted(context)) {
+  if (context.trusted) {
     return true
   }
   const { actor } = context
@@ -413,7 +409,7 @@ async function requireLink(config: Config, context: Context, id: string): Promis
   if (row && (await manages(config, context, row))) {
     return row
   }
-  if (!context.actor && !isTrusted(context)) {
+  if (!context.actor && !context.trusted) {
     throw new ShortLinksError("UNAUTHENTICATED", "Sign in to manage links.")
   }
   throw new ShortLinksError("NOT_FOUND", "That link doesn't exist, or you can't manage it.")
@@ -449,7 +445,7 @@ function checkExpiry(expiresAt: Date | null | undefined): void {
 
 /** Refuses a link to a record the caller can't see or share. Trusted server code may link to any. */
 async function checkSharer(context: Context, rules: LinkRules, ref: SubjectRef): Promise<void> {
-  if (isTrusted(context)) {
+  if (context.trusted) {
     return
   }
   const { actor } = context
@@ -472,7 +468,7 @@ async function checkGrant(
   link: Pick<LinkRow, "owner" | "orgId">
 ): Promise<void> {
   const { actor } = context
-  if (!isTrusted(context)) {
+  if (!context.trusted) {
     const allowed =
       typeof rules.grantView === "function"
         ? actor !== null && (await rules.grantView({ actor, ...ref })) === true
@@ -807,7 +803,7 @@ async function list(config: Config, context: Context): Promise<LinkPage> {
     where.push({ field: "subjectType", value: input.subjectType }, { field: "subjectId", value: input.subjectId })
   }
   const { actor } = context
-  if (!isTrusted(context)) {
+  if (!context.trusted) {
     if (!actor) {
       throw new ShortLinksError("UNAUTHENTICATED", "Sign in to see your links.")
     }
@@ -1203,7 +1199,7 @@ function within(range: { start: Date; end: Date }): Where[] {
  */
 async function clickTotals(config: Config, context: Context): Promise<ClickTotals> {
   const input = context.input as ClickTotalsInput
-  if (!context.actor && !isTrusted(context)) {
+  if (!context.actor && !context.trusted) {
     throw new ShortLinksError("UNAUTHENTICATED", "Sign in to see your links.")
   }
   const range = rangeOf(input)
@@ -1241,7 +1237,7 @@ async function managedLinks(config: Config, context: Context, ids: readonly stri
  */
 async function clicksBy(config: Config, context: Context): Promise<ClicksBy> {
   const input = context.input as ClicksByInput
-  if (!context.actor && !isTrusted(context)) {
+  if (!context.actor && !context.trusted) {
     throw new ShortLinksError("UNAUTHENTICATED", "Sign in to see your links.")
   }
   const range = rangeOf(input)

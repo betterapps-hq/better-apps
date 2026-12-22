@@ -137,8 +137,9 @@ shortLinks({
   made outside any organization, that's its owner. For a link made in one, it's the member who owns or made it, while
   they're still a member, and the members `canManage` allows. Someone who leaves can't change or remove what they left
   behind; the organization's managers can. A link someone can't manage answers `NOT_FOUND`, as if it didn't exist.
-- **Server code** that passes neither an actor nor a request is trusted: it can read, change and remove any link, and
-  list a record's links. It can't make links.
+- **Server code** that passes neither an actor nor a request is
+  [trusted](../../../core/better-apps/README.md#trusted-calls): it can read, change and remove any link, and list a
+  record's links. It can't make links. With `actor: null`, it's a signed-out visitor and manages none.
 - **Opening a link** needs nothing. Anyone with the short URL is redirected. Whether they can then see the record is up
   to the app's subject rules, unless the link grants access.
 
