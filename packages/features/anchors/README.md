@@ -44,7 +44,10 @@ elementAnchorFor(element, root, point, { attributes: ["data-field"] })
 List only attributes that stay on the same element for everyone. One that holds state, such as `data-status="active"` on
 the current link, can sit on another element for the next viewer, and the pin would go with it.
 
-The list only affects new anchors. `resolveAnchor` finds a stored one by any selector `isSafeSelector` accepts.
+Ids that React's `useId` makes, such as `_r_1_`, don't count, alone or as part of a longer id. React numbers them as
+components mount, so the next viewer can have the same one on another element.
+
+All of this only affects new anchors. `resolveAnchor` finds a stored one by any selector `isSafeSelector` accepts.
 
 `@better-apps/anchors/react` keeps a pin in place:
 

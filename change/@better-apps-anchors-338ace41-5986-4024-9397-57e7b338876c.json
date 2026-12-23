@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Leave ids that React's `useId` makes, such as `_r_1_`, out of new anchors. React numbers them as components mount, so a pin could land on another element for the next viewer. Stored anchors resolve as before",
+  "packageName": "@better-apps/anchors",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
