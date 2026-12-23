@@ -2,6 +2,7 @@ import type { FeatureSchema } from "better-apps"
 import type { Flow, Person } from "./flow.js"
 import type { Progress } from "./moveRun.js"
 
+export const flowModel = "workflow"
 export const runModel = "workflowRun"
 export const stepModel = "workflowStep"
 export const assignmentModel = "workflowAssignment"
@@ -43,6 +44,20 @@ export type VoteTotals = { requirement: string; approved: number; rejected: numb
 /** A flow as a run keeps it, without its `data` schema. */
 export type Definition = Omit<Flow, "data">
 
+/** A flow an organization made. */
+export type FlowRow = {
+  id: string
+  /** The organization it belongs to, or `""` when the app has none. */
+  orgId: string
+  key: string
+  name: string
+  subjectTypes: string[]
+  /** Everything else about the flow. */
+  definition: Omit<Definition, "name">
+  enabled: boolean
+  version: number
+}
+
 export type RunRow = {
   id: string
   /** The organization that owns the record, or `""` when the app has none. */
@@ -73,6 +88,10 @@ export type RunRow = {
   starterPersonId: string | null
   starterName: string | null
   starterEmail: string | null
+  /** Whether they've been removed since, so no step asks them again. */
+  starterLeft: boolean
+  /** How often someone was taken out of it after it ended, so two people who leave at once don't undo each other. */
+  removals: number
   /** A hash of the organization, record, spot and flow while the run is open. Unique, so there's only one. */
   activeKey: string | null
   /** The same hash while it's the newest run. Unique, so runs are numbered one after another. */
@@ -156,6 +175,8 @@ export type LogDetails = {
   votes?: VoteTotals[]
   check?: string
   requirement?: string
+  /** What an admin decided a step was. */
+  decision?: Decision
   version?: string | null
   /** What was new about the record: its version, title or data. */
   changed?: ("version" | "title" | "data")[]
@@ -201,6 +222,18 @@ const ofStep = { type: "string", references: { model: stepModel, field: "id", on
 
 /** The tables workflows store. Removing a run removes everything under it. */
 export const workflowsSchema: FeatureSchema = {
+  [flowModel]: {
+    fields: {
+      orgId: { type: "string", defaultValue: "" },
+      key: { type: "string" },
+      name: { type: "string" },
+      subjectTypes: { type: "string[]" },
+      definition: { type: "json" },
+      enabled: { type: "boolean", defaultValue: true },
+      version: { type: "number" }
+    },
+    indexes: [{ fields: ["orgId", "key"], name: "workflow_by_key", unique: true }]
+  },
   [runModel]: {
     fields: {
       orgId: { type: "string", defaultValue: "" },
@@ -227,6 +260,8 @@ export const workflowsSchema: FeatureSchema = {
       starterPersonId: optionalString,
       starterName: optionalString,
       starterEmail: optionalString,
+      starterLeft: { type: "boolean", defaultValue: false },
+      removals: { type: "number", defaultValue: 0 },
       activeKey: { type: "string", required: false, unique: true },
       latestKey: { type: "string", required: false, unique: true },
       number: { type: "number" },

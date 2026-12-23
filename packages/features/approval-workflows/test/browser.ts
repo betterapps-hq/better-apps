@@ -3,16 +3,15 @@
 import { createBetterAppsClient } from "better-apps/client"
 import { createWorkflowsClient } from "../src/client.js"
 import type { Flow, WorkflowsOptions } from "../src/index.js"
-import { setup, visit, type Link, type UserId } from "./app.js"
+import { setup, visit, type DefaultRules, type ExtraOptions, type Link, type UserId } from "./app.js"
 
 /** Who a page is open for: a user, or someone who opened links. A test can change it, as a sign-in in another tab does. */
 export type Session = { userId: UserId | null; links?: readonly Link[] }
 
-export function browser<const Flows extends Record<string, Flow>>(
-  flows: Flows,
-  session: Session,
-  extra: Partial<Omit<WorkflowsOptions, "flows">> = {}
-) {
+export function browser<
+  const Flows extends Record<string, Flow>,
+  const Rules extends WorkflowsOptions["subjects"] = DefaultRules
+>(flows: Flows, session: Session, extra: ExtraOptions<Rules> = {}) {
   const server = setup(flows, extra)
   const { app, identity } = server
   const requests: string[] = []

@@ -150,6 +150,26 @@ export async function moveRun(
 }
 
 /**
+ * Sends a run straight to a step or an end. It asks no condition, so every requirement of the step applies and nothing a
+ * condition would have added is left out.
+ */
+export function sendRun(plan: Plan, to: string, progress: Progress): Move {
+  if (isEnd(to)) {
+    return { at: "end", state: to, progress, passedOver: [] }
+  }
+  if (progress.opened >= maxStepsPerRun) {
+    return { at: "limit", progress, passedOver: [] }
+  }
+  const arrived: Progress = {
+    ...progress,
+    opened: progress.opened + 1,
+    asked: { ...progress.asked, [to]: getStep(plan, to).requires.map(keyOf) },
+    stale: progress.stale.filter((key) => key !== to)
+  }
+  return { at: "step", step: to, progress: arrived, passedOver: [] }
+}
+
+/**
  * Moves a run whose record has changed. Returns the run's progress alone when the step it's at is open and `revises`, since
  * the people there are making the changes and nothing interrupts them. Once they've answered, that was for the old record.
  */

@@ -3,7 +3,7 @@ import { useBetterApps, useStore } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
 import { BetterAppsClientError } from "better-apps/client"
 import { useCallback, useEffect, useMemo, useState } from "react"
-import type { AppWorkflowsOptions, FlowRun, FlowRunAndViewer } from "./appTypes.js"
+import type { AnyRun, AppWorkflowsOptions, FlowRun, FlowRunAndViewer, OrganizationFlowRun } from "./appTypes.js"
 import {
   createWorkflowsClient,
   type Loaded,
@@ -21,19 +21,40 @@ import type { OneOfMany } from "./oneOfMany.js"
 import type {
   CancelInput,
   CheckKeyOf,
+  CreateFlowInput,
+  CreateFlowInputOf,
   ExtendInput,
   FlowKeyOf,
+  FlowRef,
+  OrgSubjectTypeOf,
+  OverrideInput,
+  OverrideInputOf,
+  OwnStartInputOf,
   PreviewInputOf,
+  ReassignInput,
+  RunFlowKeyOf,
+  StartInput,
   StartInputOf,
   SubjectTypeOf,
+  UpdateFlowInput,
+  UpdateFlowInputOf,
   WorkflowsOptions
 } from "./options.js"
+import type { OrganizationEntry, OrganizationHistoryInput } from "./organizationHistory.js"
+import type { OrganizationFlow, OrganizationFlowSummary } from "./orgFlows.js"
 import type { FlowPreview } from "./preview.js"
 import type { RunStatus } from "./readRuns.js"
 import { readKey } from "./reads.js"
 import type { RunAndViewer, RunViewer } from "./viewRuns.js"
 
-export type { AppWorkflowsOptions, FlowRun, FlowRunAndViewer, FlowStep } from "./appTypes.js"
+export type {
+  AnyRun,
+  AppWorkflowsOptions,
+  FlowRun,
+  FlowRunAndViewer,
+  FlowStep,
+  OrganizationFlowRun
+} from "./appTypes.js"
 export * from "./client.js"
 
 /** Where a read stands. */
@@ -74,7 +95,7 @@ type ServerOnly = "starter" | "validUntil"
 
 /** What starting one flow takes, besides its record. */
 export type FlowStartInput<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options>> =
-  StartInputOf<Options, Key> extends infer Start
+  OwnStartInputOf<Options, Key> extends infer Start
     ? Start extends unknown
       ? Omit<Start, "subjectType" | "subjectId" | "spot" | "flow" | ServerOnly>
       : never
@@ -90,24 +111,36 @@ export type SpotStartInput<Options extends WorkflowsOptions> =
 
 type StartArgs<Input> = Record<never, never> extends Input ? [input?: Input] : [input: Input]
 
-/** One flow's latest run on a record. Each write returns the run, or `null` when it was refused. */
-export type WorkflowResult<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options>> = ReadResult &
+/** A flow's latest run on a record. Each write returns the run, or `null` when it was refused. */
+type LatestRunResult<Run, StartInputs extends unknown[]> = ReadResult &
   WriteResult & {
     /** The latest run, or `null` when there's none the viewer can see. */
-    run: FlowRun<Options, Key> | null
+    run: Run | null
     /** What they can do. Nothing, until it has loaded. */
     viewer: RunViewer
-    start(...input: StartArgs<FlowStartInput<Options, Key>>): Promise<FlowRun<Options, Key> | null>
-    approve(said?: Said): Promise<FlowRun<Options, Key> | null>
-    reject(said?: Said): Promise<FlowRun<Options, Key> | null>
-    requestChanges(said?: Said): Promise<FlowRun<Options, Key> | null>
-    abstain(said?: Said): Promise<FlowRun<Options, Key> | null>
+    start(...input: StartInputs): Promise<Run | null>
+    approve(said?: Said): Promise<Run | null>
+    reject(said?: Said): Promise<Run | null>
+    requestChanges(said?: Said): Promise<Run | null>
+    abstain(said?: Said): Promise<Run | null>
     /** Takes back what they said at the open step. */
-    retract(): Promise<FlowRun<Options, Key> | null>
+    retract(): Promise<Run | null>
     /** Starts a run like an approved one, before its approval runs out or after. */
-    renew(): Promise<FlowRun<Options, Key> | null>
-    cancel(input?: { note?: string | undefined }): Promise<FlowRun<Options, Key> | null>
+    renew(): Promise<Run | null>
+    cancel(input?: { note?: string | undefined }): Promise<Run | null>
   }
+
+/** One of the app's own flows on a record. */
+export type WorkflowResult<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options>> = LatestRunResult<
+  FlowRun<Options, Key>,
+  StartArgs<FlowStartInput<Options, Key>>
+>
+
+/** An organization's flow on a record. Which `approvers` it needs is only known when it starts. */
+export type OrganizationWorkflowResult<Options extends WorkflowsOptions> = LatestRunResult<
+  OrganizationFlowRun<Options>,
+  [input?: Pick<StartInput, "anchor" | "version" | "title" | "data" | "approvers">]
+>
 
 export type RunsResult<Options extends WorkflowsOptions> = ReadResult &
   WriteResult & {
@@ -135,33 +168,57 @@ export type InboxResult<Options extends WorkflowsOptions> = PagedResult &
 export type ManagedRunsResult<Options extends WorkflowsOptions> = PagedResult &
   WriteResult & {
     runs: readonly FlowRunAndViewer<Options>[]
-    cancel(input: CancelInput): Promise<FlowRun<Options> | null>
+    /** Asks someone else at an open step, in place of `from` when it's there. */
+    reassign(input: ReassignInput): Promise<AnyRun<Options> | null>
+    /** Decides an open step whatever its count, or sends on a run that's stuck. */
+    override(input: OverrideInputOf<Options>): Promise<AnyRun<Options> | null>
+    /** Reminds whoever an open step is waiting on, at most once an hour. */
+    remind(input: { stepId: string }): Promise<AnyRun<Options> | null>
     /** Moves the end of an approval that hasn't run out. */
-    extend(input: ExtendInput): Promise<FlowRun<Options> | null>
+    extend(input: ExtendInput): Promise<AnyRun<Options> | null>
+    cancel(input: CancelInput): Promise<AnyRun<Options> | null>
   }
+
+/** The flows of the organization the viewer is acting in. Each call returns the flow, or `null` when it was refused. */
+export type OrganizationFlowsResult<Options extends WorkflowsOptions> = ReadResult & {
+  flows: readonly OrganizationFlowSummary[]
+  /** Reads a flow with its steps, to edit it. */
+  get(key: string): Promise<OrganizationFlow | null>
+  create(input: Omit<CreateFlowInputOf<Options>, "orgId">): Promise<OrganizationFlow | null>
+  update(input: Omit<UpdateFlowInputOf<Options>, "orgId">): Promise<OrganizationFlow | null>
+  remove(input: Omit<FlowRef, "orgId"> & { ifVersion?: number | undefined }): Promise<OrganizationFlow | null>
+  /** Why this hook's latest `get` or write was refused, until its next one. Its `issues` say what's wrong with a flow. */
+  writeError: Error | null
+}
 
 /** Which of an organization's runs to list. `check` can't be narrowed any further. */
 export type ManagedRunsFilter<Options extends WorkflowsOptions> =
   | {
       open?: boolean | undefined
       blocked?: boolean | undefined
-      flow?: FlowKeyOf<Options> | undefined
+      flow?: RunFlowKeyOf<Options> | undefined
       check?: undefined
     }
   | { check: CheckKeyOf<Options>; open?: undefined; blocked?: undefined; flow?: undefined }
 
 /** A record, flow and version whose approval to look up. */
 export type StatusTarget<Options extends WorkflowsOptions> = RecordTarget<SubjectTypeOf<Options>> & {
-  flow: FlowKeyOf<Options>
+  flow: RunFlowKeyOf<Options>
   /** What must be approved. Needed when the record's runs have one. */
   version?: string | null | undefined
 }
 
+/** Takes any of the app's own flows, and an organization's for the records that can have one. */
+type UseWorkflow<Options extends WorkflowsOptions> = (<Key extends FlowKeyOf<Options>>(
+  target: RecordTarget<SubjectTypeOf<Options>> & { flow: Key }
+) => WorkflowResult<Options, Key>) &
+  ([OrgSubjectTypeOf<Options>] extends [never]
+    ? unknown
+    : (target: RecordTarget<OrgSubjectTypeOf<Options>> & { flow: string }) => OrganizationWorkflowResult<Options>)
+
 type SharedHooks<Options extends WorkflowsOptions> = {
   /** Any flow's latest run on a record, with what the viewer can do about it. */
-  useWorkflow<Key extends FlowKeyOf<Options>>(
-    target: RecordTarget<SubjectTypeOf<Options>> & { flow: Key }
-  ): WorkflowResult<Options, Key>
+  useWorkflow: UseWorkflow<Options>
   /** A record's latest run for each spot and flow. */
   useRuns(record: RecordTarget<SubjectTypeOf<Options>>): RunsResult<Options>
   /** What's waiting on the signed-in person. */
@@ -178,6 +235,15 @@ type SharedHooks<Options extends WorkflowsOptions> = {
   useFlowPreview(input: PreviewInputOf<Options> | null): ReadResult & { preview: FlowPreview | null }
   /** The runs of the organization the viewer is acting in, for those who can manage them. */
   useManagedRuns(filter?: ManagedRunsFilter<Options>): ManagedRunsResult<Options>
+  /** The flows that organization made, for those who can manage it. */
+  useOrganizationFlows(): OrganizationFlowsResult<Options>
+  /**
+   * Everything that has happened to that organization's runs, the latest first. A new time each render would keep it
+   * loading, so pass one that stays the same, such as the start of a day.
+   */
+  useOrganizationHistory(
+    between?: Pick<OrganizationHistoryInput, "from" | "to">
+  ): PagedResult & { entries: readonly OrganizationEntry[] }
 }
 
 type FlowHooks<Options extends WorkflowsOptions> = {
@@ -250,28 +316,34 @@ function usePages<Name extends PagedName>(name: Name, input: Reads[Name]["input"
   return { key, items, result: { ...result, hasMore: cursor !== null, loadMore } }
 }
 
-/** Makes writes, and remembers why the latest was refused for as long as the hook is about the same thing. */
+/** Makes calls, and remembers why the latest was refused for as long as the hook is about the same thing. */
 function useWrites(about: string) {
   const workflows = useWorkflowsClient()
   const [refused, setRefused] = useState<{ about: string; error: Error } | null>(null)
-  useEffect(() => workflows.onReset(() => setRefused(null)), [workflows])
-  const refuse = useCallback((error: Error) => setRefused({ about, error }), [about])
+  const clear = useCallback(() => setRefused(null), [])
+  useEffect(() => workflows.onReset(clear), [workflows, clear])
+  const refuse = useCallback(
+    (caught: unknown) => {
+      // A call that a reset() cancelled was the previous person's, so it isn't reported.
+      if (!(caught instanceof BetterAppsClientError && caught.code === "ABORTED")) {
+        setRefused({ about, error: caught instanceof Error ? caught : new Error(String(caught)) })
+      }
+    },
+    [about]
+  )
   const write = useCallback(
     async <Name extends WriteName>(name: Name, input: unknown): Promise<Writes[Name] | null> => {
-      setRefused(null)
+      clear()
       try {
         return await workflows.write(name, input as never)
       } catch (caught) {
-        // A write that a reset() cancelled was the previous person's, so it isn't reported.
-        if (!(caught instanceof BetterAppsClientError && caught.code === "ABORTED")) {
-          refuse(caught instanceof Error ? caught : new Error(String(caught)))
-        }
+        refuse(caught)
         return null
       }
     },
-    [workflows, refuse]
+    [workflows, refuse, clear]
   )
-  return { write, refuse, writeError: refused?.about === about ? refused.error : null }
+  return { write, refuse, clear, writeError: refused?.about === about ? refused.error : null }
 }
 
 function recordOf({ subjectType, subjectId, spot }: RecordTarget) {
@@ -285,6 +357,9 @@ function authorOf({ author }: RunViewer) {
   }
   return author?.type === "external" ? { author: { type: author.type, id: author.id } } : {}
 }
+
+/** The writes that return one run. */
+type RunWriteName = { [Name in WriteName]: Writes[Name] extends RunAndViewer ? Name : never }[WriteName]
 
 const nothing: RunAndViewer<null> = {
   run: null,
@@ -300,8 +375,7 @@ function useWorkflow({ flow, ...record }: RecordTarget & { flow: string }) {
   const view = data ?? nothing
   const writes = useMemo(() => {
     const { run, viewer } = view
-    const send = async (name: Exclude<WriteName, "startMany" | "approveMany">, input: unknown) =>
-      (await write(name, input))?.run ?? null
+    const send = async (name: RunWriteName, input: unknown) => (await write(name, input))?.run ?? null
     // Each names what the page showed, so nobody responds to a step that opened after they last looked.
     const respond = (name: "approve" | "reject" | "requestChanges" | "abstain" | "retract") => async (said?: Said) => {
       if (!run?.step) {
@@ -411,14 +485,54 @@ function useFlowPreview(input: Reads["preview"]["input"] | null) {
 function useManagedRuns({ open, blocked, flow, check }: Reads["list"]["input"] = {}) {
   const { key, items, result } = usePages("list", { open, blocked, flow, check })
   const { write, writeError } = useWrites(key)
-  const writes = useMemo(
-    () => ({
-      cancel: async ({ id, note }: CancelInput) => (await write("cancel", { id, note }))?.run ?? null,
-      extend: async ({ id, validUntil }: ExtendInput) => (await write("extend", { id, validUntil }))?.run ?? null
-    }),
-    [write]
-  )
+  const writes = useMemo(() => {
+    const send = async (name: RunWriteName, input: unknown) => (await write(name, input))?.run ?? null
+    return {
+      reassign: async ({ stepId, requirement, from, to }: ReassignInput) =>
+        send("reassign", { stepId, requirement, from, to }),
+      override: async ({ stepId, decision, to, note }: OverrideInput) =>
+        send("override", { stepId, decision, to, note }),
+      remind: async ({ stepId }: { stepId: string }) => send("remind", { stepId }),
+      extend: async ({ id, validUntil }: ExtendInput) => send("extend", { id, validUntil }),
+      cancel: async ({ id, note }: CancelInput) => send("cancel", { id, note })
+    }
+  }, [write])
   return { runs: items, ...result, ...writes, writeError }
+}
+
+const noFlows: readonly OrganizationFlowSummary[] = []
+
+function useOrganizationFlows() {
+  const { workflows, key: about, data, result } = useRead("listFlows", undefined)
+  const { write, refuse, clear, writeError } = useWrites(about)
+  const calls = useMemo(
+    () => ({
+      get: async (key: string) => {
+        clear()
+        try {
+          const input = { key } as never
+          await workflows.load("getFlow", input)
+          return workflows.find("getFlow", input)?.data ?? null
+        } catch (caught) {
+          refuse(caught)
+          return null
+        }
+      },
+      create: async ({ key, subjectTypes, definition, enabled }: CreateFlowInput) =>
+        write("createFlow", { key, subjectTypes, definition, enabled }),
+      update: async ({ key, ifVersion, subjectTypes, definition, enabled }: UpdateFlowInput) =>
+        write("updateFlow", { key, ifVersion, subjectTypes, definition, enabled }),
+      remove: async ({ key, ifVersion }: { key: string; ifVersion?: number | undefined }) =>
+        write("removeFlow", { key, ifVersion })
+    }),
+    [workflows, write, refuse, clear]
+  )
+  return { flows: data ?? noFlows, ...result, ...calls, writeError }
+}
+
+function useOrganizationHistory({ from, to }: Pick<OrganizationHistoryInput, "from" | "to"> = {}) {
+  const { items, result } = usePages("organizationHistory", { from, to })
+  return { entries: items, ...result }
 }
 
 const shared = {
@@ -430,7 +544,9 @@ const shared = {
   useRunStatus,
   useRunStatuses,
   useFlowPreview,
-  useManagedRuns
+  useManagedRuns,
+  useOrganizationFlows,
+  useOrganizationHistory
 } satisfies Record<(typeof sharedHooks)[number], unknown>
 
 function flowHook(flow: string) {

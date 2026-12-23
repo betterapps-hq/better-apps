@@ -1,7 +1,7 @@
 import { BetterAppsError, type Actor, type StandardSchemaV1, type SubjectRef, type Subjects } from "better-apps"
 import { runInfo, stepInfo } from "./appCode.js"
 import { rulesFor, type Config } from "./config.js"
-import { WorkflowsError } from "./errors.js"
+import { WorkflowsError, refuseInput } from "./errors.js"
 import { definitionAt, type Context, type LoadedRun } from "./loadRun.js"
 import type { HookArgs } from "./options.js"
 import type { RunRow, StepRow } from "./schema.js"
@@ -19,7 +19,12 @@ export async function canManage(config: Config, actor: Actor | null, orgId: stri
 }
 
 /** Refuses anyone but the admins of a run's organization and the app's server. */
-export async function requireManager(config: Config, context: Context, run: RunRow): Promise<void> {
+export async function requireManager(
+  config: Config,
+  context: Context,
+  run: RunRow,
+  what: "run" | "step" = "run"
+): Promise<void> {
   const { actor, request, subjects, trusted } = context
   if (trusted || (await canManage(config, actor, run.orgId))) {
     return
@@ -30,7 +35,29 @@ export async function requireManager(config: Config, context: Context, run: RunR
   const { subjectType, subjectId } = run
   throw (await subjects.canView(actor, { subjectType, subjectId }, { request }))
     ? new WorkflowsError("FORBIDDEN", "Only an admin can do this.")
-    : notFound("run")
+    : notFound(what)
+}
+
+/**
+ * The organization an admin's call is about, which is the one they're acting in. Server code names it, with `null` for
+ * an app that has none.
+ */
+export async function requireOrgManager(
+  config: Config,
+  { actor, trusted }: Pick<Context, "actor" | "trusted">,
+  orgId: string | null | undefined
+): Promise<string> {
+  if (trusted) {
+    return orgId === undefined ? refuseInput("Name the organization, as the `orgId`.") : (orgId ?? "")
+  }
+  if (!actor) {
+    throw new WorkflowsError("UNAUTHENTICATED", "Sign in to do this.")
+  }
+  const own = actor.orgId ?? ""
+  if ((orgId !== undefined && (orgId ?? "") !== own) || !(await canManage(config, actor, own))) {
+    throw new WorkflowsError("FORBIDDEN", "Only an admin can do this.")
+  }
+  return own
 }
 
 /**

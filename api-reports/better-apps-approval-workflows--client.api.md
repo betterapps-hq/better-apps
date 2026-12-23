@@ -23,6 +23,7 @@ import { Store } from 'better-apps/client';
 import type { SubjectArgs } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
+import { SubjectRef } from 'better-apps';
 
 // @public
 export function createWorkflowsClient<App = BetterApp>(client: BetterAppsClient<App>): WorkflowsClient<App>;
@@ -39,7 +40,7 @@ export type Loaded<Item> = {
 };
 
 // @public
-export type PagedName = "list" | "inbox" | "history";
+export type PagedName = "list" | "inbox" | "history" | "organizationHistory";
 
 // @public
 export type Read<Data = unknown> = {
@@ -52,7 +53,7 @@ export type Read<Data = unknown> = {
 // Warning: (ae-forgotten-export) The symbol "InputOf" needs to be exported by the entry point client.d.ts
 //
 // @public
-export type ReadInput<App, Name extends ReadName> = Name extends "inbox" | "inboxCount" ? undefined : Name extends PagedName ? Omit<InputOf<App, Name>, "cursor" | "limit"> : InputOf<App, Name>;
+export type ReadInput<App, Name extends ReadName> = Name extends "inbox" | "inboxCount" | "listFlows" ? undefined : Name extends PagedName ? Omit<NonNullable<InputOf<App, Name>>, "cursor" | "limit" | "orgId"> : InputOf<App, Name>;
 
 // @public (undocumented)
 export type ReadName = keyof Reads;
@@ -88,6 +89,20 @@ export type Reads = {
     preview: {
         input: PreviewInput;
         data: FlowPreview;
+    };
+    listFlows: {
+        input: undefined;
+        data: OrganizationFlowSummary[];
+    };
+    getFlow: {
+        input: {
+            key: string;
+        };
+        data: OrganizationFlow;
+    };
+    organizationHistory: {
+        input: Pick<OrganizationHistoryInput, "from" | "to">;
+        data: Loaded<OrganizationEntry>;
     };
 };
 
@@ -136,20 +151,30 @@ export type Writes = {
     renew: RunAndViewer;
     cancel: RunAndViewer;
     extend: RunAndViewer;
+    reassign: RunAndViewer;
+    override: RunAndViewer;
+    remind: RunAndViewer;
+    createFlow: OrganizationFlow;
+    updateFlow: OrganizationFlow;
+    removeFlow: OrganizationFlow;
 };
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:32:9 - (ae-forgotten-export) The symbol "OneOfMany" needs to be exported by the entry point client.d.ts
-// dist/reads.d.ts:17:9 - (ae-forgotten-export) The symbol "GetInput" needs to be exported by the entry point client.d.ts
-// dist/reads.d.ts:18:9 - (ae-forgotten-export) The symbol "RunAndViewer" needs to be exported by the entry point client.d.ts
-// dist/reads.d.ts:18:9 - (ae-forgotten-export) The symbol "WorkflowRun" needs to be exported by the entry point client.d.ts
-// dist/reads.d.ts:21:9 - (ae-forgotten-export) The symbol "ListInput" needs to be exported by the entry point client.d.ts
-// dist/reads.d.ts:36:9 - (ae-forgotten-export) The symbol "HistoryEntry" needs to be exported by the entry point client.d.ts
-// dist/reads.d.ts:40:9 - (ae-forgotten-export) The symbol "StatusInput" needs to be exported by the entry point client.d.ts
-// dist/reads.d.ts:41:9 - (ae-forgotten-export) The symbol "RunStatus" needs to be exported by the entry point client.d.ts
-// dist/reads.d.ts:44:9 - (ae-forgotten-export) The symbol "PreviewInput" needs to be exported by the entry point client.d.ts
-// dist/reads.d.ts:45:9 - (ae-forgotten-export) The symbol "FlowPreview" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:33:9 - (ae-forgotten-export) The symbol "OneOfMany" needs to be exported by the entry point client.d.ts
+// dist/reads.d.ts:19:9 - (ae-forgotten-export) The symbol "GetInput" needs to be exported by the entry point client.d.ts
+// dist/reads.d.ts:20:9 - (ae-forgotten-export) The symbol "RunAndViewer" needs to be exported by the entry point client.d.ts
+// dist/reads.d.ts:20:9 - (ae-forgotten-export) The symbol "WorkflowRun" needs to be exported by the entry point client.d.ts
+// dist/reads.d.ts:23:9 - (ae-forgotten-export) The symbol "ListInput" needs to be exported by the entry point client.d.ts
+// dist/reads.d.ts:38:9 - (ae-forgotten-export) The symbol "HistoryEntry" needs to be exported by the entry point client.d.ts
+// dist/reads.d.ts:42:9 - (ae-forgotten-export) The symbol "StatusInput" needs to be exported by the entry point client.d.ts
+// dist/reads.d.ts:43:9 - (ae-forgotten-export) The symbol "RunStatus" needs to be exported by the entry point client.d.ts
+// dist/reads.d.ts:46:9 - (ae-forgotten-export) The symbol "PreviewInput" needs to be exported by the entry point client.d.ts
+// dist/reads.d.ts:47:9 - (ae-forgotten-export) The symbol "FlowPreview" needs to be exported by the entry point client.d.ts
+// dist/reads.d.ts:51:9 - (ae-forgotten-export) The symbol "OrganizationFlowSummary" needs to be exported by the entry point client.d.ts
+// dist/reads.d.ts:57:9 - (ae-forgotten-export) The symbol "OrganizationFlow" needs to be exported by the entry point client.d.ts
+// dist/reads.d.ts:60:9 - (ae-forgotten-export) The symbol "OrganizationHistoryInput" needs to be exported by the entry point client.d.ts
+// dist/reads.d.ts:61:9 - (ae-forgotten-export) The symbol "OrganizationEntry" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

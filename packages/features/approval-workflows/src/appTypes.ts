@@ -1,7 +1,7 @@
 import type { BetterApp, InferSchemaOutput, StandardSchemaV1 } from "better-apps"
 import type { Serialized } from "better-apps/client"
 import type { Flow } from "./flow.js"
-import type { FlowKeyOf, StepKeyOf, SubjectTypeOf, WorkflowsOptions } from "./options.js"
+import type { FlowKeyOf, OrgSubjectTypeOf, StepKeyOf, SubjectTypeOf, WorkflowsOptions } from "./options.js"
 import type { RunAndViewer, RunStep, WorkflowRun } from "./viewRuns.js"
 
 type WorkflowsOf<App> = App extends BetterApp<infer Features> ? Extract<Features[number], { id: "workflows" }> : never
@@ -31,5 +31,13 @@ export type FlowRun<Options extends WorkflowsOptions, Key extends FlowKeyOf<Opti
   }
 }[Key]
 
-/** A run of an app's own flows, with what the caller can do. */
-export type FlowRunAndViewer<Options extends WorkflowsOptions> = Omit<RunAndViewer, "run"> & { run: FlowRun<Options> }
+/** A run of a flow an organization made. `never` when an app doesn't let them. */
+export type OrganizationFlowRun<Options extends WorkflowsOptions> = [OrgSubjectTypeOf<Options>] extends [never]
+  ? never
+  : Omit<WorkflowRun, "subjectType"> & { subjectType: OrgSubjectTypeOf<Options> }
+
+/** Any run an app can have. */
+export type AnyRun<Options extends WorkflowsOptions> = FlowRun<Options> | OrganizationFlowRun<Options>
+
+/** Any run an app can have, with what the caller can do. */
+export type FlowRunAndViewer<Options extends WorkflowsOptions> = Omit<RunAndViewer, "run"> & { run: AnyRun<Options> }

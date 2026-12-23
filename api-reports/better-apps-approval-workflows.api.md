@@ -21,12 +21,22 @@ import { StandardSchemaV1 } from 'better-apps';
 import type { SubjectArgs } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
+import { SubjectRef } from 'better-apps';
 
 // @public
 export type AnchorInput = {
     kind: string;
     value: unknown;
     version?: string | null | undefined;
+};
+
+// @public
+export type AssignmentEventData = {
+    run: EventRun;
+    step: EventStep;
+    requirement: string;
+    person: EventPerson;
+    reason: "reassigned" | "left";
 };
 
 // @public
@@ -46,6 +56,16 @@ export type BeforeHooks = {
     }> | undefined;
     cancel?: Hook<CancelInput> | undefined;
     extend?: Hook<ExtendInput> | undefined;
+    reassign?: Hook<ReassignInput> | undefined;
+    override?: Hook<OverrideInput> | undefined;
+    remind?: Hook<{
+        stepId: string;
+    }> | undefined;
+    createFlow?: Hook<CreateFlowInput> | undefined;
+    updateFlow?: Hook<UpdateFlowInput> | undefined;
+    removeFlow?: Hook<FlowRef & {
+        ifVersion?: number | undefined;
+    }> | undefined;
 };
 
 // @public
@@ -118,6 +138,13 @@ export type Count = number | "all" | "majority" | {
 };
 
 // @public
+export type CreateFlowInput = FlowRef & {
+    subjectTypes: readonly string[];
+    definition: Definition;
+    enabled?: boolean | undefined;
+};
+
+// @public
 export type Deadline = {
     dueAfter: number;
     remindBefore?: number | undefined;
@@ -128,6 +155,9 @@ export type Deadline = {
 //
 // @public
 export type Decision = (typeof decisions)[number];
+
+// @public
+export type Definition = Omit<Flow, "data">;
 
 // @public
 export type Detour = Step & {
@@ -142,6 +172,16 @@ export type DueAtArgs = {
     step: StepInfo;
     openedAt: Date;
     dueAfter: number;
+};
+
+// @public
+export type EventFlow = {
+    orgId: string | null;
+    key: string;
+    name: string;
+    subjectTypes: string[];
+    enabled: boolean;
+    version: number;
 };
 
 // @public
@@ -205,6 +245,18 @@ export type Flow = {
 export type FlowPreview = {
     steps: PreviewStep[];
     state: "approved" | "rejected" | null;
+};
+
+// @public
+export type FlowProblem = {
+    step: string | null;
+    message: string;
+};
+
+// @public
+export type FlowRef = {
+    key: string;
+    orgId?: string | null | undefined;
 };
 
 // Warning: (ae-forgotten-export) The symbol "DataInput" needs to be exported by the entry point index.d.ts
@@ -274,6 +326,7 @@ export type LogDetails = {
     votes?: VoteTotals[];
     check?: string;
     requirement?: string;
+    decision?: Decision;
     version?: string | null;
     changed?: ("version" | "title" | "data")[];
     wentBack?: boolean;
@@ -303,7 +356,50 @@ export type OneOfMany<Result> = ({
 };
 
 // @public
+export type OrganizationEntry = HistoryEntry & {
+    run: Pick<WorkflowRun, "id" | "subjectType" | "subjectId" | "spot" | "flow" | "name" | "version" | "title">;
+};
+
+// @public
+export type OrganizationFlow = OrganizationFlowSummary & {
+    definition: Definition;
+};
+
+// @public
+export type OrganizationFlowSummary = {
+    key: string;
+    name: string;
+    subjectTypes: string[];
+    enabled: boolean;
+    version: number;
+    problems: FlowProblem[];
+};
+
+// @public
+export type OrganizationHistoryInput = {
+    from?: Date | undefined;
+    to?: Date | undefined;
+    orgId?: string | null | undefined;
+    cursor?: string | undefined;
+    limit?: number | undefined;
+};
+
+// @public (undocumented)
+export type OrganizationHistoryPage = {
+    entries: OrganizationEntry[];
+    cursor: string | null;
+};
+
+// @public
 export type Outcome = "approve" | "reject" | "changes" | "overdue";
+
+// @public
+export type OverrideInput = {
+    stepId: string;
+    decision?: Exclude<Decision, "abstain"> | undefined;
+    to?: string | undefined;
+    note?: string | undefined;
+};
 
 // @public
 export type PageInput = {
@@ -370,10 +466,35 @@ export type Quorum = number | "majority" | {
 };
 
 // @public
+export type ReassignInput = {
+    stepId: string;
+    requirement?: string | undefined;
+    from?: Person | undefined;
+    to: Person;
+};
+
+// @public
 export type RecordInput<SubjectType extends string = string> = {
     subjectType: SubjectType;
     subjectId: string;
     spot?: string | undefined;
+};
+
+// @public
+export type RemovalStep = {
+    done: boolean;
+};
+
+// Warning: (ae-forgotten-export) The symbol "RemoveOptions" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type RemovePersonInput = RemoveOptions & {
+    id: string;
+};
+
+// @public (undocumented)
+export type RemoveUserInput = RemoveOptions & {
+    userId: string;
 };
 
 // @public
@@ -568,6 +689,7 @@ export type StepState = (typeof stepStates)[number];
 // @public
 export type SubjectRules = {
     flows?: readonly string[] | undefined;
+    orgFlows?: boolean | undefined;
     approversCanView?: boolean | undefined;
     canStart?: Check<SubjectArgs & {
         spot: string | null;
@@ -578,6 +700,11 @@ export type SubjectRules = {
         run: RunInfo;
         step: StepInfo;
     }> | undefined;
+};
+
+// @public
+export type UpdateFlowInput = FlowRef & Partial<Pick<CreateFlowInput, "subjectTypes" | "definition" | "enabled">> & {
+    ifVersion?: number | undefined;
 };
 
 // @public
@@ -682,6 +809,36 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         }>;
         "response.recorded": EventDefinition<ResponseEventData>;
         "response.retracted": EventDefinition<ResponseEventData>;
+        "assignment.added": EventDefinition<AssignmentEventData>;
+        "assignment.removed": EventDefinition<AssignmentEventData>;
+        "assignment.reminded": EventDefinition<WaitingEventData>;
+        "run.removed": EventDefinition<    {
+        run: EventRun;
+        }>;
+        "flow.created": EventDefinition<    {
+        flow: EventFlow;
+        }>;
+        "flow.updated": EventDefinition<    {
+        flow: EventFlow;
+        }>;
+        "flow.removed": EventDefinition<    {
+        flow: EventFlow;
+        }>;
+        "subject.removed": EventDefinition<    {
+        subjectType: string;
+        subjectId: string;
+        }>;
+        "user.removed": EventDefinition<    {
+        userId: string;
+        orgId?: string | null;
+        }>;
+        "person.removed": EventDefinition<    {
+        id: string;
+        orgId?: string | null;
+        }>;
+        "organization.removed": EventDefinition<    {
+        orgId: string;
+        }>;
         "run.check": EventDefinition<    {
         runId: string;
         stepId: string;
@@ -698,6 +855,8 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         validUntil: string;
         isReminder: boolean;
         }>;
+        "person.forget": EventDefinition<ForgetData>;
+        "comments.follow": EventDefinition<FollowData>;
     };
     readonly subjects: Record<string, SubjectDefinition>;
     readonly grants: SubjectGrants;
@@ -709,7 +868,10 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             readonly "run.check": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
             readonly "step.due": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
             readonly "run.lapse": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
+            readonly "person.forget": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
+            readonly "comments.follow": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
         };
+        readonly comments?: Record<string, (event: BetterAppsEvent, context: EventContext) => void | Promise<void>> | undefined;
     };
     readonly actions: {
         start: ActionDefinition<StandardSchemaV1<StartInputOf<Options>, {
@@ -929,7 +1091,7 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         get: ActionDefinition<StandardSchemaV1<{
         id: string;
         } | (RecordInput<SubjectTypeOf<Options>> & {
-        flow: FlowKeyOf<Options>;
+        flow: RunFlowKeyOf<Options>;
         }), {
         id: string;
         } | {
@@ -940,7 +1102,7 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         }>, RunAndViewer<WorkflowRun | null>> & {
             serverOnly?: false | undefined;
         };
-        list: ActionDefinition<StandardSchemaV1<ListInput<SubjectTypeOf<Options>, FlowKeyOf<Options>>, {
+        list: ActionDefinition<StandardSchemaV1<ListInput<SubjectTypeOf<Options>, RunFlowKeyOf<Options>>, {
         subjectType?: string | undefined;
         subjectId?: string | undefined;
         spot?: string | undefined;
@@ -956,7 +1118,7 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             serverOnly?: false | undefined;
         };
         status: ActionDefinition<StandardSchemaV1<RecordInput<SubjectTypeOf<Options>> & {
-        flow: FlowKeyOf<Options>;
+        flow: RunFlowKeyOf<Options>;
         } & {
         version?: string | undefined;
         }, {
@@ -970,7 +1132,7 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         };
         statusMany: ActionDefinition<StandardSchemaV1<{
         records: readonly (RecordInput<SubjectTypeOf<Options>> & {
-        flow: FlowKeyOf<Options>;
+        flow: RunFlowKeyOf<Options>;
         } & {
         version?: string | undefined;
         })[];
@@ -1010,23 +1172,138 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         }> & {
             serverOnly?: false | undefined;
         };
+        reassign: ActionDefinition<StandardSchemaV1<ReassignInput, {
+        stepId: string;
+        requirement?: string | undefined;
+        from?: {
+        userId: string;
+        } | {
+        name: string;
+        email: string;
+        } | {
+        name: string;
+        id: string;
+        } | undefined;
+        to: {
+        userId: string;
+        } | {
+        name: string;
+        email: string;
+        } | {
+        name: string;
+        id: string;
+        };
+        }>, RunAndViewer> & {
+            serverOnly?: false | undefined;
+        };
+        override: ActionDefinition<StandardSchemaV1<OverrideInputOf<Options>, {
+        stepId: string;
+        decision?: "approve" | "changes" | "reject" | undefined;
+        to?: string | undefined;
+        note?: string | undefined;
+        }>, RunAndViewer> & {
+            serverOnly?: false | undefined;
+        };
+        remind: ActionDefinition<StandardSchemaV1<{
+        stepId: string;
+        }, {
+        stepId: string;
+        }>, RunAndViewer> & {
+            serverOnly?: false | undefined;
+        };
+        organizationHistory: ActionDefinition<StandardSchemaV1<OrganizationHistoryInput | undefined, {
+        from?: Date | undefined;
+        to?: Date | undefined;
+        orgId?: string | null | undefined;
+        cursor?: string | undefined;
+        limit?: number | undefined;
+        } | undefined>, OrganizationHistoryPage> & {
+            serverOnly?: false | undefined;
+        };
+        createFlow: ActionDefinition<StandardSchemaV1<CreateFlowInputOf<Options>, {
+        key: string;
+        subjectTypes: string[];
+        definition: Definition;
+        enabled?: boolean | undefined;
+        orgId?: string | null | undefined;
+        }>, OrganizationFlow> & {
+            serverOnly?: false | undefined;
+        };
+        updateFlow: ActionDefinition<StandardSchemaV1<UpdateFlowInputOf<Options>, {
+        subjectTypes?: string[] | undefined;
+        definition?: Definition | undefined;
+        enabled?: boolean | undefined;
+        orgId?: string | null | undefined;
+        key: string;
+        ifVersion?: number | undefined;
+        }>, OrganizationFlow> & {
+            serverOnly?: false | undefined;
+        };
+        removeFlow: ActionDefinition<StandardSchemaV1<FlowRef & {
+        ifVersion?: number | undefined;
+        }, {
+        key: string;
+        orgId?: string | null | undefined;
+        ifVersion?: number | undefined;
+        }>, OrganizationFlow> & {
+            serverOnly?: false | undefined;
+        };
+        getFlow: ActionDefinition<StandardSchemaV1<FlowRef, {
+        key: string;
+        orgId?: string | null | undefined;
+        }>, OrganizationFlow> & {
+            serverOnly?: false | undefined;
+        };
+        listFlows: ActionDefinition<StandardSchemaV1<Pick<FlowRef, "orgId"> | undefined, {
+        orgId?: string | null | undefined;
+        } | undefined>, {
+        flows: OrganizationFlowSummary[];
+        }> & {
+            serverOnly?: false | undefined;
+        };
         requireApproval: ActionDefinition<StandardSchemaV1<RecordInput<SubjectTypeOf<Options>> & {
-        flow: FlowKeyOf<Options>;
+        flow: RunFlowKeyOf<Options>;
         } & {
         version?: string | undefined;
-        }, RecordInput<SubjectTypeOf<Options>> & {
-        flow: FlowKeyOf<Options>;
-        } & {
+        }, {
+        subjectType: string;
+        subjectId: string;
+        spot?: string | undefined;
+        flow: string;
         version?: string | undefined;
         }>, WorkflowRun> & {
             serverOnly?: true | undefined;
         };
-        changed: ActionDefinition<StandardSchemaV1<ChangedInputOf<Options>, ChangedInput>, {
+        changed: ActionDefinition<StandardSchemaV1<ChangedInputOf<Options>, {
+        subjectType: string;
+        subjectId: string;
+        spot?: string | undefined;
+        flow?: string | undefined;
+        version?: string | undefined;
+        title?: string | undefined;
+        data?: Record<string, unknown> | undefined;
+        }>, {
         runs: WorkflowRun[];
         }> & {
             serverOnly?: true | undefined;
         };
-        respond: ActionDefinition<StandardSchemaV1<RespondInputOf<Options>, RespondInput>, WorkflowRun | null> & {
+        respond: ActionDefinition<StandardSchemaV1<RespondInputOf<Options>, {
+        subjectType: string;
+        subjectId: string;
+        spot?: string | undefined;
+        flow: string;
+        version?: string | undefined;
+        decision: "approve" | "changes" | "reject";
+        note?: string | undefined;
+        data?: Record<string, unknown> | undefined;
+        check: string;
+        } | {
+        decision: "approve" | "changes" | "reject";
+        note?: string | undefined;
+        data?: Record<string, unknown> | undefined;
+        check: string;
+        stepId: string;
+        }>, WorkflowRun | null> & {
             serverOnly?: true | undefined;
         };
         respondUrl: ActionDefinition<StandardSchemaV1<{
@@ -1038,7 +1315,56 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         }>, string> & {
             serverOnly?: true | undefined;
         };
-        moveSpot: ActionDefinition<StandardSchemaV1<MoveSpotInputOf<Options>, MoveSpotInput>, WorkflowRun> & {
+        moveSpot: ActionDefinition<StandardSchemaV1<MoveSpotInputOf<Options>, {
+        id: string;
+        anchor?: {
+        kind: string;
+        value: unknown;
+        version?: string | null | undefined;
+        } | null | undefined;
+        anchorVersion?: string | null | undefined;
+        }>, WorkflowRun> & {
+            serverOnly?: true | undefined;
+        };
+        removeSubject: ActionDefinition<StandardSchemaV1<{
+        subjectType: SubjectTypeOf<Options>;
+        subjectId: string;
+        }, {
+        subjectType: string;
+        subjectId: string;
+        }>, RemovalStep> & {
+            serverOnly?: true | undefined;
+        };
+        moveSubject: ActionDefinition<StandardSchemaV1<{
+        subjectType: SubjectTypeOf<Options>;
+        subjectId: string;
+        toOrgId: string | null;
+        }, {
+        subjectType: string;
+        subjectId: string;
+        toOrgId: string | null;
+        }>, RemovalStep> & {
+            serverOnly?: true | undefined;
+        };
+        removeUser: ActionDefinition<StandardSchemaV1<RemoveUserInput, {
+        orgId?: string | null | undefined;
+        erase?: boolean | undefined;
+        userId: string;
+        }>, RemovalStep> & {
+            serverOnly?: true | undefined;
+        };
+        removePerson: ActionDefinition<StandardSchemaV1<RemovePersonInput, {
+        orgId?: string | null | undefined;
+        erase?: boolean | undefined;
+        id: string;
+        }>, RemovalStep> & {
+            serverOnly?: true | undefined;
+        };
+        removeOrganization: ActionDefinition<StandardSchemaV1<{
+        orgId: string;
+        }, {
+        orgId: string;
+        }>, RemovalStep> & {
             serverOnly?: true | undefined;
         };
     };
@@ -1093,6 +1419,36 @@ export type WorkflowsEventData = {
     };
     "response.recorded": ResponseEventData;
     "response.retracted": ResponseEventData;
+    "assignment.added": AssignmentEventData;
+    "assignment.removed": AssignmentEventData;
+    "assignment.reminded": WaitingEventData;
+    "run.removed": {
+        run: EventRun;
+    };
+    "flow.created": {
+        flow: EventFlow;
+    };
+    "flow.updated": {
+        flow: EventFlow;
+    };
+    "flow.removed": {
+        flow: EventFlow;
+    };
+    "subject.removed": {
+        subjectType: string;
+        subjectId: string;
+    };
+    "user.removed": {
+        userId: string;
+        orgId?: string | null;
+    };
+    "person.removed": {
+        id: string;
+        orgId?: string | null;
+    };
+    "organization.removed": {
+        orgId: string;
+    };
     "run.check": {
         runId: string;
         stepId: string;
@@ -1109,6 +1465,8 @@ export type WorkflowsEventData = {
         validUntil: string;
         isReminder: boolean;
     };
+    "person.forget": ForgetData;
+    "comments.follow": FollowData;
 };
 
 // @public
@@ -1147,6 +1505,36 @@ export const workflowsEvents: {
     }>;
     "response.recorded": EventDefinition<ResponseEventData>;
     "response.retracted": EventDefinition<ResponseEventData>;
+    "assignment.added": EventDefinition<AssignmentEventData>;
+    "assignment.removed": EventDefinition<AssignmentEventData>;
+    "assignment.reminded": EventDefinition<WaitingEventData>;
+    "run.removed": EventDefinition<    {
+    run: EventRun;
+    }>;
+    "flow.created": EventDefinition<    {
+    flow: EventFlow;
+    }>;
+    "flow.updated": EventDefinition<    {
+    flow: EventFlow;
+    }>;
+    "flow.removed": EventDefinition<    {
+    flow: EventFlow;
+    }>;
+    "subject.removed": EventDefinition<    {
+    subjectType: string;
+    subjectId: string;
+    }>;
+    "user.removed": EventDefinition<    {
+    userId: string;
+    orgId?: string | null;
+    }>;
+    "person.removed": EventDefinition<    {
+    id: string;
+    orgId?: string | null;
+    }>;
+    "organization.removed": EventDefinition<    {
+    orgId: string;
+    }>;
     "run.check": EventDefinition<    {
     runId: string;
     stepId: string;
@@ -1163,6 +1551,8 @@ export const workflowsEvents: {
     validUntil: string;
     isReminder: boolean;
     }>;
+    "person.forget": EventDefinition<ForgetData>;
+    "comments.follow": EventDefinition<FollowData>;
 };
 
 // @public
@@ -1208,18 +1598,23 @@ export const workflowSubjectTypes: {
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:90:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:167:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:193:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:251:13 - (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:304:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:307:13 - (ae-forgotten-export) The symbol "FlowKeyOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:376:9 - (ae-forgotten-export) The symbol "InboxOrg" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:403:9 - (ae-forgotten-export) The symbol "ChangedInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:408:9 - (ae-forgotten-export) The symbol "RespondInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:420:9 - (ae-forgotten-export) The symbol "MoveSpotInputOf" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:78:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:137:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:107:9 - (ae-forgotten-export) The symbol "ForgetData" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:108:9 - (ae-forgotten-export) The symbol "FollowData" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:126:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:203:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:229:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:287:13 - (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:340:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:343:13 - (ae-forgotten-export) The symbol "RunFlowKeyOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:412:9 - (ae-forgotten-export) The symbol "InboxOrg" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:450:9 - (ae-forgotten-export) The symbol "OverrideInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:474:9 - (ae-forgotten-export) The symbol "CreateFlowInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:483:9 - (ae-forgotten-export) The symbol "UpdateFlowInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:529:9 - (ae-forgotten-export) The symbol "ChangedInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:542:9 - (ae-forgotten-export) The symbol "RespondInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:570:9 - (ae-forgotten-export) The symbol "MoveSpotInputOf" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:80:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:177:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

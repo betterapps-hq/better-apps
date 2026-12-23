@@ -9,6 +9,7 @@
 - [Releases](releases.md)
 - [Deploying on Void](deploy-plan.md)
 - [Approval flows: steps, who they ask, votes and where they lead](../packages/features/approval-workflows/docs/flows.md)
+- [Approval flows an organization makes](../packages/features/approval-workflows/docs/organization-flows.md)
 - [Approval checks: responding for a program, in the app or outside it](../packages/features/approval-workflows/docs/checks.md)
 - [Attachments spec: files on records, uploads, downloads and cleanup](../packages/features/attachments/docs/spec.md)
 - [Uploading through attachments with UploadCN](../packages/integrations/uploadcn/README.md)

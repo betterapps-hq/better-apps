@@ -5,6 +5,9 @@ export const limits = {
   note: 2000,
   responseBytes: 4 * 1024,
   dataBytes: 16 * 1024,
+  /** An organization's flow, since every run keeps a copy, and how many it can have. */
+  flowBytes: 64 * 1024,
+  orgFlows: 100,
   anchorBytes: 4 * 1024,
   /** What a program outside the app can send: a note and data, however they're escaped. */
   bodyBytes: 32 * 1024,

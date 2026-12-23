@@ -59,14 +59,15 @@ describe("start", () => {
   })
 
   it("asks `canStart` about the spot and flow, for people who can see the record by the app's own rules", async () => {
-    const asked: { actor: Actor; spot: string | null; flow: string }[] = []
+    type Asked = { actor: Actor; spot: string | null; flow: string }
+    const asked: Asked[] = []
     const { api, as, identity } = setup(
       { review },
       {
         subjects: {
           design: {
             flows: ["review"],
-            canStart: ({ actor, spot, flow }) => {
+            canStart: ({ actor, spot, flow }: Asked) => {
               asked.push({ actor, spot, flow })
               return true
             }

@@ -8,7 +8,9 @@ export const sharedHooks = [
   "useRunStatus",
   "useRunStatuses",
   "useFlowPreview",
-  "useManagedRuns"
+  "useManagedRuns",
+  "useOrganizationFlows",
+  "useOrganizationHistory"
 ] as const
 
 type Joined<Key extends string> = Key extends `${infer First}-${infer Rest}`

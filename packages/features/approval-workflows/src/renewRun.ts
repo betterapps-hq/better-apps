@@ -14,7 +14,7 @@ import { seeRuns, stateNow, type RunAndViewer } from "./viewRuns.js"
 function startAgain({ author, trusted }: Context, run: RunRow): StartInput {
   const { subjectType, subjectId, spot, flow, version, title, givenData, approvers } = run
   // Server code that names nobody renews it for whoever started it.
-  const starter = trusted && !author ? toPerson(starterOf(run)) : null
+  const starter = trusted && !author && !run.starterLeft ? toPerson(starterOf(run)) : null
   return {
     subjectType,
     subjectId,

@@ -1,9 +1,10 @@
 import type { Author, IdentityUser, SubjectRef } from "better-apps"
 import { runInfo, stepInfo } from "./appCode.js"
 import { canRespondHere, identifyCallers, rolesIn, rowsAsking, shownIdOf, type Caller } from "./caller.js"
-import { rulesFor, type Config } from "./config.js"
+import type { Config } from "./config.js"
 import { metRequirements } from "./countStep.js"
 import { isEndedByDeadline } from "./deadlines.js"
+import { canUseFlows } from "./findFlow.js"
 import { planFlow } from "./flow.js"
 import { definitionAt, findIn, findRun, hasClosedVote, notRetracted, type Context, type LoadedRun } from "./loadRun.js"
 import {
@@ -465,7 +466,7 @@ async function viewerOf(
   config: Config,
   context: Context,
   seen: SeenRun,
-  users: ReadonlyMap<string, IdentityUser>
+  { users, isStartable }: { users: ReadonlyMap<string, IdentityUser>; isStartable: boolean }
 ): Promise<RunViewer> {
   const { run, step, caller, responses, level, isCaller, asking } = seen
   const own = responses.find((response) => isCaller(partyOf(response)))
@@ -478,20 +479,18 @@ async function viewerOf(
     !(await isEndedByDeadline(context.identity, open, context.now))
   return {
     author: context.trusted ? null : await shownAuthor(caller, run),
-    canStart: await canStartNow(config, context, run),
+    canStart: isStartable && (await canStart(config, context, run)),
     canRespond: isWaiting,
     canManage: level === "manage",
     response: own ? toRunResponse(own, users, level === "manage") : null
   }
 }
 
-/** Whether the caller can start another run, now that this one has ended. */
-async function canStartNow(config: Config, context: Context, run: RunRow): Promise<boolean> {
-  if (run.state === "running" || run.latestKey === null) {
-    return false
-  }
-  const { flows } = rulesFor(config, run.subjectType)
-  return (flows?.includes(run.flow) ?? false) && canStart(config, context, run)
+/** The runs that have ended and whose flow could start another. */
+async function findStartable(config: Config, context: Context, runs: readonly RunRow[]): Promise<ReadonlySet<string>> {
+  const ended = runs.filter(({ state, latestKey }) => state !== "running" && latestKey !== null)
+  const answers = await canUseFlows(config, context, ended)
+  return new Set(ended.filter((_, index) => answers[index]).map(({ id }) => id))
 }
 
 /** What the caller sees of each run, and what they can do with it. */
@@ -500,18 +499,25 @@ export async function viewSeenRuns(
   context: Context,
   seen: readonly SeenRun[]
 ): Promise<RunAndViewer<WorkflowRun | null>[]> {
-  const users = await usersById(
-    context,
-    seen.flatMap((one) => [
-      starterOf(one.run),
-      ...one.allAssignments.filter(({ open }) => open).map(partyOf),
-      ...one.allResponses.map(partyOf)
-    ])
-  )
+  const [users, startable] = await Promise.all([
+    usersById(
+      context,
+      seen.flatMap((one) => [
+        starterOf(one.run),
+        ...one.allAssignments.filter(({ open }) => open).map(partyOf),
+        ...one.allResponses.map(partyOf)
+      ])
+    ),
+    findStartable(
+      config,
+      context,
+      seen.map(({ run }) => run)
+    )
+  ])
   return Promise.all(
     seen.map(async (one) => ({
       run: await describeRun(config, context, one, users),
-      viewer: await viewerOf(config, context, one, users)
+      viewer: await viewerOf(config, context, one, { users, isStartable: startable.has(one.run.id) })
     }))
   )
 }

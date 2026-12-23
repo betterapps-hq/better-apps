@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { definitionInput } from "./flowInput.js"
 import { asSaved } from "./json.js"
 import { limits } from "./limits.js"
 import { peopleInput, personInput } from "./people.js"
@@ -15,6 +16,7 @@ const version = z.string().min(1).max(255).optional()
 const facts = z.record(z.string(), z.unknown())
 const note = z.string().trim().max(limits.note).optional()
 const cursor = z.string().min(1).max(512).optional()
+/** The organization a call is about, for server code. */
 const orgId = z.string().max(255).nullable().optional()
 const pageSize = z.number().int().min(1).max(limits.maxPage).optional()
 
@@ -52,6 +54,19 @@ const responseData = facts
 const response = z.object({ stepId: rowId, note, data: responseData })
 const answer = z.object({ decision: z.enum(["approve", "reject", "changes"]), note, data: responseData })
 const checkAnswer = answer.extend({ check: word })
+
+const subjectTypes = z.array(word).min(1).max(limits.people)
+const createFlow = z.object({
+  key: flow,
+  subjectTypes,
+  definition: definitionInput,
+  enabled: z.boolean().optional(),
+  orgId
+})
+const flowRef = z.object({ key: flow, orgId })
+const ifVersion = z.number().int().optional()
+
+const removed = { orgId, erase: z.boolean().optional() }
 
 export const inputs = {
   start,
@@ -115,5 +130,30 @@ export const inputs = {
   statusMany: z.object({ records: z.array(target).min(1).max(limits.bulk) }),
   inbox: z.object({ orgId, cursor, limit: pageSize }).optional(),
   inboxCount: z.object({ orgId }).optional(),
-  history: z.object({ id: rowId, cursor, limit: pageSize })
+  history: z.object({ id: rowId, cursor, limit: pageSize }),
+  organizationHistory: z
+    .object({ from: z.coerce.date().optional(), to: z.coerce.date().optional(), orgId, cursor, limit: pageSize })
+    .optional(),
+  createFlow,
+  updateFlow: createFlow.partial().extend({ key: flow, ifVersion }),
+  removeFlow: flowRef.extend({ ifVersion }),
+  getFlow: flowRef,
+  listFlows: z.object({ orgId }).optional(),
+  reassign: z.object({ stepId: rowId, requirement: word.optional(), from: personInput.optional(), to: personInput }),
+  override: z.object({
+    stepId: rowId,
+    decision: z.enum(["approve", "reject", "changes"]).optional(),
+    to: word.optional(),
+    note
+  }),
+  remind: z.object({ stepId: rowId }),
+  subject: z.object({ subjectType: word, subjectId: recordFields.subjectId }),
+  moveSubject: z.object({
+    subjectType: word,
+    subjectId: recordFields.subjectId,
+    toOrgId: z.string().max(255).nullable()
+  }),
+  removeUser: z.object({ userId: z.string().min(1).max(255), ...removed }),
+  removePerson: z.object({ id: z.string().trim().min(1).max(255), ...removed }),
+  removeOrganization: z.object({ orgId: z.string().min(1).max(255) })
 }
