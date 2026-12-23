@@ -1,9 +1,9 @@
 import { elementAnchor } from "@better-apps/anchors"
 // A test app with comments on invoices, where each invoice belongs to an organization and may be locked, and on public
-// pages anyone can read. An `audit` feature records every comments event it's delivered, and a `shares` feature lets a
-// request see the invoices its `x-share` header lists, the way a share link does.
+// pages anyone can read. An `audit` feature records every comments event it's delivered, and a `shares` feature shares
+// the records a request's `x-shares` header lists, the way the links its browser opened do.
 import { createTestApp, type TestUser } from "@better-apps/testing"
-import { defineFeature, type BetterAppsEvent, type EventHandler, type SubjectDefinition } from "better-apps"
+import { defineFeature, type BetterAppsEvent, type EventHandler, type Share, type SubjectDefinition } from "better-apps"
 import { commentEvents, comments, CommentsError, type CommentsOptions } from "../src/index.js"
 
 export const users = [
@@ -59,9 +59,38 @@ export const options = {
   }
 } satisfies CommentsOptions
 
-/** A request carrying a grant to see the given invoices, such as one a share link's visitor makes. */
+/** Options where a share lets its visitor comment on an invoice or a page when the app said so on it. */
+export const whenShared = {
+  subjects: {
+    invoice: { ...options.subjects.invoice, canCommentWhenShared: ({ share }) => share.metadata?.canComment === true },
+    page: { ...options.subjects.page, canCommentWhenShared: ({ share }) => share.metadata?.canComment === true }
+  }
+} satisfies Partial<CommentsOptions>
+
+/** Something shared on a record, as a test request's header lists it. */
+export interface TestShare extends Partial<Share> {
+  subjectType?: UserSubject | undefined
+  subjectId: string
+}
+
+type UserSubject = keyof typeof options.subjects
+
+/** What a visitor's browser sends: what's shared with it, and the secret of one guest, made from a hex digit. */
+export function visitorHeaders(shared: readonly TestShare[], guest?: string): Record<string, string> {
+  return {
+    "x-shares": JSON.stringify(shared),
+    ...(guest === undefined ? {} : { cookie: `better-apps-guest=${guest.repeat(64)}` })
+  }
+}
+
+/** A visitor's request, for server code that acts for them. */
+export function visiting(shared: readonly TestShare[], guest?: string): Request {
+  return new Request("https://app.test/", { headers: visitorHeaders(shared, guest) })
+}
+
+/** A request the given invoices are shared with, such as one a link's visitor makes. */
 export function sharing(...invoiceIds: string[]): Request {
-  return new Request("https://app.test/", { headers: { "x-share": invoiceIds.join(",") } })
+  return visiting(invoiceIds.map((subjectId) => ({ subjectId })))
 }
 
 const shares = defineFeature({
@@ -69,9 +98,11 @@ const shares = defineFeature({
   grants: {
     getShares: (checks) =>
       checks.map(({ subjectType, subjectId, request }) =>
-        subjectType === "invoice" && (request.headers.get("x-share") ?? "").split(",").includes(subjectId)
-          ? [{ metadata: null, person: null }]
-          : []
+        (JSON.parse(request.headers.get("x-shares") ?? "[]") as TestShare[]).flatMap((shared) =>
+          (shared.subjectType ?? "invoice") === subjectType && shared.subjectId === subjectId
+            ? [{ metadata: shared.metadata ?? null, person: shared.person ?? null }]
+            : []
+        )
       )
   }
 })
@@ -91,11 +122,11 @@ export function setup(extra: Partial<CommentsOptions> = {}, appSubjects: Record<
     users
   })
   const as = (userId: UserId) => ({ actor: identity.actor(userId) })
-  const post = (action: string, body: unknown, userId?: UserId) =>
+  const post = (action: string, body: unknown, userId?: UserId, headers: Record<string, string> = {}) =>
     app.handler(
       new Request(`https://app.test/api/apps/comments/${action}`, {
         method: "POST",
-        headers: { "content-type": "application/json", ...(userId ? identity.headers(userId) : {}) },
+        headers: { "content-type": "application/json", ...(userId ? identity.headers(userId) : {}), ...headers },
         body: JSON.stringify(body)
       })
     )

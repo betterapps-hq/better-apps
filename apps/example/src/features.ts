@@ -95,13 +95,15 @@ export const subjects = {
 } satisfies Record<string, SubjectDefinition>
 
 /**
- * Comment threads on invoices, optionally pinned to one of an invoice's details. Anyone who can see one can discuss it,
- * and the workspace owner moderates.
+ * Comment threads on invoices, optionally pinned to one of an invoice's details. Anyone signed in who can see one can
+ * discuss it, and so can whoever opened a link that was shared for commenting. The workspace owner moderates.
  */
 const invoiceComments = comments({
   subjects: {
     invoice: {
       canComment: ({ subjectId }) => invoiceExists(subjectId),
+      // `metadata` is what the Share dialog stored on the link. Short links and comments never read it themselves.
+      canCommentWhenShared: ({ share }) => share.metadata?.canComment === true,
       canModerate: ({ actor }) => isOwner(actor.userId)
     }
   },
@@ -140,13 +142,19 @@ export const linkHosts = domainHosts({
 
 /**
  * Short links to invoices, at `/s/{code}` on the app and on the workspace's domains once they're ready. Whoever can see
- * an invoice can share it, and a link can let anyone who has it see the invoice without signing in. Invoices open on the
- * app's own address, where people are signed in, even from a link on a workspace domain. This app has no organizations,
+ * an invoice can share it, and a link can let anyone who has it see the invoice without signing in, and comment on it
+ * when its `metadata` says so. Invoices open on the app's own address, where people are signed in, even from a link on a workspace domain. This app has no organizations,
  * so a ready domain opens every link. Links are shared on the workspace's primary domain once it's ready, or else on its
  * first ready domain.
  */
 const invoiceLinks = shortLinks({
-  subjects: { invoice: { url: ({ subjectId }) => `${appUrl.origin}/invoices/${subjectId}`, canShare: () => true } },
+  subjects: {
+    invoice: {
+      url: ({ subjectId }) => `${appUrl.origin}/invoices/${subjectId}`,
+      canShare: () => true,
+      metadata: z.object({ canComment: z.boolean() })
+    }
+  },
   baseUrl: appUrl.origin,
   hosts: linkHosts.hosts
 })

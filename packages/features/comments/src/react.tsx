@@ -3,6 +3,7 @@ import { useBetterApps, useStore } from "@better-apps/react"
 import type { BetterApp, IdentityUser } from "better-apps"
 import { BetterAppsClientError, type BetterAppsClient } from "better-apps/client"
 import { useCallback, useEffect, useRef, useState } from "react"
+import type { Viewer } from "./authors.js"
 import {
   countKey,
   createCommentsClient,
@@ -15,6 +16,7 @@ import {
 } from "./client.js"
 import type { CommentsTypes } from "./options.js"
 import type { Comment, CommentThread } from "./schema.js"
+import type { ShownComment } from "./shown.js"
 
 export * from "./client.js"
 
@@ -28,7 +30,7 @@ export function useComments<App = BetterApp>() {
 }
 
 type ThreadOf<Types extends CommentsTypes> = CommentThread & Types["threadFields"]
-type MessageOf<Types extends CommentsTypes> = Comment & Types["commentFields"]
+type MessageOf<Types extends CommentsTypes> = ShownComment<Comment & Types["commentFields"]>
 
 function useCommentsState<Selected>(
   select: (state: CommentsState) => Selected,
@@ -50,6 +52,11 @@ export interface ThreadsResult<Thread> {
   loadMore(): Promise<void>
   refresh(): Promise<void>
   users: Readonly<Record<string, IdentityUser>>
+  /**
+   * Who's reading, and whether they can comment and moderate, so a page shows the right buttons. `null` until it's
+   * known, and again once someone else is reading, so nothing one person typed stays for the next.
+   */
+  viewer: Viewer | null
 }
 
 /** A subject's threads, loaded on first use. A list a server render already loaded isn't fetched again. */
@@ -88,7 +95,8 @@ export function useThreads<Types extends CommentsTypes = CommentsTypes>(
     hasMore: Boolean(list?.cursor),
     loadMore,
     refresh,
-    users
+    users,
+    viewer: list?.viewer ?? null
   }
 }
 
@@ -127,6 +135,8 @@ export function useThread<Types extends CommentsTypes = CommentsTypes>(threadId:
     hasMore: Boolean(loaded?.cursor),
     loadMore,
     users,
+    /** Who's reading, and whether they can comment and moderate here. `null` until it's known. */
+    viewer: loaded?.viewer ?? null,
     /** Whether a thread or comment is still waiting for the server. */
     isPending: (id: string) => pending[id] === true
   }
@@ -231,9 +241,9 @@ function useAction<Name extends keyof Client>(name: Name): Action<Name> {
   return useMutation(run) as Action<Name>
 }
 
-/** Starts a thread, shown at once and rolled back if the server refuses it. */
+/** Starts a thread, shown at once and rolled back if the server refuses it. A guest can give a `guestName` with it. */
 export const useCreateThread = () => useAction("createThread")
-/** Replies to a thread, reopening it if it was resolved. */
+/** Replies to a thread, reopening it if it was resolved. A guest can give a `guestName` with it. */
 export const useReply = () => useAction("reply")
 export const useEditComment = () => useAction("editComment")
 export const useDeleteComment = () => useAction("deleteComment")
@@ -243,13 +253,16 @@ export const useUpdateThread = () => useAction("updateThread")
 export const useUpdateAnchor = () => useAction("updateAnchor")
 export const useDeleteThread = () => useAction("deleteThread")
 
-/** Mention suggestions for a thread, or for a subject before its thread exists. `search` asks for a query's matches. */
+/**
+ * Mention suggestions for a thread, or for a subject before its thread exists. `search` asks for a query's matches. There
+ * are none for guests and others only a share lets in, whose mentions stay plain text.
+ */
 export function useSuggestMentions(target: { threadId: string } | Subject) {
   const comments = useComments()
   const [suggestions, setSuggestions] = useState<IdentityUser[]>([])
   const [error, setError] = useState<Error | null>(null)
   const targetKey = JSON.stringify(target)
-  // Suggestions are what the signed-in person could see, so they go when the store is reset for someone else.
+  // Suggestions are what one person could see, so they go when the store is emptied for someone else.
   useEffect(
     () =>
       comments.onReset(() => {

@@ -3,7 +3,6 @@ import type { MentionScope } from "@better-apps/mentions"
 import {
   BetterAppsError,
   type ActionContext,
-  type Author,
   type FieldAttribute,
   type IdentityUser,
   type StandardSchemaV1
@@ -12,7 +11,7 @@ import { accessTo, mentionable, nothing, orgOf, subjectOf, type Access } from ".
 import { CommentsError } from "./errors.js"
 import type { BodyFormat } from "./formats.js"
 import type { BeforeHooks, CommentRules, HookArgs } from "./options.js"
-import { threadModel, type Comment, type CommentThread } from "./schema.js"
+import { threadModel, type CommentThread } from "./schema.js"
 
 /** The options, resolved once when the feature is created. */
 export interface Config {
@@ -26,30 +25,6 @@ export interface Config {
 
 export type Context = ActionContext<unknown>
 
-/** Who can write a comment: anyone but a guest, whose name nobody checked and readers couldn't tell apart. */
-export type CommentAuthor = Exclude<Author, { type: "guest" }>
-
-/** The author of a write, or `UNAUTHENTICATED` without one. */
-export function requireAuthor(context: Context): CommentAuthor {
-  if (!context.author) {
-    throw new CommentsError("UNAUTHENTICATED", "Sign in to comment.")
-  }
-  if (context.author.type === "guest") {
-    throw new CommentsError("INVALID_INPUT", "A guest can't write comments. Name a user, external or system author.")
-  }
-  return context.author
-}
-
-/** The id stored for an author: a user id, or the id server code gave an external or system author. */
-export function authorIdOf(author: CommentAuthor): string {
-  return author.type === "user" ? author.userId : (author.id ?? "")
-}
-
-/** Whether an author wrote a comment. */
-export function wrote(author: CommentAuthor, comment: Comment): boolean {
-  return comment.authorType === author.type && comment.authorId === authorIdOf(author)
-}
-
 /** A thread by id, or `NOT_FOUND`. */
 export async function loadThread(context: Context, threadId: string): Promise<CommentThread> {
   const thread = await context.db.findOne<CommentThread>({
@@ -62,16 +37,13 @@ export async function loadThread(context: Context, threadId: string): Promise<Co
   return thread
 }
 
-/**
- * What the caller may do with a thread. A thread outside its subject's current organization can't be seen. Reads pass
- * the request, so a grant it carries counts; writes leave it out.
- */
-export async function threadAccess(config: Config, context: Context, thread: CommentThread, request?: Request | null) {
+/** What the caller may do with a thread. A thread outside its subject's current organization can't be seen. */
+export async function threadAccess(config: Config, context: Context, thread: CommentThread) {
   const rules = subjectOf(config.subjects, thread.subjectType)
   const ref = { subjectType: thread.subjectType, subjectId: thread.subjectId }
   let access: Access = nothing
   if (context.trusted || (await orgOf(context.subjects, context, ref)) === thread.orgId) {
-    access = await accessTo(rules, context.subjects, context, ref, thread.visibility, request)
+    access = await accessTo(rules, context.subjects, context, ref, thread.visibility)
   }
   return { rules, access }
 }
@@ -109,6 +81,11 @@ export async function runHook<Input>(
     throw new CommentsError("INVALID_INPUT", "The input a hook returned isn't valid.", { issues: result.issues })
   }
   return result.value as Input
+}
+
+/** A write's input as its hook gets it: without the author its page showed, which is checked first. */
+export function inputOf<Input>(context: Context): Input {
+  return Object.fromEntries(Object.entries(context.input as object).filter(([name]) => name !== "author")) as Input
 }
 
 /** Splits ids into lists of at most 90, under D1's limit of 100 bound parameters. */

@@ -1,3 +1,5 @@
+import { useThreads } from "@better-apps/comments/react"
+import { useNeedsSignIn } from "@better-apps/short-links/react"
 import {
   Button,
   Card,
@@ -32,6 +34,7 @@ import {
 } from "lucide-react"
 import { useRef, useState, type RefObject } from "react"
 import { SignInPrompt } from "../../app-shell"
+import type { CommentTypes } from "../../app-types"
 import { loadInvoiceComments } from "../../comments.functions"
 import { StatusLabel } from "../../components"
 import type { Invoice, InvoiceLine, InvoiceStatus } from "../../db/schema"
@@ -70,29 +73,35 @@ const percent = (basisPoints: number) =>
 
 function InvoiceDetail() {
   const invoice = Route.useLoaderData()
-  if (!invoice) {
-    return (
-      <>
-        <div className="page-head">
-          <div>
-            <h1>Invoice</h1>
-          </div>
+  return invoice ? <InvoicePage invoice={invoice} /> : <InvoiceSignIn />
+}
+
+/** Asks for a sign-in, and says so when it's a link that waits for one. */
+function InvoiceSignIn() {
+  const { invoiceId } = Route.useParams()
+  const { needsSignIn } = useNeedsSignIn({ subjectType: "invoice", subjectId: invoiceId })
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Invoice</h1>
         </div>
-        <Card>
-          <CardContent>
-            <SignInPrompt>to see this invoice.</SignInPrompt>
-          </CardContent>
-        </Card>
-      </>
-    )
-  }
-  return <InvoicePage invoice={invoice} />
+      </div>
+      <Card>
+        <CardContent className="stack">
+          {needsSignIn && <p>Someone shared this invoice with you.</p>}
+          <SignInPrompt>to see this invoice.</SignInPrompt>
+        </CardContent>
+      </Card>
+    </>
+  )
 }
 
 function InvoicePage({ invoice }: { invoice: LoadedInvoice }) {
   const viewer = useViewer()
   const sheet = useRef<HTMLElement>(null)
   const subject = { subjectType: "invoice", subjectId: invoice.id } as const
+  const { viewer: commenter } = useThreads<CommentTypes>(subject)
   const details: Detail[] = [
     { field: "customer", label: "Bill to" },
     { field: "issued", label: "Issue date" },
@@ -107,7 +116,7 @@ function InvoicePage({ invoice }: { invoice: LoadedInvoice }) {
     <>
       <InvoiceHeader invoice={invoice} />
       <div className="invoice-layout">
-        <InvoiceSheet invoice={invoice} sheetRef={sheet} commenting={viewer !== null} />
+        <InvoiceSheet invoice={invoice} sheetRef={sheet} commenting={commenter?.canComment ?? false} />
         <aside aria-label="Collaboration" className="collaboration">
           {viewer && <FilesPanel invoiceId={invoice.id} />}
           <CommentsPanel />
@@ -116,7 +125,8 @@ function InvoicePage({ invoice }: { invoice: LoadedInvoice }) {
     </>
   )
 
-  // Someone signed out only gets here through a share link, which lets them read the comments but not add any.
+  // Someone signed out only gets here through a share link, which lets them read the comments, and add some if it was
+  // shared for commenting.
   return (
     <InvoiceCommentsProvider subject={subject} root={sheet} details={details}>
       {page}
@@ -219,7 +229,7 @@ function InvoiceHeader({ invoice }: { invoice: LoadedInvoice }) {
 interface InvoiceSheetProps {
   invoice: LoadedInvoice
   sheetRef: RefObject<HTMLElement | null>
-  /** Whether the viewer can comment, which adds a comment button and pins to each detail. */
+  /** Whether whoever's reading can comment, which adds a comment button and pins to each detail. */
   commenting: boolean
 }
 

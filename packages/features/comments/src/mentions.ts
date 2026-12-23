@@ -49,6 +49,11 @@ export const commentMentions = defineMentionSource({
     "user.removed": (event) => {
       const { userId } = event.data as CommentsEventData["user.removed"]
       return { removeUsers: [userId] }
+    },
+    // An excerpt holds what they wrote.
+    "person.removed": (event) => {
+      const { commentIds } = event.data as CommentsEventData["person.removed"]
+      return { remove: commentIds.map((subjectId) => ({ subjectType, subjectId })) }
     }
   }
 })

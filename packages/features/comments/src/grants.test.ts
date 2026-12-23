@@ -1,7 +1,7 @@
 import { createTestApp } from "@better-apps/testing"
 import { defineFeature, type BetterAppsEvent, type Share } from "better-apps"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { expectCode, setup, sharing, subjects } from "../test/app.js"
+import { expectCode, setup, sharing, subjects, visiting } from "../test/app.js"
 import { commentSubjectTypes, comments } from "./index.js"
 
 // Gus's organization owns inv-globex; Bob, in another one, sees it only through a grant, such as a share link.
@@ -48,15 +48,22 @@ describe("comments a request's grant reaches", () => {
     expect(gus.threads[0]?.createdBy).toBe("gus")
   })
 
-  it("can't be written to, whatever the grant", async () => {
-    const { api, as, open, events } = await seeded()
+  it("can't be written to without the app's say-so, even when `canComment` lets everyone", async () => {
+    const { api, as, events } = setup({ subjects: { invoice: { canComment: () => true, canModerate: () => true } } })
+    const open = await api.createThread({ ...shared, body: "Due Friday" }, as("gus"))
     const bob = { ...as("bob"), request: sharing("inv-globex") }
     const before = events().length
-    await expectCode(api.createThread({ ...shared, body: "Hi" }, bob), "NOT_FOUND")
-    await expectCode(api.reply({ threadId: open.thread.id, body: "Hi" }, bob), "NOT_FOUND")
-    await expectCode(api.resolveThread({ threadId: open.thread.id }, bob), "NOT_FOUND")
-    await expectCode(api.deleteComment({ commentId: open.comment.id }, bob), "NOT_FOUND")
-    await expectCode(api.suggestMentions({ threadId: open.thread.id, query: "a" }, bob), "NOT_FOUND")
+    await expectCode(api.createThread({ ...shared, body: "Hi" }, bob), "FORBIDDEN")
+    await expectCode(api.reply({ threadId: open.thread.id, body: "Hi" }, bob), "FORBIDDEN")
+    await expectCode(api.resolveThread({ threadId: open.thread.id }, bob), "FORBIDDEN")
+    await expectCode(api.deleteComment({ commentId: open.comment.id }, bob), "FORBIDDEN")
+    await expectCode(api.suggestMentions({ threadId: open.thread.id, query: "a" }, bob), "FORBIDDEN")
+    // Without the share, the thread isn't there at all.
+    await expectCode(api.reply({ threadId: open.thread.id, body: "Hi" }, as("bob")), "NOT_FOUND")
+    const guest = { actor: null, request: visiting([{ subjectId: "inv-globex" }], "a") }
+    const { viewer } = await api.listThreads(shared, guest)
+    expect(viewer).toMatchObject({ author: { type: "guest" }, canComment: false, canModerate: false })
+    await expectCode(api.reply({ threadId: open.thread.id, body: "Hi", author: viewer.author }, guest), "FORBIDDEN")
     const visitor = { actor: null, request: sharing("inv-globex") }
     await expectCode(api.reply({ threadId: open.thread.id, body: "Hi" }, visitor), "UNAUTHENTICATED")
     expect(events()).toHaveLength(before)
@@ -135,15 +142,6 @@ describe("comments a request's grant reaches", () => {
     owner = "acme"
     // The record is still shared, but its new organization never wrote those comments.
     expect(await seen()).toEqual([true, false, false])
-  })
-
-  it("never let a guest be named as a comment's author", async () => {
-    const { api, open, events } = await seeded()
-    const before = events().length
-    const author = { type: "guest", name: "Sam", id: "0123456789abcdef" } as const
-    await expectCode(api.createThread({ ...shared, body: "Hi" }, { author }), "INVALID_INPUT")
-    await expectCode(api.reply({ threadId: open.thread.id, body: "Hi" }, { author }), "INVALID_INPUT")
-    expect(events()).toHaveLength(before)
   })
 
   it("reach a live viewer whose request carries the grant, as a signed-out reader sees them", async () => {

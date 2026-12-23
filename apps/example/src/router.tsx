@@ -11,7 +11,7 @@ export function getRouter() {
   // reach another viewer's page.
   const client = createBetterAppsClient<App>()
   const comments = createCommentsClient(client)
-  return createRouter({
+  const router = createRouter({
     routeTree,
     context: { comments },
     scrollRestoration: true,
@@ -23,4 +23,8 @@ export function getRouter() {
     hydrate: (dehydrated) => comments.hydrate(dehydrated.comments),
     Wrap: ({ children }) => <BetterAppsProvider client={client}>{children}</BetterAppsProvider>
   })
+  // Comments empty themselves when someone else turns out to be reading, such as after a session ended in another tab.
+  // The rest of the page was loaded for the person who left, so it loads again too.
+  comments.onReset(() => void router.invalidate())
+  return router
 }

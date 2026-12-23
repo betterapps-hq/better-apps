@@ -28,7 +28,15 @@ export const commentThread = sqliteTable(
       .notNull(),
     resolvedAt: integer("resolved_at", { mode: "timestamp_ms" }),
     resolvedBy: text("resolved_by"),
+    resolvedByType: text("resolved_by_type", {
+      enum: ["user", "external", "guest", "system"]
+    }),
     createdBy: text("created_by").notNull(),
+    createdByType: text("created_by_type", {
+      enum: ["user", "external", "guest", "system"]
+    })
+      .default("user")
+      .notNull(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     lastActivityAt: integer("last_activity_at", {
       mode: "timestamp_ms"
@@ -51,7 +59,7 @@ export const comment = sqliteTable(
       .references(() => commentThread.id, { onDelete: "cascade" }),
     orgId: text("org_id").default("").notNull(),
     authorType: text("author_type", {
-      enum: ["user", "external", "system"]
+      enum: ["user", "external", "guest", "system"]
     }).notNull(),
     authorId: text("author_id").notNull(),
     authorName: text("author_name"),
