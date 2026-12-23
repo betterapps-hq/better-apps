@@ -3,6 +3,7 @@ import {
   Avatar,
   AvatarFallback,
   Button,
+  FieldError,
   Input,
   Popover,
   PopoverContent,
@@ -71,6 +72,9 @@ const Mention = Node.create({
   renderText: ({ node }) => `@${pickedName(node.attrs.id as string) ?? "Former user"}`
 })
 
+/** Whether something is an address the server takes: a page's or an email's. Some browsers let a space into one. */
+const isAddress = (address: string) => /^(?:https?|mailto):\S+$/i.test(address) && URL.canParse(address)
+
 /** Accepts an address without its beginning, as people type them. */
 function wholeAddress(typed: string) {
   if (/^(?:https?:|mailto:)/i.test(typed)) {
@@ -92,8 +96,7 @@ const extensionsFor = (placeholder: string) => [
     link: {
       openOnClick: false,
       defaultProtocol: "https",
-      // The server takes no others.
-      isAllowedUri: (address) => /^(?:https?:|mailto:)/i.test(address ?? "")
+      isAllowedUri: (address) => isAddress(address ?? "")
     }
   }),
   Mention,
@@ -413,6 +416,7 @@ function FormatGroup({ editor, label, formats }: { editor: Editor | null; label:
 /** Links the selected words, or adds an address as a link when there are none. */
 function LinkButton({ editor }: { editor: Editor | null }) {
   const [isOpen, setOpen] = useState(false)
+  const [isInvalid, setInvalid] = useState(false)
   const field = useRef<HTMLInputElement>(null)
   const id = useId()
   const address = useEditorState({
@@ -422,6 +426,12 @@ function LinkButton({ editor }: { editor: Editor | null }) {
 
   function save() {
     const typed = field.current?.value.trim() ?? ""
+    const href = wholeAddress(typed)
+    if (typed !== "" && !isAddress(href)) {
+      setInvalid(true)
+      field.current?.focus()
+      return
+    }
     setOpen(false)
     if (!editor) {
       return
@@ -430,14 +440,14 @@ function LinkButton({ editor }: { editor: Editor | null }) {
     if (typed === "") {
       chain.unsetLink().run()
     } else if (editor.state.selection.empty && !address) {
-      const link = { type: "link", attrs: { href: wholeAddress(typed) } }
+      const link = { type: "link", attrs: { href } }
       chain
         .insertContent({ type: "text", text: typed, marks: [link] })
         .unsetMark("link")
         .run()
     } else {
       chain
-        .setLink({ href: wholeAddress(typed) })
+        .setLink({ href })
         .command(({ tr, commands }) => commands.setTextSelection(tr.selection.to))
         // What's typed next goes after the link, not in it.
         .unsetMark("link")
@@ -446,7 +456,13 @@ function LinkButton({ editor }: { editor: Editor | null }) {
   }
 
   return (
-    <Popover open={isOpen} onOpenChange={setOpen}>
+    <Popover
+      open={isOpen}
+      onOpenChange={(open) => {
+        setOpen(open)
+        setInvalid(false)
+      }}
+    >
       <Hint label="Link">
         <PopoverTrigger
           render={
@@ -473,6 +489,9 @@ function LinkButton({ editor }: { editor: Editor | null }) {
             autoComplete="off"
             placeholder="example.com"
             defaultValue={address ?? ""}
+            aria-invalid={isInvalid || undefined}
+            aria-describedby={isInvalid ? `${id}-problem` : undefined}
+            onChange={() => setInvalid(false)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault()
@@ -484,6 +503,7 @@ function LinkButton({ editor }: { editor: Editor | null }) {
             {address ? "Save" : "Add"}
           </Button>
         </div>
+        {isInvalid && <FieldError id={`${id}-problem`}>Enter a web or email address, such as example.com.</FieldError>}
       </PopoverContent>
     </Popover>
   )
