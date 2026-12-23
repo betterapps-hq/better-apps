@@ -313,6 +313,29 @@ describe("useRuns", () => {
     await waitFor(() => expect(footer.current.run?.step?.key).toBe("client"))
   })
 
+  it("gives a new row its run without another read when two lists agree on it", async () => {
+    const { api, as, hooks, show, asked } = page("lea")
+    await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
+    await show(() => hooks.useWorkflowInbox())
+    await show(() => hooks.useRuns(design))
+    asked()
+    const row = await show(() => hooks.useWorkflow({ ...design, flow: "client-sign-off" }))
+    expect(row.result.current).toMatchObject({ run: { step: { key: "legal" } }, viewer: { canRespond: true } })
+    expect(asked()).toEqual([])
+  })
+
+  it("leaves a new row to read its own run when two lists say different things about it", async () => {
+    const { api, as, hooks, show } = page("lea")
+    const { run } = await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
+    const inbox = await show(() => hooks.useWorkflowInbox())
+    expect(inbox.result.current.items[0]?.run.step?.key).toBe("legal")
+    await api.approve({ stepId: stepOf({ run }) }, as("lou"))
+    const { result } = await show(() => hooks.useRuns(design))
+    expect(result.current.runs[0]?.run.step?.key).toBe("client")
+    const row = await show(() => hooks.useWorkflow({ ...design, flow: "client-sign-off" }))
+    expect(row.result.current).toMatchObject({ run: { step: { key: "client" } }, viewer: { canRespond: false } })
+  })
+
   it("is about one spot when it names one", async () => {
     const { hooks, show } = page("dana")
     const { result } = await show(() => hooks.useRuns({ ...design, spot: "hero" }))

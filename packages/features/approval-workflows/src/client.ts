@@ -521,10 +521,11 @@ function createClientFor(api: Api): WorkflowsClient {
         if (latestCalls.has(key) || (read && !read.stale)) {
           continue
         }
-        // A list on screen already has the runs its rows are about, so they needn't read their own.
-        const view = read ? undefined : findListed(key)[0]?.view
-        if (view) {
-          listed.set(key, { state: "ready", data: view, error: null, stale: false })
+        // A list on screen already has the runs its rows are about, so they needn't read their own. When two lists say
+        // different things of one, either could be the older.
+        const [first, ...others] = read ? [] : findListed(key)
+        if (first && others.every(({ view }) => isSameView(first.view, view))) {
+          listed.set(key, { state: "ready", data: first.view, error: null, stale: false })
         } else {
           needed.push(key)
         }
