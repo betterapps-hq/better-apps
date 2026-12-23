@@ -81,6 +81,7 @@ export function newRun(
     starterName: starter.name,
     starterEmail: starter.email,
     starterLeft: false,
+    removals: 0,
     activeKey: key,
     latestKey: key,
     number: 1,

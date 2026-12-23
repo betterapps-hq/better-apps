@@ -320,7 +320,8 @@ function usePages<Name extends PagedName>(name: Name, input: Reads[Name]["input"
 function useWrites(about: string) {
   const workflows = useWorkflowsClient()
   const [refused, setRefused] = useState<{ about: string; error: Error } | null>(null)
-  useEffect(() => workflows.onReset(() => setRefused(null)), [workflows])
+  const clear = useCallback(() => setRefused(null), [])
+  useEffect(() => workflows.onReset(clear), [workflows, clear])
   const refuse = useCallback(
     (caught: unknown) => {
       // A call that a reset() cancelled was the previous person's, so it isn't reported.
@@ -332,7 +333,7 @@ function useWrites(about: string) {
   )
   const write = useCallback(
     async <Name extends WriteName>(name: Name, input: unknown): Promise<Writes[Name] | null> => {
-      setRefused(null)
+      clear()
       try {
         return await workflows.write(name, input as never)
       } catch (caught) {
@@ -340,9 +341,9 @@ function useWrites(about: string) {
         return null
       }
     },
-    [workflows, refuse]
+    [workflows, refuse, clear]
   )
-  return { write, refuse, writeError: refused?.about === about ? refused.error : null }
+  return { write, refuse, clear, writeError: refused?.about === about ? refused.error : null }
 }
 
 function recordOf({ subjectType, subjectId, spot }: RecordTarget) {
@@ -503,10 +504,11 @@ const noFlows: readonly OrganizationFlowSummary[] = []
 
 function useOrganizationFlows() {
   const { workflows, key: about, data, result } = useRead("listFlows", undefined)
-  const { write, refuse, writeError } = useWrites(about)
+  const { write, refuse, clear, writeError } = useWrites(about)
   const calls = useMemo(
     () => ({
       get: async (key: string) => {
+        clear()
         try {
           const input = { key } as never
           await workflows.load("getFlow", input)
@@ -523,7 +525,7 @@ function useOrganizationFlows() {
       remove: async ({ key, ifVersion }: { key: string; ifVersion?: number | undefined }) =>
         write("removeFlow", { key, ifVersion })
     }),
-    [workflows, write, refuse]
+    [workflows, write, refuse, clear]
   )
   return { flows: data ?? noFlows, ...result, ...calls, writeError }
 }

@@ -21,6 +21,7 @@ import { StandardSchemaV1 } from 'better-apps';
 import type { SubjectArgs } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
+import { SubjectRef } from 'better-apps';
 
 // @public
 export type AnchorInput = {
@@ -855,6 +856,7 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         isReminder: boolean;
         }>;
         "person.forget": EventDefinition<ForgetData>;
+        "comments.follow": EventDefinition<FollowData>;
     };
     readonly subjects: Record<string, SubjectDefinition>;
     readonly grants: SubjectGrants;
@@ -867,6 +869,7 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
             readonly "step.due": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
             readonly "run.lapse": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
             readonly "person.forget": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
+            readonly "comments.follow": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
         };
         readonly comments?: Record<string, (event: BetterAppsEvent, context: EventContext) => void | Promise<void>> | undefined;
     };
@@ -1463,6 +1466,7 @@ export type WorkflowsEventData = {
         isReminder: boolean;
     };
     "person.forget": ForgetData;
+    "comments.follow": FollowData;
 };
 
 // @public
@@ -1548,6 +1552,7 @@ export const workflowsEvents: {
     isReminder: boolean;
     }>;
     "person.forget": EventDefinition<ForgetData>;
+    "comments.follow": EventDefinition<FollowData>;
 };
 
 // @public
@@ -1594,19 +1599,20 @@ export const workflowSubjectTypes: {
 // Warnings were encountered during analysis:
 //
 // dist/feature.d.ts:107:9 - (ae-forgotten-export) The symbol "ForgetData" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:124:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:201:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:227:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:285:13 - (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:338:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:341:13 - (ae-forgotten-export) The symbol "RunFlowKeyOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:410:9 - (ae-forgotten-export) The symbol "InboxOrg" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:448:9 - (ae-forgotten-export) The symbol "OverrideInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:472:9 - (ae-forgotten-export) The symbol "CreateFlowInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:481:9 - (ae-forgotten-export) The symbol "UpdateFlowInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:527:9 - (ae-forgotten-export) The symbol "ChangedInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:540:9 - (ae-forgotten-export) The symbol "RespondInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:568:9 - (ae-forgotten-export) The symbol "MoveSpotInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:108:9 - (ae-forgotten-export) The symbol "FollowData" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:126:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:203:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:229:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:287:13 - (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:340:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:343:13 - (ae-forgotten-export) The symbol "RunFlowKeyOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:412:9 - (ae-forgotten-export) The symbol "InboxOrg" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:450:9 - (ae-forgotten-export) The symbol "OverrideInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:474:9 - (ae-forgotten-export) The symbol "CreateFlowInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:483:9 - (ae-forgotten-export) The symbol "UpdateFlowInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:529:9 - (ae-forgotten-export) The symbol "ChangedInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:542:9 - (ae-forgotten-export) The symbol "RespondInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:570:9 - (ae-forgotten-export) The symbol "MoveSpotInputOf" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:80:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:177:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
 

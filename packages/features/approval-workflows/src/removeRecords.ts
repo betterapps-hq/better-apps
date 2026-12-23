@@ -1,7 +1,9 @@
 import type { EventHandler, SubjectRef, Where } from "better-apps"
 import { cancelDraft } from "./cancelRun.js"
 import { rulesFor, type Config } from "./config.js"
-import { engineFor, engineOf, type Context, type Engine } from "./loadRun.js"
+import type { FollowData } from "./events.js"
+import { engineFor, engineOf, findIn, type Context, type Engine } from "./loadRun.js"
+import { runQueries, shareOf, type Share } from "./queries.js"
 import { assignmentModel, flowModel, logModel, responseModel, runModel, stepModel, type RunRow } from "./schema.js"
 import { findLatest, runKey } from "./startRun.js"
 import { eventRun, note, updateRun, type Draft } from "./updateRun.js"
@@ -9,9 +11,15 @@ import { eventRun, note, updateRun, type Draft } from "./updateRun.js"
 /** Whether a removal is done. Each call does a bounded part, so an app calls again until it is. */
 export type RemovalStep = { done: boolean }
 
-/** The most runs one call removes, and moves, which takes a few queries for each. */
+/** The most runs one call removes, in a few queries whatever their number, and the most it looks at to move. */
 const removedPerStep = 50
-const movedPerStep = 20
+const movedPerStep = 10
+
+/** What removing a page of runs takes: finding it, five deletes, and the events. */
+const removalQueries = 12
+
+/** How many of comments' records one delivery looks for runs on, in a query for each 90 of them. */
+const followedPerDelivery = 900
 
 type Store = Pick<Engine, "db" | "emit">
 
@@ -110,18 +118,22 @@ async function moveDraft(draft: Draft, toOrgId: string): Promise<void> {
   note(draft, "run.moved")
 }
 
-async function moveRuns(engine: Engine, ref: SubjectRef, toOrgId: string): Promise<RemovalStep> {
+async function moveRuns({ engine, hasRoomFor }: Share, ref: SubjectRef, toOrgId: string): Promise<RemovalStep> {
   // The newest first, so each goes behind the ones that have already moved.
   const runs = await engine.db.findMany<RunRow>({
     model: runModel,
     where: [...onRecord(ref), { field: "orgId", operator: "ne", value: toOrgId }],
     sortBy: [
       { field: "startedAt", direction: "desc" },
+      { field: "number", direction: "desc" },
       { field: "id", direction: "desc" }
     ],
     limit: movedPerStep
   })
   for (const { id } of runs) {
+    if (!hasRoomFor(runQueries)) {
+      return { done: false }
+    }
     await updateRun(engine, id, async (draft) => moveDraft(draft, toOrgId))
   }
   return { done: runs.length < movedPerStep }
@@ -134,7 +146,7 @@ export async function moveSubject(
   { toOrgId, ...ref }: SubjectRef & { toOrgId: string | null }
 ): Promise<RemovalStep> {
   rulesFor(config, ref.subjectType)
-  return moveRuns(engineOf(config, context), ref, toOrgId ?? "")
+  return moveRuns(shareOf(engineOf(config, context)), ref, toOrgId ?? "")
 }
 
 /** The subject types comments declares for its own records. */
@@ -142,46 +154,69 @@ const commentTypes = { thread: "comments.thread", comment: "comments.comment" } 
 
 type ThreadData = { thread: { id: string; orgId: string }; commentIds?: string[] }
 
-async function untilDone(step: () => Promise<RemovalStep>): Promise<void> {
-  while (!(await step()).done) {
-    // Each step removes or moves what it read, so the next reads what's left.
+/** Which of some records have runs. */
+async function withRuns(db: Engine["db"], records: readonly SubjectRef[]): Promise<SubjectRef[]> {
+  const lists = await Promise.all(
+    Object.values(commentTypes).map(async (subjectType) => {
+      const ids = records.filter((one) => one.subjectType === subjectType).map(({ subjectId }) => subjectId)
+      const runs = await findIn<RunRow>(db, runModel, "subjectId", ids, [{ field: "subjectType", value: subjectType }])
+      return [...new Set(runs.map(({ subjectId }) => subjectId))].map((subjectId) => ({ subjectType, subjectId }))
+    })
+  )
+  return lists.flat()
+}
+
+/** Removes or moves the runs of comments' records with them, and leaves what's too much for one delivery to the next. */
+export async function follow(given: Engine, { records, movedTo }: FollowData): Promise<void> {
+  const share = shareOf(given)
+  const { engine, hasRoomFor } = share
+  const left = await withRuns(engine.db, records.slice(0, followedPerDelivery))
+  const follows = async (ref: SubjectRef): Promise<RemovalStep> => {
+    if (movedTo === null) {
+      return removeRuns(engine, onRecord(ref), () => engine.emit("subject.removed", ref))
+    }
+    // Where it is now, so an event that comes late can't move them back.
+    return moveRuns(share, ref, (await engine.subjects.getOrgId(ref, null)) ?? movedTo)
+  }
+  // Finding a moved record's organization and its runs takes two more.
+  const needed = movedTo === null ? removalQueries : runQueries + 2
+  for (let ref = left[0]; ref && hasRoomFor(needed); ref = left[0]) {
+    if ((await follows(ref)).done) {
+      left.shift()
+    }
+  }
+  const rest = [...left, ...records.slice(followedPerDelivery)]
+  if (rest.length > 0) {
+    // With its own event's removal, so a crash can't leave two of them going.
+    engine.emit("comments.follow", { records: rest, movedTo }, { author: null, later: true })
   }
 }
 
 /** Keeps up with comments when its threads or comments can have runs: they go with one that's deleted, and move with one. */
 export function commentHandlers(config: Config): Record<string, EventHandler> | null {
   const { subjects } = config.options
-  const withRuns = (type: string) => Object.hasOwn(subjects, type)
-  if (!Object.values(commentTypes).some(withRuns)) {
+  const canHaveRuns = (type: string) => Object.hasOwn(subjects, type)
+  if (!Object.values(commentTypes).some(canHaveRuns)) {
     return null
   }
   const recordsOf = (threadIds: readonly string[], commentIds: readonly string[] = []): SubjectRef[] =>
     [
       ...threadIds.map((subjectId) => ({ subjectType: commentTypes.thread, subjectId })),
       ...commentIds.map((subjectId) => ({ subjectType: commentTypes.comment, subjectId }))
-    ].filter(({ subjectType }) => withRuns(subjectType))
-  const removeAll = async (store: Store, refs: readonly SubjectRef[]) => {
-    for (const ref of refs) {
-      await untilDone(async () => removeRuns(store, onRecord(ref), () => store.emit("subject.removed", ref)))
-    }
-  }
+    ].filter(({ subjectType }) => canHaveRuns(subjectType))
   return {
     "comment.deleted": async (event, context) => {
       const { comment } = event.data as { comment: { id: string } }
-      await removeAll(context, recordsOf([], [comment.id]))
+      await follow(engineFor(config, event, context), { records: recordsOf([], [comment.id]), movedTo: null })
     },
     "thread.deleted": async (event, context) => {
       const { thread, commentIds } = event.data as ThreadData
-      await removeAll(context, recordsOf([thread.id], commentIds))
+      await follow(engineFor(config, event, context), { records: recordsOf([thread.id], commentIds), movedTo: null })
     },
     "thread.moved": async (event, context) => {
       const { thread, commentIds } = event.data as ThreadData
-      const engine = engineFor(config, event, context)
-      for (const ref of recordsOf([thread.id], commentIds)) {
-        // Where it is now, so an event that comes late can't move them back.
-        const orgId = (await context.subjects.getOrgId(ref, null)) ?? thread.orgId
-        await untilDone(async () => moveRuns(engine, ref, orgId))
-      }
+      const records = recordsOf([thread.id], commentIds)
+      await follow(engineFor(config, event, context), { records, movedTo: thread.orgId })
     }
   }
 }

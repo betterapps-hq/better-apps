@@ -608,6 +608,17 @@ describe("an organization's flows", () => {
     expect(result.current.writeError).toMatchObject({ code: "NOT_FOUND" })
   })
 
+  it("say nothing of an earlier mistake once another is read", async () => {
+    const { api, as, hooks, wrapper } = orgPage("ada")
+    await api.createFlow({ key: "own", subjectTypes: ["design"], definition }, as("ada"))
+    const { result } = renderHook(() => hooks.useOrganizationFlows(), { wrapper })
+    await waitFor(() => expect(result.current.state).toBe("ready"))
+    await act(() => result.current.create({ key: "own", subjectTypes: ["design"], definition }))
+    expect(result.current.writeError).toMatchObject({ code: "CONFLICT" })
+    await act(() => result.current.get("own"))
+    expect(result.current.writeError).toBeNull()
+  })
+
   it("take a record through `useWorkflow`", async () => {
     const { api, as, hooks, wrapper } = orgPage("dana")
     await api.createFlow({ key: "own", subjectTypes: ["design"], definition }, as("ada"))

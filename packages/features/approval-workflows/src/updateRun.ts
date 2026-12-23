@@ -19,7 +19,7 @@ import {
 } from "./schema.js"
 
 /** How often a change is worked out again after another one got there first. */
-const maxAttempts = 10
+export const maxAttempts = 10
 
 type NewEntry = Pick<LogRow, "type" | "stepId" | "responseId" | "private"> & {
   about: Party
@@ -215,6 +215,7 @@ export async function save(draft: Draft): Promise<void> {
     starterName: _starterName,
     starterEmail: _starterEmail,
     starterLeft: _starterLeft,
+    removals: _removals,
     latestKey: _latestKey,
     anchorKind: _anchorKind,
     anchor: _anchor,

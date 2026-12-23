@@ -90,6 +90,8 @@ export type RunRow = {
   starterEmail: string | null
   /** Whether they've been removed since, so no step asks them again. */
   starterLeft: boolean
+  /** How often someone was taken out of it after it ended, so two people who leave at once don't undo each other. */
+  removals: number
   /** A hash of the organization, record, spot and flow while the run is open. Unique, so there's only one. */
   activeKey: string | null
   /** The same hash while it's the newest run. Unique, so runs are numbered one after another. */
@@ -259,6 +261,7 @@ export const workflowsSchema: FeatureSchema = {
       starterName: optionalString,
       starterEmail: optionalString,
       starterLeft: { type: "boolean", defaultValue: false },
+      removals: { type: "number", defaultValue: 0 },
       activeKey: { type: "string", required: false, unique: true },
       latestKey: { type: "string", required: false, unique: true },
       number: { type: "number" },

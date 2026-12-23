@@ -1,4 +1,4 @@
-import { defineEvent } from "better-apps"
+import { defineEvent, type SubjectRef } from "better-apps"
 import type { EventPerson } from "./people.js"
 import type { BlockedBy, Decision, RunState, StepState, VoteTotals } from "./schema.js"
 
@@ -79,6 +79,12 @@ export type EventFlow = {
 }
 
 /** Who workflows are forgetting, for workflows themselves, and how far they've got. */
+export type FollowData = {
+  records: SubjectRef[]
+  /** The organization a moved thread went to, or `null` for records that were deleted. `""` is an app without any. */
+  movedTo: string | null
+}
+
 export type ForgetData = {
   who: { userId: string } | { personId: string }
   /** The one organization they've left, or `null` for all of them. `""` is an app without any. */
@@ -144,6 +150,8 @@ export type WorkflowsEventData = {
   "run.lapse": { runId: string; validUntil: string; isReminder: boolean }
   /** For workflows themselves: the runs and flows that still name someone who was removed. */
   "person.forget": ForgetData
+  /** For workflows themselves: comments' records whose runs still have to go or move with them. */
+  "comments.follow": FollowData
 }
 
 export type WorkflowsEventType = keyof WorkflowsEventData
@@ -179,5 +187,6 @@ export const workflowsEvents = {
   "run.check": defineEvent<WorkflowsEventData["run.check"]>(),
   "step.due": defineEvent<WorkflowsEventData["step.due"]>(),
   "run.lapse": defineEvent<WorkflowsEventData["run.lapse"]>(),
-  "person.forget": defineEvent<WorkflowsEventData["person.forget"]>()
+  "person.forget": defineEvent<WorkflowsEventData["person.forget"]>(),
+  "comments.follow": defineEvent<WorkflowsEventData["comments.follow"]>()
 }

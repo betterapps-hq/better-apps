@@ -39,7 +39,7 @@ import { get, list, requireApproval, status, statusMany, type ListInput } from "
 import { reassign } from "./reassign.js"
 import { remind } from "./remind.js"
 import { forget, removePerson, removeUser, type RemovePersonInput, type RemoveUserInput } from "./removePeople.js"
-import { commentHandlers, moveSubject, removeOrganization, removeSubject } from "./removeRecords.js"
+import { commentHandlers, follow, moveSubject, removeOrganization, removeSubject } from "./removeRecords.js"
 import { renew } from "./renewRun.js"
 import { approveMany, respondAs, retractAs } from "./respond.js"
 import { checkRoutes } from "./routes.js"
@@ -127,6 +127,9 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         },
         "person.forget": async (event, context) => {
           await forget(engineFor(config, event, context), event.data as WorkflowsEventData["person.forget"])
+        },
+        "comments.follow": async (event, context) => {
+          await follow(engineFor(config, event, context), event.data as WorkflowsEventData["comments.follow"])
         }
       },
       ...(comments ? { comments } : {})

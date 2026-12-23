@@ -1,7 +1,7 @@
 import { createTestApp } from "@better-apps/testing"
-import { defineAction, defineEvent, defineFeature, type SubjectDefinition } from "better-apps"
-import { describe, expect, it } from "vite-plus/test"
-import { day, refusal, setup, stepOf, stopTheClock, users } from "../test/app.js"
+import { defineAction, defineEvent, defineFeature, eventModel, type SubjectDefinition } from "better-apps"
+import { describe, expect, it, vi } from "vite-plus/test"
+import { day, hour, limitQueries, refusal, setup, stepOf, stopTheClock, users } from "../test/app.js"
 import { workflows, type Flow } from "./index.js"
 import { assignmentModel, flowModel, logModel, responseModel, runModel, stepModel } from "./schema.js"
 
@@ -162,6 +162,32 @@ describe("moveSubject", () => {
     expect(entries.filter(({ type }) => type === "run.moved")).toHaveLength(3)
   })
 
+  it("keeps runs that started at the same moment in order", async () => {
+    const { api, as, app: created } = app()
+    const versions = ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]
+    for (const version of versions) {
+      const { run } = await api.start({ ...record, version }, as("dana"))
+      await api.cancel({ id: run.id }, as("dana"))
+    }
+    await callsFor(async () => api.moveSubject(toGlobex))
+    const rows = await created.db.findMany<{ version: string; latestKey: string | null }>({
+      model: runModel,
+      sortBy: { field: "number", direction: "asc" }
+    })
+    expect(rows.map(({ version }) => version)).toEqual(versions)
+    expect(rows.map(({ latestKey }) => latestKey !== null)).toEqual(versions.map((version) => version === "v8"))
+  })
+
+  it("asks no more of a database than one request may", async () => {
+    const made = setup({ review }, {}, [])
+    const { api, as, app: created } = made
+    const spots = Array.from({ length: 12 }, (_, index) => ({ ...record, spot: `spot-${index}` }))
+    await api.startMany({ runs: spots }, as("dana"))
+    const inRequest = limitQueries(made.database)
+    expect(await callsFor(async () => inRequest(async () => api.moveSubject(toGlobex)))).toBeGreaterThan(1)
+    expect(await created.db.count({ model: runModel, where: [{ field: "orgId", value: "globex" }] })).toBe(12)
+  })
+
   it("goes behind a run the new organization already has for it", async () => {
     const { api, as, app: created } = app()
     const { run: old } = await api.start(record, as("dana"))
@@ -218,7 +244,16 @@ describe("with comments", () => {
       groups: { legal: () => [{ userId: "lea" }], finance: () => [{ userId: "mia" }] },
       subjects: { "comments.thread": rules, "comments.comment": rules }
     })
-    const { app: created, identity } = createTestApp({ features: [comments, feature], users })
+    const errors: unknown[] = []
+    const {
+      app: created,
+      database,
+      identity
+    } = createTestApp({
+      features: [comments, feature],
+      users,
+      onError: (error) => void errors.push(error)
+    })
     const api = created.api.workflows
     const start = async (subjectType: "comments.thread" | "comments.comment", subjectId: string) =>
       api.start({ subjectType, subjectId, flow: "review" }, { actor: identity.actor("dana") })
@@ -226,7 +261,7 @@ describe("with comments", () => {
       (await created.db.findMany<{ subjectId: string; orgId: string; state: string }>({ model: runModel }))
         .map(({ subjectId, orgId, state }) => `${subjectId} ${orgId} ${state}`)
         .sort()
-    return { feature, start, states, orgs, emit: created.api.comments.emit }
+    return { feature, start, states, orgs, database, errors, app: created, emit: created.api.comments.emit }
   }
   const thread = { id: "t-1", orgId: "acme" }
 
@@ -251,6 +286,30 @@ describe("with comments", () => {
       data: { thread: { id: "t-1", orgId: "globex" }, fromOrgId: "acme", commentIds: ["c-1"] }
     })
     expect(await states()).toEqual(["c-1 globex cancelled", "t-1 globex cancelled"])
+  })
+
+  it.each([
+    ["removes", "thread.deleted", []],
+    ["moves", "thread.moved", Array.from({ length: 12 }, (_, index) => `c-${index} globex cancelled`).sort()]
+  ])("%s a long thread's some at a time", async (_, type, expected) => {
+    const { start, states, orgs, emit, database, errors, app: created } = withComments()
+    // Most comments never had a run.
+    const commentIds = Array.from({ length: 150 }, (_none, index) => `c-${index}`)
+    for (const id of commentIds.slice(0, 12)) {
+      await start("comments.comment", id)
+    }
+    orgs.set("t-1", "globex")
+    const inRequest = limitQueries(database)
+    await inRequest(async () => emit({ type, data: { thread: { id: "t-1", orgId: "globex" }, commentIds } }))
+    for (let runs = 0; runs < 20; runs += 1) {
+      vi.setSystemTime(Date.now() + hour * 1000)
+      await inRequest(async () => created.deliverEvents())
+    }
+    expect(errors).toEqual([])
+    expect(await states()).toEqual(expected)
+    // One that keeps failing would still be there.
+    const unfinished = [{ field: "type", operator: "in" as const, value: [type, "comments.follow"] }]
+    expect(await created.db.count({ model: eventModel, where: unfinished })).toBe(0)
   })
 
   it("aren't moved back by an event that comes late", async () => {

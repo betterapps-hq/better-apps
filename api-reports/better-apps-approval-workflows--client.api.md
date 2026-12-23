@@ -23,6 +23,7 @@ import { Store } from 'better-apps/client';
 import type { SubjectArgs } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
+import { SubjectRef } from 'better-apps';
 
 // @public
 export function createWorkflowsClient<App = BetterApp>(client: BetterAppsClient<App>): WorkflowsClient<App>;

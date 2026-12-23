@@ -25,6 +25,7 @@ import { Store } from 'better-apps/client';
 import type { SubjectArgs } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
+import { SubjectRef } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "WorkflowsOptions" needs to be exported by the entry point react.d.ts
 //

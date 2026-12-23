@@ -1,7 +1,7 @@
 // A test app with approvals on an agency's designs, a homeowners' association's applications, bookings a host accepts,
 // and public pages. An `audit` feature records every event it's delivered, and a `links` feature lets a request open the
 // links its `x-links` header lists, the way a short link does.
-import { createTestApp, type TestUser } from "@better-apps/testing"
+import { createTestApp, type TestDatabase, type TestUser } from "@better-apps/testing"
 import {
   defineFeature,
   type Author,
@@ -158,7 +158,12 @@ export type ExtraOptions<Rules> = Partial<Omit<WorkflowsOptions, "flows" | "subj
 export function setup<
   const Flows extends Record<string, Flow>,
   const Rules extends WorkflowsOptions["subjects"] = DefaultRules
->(appFlows: Flows, { subjects: ownRules, ...extra }: ExtraOptions<Rules> = {}) {
+>(
+  appFlows: Flows,
+  { subjects: ownRules, ...extra }: ExtraOptions<Rules> = {},
+  /** The events `audit` records. */
+  audited: readonly string[] = Object.keys(workflowsEvents)
+) {
   const given = answers()
   const moved = new Map<string, string>()
   const delivered: BetterAppsEvent[] = []
@@ -166,7 +171,7 @@ export function setup<
   const record: EventHandler = (event) => void delivered.push(event)
   const audit = defineFeature({
     id: "audit",
-    on: { workflows: Object.fromEntries(Object.keys(workflowsEvents).map((type) => [type, record])) }
+    on: { workflows: Object.fromEntries(audited.map((type) => [type, record])) }
   })
   const rules = {
     flows: Object.keys(appFlows),
@@ -222,6 +227,30 @@ export function setup<
     from,
     post,
     after
+  }
+}
+
+/**
+ * Refuses the queries a request makes past the 50 that Cloudflare D1 allows on its free plan. Only what runs through the
+ * function it returns is limited, each time as a request of its own.
+ */
+export function limitQueries({ sqlite }: Pick<TestDatabase, "sqlite">) {
+  const prepare = sqlite.prepare.bind(sqlite)
+  let left = Infinity
+  vi.spyOn(sqlite, "prepare").mockImplementation((sql) => {
+    left -= 1
+    if (left < 0) {
+      throw new Error("Too many queries for one request.")
+    }
+    return prepare(sql)
+  })
+  return async <Result>(request: () => Promise<Result>): Promise<Result> => {
+    left = 50
+    try {
+      return await request()
+    } finally {
+      left = Infinity
+    }
   }
 }
 

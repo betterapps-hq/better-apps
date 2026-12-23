@@ -1,12 +1,14 @@
-import type { Where, WriteOperation } from "better-apps"
+import type { Where } from "better-apps"
 import { settle } from "./advanceRun.js"
 import type { Config } from "./config.js"
 import { isPastDue } from "./deadlines.js"
+import { WorkflowsError } from "./errors.js"
 import type { ForgetData } from "./events.js"
 import { planFlow, type Person, type Step } from "./flow.js"
-import { engineOf, findIn, type Context, type Engine } from "./loadRun.js"
+import { engineOf, findIn, findRun, type Context, type Engine } from "./loadRun.js"
 import { changeFlow } from "./orgFlows.js"
 import { getUsers, isSamePerson, nobody, partyOf, starterOf, toParty, userParty, type Party } from "./people.js"
+import { runQueries, shareOf, type Share } from "./queries.js"
 import { dropAssignments } from "./reassign.js"
 import type { RemovalStep } from "./removeRecords.js"
 import { changeOnce } from "./schedule.js"
@@ -21,14 +23,30 @@ import {
   type LogRow,
   type RunRow
 } from "./schema.js"
-import { note, updateRun, type Draft } from "./updateRun.js"
+import { maxAttempts, note, updateRun, type Draft } from "./updateRun.js"
 
-/** The most runs a call takes someone off, which takes a few queries for each. */
-const runsPerStep = 20
+/** The most of the steps that wait on someone that a call looks at. */
+const waitingPerStep = 10
 
-/** How many runs or flows are read at once, under D1's limit of 100 bound parameters, and how often in one delivery. */
+/** How many runs or flows are read at once, under D1's limit of 100 bound parameters. */
 const pageSize = 80
-const pagesPerDelivery = 10
+
+/** What naming or erasing someone in the runs a page finished takes, and what the page takes besides changing any. */
+const nameQueries = 5
+const pageQueries = 4 + nameQueries
+
+/** What taking someone out of a flow takes. */
+const flowQueries = 2
+
+/** What taking someone out of an open run that isn't waiting on them takes, and out of one that has ended. */
+const openQueries = 11
+const endedQueries = 3
+
+/**
+ * What a run that waits on them may take, since it can move on to a step that asks many people. That's all a delivery has
+ * left once it has read its first pages, so such a run only goes first, and each gets a delivery where it fits.
+ */
+const waitingQueries = 36
 
 type Who = ForgetData["who"]
 
@@ -88,20 +106,36 @@ function wouldAsk(run: RunRow, who: Who): boolean {
   )
 }
 
-/** Takes someone out of a run that has ended, so renewing it doesn't ask them. Its steps still say who they were for. */
-function endedWrites(run: RunRow, { who, erasedId }: Leaver): WriteOperation[] {
+/** What a run that has ended lists without someone, or `null` when it doesn't list them. */
+function withoutLeaver(run: RunRow, { who, erasedId }: Leaver): Pick<RunRow, "approvers" | "definition"> | null {
   const approvers = withoutApprover(run.approvers, who)
+  // Its steps still say who they were for, unless they're erased.
   const definition = erasedId === null ? run.definition : withoutPerson(run.definition, who)
-  return approvers === run.approvers && definition === run.definition
-    ? []
-    : [
-        {
-          type: "updateMany",
-          model: runModel,
-          where: [{ field: "id", value: run.id }],
-          update: { approvers, definition }
-        }
-      ]
+  return approvers === run.approvers && definition === run.definition ? null : { approvers, definition }
+}
+
+/**
+ * Takes someone out of a run that has ended, so renewing it doesn't ask them. That isn't in its history, so `removals`
+ * shows when someone else was taken out meanwhile, and the change is worked out again.
+ */
+async function leaveEnded({ db }: Store, ended: RunRow, leaver: Leaver): Promise<void> {
+  let run: RunRow | null = ended
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const left = run && withoutLeaver(run, leaver)
+    if (!run || !left) {
+      return
+    }
+    const { id, removals } = run
+    const where: Where[] = [
+      { field: "id", value: id },
+      { field: "removals", value: removals }
+    ]
+    if (await db.incrementOne({ model: runModel, where, increment: { removals: 1 }, set: left })) {
+      return
+    }
+    run = await findRun(db, id)
+  }
+  throw new WorkflowsError("CONFLICT", "Too many people changed this at once. Try again.")
 }
 
 /** Who stands for someone who's been erased, so what they did isn't put down to the app. */
@@ -182,10 +216,9 @@ async function keepName({ db }: Store, runIds: readonly string[], who: Who, name
   ])
 }
 
-/** Takes away everything in some runs that says who someone was, and what they wrote. */
+/** Takes away everything in some runs that says who someone was, and what they wrote besides the notes in the history. */
 async function eraseFrom({ db }: Store, runIds: readonly string[], who: Who, erasedId: string): Promise<void> {
   const where = (columns: Parameters<typeof naming>[1]) => [inRuns(runIds), ...naming(who, columns)]
-  const did = await db.findMany<LogRow>({ model: logModel, where: where(byColumns) })
   const anonymous = { userId: null, personId: erasedId, personName: null }
   await db.batch([
     {
@@ -218,10 +251,7 @@ async function eraseFrom({ db }: Store, runIds: readonly string[], who: Who, era
       model: logModel,
       where: where(aboutColumns),
       update: { aboutUserId: null, aboutPersonId: erasedId, aboutName: null }
-    },
-    ...did.flatMap(({ id, details: { note: said, ...details } }): WriteOperation[] =>
-      said ? [{ type: "updateMany", model: logModel, where: [{ field: "id", value: id }], update: { details } }] : []
-    )
+    }
   ])
 }
 
@@ -242,68 +272,118 @@ async function readPage<Row extends Record<string, unknown>>(
   })
 }
 
-/** Takes someone out of a page of organizations' flows. */
-async function forgetInFlows(engine: Engine, who: Who, page: Page): Promise<string | null> {
-  const flows = await readPage<FlowRow>(engine, flowModel, page)
-  for (const { id, definition } of flows) {
-    if (withoutPerson(definition, who) !== definition) {
-      await changeFlow(
-        engine,
-        async () => engine.db.findOne<FlowRow>({ model: flowModel, where: [{ field: "id", value: id }] }),
-        (row) => {
-          const left = withoutPerson(row.definition, who)
-          return left === row.definition ? null : { definition: left }
-        }
-      )
+/** How far a page got: the last row it finished, and whether it was the last page or ran out of queries. */
+type PageEnd = { after: string | null; end: "rows" | "page" | "queries" }
+
+function endOf(rows: readonly { id: string }[], finished: number, page: Page): PageEnd {
+  const after = rows[finished - 1]?.id ?? page.after
+  if (finished < rows.length) {
+    return { after, end: "queries" }
+  }
+  return { after, end: rows.length < pageSize ? "rows" : "page" }
+}
+
+/** Does the rows of a page in order until one doesn't fit, and returns how many it finished. */
+async function finishRows<Row>(rows: readonly Row[], work: (row: Row) => Promise<boolean>): Promise<number> {
+  for (const [index, row] of rows.entries()) {
+    if (!(await work(row))) {
+      return index
     }
   }
-  return flows.length < pageSize ? null : (flows.at(-1)?.id ?? null)
+  return rows.length
+}
+
+/** Takes someone out of a page of organizations' flows. */
+async function forgetInFlows({ engine, hasRoomFor }: Share, { who }: ForgetData, page: Page): Promise<PageEnd> {
+  const flows = await readPage<FlowRow>(engine, flowModel, page)
+  const finished = await finishRows(flows, async ({ id, definition }) => {
+    if (withoutPerson(definition, who) === definition) {
+      return true
+    }
+    if (!hasRoomFor(flowQueries)) {
+      return false
+    }
+    await changeFlow(
+      engine,
+      async () => engine.db.findOne<FlowRow>({ model: flowModel, where: [{ field: "id", value: id }] }),
+      (row) => {
+        const left = withoutPerson(row.definition, who)
+        return left === row.definition ? null : { definition: left }
+      }
+    )
+    return true
+  })
+  return endOf(flows, finished, page)
 }
 
 /** Takes someone out of a page of runs. */
-async function forgetInRuns(engine: Engine, data: ForgetData, page: Page): Promise<string | null> {
-  const { who } = data
+async function forgetInRuns({ engine, hasRoomFor }: Share, data: ForgetData, page: Page): Promise<PageEnd> {
+  const { who, erasedId } = data
+  const { db, eventId } = engine
   const runs = await readPage<RunRow>(engine, runModel, page)
   const ids = runs.map(({ id }) => id)
-  if (ids.length === 0) {
-    return null
-  }
-  const [open, made] = await Promise.all([
-    findIn<AssignmentRow>(engine.db, assignmentModel, "runId", ids, [
+  const [open, made, did] = await Promise.all([
+    findIn<AssignmentRow>(db, assignmentModel, "runId", ids, [
       { field: "open", value: true },
       ...naming(who, rowColumns)
     ]),
     // An earlier delivery that stopped halfway may still have deadlines to schedule.
-    findIn<LogRow>(engine.db, logModel, "runId", ids, [{ field: "eventId", value: engine.eventId }])
+    findIn<LogRow>(db, logModel, "runId", ids, [{ field: "eventId", value: eventId }]),
+    erasedId === null ? [] : findIn<LogRow>(db, logModel, "runId", ids, naming(who, byColumns))
   ])
-  const affected = new Set([
-    ...runs.filter((run) => wouldAsk(run, who)).map(({ id }) => id),
-    ...[...open, ...made].map(({ runId }) => runId)
-  ])
-  for (const id of affected) {
-    await changeOnce(engine, id, async (draft) => leave(draft, data))
+  const waiting = new Set(open.map(({ runId }) => runId))
+  const changed = new Set(made.map(({ runId }) => runId))
+  const fits = (queries: number) => hasRoomFor(queries + nameQueries)
+
+  const finished = await finishRows(runs, async (run) => {
+    let ended = run.state === "running" ? null : run
+    if (waiting.has(run.id) || changed.has(run.id) || wouldAsk(run, who)) {
+      if (!fits(waiting.has(run.id) ? waitingQueries : openQueries)) {
+        return false
+      }
+      await changeOnce(engine, run.id, async (draft) => {
+        // It may have ended since the page was read.
+        ended = draft.run.state === "running" ? null : draft.run
+        await leave(draft, data)
+      })
+    }
+    if (ended && withoutLeaver(ended, data)) {
+      if (!fits(endedQueries)) {
+        return false
+      }
+      await leaveEnded(engine, ended, data)
+    }
+    for (const { id, runId, details } of did) {
+      const { note: said, ...rest } = details
+      if (runId === run.id && said) {
+        // The ones that are gone by now stay gone, so a run with many of them gets there too.
+        if (!fits(1)) {
+          return false
+        }
+        await db.updateMany({ model: logModel, where: [{ field: "id", value: id }], update: { details: rest } })
+      }
+    }
+    return true
+  })
+
+  const done = ids.slice(0, finished)
+  if (done.length > 0) {
+    await (erasedId === null ? keepName(engine, done, who, data.name) : eraseFrom(engine, done, who, erasedId))
   }
-  // Read again, since any of them may have ended since the page was read.
-  const ended = (await findIn<RunRow>(engine.db, runModel, "id", ids)).filter(({ state }) => state !== "running")
-  const writes = ended.flatMap((run) => endedWrites(run, data))
-  if (writes.length > 0) {
-    await engine.db.batch(writes)
-  }
-  await (data.erasedId === null ? keepName(engine, ids, who, data.name) : eraseFrom(engine, ids, who, data.erasedId))
-  return runs.length < pageSize ? null : (ids.at(-1) ?? null)
+  return endOf(runs, finished, page)
 }
 
 /** Handles `person.forget`: goes through every flow and run, some at a time, and says when it's done. */
-export async function forget(engine: Engine, data: ForgetData): Promise<void> {
+export async function forget(given: Engine, data: ForgetData): Promise<void> {
   const { who, orgId } = data
+  const share = shareOf(given)
+  const { engine, hasRoomFor } = share
   let { table, after } = data.from
-  for (let pages = 0; pages < pagesPerDelivery; pages += 1) {
-    const next: string | null =
-      table === "flow"
-        ? await forgetInFlows(engine, who, { after, orgId })
-        : await forgetInRuns(engine, data, { after, orgId })
-    after = next
-    if (next === null && table === "run") {
+  let end: PageEnd["end"] = "page"
+  while (end !== "queries" && hasRoomFor(pageQueries)) {
+    const forgetIn = table === "flow" ? forgetInFlows : forgetInRuns
+    ;({ after, end } = await forgetIn(share, data, { after, orgId }))
+    if (end === "rows" && table === "run") {
       const where = orgId === null ? {} : { orgId: orgId || null }
       if ("userId" in who) {
         engine.emit("user.removed", { userId: who.userId, ...where }, { author: null })
@@ -312,8 +392,9 @@ export async function forget(engine: Engine, data: ForgetData): Promise<void> {
       }
       return
     }
-    if (next === null) {
+    if (end === "rows") {
       table = "run"
+      after = null
     }
   }
   // With its own event's removal, so a crash can't leave two of them going.
@@ -330,14 +411,15 @@ async function remove(
   who: Who,
   { orgId, erase = false }: { orgId?: string | null | undefined; erase?: boolean | undefined }
 ): Promise<RemovalStep> {
-  const [user] = "userId" in who && !erase ? await getUsers(context.identity, [who.userId]) : []
+  const { engine, hasRoomFor } = shareOf(engineOf(config, context))
+  const [user] = "userId" in who && !erase ? await getUsers(engine.identity, [who.userId]) : []
   const data: Omit<ForgetData, "from"> = {
     who,
     orgId: orgId === undefined ? null : (orgId ?? ""),
     erasedId: erase ? `erased-${crypto.randomUUID()}` : null,
     name: user?.name ?? null
   }
-  const waiting = await context.db.findMany<AssignmentRow>({
+  const waiting = await engine.db.findMany<AssignmentRow>({
     model: assignmentModel,
     where: [
       { field: "open", value: true },
@@ -348,15 +430,19 @@ async function remove(
       { field: "dueBy", direction: "asc" },
       { field: "id", direction: "asc" }
     ],
-    limit: runsPerStep
+    limit: waitingPerStep
   })
   for (const runId of new Set(waiting.map((row) => row.runId))) {
-    await updateRun(engineOf(config, context), runId, async (draft) => leave(draft, data))
+    if (!hasRoomFor(runQueries)) {
+      return { done: false }
+    }
+    await updateRun(engine, runId, async (draft) => leave(draft, data))
   }
-  if (waiting.length === runsPerStep) {
+  if (waiting.length === waitingPerStep) {
     return { done: false }
   }
-  context.emit("person.forget", { ...data, from: { table: "flow", after: null } }, { author: null })
+  // Later, since this request may have made as many queries as it can.
+  engine.emit("person.forget", { ...data, from: { table: "flow", after: null } }, { author: null, later: true })
   return { done: true }
 }
 

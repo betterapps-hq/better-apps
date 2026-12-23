@@ -448,7 +448,8 @@ Nothing here is removed by itself, so the app's server says when a record, a per
 while (!(await app.api.workflows.removeSubject({ subjectType: "design", subjectId })).done);
 ```
 
-Each call does a part and returns `{ done }`. Call it until that's `true`.
+Each call does a part and returns `{ done }`. Call it until that's `true`. A part is small enough for one request on
+Cloudflare D1's free plan, which allows 50 queries, so there each call needs a request of its own, such as from a queue.
 
 - **`removeSubject({ subjectType, subjectId })`** removes a record's runs, with everything under them.
 - **`moveSubject({ subjectType, subjectId, toOrgId })`** moves them to another organization, and cancels the open ones.
@@ -464,10 +465,12 @@ delete their account**, so their name can still be looked up. `erase: true` repl
 workflows keep them, and clears their notes. The `title` and `data` of a run, and the `data` sent with a response, are
 the app's and stay as they are, so keep personal details out of them.
 
-The last call to `removeUser` or `removePerson` leaves the rest to an event, and `user.removed` or `person.removed` says
-when that's done. Take them out of the app's own groups and the flows in its code too, or a new run asks them again.
+The last call to `removeUser` or `removePerson` leaves the rest to `app.deliverEvents()`, which does a part in each run.
+`user.removed` or `person.removed` says when that's done. Take them out of the app's own groups and the flows in its
+code too, or a new run asks them again.
 
-When comments' threads or comments have runs, those follow their thread or comment by themselves.
+When comments' threads or comments have runs, those follow their thread or comment by themselves. A long thread's can
+take a few runs of `app.deliverEvents()`.
 
 ## Events
 
