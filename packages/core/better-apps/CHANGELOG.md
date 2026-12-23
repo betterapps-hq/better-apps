@@ -1,8 +1,17 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Wed, 23 Dec 2026 04:55:44 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 23 Dec 2026 07:41:55 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.4.0
+
+Wed, 23 Dec 2026 07:41:55 GMT
+
+### Minor changes
+
+- Let an action report an error it recovered from to the app's `onError`, with `reportError(error)`
+  (ajcraswell@gmail.com)
 
 ## 0.3.0
 
