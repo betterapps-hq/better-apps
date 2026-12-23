@@ -1,8 +1,28 @@
 // @vitest-environment happy-dom
 import { act, render, renderHook, waitFor } from "@testing-library/react"
-import { useRef, useState, type RefObject } from "react"
+import { useId, useRef, useState, type RefObject } from "react"
 import { describe, expect, it, vi } from "vite-plus/test"
+import { selectorFor } from "./dom.js"
 import { useAnchorPosition } from "./react.js"
+
+describe("selectorFor", () => {
+  it("finds the same panel for someone who opened React's panels in another order", () => {
+    function Panel({ name }: { name: string }) {
+      return <p id={useId()}>{name}</p>
+    }
+    const open = (order: string[]) => {
+      const root = document.createElement("main")
+      root.innerHTML = "<div></div><div></div>"
+      for (const name of order) {
+        render(<Panel name={name} />, { container: root.children[name === "Totals" ? 0 : 1] as Element })
+      }
+      return root
+    }
+    const mine = open(["Totals", "Notes"])
+    const selector = selectorFor(mine.querySelector("p") as Element, mine)
+    expect(open(["Notes", "Totals"]).querySelector(selector)?.textContent).toBe("Totals")
+  })
+})
 
 describe("useAnchorPosition", () => {
   it("tracks an anchored record's position on the page", async () => {

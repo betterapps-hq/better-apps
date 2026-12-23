@@ -124,6 +124,12 @@ export function textAnchorFor(range: Range, root: Element): TextAnchor | null {
 
 const plainName = /^[A-Za-z_][\w-]*$/
 
+/**
+ * An id React's `useId` made, such as `_r_1_`, `:r1:` or `«r1»`, or one a library built around it, such as
+ * `radix-_r_1_-trigger`. React numbers them as components mount, so the next viewer can have it on another element.
+ */
+const generatedId = /(?:^|-)(?:_[rR]_[\da-v]+(?:H[\da-v]+)?_|[:«][rR][\da-v]+(?:H[\da-v]+)?[:»])/
+
 /** `data-id`, `data-testid`, and any data attribute whose name ends in `-id`. */
 const idAttribute = /^data-(?:testid|(?:[\w-]+-)?id)$/
 
@@ -175,12 +181,16 @@ export function selectorFor(element: Element, root: Element, options: SelectorOp
 }
 
 function ownSelector(element: Element, root: Element, attributes: readonly string[]): string | null {
-  if (element.id && plainName.test(element.id) && unique(root, `#${element.id}`, element)) {
-    return `#${element.id}`
+  const { id } = element
+  if (plainName.test(id) && !generatedId.test(id) && unique(root, `#${id}`, element)) {
+    return `#${id}`
   }
   for (const { name, value } of Array.from(element.attributes)) {
     // Any other data attribute may hold state, and so sit on another element for the next viewer.
-    if ((!idAttribute.test(name) && !attributes.includes(name)) || /["\\\]]/.test(value)) {
+    if (!idAttribute.test(name) && !attributes.includes(name)) {
+      continue
+    }
+    if (generatedId.test(value) || /["\\\]]/.test(value)) {
       continue
     }
     const selector = `[${name}="${value}"]`
