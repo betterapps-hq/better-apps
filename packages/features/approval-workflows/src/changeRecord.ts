@@ -46,7 +46,12 @@ async function applyChange(draft: Draft, change: Change): Promise<void> {
       ? null
       : await changeRun(
           plan,
-          { step: step.key, progress: run.progress, keepPlace: run.definition.keepPlace ?? false },
+          {
+            step: step.key,
+            isOpen: step.state === "open",
+            progress: run.progress,
+            keepPlace: run.definition.keepPlace ?? false
+          },
           appCodeFor(engine.config, runInfo(run)).ask
         )
   const next = move && move.at !== "same" ? await preparePlace(draft, move) : null

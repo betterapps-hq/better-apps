@@ -1,3 +1,4 @@
+import { eventModel } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
 import { pathOf, refusal, setup, stepOf } from "../test/app.js"
@@ -74,6 +75,33 @@ describe("changed", () => {
     expect((await now())?.step?.id).toBe(stepId)
     const { run } = await api.approve({ stepId }, as("dana"))
     expect(run.step?.key).toBe("finance")
+  })
+
+  it.each([false, true])("asks them again once they've answered, with `keepPlace` %s", async (keepPlace) => {
+    const { app, api, as, given } = setup({
+      review: {
+        name: "Review",
+        steps: [
+          { key: "legal", requires: [{ group: "legal" }] },
+          { key: "designer", requires: [{ starter: true }], revises: true },
+          { key: "finance", requires: [{ group: "finance", when: "overLimit" }] }
+        ],
+        keepPlace
+      }
+    })
+    const started = await api.start({ ...record, version: "v1" }, as("dana"))
+    const revising = await api.approve({ stepId: stepOf(started) }, as("lea"))
+    given.conditions.overLimit = new Error("The ledger is down.")
+    const waiting = await api.approve({ stepId: stepOf(revising) }, as("dana"))
+    expect(pathOf(waiting)).toBe("legal approved > designer approved > running")
+    // The answer was about the old version, so it can't approve the new one once the ledger is back.
+    await api.changed({ ...design, version: "v2" })
+    given.conditions.overLimit = false
+    await app.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date(0) } })
+    await app.deliverEvents()
+    const { run } = await api.get(record, as("ada"))
+    expect(run).toMatchObject({ version: "v2", state: "running", step: { key: keepPlace ? "designer" : "legal" } })
+    expect((await api.status({ ...record, version: "v2" })).approved).toBe(false)
   })
 
   it("goes to a step that applies now before one a detour would lead to", async () => {

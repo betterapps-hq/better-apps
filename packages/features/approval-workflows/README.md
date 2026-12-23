@@ -154,7 +154,7 @@ await app.api.workflows.changed({ ...design, version: "rev_9" })
 
 - **A new `version` sends an open run back to its first step**, so everyone sees the final one. In a flow with
   `keepPlace`, its step opens again instead, without the responses it had.
-- **At a step that `revises`, the run carries on**, since making changes is what the step is for.
+- **At an open step that `revises`, the run carries on**, since making changes is what the step is for.
 - **A change never skips a review.** When an earlier step now asks something it didn't, such as finance once an amount
   goes over the limit, the run goes to that step before any after it.
 - It reaches every open run on the record, whatever its `spot`. Name a `spot` or `flow` to reach fewer.
