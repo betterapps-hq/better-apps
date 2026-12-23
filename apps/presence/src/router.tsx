@@ -1,14 +1,9 @@
-import { createRouter, Link } from "@tanstack/react-router"
+import { createRouter } from "@tanstack/react-router"
+import { Notice } from "./notice"
 import { routeTree } from "./routeTree.gen"
 
-const PageNotFound = () => (
-  <main className="page">
-    <h1>Page not found</h1>
-    <Link to="/">See all invoices</Link>
-  </main>
-)
-
-export const getRouter = () => createRouter({ routeTree, defaultNotFoundComponent: PageNotFound })
+export const getRouter = () =>
+  createRouter({ routeTree, defaultNotFoundComponent: () => <Notice title="Page not found" /> })
 
 declare module "@tanstack/react-router" {
   interface Register {

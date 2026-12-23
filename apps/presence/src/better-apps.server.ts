@@ -10,8 +10,11 @@ import {
   type SubjectDefinition
 } from "better-apps"
 import env from "../env"
-import { invoices, links, people, visitorHeader } from "./demo"
+import { links, people, visitorHeader } from "./demo"
+import { letterOf } from "./letters"
 import { roomRules } from "./room-rules"
+import { ownRooms, roomsAppAt } from "./text/rooms"
+import { letterTexts, roomPath } from "./text/text-feature"
 
 const orgId = "demo"
 const actorOf = (userId: string): Actor => ({ userId, orgId, roles: [] })
@@ -28,9 +31,9 @@ const identity: Identity = {
 }
 
 const subjects = {
-  invoice: {
-    getOrgId: ({ subjectId }) => (invoices.some(({ id }) => id === subjectId) ? orgId : null),
-    canView: ({ actor, subjectId }) => actor.orgId === orgId && invoices.some(({ id }) => id === subjectId)
+  letter: {
+    getOrgId: ({ subjectId }) => (letterOf(subjectId) ? orgId : null),
+    canView: ({ actor, subjectId }) => actor.orgId === orgId && letterOf(subjectId) !== undefined
   }
 } satisfies Record<string, SubjectDefinition>
 
@@ -39,17 +42,22 @@ const demoLinks = defineFeature({
   id: "demo-links",
   grants: {
     getShares: (checks) =>
-      checks.map(({ request }) =>
+      checks.map(({ request, subjectId }) =>
         links
-          .filter(({ id }) => id === request.headers.get(visitorHeader))
-          .map(({ canSeeTeam }) => ({ metadata: { canSeeTeam }, person: null }))
+          .filter(({ id }) => letterOf(subjectId) && id === request.headers.get(visitorHeader))
+          .map(({ canWrite }) => ({ metadata: { canWrite }, person: null }))
       )
   }
 })
 
-const presenceSubjects = {
-  invoice: { ...roomRules.invoice, canJoinWhenShared: ({ share }) => share.metadata?.canSeeTeam === true }
-} satisfies PresenceSubjects
+/** Who joins a letter's room. The same rules let a page open its text, so whoever writes can be seen. */
+const letterRules = {
+  ...roomRules.letter,
+  canJoinWhenShared: ({ share }) => share.metadata?.canWrite === true
+} satisfies PresenceSubjects[string]
+
+/** Rooms run in this app, unless it's given the address of an app that has them. */
+const { PRESENCE_ROOMS_URL: url, PRESENCE_SECRET: secret } = env
 
 export const app = createBetterApps({
   // Nothing here has a table.
@@ -58,11 +66,10 @@ export const app = createBetterApps({
   subjects,
   features: [
     presence({
-      adapter: env.PRESENCE_ROOMS_URL
-        ? remotePresence({ url: env.PRESENCE_ROOMS_URL, secret: () => env.PRESENCE_SECRET })
-        : cloudflarePresence(),
-      subjects: presenceSubjects
+      adapter: url ? remotePresence({ url, secret }) : cloudflarePresence(),
+      subjects: { letter: letterRules }
     }),
+    letterTexts({ rooms: url ? roomsAppAt(url, secret) : ownRooms(roomPath), rules: letterRules }),
     demoLinks
   ]
 })

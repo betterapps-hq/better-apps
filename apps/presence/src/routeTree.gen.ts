@@ -10,7 +10,7 @@
 
 import { Route as rootRouteImport } from "./routes/__root"
 import { Route as IndexRouteImport } from "./routes/index"
-import { Route as InvoicesInvoiceIdRouteImport } from "./routes/invoices/$invoiceId"
+import { Route as LettersLetterIdRouteImport } from "./routes/letters/$letterId"
 import { Route as ApiAppsSplatRouteImport } from "./routes/api/apps/$"
 
 const IndexRoute = IndexRouteImport.update({
@@ -18,9 +18,9 @@ const IndexRoute = IndexRouteImport.update({
   path: "/",
   getParentRoute: () => rootRouteImport,
 } as any)
-const InvoicesInvoiceIdRoute = InvoicesInvoiceIdRouteImport.update({
-  id: "/invoices/$invoiceId",
-  path: "/invoices/$invoiceId",
+const LettersLetterIdRoute = LettersLetterIdRouteImport.update({
+  id: "/letters/$letterId",
+  path: "/letters/$letterId",
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAppsSplatRoute = ApiAppsSplatRouteImport.update({
@@ -31,31 +31,31 @@ const ApiAppsSplatRoute = ApiAppsSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute
-  "/invoices/$invoiceId": typeof InvoicesInvoiceIdRoute
+  "/letters/$letterId": typeof LettersLetterIdRoute
   "/api/apps/$": typeof ApiAppsSplatRoute
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute
-  "/invoices/$invoiceId": typeof InvoicesInvoiceIdRoute
+  "/letters/$letterId": typeof LettersLetterIdRoute
   "/api/apps/$": typeof ApiAppsSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   "/": typeof IndexRoute
-  "/invoices/$invoiceId": typeof InvoicesInvoiceIdRoute
+  "/letters/$letterId": typeof LettersLetterIdRoute
   "/api/apps/$": typeof ApiAppsSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: "/" | "/invoices/$invoiceId" | "/api/apps/$"
+  fullPaths: "/" | "/letters/$letterId" | "/api/apps/$"
   fileRoutesByTo: FileRoutesByTo
-  to: "/" | "/invoices/$invoiceId" | "/api/apps/$"
-  id: "__root__" | "/" | "/invoices/$invoiceId" | "/api/apps/$"
+  to: "/" | "/letters/$letterId" | "/api/apps/$"
+  id: "__root__" | "/" | "/letters/$letterId" | "/api/apps/$"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  InvoicesInvoiceIdRoute: typeof InvoicesInvoiceIdRoute
+  LettersLetterIdRoute: typeof LettersLetterIdRoute
   ApiAppsSplatRoute: typeof ApiAppsSplatRoute
 }
 
@@ -68,11 +68,11 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    "/invoices/$invoiceId": {
-      id: "/invoices/$invoiceId"
-      path: "/invoices/$invoiceId"
-      fullPath: "/invoices/$invoiceId"
-      preLoaderRoute: typeof InvoicesInvoiceIdRouteImport
+    "/letters/$letterId": {
+      id: "/letters/$letterId"
+      path: "/letters/$letterId"
+      fullPath: "/letters/$letterId"
+      preLoaderRoute: typeof LettersLetterIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     "/api/apps/$": {
@@ -87,7 +87,7 @@ declare module "@tanstack/react-router" {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  InvoicesInvoiceIdRoute: InvoicesInvoiceIdRoute,
+  LettersLetterIdRoute: LettersLetterIdRoute,
   ApiAppsSplatRoute: ApiAppsSplatRoute,
 }
 export const routeTree = rootRouteImport

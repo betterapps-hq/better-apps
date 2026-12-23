@@ -1,20 +1,30 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { invoices } from "../demo"
+import { visitors } from "../demo"
+import { letters } from "../letters"
 
-export const Route = createFileRoute("/")({ component: Invoices })
+export const Route = createFileRoute("/")({ component: Letters })
 
-function Invoices() {
+function Letters() {
   return (
-    <main className="page">
-      <h1>Invoices</h1>
-      <p>Open the same invoice in two tabs, as two people, to see them on each other&rsquo;s page.</p>
-      <ul className="invoices">
-        {invoices.map(({ id, customer }) => (
+    <main className="letters">
+      <h1>Letters</h1>
+      <p>Open one in two windows, as two people, and write it together.</p>
+      <ul>
+        {letters.map(({ id, title }) => (
           <li key={id}>
-            <Link to="/invoices/$invoiceId" params={{ invoiceId: id }} search={{ as: "ada" }}>
-              {id}
-            </Link>{" "}
-            for {customer}
+            <h2>
+              <Link to="/letters/$letterId" params={{ letterId: id }}>
+                {title}
+              </Link>
+            </h2>
+            <nav aria-label={`Open “${title}” as`}>
+              <span>Open as</span>
+              {visitors.map((visitor) => (
+                <Link key={visitor.id} to="/letters/$letterId" params={{ letterId: id }} search={{ as: visitor.id }}>
+                  {visitor.name}
+                </Link>
+              ))}
+            </nav>
           </li>
         ))}
       </ul>

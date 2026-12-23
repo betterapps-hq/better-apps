@@ -1,8 +1,13 @@
 # Presence rooms app
 
 The rooms of the [presence app](../presence/README.md) in a [Void](https://void.cloud) app of their own, for platforms
-that don't run Durable Objects from a framework app. It holds only the room's class, in `durable-objects/`, and one
-route that hands every request to it. What rooms send is in the presence app's `src/room-rules.ts`.
+that don't run Durable Objects from a framework app. It has a class in `durable-objects/` and a route in `routes/` for
+each kind of room:
+
+- `presence-room.ts` shows who has a letter open. Its route hands over every request that no other route takes. What the
+  room sends is in the presence app's `src/room-rules.ts`.
+- `letter-room.ts` keeps a letter's text. The class is the presence app's, in `src/text`. The main app's server gets a
+  page in with the secret, and the page connects with the ticket it's given.
 
 Put a secret of at least 32 characters in `apps/presence-rooms/.env`:
 
