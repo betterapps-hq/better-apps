@@ -382,20 +382,29 @@ describe("downloads", () => {
   })
 
   it("work without sign-in through a signed URL until it expires", async () => {
-    const { upload, request } = setup({ secret, downloadTtl: 1 })
-    const { file } = await upload("bob", inv1)
-    const url = file.url as string
-    expect(url).toMatch(/\?expires=\d+&token=/)
-    const response = await request(url)
-    expect(response.status).toBe(200)
-    expect(response.headers.get("cache-control")).toMatch(/^private, max-age=[12]$/)
-    expect((await request(url.replace(/token=.+$/, "token=forged"))).status).toBe(404)
-    await new Promise((resolve) => setTimeout(resolve, 2100))
-    expect((await request(url)).status).toBe(404)
-    // Past its expiry, the URL still works for someone signed in who can see the file, without being kept as signed.
-    const late = await request(url, {}, "cy")
-    expect([late.status, late.headers.get("cache-control")]).toEqual([200, "private, no-cache"])
-    expect((await request(url, {}, "gus")).status).toBe(404)
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2030-01-01T00:00:20Z") })
+    try {
+      const { upload, request } = setup({ secret, downloadTtl: 60 })
+      const { file } = await upload("bob", inv1)
+      const url = file.url as string
+      expect(url).toMatch(/\?expires=\d+&token=/)
+      // A whole minute from now, then on to the next minute boundary.
+      expect(file.urlExpiresAt).toEqual(new Date("2030-01-01T00:02:00Z"))
+      const response = await request(url)
+      expect(response.status).toBe(200)
+      expect(response.headers.get("cache-control")).toBe("private, max-age=100")
+      expect((await request(url.replace(/token=.+$/, "token=forged"))).status).toBe(404)
+      vi.setSystemTime(new Date("2030-01-01T00:01:59Z"))
+      expect((await request(url)).status).toBe(200)
+      vi.setSystemTime(new Date("2030-01-01T00:02:00Z"))
+      expect((await request(url)).status).toBe(404)
+      // Past its expiry, the URL still works for someone signed in who can see the file, without being kept as signed.
+      const late = await request(url, {}, "cy")
+      expect([late.status, late.headers.get("cache-control")]).toEqual([200, "private, no-cache"])
+      expect((await request(url, {}, "gus")).status).toBe(404)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("download files that could run script, and any file asked for as a download", async () => {

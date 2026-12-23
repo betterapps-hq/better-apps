@@ -1,11 +1,13 @@
 import { createBetterAppsClient } from "better-apps/client"
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it, vi } from "vite-plus/test"
 import { inv1 } from "../test/app.js"
 import { browser, pick } from "../test/browser.js"
 import { createAttachmentsClient, subjectKey } from "./client.js"
 
 const key1 = subjectKey("invoice", "inv-1")
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
+/** Waits until a check passes, however slow the computer is, short of the test's own timeout. */
+const until = (check: () => void) => vi.waitFor(check, { interval: 5, timeout: 4000 })
 
 describe("attachments client", () => {
   it("is one per Better Apps client", () => {
@@ -113,16 +115,16 @@ describe("attachments client", () => {
   })
 
   it("cancels an upload under way and deletes what the server knew of it", async () => {
-    const { attachments, stallUploads, count, requests } = browser()
+    const { attachments, stallUploads, count, requests, progress } = browser()
     stallUploads(true)
     const started = attachments.startUpload(pick("slow"), inv1)
-    await tick(20)
+    await until(() => expect(progress).toHaveLength(1))
+    expect(count("attachmentFile")).toBe(1)
     attachments.cancel(started.id)
     await expect(started.done).rejects.toMatchObject({ code: "ABORTED" })
     expect(attachments.store.getSnapshot().uploads[started.id]?.state).toBe("cancelled")
-    await tick(20)
+    await until(() => expect(count("attachmentFile")).toBe(0))
     expect(requests).toContain("deleteFile")
-    expect(count("attachmentFile")).toBe(0)
     attachments.dismiss([started.id])
     expect(attachments.store.getSnapshot().uploads).toEqual({})
   })
@@ -154,7 +156,7 @@ describe("attachments client", () => {
   })
 
   it("keeps a file off when a load that read it before it came off lands after", async () => {
-    const { attachments, upload, hold, holdAnswer } = browser()
+    const { attachments, upload, answered, hold, holdAnswer } = browser()
     const { file } = await upload("bob", inv1)
     await attachments.load("invoice", ["inv-1"])
     const detachHeld = hold("detach")
@@ -163,7 +165,7 @@ describe("attachments client", () => {
     // The load starts while the detach is under way and reads the file before it comes off; its answer arrives after.
     const answerHeld = holdAnswer("listFiles")
     const loading = attachments.load("invoice", ["inv-1"])
-    await tick(10)
+    await until(() => expect(answered.filter((name) => name === "listFiles")).toHaveLength(2))
     detachHeld()
     await detaching
     answerHeld()
@@ -318,19 +320,20 @@ describe("attachments client", () => {
   })
 
   it("puts files that finish together in the server's order, whichever answer lands first", async () => {
-    const { attachments, holdAnswer, send } = browser()
+    const { attachments, answered, holdAnswer, send } = browser()
     await attachments.load("invoice", ["inv-1"])
     const first = await attachments.prepareUpload(pick("a", "a.txt"), inv1)
     const second = await attachments.prepareUpload(pick("b", "b.txt"), inv1)
     await send(first.upload, "a")
     await send(second.upload, "b")
+    const saved = () => answered.filter((name) => name === "completeUpload")
     // The first is saved first, but its answer arrives last.
     const firstHeld = holdAnswer("completeUpload")
     const finishingFirst = attachments.finishUpload(first)
-    await tick(10)
+    await until(() => expect(saved()).toHaveLength(1))
     const secondHeld = holdAnswer("completeUpload")
     const finishingSecond = attachments.finishUpload(second)
-    await tick(10)
+    await until(() => expect(saved()).toHaveLength(2))
     secondHeld()
     await finishingSecond
     firstHeld()
@@ -342,7 +345,7 @@ describe("attachments client", () => {
   })
 
   it("loads a record again instead of adding a finished upload when the record changed meanwhile", async () => {
-    const { attachments, upload, holdAnswer, send } = browser()
+    const { attachments, upload, answered, holdAnswer, send } = browser()
     const kept = (await upload("bob", inv1)).file.id
     await attachments.load("invoice", ["inv-1"])
     const ids = () => attachments.store.getSnapshot().subjects[key1]?.files.map((entry) => entry.id)
@@ -351,7 +354,7 @@ describe("attachments client", () => {
     // The upload is saved, but its answer arrives only after a load shows the file and it's taken off again.
     const answerHeld = holdAnswer("completeUpload")
     const finishing = attachments.finishUpload(prepared)
-    await tick(10)
+    await until(() => expect(answered).toContain("completeUpload"))
     await attachments.load("invoice", ["inv-1"])
     expect(ids()).toEqual([kept, prepared.file.id])
     await attachments.detach(inv1, prepared.file.id)
