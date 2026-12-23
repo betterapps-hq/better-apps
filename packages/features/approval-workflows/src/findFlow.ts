@@ -3,6 +3,7 @@ import { limits, rulesFor, stepsOf, type Config, type StartableFlow } from "./co
 import { refuseInput } from "./errors.js"
 import { countOf, keyOf } from "./flow.js"
 import type { StartInput } from "./options.js"
+import type { RunRow } from "./schema.js"
 
 const encoder = new TextEncoder()
 
@@ -66,21 +67,8 @@ export function checkApprovers({ definition }: StartableFlow, approvers: StartIn
   return Object.fromEntries(Object.entries(approvers).map(([word, people]) => [word, [...people]]))
 }
 
-/** Checks a run's facts with the flow's own schema. A flow in code without one takes none. */
-export async function checkFacts(
-  { schema, version }: StartableFlow,
-  data: Record<string, unknown> | undefined
-): Promise<Record<string, unknown> | null> {
-  let facts: unknown = data
-  if (schema) {
-    const result = await schema["~standard"].validate(data)
-    if (result.issues) {
-      return refuseInput("The run's `data` isn't valid.", result.issues)
-    }
-    facts = result.value
-  } else if (version === null && data !== undefined) {
-    return refuseInput("This flow has no `data` schema, so it takes no `data`.")
-  }
+/** Facts as a run keeps them. */
+function keptFacts(facts: unknown): Record<string, unknown> | null {
   if (facts === undefined || facts === null) {
     return null
   }
@@ -92,4 +80,25 @@ export async function checkFacts(
     return refuseInput(`The run's \`data\` must be at most ${limits.dataBytes / 1024} KB.`)
   }
   return { ...saved }
+}
+
+/**
+ * Checks a run's facts with the flow's own schema, and returns them as the schema does and as they were given. A flow in
+ * code without a schema takes none.
+ */
+export async function checkFacts(
+  { schema, version }: StartableFlow,
+  data: Record<string, unknown> | undefined
+): Promise<Pick<RunRow, "data" | "givenData">> {
+  let facts: unknown = data
+  if (schema) {
+    const result = await schema["~standard"].validate(data)
+    if (result.issues) {
+      return refuseInput("The run's `data` isn't valid.", result.issues)
+    }
+    facts = result.value
+  } else if (version === null && data !== undefined) {
+    return refuseInput("This flow has no `data` schema, so it takes no `data`.")
+  }
+  return { data: keptFacts(facts), givenData: keptFacts(data) }
 }

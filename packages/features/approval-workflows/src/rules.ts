@@ -5,6 +5,7 @@ import { WorkflowsError } from "./errors.js"
 import { definitionAt, type Context, type LoadedRun } from "./loadRun.js"
 import type { HookArgs } from "./options.js"
 import type { RunRow, StepRow } from "./schema.js"
+import { notFound } from "./updateRun.js"
 
 /** Whether someone manages an organization's runs. An actor only ever manages the organization they're acting in. */
 export async function canManage(config: Config, actor: Actor | null, orgId: string): Promise<boolean> {
@@ -15,6 +16,21 @@ export async function canManage(config: Config, actor: Actor | null, orgId: stri
     (actor.orgId ?? "") === orgId &&
     (await check({ actor, orgId: orgId || null })) === true
   )
+}
+
+/** Refuses anyone but the admins of a run's organization and the app's server. */
+export async function requireManager(config: Config, context: Context, run: RunRow): Promise<void> {
+  const { actor, request, subjects, trusted } = context
+  if (trusted || (await canManage(config, actor, run.orgId))) {
+    return
+  }
+  if (!actor) {
+    throw new WorkflowsError("UNAUTHENTICATED", "Sign in to do this.")
+  }
+  const { subjectType, subjectId } = run
+  throw (await subjects.canView(actor, { subjectType, subjectId }, { request }))
+    ? new WorkflowsError("FORBIDDEN", "Only an admin can do this.")
+    : notFound("run")
 }
 
 /**

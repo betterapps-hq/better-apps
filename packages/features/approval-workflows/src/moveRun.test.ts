@@ -131,18 +131,18 @@ describe("a record that changes", () => {
   it("sends the run back to its first step", async () => {
     const payment = await atPayment()
     expect(payment.step).toBe("payment")
-    expect(atStep(await changeRun(plan, { ...payment, keepPlace: false }, small)).step).toBe("manager")
+    expect(atStep(await changeRun(plan, { ...payment, isOpen: true, keepPlace: false }, small)).step).toBe("manager")
   })
 
   it("keeps its place with `keepPlace`, unless an earlier step now applies", async () => {
     const payment = await atPayment()
-    expect(atStep(await changeRun(plan, { ...payment, keepPlace: true }, small)).step).toBe("payment")
-    expect(atStep(await changeRun(plan, { ...payment, keepPlace: true }, large)).step).toBe("finance")
+    expect(atStep(await changeRun(plan, { ...payment, isOpen: true, keepPlace: true }, small)).step).toBe("payment")
+    expect(atStep(await changeRun(plan, { ...payment, isOpen: true, keepPlace: true }, large)).step).toBe("finance")
   })
 
   it("goes to finance on the way out of a detour, when the amount changed there", async () => {
     const declined = atStep(await moveRun(plan, { ...(await atPayment()), outcome: reject }, small))
-    const same = atStep(await changeRun(plan, { ...declined, keepPlace: true }, large))
+    const same = atStep(await changeRun(plan, { ...declined, isOpen: true, keepPlace: true }, large))
     expect(same.step).toBe("declined")
     expect(atStep(await moveRun(plan, { ...same, outcome: approve }, large)).step).toBe("finance")
   })
@@ -158,7 +158,7 @@ describe("a record that changes", () => {
     }
     const revisingPlan = planFlow(revising)
     const author = atStep(await startRun(revisingPlan, small))
-    const change = await changeRun(revisingPlan, { ...author, keepPlace: false }, large)
+    const change = await changeRun(revisingPlan, { ...author, isOpen: true, keepPlace: false }, large)
     expect(change.at).toBe("same")
     const next = await moveRun(revisingPlan, { step: "author", outcome: approve, progress: change.progress }, large)
     expect(atStep(next).step).toBe("finance")

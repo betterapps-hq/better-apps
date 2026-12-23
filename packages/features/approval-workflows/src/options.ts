@@ -94,6 +94,9 @@ export type ResponseInput = {
   data?: Record<string, unknown> | undefined
 }
 
+/** The input of `extend`. Dates arrive from a browser as ISO strings. */
+export type ExtendInput = { id: string; validUntil: Date }
+
 /** The input of `cancel`. */
 export type CancelInput = { id: string; note?: string | undefined }
 
@@ -108,7 +111,9 @@ export type BeforeHooks = {
   requestChanges?: Hook<ResponseInput> | undefined
   abstain?: Hook<ResponseInput> | undefined
   retract?: Hook<{ stepId: string }> | undefined
+  renew?: Hook<{ id: string }> | undefined
   cancel?: Hook<CancelInput> | undefined
+  extend?: Hook<ExtendInput> | undefined
 }
 
 /** How workflows are set up in an app. */
@@ -212,6 +217,34 @@ export type StartInputOf<Options extends WorkflowsOptions> = {
     flow: Key
   } & FlowStart<Options["flows"][Key]>
 }[FlowKeyOf<Options>]
+
+/** The input of `changed`, whatever the flow. */
+export type ChangedInput = RecordInput & {
+  /** Only this flow's runs. Every flow's, without one. */
+  flow?: string | undefined
+  /** What the record is now. A run that was started without one is about the record however it changes. */
+  version?: string | undefined
+  /** What people see the run called now. It moves nothing. */
+  title?: string | undefined
+  /** The facts the flow's `data` schema takes, as they are now. */
+  data?: Record<string, unknown> | undefined
+}
+
+/** The input of `changed` for an app's own flows. Only a flow's own runs take new `data` or a new `title`. */
+export type ChangedInputOf<Options extends WorkflowsOptions> =
+  | (RecordInput<SubjectTypeOf<Options>> & {
+      version: string
+      flow?: undefined
+      title?: undefined
+      data?: undefined
+    })
+  | {
+      [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
+        flow: Key
+        version?: string | undefined
+        title?: string | undefined
+      } & Partial<DataInput<Options["flows"][Key]>>
+    }[FlowKeyOf<Options>]
 
 /** The keys of an app's flows. */
 export type FlowKeyOf<Options extends WorkflowsOptions> = keyof Options["flows"] & string

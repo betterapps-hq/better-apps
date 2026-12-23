@@ -12,11 +12,11 @@ import {
   partyColumns,
   partyOf,
   starterOf,
-  toEventPerson,
   toParty,
   uniqueParties,
   type Party
 } from "./people.js"
+import { deadlineEvents, lapseEvents, lastCheck, schedule } from "./schedule.js"
 import {
   assignmentModel,
   type AssignmentRow,
@@ -26,13 +26,10 @@ import {
   type StepState,
   type VoteTotals
 } from "./schema.js"
-import { eventResponse, eventStep, note, plan as planEvent, tell, type Draft } from "./updateRun.js"
+import { eventResponse, eventStep, eventWaiting, note, plan as planEvent, tell, type Draft } from "./updateRun.js"
 
 /** What an assignment without a deadline sorts by, so an inbox puts it last. MySQL's timestamps end in January 2038. */
 export const noDeadline = new Date("2037-12-31T00:00:00.000Z")
-
-/** How long a run whose next step can't be worked out waits before it needs an admin. */
-const checkForMs = 2 * 60_000
 
 const endedStates: Record<Outcome, StepState> = {
   approve: "approved",
@@ -82,6 +79,11 @@ function placeOf(move: Move): string | null {
     case "limit":
       return null
   }
+}
+
+/** The first place a run goes from here, even when it passes over it. */
+export function firstPlaceOf({ move, passedOver }: NextPlace): string | null {
+  return passedOver[0]?.key ?? placeOf(move)
 }
 
 /** A new row for something a requirement asks. */
@@ -199,7 +201,7 @@ export function block(draft: Draft, blockedBy: BlockedBy): void {
   tell(draft, "run.blocked", { step: step && eventStep(draft, step), blockedBy })
 }
 
-/** Changes an open step's deadline, and what its assignments sort by. */
+/** Changes an open step's deadline, what its assignments sort by, and the events it's waiting for. */
 export function setDueAt(draft: Draft, step: StepRow, dueAt: Date | null): void {
   if (step.dueAt?.getTime() === dueAt?.getTime()) {
     return
@@ -212,6 +214,7 @@ export function setDueAt(draft: Draft, step: StepRow, dueAt: Date | null): void 
     where: [{ field: "stepId", value: step.id }],
     update: { dueBy: dueAt ?? noDeadline }
   })
+  schedule(draft, deadlineEvents(draft.plan, step, draft.engine.now))
 }
 
 /** Carries on with a step that has someone to ask again, with its deadline from now. */
@@ -230,6 +233,11 @@ function finishRun(draft: Draft, state: "approved" | "rejected", response: Respo
   run.stepId = null
   run.activeKey = null
   run.decidedAt = draft.engine.now
+  const { valid } = run.definition
+  if (state === "approved" && valid) {
+    run.validUntil ??= new Date(run.decidedAt.getTime() + valid.for * 1000)
+  }
+  schedule(draft, lapseEvents(run, run.decidedAt))
   note(draft, `run.${state}`, { step })
   tell(draft, `run.${state}`, {
     step: step && eventStep(draft, step),
@@ -246,7 +254,7 @@ export function goToPlace(draft: Draft, next: NextPlace, response: ResponseRow |
   run.blocked = false
   run.blockedBy = null
   if (draft.step) {
-    draft.step.ledTo = passedOver[0]?.key ?? placeOf(move)
+    draft.step.ledTo = firstPlaceOf(next)
     draft.changedSteps.add(draft.step)
   }
   draft.newSteps.push(...passedOver)
@@ -270,13 +278,9 @@ export function goToPlace(draft: Draft, next: NextPlace, response: ResponseRow |
   run.stepId = step.id
   note(draft, "step.opened", { step })
   tell(draft, "step.opened", {
-    step: {
-      ...eventStep(draft, step),
-      people: assignments.map(partyOf).filter(isSomeone).map(toEventPerson),
-      roles: assignments.flatMap(({ role }) => role ?? []),
-      checks: assignments.flatMap(({ check }) => check ?? [])
-    }
+    step: { ...eventStep(draft, step), ...eventWaiting(assignments) }
   })
+  schedule(draft, deadlineEvents(draft.plan, step, draft.engine.now))
   if (short.length > 0) {
     block(draft, { requirements: [...short] })
   }
@@ -346,26 +350,25 @@ export async function decide(
   step.responseId = response?.id ?? null
   closeStep(draft, step, {
     state: endedStates[outcome],
-    to: next && (next.passedOver[0]?.key ?? placeOf(next.move)),
+    to: next && firstPlaceOf(next),
     votes
   })
   if (next) {
     goToPlace(draft, next, response)
     return
   }
-  const check = { runId: draft.run.id, stepId: step.id }
   draft.run.blocked = false
   draft.run.blockedBy = null
-  planEvent(draft, "run.check", { ...check, isLast: false })
-  planEvent(draft, "run.check", { ...check, isLast: true }, new Date(Date.now() + checkForMs))
+  planEvent(draft, "run.check", { runId: draft.run.id, stepId: step.id, isLast: false })
+  schedule(draft, [lastCheck(step)])
 }
 
-/** Counts an open step again after something about it changed, and does what that says. */
+/** Counts an open step again after something about it changed, does what that says, and returns it. */
 export async function settle(
   draft: Draft,
   step: StepRow,
   { isDue, response }: { isDue: boolean; response: ResponseRow | null }
-): Promise<void> {
+): Promise<ReturnType<typeof decideStep>> {
   const { asked, short, votes } = await countStep(draft.engine.identity, { ...draft, step })
   const outcome = decideStep(definitionAt(draft.plan, step), asked, isDue)
   switch (outcome) {
@@ -373,13 +376,14 @@ export async function settle(
       if (draft.run.blocked) {
         await unblock(draft, step)
       }
-      return
+      return outcome
     case "blocked":
       block(draft, { requirements: [...short] })
-      return
+      return outcome
     case "approve":
     case "reject":
     case "overdue":
       await decide(draft, step, { outcome, response, votes })
+      return outcome
   }
 }

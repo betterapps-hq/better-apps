@@ -74,7 +74,17 @@ export const inputs = {
   retract: z.object({ stepId: rowId }),
   retractShown: z.object({ stepId: rowId, author: shownAuthor }),
   approveMany: z.object({ stepIds: z.array(rowId).min(1).max(limits.bulk), note, author: shownAuthor }),
+  renew: z.object({ id: rowId }),
   cancel: z.object({ id: rowId, note }),
+  // A browser sends a date as a string.
+  extend: z.object({ id: rowId, validUntil: z.coerce.date() }),
+  changed: z.object({
+    ...recordFields,
+    flow: flow.optional(),
+    version,
+    title: start.shape.title,
+    data: start.shape.data
+  }),
   get: z.union([z.object({ id: rowId }), z.object({ ...recordFields, flow })]),
   list: z.object({
     subjectType: word.optional(),

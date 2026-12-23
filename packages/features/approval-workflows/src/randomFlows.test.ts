@@ -252,7 +252,7 @@ describe("random flows that pass every check", () => {
         while (move.at === "step") {
           if (random.chance(3)) {
             facts.set(random.pick("structural", "overLimit"), random.chance(2))
-            const changed = await changeRun(plan, { ...move, keepPlace: run % 2 === 0 }, ask)
+            const changed = await changeRun(plan, { ...move, isOpen: true, keepPlace: run % 2 === 0 }, ask)
             if (changed.at === "same") {
               move = { ...move, progress: changed.progress, passedOver: [] }
             } else {

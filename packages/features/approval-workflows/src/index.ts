@@ -6,6 +6,8 @@ export {
   type EventStep,
   type ResponseEventData,
   type RunEndedData,
+  type ValidityEventData,
+  type WaitingEventData,
   type WorkflowsEventData
 } from "./events.js"
 export { workflows, type PageInput, type WorkflowsFeature } from "./feature.js"
@@ -32,9 +34,11 @@ export type { OneOfMany } from "./oneOfMany.js"
 export type {
   BeforeHooks,
   CancelInput,
+  ChangedInput,
   CheckOptions,
   ConditionArgs,
   DueAtArgs,
+  ExtendInput,
   FlowStart,
   HookArgs,
   PreviewInput,

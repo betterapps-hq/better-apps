@@ -30,7 +30,11 @@ export type BeforeHooks = {
     retract?: Hook<{
         stepId: string;
     }> | undefined;
+    renew?: Hook<{
+        id: string;
+    }> | undefined;
     cancel?: Hook<CancelInput> | undefined;
+    extend?: Hook<ExtendInput> | undefined;
 };
 
 // @public
@@ -52,6 +56,14 @@ export type BlockedBy = {
 export type CancelInput = {
     id: string;
     note?: string | undefined;
+};
+
+// @public
+export type ChangedInput = RecordInput & {
+    flow?: string | undefined;
+    version?: string | undefined;
+    title?: string | undefined;
+    data?: Record<string, unknown> | undefined;
 };
 
 // @public
@@ -145,6 +157,12 @@ export type EventStep = {
 };
 
 // @public
+export type ExtendInput = {
+    id: string;
+    validUntil: Date;
+};
+
+// @public
 export type Flow = {
     name: string;
     steps: readonly Step[];
@@ -229,8 +247,11 @@ export type LogDetails = {
     check?: string;
     requirement?: string;
     version?: string | null;
-    title?: string | null;
+    changed?: ("version" | "title" | "data")[];
     wentBack?: boolean;
+    dueAt?: string;
+    reminder?: number;
+    validUntil?: string;
     note?: string | null;
     blockedBy?: BlockedBy;
 };
@@ -522,6 +543,12 @@ export type Validity = {
 };
 
 // @public
+export type ValidityEventData = {
+    run: EventRun;
+    validUntil: string;
+};
+
+// @public
 export type VoteOptions = {
     quorum?: Quorum | undefined;
     quorumCountsAbstentions?: boolean | undefined;
@@ -534,6 +561,16 @@ export type VoteTotals = {
     approved: number;
     rejected: number;
     abstained: number;
+};
+
+// @public
+export type WaitingEventData = {
+    run: EventRun;
+    step: EventStep & {
+        people: EventPerson[];
+        roles: string[];
+        checks: string[];
+    };
 };
 
 // @public
@@ -567,23 +604,29 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         "run.started": EventDefinition<    {
         run: EventRun;
         starter: EventPerson | null;
+        renews: string | null;
+        }>;
+        "run.updated": EventDefinition<    {
+        run: EventRun;
+        changed: ("version" | "title" | "data")[];
+        title: string | null;
+        data: Record<string, unknown> | null;
+        wentBack: boolean;
         }>;
         "run.approved": EventDefinition<RunEndedData>;
         "run.rejected": EventDefinition<RunEndedData>;
         "run.cancelled": EventDefinition<RunEndedData>;
+        "run.lapsing": EventDefinition<ValidityEventData>;
+        "run.lapsed": EventDefinition<ValidityEventData>;
+        "run.extended": EventDefinition<ValidityEventData>;
         "run.blocked": EventDefinition<    {
         run: EventRun;
         step: EventStep | null;
         blockedBy: BlockedBy;
         }>;
-        "step.opened": EventDefinition<    {
-        run: EventRun;
-        step: EventStep & {
-        people: EventPerson[];
-        roles: string[];
-        checks: string[];
-        };
-        }>;
+        "step.opened": EventDefinition<WaitingEventData>;
+        "step.dueSoon": EventDefinition<WaitingEventData>;
+        "step.overdue": EventDefinition<WaitingEventData>;
         "step.ended": EventDefinition<    {
         run: EventRun;
         step: EventStep;
@@ -597,6 +640,17 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         stepId: string;
         isLast: boolean;
         }>;
+        "step.due": EventDefinition<    {
+        runId: string;
+        stepId: string;
+        dueAt: string;
+        reminder: number;
+        }>;
+        "run.lapse": EventDefinition<    {
+        runId: string;
+        validUntil: string;
+        isReminder: boolean;
+        }>;
     };
     readonly subjects: Record<string, SubjectDefinition>;
     readonly grants: SubjectGrants;
@@ -605,6 +659,8 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
     readonly on: {
         readonly workflows: {
             readonly "run.check": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
+            readonly "step.due": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
+            readonly "run.lapse": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
         };
     };
     readonly actions: {
@@ -791,9 +847,22 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         }> & {
             serverOnly?: false | undefined;
         };
+        renew: ActionDefinition<StandardSchemaV1<{
+        id: string;
+        }, {
+        id: string;
+        }>, RunAndViewer> & {
+            serverOnly?: false | undefined;
+        };
         cancel: ActionDefinition<StandardSchemaV1<CancelInput, {
         id: string;
         note?: string | undefined;
+        }>, RunAndViewer> & {
+            serverOnly?: false | undefined;
+        };
+        extend: ActionDefinition<StandardSchemaV1<ExtendInput, {
+        id: string;
+        validUntil: Date;
         }>, RunAndViewer> & {
             serverOnly?: false | undefined;
         };
@@ -892,6 +961,11 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         }>, WorkflowRun> & {
             serverOnly?: true | undefined;
         };
+        changed: ActionDefinition<StandardSchemaV1<ChangedInputOf<Options>, ChangedInput>, {
+        runs: WorkflowRun[];
+        }> & {
+            serverOnly?: true | undefined;
+        };
     };
 };
 
@@ -913,23 +987,29 @@ export type WorkflowsEventData = {
     "run.started": {
         run: EventRun;
         starter: EventPerson | null;
+        renews: string | null;
+    };
+    "run.updated": {
+        run: EventRun;
+        changed: ("version" | "title" | "data")[];
+        title: string | null;
+        data: Record<string, unknown> | null;
+        wentBack: boolean;
     };
     "run.approved": RunEndedData;
     "run.rejected": RunEndedData;
     "run.cancelled": RunEndedData;
+    "run.lapsing": ValidityEventData;
+    "run.lapsed": ValidityEventData;
+    "run.extended": ValidityEventData;
     "run.blocked": {
         run: EventRun;
         step: EventStep | null;
         blockedBy: BlockedBy;
     };
-    "step.opened": {
-        run: EventRun;
-        step: EventStep & {
-            people: EventPerson[];
-            roles: string[];
-            checks: string[];
-        };
-    };
+    "step.opened": WaitingEventData;
+    "step.dueSoon": WaitingEventData;
+    "step.overdue": WaitingEventData;
     "step.ended": {
         run: EventRun;
         step: EventStep;
@@ -943,6 +1023,17 @@ export type WorkflowsEventData = {
         stepId: string;
         isLast: boolean;
     };
+    "step.due": {
+        runId: string;
+        stepId: string;
+        dueAt: string;
+        reminder: number;
+    };
+    "run.lapse": {
+        runId: string;
+        validUntil: string;
+        isReminder: boolean;
+    };
 };
 
 // @public
@@ -950,23 +1041,29 @@ export const workflowsEvents: {
     "run.started": EventDefinition<    {
     run: EventRun;
     starter: EventPerson | null;
+    renews: string | null;
+    }>;
+    "run.updated": EventDefinition<    {
+    run: EventRun;
+    changed: ("version" | "title" | "data")[];
+    title: string | null;
+    data: Record<string, unknown> | null;
+    wentBack: boolean;
     }>;
     "run.approved": EventDefinition<RunEndedData>;
     "run.rejected": EventDefinition<RunEndedData>;
     "run.cancelled": EventDefinition<RunEndedData>;
+    "run.lapsing": EventDefinition<ValidityEventData>;
+    "run.lapsed": EventDefinition<ValidityEventData>;
+    "run.extended": EventDefinition<ValidityEventData>;
     "run.blocked": EventDefinition<    {
     run: EventRun;
     step: EventStep | null;
     blockedBy: BlockedBy;
     }>;
-    "step.opened": EventDefinition<    {
-    run: EventRun;
-    step: EventStep & {
-    people: EventPerson[];
-    roles: string[];
-    checks: string[];
-    };
-    }>;
+    "step.opened": EventDefinition<WaitingEventData>;
+    "step.dueSoon": EventDefinition<WaitingEventData>;
+    "step.overdue": EventDefinition<WaitingEventData>;
     "step.ended": EventDefinition<    {
     run: EventRun;
     step: EventStep;
@@ -979,6 +1076,17 @@ export const workflowsEvents: {
     runId: string;
     stepId: string;
     isLast: boolean;
+    }>;
+    "step.due": EventDefinition<    {
+    runId: string;
+    stepId: string;
+    dueAt: string;
+    reminder: number;
+    }>;
+    "run.lapse": EventDefinition<    {
+    runId: string;
+    validUntil: string;
+    isReminder: boolean;
     }>;
 };
 
@@ -1022,14 +1130,15 @@ export const workflowSubjectTypes: {
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:70:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:137:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:163:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:259:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:262:13 - (ae-forgotten-export) The symbol "FlowKeyOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:331:9 - (ae-forgotten-export) The symbol "InboxOrg" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:89:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:156:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:182:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:291:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:294:13 - (ae-forgotten-export) The symbol "FlowKeyOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:363:9 - (ae-forgotten-export) The symbol "InboxOrg" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:390:9 - (ae-forgotten-export) The symbol "ChangedInputOf" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:72:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:113:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:118:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

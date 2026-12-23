@@ -1,8 +1,8 @@
 import type { Identity } from "better-apps"
 import { limits } from "./config.js"
-import { countBallots, needsEveryone, type Asked, type Ballots } from "./decideStep.js"
+import { countBallots, isMet, needsEveryone, type Asked, type Ballots } from "./decideStep.js"
 import { getStep, keyOf, type PeopleRequirement, type Requirement } from "./flow.js"
-import { askedAt, type LoadedRun } from "./loadRun.js"
+import { askedAt, hasClosedVote, type LoadedRun } from "./loadRun.js"
 import {
   addressesAmong,
   isSamePerson,
@@ -14,7 +14,7 @@ import {
   type Addresses,
   type Party
 } from "./people.js"
-import type { StepRow, VoteTotals } from "./schema.js"
+import type { AssignmentRow, StepRow, VoteTotals } from "./schema.js"
 
 /** How a step stands: what each requirement has so far, those with too few people left, and its votes. */
 export type Count = {
@@ -157,4 +157,23 @@ export async function countStep(
     waiting: isAnyUnknown ? null : uniqueParties(waiting, addresses),
     needed: uniqueParties(needed, addresses)
   }
+}
+
+/**
+ * What an open step has all the answers for while it waits for something else. In a closed vote that would say how it's
+ * going, so nothing counts as met there.
+ */
+export async function metRequirements(identity: Identity, loaded: LoadedRun): Promise<ReadonlySet<string>> {
+  const { plan, step, responses } = loaded
+  if (step?.state !== "open" || step.asked.length < 2 || responses.length === 0 || hasClosedVote(plan, step)) {
+    return new Set()
+  }
+  const { asked } = await countStep(identity, { ...loaded, step })
+  return new Set(asked.filter(isMet).map(({ requirement }) => keyOf(requirement)))
+}
+
+/** The rows of an open step that still need an answer. */
+export async function findWaiting(identity: Identity, loaded: LoadedRun): Promise<AssignmentRow[]> {
+  const met = await metRequirements(identity, loaded)
+  return loaded.assignments.filter(({ open, requirement }) => open && !met.has(requirement))
 }

@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vite-plus/test"
-import { flows, linkFor, named, pathOf, sam, setup, stepOf, type UserId } from "../test/app.js"
+import {
+  day,
+  flows,
+  linkFor,
+  named,
+  pathOf,
+  refusal,
+  sam,
+  setup,
+  stepOf,
+  stopTheClock,
+  type UserId
+} from "../test/app.js"
 
-// The spec's four flows, followed for real as far as people take them.
+// The spec's four flows, followed for real as far as people and time take them.
+stopTheClock()
 
 describe("a homeowners' association's application", () => {
   const record = { subjectType: "application", subjectId: "hoa-fence", flow: "structure-application" } as const
@@ -61,6 +74,62 @@ describe("a homeowners' association's application", () => {
   })
 })
 
+describe("a homeowners' association's deadlines", () => {
+  const record = { subjectType: "application", subjectId: "hoa-fence", flow: "structure-application" } as const
+
+  async function voting(votes: Partial<Record<UserId, "approve" | "reject" | "abstain">>) {
+    const app = setup(flows)
+    const { api, as } = app
+    const started = await api.start(record, as("amy"))
+    const stepId = stepOf(await api.approve({ stepId: stepOf(started) }, as("stan")))
+    for (const [userId, action] of Object.entries(votes)) {
+      await api[action]({ stepId }, as(userId as UserId))
+    }
+    return { ...app, path: async () => pathOf(await api.get(record, as("stan"))) }
+  }
+
+  it("votes again without a quorum, and asks the board when that falls short too", async () => {
+    const { after, api, as, path } = await voting({ cal: "approve", cam: "approve", cat: "reject" })
+    await after(14 * day - 1)
+    expect(await path()).toBe("staff approved > committee open > running")
+    await after(1)
+    expect(await path()).toBe("staff approved > committee overdue > committee open > running")
+    await after(14 * day)
+    expect(await path()).toBe("staff approved > committee overdue > committee overdue > hearing open > running")
+    const stepId = stepOf(await api.get(record, as("stan")))
+    await api.approve({ stepId }, as("bea"))
+    expect((await api.approve({ stepId }, as("bo"))).run?.state).toBe("approved")
+  })
+
+  it("counts more for than against once enough of those left have voted", async () => {
+    const { after, path, events } = await voting({
+      cal: "approve",
+      cam: "approve",
+      cat: "reject",
+      chi: "abstain",
+      cody: "abstain",
+      cora: "abstain"
+    })
+    expect(await path()).toBe("staff approved > committee open > running")
+    await after(14 * day)
+    expect(await path()).toBe("staff approved > committee approved > board open > running")
+    const [, ended] = events("step.ended")
+    expect(ended).toMatchObject({
+      actor: null,
+      author: null,
+      data: { to: "board", votes: [{ approved: 2, rejected: 1, abstained: 3 }] }
+    })
+  })
+
+  it("loses a tie, and rejects an applicant who doesn't appeal in two weeks", async () => {
+    const { after, path } = await voting({ cal: "approve", cam: "approve", cat: "reject", chi: "reject" })
+    await after(14 * day)
+    expect(await path()).toBe("staff approved > committee rejected > appeal open > running")
+    await after(14 * day)
+    expect(await path()).toBe("staff approved > committee rejected > appeal overdue > rejected")
+  })
+})
+
 describe("a booking", () => {
   const record = { subjectType: "booking", subjectId: "solo-1", flow: "host-approval" } as const
 
@@ -81,10 +150,34 @@ describe("a booking", () => {
     expect(pathOf(done)).toBe("host changesRequested > starter approved > host approved > approved")
   })
 
-  it("is blocked, and not accepted, when a place has no host", async () => {
-    const { api, given, events } = setup(flows)
+  it("is accepted when its host doesn't answer within a day", async () => {
+    const { api, after, events } = setup(flows)
+    await api.start({ ...record, starter: sam })
+    await after(day - 1)
+    expect(await refusalCode(api.requireApproval(record))).toBe("NOT_APPROVED")
+    await after(1)
+    expect(await api.requireApproval(record)).toMatchObject({ state: "approved" })
+    expect(events("run.approved")).toMatchObject([
+      { data: { step: { key: "host", state: "overdue" }, response: null } }
+    ])
+  })
+
+  it("is rejected when the guest doesn't change it within two days", async () => {
+    const { api, as, after } = setup(flows)
+    const started = await api.start({ ...record, starter: sam })
+    await api.requestChanges({ stepId: stepOf(started) }, as("hal"))
+    await after(day)
+    expect((await api.get(record, as("hal"))).run?.state).toBe("running")
+    await after(day)
+    expect(pathOf(await api.get(record, as("hal")))).toBe("host changesRequested > starter overdue > rejected")
+  })
+
+  it("is blocked, and never accepted by silence, when a place has no host", async () => {
+    const { api, given, events, after } = setup(flows)
     given.groups.host = []
     const { run } = await api.start({ ...record, starter: sam })
+    await after(30 * day)
+    expect((await api.status(record)).latest?.state).toBe("running")
     expect(run).toMatchObject({ state: "running", blocked: true, blockedBy: { requirements: ["host"] } })
     expect(run?.step?.dueAt).toBeNull()
     expect(events("run.blocked")).toMatchObject([{ data: { blockedBy: { requirements: ["host"] } } }])
@@ -118,6 +211,10 @@ describe("an agency's design", () => {
     expect(byFrame).toEqual({ "frame:1": "publish", "frame:2": "designer", "frame:3": "publish" })
   })
 })
+
+async function refusalCode(call: Promise<unknown>): Promise<unknown> {
+  return (await refusal(call)).code
+}
 
 function shown({ viewer: { author } }: { viewer: { author: { type: string; id?: string | undefined } | null } }) {
   return { type: "external" as const, id: author?.id ?? "" }
