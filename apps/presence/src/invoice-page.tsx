@@ -1,12 +1,11 @@
-import { useCursors, usePresence, useTextSelections, useTyping } from "@better-apps/presence/react"
+import { usePresence, useTextSelections, useTyping } from "@better-apps/presence/react"
 import { useServerFn } from "@tanstack/react-start"
 import { useRef, useState, type RefObject } from "react"
-import type { Invoice } from "./demo"
+import { subjectOf, type Invoice } from "./demo"
 import { colorOf, nameOf, PeopleHere, type InvoiceTypes, type Someone } from "./people-here"
 import { closeRoom, listPeople } from "./room.functions"
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
-const subjectOf = ({ id }: Invoice) => ({ subjectType: "invoice", subjectId: id }) as const
 
 /** An invoice, with everyone else who has it open. */
 export function InvoicePage({ invoice }: { invoice: Invoice }) {
@@ -73,7 +72,6 @@ export function InvoicePage({ invoice }: { invoice: Invoice }) {
           <p id="note">{invoice.note}</p>
         </article>
         <Highlights invoice={invoice} sheet={sheet} />
-        <Pointers invoice={invoice} sheet={sheet} />
       </div>
       <Comment invoice={invoice} />
       <Server invoice={invoice} />
@@ -94,7 +92,7 @@ interface DueDateProps {
 function DueDate({ due, editor, ...focus }: DueDateProps) {
   const [value, setValue] = useState(due)
   return (
-    <p className="field" style={editor && colorOf(editor)} data-taken={editor !== undefined}>
+    <p className="field" id="due-field" style={editor && colorOf(editor)} data-taken={editor !== undefined}>
       <label htmlFor="due">Due date</label>
       <input id="due" type="date" value={value} onChange={(event) => setValue(event.target.value)} {...focus} />
       {editor && <small>{nameOf(editor)} is editing this</small>}
@@ -105,28 +103,6 @@ function DueDate({ due, editor, ...focus }: DueDateProps) {
 interface OverlayProps {
   invoice: Invoice
   sheet: RefObject<HTMLElement | null>
-}
-
-/** Other people's cursors. Screen readers skip them, since where a mouse is says nothing on its own. */
-function Pointers({ invoice, sheet }: OverlayProps) {
-  const cursors = useCursors<InvoiceTypes>(subjectOf(invoice), sheet)
-  return (
-    <div className="overlay" aria-hidden="true">
-      {cursors.map(({ person, x, y }) => (
-        <span
-          key={person.id}
-          className="pointer"
-          style={{ ...colorOf(person), transform: `translate(${x}px, ${y}px)` }}
-          data-person={nameOf(person)}
-        >
-          <svg width="14" height="18" viewBox="0 0 14 18">
-            <path d="M1 1v14l4-4h7z" />
-          </svg>
-          <small>{nameOf(person)}</small>
-        </span>
-      ))}
-    </div>
-  )
 }
 
 /** The words other people have selected, marked where they are and quoted below the invoice. */

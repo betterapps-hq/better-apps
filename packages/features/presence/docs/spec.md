@@ -291,6 +291,12 @@ return (
 - When a viewer's page doesn't have that element, their hook leaves the cursor out.
 - Cursors and highlights drawn inside `ref` need `pointer-events: none`. Without it, the mouse can be over someone's
   drawn cursor instead of the page, and other people's pages don't have that element.
+- The same goes for anything only some people see, such as "Selected by Ada". With `pointer-events: none`, the cursor
+  follows the element around it instead, which is on everyone's page.
+- To share cursors over the whole page, give `ref` to an element that fills the window, and draw them beside it.
+- Positions arrive up to 20 times a second, so an app glides between them.
+  [The demo's `createGlide`](../../../../apps/presence/src/glide.ts) moves a cursor like a weight on a spring, which
+  keeps it moving when a position comes late.
 - A cursor goes when the mouse leaves `ref` or the person goes away. Touch has no cursor.
 - Canvases that pan and zoom have no element to attach to, so they share a position in their own coordinates as a custom
   value. That makes it the busiest thing in the room, so as the room fills, leave its key out of the list that

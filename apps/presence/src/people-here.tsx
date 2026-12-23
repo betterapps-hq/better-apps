@@ -5,12 +5,21 @@ import type { App } from "./better-apps.server"
 export type InvoiceTypes = AppPresenceTypes<App>["invoice"]
 export type Someone = Person<InvoiceTypes["sharedMetadata"]>
 
-const colors = ["#b4235a", "#1d5fbf", "#0f766e", "#a14a00", "#6d3fc4", "#3f6212"]
+/** Two colors for each person, to fade between. White text reads on all of them. */
+const colors = [
+  ["#c0265f", "#9333ea"],
+  ["#1d5fbf", "#0e7490"],
+  ["#0f766e", "#2f7d1f"],
+  ["#b45309", "#be123c"],
+  ["#6d3fc4", "#2563eb"],
+  ["#3f6212", "#0f766e"]
+] as const
 
-/** Someone's own color, the same on every page. */
+/** Someone's own colors, the same on every page. */
 export function colorOf({ id }: Pick<Someone, "id">): CSSProperties {
   const sum = Array.from(id).reduce((total, letter) => total + letter.charCodeAt(0), 0)
-  return { "--person": colors[sum % colors.length] } as CSSProperties
+  const [start, end] = colors[sum % colors.length] ?? colors[0]
+  return { "--person": start, "--person-end": end } as CSSProperties
 }
 
 /** What to call someone. Guests have no name. */

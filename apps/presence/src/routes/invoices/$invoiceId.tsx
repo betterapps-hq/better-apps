@@ -1,10 +1,11 @@
 import { BetterAppsProvider } from "@better-apps/react"
 import { createFileRoute, Link, notFound } from "@tanstack/react-router"
 import { createBetterAppsClient } from "better-apps/client"
-import { useMemo } from "react"
+import { useMemo, useRef } from "react"
 import type { App } from "../../better-apps.server"
 import { invoices, visitorHeader, visitors, type Visitor } from "../../demo"
 import { InvoicePage } from "../../invoice-page"
+import { Pointers } from "../../pointers"
 
 export const Route = createFileRoute("/invoices/$invoiceId")({
   validateSearch: (search): { as: Visitor } => ({
@@ -31,25 +32,31 @@ function InvoiceRoute() {
   const { as } = Route.useSearch()
   // Each visitor has a client of their own, so switching joins as someone else.
   const client = useMemo(() => createBetterAppsClient<App>({ headers: { [visitorHeader]: as } }), [as])
+  const page = useRef<HTMLElement>(null)
+  const key = `${as} ${invoice.id}`
   return (
-    <main className="page">
-      <nav aria-label="View as">
-        <span>View as</span>
-        {visitors.map(({ id, name }) => (
-          <Link
-            key={id}
-            to="/invoices/$invoiceId"
-            params={{ invoiceId: invoice.id }}
-            search={{ as: id }}
-            aria-current={id === as ? "true" : undefined}
-          >
-            {name}
-          </Link>
-        ))}
-      </nav>
-      <BetterAppsProvider client={client}>
-        <InvoicePage key={`${as} ${invoice.id}`} invoice={invoice} />
-      </BetterAppsProvider>
-    </main>
+    <BetterAppsProvider client={client}>
+      <div className="stage">
+        <main ref={page} className="page">
+          <nav aria-label="View as">
+            <span>View as</span>
+            {visitors.map(({ id, name }) => (
+              <Link
+                key={id}
+                id={`as-${id}`}
+                to="/invoices/$invoiceId"
+                params={{ invoiceId: invoice.id }}
+                search={{ as: id }}
+                aria-current={id === as ? "true" : undefined}
+              >
+                {name}
+              </Link>
+            ))}
+          </nav>
+          <InvoicePage key={key} invoice={invoice} />
+        </main>
+        <Pointers key={key} invoice={invoice} page={page} />
+      </div>
+    </BetterAppsProvider>
   )
 }

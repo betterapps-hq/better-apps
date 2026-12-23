@@ -17,10 +17,15 @@ body {
   background: var(--page);
 }
 
+/* As wide and tall as the window, so a mouse anywhere is over it. */
 .page {
-  max-width: 52rem;
-  margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  min-height: 100dvh;
+  padding: 1.5rem max(1rem, (100% - 50rem) / 2) 3rem;
+}
+
+.stage,
+.sheet {
+  position: relative;
 }
 
 h1,
@@ -74,7 +79,7 @@ nav a[aria-current] {
   width: 2rem;
   height: 2rem;
   border-radius: 50%;
-  background: var(--person);
+  background: linear-gradient(135deg, var(--person), var(--person-end));
   color: #fff;
   font-size: 0.75rem;
   font-weight: 600;
@@ -82,10 +87,6 @@ nav a[aria-current] {
 
 [data-away] .face {
   opacity: 0.45;
-}
-
-.sheet {
-  position: relative;
 }
 
 article {
@@ -146,26 +147,52 @@ tr[data-taken="true"] {
   pointer-events: none;
 }
 
+/* Everyone's page differs here, and a cursor can only follow what's on all of them. */
+.here li,
+td small,
+.field small,
+.quotes li {
+  pointer-events: none;
+}
+
 .pointer {
   position: absolute;
   top: 0;
   left: 0;
-  transition: transform 80ms linear;
+  will-change: transform;
+}
+
+/* The arrow's tip is 2.75 pixels in from its corner. */
+.pointer svg {
+  display: block;
+  overflow: visible;
+  margin: -2.75px 0 0 -2.75px;
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 35%))
+    drop-shadow(0 0 5px color-mix(in oklch, var(--person) 55%, transparent));
 }
 
 .pointer path {
-  fill: var(--person);
   stroke: #fff;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  paint-order: stroke;
 }
 
-.pointer small {
-  position: absolute;
-  top: 1rem;
-  left: 0.75rem;
-  padding: 0 0.4rem;
-  border-radius: 0.4rem;
-  background: var(--person);
+.pointer span {
+  display: block;
+  overflow: hidden;
+  width: max-content;
+  max-width: 10rem;
+  margin: 0.125rem 0 0 1rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 1rem;
+  background: linear-gradient(90deg, var(--person), var(--person-end));
+  box-shadow: 0 2px 6px rgb(0 0 0 / 25%);
   color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -207,10 +234,4 @@ tr[data-taken="true"] {
   width: 1px;
   height: 1px;
   clip-path: inset(50%);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pointer {
-    transition: none;
-  }
 }

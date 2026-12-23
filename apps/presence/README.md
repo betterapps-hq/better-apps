@@ -54,5 +54,7 @@ Cloudflare's dashboard.
 - `src/room-rules.ts` says what rooms send. Both apps import it. Cursors and selected text go off above 25 connections,
   and typing above 50.
 - `src/worker.ts` is the Worker entry that exports the room's class.
-- `src/invoice-page.tsx` uses all four hooks, and `src/people-here.tsx` shows who's there or why nobody can be shown.
+- `src/invoice-page.tsx` shows the invoice, with who selected what and who's typing. `src/people-here.tsx` shows who's
+  there, or why nobody can be shown.
+- `src/pointers.tsx` draws other people's cursors over the whole page, and `src/glide.ts` moves them smoothly.
 - `src/room.functions.ts` calls `list` and `disconnect` on the server, for the two buttons at the bottom.

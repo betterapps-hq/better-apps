@@ -38,6 +38,9 @@ export interface Invoice {
   lines: readonly InvoiceLine[]
 }
 
+/** The record whose room an invoice's page joins. */
+export const subjectOf = ({ id }: Invoice) => ({ subjectType: "invoice", subjectId: id }) as const
+
 export const invoices: readonly Invoice[] = [
   {
     id: "INV-1042",

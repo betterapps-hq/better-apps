@@ -88,7 +88,9 @@ which opens with the first hook on the page and closes with the last. `record` i
 - **`useCursors`** shares this person's mouse inside `ref`, the element that holds the record, and returns other
   people's in pixels from its top left corner. The element can mount later, such as once the record has loaded. A cursor
   follows the page element under it, so it lands on the same button or row on a phone and on a wide screen. Give
-  anything drawn inside `ref` `pointer-events: none`.
+  `pointer-events: none` to anything drawn inside `ref`, and to anything only some people see, such as "Selected by
+  Ada". Positions arrive up to 20 times a second, so glide between them, as
+  [the demo does](../../../apps/presence/src/glide.ts).
 - **`useTextSelections`** shares what this person selects inside `ref`. `rects` are the lines to highlight, in the same
   pixels, and `anchor` is the `{ kind, value }` that comments' `createThread` takes, for starting a comment on those
   words. A selection is left out on a page that doesn't have the same words, or shows none of them.
