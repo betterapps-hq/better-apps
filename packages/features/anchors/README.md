@@ -36,7 +36,7 @@ comments({ subjects: { invoice: { canComment: () => true } }, anchors: [elementA
 - `elementAnchorFor(element, root, point)` builds an element anchor from a spot a viewer picked, such as by clicking,
   with a selector from `selectorFor`.
 - `textAnchorFor(range, root)` builds a text anchor from a selection's `Range`. It returns `null` without any words
-  inside `root`, or when they're in something people type in, such as an input or a rich text editor.
+  inside `root`. Words in something people type in, such as an input or a rich text editor, are left out.
 - `resolveText(anchor, root)` finds a text anchor's words, and returns their `text` and the `rects` of the lines they're
   on, for a highlight. Words that CSS hides are left out of both. It returns `null` when the page doesn't have the same
   words there, or shows none of them.
@@ -53,4 +53,7 @@ const position = useAnchorPosition(thread, rootRef, deployId)
 
 It measures after layout and again whenever the page resizes, scrolls or changes, and the component renders again only
 when the position does change. A record is anything with `anchorKind`, `anchor` and `anchorVersion`, such as a comment
-thread.
+thread. The element `rootRef` holds can mount later, or be replaced.
+
+`useElement(ref)` returns the element a ref holds now, for a hook of your own that needs the same. The component renders
+again when that element mounts or another takes its place.

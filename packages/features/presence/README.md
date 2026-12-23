@@ -86,8 +86,9 @@ which opens with the first hook on the page and closes with the last. `record` i
   `connecting`, `open`, `reconnecting` or `refused`, and `error` has the reason, with a code from the
   [spec's table](docs/spec.md#when-someone-cant-join).
 - **`useCursors`** shares this person's mouse inside `ref`, the element that holds the record, and returns other
-  people's in pixels from its top left corner. A cursor follows the page element under it, so it lands on the same
-  button or row on a phone and on a wide screen. Give anything drawn inside `ref` `pointer-events: none`.
+  people's in pixels from its top left corner. The element can mount later, such as once the record has loaded. A cursor
+  follows the page element under it, so it lands on the same button or row on a phone and on a wide screen. Give
+  anything drawn inside `ref` `pointer-events: none`.
 - **`useTextSelections`** shares what this person selects inside `ref`. `rects` are the lines to highlight, in the same
   pixels, and `anchor` is the `{ kind, value }` that comments' `createThread` takes, for starting a comment on those
   words. A selection is left out on a page that doesn't have the same words, or shows none of them.

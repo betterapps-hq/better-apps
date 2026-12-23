@@ -283,7 +283,7 @@ return (
 ```
 
 - `ref` is the element that holds the record. Only movement inside it is shared, and `x` and `y` are pixels from its top
-  left corner.
+  left corner. It can mount later, such as once the record has loaded, or be replaced.
 - A cursor is sent as a spot on the page element under it, with an [element anchor](../../anchors/README.md#kinds), so
   it lands on the same button or row on a phone and on a wide screen. Over `ref` itself, such as its padding or a gap
   between rows, it's sent as fractions of `ref`'s width and height.
@@ -318,8 +318,8 @@ return selections.map(({ person, text }) => (
   aren't, such as after an edit, it leaves the selection out. Words that CSS hides are left out of `text` and `rects`,
   so a phone that hides some of them still shows the rest.
 - An app that needs the words on its server, such as to ask an AI agent about them, sends them itself.
-- Text selected inside inputs, text areas and rich text editors isn't shared. An editor with its own collaboration
-  support already shows it.
+- Text selected inside inputs, text areas and rich text editors isn't shared. When a selection runs on into one, only
+  the words around it are. An editor with its own collaboration support already shows it.
 
 ### `useTyping`
 

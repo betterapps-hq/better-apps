@@ -1,6 +1,7 @@
 // React hooks for who's in a record's room and what they're doing there, with no UI: apps draw their own avatars,
 // cursors and highlights.
 import { elementAnchorFor, onLayoutChange, resolveAnchor, resolveText, textAnchorFor } from "@better-apps/anchors/dom"
+import { useElement } from "@better-apps/anchors/react"
 import { useBetterApps, useStore } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
 import type { BetterAppsClient, Store } from "better-apps/client"
@@ -102,16 +103,14 @@ function useFound<Shared, Found>(
     const next = root ? shared.flatMap((each) => find(each, root) ?? []) : []
     setFound((before) => (JSON.stringify(before) === JSON.stringify(next) ? before : next))
   }, [shared, ref, find])
+  const isWatching = shared.length > 0
+  const root = useElement(ref, isWatching)
   const latest = useRef(measure)
   useLayoutEffect(() => {
     latest.current = measure
     measure()
-  }, [measure])
-  const isWatching = shared.length > 0
-  useEffect(() => {
-    const root = ref.current
-    return isWatching && root ? onLayoutChange(root, () => latest.current()) : undefined
-  }, [isWatching, ref])
+  }, [measure, root])
+  useEffect(() => (isWatching && root ? onLayoutChange(root, () => latest.current()) : undefined), [isWatching, root])
   return found
 }
 
@@ -136,8 +135,8 @@ export function useCursors<Types extends RecordTypes = RecordTypes>(
 ): readonly Cursor<Types>[] {
   const record = useRecord<Types>(subject)
   const isOn = useStore(record.store, (state) => state.sends?.cursors === true)
+  const root = useElement(ref, isOn)
   useEffect(() => {
-    const root = ref.current
     if (!isOn || !root) {
       return undefined
     }
@@ -159,7 +158,7 @@ export function useCursors<Types extends RecordTypes = RecordTypes>(
       root.removeEventListener("pointerleave", leave)
       leave()
     }
-  }, [record, ref, isOn])
+  }, [record, root, isOn])
   return useFound(useShared(record, record.cursors), ref, findCursor<Types>)
 }
 
@@ -200,8 +199,8 @@ export function useTextSelections<Types extends RecordTypes = RecordTypes>(
 ): readonly TextSelection<Types>[] {
   const record = useRecord<Types>(subject)
   const isOn = useStore(record.store, (state) => state.sends?.textSelections === true)
+  const root = useElement(ref, isOn)
   useEffect(() => {
-    const root = ref.current
     if (!isOn || !root) {
       return undefined
     }
@@ -219,7 +218,7 @@ export function useTextSelections<Types extends RecordTypes = RecordTypes>(
       page.removeEventListener("selectionchange", share)
       record.shareSelection(null)
     }
-  }, [record, ref, isOn])
+  }, [record, root, isOn])
   return useFound(useShared(record, record.selections), ref, findSelection<Types>)
 }
 

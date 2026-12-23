@@ -1,5 +1,5 @@
 // React bindings for anchors, with no UI: apps draw their own pins.
-import { useEffect, useMemo, useState, type RefObject } from "react"
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type RefObject } from "react"
 import { onLayoutChange, resolveAnchor, type Anchored, type AnchorResolution } from "./dom.js"
 
 function isSame(a: AnchorResolution | null, b: AnchorResolution | null): boolean {
@@ -7,6 +7,29 @@ function isSame(a: AnchorResolution | null, b: AnchorResolution | null): boolean
     return a?.status === b?.status
   }
   return a.status === b.status && a.element === b.element && a.x === b.x && a.y === b.y
+}
+
+/**
+ * The element a ref holds now, or `null` without one. The component renders again when the element mounts later, such as
+ * once a part of the page has loaded, or when another takes its place. It stops looking while `isOn` is `false`.
+ */
+export function useElement<Type extends Element>(ref: RefObject<Type | null>, isOn = true): Type | null {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (!isOn || typeof MutationObserver === "undefined") {
+        return () => undefined
+      }
+      const observer = new MutationObserver(listener)
+      observer.observe(document, { childList: true, subtree: true })
+      return () => observer.disconnect()
+    },
+    [isOn]
+  )
+  return useSyncExternalStore(
+    subscribe,
+    () => ref.current,
+    () => null
+  )
 }
 
 /**
@@ -25,8 +48,8 @@ export function useAnchorPosition(
     () => (anchorKey === "" ? undefined : (JSON.parse(anchorKey) as [string | null, unknown, string | null])),
     [anchorKey]
   )
+  const element = useElement(root, current !== undefined)
   useEffect(() => {
-    const element = root.current
     if (!current || !element) {
       return undefined
     }
@@ -35,6 +58,6 @@ export function useAnchorPosition(
       const next = resolveAnchor({ anchorKind, anchor, anchorVersion }, element, version)
       setResolution((previous) => (isSame(previous, next) ? previous : next))
     })
-  }, [current, root, version])
-  return current ? resolution : null
+  }, [current, element, version])
+  return current && element ? resolution : null
 }

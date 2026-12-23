@@ -489,6 +489,22 @@ describe("a room that slept", () => {
     expect(bob.messages[0]?.people).toMatchObject([{ name: "ada", cursor: place("#a") }, { name: "bob" }])
   })
 
+  it("tells pages how often they may send when others left while it slept", async () => {
+    const { start } = sleeper()
+    const before = start()
+    const pages = Array.from({ length: 100 }, (_, index) => before.enter(`user-${index}`))
+    await tick()
+    const [stays, ...others] = pages
+    expect(stays?.messages.at(-1)).toMatchObject({ rate: 5 })
+    stays?.messages.splice(0)
+    for (const socket of others) {
+      socket.code = 1000
+    }
+    start()
+    await tick()
+    expect(stays?.messages).toEqual([{ rate: 20 }])
+  })
+
   it("tells pages about a connection that closed before it woke", async () => {
     const { start } = sleeper()
     const before = start()

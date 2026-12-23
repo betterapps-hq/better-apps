@@ -27,17 +27,16 @@ interface Line {
 /** Elements whose text isn't the page's words. */
 const skipped = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA", "INPUT", "SELECT", "OPTION"])
 
-function isEditable(element: Element | null): boolean {
-  const editable = element?.closest("[contenteditable]")
-  if (!editable) {
-    return false
-  }
-  return editable.getAttribute("contenteditable")?.toLowerCase() !== "false"
+/** Whether an element makes what's in it something people type in. */
+function isEditor(element: Element): boolean {
+  const editable = element.getAttribute("contenteditable")
+  return editable !== null && editable.toLowerCase() !== "false"
 }
 
 /** Whether an element is something people type in, or inside one. */
-function isTypedIn(element: Element | null): boolean {
-  return Boolean(element?.closest("input, textarea, select")) || isEditable(element)
+function isTypedIn(element: Element): boolean {
+  const editable = element.closest("[contenteditable]")
+  return Boolean(element.closest("input, textarea, select")) || (editable !== null && isEditor(editable))
 }
 
 /** Every text node under an element that holds the page's words, in order. */
@@ -52,7 +51,8 @@ function* textNodes(element: Element): Generator<Text> {
       if (node.nodeType !== 1) {
         return NodeFilter.FILTER_ACCEPT
       }
-      return skipped.has((node as Element).tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
+      const isLeftOut = skipped.has((node as Element).tagName) || isEditor(node as Element)
+      return isLeftOut ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
     }
   })
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -92,9 +92,6 @@ export function textRange(element: Element, start: number, end: number): TextPar
       const from = Math.max(0, start - position)
       const to = Math.min(node.data.length, end - position)
       if (to > from) {
-        if (isEditable(node.parentElement)) {
-          return null
-        }
         parts.push({ node, from, to, text: node.data.slice(from, to) })
       }
     }
@@ -111,7 +108,7 @@ export function readRange(
   range: Range,
   root: Element
 ): { element: Element; start: number; end: number; hash: string } | null {
-  if (range.collapsed || !range.intersectsNode(root)) {
+  if (range.collapsed || isTypedIn(root) || !range.intersectsNode(root)) {
     return null
   }
   const parts: TextPart[] = []
@@ -134,7 +131,7 @@ export function readRange(
   }
   const first = parts[0]
   const last = parts.at(-1)
-  if (!first || !last || parts.some(({ node }) => isTypedIn(node.parentElement))) {
+  if (!first || !last) {
     return null
   }
   let element = first.node.parentElement

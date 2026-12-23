@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { BetterAppsProvider } from "@better-apps/react"
 import { act, cleanup, render, screen } from "@testing-library/react"
-import { StrictMode, useRef, type ReactNode } from "react"
+import { StrictMode, useRef, useState, type ReactNode, type RefObject } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { invoice, setup, type Page } from "../test/app.js"
@@ -183,6 +183,49 @@ describe("on the page", () => {
     bob.send({ cursor: cursor("#only-on-bobs-page") })
     await tick()
     expect(screen.queryByTestId("cursor")).toBeNull()
+  })
+
+  it("works on an element that mounts later, or takes another's place", async () => {
+    let show: (body: string) => void = () => undefined
+    // Mounts by itself, as a part of the page that loads does, without drawing the component with the hook again.
+    function Body({ root }: { root: RefObject<HTMLDivElement | null> }) {
+      const [body, setBody] = useState("")
+      show = setBody
+      return body ? (
+        <div key={body} ref={root} data-testid="page">
+          <p id="total">{body}</p>
+        </div>
+      ) : null
+    }
+    function Invoice() {
+      const ref = useRef<HTMLDivElement>(null)
+      const cursors = useCursors<Types["invoice"]>(invoice, ref)
+      return (
+        <>
+          <Body root={ref} />
+          {cursors.map(({ person, x, y }) => (
+            <span key={person.id} data-testid="cursor">{`${x},${y}`}</span>
+          ))}
+        </>
+      )
+    }
+    const { bob, seen } = await page(<Invoice />)
+    bob.send({ cursor: { kind: "element", value: { selector: "#total", offset: { x: 0, y: 0 } } } })
+    await tick()
+    expect(screen.queryByTestId("cursor")).toBeNull()
+    for (const body of ["first", "second"]) {
+      await act(async () => show(body))
+      await tick()
+      expect(screen.getByTestId("cursor").textContent).toBe("0,0")
+      expect(seen()?.cursor ?? null).toBeNull()
+      move(document.querySelector("#total") as Element, 5, 5)
+      await tick()
+      expect(seen()?.cursor).toMatchObject({ value: { selector: "#total" } })
+    }
+    await act(async () => show(""))
+    await tick()
+    expect(screen.queryByTestId("cursor")).toBeNull()
+    expect(seen()?.cursor).toBeNull()
   })
 
   it("shares nothing while the room doesn't send it", async () => {

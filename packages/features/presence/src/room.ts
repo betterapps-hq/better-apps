@@ -107,7 +107,8 @@ export function createRoom<Socket extends object>(
   const changed = new Set<string>()
   /** People who pressed a key or stopped typing. */
   const typed = new Set<string>()
-  let share = pageShare(0)
+  /** How many messages a second pages were last told to send. */
+  let share = (stored.get("share") as number | undefined) ?? pageShare(0)
   let lastUse = 0
   let alarm: number | null = null
   let batch: { timer: ReturnType<typeof setTimeout>; at: number } | null = null
@@ -188,14 +189,22 @@ export function createRoom<Socket extends object>(
     return true
   }
 
-  const welcome = (connection: Connection<Socket>, on: Sends, rules: ResolvedRules, now: number) => {
+  const welcome = (
+    connection: Connection<Socket>,
+    on: Sends,
+    rules: ResolvedRules,
+    now: number,
+    /** Whether what the room sends changed since this page connected, so it may have ignored what the page shared. */
+    isDecided: boolean
+  ) => {
     const { id, type, name, image, userId, until, isCurrent, socket } = connection
     send(socket, {
       welcome: { me: { id, type, name, image, userId }, expiresIn: until - now, awayAfter: rules.awayAfter },
       sends: on,
       rate: share,
       people: [...shown.values()],
-      current: isCurrent
+      current: isCurrent,
+      ...(isDecided ? { resend: true } : {})
     })
   }
 
@@ -217,6 +226,7 @@ export function createRoom<Socket extends object>(
     const message: RoomMessage = isDecided ? { sends: on } : {}
     if (pageShare(count) !== share) {
       share = pageShare(count)
+      host.store.put("share", share)
       message.rate = share
     }
     const changes = new Map<string, PersonChange>()
@@ -257,7 +267,7 @@ export function createRoom<Socket extends object>(
       connection.isCurrent = isCurrent
       if (!connection.isWelcome) {
         connection.isWelcome = true
-        welcome(connection, on, rules, now)
+        welcome(connection, on, rules, now, isDecided)
       } else {
         if (text) {
           send(connection.socket, text)
@@ -287,6 +297,7 @@ export function createRoom<Socket extends object>(
       ref = null
       sends = null
       asked = null
+      share = pageShare(0)
       host.clear()
     } else if (alarm === null || alarm <= now || next < alarm) {
       alarm = Math.max(next, now + 1)
@@ -429,7 +440,6 @@ export function createRoom<Socket extends object>(
     for (const tabs of byPerson(connections.values()).values()) {
       remember(tabs)
     }
-    share = pageShare(connections.size)
     const now = Date.now()
     for (const { id, until } of connections.values()) {
       if (until <= now) {

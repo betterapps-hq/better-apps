@@ -40,6 +40,22 @@ describe("own values", () => {
     expect(values.current()).toEqual({ field: null, rows: [] })
   })
 
+  it("keeps changes that wait to be sent as one, however many there are", () => {
+    const values = taken()
+    let reads = 0
+    values.change({
+      get field() {
+        reads += 1
+        return "due"
+      }
+    })
+    for (let row = 0; row < 1000; row += 1) {
+      values.change({ rows: [String(row)] })
+    }
+    expect(values.current()).toEqual({ field: "due", rows: ["999"] })
+    expect(reads).toBeLessThan(5)
+  })
+
   it("ignores answers to messages it no longer waits for", () => {
     const values = taken()
     values.change({ field: "due" })

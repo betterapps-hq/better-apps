@@ -34,7 +34,7 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
   let unwatch: (() => void) | null = null
   let isWelcome = false
   let awayAfter: AwayAfter = { idle: 300, hidden: 0 }
-  /** Whether others see this person's cursor, selection and values from this tab. */
+  /** Whether others see this person's cursor, selection and values from this tab, as the room last said. */
   let isCurrent = true
   let rate: number = limits.messagesPerPage
   /** What the room last heard from this tab, so nothing goes twice. */
@@ -83,7 +83,6 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
     }
     if (outbox.has("used") && !isCurrent) {
       message.used = true
-      isCurrent = true
     }
     const keys = sends.metadata === true ? null : sends.metadata
     if (outbox.has("metadata") && keys !== false && values.current() && values.hasUnsent(keys)) {
@@ -194,9 +193,9 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
       awayAfter = message.welcome.awayAfter
       error = null
       watchStatus()
-      if (!isCurrent && activity.hasFocus()) {
-        share("used")
-      }
+    }
+    if ((message.welcome || message.resend) && !isCurrent && activity.hasFocus()) {
+      share("used")
     }
     view.publish({ connection: "open", error })
   }

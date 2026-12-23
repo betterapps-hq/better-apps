@@ -12,6 +12,9 @@ import { RefObject } from 'react';
 // @public
 export function useAnchorPosition(anchored: Anchored | undefined, root: RefObject<Element | null>, version?: string | null): AnchorResolution | null;
 
+// @public
+export function useElement<Type extends Element>(ref: RefObject<Type | null>, isOn?: boolean): Type | null;
+
 // (No @packageDocumentation comment for this package)
 
 ```

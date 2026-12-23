@@ -205,10 +205,19 @@ describe("text anchors", () => {
     expect(anchor).toMatchObject({ start: 0, end: 9 })
     expect(resolveText(anchor, root)?.text).toBe("Total due")
     expect(textAnchorFor(select(root, "draft", "draft"), root)).toBeNull()
-    expect(textAnchorFor(select(root, "due", "draft"), root)).toBeNull()
+    expect(resolveText(textAnchorFor(select(root, "due", "draft"), root), root)?.text).toBe("due")
     expect(textAnchorFor(select(root, "Fixed", "Fixed"), root)).not.toBeNull()
     const typed = { selector: "[contenteditable]", start: 0, end: 5, hash: "0".repeat(14) }
     expect(resolveText({ ...typed, selector: ":scope > div:nth-of-type(1)" }, root)).toBeNull()
+  })
+
+  it("stay where they are while someone types in an editor around them", () => {
+    const root = page(`<div contenteditable="true">Draft</div><p>Total due</p><p>Thank you</p>`)
+    layOut({ left: 0, top: 0, width: 10, height: 10 })
+    const anchor = textAnchorFor(select(root, "due", "Thank"), root)
+    expect(anchor?.selector).toBe(":scope")
+    root.querySelector("div")!.textContent = "A longer draft"
+    expect(resolveText(anchor, root)?.text).toBe("due Thank")
   })
 
   it("quote only what the page shows, and are found on a screen that shows more", () => {

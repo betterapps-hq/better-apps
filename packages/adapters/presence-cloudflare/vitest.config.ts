@@ -4,6 +4,8 @@ export default defineConfig({
     fsModuleCachePath: "node_modules/.vitest-cache",
     environment: "node",
     include: ["src/**/*.test.ts"],
+    // Longer than `worker.test.ts` waits for a room in Cloudflare's runtime, which a busy machine slows down.
+    testTimeout: 30_000,
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],

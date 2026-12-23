@@ -316,6 +316,18 @@ describe("what a page shares", () => {
     expect(record.store.getSnapshot()).toMatchObject({ me: { metadata: nothing }, error: null })
   })
 
+  it("reaches a room that only begins to send it as this page joins", async () => {
+    const server = setup({ sends: ({ connections }) => ({ metadata: connections >= 2 }) })
+    const ada = await server.enter({ userId: "ada" })
+    await tick(6000)
+    const record = browser(server, { userId: "bob" }).presence.record(invoice)
+    record.start({ ...nothing, activeField: "due" })
+    record.open()
+    await tick(300)
+    expect(record.store.getSnapshot().sends?.metadata).toBe(true)
+    expect(ada.others()[0]?.metadata).toEqual({ ...nothing, activeField: "due" })
+  })
+
   it("is sent again when it comes back on", async () => {
     const { server, adas, seen, bobs } = await together({
       sends: ({ connections }) => ({ cursors: connections <= 2, metadata: connections <= 2 })
@@ -345,6 +357,24 @@ describe("what a page shares", () => {
     expect(seen()?.metadata).toMatchObject({ activeField: "other-tab" })
     use()
     await tick()
+    expect(seen()?.metadata).toEqual(nothing)
+  })
+
+  it("comes from the tab in use even after the room dropped the message that said so", async () => {
+    const { server, ada, adas, seen } = await together()
+    adas.start(nothing)
+    const other = await server.enter({ userId: "ada" })
+    other.send({ used: true, metadata: { seq: 1, value: { ...nothing, activeField: "other-tab" } } })
+    await tick()
+    vi.spyOn(document, "hasFocus").mockReturnValue(true)
+    // A slow network can deliver a lot at once, and the room drops what's far past a page's share.
+    for (let sent = 0; sent < 100; sent += 1) {
+      ada.sockets.at(-1)?.send("{}")
+    }
+    use()
+    await tick()
+    expect(seen()?.metadata).toMatchObject({ activeField: "other-tab" })
+    await tick(4000)
     expect(seen()?.metadata).toEqual(nothing)
   })
 

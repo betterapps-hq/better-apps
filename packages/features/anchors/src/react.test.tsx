@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { act, renderHook, waitFor } from "@testing-library/react"
-import { useRef } from "react"
+import { act, render, renderHook, waitFor } from "@testing-library/react"
+import { useRef, useState, type RefObject } from "react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { useAnchorPosition } from "./react.js"
 
@@ -28,6 +28,39 @@ describe("useAnchorPosition", () => {
     rerender({ version: "v2", target: undefined })
     await waitFor(() => expect(result.current).toBeNull())
     window.removeEventListener("resize", spy)
+  })
+
+  it("finds an element that mounts later, or takes another's place", async () => {
+    let show: (body: string) => void = () => undefined
+    // Mounts by itself, without drawing the component with the hook again.
+    function Body({ root }: { root: RefObject<HTMLDivElement | null> }) {
+      const [body, setBody] = useState("")
+      show = setBody
+      return body ? (
+        <div key={body} ref={root}>
+          <p id="total">{body}</p>
+        </div>
+      ) : null
+    }
+    const anchored = { anchorKind: "element", anchor: { selector: "#total" }, anchorVersion: null }
+    function Pin() {
+      const ref = useRef<HTMLDivElement>(null)
+      const position = useAnchorPosition(anchored, ref)
+      const text = position && position.status !== "detached" ? position.element.textContent : "none"
+      return (
+        <>
+          <Body root={ref} />
+          <output>{text}</output>
+        </>
+      )
+    }
+    render(<Pin />)
+    const shown = () => document.querySelector("output")?.textContent
+    expect(shown()).toBe("none")
+    for (const body of ["first", "second", ""]) {
+      act(() => show(body))
+      await waitFor(() => expect(shown()).toBe(body || "none"))
+    }
   })
 
   it("renders again only when the position changes", async () => {

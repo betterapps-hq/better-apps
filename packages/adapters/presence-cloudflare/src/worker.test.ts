@@ -113,7 +113,7 @@ describe.concurrent.each(Object.entries(setups))("rooms %s", (_, { handle, list,
     ada.leave()
     await until(() => expect(bob.state().others).toEqual([]))
     bob.leave()
-  }, 30_000)
+  })
 
   it("tells everyone when someone leaves a room that sleeps", async () => {
     const invoice = newInvoice()
@@ -124,7 +124,7 @@ describe.concurrent.each(Object.entries(setups))("rooms %s", (_, { handle, list,
     await until(() => expect(bob.state().others).toEqual([]))
     expect(await listedIn(invoice)).toEqual(["bob"])
     bob.leave()
-  }, 30_000)
+  })
 
   it("closes one user's connections when the app says so, and they join again", async () => {
     const invoice = newInvoice()

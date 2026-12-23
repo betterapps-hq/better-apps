@@ -41,7 +41,13 @@ export function createValues() {
     /** The values now, or `null` before any. The same object until they change. */
     current: () => current,
     change(changes: JsonObject) {
-      pending.push({ changes, seq: null })
+      const last = pending.at(-1)
+      // Changes that wait go in one message, so they're one change until then, however many come.
+      if (last?.seq === null) {
+        last.changes = { ...last.changes, ...changes }
+      } else {
+        pending.push({ changes, seq: null })
+      }
       refresh()
     },
     /** Whether the room should hear about a change in these keys, or in any. */
@@ -92,8 +98,8 @@ export function createValues() {
     resend() {
       isDue = true
       sent = []
-      for (const change of pending) {
-        change.seq = null
+      if (pending.length > 0) {
+        pending = [{ changes: Object.assign({}, ...pending.map(({ changes }) => changes)) as JsonObject, seq: null }]
       }
     },
     clear() {
