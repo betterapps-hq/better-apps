@@ -127,15 +127,22 @@ describe("uploads onto a record", () => {
 
 describe("the upload route", () => {
   it("refuses a wrong token, type or length, and an expired upload", async () => {
-    const { api, as, send, request } = setup({ uploadTtl: 1 })
-    const created = await api.createUpload({ ...inv1, name: "a.txt", contentType: "text/plain", size: 3 }, as("bob"))
-    const wrongToken = created.upload.url.replace(/token=[^&]+/, "token=nope")
-    expect((await send({ ...created.upload, url: wrongToken }, "abc")).status).toBe(404)
-    expect((await send({ ...created.upload, headers: { "content-type": "image/png" } }, "abc")).status).toBe(400)
-    expect((await send(created.upload, "abcd")).status).toBe(400)
-    expect((await request(created.upload.url, { method: "GET" })).status).toBe(405)
-    await new Promise((resolve) => setTimeout(resolve, 1100))
-    expect((await send(created.upload, "abc")).status).toBe(404)
+    vi.useFakeTimers({ toFake: ["Date"] })
+    try {
+      const { api, as, send, request } = setup({ uploadTtl: 60 })
+      const created = await api.createUpload({ ...inv1, name: "a.txt", contentType: "text/plain", size: 3 }, as("bob"))
+      const wrongToken = created.upload.url.replace(/token=[^&]+/, "token=nope")
+      expect((await send({ ...created.upload, url: wrongToken }, "abc")).status).toBe(404)
+      expect((await send({ ...created.upload, headers: { "content-type": "image/png" } }, "abc")).status).toBe(400)
+      expect((await send(created.upload, "abcd")).status).toBe(400)
+      expect((await request(created.upload.url, { method: "GET" })).status).toBe(405)
+      vi.setSystemTime(Date.now() + 59_000)
+      expect((await send(created.upload, "abc")).status).toBe(204)
+      vi.setSystemTime(Date.now() + 1000)
+      expect((await send(created.upload, "abc")).status).toBe(404)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("counts a body without a length, refusing one longer or shorter than the upload said", async () => {
@@ -382,20 +389,29 @@ describe("downloads", () => {
   })
 
   it("work without sign-in through a signed URL until it expires", async () => {
-    const { upload, request } = setup({ secret, downloadTtl: 1 })
-    const { file } = await upload("bob", inv1)
-    const url = file.url as string
-    expect(url).toMatch(/\?expires=\d+&token=/)
-    const response = await request(url)
-    expect(response.status).toBe(200)
-    expect(response.headers.get("cache-control")).toMatch(/^private, max-age=[12]$/)
-    expect((await request(url.replace(/token=.+$/, "token=forged"))).status).toBe(404)
-    await new Promise((resolve) => setTimeout(resolve, 2100))
-    expect((await request(url)).status).toBe(404)
-    // Past its expiry, the URL still works for someone signed in who can see the file, without being kept as signed.
-    const late = await request(url, {}, "cy")
-    expect([late.status, late.headers.get("cache-control")]).toEqual([200, "private, no-cache"])
-    expect((await request(url, {}, "gus")).status).toBe(404)
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2030-01-01T00:00:20Z") })
+    try {
+      const { upload, request } = setup({ secret, downloadTtl: 60 })
+      const { file } = await upload("bob", inv1)
+      const url = file.url as string
+      expect(url).toMatch(/\?expires=\d+&token=/)
+      // A whole minute from now, then on to the next minute boundary.
+      expect(file.urlExpiresAt).toEqual(new Date("2030-01-01T00:02:00Z"))
+      const response = await request(url)
+      expect(response.status).toBe(200)
+      expect(response.headers.get("cache-control")).toBe("private, max-age=100")
+      expect((await request(url.replace(/token=.+$/, "token=forged"))).status).toBe(404)
+      vi.setSystemTime(new Date("2030-01-01T00:01:59Z"))
+      expect((await request(url)).status).toBe(200)
+      vi.setSystemTime(new Date("2030-01-01T00:02:00Z"))
+      expect((await request(url)).status).toBe(404)
+      // Past its expiry, the URL still works for someone signed in who can see the file, without being kept as signed.
+      const late = await request(url, {}, "cy")
+      expect([late.status, late.headers.get("cache-control")]).toEqual([200, "private, no-cache"])
+      expect((await request(url, {}, "gus")).status).toBe(404)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("download files that could run script, and any file asked for as a download", async () => {
@@ -772,14 +788,14 @@ describe("drafts", () => {
   })
 
   it("expire, and the sweep removes them with uploads that never finished", async () => {
-    const { api, as, upload, storage, count, events } = setup({ draftTtl: 1, uploadTtl: 1 })
-    const { file } = await upload("bob", { subjectType: "invoice" })
-    await api.createUpload({ ...inv1, name: "a.txt", contentType: "text/plain", size: 3 }, as("bob"))
-    const kept = await upload("bob", inv1)
-    await new Promise((resolve) => setTimeout(resolve, 1100))
-    await expect(api.attach({ ...inv1, fileIds: [file.id] }, as("bob"))).rejects.toMatchObject({ code: "CONFLICT" })
     vi.useFakeTimers({ toFake: ["Date"] })
     try {
+      const { api, as, upload, storage, count, events } = setup({ draftTtl: 60, uploadTtl: 60 })
+      const { file } = await upload("bob", { subjectType: "invoice" })
+      await api.createUpload({ ...inv1, name: "a.txt", contentType: "text/plain", size: 3 }, as("bob"))
+      const kept = await upload("bob", inv1)
+      vi.setSystemTime(Date.now() + 61_000)
+      await expect(api.attach({ ...inv1, fileIds: [file.id] }, as("bob"))).rejects.toMatchObject({ code: "CONFLICT" })
       // An attach that read a draft before it expired may still be under way, so the sweep waits an hour.
       expect(await api.sweep()).toEqual({ removed: 0, done: true })
       vi.setSystemTime(Date.now() + 60 * 60_000)
