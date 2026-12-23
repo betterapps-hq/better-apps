@@ -108,6 +108,24 @@ describe("usePresence", () => {
     await tick()
     expect(bob.others()).toEqual([])
   })
+
+  it("starts each record's room with that record's values, and only the first ones it's given", async () => {
+    function Invoice({ id, field }: { id: string; field: string }) {
+      const metadata = { selectedRows: [], activeField: field }
+      const { me } = usePresence<Types["invoice"]>({ subjectType: "invoice", subjectId: id }, { metadata })
+      return <p data-testid="field">{me?.metadata?.activeField}</p>
+    }
+    const { view, ada } = await page(<Invoice id="inv-1" field="due" />)
+    const show = async (invoice: ReactNode) => {
+      view.rerender(<BetterAppsProvider client={ada.client}>{invoice}</BetterAppsProvider>)
+      await tick()
+    }
+    expect(text("field")).toBe("due")
+    await show(<Invoice id="inv-1" field="total" />)
+    expect(text("field")).toBe("due")
+    await show(<Invoice id="inv-2" field="notes" />)
+    expect(text("field")).toBe("notes")
+  })
 })
 
 describe("on the page", () => {

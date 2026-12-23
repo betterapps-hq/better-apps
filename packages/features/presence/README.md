@@ -90,7 +90,7 @@ which opens with the first hook on the page and closes with the last. `record` i
   button or row on a phone and on a wide screen. Give anything drawn inside `ref` `pointer-events: none`.
 - **`useTextSelections`** shares what this person selects inside `ref`. `rects` are the lines to highlight, in the same
   pixels, and `anchor` is the `{ kind, value }` that comments' `createThread` takes, for starting a comment on those
-  words. A selection is left out on a page that doesn't have the same words.
+  words. A selection is left out on a page that doesn't have the same words, or shows none of them.
 - **`useTyping`** takes the name of a place, such as a thread's id, so typing in one doesn't show in another. Put
   `onInput` on the field, and call `stop` when it's sent. What people type is never sent.
 

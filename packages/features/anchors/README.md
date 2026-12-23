@@ -38,7 +38,8 @@ comments({ subjects: { invoice: { canComment: () => true } }, anchors: [elementA
 - `textAnchorFor(range, root)` builds a text anchor from a selection's `Range`. It returns `null` without any words
   inside `root`, or when they're in something people type in, such as an input or a rich text editor.
 - `resolveText(anchor, root)` finds a text anchor's words, and returns their `text` and the `rects` of the lines they're
-  on, for a highlight. It returns `null` when the page doesn't have the same words there.
+  on, for a highlight. Words that CSS hides are left out of both. It returns `null` when the page doesn't have the same
+  words there, or shows none of them.
 - `onLayoutChange(root, listener)` calls back after layout, then whenever the page inside `root` resizes, scrolls or
   changes. It returns a function that stops it.
 

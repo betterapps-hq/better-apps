@@ -50,7 +50,12 @@ export function usePresence<Types extends RecordTypes = RecordTypes>(
   options: { metadata?: Types["metadata"] | undefined } = {}
 ): PresenceResult<Types> {
   const record = useRecord<Types>(subject)
-  const starting = useRef(options.metadata)
+  const { metadata } = options
+  const starting = useRef(metadata)
+  // Before the effect below, so another record starts with the values given for it.
+  useEffect(() => {
+    starting.current = metadata
+  })
   useEffect(() => {
     if (starting.current) {
       record.start(starting.current)

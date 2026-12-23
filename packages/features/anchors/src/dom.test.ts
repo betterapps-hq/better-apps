@@ -211,6 +211,21 @@ describe("text anchors", () => {
     expect(resolveText({ ...typed, selector: ":scope > div:nth-of-type(1)" }, root)).toBeNull()
   })
 
+  it("quote only what the page shows, and are found on a screen that shows more", () => {
+    const root = page(
+      `<p id="note">Pay <span class="long">the full amount </span><b style="visibility: hidden">secretly </b>now</p>`
+    )
+    layOut({ left: 0, top: 0, width: 10, height: 10 })
+    const long = root.querySelector<HTMLElement>(".long")!
+    long.style.display = "none"
+    const anchor = textAnchorFor(select(root, "Pay", "now"), root)
+    expect(resolveText(anchor, root)?.text).toBe("Pay now")
+    long.style.display = ""
+    expect(resolveText(anchor, root)?.text).toBe("Pay the full amount now")
+    root.querySelector<HTMLElement>("#note")!.style.display = "none"
+    expect(resolveText(anchor, root)).toBeNull()
+  })
+
   it("join boxes on one line, and keep lines and columns apart", () => {
     const root = page(invoice)
     const anchor = textAnchorFor(select(root, "Thank", "you"), root)

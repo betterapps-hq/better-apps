@@ -1,7 +1,7 @@
 // Where an anchored record sits on the page in front of a viewer. Each browser works this out for itself and reports
 // nothing back, because viewers of different deploys or layouts would disagree.
 import { isSafeSelector, rootSelector, type ElementAnchor, type TextAnchor } from "./index.js"
-import { hashText, linesOf, readRange, readableText, textRange, type TextRect } from "./text.js"
+import { hashText, linesOf, readRange, readableText, shownParts, textRange, type TextRect } from "./text.js"
 
 export type { TextRect } from "./text.js"
 
@@ -84,7 +84,7 @@ export function resolveAnchor(anchored: Anchored, root: Element, version?: strin
 export interface TextResolution {
   /** The element that holds the words. */
   element: Element
-  /** The words, with line breaks and runs of spaces as one space. */
+  /** The words the page shows, with line breaks and runs of spaces as one space. */
   text: string
   /** The lines they're on, in CSS pixels from the root's top left corner, for drawing a highlight. */
   rects: TextRect[]
@@ -92,7 +92,7 @@ export interface TextResolution {
 
 /**
  * Finds a text anchor's words inside `root`. Returns `null` when the page doesn't have the same words there, such as
- * after an edit.
+ * after an edit, or shows none of them.
  */
 export function resolveText(anchor: unknown, root: Element): TextResolution | null {
   const { selector, start, end, hash } = (anchor ?? {}) as Partial<TextAnchor>
@@ -104,9 +104,13 @@ export function resolveText(anchor: unknown, root: Element): TextResolution | nu
   if (!parts || hashText(parts.map(({ text }) => text).join("")) !== hash) {
     return null
   }
+  const shown = shownParts(parts)
+  if (shown.length === 0) {
+    return null
+  }
   const place = fromRoot(root)
-  const rects = linesOf(parts).map(({ left, top, width, height }) => ({ ...place({ left, top }), width, height }))
-  return { element, text: readableText(parts), rects }
+  const rects = linesOf(shown).map(({ left, top, width, height }) => ({ ...place({ left, top }), width, height }))
+  return { element, text: readableText(shown), rects }
 }
 
 /**

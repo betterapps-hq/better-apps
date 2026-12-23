@@ -1,5 +1,5 @@
-// Finding words by where they are in an element's text. Positions count only the text a reader could select, so what
-// people type and what the page doesn't show never shift them.
+// Finding words by where they are in an element's text. Positions leave out what people type and what's never a page's
+// words, such as a script. They count words that CSS hides, since a phone and a desktop can hide different ones.
 
 /** One line of highlighted words, in CSS pixels from the root's top left corner. */
 export interface TextRect {
@@ -167,6 +167,23 @@ function blockOf(node: Text): Element | null {
     element = element.parentElement
   }
   return null
+}
+
+/** The parts the page shows, without words that CSS hides. */
+export function shownParts(parts: readonly TextPart[]): TextPart[] {
+  return parts.filter(({ node }) => {
+    let element = node.parentElement
+    const view = node.ownerDocument.defaultView
+    if (!element || !view || view.getComputedStyle(element).visibility === "hidden") {
+      return false
+    }
+    for (; element; element = element.parentElement) {
+      if (view.getComputedStyle(element).display === "none") {
+        return false
+      }
+    }
+    return true
+  })
 }
 
 /** The words as someone would read them: one space for each line break or run of spaces, and between blocks. */

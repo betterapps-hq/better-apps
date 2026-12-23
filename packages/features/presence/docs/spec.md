@@ -315,7 +315,8 @@ return selections.map(({ person, text }) => (
 - It uses the [`text` anchor kind](../../anchors/README.md#kinds): the element that holds the selection, which can be
   `ref` itself, where the selection starts and ends, and a hash of the words.
 - Each viewer's hook reads the words from its own page, and uses the hash to check they're the same ones. When they
-  aren't, such as after an edit, it leaves the selection out.
+  aren't, such as after an edit, it leaves the selection out. Words that CSS hides are left out of `text` and `rects`,
+  so a phone that hides some of them still shows the rest.
 - An app that needs the words on its server, such as to ask an AI agent about them, sends them itself.
 - Text selected inside inputs, text areas and rich text editors isn't shared. An editor with its own collaboration
   support already shows it.
