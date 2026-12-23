@@ -2,6 +2,7 @@ import { mentions, mentionToken } from "@better-apps/mentions"
 import { createTestApp } from "@better-apps/testing"
 import type { Author, BetterAppsEvent } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
+import { z } from "zod"
 import {
   expectCode,
   options,
@@ -124,6 +125,27 @@ describe("guests", () => {
     expect(await api.updateThread({ ...target, fields: { label: "tax" } }, guest)).toMatchObject({ label: "tax" })
     await expectCode(api.updateThread({ ...target, visibility: "staff" }, guest), "FORBIDDEN")
     await expectCode(api.deleteThread(target, guest), "FORBIDDEN")
+  })
+
+  it("can give a thread metadata when they start it, but not replace what they can't see later", async () => {
+    const invoiceRules = { ...whenShared.subjects.invoice, metadata: z.record(z.string(), z.unknown()) }
+    const { api, as, post, visit } = await shared({ subjects: { ...whenShared.subjects, invoice: invoiceRules } })
+    const { options: guest, author } = await visit([forAnyone], "a")
+    const ask = async (action: string, body: object) =>
+      post(action, { ...body, author }, undefined, visitorHeaders([forAnyone], "a"))
+    const started = await ask("createThread", { ...invoice, body: "Mine", metadata: { page: 2 } })
+    const { thread: own } = (await started.json()) as { thread: { id: string; metadata: unknown } }
+    expect(own.metadata).toBeNull()
+    const stored = async () => (await api.getThread({ threadId: own.id }, as("ada"))).thread.metadata
+    expect(await stored()).toEqual({ page: 2 })
+    await api.updateThread({ threadId: own.id, metadata: { page: 2, ticket: "T-1" } }, as("ada"))
+
+    for (const metadata of [{ page: 3 }, null]) {
+      expect((await ask("updateThread", { threadId: own.id, metadata })).status).toBe(403)
+      await expectCode(api.updateThread({ threadId: own.id, metadata, author }, guest), "FORBIDDEN")
+    }
+    expect((await ask("updateThread", { threadId: own.id, fields: { label: "tax" } })).status).toBe(200)
+    expect(await stored()).toEqual({ page: 2, ticket: "T-1" })
   })
 
   it("get what their first attempt wrote when a retry repeats its ids", async () => {

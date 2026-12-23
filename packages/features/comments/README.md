@@ -145,6 +145,9 @@ Names, but no user ids, no metadata and no staff threads, in reads, writes and l
 as `bodyText`, without a `body`. Their own keep theirs, so they can edit them. A mention they type stays plain text, and
 `suggestMentions` refuses them with `FORBIDDEN`, since it would list an organization's members.
 
+Where the subject type has a `metadata` schema, they can give a thread metadata when they start it. Changing it later is
+`FORBIDDEN`, since they'd replace what others stored there without seeing it.
+
 ### Erasing someone
 
 `removePerson({ id, orgId? })` erases someone who never had an account, such as a client who leaves: their words, their
@@ -267,10 +270,14 @@ Hooks need a `BetterAppsProvider` from [`@better-apps/react`](../../integrations
   and what's on screen loads again for them. `viewer` is `null` until it has, so a composer shown only while
   `viewer.canComment` goes with whatever the previous person was typing. `onReset(listener)` hears each reset, to clear
   what the app keeps elsewhere, such as drafts, or to load the rest of the page again.
-- Every write sends the `author` its page last showed. Handle `UNAUTHENTICATED` by asking for a sign-in, and `CONFLICT`
-  by loading the comments again.
+- Every write sends the `author` its page last showed. A new thread's comes from the record's list, or without one, from
+  the thread that loaded first. Handle `UNAUTHENTICATED` by asking for a sign-in, and `CONFLICT` by loading that list or
+  thread again, or calling `reset()`.
+- A write can name its own `author` instead, such as `{ ...viewer.author, name: "Kim" }` for a guest. It's sent as it
+  is.
 - `guestName` on `createThread` and `reply` is a guest's name for that comment. The store keeps it for their next ones,
-  as `viewer.author.name`, until the page reloads. It does nothing for anyone else.
+  as `viewer.author.name`, until the page reloads. It wins over the name in an `author`, and does nothing for anyone
+  else.
 - To place a pin, pass a thread to `useAnchorPosition` from `@better-apps/anchors/react`, or `resolveAnchor` from
   `@better-apps/anchors/dom`.
 - Dates in core fields are `Date`s again in the store. Dates in additional fields stay ISO strings.

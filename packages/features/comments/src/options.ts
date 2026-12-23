@@ -31,7 +31,10 @@ export interface CommentRules {
   canModerate?: Check<SubjectArgs> | undefined
   /** Extra visibilities, such as `staff`, each with a check saying who can see threads in it. */
   visibility?: Readonly<Record<string, Check<SubjectArgs>>> | undefined
-  /** A schema that lets clients write a thread's `metadata`. Without one, only server code writes it. */
+  /**
+   * A schema that lets clients write a thread's `metadata`. Without one, only server code writes it. People only a share
+   * lets in can give it to a thread they start, but not change it later, since they aren't shown it.
+   */
   metadata?: StandardSchemaV1<unknown, Record<string, unknown>> | undefined
   /** Whether a user can be mentioned in a thread. The default is whether they can view it. */
   canMention?: Check<{ actor: Actor; thread: CommentThread }> | undefined

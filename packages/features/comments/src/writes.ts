@@ -487,6 +487,8 @@ export async function updateThread(config: Config, context: Context) {
   const thread = await loadThread(context, original.threadId)
   const { rules, access, author, hookArgs } = await writeAccess(config, context, thread)
   forbid(access.moderate || (started(author, thread) && access.comment), "You can't change this thread.")
+  // They're never shown it, so they'd wipe what others stored there without knowing.
+  forbid(!access.asPublic || original.metadata === undefined, "You can't change this thread's metadata.")
   const input = {
     ...(await runHook(config.hooks.updateThread, { ...hookArgs, input: original }, inputs.updateThread)),
     threadId: thread.id

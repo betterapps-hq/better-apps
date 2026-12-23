@@ -221,6 +221,8 @@ function createCommentsClientFor<Types extends CommentsTypes>(
   // Who each record, by `countKey`, and each thread was last shown as belonging to. It outlives what the store empties by
   // itself, so a write from a composer left open still says who typed it.
   const shown = new Map<string, Author | null>()
+  // The thread that said who each record was shown to, or `null` for a list.
+  const shownBy = new Map<string, string | null>()
   // Who read what the store holds of each record.
   const readers = new Map<string, Author | null>()
   let guestName = ""
@@ -251,11 +253,25 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     )
   }
 
-  /** Remembers who a read was for, on its record and the threads it showed. */
-  const showedTo = ({ subjectType, subjectId }: Subject, { author }: Viewer, keys: readonly string[]) => {
-    readers.set(countKey(subjectType, subjectId), author)
-    for (const key of keys) {
+  /**
+   * Remembers who a read was for, on the threads it showed and on their record, whose new threads are theirs. A list
+   * always says who that is. A thread, `by`, says so where no list has, and then only it or a list can say otherwise: a
+   * composer it was shown with may still be open when another thread loads for someone else.
+   */
+  const showedTo = (
+    { subjectType, subjectId }: Subject,
+    { author }: Viewer,
+    threadIds: readonly string[],
+    by: string | null
+  ) => {
+    const key = countKey(subjectType, subjectId)
+    readers.set(key, author)
+    for (const threadId of threadIds) {
+      shown.set(threadId, author)
+    }
+    if (by === null || !shown.has(key) || shownBy.get(key) === by) {
       shown.set(key, author)
+      shownBy.set(key, by)
     }
   }
 
@@ -277,15 +293,23 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     return { ...state, lists: renamed(state.lists), threadComments: renamed(state.threadComments) }
   }
 
-  /** Who a write belongs to, as its page last showed: by its thread, or else by the thread's record. */
-  const writerOf = (input: ShownAuthor, threadId: string | undefined, subject?: Subject): Author | null | undefined => {
-    if (input.author !== undefined) {
-      return input.author
+  /**
+   * Who a write belongs to: the author it names, or else whoever its page last showed, by its thread or the thread's
+   * record. An author it names keeps the name it has, unless a guest typed one with the write.
+   */
+  const writerOf = (
+    { author }: ShownAuthor,
+    threadId: string | undefined,
+    subject?: Subject,
+    typed?: string
+  ): Author | null | undefined => {
+    if (author !== undefined) {
+      return typed === undefined ? author : withName(author, typed)
     }
     if (threadId !== undefined && shown.has(threadId)) {
-      return withName(shown.get(threadId))
+      return withName(shown.get(threadId), typed)
     }
-    return subject && withName(shown.get(countKey(subject.subjectType, subject.subjectId)))
+    return subject && withName(shown.get(countKey(subject.subjectType, subject.subjectId)), typed)
   }
 
   /** Keeps the name a guest typed for their next comments, once the server has taken one with it. */
@@ -498,7 +522,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     /** Starts a thread. It shows at once under its final id, and is rolled back if the server refuses it. */
     async createThread({ guestName: typed, ...input }: CreateThreadInput<Types> & ShownAuthor & GuestName) {
       const id = input.id ?? ulid()
-      const author = withName(writerOf(input, undefined, input), typed)
+      const author = writerOf(input, undefined, input, typed)
       shown.set(id, author ?? null)
       const commentId = input.commentId ?? ulid()
       const now = new Date()
@@ -544,6 +568,10 @@ function createCommentsClientFor<Types extends CommentsTypes>(
           putComment(putThread(state, reviveThread(result.thread)), reviveComment(result.comment), false)
       )
       rememberName(typed)
+      if (store.getSnapshot().threadComments[id]?.viewer === null) {
+        // No list said what whoever started it can do there, so the thread itself has to.
+        loadComments(id, null).catch(() => undefined)
+      }
       return {
         thread: reviveThread<Thread>(output.thread),
         comment: reviveComment<Message>(output.comment),
@@ -558,7 +586,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       const thread = shown.has(threadId) ? store.getSnapshot().threads[threadId] : existing(threadId)
       const id = input.id ?? ulid()
       const now = new Date()
-      const author = withName(writerOf(input, threadId, thread), typed)
+      const author = writerOf(input, threadId, thread, typed)
       const output = await write<{ thread: unknown; comment: unknown; droppedMentions: string[] }>(
         "reply",
         { ...input, id, author },
@@ -738,6 +766,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
      */
     reset() {
       shown.clear()
+      shownBy.clear()
       clear()
     },
 
@@ -758,19 +787,25 @@ function createCommentsClientFor<Types extends CommentsTypes>(
      */
     hydrate(snapshot: DehydratedComments) {
       const reads = [
-        ...Object.values(snapshot.lists).map((list) => ({ subject: list, viewer: list.viewer, keys: list.ids })),
+        ...Object.values(snapshot.lists).map((list) => ({
+          subject: list,
+          viewer: list.viewer,
+          threadIds: list.ids,
+          by: null
+        })),
         ...Object.entries(snapshot.threadComments).map(([threadId, loaded]) => ({
           subject: snapshot.threads[threadId],
           viewer: loaded.viewer,
-          keys: [threadId]
+          threadIds: [threadId],
+          by: threadId
         }))
-      ].flatMap(({ subject, viewer, keys }) => (subject && viewer ? [{ subject, viewer, keys }] : []))
+      ].flatMap(({ subject, viewer, ...read }) => (subject && viewer ? [{ subject, viewer, ...read }] : []))
       if (reads.some(({ subject, viewer }) => isSomeoneElse(subject, viewer.author))) {
         clear()
         return
       }
-      for (const { subject, viewer, keys } of reads) {
-        showedTo(subject, viewer, [countKey(subject.subjectType, subject.subjectId), ...keys])
+      for (const { subject, viewer, threadIds, by } of reads) {
+        showedTo(subject, viewer, threadIds, by)
       }
       const merged = (state: State): State => ({
         threads: {
@@ -883,7 +918,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     }
     const threads = page.threads.map((thread) => reviveThread<Thread>(thread))
     const ids = threads.map((thread) => thread.id)
-    showedTo(subject, page.viewer, [countKey(subject.subjectType, subject.subjectId), ...ids])
+    showedTo(subject, page.viewer, ids, null)
     update((state) => {
       const listed = cursor === null ? [] : (state.lists[key]?.ids ?? [])
       // Threads that moved up through an event while paging are already listed, so they aren't repeated.
@@ -937,7 +972,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       clear()
       return loadComments(threadId, null)
     }
-    showedTo(thread, page.viewer, [threadId])
+    showedTo(thread, page.viewer, [threadId], threadId)
     const comments = page.comments.map((comment) => reviveComment<Message>(comment))
     const ids = comments.map((comment) => comment.id)
     update((state) => {

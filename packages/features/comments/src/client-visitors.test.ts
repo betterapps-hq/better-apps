@@ -127,6 +127,28 @@ describe("a guest", () => {
     expect(threadComments[thread.id]?.viewer?.author).toMatchObject({ name: "Kim" })
   })
 
+  it("can start a thread on a page that loaded only another one", async () => {
+    const { comments, become, first } = await opened()
+    become(guest)
+    await comments.loadThread(first)
+    expect(comments.store.getSnapshot().threadComments[first]?.viewer?.canComment).toBe(true)
+    const { comment } = await comments.createThread({ ...invoice, body: "New", guestName: "Kim" })
+    expect(comment).toMatchObject({ authorType: "guest", authorName: "Kim" })
+  })
+
+  it("comments by the name in an author they pass, not the one they typed before", async () => {
+    const { comments, become, first, listed } = await opened()
+    become(guest)
+    await comments.loadThreads(invoice)
+    const author = { ...listed()?.viewer?.author, name: "Kim" } as Author
+    expect((await comments.reply({ threadId: first, body: "Hi", author })).comment.authorName).toBe("Kim")
+    await comments.reply({ threadId: first, body: "Hi", guestName: "Robin" })
+    expect((await comments.reply({ threadId: first, body: "Hi", author })).comment.authorName).toBe("Kim")
+    expect((await comments.createThread({ ...invoice, body: "Hi", author })).comment.authorName).toBe("Kim")
+    const typed = await comments.createThread({ ...invoice, body: "Hi", author, guestName: "Lee" })
+    expect(typed.comment.authorName).toBe("Lee")
+  })
+
   it("can still change their comment and thread after its live events arrive", async () => {
     const { comments, become, events, api, first } = await opened()
     become(guest)
@@ -230,6 +252,19 @@ describe("a page someone left", () => {
     expect(comments.store.getSnapshot().threadComments[first]?.ids).toHaveLength(50)
   })
 
+  it("takes new threads from the next person once its thread loads again, on a page without a list", async () => {
+    const { comments, become, first, second } = await opened()
+    become(guest)
+    await comments.loadThread(first)
+    become({ userId: "ada" })
+    // Another thread doesn't say who's at the composer the first one showed.
+    await comments.loadThread(second)
+    const start = async () => comments.createThread({ ...invoice, body: "New" })
+    await expect(start()).rejects.toMatchObject({ code: "CONFLICT" })
+    await comments.loadThread(first)
+    expect((await start()).comment).toMatchObject({ authorType: "user", authorId: "ada" })
+  })
+
   it("forgets who was there once the app resets it", async () => {
     const { comments, become, first } = await opened("bob")
     await comments.loadThread(first)
@@ -266,5 +301,23 @@ describe("a page someone left", () => {
     await expect(comments.reply({ threadId: first, body: "Hi", author })).rejects.toMatchObject({ code: "CONFLICT" })
     become({ userId: "ada" })
     expect((await comments.reply({ threadId: first, body: "Hi", author })).comment.authorId).toBe("ada")
+  })
+})
+
+describe("a new thread on a page without a list", () => {
+  it("says what its reader can do, once the server has it", async () => {
+    const { comments, requests } = await opened("bob")
+    const { thread } = await comments.createThread({ ...invoice, body: "New" })
+    const viewer = () => comments.store.getSnapshot().threadComments[thread.id]?.viewer
+    await expect.poll(viewer).toMatchObject({ author: { type: "user", userId: "bob" }, canComment: true })
+    expect(requests).toEqual(["createThread", "getThread"])
+  })
+
+  it("isn't read again when a list already says", async () => {
+    const { comments, requests } = await opened("bob")
+    await comments.loadThreads(invoice)
+    const { thread } = await comments.createThread({ ...invoice, body: "New" })
+    expect(comments.store.getSnapshot().threadComments[thread.id]?.viewer?.canComment).toBe(true)
+    expect(requests).toEqual(["listThreads", "createThread"])
   })
 })
