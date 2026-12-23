@@ -1066,7 +1066,7 @@ only thing that calls Cloudflare. Domains and DNS stay local.
   Without a login the dev server says so and seeding stops, rather than seeding half the data. Remote binding calls are
   slower than local ones, and every upload is real. Put, head, ranged reads, `etagMatches` and delete were checked
   through the remote binding with Void 1.7.0.
-- Put `ATTACHMENTS_SECRET` in `apps/booking/.env`, which Git ignores. Void reads only that file.
+- Put `ATTACHMENTS_SECRET` in `demos/booking/.env`, which Git ignores. Void reads only that file.
 - The app runs at `http://booking.localhost:4192`, and the production build at `http://booking.localhost:4193`. Browsers
   send every `*.localhost` name to this machine.
 - The subdomain zone is `booking.localhost`, so Globex's subdomain is `globex.booking.localhost:4192`.

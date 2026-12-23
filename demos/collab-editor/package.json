@@ -1,5 +1,5 @@
 {
-  "name": "@better-apps/presence-app",
+  "name": "@better-apps/collab-editor-demo",
   "private": true,
   "description": "A letter several people write together, with Better Apps presence, on TanStack Start and Cloudflare Workers.",
   "license": "MIT",

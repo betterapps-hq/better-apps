@@ -1,5 +1,6 @@
 packages:
   - apps/*
+  - demos/*
   - internal/*
   - packages/*/*
 nodeLinker: hoisted

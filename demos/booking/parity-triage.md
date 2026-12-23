@@ -1,7 +1,7 @@
 # Parity triage log: Better Booking design run
 
-For the Parity engineering team. Written while designing Better Booking (`apps/booking/booking.par`) with one lead agent
-and three subagents, all driving Parity through its CLI.
+For the Parity engineering team. Written while designing Better Booking (`demos/booking/booking.par`) with one lead
+agent and three subagents, all driving Parity through its CLI.
 
 - **Parity:** desktop 0.45.1, Windows 11 Pro 10.0.26300
 - **CLI:** `@parity-app/cli@0.31.0`, run with `npx -y @parity-app/cli@0.31.0` from the project folder

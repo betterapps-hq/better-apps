@@ -699,7 +699,7 @@ If Void's platform starts taking Durable Objects from framework apps, the rooms 
 
 ### What's been checked
 
-[`apps/presence`](../../../../apps/presence/README.md) and
+[`demos/collab-editor`](../../../../demos/collab-editor/README.md) and
 [`apps/presence-rooms`](../../../../apps/presence-rooms/README.md) are the two setups, built with Void 1.18.1. The local
 results are from one machine, on the runtime Cloudflare's local tools use.
 
@@ -729,7 +729,7 @@ the default of 100 connections and the most of 200 come from.
 
 **On a Cloudflare account, with rooms in the app itself (2026-12-23):**
 
-- `apps/presence`, before it had a letter to write in, deployed with `void deploy --platform cloudflare`, with no
+- `demos/collab-editor`, before it had a letter to write in, deployed with `void deploy --platform cloudflare`, with no
   database and no secrets.
 - Two people in two tabs of a real browser saw each other, a cursor, selected text and a selected row. Typing wasn't
   tried there.

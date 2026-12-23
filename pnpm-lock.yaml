@@ -209,157 +209,67 @@ importers:
         specifier: 'catalog:'
         version: 1.11.1(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.0.2)(yaml@2.9.1)
 
-  apps/booking:
+  apps/presence-rooms:
     dependencies:
-      '@buildkitgg/shadcn':
-        specifier: link:node_modules/.buildkit/shadcn
-        version: link:node_modules/.buildkit/shadcn
-      '@buildkitgg/shadcn-alerts-manager':
-        specifier: 0.2.0
-        version: 0.2.0(@buildkitgg/shadcn@apps+booking+node_modules+.buildkit+shadcn)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@buildkitgg/shadcn-modals-manager':
-        specifier: 2.0.0
-        version: 2.0.0(@buildkitgg/shadcn@apps+booking+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@buildkitgg/shadcn-theme':
-        specifier: 0.3.0
-        version: 0.3.0(react@19.3.1)
-      '@tanstack/react-router':
-        specifier: ^1.171.0
-        version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@tanstack/react-start':
-        specifier: ^1.170.1
-        version: 1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.15)(rollup@4.64.10)(supports-color@10.2.2)
-      lucide-react:
-        specifier: 1.94.0
-        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: 19.3.1
-        version: 19.3.1(react@19.3.1)
-    devDependencies:
-      '@buildkitgg/shadcn-sync':
-        specifier: 0.2.0
-        version: 0.2.0(@date-fns/tz@1.5.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(redux@5.0.1)(supports-color@10.2.2)
-      '@repo/typescript-config':
+      '@better-apps/presence':
         specifier: workspace:*
-        version: link:../../internal/typescript-config
-      '@types/node':
-        specifier: 24.19.5
-        version: 24.19.5
-      '@types/react':
-        specifier: ^19.3.4
-        version: 19.3.4
-      '@types/react-dom':
-        specifier: ^19.3.0
-        version: 19.3.0(@types/react@19.3.4)
-      '@vitejs/plugin-react':
-        specifier: ^6.3.1
-        version: 6.3.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(babel-plugin-react-compiler@1.0.0)(oxc-transform-react@0.156.0)
-      oxc-transform-react:
-        specifier: 0.156.0
-        version: 0.156.0
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-      vite:
-        specifier: 'catalog:'
-        version: '@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1)'
-      vite-plus:
-        specifier: 'catalog:'
-        version: 1.11.1(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1)
-
-  apps/example:
-    dependencies:
-      '@better-apps/anchors':
+        version: link:../../packages/features/presence
+      '@better-apps/presence-cloudflare':
         specifier: workspace:*
-        version: link:../../packages/features/anchors
-      '@better-apps/attachments':
-        specifier: workspace:*
-        version: link:../../packages/features/attachments
-      '@better-apps/comments':
-        specifier: workspace:*
-        version: link:../../packages/features/comments
-      '@better-apps/database-drizzle':
-        specifier: workspace:*
-        version: link:../../packages/adapters/database-drizzle
-      '@better-apps/domains':
-        specifier: workspace:*
-        version: link:../../packages/features/domains
-      '@better-apps/identity-better-auth':
-        specifier: workspace:*
-        version: link:../../packages/adapters/identity-better-auth
-      '@better-apps/mentions':
-        specifier: workspace:*
-        version: link:../../packages/features/mentions
-      '@better-apps/react':
-        specifier: workspace:*
-        version: link:../../packages/integrations/react
-      '@better-apps/reactions':
-        specifier: workspace:*
-        version: link:../../packages/features/reactions
-      '@better-apps/short-links':
-        specifier: workspace:*
-        version: link:../../packages/features/short-links
-      '@better-apps/tanstack-start':
-        specifier: workspace:*
-        version: link:../../packages/integrations/tanstack-start
-      '@better-apps/uploadcn':
-        specifier: workspace:*
-        version: link:../../packages/integrations/uploadcn
-      '@buildkitgg/shadcn':
-        specifier: link:node_modules/.buildkit/shadcn
-        version: link:node_modules/.buildkit/shadcn
-      '@buildkitgg/shadcn-alerts-manager':
-        specifier: 0.2.0
-        version: 0.2.0(@buildkitgg/shadcn@apps+example+node_modules+.buildkit+shadcn)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@buildkitgg/shadcn-modals-manager':
-        specifier: 2.0.0
-        version: 2.0.0(@buildkitgg/shadcn@apps+example+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@buildkitgg/shadcn-theme':
-        specifier: 0.3.0
-        version: 0.3.0(react@19.3.1)
-      '@tanstack/react-router':
-        specifier: ^1.171.0
-        version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@tanstack/react-start':
-        specifier: ^1.170.1
-        version: 1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.15)(rollup@4.64.10)(supports-color@10.2.2)
-      '@tanstack/react-table':
-        specifier: ^8.21.3
-        version: 8.21.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@uploadcn/core':
-        specifier: 0.1.5
-        version: 0.1.5
-      '@uploadcn/react':
-        specifier: 0.1.5
-        version: 0.1.5(react@19.3.1)
-      better-apps:
-        specifier: workspace:*
-        version: link:../../packages/core/better-apps
-      better-auth:
-        specifier: 1.7.31
-        version: 1.7.31(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.15)(rollup@4.64.10)(supports-color@10.2.2))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(@neondatabase/serverless@1.2.2)(@types/pg@8.23.1)(better-sqlite3@13.2.0)(kysely@0.29.7)(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1))(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)(vue@3.5.44(typescript@7.1.2))
-      drizzle-orm:
-        specifier: 0.45.4
-        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(@neondatabase/serverless@1.2.2)(@types/pg@8.23.1)(better-sqlite3@13.2.0)(kysely@0.29.7)(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1)
-      lucide-react:
-        specifier: 1.94.0
-        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: 19.3.1
-        version: 19.3.1(react@19.3.1)
+        version: link:../../packages/adapters/presence-cloudflare
       zod:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@better-apps/cli':
+      '@repo/typescript-config':
         specifier: workspace:*
-        version: link:../../packages/tooling/cli
+        version: link:../../internal/typescript-config
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vite:
+        specifier: 'catalog:'
+        version: '@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1)'
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.11.1(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1)
+      void:
+        specifier: 1.18.1
+        version: 1.18.1(@neondatabase/serverless@1.2.2)(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.15)(rollup@4.64.10)(supports-color@10.2.2))(@types/node@24.19.5)(@types/pg@8.23.1)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(arktype@3.0.11)(kysely@0.29.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(valibot@1.6.0(typescript@7.1.2))(vitest@5.1.2)(vue@3.5.44(typescript@7.1.2))(workerd@1.20261217.1)(zod@4.6.7)
+
+  demos/booking:
+    dependencies:
+      '@buildkitgg/shadcn':
+        specifier: link:node_modules/.buildkit/shadcn
+        version: link:node_modules/.buildkit/shadcn
+      '@buildkitgg/shadcn-alerts-manager':
+        specifier: 0.2.0
+        version: 0.2.0(@buildkitgg/shadcn@demos+booking+node_modules+.buildkit+shadcn)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@buildkitgg/shadcn-modals-manager':
+        specifier: 2.0.0
+        version: 2.0.0(@buildkitgg/shadcn@demos+booking+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@buildkitgg/shadcn-theme':
+        specifier: 0.3.0
+        version: 0.3.0(react@19.3.1)
+      '@tanstack/react-router':
+        specifier: ^1.171.0
+        version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-start':
+        specifier: ^1.170.1
+        version: 1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.15)(rollup@4.64.10)(supports-color@10.2.2)
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
       '@buildkitgg/shadcn-sync':
         specifier: 0.2.0
         version: 0.2.0(@date-fns/tz@1.5.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(redux@5.0.1)(supports-color@10.2.2)
@@ -378,9 +288,6 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^6.3.1
         version: 6.3.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(babel-plugin-react-compiler@1.0.0)(oxc-transform-react@0.156.0)
-      drizzle-kit:
-        specifier: 0.31.11
-        version: 0.31.11
       oxc-transform-react:
         specifier: 0.156.0
         version: 0.156.0
@@ -394,7 +301,7 @@ importers:
         specifier: 'catalog:'
         version: 1.11.1(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1)
 
-  apps/presence:
+  demos/collab-editor:
     dependencies:
       '@better-apps/anchors':
         specifier: workspace:*
@@ -497,24 +404,120 @@ importers:
         specifier: 1.18.1
         version: 1.18.1(@neondatabase/serverless@1.2.2)(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.15)(rollup@4.64.10)(supports-color@10.2.2))(@types/node@24.19.5)(@types/pg@8.23.1)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(arktype@3.0.11)(kysely@0.29.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(valibot@1.6.0(typescript@7.1.2))(vitest@5.1.2)(vue@3.5.44(typescript@7.1.2))(workerd@1.20261217.1)(zod@4.6.7)
 
-  apps/presence-rooms:
+  demos/example:
     dependencies:
-      '@better-apps/presence':
+      '@better-apps/anchors':
         specifier: workspace:*
-        version: link:../../packages/features/presence
-      '@better-apps/presence-cloudflare':
+        version: link:../../packages/features/anchors
+      '@better-apps/attachments':
         specifier: workspace:*
-        version: link:../../packages/adapters/presence-cloudflare
+        version: link:../../packages/features/attachments
+      '@better-apps/comments':
+        specifier: workspace:*
+        version: link:../../packages/features/comments
+      '@better-apps/database-drizzle':
+        specifier: workspace:*
+        version: link:../../packages/adapters/database-drizzle
+      '@better-apps/domains':
+        specifier: workspace:*
+        version: link:../../packages/features/domains
+      '@better-apps/identity-better-auth':
+        specifier: workspace:*
+        version: link:../../packages/adapters/identity-better-auth
+      '@better-apps/mentions':
+        specifier: workspace:*
+        version: link:../../packages/features/mentions
+      '@better-apps/react':
+        specifier: workspace:*
+        version: link:../../packages/integrations/react
+      '@better-apps/reactions':
+        specifier: workspace:*
+        version: link:../../packages/features/reactions
+      '@better-apps/short-links':
+        specifier: workspace:*
+        version: link:../../packages/features/short-links
+      '@better-apps/tanstack-start':
+        specifier: workspace:*
+        version: link:../../packages/integrations/tanstack-start
+      '@better-apps/uploadcn':
+        specifier: workspace:*
+        version: link:../../packages/integrations/uploadcn
+      '@buildkitgg/shadcn':
+        specifier: link:node_modules/.buildkit/shadcn
+        version: link:node_modules/.buildkit/shadcn
+      '@buildkitgg/shadcn-alerts-manager':
+        specifier: 0.2.0
+        version: 0.2.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@buildkitgg/shadcn-modals-manager':
+        specifier: 2.0.0
+        version: 2.0.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@buildkitgg/shadcn-theme':
+        specifier: 0.3.0
+        version: 0.3.0(react@19.3.1)
+      '@tanstack/react-router':
+        specifier: ^1.171.0
+        version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-start':
+        specifier: ^1.170.1
+        version: 1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.15)(rollup@4.64.10)(supports-color@10.2.2)
+      '@tanstack/react-table':
+        specifier: ^8.21.3
+        version: 8.21.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@uploadcn/core':
+        specifier: 0.1.5
+        version: 0.1.5
+      '@uploadcn/react':
+        specifier: 0.1.5
+        version: 0.1.5(react@19.3.1)
+      better-apps:
+        specifier: workspace:*
+        version: link:../../packages/core/better-apps
+      better-auth:
+        specifier: 1.7.31
+        version: 1.7.31(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.15)(rollup@4.64.10)(supports-color@10.2.2))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(@neondatabase/serverless@1.2.2)(@types/pg@8.23.1)(better-sqlite3@13.2.0)(kysely@0.29.7)(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1))(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)(vue@3.5.44(typescript@7.1.2))
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(@neondatabase/serverless@1.2.2)(@types/pg@8.23.1)(better-sqlite3@13.2.0)(kysely@0.29.7)(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1)
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
       zod:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@better-apps/cli':
+        specifier: workspace:*
+        version: link:../../packages/tooling/cli
+      '@buildkitgg/shadcn-sync':
+        specifier: 0.2.0
+        version: 0.2.0(@date-fns/tz@1.5.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(redux@5.0.1)(supports-color@10.2.2)
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../internal/typescript-config
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      '@vitejs/plugin-react':
+        specifier: ^6.3.1
+        version: 6.3.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(babel-plugin-react-compiler@1.0.0)(oxc-transform-react@0.156.0)
+      drizzle-kit:
+        specifier: 0.31.11
+        version: 0.31.11
+      oxc-transform-react:
+        specifier: 0.156.0
+        version: 0.156.0
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -524,9 +527,6 @@ importers:
       vite-plus:
         specifier: 'catalog:'
         version: 1.11.1(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1)
-      void:
-        specifier: 1.18.1
-        version: 1.18.1(@neondatabase/serverless@1.2.2)(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.15)(rollup@4.64.10)(supports-color@10.2.2))(@types/node@24.19.5)(@types/pg@8.23.1)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(arktype@3.0.11)(kysely@0.29.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(valibot@1.6.0(typescript@7.1.2))(vitest@5.1.2)(vue@3.5.44(typescript@7.1.2))(workerd@1.20261217.1)(zod@4.6.7)
 
   internal/api-tools:
     devDependencies:
@@ -8210,37 +8210,37 @@ snapshots:
       '@buildkitgg/theme-core': 0.2.0
       react: 19.3.1
 
-  '@buildkitgg/shadcn-alerts-manager@0.2.0(@buildkitgg/shadcn@apps+booking+node_modules+.buildkit+shadcn)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@buildkitgg/shadcn-alerts-manager@0.2.0(@buildkitgg/shadcn@demos+booking+node_modules+.buildkit+shadcn)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@buildkitgg/react-alerts': 0.1.0(react@19.3.1)
-      '@buildkitgg/shadcn': link:apps/booking/node_modules/.buildkit/shadcn
+      '@buildkitgg/shadcn': link:demos/booking/node_modules/.buildkit/shadcn
       lucide-react: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
     transitivePeerDependencies:
       - '@types/react'
 
-  '@buildkitgg/shadcn-alerts-manager@0.2.0(@buildkitgg/shadcn@apps+example+node_modules+.buildkit+shadcn)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@buildkitgg/shadcn-alerts-manager@0.2.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@buildkitgg/react-alerts': 0.1.0(react@19.3.1)
-      '@buildkitgg/shadcn': link:apps/example/node_modules/.buildkit/shadcn
+      '@buildkitgg/shadcn': link:demos/example/node_modules/.buildkit/shadcn
       lucide-react: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
     transitivePeerDependencies:
       - '@types/react'
 
-  '@buildkitgg/shadcn-modals-manager@2.0.0(@buildkitgg/shadcn@apps+booking+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@buildkitgg/shadcn-modals-manager@2.0.0(@buildkitgg/shadcn@demos+booking+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@buildkitgg/react-modals': 1.0.1(react@19.3.1)
-      '@buildkitgg/shadcn': link:apps/booking/node_modules/.buildkit/shadcn
+      '@buildkitgg/shadcn': link:demos/booking/node_modules/.buildkit/shadcn
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@buildkitgg/shadcn-modals-manager@2.0.0(@buildkitgg/shadcn@apps+example+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@buildkitgg/shadcn-modals-manager@2.0.0(@buildkitgg/shadcn@demos+example+node_modules+.buildkit+shadcn)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@buildkitgg/react-modals': 1.0.1(react@19.3.1)
-      '@buildkitgg/shadcn': link:apps/example/node_modules/.buildkit/shadcn
+      '@buildkitgg/shadcn': link:demos/example/node_modules/.buildkit/shadcn
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 

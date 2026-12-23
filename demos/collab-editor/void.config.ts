@@ -6,7 +6,7 @@ const direct = process.env.DEPLOY_TARGET === "cloudflare"
 export default defineConfig({
   worker: { compatibility_flags: ["nodejs_compat", "global_fetch_strictly_public"] },
   cloudflare: {
-    name: "better-apps-presence-demo",
+    name: "better-apps-collab-editor-demo",
     main: direct ? "./src/worker.ts" : undefined,
     durable_objects: direct
       ? {

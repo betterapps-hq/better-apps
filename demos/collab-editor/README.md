@@ -1,4 +1,4 @@
-# Presence app
+# Collaborative editor
 
 A letter that several people write together, with [`@better-apps/presence`](../../packages/features/presence/README.md)
 showing who's there. Everyone has a color for their caret, what they've selected, their mouse cursor and their newest
@@ -11,13 +11,13 @@ It has no sign-in and nothing private. Each page says in its address who it's fo
 Build the packages it uses once:
 
 ```sh
-pnpm exec vp run --filter "@better-apps/presence-app^..." build
+pnpm exec vp run --filter "@better-apps/collab-editor-demo^..." build
 ```
 
 ## With rooms in the app
 
 ```sh
-DEPLOY_TARGET=cloudflare pnpm --filter @better-apps/presence-app dev
+DEPLOY_TARGET=cloudflare pnpm --filter @better-apps/collab-editor-demo dev
 ```
 
 Open <http://127.0.0.1:4200> in two windows and choose the same letter as a different person in each.
@@ -28,8 +28,8 @@ keeps the letter's text. Leave it out for a Void platform, which doesn't take th
 
 ## With rooms in an app of their own
 
-[`apps/presence-rooms`](../presence-rooms/README.md) has both kinds of room. Start it, then this app with its address
-and the same secret, in `apps/presence/.env`:
+[`apps/presence-rooms`](../../apps/presence-rooms/README.md) has both kinds of room. Start it, then this app with its
+address and the same secret, in `demos/collab-editor/.env`:
 
 ```sh
 PRESENCE_ROOMS_URL=http://127.0.0.1:4210
@@ -37,17 +37,17 @@ PRESENCE_SECRET=any-text-with-at-least-32-characters
 ```
 
 ```sh
-pnpm --filter @better-apps/presence-app dev
+pnpm --filter @better-apps/collab-editor-demo dev
 ```
 
 ## On a Cloudflare account
 
 ```sh
-DEPLOY_TARGET=cloudflare pnpm --filter @better-apps/presence-app exec void deploy --platform cloudflare
+DEPLOY_TARGET=cloudflare pnpm --filter @better-apps/collab-editor-demo exec void deploy --platform cloudflare
 ```
 
-This puts the app with its rooms on a public `workers.dev` address, as a Worker called `better-apps-presence-demo`. Void
-adds your account's id to `void.lock.json`, so don't commit that change. To take the app down, delete the Worker in
+This puts the app with its rooms on a public `workers.dev` address, as a Worker called `better-apps-collab-editor-demo`.
+Void adds your account's id to `void.lock.json`, so don't commit that change. To take the app down, delete the Worker in
 Cloudflare's dashboard. The letters' text hasn't run on an account yet, only locally.
 
 ## How it works
