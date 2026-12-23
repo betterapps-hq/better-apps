@@ -4,19 +4,27 @@
 
 ```ts
 
+import { ActionDefinition } from 'better-apps';
 import type { Actor } from 'better-apps';
 import type { AnchorKind } from '@better-apps/anchors';
 import type { Author } from 'better-apps';
 import type { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
+import { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
+import { EventContext } from 'better-apps';
+import { EventDefinition } from 'better-apps';
+import { FeatureSchema } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
+import { RouteDefinition } from 'better-apps';
 import type { Serialized } from 'better-apps/client';
 import type { Share } from 'better-apps';
-import type { StandardSchemaV1 } from 'better-apps';
+import { StandardSchemaV1 } from 'better-apps';
 import { Store } from 'better-apps/client';
 import type { SubjectArgs } from 'better-apps';
+import { SubjectDefinition } from 'better-apps';
+import { SubjectGrants } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "WorkflowsOf" needs to be exported by the entry point react.d.ts
 // Warning: (ae-forgotten-export) The symbol "WorkflowsOptions" needs to be exported by the entry point react.d.ts
@@ -62,9 +70,7 @@ export type FlowRunAndViewer<Options extends WorkflowsOptions> = Omit<RunAndView
 // Warning: (ae-forgotten-export) The symbol "ServerOnly" needs to be exported by the entry point react.d.ts
 //
 // @public
-export type FlowStartInput<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options>> = Extract<StartInputOf<Options>, {
-    flow: Key;
-}> extends infer Start ? Start extends unknown ? Omit<Start, "subjectType" | "subjectId" | "spot" | "flow" | ServerOnly> : never : never;
+export type FlowStartInput<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options>> = StartInputOf<Options, Key> extends infer Start ? Start extends unknown ? Omit<Start, "subjectType" | "subjectId" | "spot" | "flow" | ServerOnly> : never : never;
 
 // Warning: (ae-forgotten-export) The symbol "Flow" needs to be exported by the entry point react.d.ts
 // Warning: (ae-forgotten-export) The symbol "RunStep" needs to be exported by the entry point react.d.ts
@@ -290,12 +296,12 @@ export type Writes = {
 // dist/appTypes.d.ts:18:5 - (ae-forgotten-export) The symbol "StepKeyOf" needs to be exported by the entry point react.d.ts
 // dist/appTypes.d.ts:23:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point react.d.ts
 // dist/appTypes.d.ts:25:9 - (ae-forgotten-export) The symbol "DataOf" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:56:5 - (ae-forgotten-export) The symbol "RunViewer" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:57:5 - (ae-forgotten-export) The symbol "StartArgs" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:89:9 - (ae-forgotten-export) The symbol "OneOfMany" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:96:5 - (ae-forgotten-export) The symbol "CancelInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:98:5 - (ae-forgotten-export) The symbol "ExtendInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:107:5 - (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:54:5 - (ae-forgotten-export) The symbol "RunViewer" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:55:5 - (ae-forgotten-export) The symbol "StartArgs" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:87:9 - (ae-forgotten-export) The symbol "OneOfMany" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:94:5 - (ae-forgotten-export) The symbol "CancelInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:96:5 - (ae-forgotten-export) The symbol "ExtendInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:105:5 - (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point react.d.ts
 // dist/reads.d.ts:17:9 - (ae-forgotten-export) The symbol "GetInput" needs to be exported by the entry point react.d.ts
 // dist/reads.d.ts:21:9 - (ae-forgotten-export) The symbol "ListInput" needs to be exported by the entry point react.d.ts
 // dist/reads.d.ts:36:9 - (ae-forgotten-export) The symbol "HistoryEntry" needs to be exported by the entry point react.d.ts

@@ -4,11 +4,25 @@
 
 ```ts
 
+import { ActionDefinition } from 'better-apps';
+import type { Actor } from 'better-apps';
+import type { AnchorKind } from '@better-apps/anchors';
 import type { Author } from 'better-apps';
 import type { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
+import { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
+import { EventContext } from 'better-apps';
+import { EventDefinition } from 'better-apps';
+import { FeatureSchema } from 'better-apps';
+import type { InferSchemaInput } from 'better-apps';
+import { RouteDefinition } from 'better-apps';
+import type { Share } from 'better-apps';
+import { StandardSchemaV1 } from 'better-apps';
 import { Store } from 'better-apps/client';
+import type { SubjectArgs } from 'better-apps';
+import { SubjectDefinition } from 'better-apps';
+import { SubjectGrants } from 'better-apps';
 
 // @public
 export function createWorkflowsClient<App = BetterApp>(client: BetterAppsClient<App>): WorkflowsClient<App>;
@@ -126,7 +140,7 @@ export type Writes = {
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:31:9 - (ae-forgotten-export) The symbol "OneOfMany" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:32:9 - (ae-forgotten-export) The symbol "OneOfMany" needs to be exported by the entry point client.d.ts
 // dist/reads.d.ts:17:9 - (ae-forgotten-export) The symbol "GetInput" needs to be exported by the entry point client.d.ts
 // dist/reads.d.ts:18:9 - (ae-forgotten-export) The symbol "RunAndViewer" needs to be exported by the entry point client.d.ts
 // dist/reads.d.ts:18:9 - (ae-forgotten-export) The symbol "WorkflowRun" needs to be exported by the entry point client.d.ts
