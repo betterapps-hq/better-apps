@@ -40,6 +40,8 @@ Pass the instance `betterAuth()` returns. Sign-in, sessions and the UI stay with
 - Outside an organization, `searchUsers` searches every user only when `searchOutsideOrgs` is true. That's the default
   without the organization plugin, for apps without organizations. With the plugin it's false, so nobody outside an
   organization can look through every user's name and email.
+- `listMembers` reads the organization's `member` rows and keeps those with the role, whether it's a member's only role
+  or one of several. Outside an organization nobody has a role, so it lists nobody.
 - `userTable` is Better Auth's `user` model, or the `modelName` you gave it, so feature tables can reference users with
   real foreign keys.
 - Queries go through Better Auth's own database adapter, so they work on any database Better Auth does, with your model

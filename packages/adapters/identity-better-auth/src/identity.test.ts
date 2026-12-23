@@ -375,6 +375,43 @@ describe("betterAuthIdentity", () => {
     })
   })
 
+  describe("listMembers", () => {
+    it("lists the members with a role, whether it's their only one or one of several", async () => {
+      const { auth, acme, addUsers, addMembers, ada, grace } = await createOrganizationApp()
+      const [manager] = addUsers(1)
+      // Better Auth finds roles by text, so a longer role's name mustn't count as the shorter one.
+      addMembers(acme.id, [manager!], "admin-assistant")
+      const list = (role: string) => betterAuthIdentity(auth).listMembers?.({ orgId: acme.id, role, limit: 10 })
+      expect(await list("admin")).toEqual({ userIds: [grace.user.id], hasMore: false })
+      expect(await list("owner")).toEqual({ userIds: [ada.user.id], hasMore: false })
+      expect(await list("board")).toEqual({ userIds: [], hasMore: false })
+    })
+
+    it("finds the role before it applies the limit, and says when there are more", async () => {
+      const { auth, acme, addUsers, addMembers } = await createOrganizationApp()
+      addMembers(acme.id, addUsers(150), "assistant-board")
+      const board = addUsers(130, undefined, (index) => `board${index}@example.com`)
+      addMembers(acme.id, board, "member,board")
+      const list = (limit: number) => betterAuthIdentity(auth).listMembers?.({ orgId: acme.id, role: "board", limit })
+      const all = await list(130)
+      expect(new Set(all?.userIds)).toEqual(new Set(board))
+      expect(all?.hasMore).toBe(false)
+      const some = await list(129)
+      expect(some?.userIds).toHaveLength(129)
+      expect(some?.hasMore).toBe(true)
+    })
+
+    it("lists nobody outside an organization, or without the organization plugin", async () => {
+      const { auth } = await createOrganizationApp()
+      const nobody = { userIds: [], hasMore: false }
+      expect(await betterAuthIdentity(auth).listMembers?.({ orgId: null, role: "admin", limit: 10 })).toEqual(nobody)
+      const plain = await createAuthWithoutOrganizations()
+      expect(await betterAuthIdentity(plain.auth).listMembers?.({ orgId: "acme", role: "admin", limit: 10 })).toEqual(
+        nobody
+      )
+    })
+  })
+
   it("names Better Auth's user table so feature tables can reference it", async () => {
     const { auth } = await createAuth()
     expect(betterAuthIdentity(auth).userTable).toBe("user")

@@ -62,6 +62,9 @@ Authorization: Bearer <access token>
 - WorkOS has no text search, so `searchUsers` lists the organization's users 100 at a time and keeps those whose name or
   email matches, ignoring case, until it has enough. It reads at most the first 1,000 users, so in a larger organization
   people further down the list aren't suggested.
+- WorkOS can't look members up by role either, so `listMembers` lists the organization's active memberships 100 at a
+  time and keeps those with the role, until it has enough. It reads at most the first 5,000 members, and `hasMore` is
+  true when the organization has more than that. Outside an organization nobody has a role, so it lists nobody.
 - Outside an organization, `searchUsers` searches every user only when `searchOutsideOrgs` is true, for apps without
   organizations. It's false by default, so nobody outside an organization can look through every user's name and email.
 - At most 10 calls run at a time. Errors from WorkOS, such as rate limits, are thrown.

@@ -74,6 +74,7 @@ interface MemberRow {
 const idsPerQuery = 90
 // A search reads an organization of up to this many members in full, and reads at most this many users in a larger one.
 const searchedInFull = 1000
+const membersPerPage = 100
 
 /**
  * An identity that reads users from a Better Auth instance: the signed-in user from the request's session, and, with
@@ -251,6 +252,34 @@ export function betterAuthIdentity(auth: BetterAuthInstance, options: BetterAuth
         }
       }
       return found
+    },
+    listMembers: async ({ orgId, role, limit }) => {
+      // Only members of an organization have roles.
+      if (orgId === null || !organizations) {
+        return { userIds: [], hasMore: false }
+      }
+      const db = await database()
+      const userIds: string[] = []
+      // Several roles are one string, so the database finds the members whose string has the role's name anywhere in it,
+      // and each is read role by role.
+      for (let offset = 0; userIds.length <= limit; offset += membersPerPage) {
+        const page = await db.findMany<MemberRow>({
+          model: "member",
+          where: [
+            { field: "organizationId", value: orgId },
+            { field: "role", operator: "contains", value: role }
+          ],
+          select: ["id", "userId", "role"],
+          sortBy: { field: "id", direction: "asc" },
+          limit: membersPerPage,
+          offset
+        })
+        userIds.push(...page.filter((member) => parseRoles(member.role).includes(role)).map((member) => member.userId))
+        if (page.length < membersPerPage) {
+          break
+        }
+      }
+      return { userIds: userIds.slice(0, limit), hasMore: userIds.length > limit }
     },
     userTable: auth.options.user?.modelName ?? "user"
   }

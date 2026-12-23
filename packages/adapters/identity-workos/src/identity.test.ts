@@ -138,12 +138,22 @@ function mockWorkOS(directory: DirectoryUser[]) {
     ),
     // Returns memberships of every status, so the identity's own check shows.
     listOrganizationMemberships: vi.fn<WorkOSIdentityClient["userManagement"]["listOrganizationMemberships"]>(
-      async ({ organizationId, userId }) => {
+      async ({ organizationId, userId, limit = 10, after }) => {
         if (organizationId === "org_deleted") {
           throw notFound()
         }
-        const membership = directory.find((user) => user.id === userId)?.orgs?.[organizationId]
-        return { data: membership ? [{ userId, ...membership }] : [], listMetadata: {} }
+        const memberships = directory
+          .filter((user) => userId === undefined || user.id === userId)
+          .flatMap((user) => {
+            const membership = user.orgs?.[organizationId]
+            return membership ? [{ userId: user.id, ...membership }] : []
+          })
+        const start = after ? Number(after) : 0
+        const end = start + limit
+        return {
+          data: memberships.slice(start, end),
+          listMetadata: { after: end < memberships.length ? String(end) : null }
+        }
       }
     )
   }
@@ -405,7 +415,7 @@ describe("workosIdentity", () => {
       const client = mockWorkOS(directory)
       let running = 0
       let most = 0
-      client.userManagement.listOrganizationMemberships.mockImplementation(async ({ userId }) => {
+      client.userManagement.listOrganizationMemberships.mockImplementation(async ({ userId = "" }) => {
         running++
         most = Math.max(most, running)
         await new Promise((resolve) => setTimeout(resolve, 1))
@@ -568,6 +578,66 @@ describe("workosIdentity", () => {
       const open = workosIdentity({ workos: client, cookiePassword, searchOutsideOrgs: true })
       expect((await open.searchUsers?.("NONAME", { orgId: null }))?.map((user) => user.id)).toEqual(["user_noname"])
       expect(client.userManagement.listUsers).toHaveBeenCalledWith({ limit: 100 })
+    })
+  })
+
+  describe("listMembers", () => {
+    const member = (index: number, role: string): DirectoryUser => ({
+      id: `user_${index}`,
+      orgs: { org_acme: { status: "active", role: { slug: role } } }
+    })
+    const identityOf = (directory: DirectoryUser[]) => {
+      const client = mockWorkOS(directory)
+      return { client, identity: workosIdentity({ workos: client, cookiePassword }) }
+    }
+
+    it("lists active members with a role, whether it's their only one or one of several", async () => {
+      const { identity } = identityOf([
+        member(1, "board"),
+        { id: "user_2", orgs: { org_acme: { status: "pending", role: { slug: "board" } } } },
+        {
+          id: "user_3",
+          orgs: {
+            org_acme: { status: "active", role: { slug: "admin" }, roles: [{ slug: "admin" }, { slug: "board" }] }
+          }
+        },
+        member(4, "admin")
+      ])
+      expect(await identity.listMembers?.({ orgId: "org_acme", role: "board", limit: 10 })).toEqual({
+        userIds: ["user_1", "user_3"],
+        hasMore: false
+      })
+    })
+
+    it("reads pages until it has enough, and says when there are more", async () => {
+      const directory = Array.from({ length: 450 }, (_, index) => member(index, index % 2 === 0 ? "board" : "member"))
+      const { client, identity } = identityOf(directory)
+      const list = (limit: number) => identity.listMembers?.({ orgId: "org_acme", role: "board", limit })
+      expect(await list(225)).toMatchObject({ hasMore: false, userIds: { length: 225 } })
+      client.userManagement.listOrganizationMemberships.mockClear()
+      expect(await list(60)).toMatchObject({ hasMore: true, userIds: { length: 60 } })
+      expect(client.userManagement.listOrganizationMemberships).toHaveBeenCalledTimes(2)
+    })
+
+    it("reads at most the first 5,000 members, and says there may be more", async () => {
+      const directory = Array.from({ length: 5200 }, (_, index) => member(index, index === 0 ? "board" : "member"))
+      const { client, identity } = identityOf(directory)
+      expect(await identity.listMembers?.({ orgId: "org_acme", role: "board", limit: 10 })).toEqual({
+        userIds: ["user_0"],
+        hasMore: true
+      })
+      expect(client.userManagement.listOrganizationMemberships).toHaveBeenCalledTimes(50)
+    })
+
+    it("lists nobody outside an organization, or in one that no longer exists, and lets other failures through", async () => {
+      const { client, identity } = identityOf([member(1, "board")])
+      const nobody = { userIds: [], hasMore: false }
+      expect(await identity.listMembers?.({ orgId: null, role: "board", limit: 10 })).toEqual(nobody)
+      expect(await identity.listMembers?.({ orgId: "org_deleted", role: "board", limit: 10 })).toEqual(nobody)
+      client.userManagement.listOrganizationMemberships.mockRejectedValueOnce(new Error("Too many requests"))
+      await expect(identity.listMembers?.({ orgId: "org_acme", role: "board", limit: 10 })).rejects.toThrow(
+        "Too many requests"
+      )
     })
   })
 

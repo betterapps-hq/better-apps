@@ -34,6 +34,28 @@ describe("localIdentity", () => {
   })
 })
 
+describe("localIdentity's listMembers", () => {
+  it("lists the user for a role they have, outside any organization", async () => {
+    const identity = localIdentity({ id: "me", roles: ["admin"] })
+    expect(await identity.listMembers?.({ orgId: null, role: "admin", limit: 10 })).toEqual({
+      userIds: ["me"],
+      hasMore: false
+    })
+    expect(await identity.listMembers?.({ orgId: null, role: "admin", limit: 0 })).toEqual({
+      userIds: [],
+      hasMore: true
+    })
+  })
+
+  it.each([
+    ["a role they don't have", { orgId: null, role: "board", limit: 10 }],
+    ["an organization", { orgId: "acme", role: "admin", limit: 10 }]
+  ])("lists nobody for %s", async (_, options) => {
+    const identity = localIdentity({ roles: ["admin"] })
+    expect(await identity.listMembers?.(options)).toEqual({ userIds: [], hasMore: false })
+  })
+})
+
 describe("BetterAppsError", () => {
   it("uses the code as the message and keeps issue paths as plain keys", () => {
     const error = new BetterAppsError("INVALID_INPUT", undefined, {

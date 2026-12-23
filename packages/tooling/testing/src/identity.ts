@@ -83,6 +83,10 @@ export function testIdentity(
         .slice(0, limit)
         .map(toProfile)
     },
+    listMembers: async ({ orgId, role, limit }) => {
+      const members = users.filter((user) => (user.orgId ?? null) === orgId && user.roles?.includes(role))
+      return { userIds: members.slice(0, limit).map((user) => user.id), hasMore: members.length > limit }
+    },
     userTable: options.userTable
   }
 }

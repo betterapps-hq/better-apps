@@ -48,4 +48,7 @@ Sign-in, sessions and the UI stay with Clerk's own packages.
 - `searchUsers` uses Clerk's search among the organization's members, which also matches usernames and phone numbers.
 - Outside an organization, `searchUsers` searches every user only when `searchOutsideOrgs` is true, for apps without
   organizations. It's false by default, so nobody outside an organization can look through every user's name and email.
+- `listMembers` asks Clerk for the organization's members with a role, adding the `org:` prefix back. When Clerk leaves
+  out who one of them is, they aren't listed and `hasMore` is true. Outside an organization nobody has a role, so it
+  lists nobody.
 - At most 5 calls run at a time. Errors from Clerk, such as rate limits, are thrown.

@@ -65,8 +65,10 @@ export interface WorkOSIdentityClient {
     listUsers(options: { organizationId?: string; limit?: number; after?: string }): Promise<WorkOSList<WorkOSUser>>
     listOrganizationMemberships(options: {
       organizationId: string
-      userId: string
+      userId?: string
       statuses?: ("active" | "inactive" | "pending")[]
+      limit?: number
+      after?: string
     }): Promise<WorkOSList<WorkOSMembership>>
   }
 }
@@ -92,10 +94,11 @@ export type WorkOSIdentityOptions = (
   searchOutsideOrgs?: boolean | undefined
 }
 
-// WorkOS returns at most 100 results per page, and a search reads at most 10 of them. Users are cached for a minute, at
-// most 1,000 of them.
+// WorkOS returns at most 100 results per page. A search reads at most 10 of them, and listing a role's members at most
+// 50. Users are cached for a minute, at most 1,000 of them.
 const pageSize = 100
 const pagesSearched = 10
+const pagesListed = 50
 const concurrentCalls = 10
 const cacheTime = 60_000
 const cacheSize = 1000
@@ -212,11 +215,7 @@ export function workosIdentity(options: WorkOSIdentityOptions): Identity {
       const memberships = await mapConcurrently(ids, concurrentCalls, (id) => getMembership(orgId, id))
       return ids.flatMap((id, index): Actor[] => {
         const membership = memberships[index]
-        if (!membership) {
-          return []
-        }
-        const roles = membership.roles?.length ? membership.roles : [membership.role]
-        return [{ userId: id, orgId, roles: unique(roles.map((role) => role.slug)) }]
+        return membership ? [{ userId: id, orgId, roles: rolesOf(membership) }] : []
       })
     },
     getUsers: async (userIds) => {
@@ -253,8 +252,48 @@ export function workosIdentity(options: WorkOSIdentityOptions): Identity {
         after = page.listMetadata.after ?? undefined
       } while (after && pages < pagesSearched)
       return found
+    },
+    listMembers: async ({ orgId, role, limit }) => {
+      // Only members of an organization have roles.
+      if (orgId === null) {
+        return { userIds: [], hasMore: false }
+      }
+      // WorkOS can't look members up by role, so this reads the organization's memberships a page at a time.
+      const userIds: string[] = []
+      let after: string | undefined
+      let pages = 0
+      try {
+        do {
+          pages += 1
+          const page = await workos.userManagement.listOrganizationMemberships({
+            organizationId: orgId,
+            statuses: ["active"],
+            limit: pageSize,
+            ...(after ? { after } : {})
+          })
+          userIds.push(
+            ...page.data
+              .filter((membership) => membership.status === "active" && rolesOf(membership).includes(role))
+              .map((membership) => membership.userId)
+          )
+          after = page.listMetadata.after ?? undefined
+        } while (after && pages < pagesListed && userIds.length <= limit)
+      } catch (error) {
+        // An organization that no longer exists has no members.
+        if (isNotFound(error)) {
+          return { userIds: [], hasMore: false }
+        }
+        throw error
+      }
+      // Members past the last page read may have the role too.
+      return { userIds: userIds.slice(0, limit), hasMore: userIds.length > limit || after !== undefined }
     }
   }
+}
+
+/** The slugs of a member's roles. `roles` lists every one when they have several, and `role` is the main one. */
+function rolesOf({ role, roles }: WorkOSMembership): string[] {
+  return unique((roles?.length ? roles : [role]).map(({ slug }) => slug))
 }
 
 function toProfile(user: WorkOSUser): IdentityUser {
