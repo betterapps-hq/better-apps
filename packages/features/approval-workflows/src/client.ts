@@ -208,6 +208,11 @@ function viewsIn(output: Writes[WriteName]): RunAndViewer[] {
   return "results" in output ? output.results.flatMap((result) => (result.ok ? [result] : [])) : [output]
 }
 
+/** Whether a call for many was refused for any of them. */
+function hasRefusal(output: Writes[WriteName]): boolean {
+  return "results" in output && output.results.some(({ ok }) => !ok)
+}
+
 /** How many items a longer list has, or a first page's worth. */
 function heldItems(read: Read | undefined): number {
   const { items = [] } = (read?.data ?? {}) as Partial<Loaded<unknown>>
@@ -227,10 +232,17 @@ function createClientFor(api: Api): WorkflowsClient {
   const latestCalls = new Map<string, object>()
   /** How many hooks show each read. */
   const shown = new Map<string, number>()
+  /** Counts changes to the store, and when each read last changed, to tell which came after a write began. */
+  let changeCount = 0
+  const changedAt = new Map<string, number>()
 
   const readAt = (key: string): Read | undefined => store.getSnapshot().reads[key]
   const put = (changes: ReadonlyMap<string, Read>) => {
     if (changes.size > 0) {
+      changeCount += 1
+      for (const key of changes.keys()) {
+        changedAt.set(key, changeCount)
+      }
       store.setState(({ reads }) => ({ reads: { ...reads, ...Object.fromEntries(changes) } }))
     }
   }
@@ -346,14 +358,18 @@ function createClientFor(api: Api): WorkflowsClient {
     return { ...read, ...(data === null ? {} : { data, state: "ready", error: null }), stale: stale || read.stale }
   }
 
-  function putViews(views: readonly RunAndViewer[]) {
+  /**
+   * Puts the runs a write returned in what shows them. A read that changed since the write began, such as by another
+   * write, may already hold something newer than this answer, so it's read again instead.
+   */
+  function putViews(views: readonly RunAndViewer[], beganAt: number) {
     const changes = new Map<string, Read>()
     for (const [key, read] of Object.entries(store.getSnapshot().reads)) {
       for (const view of views) {
         const changed = apply(refOf(key), changes.get(key) ?? read, view)
         if (changed) {
           latestCalls.delete(key)
-          changes.set(key, changed)
+          changes.set(key, (changedAt.get(key) ?? 0) > beganAt ? { ...read, stale: true } : changed)
         }
       }
     }
@@ -387,10 +403,14 @@ function createClientFor(api: Api): WorkflowsClient {
     },
     async write(name, input) {
       const { signal } = calls
+      const beganAt = changeCount
       try {
         const output = await writers[name](input as never, { signal })
         if (!signal.aborted) {
-          putViews(viewsIn(output))
+          putViews(viewsIn(output), beganAt)
+          if (hasRefusal(output)) {
+            outdateAll()
+          }
         }
         return output
       } catch (error) {
@@ -444,6 +464,7 @@ function createClientFor(api: Api): WorkflowsClient {
       calls.abort()
       calls = new AbortController()
       latestCalls.clear()
+      changedAt.clear()
       store.setState({ reads: {} })
       for (const listener of Array.from(resetListeners)) {
         listener()

@@ -101,6 +101,39 @@ describe("write", () => {
     expect(workflows.find("get", record)?.data?.run?.step?.key).toBe("finance")
   })
 
+  it("is read again when a later write's answer came first", async () => {
+    const both = {
+      name: "Both",
+      steps: [{ key: "both", requires: [{ group: "legal" }, { group: "finance" }] }]
+    } as const
+    const { api, as, workflows, hold } = browser({ review: both }, { userId: "lea" })
+    const { run } = await api.start(record, as("dana"))
+    await workflows.load("get", record)
+    const release = hold("approve")
+    const approving = workflows.write("approve", { stepId: stepOf({ run }) })
+    const response = async () => (await api.get(record, as("lea"))).viewer.response
+    await expect.poll(response).not.toBeNull()
+    await workflows.write("retract", { stepId: stepOf({ run }) })
+    expect(workflows.find("get", record)).toMatchObject({ stale: false, data: { viewer: { response: null } } })
+    release()
+    expect((await approving).viewer.response).not.toBeNull()
+    expect(workflows.find("get", record)).toMatchObject({ stale: true, data: { viewer: { response: null } } })
+  })
+
+  it("doesn't undo what was read while it was under way", async () => {
+    const { api, as, workflows, hold } = open()
+    const { run } = await api.start(record, as("dana"))
+    await workflows.load("get", record)
+    const release = hold("approve")
+    const approving = workflows.write("approve", { stepId: stepOf({ run }) })
+    await expect.poll(async () => (await api.get(record, as("lea"))).run?.step?.key).toBe("finance")
+    await api.cancel({ id: run.id }, as("dana"))
+    await workflows.load("get", record)
+    release()
+    expect((await approving).run.state).toBe("running")
+    expect(workflows.find("get", record)).toMatchObject({ stale: true, data: { run: { state: "cancelled" } } })
+  })
+
   it("leaves a newer run in place when it's about an older one", async () => {
     const lasting = { review: { ...review, steps: [review.steps[0]], valid: { for: 30 * day } } } as const
     const { api, as, workflows, after } = browser(lasting, { userId: "ada" })
@@ -121,6 +154,16 @@ describe("write", () => {
     const late = workflows.write("reject", { stepId: stepOf({ run }) })
     expect(await refusal(late)).toMatchObject({ code: "CONFLICT" })
     expect(workflows.find("get", record)?.stale).toBe(true)
+  })
+
+  it("marks everything when a call for many had one refused", async () => {
+    const { api, as, workflows } = open()
+    const { run } = await api.start(record, as("dana"))
+    await Promise.all([workflows.load("get", record), workflows.load("inbox", undefined)])
+    await api.approve({ stepId: stepOf({ run }) }, as("lou"))
+    const { results } = await workflows.write("approveMany", { stepIds: [stepOf({ run })] })
+    expect(results).toMatchObject([{ ok: false, error: { code: "CONFLICT" } }])
+    expect([workflows.find("get", record)?.stale, workflows.find("inbox", undefined)?.stale]).toEqual([true, true])
   })
 
   it("puts in every run that a call for many returned", async () => {
