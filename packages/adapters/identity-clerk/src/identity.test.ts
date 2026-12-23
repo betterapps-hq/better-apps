@@ -389,11 +389,11 @@ describe("clerkIdentity", () => {
   })
 
   describe("listMembers", () => {
-    it("asks Clerk for the members with a role, leaving out those it can't name", async () => {
+    it("asks Clerk for the members with a role, and says there are more when it can't name one", async () => {
       const clerkClient = mockClerk(people)
       const list = (role: string) => clerkIdentity({ clerkClient }).listMembers?.({ orgId: "acme", role, limit: 10 })
       expect(await list("admin")).toEqual({ userIds: ["user_ada"], hasMore: false })
-      expect(await list("member")).toEqual({ userIds: ["user_grace"], hasMore: false })
+      expect(await list("member")).toEqual({ userIds: ["user_grace"], hasMore: true })
       expect(await list("board")).toEqual({ userIds: [], hasMore: false })
     })
 

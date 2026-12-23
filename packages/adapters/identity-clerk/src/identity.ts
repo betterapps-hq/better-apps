@@ -178,6 +178,7 @@ export function clerkIdentity(options: ClerkIdentityOptions): Identity {
     },
     listMembers: async ({ orgId, role, limit }) => {
       const userIds: string[] = []
+      let hasUnnamed = false
       // Only members of an organization have roles.
       for (let offset = 0; orgId !== null && userIds.length <= limit;) {
         const size = Math.min(limit + 1 - userIds.length, pageSize)
@@ -187,13 +188,16 @@ export function clerkIdentity(options: ClerkIdentityOptions): Identity {
           limit: size,
           offset
         })
-        userIds.push(...memberships.flatMap((membership) => membership.publicUserData?.userId ?? []))
+        const named = memberships.flatMap((membership) => membership.publicUserData?.userId ?? [])
+        userIds.push(...named)
+        hasUnnamed ||= named.length < memberships.length
         offset += memberships.length
         if (memberships.length < size) {
           break
         }
       }
-      return { userIds: userIds.slice(0, limit), hasMore: userIds.length > limit }
+      // Someone Clerk doesn't name has the role too, so the list isn't everyone.
+      return { userIds: userIds.slice(0, limit), hasMore: hasUnnamed || userIds.length > limit }
     }
   }
 }
