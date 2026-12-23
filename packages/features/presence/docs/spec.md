@@ -226,8 +226,9 @@ invoice: {
 - **`maxRate`**: how live a room feels, against what it costs. A page sends everything that changed in one message, at
   most `page` times a second, from 1 to 120. When that would come to more than `room` for all of them, from 10 to 1000,
   they share `room` evenly. By default that's 60 a second each up to 8 connections, 20 at 25 and 5 at 100. A lower rate
-  makes cursors trail further behind, but [`createGlide`](#usecursors) keeps them smooth. With `{ page: 20 }`, a small
-  room costs a third as much and its cursors trail about 0.05 seconds more. Either one left out keeps its default.
+  makes cursors trail further behind, and [`createGlide`](#usecursors) keeps them smooth down to about five a second.
+  Below one every four seconds, [typing](#usetyping) comes and goes. With `{ page: 20 }`, a small room costs a third as
+  much and its cursors trail about 0.05 seconds more. Either one left out keeps its default.
 
 The room uses `awayAfter`, `maxConnections` and `maxRate`, as it does `sends` and `metadata`. The app's server uses
 `accessTtl`, as it does `canJoin` and `canJoinWhenShared`.
@@ -306,9 +307,12 @@ return (
 - `createGlide(draw)`, from the same entry, plays positions back by those times and calls `draw` with a point for each
   frame. It passes them on a curve, at the speed the mouse had. It plays far enough behind to still be moving when the
   next position comes: about a tenth of a second in a small room, and at most 0.3 seconds. That grows as soon as one
-  comes late, and shrinks after two seconds without another. It skips the time a mouse rested, jumps with the page when
-  it scrolls, and goes straight to each position for someone who asked for reduced motion. The
-  [README has an example](../README.md#smooth-cursors).
+  comes late, and shrinks after two seconds without another. It never goes past where the mouse stopped, skips the time
+  it rested, jumps with the page when it scrolls, and goes straight to each position for someone who asked for reduced
+  motion. The [README has an example](../README.md#smooth-cursors).
+- 0.3 seconds covers positions that come five times a second. When they come less often, as above 100 connections by
+  default, a cursor reaches each one and waits there for the next. Waiting longer would keep it moving, but put it
+  further from where the mouse is.
 - A cursor goes when the mouse leaves `ref` or the person goes away. Touch has no cursor.
 - Canvases that pan and zoom have no element to attach to, so they share a position in their own coordinates as a custom
   value. That makes it the busiest thing in the room, so as the room fills, leave its key out of the list that
@@ -360,6 +364,8 @@ return (
   something only some of them may know about.
 - Each viewer's page clears it four seconds after the last key it heard of. It also goes on `stop()` and when the person
   leaves. What they type is never sent.
+- When a page can send less than one message every four seconds, it comes and goes while someone is still typing. That
+  takes a low [`maxRate`](#settings) in a full room, such as `{ room: 10 }` above 40 connections.
 
 ### Several hooks on one page
 

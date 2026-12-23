@@ -123,9 +123,10 @@ function Pointer({ person, x, y, at, since }: Cursor) {
 ```
 
 Moving the element itself, and not React's state, keeps 60 frames a second cheap. It trails by about a tenth of a second
-in a small room, and by up to 0.3 seconds when positions arrive late or seldom. For someone who asked for reduced
-motion, the cursor goes straight to each position. [The demo](../../../apps/presence/src/pointers.tsx) draws an arrow
-and a name this way.
+in a small room, and by up to 0.3 seconds when positions arrive late or seldom. With fewer than five positions a second,
+which by default means above 100 connections, it trails further and starts to stop at each one. For someone who asked
+for reduced motion, the cursor goes straight to each position. [The demo](../../../apps/presence/src/pointers.tsx) draws
+an arrow and a name this way.
 
 `useCursors`, `useTextSelections` and `useTyping` return nothing, and share nothing, until the app turns them on with
 `sends`. Each hook has more detail and an example in the [spec](docs/spec.md#hooks).
@@ -187,8 +188,12 @@ Guests can fill half of a room, since one browser can pose as many.
 
 `maxRate` is how live a room feels, against what it costs. A page sends everything that changed in one message, at most
 `page` times a second. Once the room is too full for that, its pages share `room` evenly: by default, 60 a second each
-up to 8 connections, 20 at 25 and 5 at 100. A lower rate makes cursors trail further behind, but
-[they still move smoothly](#smooth-cursors). `page` is from 1 to 120, and `room` from 10 to 1000.
+up to 8 connections, 20 at 25 and 5 at 100. `page` is from 1 to 120, and `room` from 10 to 1000.
+
+A lower rate makes cursors trail further behind, and below five messages a second from each page they
+[no longer move smoothly](#smooth-cursors). Typing shows for four seconds at a time, so with less than one message every
+four seconds from each page, it comes and goes while someone is still typing. Turn off what a room is too full for with
+[`sends`](#what-a-room-sends).
 
 ## On the server
 

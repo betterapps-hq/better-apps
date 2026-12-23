@@ -110,6 +110,26 @@ describe("a cursor that glides", () => {
     expect(Math.max(...drawn.map(({ x }) => x))).toBe(500)
   })
 
+  it.each([
+    { every: 17, speed: 3, until: 200, creeps: [290, 380] },
+    { every: 50, speed: 3, until: 200, creeps: [290, 380] },
+    { every: 50, speed: 3.2, until: 250, creeps: [330, 410, 490, 570] },
+    { every: 200, speed: 3.2, until: 200, creeps: [400, 600, 800] },
+    { every: 50, speed: 1, until: 500, creeps: [590] }
+  ])(
+    "stops where the mouse did after $speed px/ms, with a position every $every ms",
+    ({ every, speed, until, creeps }) => {
+      const { play, steps, drawn } = cursor()
+      const fast = moving(until, every, () => 10).map((position) => ({ ...position, x: position.x * speed }))
+      const end = fast.at(-1)?.x ?? 0
+      // A hand never stops dead: it creeps on by a pixel at a time, too soon to count as a rest.
+      const creep = creeps.map((at, index) => ({ at, arrives: at + 10, x: end + index + 1 }))
+      play(3000, [...fast, ...creep])
+      expect(Math.max(...drawn.map(({ x }) => x))).toBeCloseTo(end + creeps.length)
+      expect(Math.min(...steps(0))).toBeGreaterThan(-0.001)
+    }
+  )
+
   it("starts at once after a rest, without creeping through it", () => {
     const { play, x } = cursor()
     play(

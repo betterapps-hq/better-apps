@@ -50,18 +50,30 @@ const compareAgainMs = 10_000
 
 const still: GlidePoint = { x: 0, y: 0 }
 
-/** The point between two steps, on a curve that passes both at their speeds. */
+/**
+ * A step's speed for the stretch on one side of it. A mouse can stop much faster than its positions show, and at more than
+ * three times the stretch's own speed, or against it, the curve would shoot past an end and come back.
+ */
+function held(speed: number, average: number): number {
+  return speed * average > 0 ? Math.sign(speed) * Math.min(Math.abs(speed), 3 * Math.abs(average)) : 0
+}
+
+/** The point between two steps, on a curve that passes both at about their speeds and stays between them. */
 function between(from: Step, to: Step, at: number): GlidePoint {
   const ms = to.at - from.at
   if (from.isRest || ms <= 0) {
     return at >= to.at ? to : from
   }
   const t = (at - from.at) / ms
-  const along = (axis: keyof GlidePoint) =>
-    (1 + 2 * t) * (1 - t) ** 2 * from[axis] +
-    t * (1 - t) ** 2 * ms * (from.speed ?? still)[axis] +
-    t ** 2 * (3 - 2 * t) * to[axis] +
-    t ** 2 * (t - 1) * ms * (to.speed ?? still)[axis]
+  const along = (axis: keyof GlidePoint) => {
+    const average = (to[axis] - from[axis]) / ms
+    return (
+      (1 + 2 * t) * (1 - t) ** 2 * from[axis] +
+      t * (1 - t) ** 2 * ms * held((from.speed ?? still)[axis], average) +
+      t ** 2 * (3 - 2 * t) * to[axis] +
+      t ** 2 * (t - 1) * ms * held((to.speed ?? still)[axis], average)
+    )
+  }
   return { x: along("x"), y: along("y") }
 }
 
