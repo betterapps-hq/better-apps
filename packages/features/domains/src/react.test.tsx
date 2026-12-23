@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 import { BetterAppsProvider } from "@better-apps/react"
-import { act, renderHook, waitFor } from "@testing-library/react"
+import { act, configure, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, it } from "vite-plus/test"
 import { browser } from "../test/browser.js"
 import { useDomains, useDomainsClient } from "./react.js"
+
+// `waitFor` gives up after a second by default, and a busy computer can take longer. The limit only ends a wait that
+// would never finish, short of the test's own timeout so the failure says what it waited for.
+configure({ asyncUtilTimeout: 20_000 })
 
 function rendered() {
   const view = browser()

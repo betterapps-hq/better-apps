@@ -1,10 +1,12 @@
 import type { BetterAppsEvent } from "better-apps"
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it, vi } from "vite-plus/test"
 import { browser } from "../test/browser.js"
 import { createReactionsClient, reactionKey, subjectKey, type ClientReactionChange } from "./client.js"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const key1 = subjectKey("invoice", "inv-1")
+/** Waits until a check passes, however slow the computer is, short of the test's own timeout. */
+const until = (check: () => void) => vi.waitFor(check, { interval: 5, timeout: 20_000 })
 
 describe("reactions client", () => {
   it("is one per Better Apps client", () => {
@@ -90,6 +92,8 @@ describe("reactions client", () => {
     const { api, as, reactions } = browser("bob", { maxPerUser: 1 })
     await api.react({ ...inv1, emoji: "👍" }, as("bob"))
     await reactions.load("invoice", ["inv-1"])
+    // The load also asks for the settings, which say each person has one.
+    await until(() => expect(reactions.store.getSnapshot().settings[key1]).toMatchObject({ maxPerUser: 1 }))
     // Another tab swaps it, and this one, still showing 👍, picks 🎉 too.
     await api.react({ ...inv1, emoji: "🎉" }, as("bob"))
     await reactions.react({ ...inv1, emoji: "🎉" })
@@ -160,14 +164,14 @@ describe("reactions client", () => {
   })
 
   it("stops removing reactions at a reset, without loading anything as the next person", async () => {
-    const { api, as, holdAnswer, reactions, requests } = browser("ada", {
+    const { answered, api, as, holdAnswer, reactions, requests } = browser("ada", {
       subjects: { invoice: { canModerate: ({ actor }) => actor.roles.includes("admin") }, page: {} }
     })
     await api.react({ ...inv1, emoji: "👍" }, as("bob"))
     await reactions.load("invoice", ["inv-1"])
     const release = holdAnswer("removeReactions")
     const removing = reactions.removeReactions(inv1)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await until(() => expect(answered).toContain("removeReactions"))
     reactions.reset()
     const calls = requests.length
     release()
@@ -193,12 +197,12 @@ describe("reactions client", () => {
   })
 
   it("keeps a load's answer that's older than the viewer's changes made meanwhile, making them again on top", async () => {
-    const { holdAnswer, reactions, requests } = browser()
+    const { answered, holdAnswer, reactions, requests } = browser()
     await reactions.load("invoice", ["inv-1"])
     const release = holdAnswer("listReactions")
     const loading = reactions.load("invoice", ["inv-1"])
     // The load reaches the server before the changes, and its answer arrives after.
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await until(() => expect(answered.filter((name) => name === "listReactions")).toHaveLength(2))
     await reactions.react({ ...inv1, emoji: "👍" })
     await reactions.react({ ...inv1, emoji: "🎉" })
     const loads = requests.filter((name) => name === "listReactions").length
@@ -213,13 +217,13 @@ describe("reactions client", () => {
   })
 
   it("loads again rather than keep a load's answer that someone else's change came during", async () => {
-    const { api, as, events, hold, identity, reactions } = browser()
+    const { api, as, events, hold, identity, reactions, requests } = browser()
     const target = { ...inv1, emoji: "👍" }
     await reactions.load("invoice", ["inv-1"])
     // The load goes out first, but the server reads after both reactions, so its answer is newer than Ada's event.
     const release = hold("listReactions")
     const loading = reactions.load("invoice", ["inv-1"])
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await until(() => expect(requests.filter((name) => name === "listReactions")).toHaveLength(2))
     await api.react(target, as("ada"))
     await api.react(target, as("cy"))
     const event = await api.toClientEvent({
@@ -232,15 +236,18 @@ describe("reactions client", () => {
     reactions.applyEvent(event)
     release()
     await loading
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(reactions.store.getSnapshot().subjects[key1]?.reactions).toEqual([{ emoji: "👍", count: 2, reacted: false }])
+    await until(() =>
+      expect(reactions.store.getSnapshot().subjects[key1]?.reactions).toEqual([
+        { emoji: "👍", count: 2, reacted: false }
+      ])
+    )
   })
 
   it("keeps a toggle made before a record's first load answered", async () => {
-    const { holdAnswer, reactions } = browser()
+    const { answered, holdAnswer, reactions } = browser()
     const release = holdAnswer("listReactions")
     const loading = reactions.load("invoice", ["inv-1"])
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await until(() => expect(answered).toContain("listReactions"))
     await reactions.react({ ...inv1, emoji: "👍" })
     release()
     await loading
@@ -301,19 +308,18 @@ describe("reactions client", () => {
     // The removal arrives before the add it undoes.
     reactions.applyEvent(removed)
     reactions.applyEvent(added)
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(reactions.store.getSnapshot().subjects[key1]?.reactions).toEqual([])
+    await until(() => expect(reactions.store.getSnapshot().subjects[key1]?.reactions).toEqual([]))
     expect(requests.filter((name) => name === "listReactions").length).toBeGreaterThan(loads)
   })
 
   it("loads again rather than make someone else's count and the viewer's own change to one emoji again", async () => {
-    const { api, as, events, hold, identity, reactions } = browser()
+    const { api, as, events, hold, identity, reactions, requests } = browser()
     const target = { ...inv1, emoji: "👍" }
     await reactions.load("invoice", ["inv-1"])
     // The load goes out first, but the server reads after both changes, so its answer already has them.
     const release = hold("listReactions")
     const loading = reactions.load("invoice", ["inv-1"])
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await until(() => expect(requests.filter((name) => name === "listReactions")).toHaveLength(2))
     await api.react(target, as("ada"))
     const event = await api.toClientEvent({
       event: events("reaction.added").at(-1) as BetterAppsEvent,
@@ -346,8 +352,9 @@ describe("reactions client", () => {
     }
     const loads = requests.filter((name) => name === "listReactions").length
     reactions.applyEvent(event)
+    await until(() => expect(reactions.store.getSnapshot().subjects[key1]?.reactions).toEqual([]))
+    // Long enough for another load to go out, if it wrongly asked for one.
     await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(reactions.store.getSnapshot().subjects[key1]?.reactions).toEqual([])
     expect(requests.filter((name) => name === "listReactions")).toHaveLength(loads + 1)
   })
 
@@ -410,7 +417,11 @@ describe("reactions client", () => {
   })
 
   it("keeps a list stale, without adding a page that was on its way during a change", async () => {
-    const { api, as, events, holdAnswer, identity, reactions, requests } = browser("cy", {}, { reactorsPerPage: 1 })
+    const { answered, api, as, events, holdAnswer, identity, reactions, requests } = browser(
+      "cy",
+      {},
+      { reactorsPerPage: 1 }
+    )
     const target = { ...inv1, emoji: "👍" }
     for (const userId of ["ada", "bob", "cy"] as const) {
       await api.react(target, as(userId))
@@ -420,7 +431,7 @@ describe("reactions client", () => {
     // The next page is read before Bob takes his reaction back, and arrives after.
     const release = holdAnswer("listReactors")
     const more = reactions.loadMoreReactors(target)
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await until(() => expect(answered.filter((name) => name === "listReactors")).toHaveLength(2))
     await api.unreact(target, as("bob"))
     const event = await api.toClientEvent({
       event: events("reaction.removed").at(-1) as BetterAppsEvent,
