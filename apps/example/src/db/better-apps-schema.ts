@@ -133,7 +133,8 @@ export const shortLink = sqliteTable(
   },
   (table) => [
     uniqueIndex("short_link_code").on(table.code, table.scope),
-    index("short_link_by_owner").on(table.owner, table.createdAt),
+    index("short_link_by_owner").on(table.owner, table.orgId, table.createdAt),
+    index("short_link_by_maker").on(table.createdBy, table.orgId, table.createdAt),
     index("short_link_by_org").on(table.orgId, table.createdAt),
     index("short_link_by_subject").on(table.subjectType, table.subjectId, table.createdAt)
   ]
