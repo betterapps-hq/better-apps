@@ -277,13 +277,14 @@ describe("repeating an answer that names the record", () => {
     return { ...app, now, at, stepId, answer }
   }
 
-  it("doesn't count while a later step that asks the check is still ahead", async () => {
-    const { api, as, at, stepId, answer } = await begin({ steps: [draft, legal, final] })
-    expect([await answer(approve), await at()]).toEqual(["counted", "legal"])
-    expect(await answer(approve)).toBeNull()
+  it("doesn't count between two steps that ask the check, but does for the second and once the run ends", async () => {
+    const { api, as, at, stepId, answer } = await begin({ steps: [draft, legal, final, manager] })
+    expect([await answer(approve), await at(), await answer(approve)]).toEqual(["counted", "legal", null])
     await api.approve({ stepId: await stepId() }, as("lea"))
-    expect([await at(), await answer(approve), await at()]).toEqual(["final", "counted", "approved"])
-    expect(await answer(approve)).toBe("counted")
+    expect([await at(), await answer(approve)]).toEqual(["final", "counted"])
+    expect([await at(), await answer(approve)]).toEqual(["manager", null])
+    await api.approve({ stepId: await stepId() }, as("mia"))
+    expect([await at(), await answer(approve)]).toEqual(["approved", "counted"])
   })
 
   it("doesn't count after a later step that asked the check ended without it", async () => {
@@ -297,45 +298,91 @@ describe("repeating an answer that names the record", () => {
     expect([await at(), await answer(approve)]).toEqual(["rejected", null])
   })
 
-  it("doesn't count while an approval can still lead to a detour that asks the check", async () => {
-    const { api, as, at, stepId, answer } = await begin({
-      steps: [draft, { ...legal, on: { approve: "recheck" } }, manager],
-      detours: [{ key: "recheck", requires: [{ check: "brand" }], on: { approve: "manager" } }]
+  it.each(["approve", "reject", "changes", "overdue"])("doesn't count when %s leads to a check", async (outcome) => {
+    const { at, answer } = await begin({
+      steps: [draft, { ...legal, deadline: { dueAfter: hour }, on: { [outcome]: "appeal" } }, manager],
+      detours: [
+        { key: "appeal", requires: manager.requires, on: { approve: "manager", reject: "again" } },
+        { key: "again", requires: [...final.requires, ...legal.requires], on: { approve: "manager" } }
+      ]
     })
     await answer(approve)
-    expect(await answer(approve)).toBeNull()
-    await api.approve({ stepId: await stepId() }, as("lea"))
-    expect([await at(), await answer(approve), await at()]).toEqual(["recheck", "counted", "manager"])
-    expect(await answer(approve)).toBe("counted")
+    expect([await at(), await answer(approve)]).toEqual(["legal", null])
   })
 
-  it("doesn't count for an answer that led to a detour on its way to a step that asks the check", async () => {
-    const { at, answer } = await begin({
-      steps: [{ ...draft, on: { approve: "extra" } }, legal, final],
-      detours: [{ key: "extra", requires: [{ group: "finance" }], on: { approve: "legal" } }]
+  it("doesn't count when an approval can lead back to the check", async () => {
+    const again = { to: "draft", when: "overLimit", max: 1 } as const
+    const { api, as, at, stepId, answer } = await begin(
+      { steps: [draft, { ...legal, on: { approve: [again, "approved"] } }] },
+      { conditions: { overLimit: () => true } }
+    )
+    await answer(approve)
+    expect([await at(), await answer(approve)]).toEqual(["legal", null])
+    await api.approve({ stepId: await stepId() }, as("lea"))
+    expect([await at(), await answer(approve), await at()]).toEqual(["draft", "counted", "legal"])
+  })
+
+  it("doesn't count when approvals can lead from one detour back to another that asks the check", async () => {
+    const { api, as, at, stepId, answer } = await begin({
+      steps: [{ ...legal, on: { reject: "recheck" } }],
+      detours: [
+        { key: "recheck", requires: final.requires, on: { approve: "extra" } },
+        { key: "extra", requires: manager.requires, on: { approve: [{ to: "recheck", max: 1 }, "legal"] } }
+      ]
     })
+    await api.reject({ stepId: await stepId() }, as("lea"))
     await answer(approve)
     expect([await at(), await answer(approve)]).toEqual(["extra", null])
   })
 
-  it("doesn't count for a rejection that led forward, to where a later step asks the check", async () => {
-    const { at, answer } = await begin({ steps: [{ ...draft, on: { reject: "legal" } }, manager, legal, final] })
-    await answer(reject)
-    expect([await at(), await answer(reject)]).toEqual(["legal", null])
+  it("counts at a later step, until someone there sends the run to a detour", async () => {
+    const { api, as, at, stepId, answer } = await begin({
+      steps: [manager, draft, { ...legal, on: { reject: "rework" } }],
+      detours: [{ key: "rework", requires: [{ starter: true }], on: { approve: "draft" } }]
+    })
+    await api.approve({ stepId: await stepId() }, as("mia"))
+    await answer(approve)
+    expect([await at(), await answer(approve)]).toEqual(["legal", "counted"])
+    await api.reject({ stepId: await stepId() }, as("lea"))
+    expect([await at(), await answer(approve)]).toEqual(["rework", null])
   })
 
-  it("doesn't count while a rejection can still lead to a later step that asks the check", async () => {
+  it("counts for an answer at a detour, until someone sends the run back", async () => {
     const { api, as, at, stepId, answer } = await begin({
       steps: [
-        draft,
-        { ...legal, on: { approve: "approved", reject: "appeal" } },
-        { key: "appeal", requires: [{ group: "finance" }, { check: "brand" }] }
-      ]
+        { ...legal, on: { reject: "recheck" } },
+        { ...manager, on: { changes: "legal" } }
+      ],
+      detours: [{ key: "recheck", requires: final.requires, on: { approve: "legal" } }]
     })
+    await api.reject({ stepId: await stepId() }, as("lea"))
     await answer(approve)
-    expect(await answer(approve)).toBeNull()
+    expect([await at(), await answer(approve)]).toEqual(["legal", "counted"])
     await api.approve({ stepId: await stepId() }, as("lea"))
-    expect([await at(), await answer(approve)]).toEqual(["approved", "counted"])
+    expect([await at(), await answer(approve)]).toEqual(["manager", "counted"])
+    await api.requestChanges({ stepId: await stepId() }, as("mia"))
+    expect([await at(), await answer(approve)]).toEqual(["legal", null])
+  })
+
+  it("counts at a detour only for the answer that sent the run back, and not when someone else did", async () => {
+    const flow = {
+      steps: [{ ...legal, on: { reject: "recheck" } }],
+      detours: [
+        {
+          key: "recheck",
+          requires: [...final.requires, ...manager.requires],
+          on: { approve: "legal", reject: "legal" }
+        }
+      ]
+    } as const
+    const { api, as, at, stepId, answer } = await begin(flow)
+    await api.reject({ stepId: await stepId() }, as("lea"))
+    await answer(reject)
+    expect([await at(), await answer(reject)]).toEqual(["legal", "counted"])
+    await api.reject({ stepId: await stepId() }, as("lea"))
+    await answer(approve)
+    await api.reject({ stepId: await stepId() }, as("mia"))
+    expect([await at(), await answer(approve)]).toEqual(["legal", null])
   })
 
   it("counts once the run has ended before the later step that asks the check", async () => {
@@ -367,17 +414,6 @@ describe("repeating an answer that names the record", () => {
     await api.approve({ stepId: await stepId() }, as("dana"))
     await answer(reject)
     expect([await at(), await answer(reject)]).toEqual(["fix", "counted"])
-  })
-
-  it("counts once the run has passed over the later step that could have asked the check", async () => {
-    const { api, as, at, stepId, answer } = await begin(
-      { steps: [draft, legal, { ...final, requires: [{ check: "brand", when: "overLimit" }] }, manager] },
-      { conditions: { overLimit: () => false } }
-    )
-    await answer(approve)
-    expect(await answer(approve)).toBeNull()
-    await api.approve({ stepId: await stepId() }, as("lea"))
-    expect([await at(), await answer(approve)]).toEqual(["manager", "counted"])
   })
 
   it("counts when the run goes back, but not as far as the check's step", async () => {
