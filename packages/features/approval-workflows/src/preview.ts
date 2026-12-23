@@ -40,11 +40,11 @@ export type FlowPreview = {
 
 type Place = NonNullable<NextPlace["opened"]>
 
-function routeResponse(given: PreviewResponse | undefined, place: Place): ResponseRow | null {
-  if (!given || given.decision === "overdue") {
+/** The response a route's condition is asked about, or `null` when a deadline ended the step. */
+function routeResponse(given: PreviewResponse, { step }: Place): ResponseRow | null {
+  if (given.decision === "overdue") {
     return null
   }
-  const { step } = place
   return {
     id: "",
     runId: step.runId,
@@ -114,8 +114,8 @@ export async function preview(config: Config, context: Context, given: PreviewIn
     }
     const { step } = opened
     const index = left.findIndex((one) => one.step === step.key)
-    const [response] = index === -1 ? [] : left.splice(index, 1)
-    const decision = response?.decision ?? "approve"
+    const [response = { step: step.key, decision: "approve" }] = index === -1 ? [] : left.splice(index, 1)
+    const { decision, check } = response
     const staysOpen = decision === "overdue" && writtenRoutes(getStep(draft.plan, step.key), "overdue").length === 0
     if (opened.short.length > 0 || staysOpen || places.length >= maxSteps) {
       places.push({ place: opened, decision: null })
@@ -123,7 +123,7 @@ export async function preview(config: Config, context: Context, given: PreviewIn
     }
     places.push({ place: opened, decision })
     if (draft.run.definition.separate) {
-      const spoke = await whoSpoke(draft, opened, decision, response?.check)
+      const spoke = await whoSpoke(draft, opened, decision, check)
       draft.spoken = [...draft.spoken, ...spoke.map((party) => ({ party, step: step.key }))]
     }
     draft.step = step

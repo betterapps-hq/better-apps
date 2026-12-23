@@ -117,6 +117,29 @@ describe("preview", () => {
     expect(seen[0]).toEqual({ decision: "reject", check: "brand", note: null, data: { issues: 12 } })
   })
 
+  it("gives a route's condition the approval it supposes, as a run does", async () => {
+    const flow = {
+      name: "Fast track",
+      steps: [
+        {
+          key: "legal",
+          requires: [{ group: "legal" }],
+          on: { approve: [{ to: "approved", when: "fast" }, "finance"] }
+        },
+        { key: "finance", requires: [{ group: "finance" }] }
+      ]
+    } as const satisfies Flow
+    const seen: unknown[] = []
+    const fast = ({ response }: { response: { decision: string } | null }) =>
+      seen.push(response?.decision) > 0 && response?.decision === "approve"
+    const { api, as } = setup({ "design-approval": flow }, { conditions: { fast } })
+    expect(lineOf(await api.preview(design, as("dana")))).toBe("legal approve > approved")
+    const started = await api.start(design, as("dana"))
+    const { run } = await api.approve({ stepId: stepOf(started) }, as("lea"))
+    expect(run.state).toBe("approved")
+    expect(new Set(seen)).toEqual(new Set(["approve"]))
+  })
+
   it("is for whoever can start the run, and never shows an address", async () => {
     const { api, as, post } = setup(flows)
     const input = { ...design, approvers: { client: [sam] } }
