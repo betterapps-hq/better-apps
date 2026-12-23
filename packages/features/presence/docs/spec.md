@@ -729,6 +729,8 @@ the default of 100 connections and the most of 200 come from.
 **Still open, since only a real deploy can show that:**
 
 - a room on a Cloudflare account holds 100 connections or more. The demo's people and guests fill 80 at most.
+- a small room keeps up with 60 messages a second from each page there, and cursors stay smooth over a real network.
+  That deploy was before both.
 - a Void platform runs it as the local runtime does, a full room included.
 - the main app's server reaches a rooms app on the same platform, with the platform's outbound policy off and on. If it
   doesn't, Void's [`callApp()`](https://void.cloud/guide/calling-another-app) reaches another app without its public
