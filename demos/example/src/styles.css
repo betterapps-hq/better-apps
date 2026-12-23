@@ -447,6 +447,83 @@ body {
   background: var(--status-paid-bg);
 }
 
+/* Approvals */
+
+.status-cell {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+}
+
+.draft-standing {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.approval-inbox {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.approval-inbox h2 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.approval {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  font-size: 0.875rem;
+}
+
+.approval h2:focus {
+  outline: none;
+}
+
+.approval h2:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.approval-moments {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.approval-needed {
+  color: var(--status-draft);
+  background: var(--status-draft-bg);
+}
+
+.approval-review,
+.approval-changes {
+  color: var(--status-sent);
+  background: var(--status-sent-bg);
+}
+
+.approval-approved {
+  color: var(--status-paid);
+  background: var(--status-paid-bg);
+}
+
+.approval-rejected {
+  color: var(--status-overdue);
+  background: var(--status-overdue-bg);
+}
+
 /* Invoice detail */
 
 .invoice-layout {
@@ -1235,6 +1312,7 @@ code {
   [data-slot="sidebar-gap"],
   .invoice-layout > aside,
   .page-head .page-actions,
+  .approval,
   .comment-here,
   .pin {
     display: none !important;

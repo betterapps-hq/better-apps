@@ -5,8 +5,8 @@ Better Invoices, a small invoicing app built with [TanStack Start](https://tanst
 [`@better-apps/tanstack-start`](../../packages/integrations/tanstack-start/README.md). People sign in with
 [Better Auth](https://www.better-auth.com), and
 [`@better-apps/identity-better-auth`](../../packages/adapters/identity-better-auth/README.md) tells features who they
-are. Teammates discuss invoices in comment threads pinned to their details, mention each other, react to comments, share
-invoices through short links and attach files to invoices and comments.
+are. Teammates approve invoices before they're sent, discuss them in comment threads pinned to their details, mention
+each other, react to comments, share invoices through short links and attach files to invoices and comments.
 
 Build the packages it uses once, then start it:
 
@@ -23,9 +23,21 @@ Then open <http://127.0.0.1:4190>. `build` and `preview` run the production buil
   outstanding, overdue, paid and in drafts. Its table runs on [TanStack Table](https://tanstack.com/table): a search of
   numbers, customers and emails, a filter by one or more statuses with how many invoices have each, sortable columns and
   pages. The search and the status filter are kept in the URL. The detail page shows the invoice as the customer gets
-  it: who it bills, its dates and status, line items, tax and totals. Signed-in people can mark a draft as sent, record
-  a payment, or move an invoice back, through the server functions in `src/invoices.functions.ts`. The app adds 15
-  sample invoices from `src/db/seed.ts` on start.
+  it: who it bills, its dates and status, line items, tax and totals. Signed-in people can mark an approved draft as
+  sent, record a payment, or move an invoice back, through the server functions in `src/invoices.functions.ts`. The app
+  adds 15 sample invoices from `src/db/seed.ts` on start.
+- **Approvals** from [`@better-apps/approval-workflows`](../../packages/features/approval-workflows/README.md) decide
+  when a draft can be sent. Anyone signed in can ask for approval. Grace, the accountant, checks the invoice, then Ada,
+  the owner, approves it too when it's for 1,000.00 or more in its currency. When Grace asks, Ada checks it instead, and
+  Ada isn't asked again about one she checked or asked for. Either can approve it, reject it, or ask for changes, which
+  sends it back to whoever asked. Rejecting it and asking for changes need a note. Whoever asked can withdraw the
+  request, and so can Ada. The flow is in `src/features.ts`, and who's asked in `src/invoice-approval.server.ts`, which
+  reads the amount from the invoice, so nothing a browser sends can get around Ada. `setInvoiceStatus` calls
+  `requireApproval` before a draft leaves drafts, so the server refuses an unapproved one whatever the page shows.
+  Nothing in the app edits an invoice, so an approval has no `version` and still counts when a sent invoice goes back to
+  drafts. The invoice page has the approval above the invoice, with who said what, and who it would go to before
+  anyone's asked. The invoice list says how each draft's approval stands and starts with what's waiting for you. The UI
+  is in `src/invoice-approval.tsx`.
 - **Comments** from [`@better-apps/comments`](../../packages/features/comments/README.md) attach to invoices, in a panel
   beside the invoice. Hovering or focusing a detail, such as the customer, a line item or the totals, shows a button
   that starts a thread pinned to it, with an [`@better-apps/anchors`](../../packages/features/anchors/README.md) element
@@ -89,18 +101,21 @@ Then open <http://127.0.0.1:4190>. `build` and `preview` run the production buil
   `src/domain-settings.tsx`, on `useDomains` from `@better-apps/domains/react`.
 - Node has no cron trigger, so `src/better-apps.server.ts` calls `app.deliverEvents()` every minute, which runs domains'
   scheduled checks.
-- Pages render on the server with their comments. Loaders call server functions in `src/comments.functions.ts`, which
-  load a comments store through the bound `client()` and return its snapshot, and the router in `src/router.tsx` carries
-  the store to the browser, so the first paint has the threads and the browser doesn't fetch them again.
+- Pages render on the server with their comments and approvals. Loaders call server functions in
+  `src/comments.functions.ts` and `src/approvals.functions.ts`, which load a store through the bound `client()` and
+  return its snapshot, and the router in `src/router.tsx` carries the stores to the browser, so the first paint has the
+  threads and approvals and the browser doesn't fetch them again.
 - `src/better-apps.server.ts` creates the app and its Start bindings. `src/routes/api/apps/$.ts` serves the actions.
 - **Sign-in** is Better Auth's email and password sign-in, in `src/auth.server.ts`, served at `/api/auth`. On its first
   start the app signs up three demo people, Ada, Grace and Alan, with the password `better-apps-example`, and the
   sign-in page has a button for each. Ada owns the workspace, so she moderates comments: she can delete any comment or
   thread, move any pin and remove reactions (`src/people.server.ts`). On the first start the app also writes a few
   conversations on the sample invoices as the demo people, with mentions and reactions, from
-  `src/db/seed-comments.server.ts`. Signing in or out reloads the page, so nothing loaded for one person stays in the
-  browser. When that happens in another tab, comments notice on their next read and empty themselves, and
-  `src/router.tsx` then loads the rest of the page again.
+  `src/db/seed-comments.server.ts`. It also has Alan ask for approval of two drafts, from
+  `src/db/seed-approvals.server.ts`: one waits on Ada, and Grace asked for changes to the other. Signing in or out
+  reloads the page, so nothing loaded for one person stays in the browser. When that happens in another tab, comments
+  notice on their next read and empty themselves, and `src/router.tsx` then empties the approvals and loads the rest of
+  the page again.
 - `src/start.ts` only lets same-origin requests call server functions.
 
 ## Interface
@@ -110,7 +125,7 @@ The UI is stock shadcn on Base UI in the Nova style. On install,
 `@buildkitgg/shadcn`, a package inside the app's `node_modules`, from the snapshot in `shadcn-registry.json`. Commit
 that file when it changes, so every install builds the same components. Each component brings its own styles.
 `src/styles.css` imports the shadcn theme tokens and a reset for the app's own pages, lays those pages out with the
-tokens, and adds colors for invoice statuses and comment pins.
+tokens, and adds colors for invoice and approval statuses and comment pins.
 
 - `src/app-shell.tsx` is the frame: the shadcn sidebar, a header with where the page sits, and the account menu with the
   appearance and sign-out.
@@ -131,8 +146,8 @@ tokens, and adds colors for invoice statuses and comment pins.
 
 The app stores its data in `.data/example.db`, which it creates on start. Set `DATABASE_FILE` to use another file, or
 `:memory:` for a database that lasts until the server stops. Delete the file to start over, which also brings back the
-sample conversations. Files' bytes go in `.data/files`, or the folder `FILES_FOLDER` names; delete it along with the
-database. Set `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` anywhere but your own machine.
+sample conversations and approvals. Files' bytes go in `.data/files`, or the folder `FILES_FOLDER` names; delete it
+along with the database. Set `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` anywhere but your own machine.
 
 Tables come from migrations in `drizzle/`, which the app applies on start with Drizzle's migrator. The migrations cover
 the app's tables, Better Auth's in `src/db/auth-schema.ts`, and the features' tables, which `better-apps generate`

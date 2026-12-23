@@ -35,10 +35,13 @@ import {
 import { useRef, useState, type RefObject } from "react"
 import { SignInPrompt } from "../../app-shell"
 import type { CommentTypes } from "../../app-types"
+import { approvalOf } from "../../approval"
+import { loadInvoiceApproval } from "../../approvals.functions"
 import { loadInvoiceComments } from "../../comments.functions"
 import { StatusLabel } from "../../components"
 import type { Invoice, InvoiceLine, InvoiceStatus } from "../../db/schema"
 import { formatDate, formatMoney } from "../../format"
+import { ApprovalPanel, useInvoiceApproval } from "../../invoice-approval"
 import { AnchorPins, CommentHere, CommentsPanel, InvoiceCommentsProvider, type Detail } from "../../invoice-comments"
 import { FilesPanel } from "../../invoice-files"
 import { ShareInvoice } from "../../invoice-share"
@@ -48,11 +51,16 @@ import { useViewer } from "../../viewer"
 
 export const Route = createFileRoute("/invoices/$invoiceId")({
   loader: async ({ params, context }) => {
-    const [invoice, comments] = await Promise.all([
+    const [invoice, comments, approval] = await Promise.all([
       getInvoice({ data: { id: params.invoiceId } }),
       // If comments fail to load here, the panel loads them again and reports what went wrong.
-      loadInvoiceComments({ data: { invoiceId: params.invoiceId } }).catch(() => null)
+      loadInvoiceComments({ data: { invoiceId: params.invoiceId } }).catch(() => null),
+      // The same goes for its approval.
+      loadInvoiceApproval({ data: { invoiceId: params.invoiceId } }).catch(() => null)
     ])
+    if (approval && invoice) {
+      context.workflows.hydrate(approval)
+    }
     if (comments && invoice) {
       context.comments.hydrate(comments)
     }
@@ -115,6 +123,7 @@ function InvoicePage({ invoice }: { invoice: LoadedInvoice }) {
   const page = (
     <>
       <InvoiceHeader invoice={invoice} />
+      {viewer && <ApprovalPanel invoice={invoice} />}
       <div className="invoice-layout">
         <InvoiceSheet invoice={invoice} sheetRef={sheet} commenting={commenter?.canComment ?? false} />
         <aside aria-label="Collaboration" className="collaboration">
@@ -138,6 +147,7 @@ function InvoicePage({ invoice }: { invoice: LoadedInvoice }) {
 function InvoiceHeader({ invoice }: { invoice: LoadedInvoice }) {
   const viewer = useViewer()
   const router = useRouter()
+  const { run: approval } = useInvoiceApproval(approvalOf(invoice.id))
   const [busy, setBusy] = useState(false)
   const total = formatMoney(invoice.amount, invoice.currency)
 
@@ -186,7 +196,7 @@ function InvoiceHeader({ invoice }: { invoice: LoadedInvoice }) {
           <PrinterIcon />
           Print
         </Button>
-        {viewer && invoice.status === "draft" && (
+        {viewer && invoice.status === "draft" && approval?.state === "approved" && (
           <Button aria-disabled={busy} onClick={() => !busy && void moveTo("sent", `${invoice.number} sent`)}>
             <SendIcon />
             Mark as sent

@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@better-apps/anchors": "workspace:*",
+    "@better-apps/approval-workflows": "workspace:*",
     "@better-apps/attachments": "workspace:*",
     "@better-apps/comments": "workspace:*",
     "@better-apps/database-drizzle": "workspace:*",

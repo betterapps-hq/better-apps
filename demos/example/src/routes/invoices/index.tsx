@@ -1,3 +1,4 @@
+import type { RunStatus } from "@better-apps/approval-workflows"
 import { useThreadCounts } from "@better-apps/comments/react"
 import {
   Button,
@@ -31,6 +32,7 @@ import {
 import { MessageSquareIcon, SearchIcon, SearchXIcon, XIcon } from "lucide-react"
 import { useState } from "react"
 import { SignInPrompt } from "../../app-shell"
+import { loadApprovals } from "../../approvals.functions"
 import { loadCommentCounts } from "../../comments.functions"
 import { StatusLabel, statusLabels } from "../../components"
 import {
@@ -42,6 +44,7 @@ import {
 } from "../../data-table"
 import { invoiceStatuses, type Invoice, type InvoiceStatus } from "../../db/schema"
 import { formatDate, formatMoney, plural, totalsByCurrency } from "../../format"
+import { ApprovalInbox, DraftStanding, useDraftStatuses } from "../../invoice-approval"
 import { listInvoices } from "../../invoices.functions"
 import { useViewer } from "../../viewer"
 
@@ -68,12 +71,19 @@ export const Route = createFileRoute("/invoices/")({
     if (!invoices) {
       return null
     }
-    // Counts the open threads for the server render. If that fails, the table loads them itself.
-    const counts = await loadCommentCounts({ data: { invoiceIds: invoices.map((invoice) => invoice.id) } }).catch(
-      () => null
-    )
+    const idsOf = (some: Invoice[]) => some.map((invoice) => invoice.id)
+    // Counts the open threads and reads the approvals for the server render. If that fails, the page loads them itself.
+    const [counts, approvals] = await Promise.all([
+      loadCommentCounts({ data: { invoiceIds: idsOf(invoices) } }).catch(() => null),
+      loadApprovals({ data: { draftIds: idsOf(invoices.filter(({ status }) => status === "draft")) } }).catch(
+        () => null
+      )
+    ])
     if (counts) {
       context.comments.hydrate(counts)
+    }
+    if (approvals) {
+      context.workflows.hydrate(approvals)
     }
     return invoices
   },
@@ -93,6 +103,8 @@ declare module "@tanstack/react-table" {
   interface TableMeta<TData extends RowData> {
     /** How many open threads an invoice has, or `undefined` while the count loads. */
     openThreads(invoiceId: string): number | undefined
+    /** How a draft's approval stands, or `null` for any other invoice and while it loads. */
+    approval(invoiceId: string): RunStatus | null
   }
 }
 
@@ -134,7 +146,12 @@ const columns: ColumnDef<Invoice>[] = [
     header: "Status",
     enableSorting: false,
     filterFn: (row, id, picked: InvoiceStatus[]) => picked.includes(row.getValue(id)),
-    cell: ({ row }) => <StatusLabel status={row.original.status} />
+    cell: ({ row, table }) => (
+      <span className="status-cell">
+        <StatusLabel status={row.original.status} />
+        <DraftStanding status={table.options.meta?.approval(row.original.id) ?? null} />
+      </span>
+    )
   },
   {
     id: "comments",
@@ -181,6 +198,7 @@ function InvoiceList({ invoices }: { invoices: Invoice[] }) {
   // Comments are for signed-in people, so the counts are too.
   const signedIn = useViewer() !== null
   const counts = useThreadCounts("invoice", signedIn ? invoices.map((invoice) => invoice.id) : [])
+  const approvals = useDraftStatuses(signedIn ? invoices : [])
   const columnFilters = status ? [{ id: "status", value: status }] : []
 
   function setSearch(next: InvoiceSearch) {
@@ -192,7 +210,10 @@ function InvoiceList({ invoices }: { invoices: Invoice[] }) {
     columns,
     // Search and status filters live in the address, so a filtered list can be shared and survives a reload.
     state: { sorting, globalFilter: q, columnFilters, columnVisibility: { comments: signedIn } },
-    meta: { openThreads: (invoiceId) => counts[invoiceId]?.open },
+    meta: {
+      openThreads: (invoiceId) => counts[invoiceId]?.open,
+      approval: (invoiceId) => approvals.get(invoiceId) ?? null
+    },
     onSortingChange: setSorting,
     onGlobalFilterChange: (value: string) => setSearch({ q: value || undefined }),
     onColumnFiltersChange: (updater) => {
@@ -221,6 +242,7 @@ function InvoiceList({ invoices }: { invoices: Invoice[] }) {
         </div>
       </div>
       <Summary invoices={invoices} />
+      {signedIn && <ApprovalInbox invoices={invoices} />}
       <div className="toolbar">
         <InputGroup className="search">
           <InputGroupAddon>

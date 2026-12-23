@@ -1,8 +1,9 @@
 import { notFound } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
-import { asc, desc, eq } from "drizzle-orm"
+import { and, asc, desc, eq } from "drizzle-orm"
 import { z } from "zod"
+import { approvalOf } from "./approval"
 import { app, identity } from "./better-apps.server"
 import { db } from "./db/database.server"
 import { invoice, invoiceLine, invoiceStatuses } from "./db/schema"
@@ -41,8 +42,9 @@ export const getInvoice = createServerFn({ method: "GET" })
   })
 
 /**
- * Moves an invoice to another status for a signed-in person. Paying records today's date, and anything else clears it.
- * A real app would check who may change the invoice and keep a history.
+ * Moves an invoice to another status for a signed-in person. A draft only leaves drafts once it's approved. Paying
+ * records today's date, and anything else clears it. A real app would check who may change the invoice and keep a
+ * history.
  */
 export const setInvoiceStatus = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string(), status: z.enum(invoiceStatuses) }))
@@ -50,13 +52,21 @@ export const setInvoiceStatus = createServerFn({ method: "POST" })
     if (!(await identity.getActor(getRequest()))) {
       throw new Error("Sign in to change invoices.")
     }
+    const [current] = await db.select({ status: invoice.status }).from(invoice).where(eq(invoice.id, data.id))
+    if (!current) {
+      throw notFound()
+    }
+    if (current.status === "draft" && data.status !== "draft") {
+      await app.api.workflows.requireApproval(approvalOf(data.id))
+    }
     const paidOn = data.status === "paid" ? new Date().toISOString().slice(0, 10) : null
     const [updated] = await db
       .update(invoice)
       .set({ status: data.status, paidOn })
-      .where(eq(invoice.id, data.id))
+      // Only from the status just checked, so one that went back to drafts meanwhile still needs its approval.
+      .where(and(eq(invoice.id, data.id), eq(invoice.status, current.status)))
       .returning({ id: invoice.id })
     if (!updated) {
-      throw notFound()
+      throw new Error("Someone else just changed this invoice. Reload the page and try again.")
     }
   })

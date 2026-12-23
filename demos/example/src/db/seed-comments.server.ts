@@ -1,11 +1,9 @@
 import { mentionToken } from "@better-apps/mentions"
-import { count, inArray } from "drizzle-orm"
+import { count } from "drizzle-orm"
 import type { app as App } from "../better-apps.server"
-import { user } from "./auth-schema"
 import { commentThread } from "./better-apps-schema"
 import { db } from "./database.server"
-
-type Person = "ada" | "grace" | "alan"
+import { findDemoPeople, type Person } from "./demo-people.server"
 
 interface SeedComment {
   by: Person
@@ -120,32 +118,19 @@ const threads: SeedThread[] = [
   }
 ]
 
-const emails: Record<Person, string> = {
-  ada: "ada@example.com",
-  grace: "grace@example.com",
-  alan: "alan@example.com"
-}
-
 /**
  * Adds a few conversations on the sample invoices on the first start, written through the features as the demo
  * people would write them, so the invoices have comments, mentions and reactions to look at.
  */
 export async function seedComments(app: typeof App) {
   const [existing] = await db.select({ threads: count() }).from(commentThread)
-  if (existing?.threads) {
+  const people = await findDemoPeople()
+  if (existing?.threads || !people) {
     return
   }
-  const rows = await db
-    .select({ id: user.id, email: user.email })
-    .from(user)
-    .where(inArray(user.email, Object.values(emails)))
-  const ids = Object.fromEntries(rows.map((row) => [row.email, row.id]))
-  const idOf = (person: Person) => ids[emails[person]] as string
-  if (Object.values(emails).some((email) => !ids[email])) {
-    return
-  }
-  const as = (person: Person) => ({ actor: { userId: idOf(person), orgId: null, roles: [] } })
-  const body = (text: string) => text.replace(/@(ada|grace|alan)\b/g, (_, person: Person) => mentionToken(idOf(person)))
+  const as = (person: Person) => ({ actor: { userId: people[person], orgId: null, roles: [] } })
+  const body = (text: string) =>
+    text.replace(/@(ada|grace|alan)\b/g, (_, person: Person) => mentionToken(people[person]))
 
   for (const thread of threads) {
     const [first, ...replies] = thread.comments as [SeedComment, ...SeedComment[]]

@@ -118,6 +118,186 @@ export const reactionMove = sqliteTable(
   (table) => [index("reaction_move_by_time").on(table.heldAt)]
 )
 
+export const workflow = sqliteTable(
+  "workflow",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").default("").notNull(),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    subjectTypes: text("subject_types", { mode: "json" }).notNull(),
+    definition: text("definition", { mode: "json" }).notNull(),
+    enabled: integer("enabled", { mode: "boolean" }).default(true).notNull(),
+    version: integer("version").notNull()
+  },
+  (table) => [uniqueIndex("workflow_by_key").on(table.orgId, table.key)]
+)
+
+export const workflowRun = sqliteTable(
+  "workflow_run",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").default("").notNull(),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    spot: text("spot").default("").notNull(),
+    anchorKind: text("anchor_kind"),
+    anchor: text("anchor", { mode: "json" }),
+    anchorVersion: text("anchor_version"),
+    flow: text("flow").notNull(),
+    flowVersion: integer("flow_version"),
+    definition: text("definition", { mode: "json" }).notNull(),
+    state: text("state", {
+      enum: ["running", "approved", "rejected", "cancelled", "lapsed"]
+    })
+      .default("running")
+      .notNull(),
+    stepId: text("step_id"),
+    blocked: integer("blocked", { mode: "boolean" }).default(false).notNull(),
+    blockedBy: text("blocked_by", { mode: "json" }),
+    version: text("version"),
+    title: text("title"),
+    data: text("data", { mode: "json" }),
+    givenData: text("given_data", { mode: "json" }),
+    approvers: text("approvers", { mode: "json" }).notNull(),
+    batch: text("batch"),
+    starterUserId: text("starter_user_id"),
+    starterPersonId: text("starter_person_id"),
+    starterName: text("starter_name"),
+    starterEmail: text("starter_email"),
+    starterLeft: integer("starter_left", { mode: "boolean" }).default(false).notNull(),
+    removals: integer("removals").default(0).notNull(),
+    activeKey: text("active_key").unique(),
+    latestKey: text("latest_key").unique(),
+    number: integer("number").notNull(),
+    lastNumber: integer("last_number").notNull(),
+    progress: text("progress", { mode: "json" }).notNull(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    decidedAt: integer("decided_at", { mode: "timestamp_ms" }),
+    validUntil: integer("valid_until", { mode: "timestamp_ms" })
+  },
+  (table) => [
+    index("workflow_run_by_record").on(table.subjectType, table.subjectId, table.flow, table.number),
+    index("workflow_run_by_org").on(table.orgId, table.state, table.blocked, table.startedAt)
+  ]
+)
+
+export const workflowStep = sqliteTable(
+  "workflow_step",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => workflowRun.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    number: integer("number").notNull(),
+    state: text("state", {
+      enum: ["open", "approved", "rejected", "changesRequested", "overdue", "passedOver", "cancelled"]
+    }).notNull(),
+    asked: text("asked", { mode: "json" }).notNull(),
+    ledTo: text("led_to"),
+    responseId: text("response_id"),
+    votes: text("votes", { mode: "json" }),
+    dueAt: integer("due_at", { mode: "timestamp_ms" }),
+    openedAt: integer("opened_at", { mode: "timestamp_ms" }).notNull(),
+    endedAt: integer("ended_at", { mode: "timestamp_ms" })
+  },
+  (table) => [uniqueIndex("workflow_step_by_number").on(table.runId, table.number)]
+)
+
+export const workflowAssignment = sqliteTable(
+  "workflow_assignment",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => workflowRun.id, { onDelete: "cascade" }),
+    stepId: text("step_id")
+      .notNull()
+      .references(() => workflowStep.id, { onDelete: "cascade" }),
+    orgId: text("org_id").default("").notNull(),
+    requirement: text("requirement").notNull(),
+    userId: text("user_id"),
+    role: text("role"),
+    personId: text("person_id"),
+    personName: text("person_name"),
+    personEmail: text("person_email"),
+    check: text("check"),
+    code: text("code").unique(),
+    open: integer("open", { mode: "boolean" }).default(true).notNull(),
+    dueBy: integer("due_by", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    index("workflow_assignment_by_step").on(table.stepId),
+    index("workflow_assignment_by_run").on(table.runId),
+    index("workflow_assignment_by_user").on(table.userId, table.open, table.dueBy),
+    index("workflow_assignment_by_person").on(table.personId, table.open, table.dueBy),
+    index("workflow_assignment_by_role").on(table.orgId, table.role, table.open, table.dueBy),
+    index("workflow_assignment_by_check").on(table.check, table.open, table.dueBy)
+  ]
+)
+
+export const workflowResponse = sqliteTable(
+  "workflow_response",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => workflowRun.id, { onDelete: "cascade" }),
+    stepId: text("step_id")
+      .notNull()
+      .references(() => workflowStep.id, { onDelete: "cascade" }),
+    orgId: text("org_id").default("").notNull(),
+    userId: text("user_id"),
+    personId: text("person_id"),
+    personName: text("person_name"),
+    personEmail: text("person_email"),
+    check: text("check"),
+    decision: text("decision", {
+      enum: ["approve", "reject", "changes", "abstain"]
+    }).notNull(),
+    note: text("note"),
+    data: text("data", { mode: "json" }),
+    private: integer("private", { mode: "boolean" }).default(false).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    retractedAt: integer("retracted_at", { mode: "timestamp_ms" })
+  },
+  (table) => [
+    index("workflow_response_by_run").on(table.runId),
+    index("workflow_response_by_user").on(table.userId),
+    index("workflow_response_by_person").on(table.personId)
+  ]
+)
+
+export const workflowLog = sqliteTable(
+  "workflow_log",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => workflowRun.id, { onDelete: "cascade" }),
+    orgId: text("org_id").default("").notNull(),
+    number: integer("number").notNull(),
+    type: text("type").notNull(),
+    stepId: text("step_id"),
+    responseId: text("response_id"),
+    userId: text("user_id"),
+    personId: text("person_id"),
+    personName: text("person_name"),
+    aboutUserId: text("about_user_id"),
+    aboutPersonId: text("about_person_id"),
+    aboutName: text("about_name"),
+    details: text("details", { mode: "json" }).notNull(),
+    private: integer("private", { mode: "boolean" }).default(false).notNull(),
+    eventId: text("event_id"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    uniqueIndex("workflow_log_by_number").on(table.runId, table.number),
+    index("workflow_log_by_org").on(table.orgId, table.createdAt)
+  ]
+)
+
 export const shortLink = sqliteTable(
   "short_link",
   {
@@ -308,6 +488,51 @@ export const commentRelations = relations(comment, ({ one }) => ({
   commentThread: one(commentThread, {
     fields: [comment.threadId],
     references: [commentThread.id]
+  })
+}))
+
+export const workflowRunRelations = relations(workflowRun, ({ many }) => ({
+  workflowSteps: many(workflowStep),
+  workflowAssignments: many(workflowAssignment),
+  workflowResponses: many(workflowResponse),
+  workflowLogs: many(workflowLog)
+}))
+
+export const workflowStepRelations = relations(workflowStep, ({ one, many }) => ({
+  workflowRun: one(workflowRun, {
+    fields: [workflowStep.runId],
+    references: [workflowRun.id]
+  }),
+  workflowAssignments: many(workflowAssignment),
+  workflowResponses: many(workflowResponse)
+}))
+
+export const workflowAssignmentRelations = relations(workflowAssignment, ({ one }) => ({
+  workflowRun: one(workflowRun, {
+    fields: [workflowAssignment.runId],
+    references: [workflowRun.id]
+  }),
+  workflowStep: one(workflowStep, {
+    fields: [workflowAssignment.stepId],
+    references: [workflowStep.id]
+  })
+}))
+
+export const workflowResponseRelations = relations(workflowResponse, ({ one }) => ({
+  workflowRun: one(workflowRun, {
+    fields: [workflowResponse.runId],
+    references: [workflowRun.id]
+  }),
+  workflowStep: one(workflowStep, {
+    fields: [workflowResponse.stepId],
+    references: [workflowStep.id]
+  })
+}))
+
+export const workflowLogRelations = relations(workflowLog, ({ one }) => ({
+  workflowRun: one(workflowRun, {
+    fields: [workflowLog.runId],
+    references: [workflowRun.id]
   })
 }))
 

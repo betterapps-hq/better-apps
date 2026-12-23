@@ -1,4 +1,5 @@
 import { elementAnchor } from "@better-apps/anchors"
+import { workflows, WorkflowsError } from "@better-apps/approval-workflows"
 import { attachments } from "@better-apps/attachments"
 import { comments, commentSubjectTypes } from "@better-apps/comments"
 import {
@@ -85,6 +86,7 @@ const notes = defineFeature({
 // Loaded when a check runs rather than with this file, so generating the schema never opens the database.
 const invoiceExists = async (id: string) => (await import("./invoices.server")).invoiceExists(id)
 const isOwner = async (userId: string) => (await import("./people.server")).isOwner(userId)
+const approvalRules = async () => import("./invoice-approval.server")
 
 /**
  * The records features attach to. Anyone signed in can see any invoice that exists; a real app would check the
@@ -118,6 +120,45 @@ const commentReactions = reactions({
   subjects: { [commentSubjectTypes.comment]: { canModerate: ({ actor }) => isOwner(actor.userId) } },
   emojis: ["👍", "🎉", "❤️", "👀"],
   maxPerUser: 1
+})
+
+/** Refuses to send an invoice back, or turn it down, without saying why. */
+function requireNote<Input extends { note?: string | undefined }>({ input }: { input: Input }) {
+  if (!input.note?.trim()) {
+    throw new WorkflowsError("INVALID_INPUT", "Add a note that says why.")
+  }
+  return input
+}
+
+/**
+ * A draft invoice is approved before it's sent, which `setInvoiceStatus` checks. The accountant checks it, and then the
+ * owner approves a larger one. Someone who asks for changes sends it back to whoever asked for approval, and it starts
+ * again from there. Nobody approves their own request.
+ */
+const invoiceApprovals = workflows({
+  flows: {
+    "invoice-approval": {
+      name: "Invoice approval",
+      steps: [
+        { key: "check", name: "Accounts check", requires: [{ group: "accounts" }] },
+        { key: "owner", name: "Owner approval", requires: [{ group: "owner", when: "needsOwner" }] }
+      ]
+    }
+  },
+  groups: {
+    accounts: async ({ run }) => (await approvalRules()).findCheckers(run),
+    owner: async () => (await approvalRules()).findOwners()
+  },
+  // Reads the invoice itself, so nothing a browser sends can get it past the owner.
+  conditions: { needsOwner: async ({ run }) => (await approvalRules()).needsOwner(run) },
+  subjects: {
+    invoice: {
+      flows: ["invoice-approval"],
+      canStart: async ({ subjectId }) => (await approvalRules()).isDraft(subjectId)
+    }
+  },
+  canManage: ({ actor }) => isOwner(actor.userId),
+  hooks: { before: { reject: requireNote, requestChanges: requireNote } }
 })
 
 /** Where the app answers: `BETTER_AUTH_URL`, or the dev server's or preview's address on your machine. */
@@ -230,6 +271,7 @@ export const features = [
   notes,
   invoiceComments,
   commentReactions,
+  invoiceApprovals,
   invoiceLinks,
   workspaceDomains,
   demoCustomer,
