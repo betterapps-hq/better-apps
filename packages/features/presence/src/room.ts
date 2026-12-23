@@ -452,15 +452,19 @@ export function createRoom<Socket extends object>(
   }
   restore()
 
-  /** Makes sure a person has a place for one more tab, or says why there's none. */
-  const makePlace = (arrival: Arrival, rules: ResolvedRules, now: number): Refusal | null => {
-    const waiting = admission.tickets()
-    const slot = slotOf(arrival)
-    for (const ticket of waiting) {
+  /** Takes back the tickets a tab hasn't used. */
+  const cancelTickets = (slot: string) => {
+    for (const ticket of admission.tickets()) {
       if (slotOf(ticket.arrival) === slot) {
         admission.cancel(ticket)
       }
     }
+  }
+
+  /** Makes sure a person has a place for one more tab, or says why there's none. */
+  const makePlace = (arrival: Arrival, rules: ResolvedRules, now: number): Refusal | null => {
+    const slot = slotOf(arrival)
+    cancelTickets(slot)
     const taken = new Map<string, Pick<Arrival, "key" | "limited">>()
     for (const place of [...live(now), ...admission.tickets().map((ticket) => ticket.arrival)]) {
       taken.set(slotOf(place), place)
@@ -475,6 +479,7 @@ export function createRoom<Socket extends object>(
       const ticket = admission.tickets().find((each) => each.arrival.key === arrival.key)
       if (oldest) {
         end(oldest, "REPLACED")
+        cancelTickets(slotOf(oldest))
       } else if (ticket) {
         admission.cancel(ticket)
       }

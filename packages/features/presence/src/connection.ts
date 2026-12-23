@@ -56,12 +56,13 @@ export function createConnection(options: {
   events: ConnectionEvents
 }) {
   const { join, events } = options
-  let run: AbortController | null = null
+  let isRunning = false
   /** The connection the room welcomed. */
   let active: Link | null = null
   /** The one that's opening, to take its place. */
   let next: Link | null = null
-  let isJoining = false
+  /** The request to join that's waiting for its answer. */
+  let joining: AbortController | null = null
   let failures = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   /** What a page that isn't connected waits for before it tries again. */
@@ -84,6 +85,18 @@ export function createConnection(options: {
     } catch {
       // It never opened.
     }
+  }
+
+  /** Leaves the room, and gives up on a connection that's on its way: the request for it, or one that's opening. */
+  const leave = () => {
+    joining?.abort()
+    joining = null
+    drop(next)
+    next = null
+    drop(active)
+    active = null
+    clearTimeout(timer)
+    waitingFor = null
   }
 
   const refuse = (error: BetterAppsClientError) => {
@@ -136,12 +149,10 @@ export function createConnection(options: {
         link.closing === "REPLACED"
           ? "A newer tab took this one's place."
           : "This page sent more than its share. It joins again shortly."
-      // The room means the tab, so a connection that was about to be renewed goes too.
-      drop(active)
-      active = null
+      // The room means the tab, so whichever connection it closed, the other one goes too.
+      leave()
       events.refused(new BetterAppsClientError(link.closing, message, { status: 0 }))
       if (link.closing === "REPLACED") {
-        clearTimeout(timer)
         waitingFor = "use"
       } else {
         tryIn(backoff(failures, 10_000, 120_000), "room")
@@ -158,7 +169,7 @@ export function createConnection(options: {
       return
     }
     events.dropped()
-    if (!next && !isJoining) {
+    if (!next && !joining) {
       if (link.closing === "ENDED") {
         tryIn(between(1000, 3000), "network")
       } else {
@@ -239,22 +250,22 @@ export function createConnection(options: {
   }
 
   const attempt = async () => {
-    const signal = run?.signal
-    if (!signal || isJoining || next) {
+    if (!isRunning || joining || next) {
       return
     }
     clearTimeout(timer)
     waitingFor = null
-    isJoining = true
+    const request = new AbortController()
+    joining = request
     try {
-      const grant = await join(signal)
-      if (!signal.aborted) {
-        isJoining = false
+      const grant = await join(request.signal)
+      if (!request.signal.aborted) {
+        joining = null
         open(grant)
       }
     } catch (error) {
-      if (!signal.aborted) {
-        isJoining = false
+      if (!request.signal.aborted) {
+        joining = null
         failed(error)
       }
     }
@@ -268,7 +279,7 @@ export function createConnection(options: {
 
   return {
     start() {
-      run = new AbortController()
+      isRunning = true
       failures = 0
       if (typeof window !== "undefined") {
         window.addEventListener("online", retry)
@@ -276,15 +287,8 @@ export function createConnection(options: {
       void attempt()
     },
     stop() {
-      run?.abort()
-      run = null
-      isJoining = false
-      clearTimeout(timer)
-      waitingFor = null
-      drop(next)
-      drop(active)
-      next = null
-      active = null
+      isRunning = false
+      leave()
       if (typeof window !== "undefined") {
         window.removeEventListener("online", retry)
       }

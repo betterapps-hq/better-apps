@@ -300,6 +300,19 @@ describe("a room's limits", () => {
     expect(tabs[1]?.messages.at(-1)).toEqual({ closing: "REPLACED" })
   })
 
+  it("take back the unused ticket of a tab they close for a newer one", async () => {
+    const { connect, open, enter } = setup()
+    const oldest = await enter({ userId: "ada" }, { tab: "oldest" })
+    const renewal = await connect({ userId: "ada" }, { tab: "oldest" })
+    await tick(1)
+    for (let count = 0; count < limits.connectionsPerPerson; count += 1) {
+      await enter({ userId: "ada" })
+    }
+    await tick()
+    expect(oldest.closedWith()).toBe(4001)
+    expect((await open(renewal)).closedWith()).toBe(1006)
+  })
+
   it("count unused tickets, which work once and for a minute", async () => {
     const { connect, open, refusal } = setup({ maxConnections: 2 })
     const first = await connect({ userId: "ada" }, { tab: "one" })

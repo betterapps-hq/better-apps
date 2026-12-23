@@ -8,17 +8,23 @@ import type { setup, Visitor } from "./app.js"
 export interface Network {
   /** What each call to the server does instead, such as fail. */
   fail: (() => Response | Promise<Response>) | null
+  /** Whether new connections never open. */
+  isStuck: boolean
 }
 
 export function browser(server: ReturnType<typeof setup>, visitor: Visitor) {
   const { app, live, headersOf } = server
-  const network: Network = { fail: null }
+  const network: Network = { fail: null, isStuck: false }
   const sockets: InstanceType<typeof live.WebSocket>[] = []
   let person = visitor
   let joins = 0
+  let held: Promise<void> | null = null
   class WebSocket extends live.WebSocket {
     constructor(url: string, protocols: string[]) {
-      super(url, protocols)
+      super(url, network.isStuck ? [] : protocols)
+      if (network.isStuck) {
+        this.addEventListener("close", (event) => event.stopImmediatePropagation(), { once: true })
+      }
       sockets.push(this)
     }
   }
@@ -33,7 +39,9 @@ export function browser(server: ReturnType<typeof setup>, visitor: Visitor) {
       for (const [name, value] of Object.entries(headersOf(person))) {
         headers.set(name, value)
       }
-      return app.handler(new Request(url, { ...init, headers }))
+      const answer = await app.handler(new Request(url, { ...init, headers }))
+      await held
+      return answer
     }
   })
   return {
@@ -43,6 +51,15 @@ export function browser(server: ReturnType<typeof setup>, visitor: Visitor) {
     /** Every connection this browser opened, the latest last. */
     sockets,
     joins: () => joins,
+    /** Keeps the server's answers from the page, until the function it returns is called. */
+    hold: () => {
+      let release: (() => void) | undefined
+      held = new Promise((resolve) => (release = resolve))
+      return () => {
+        held = null
+        release?.()
+      }
+    },
     /** Changes who's there without the page knowing, as signing out does. */
     become: (next: Visitor) => void (person = next)
   }

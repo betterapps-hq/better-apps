@@ -257,6 +257,49 @@ describe("getting over trouble", () => {
     expect(record.store.getSnapshot()).toMatchObject({ connection: "open", error: null })
     expect(sockets).toHaveLength(2)
   })
+
+  it.each(["being answered", "opening"])(
+    "waits to be used when a newer tab takes its place with a renewal %s",
+    async (step) => {
+      const { server, ada, adas } = await together({ accessTtl: 180 })
+      const release = step === "being answered" ? ada.hold() : null
+      ada.network.isStuck = step === "opening"
+      await tick(100_000)
+      expect(ada.joins()).toBe(2)
+      for (let count = 0; count < 10; count += 1) {
+        await server.enter({ userId: "ada" })
+      }
+      await tick()
+      const opened = ada.sockets.length
+      expect(adas.store.getSnapshot()).toMatchObject({ connection: "refused", error: { code: "REPLACED" } })
+      ada.network.isStuck = false
+      release?.()
+      await tick(60_000)
+      expect(ada.sockets).toHaveLength(opened)
+      expect(adas.store.getSnapshot()).toMatchObject({ connection: "refused", error: { code: "REPLACED" } })
+      use()
+      await tick()
+      expect(adas.store.getSnapshot().connection).toBe("open")
+    }
+  )
+
+  it("waits a while when the room closes it for sending too much during a renewal", async () => {
+    const { ada, adas } = await together({ accessTtl: 180 })
+    const release = ada.hold()
+    await tick(100_000)
+    expect(ada.joins()).toBe(2)
+    for (let sent = 0; sent < 1000; sent += 1) {
+      ada.sockets[0]?.send("{}")
+    }
+    await tick()
+    release()
+    await tick(4000)
+    expect(ada.sockets).toHaveLength(1)
+    expect(adas.store.getSnapshot()).toMatchObject({ connection: "refused", error: { code: "RATE_LIMITED" } })
+    await tick(10_000)
+    expect(ada.sockets).toHaveLength(2)
+    expect(adas.store.getSnapshot()).toMatchObject({ connection: "open", error: null })
+  })
 })
 
 describe("what a page shares", () => {
