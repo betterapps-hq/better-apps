@@ -25,6 +25,15 @@ export interface ThreadMovedData extends ThreadDeletedData {
   fromOrgId: string
 }
 
+/** Someone without an account whose words were erased, and the comments one step of `removePerson` erased. */
+export interface PersonRemovedData {
+  /** The id their comments had, such as the email address a link was made for. */
+  id: string
+  /** The organization it was kept to, or `null` for records outside any. Missing when it was everywhere. */
+  orgId?: string | null | undefined
+  commentIds: string[]
+}
+
 /** A thread's anchor, as `thread.anchorUpdated` reports the previous one. */
 export interface StoredAnchor {
   kind: string
@@ -50,7 +59,8 @@ export const commentEvents = {
   "thread.moved": defineEvent<ThreadMovedData>(),
   "subject.moved": defineEvent<{ subjectType: string; subjectId: string; toOrgId: string }>(),
   "subject.removed": defineEvent<{ subjectType: string; subjectId: string }>(),
-  "user.removed": defineEvent<{ userId: string }>()
+  "user.removed": defineEvent<{ userId: string }>(),
+  "person.removed": defineEvent<PersonRemovedData>()
 }
 
 /** The data of each comments event, by type. */

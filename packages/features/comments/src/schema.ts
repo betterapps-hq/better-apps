@@ -1,4 +1,4 @@
-import type { FeatureSchema, FieldAttribute } from "better-apps"
+import type { Author, FeatureSchema, FieldAttribute } from "better-apps"
 
 /** Typed columns an app adds to threads or comments. The CLI generates them with the rest of the schema. */
 export interface AdditionalFields {
@@ -47,8 +47,12 @@ export type CommentThread = {
   anchorVersion: string | null
   status: "open" | "resolved"
   resolvedAt: Date | null
+  /** Whoever resolved it, of the type `resolvedByType` says. */
   resolvedBy: string | null
+  resolvedByType: Author["type"] | null
+  /** Whoever started it: a user id, or an id of the type `createdByType` says. */
   createdBy: string
+  createdByType: Author["type"]
   createdAt: Date
   /** When the newest comment was written, deleted or not. */
   lastActivityAt: Date
@@ -62,11 +66,17 @@ export type Comment = {
   id: string
   threadId: string
   orgId: string
-  /** `user`, `external` for people without an account, or `system` for bots. */
-  authorType: "user" | "external" | "system"
-  /** A user id, or the id server code gave an external or system author (`""` without one). */
+  /**
+   * `user`, `external` for someone the app or a share names, `guest` for someone nobody has, or `system` for bots.
+   * Nobody checked a guest's name, so say they're a guest beside it.
+   */
+  authorType: Author["type"]
+  /** A user id, a guest's id, or the id of an external or system author. `""` without one. */
   authorId: string
-  /** Stored only for external and system authors, who the identity adapter can't look up. */
+  /**
+   * The name of anyone but a user, whom the identity adapter looks up. `""` is a guest who gave none, and `null` a user,
+   * or someone whose name was erased.
+   */
   authorName: string | null
   format: string
   /** `null` once the comment is deleted, or its author removed. */
@@ -78,6 +88,9 @@ export type Comment = {
   deletedAt: Date | null
   metadata: Record<string, unknown> | null
 }
+
+/** Every kind of author, as the columns that say whose an id is store them. */
+const authorTypes = ["user", "external", "guest", "system"] as const satisfies readonly Author["type"][]
 
 export const threadModel = "commentThread"
 export const commentModel = "comment"
@@ -97,7 +110,9 @@ export function commentsSchema(additional: AdditionalFields = {}): FeatureSchema
         status: { type: ["open", "resolved"], defaultValue: "open" },
         resolvedAt: { type: "date", required: false },
         resolvedBy: { type: "string", required: false },
+        resolvedByType: { type: authorTypes, required: false },
         createdBy: { type: "string" },
+        createdByType: { type: authorTypes, defaultValue: "user" },
         createdAt: { type: "date" },
         lastActivityAt: { type: "date" },
         commentCount: { type: "number", defaultValue: 0 },
@@ -115,7 +130,7 @@ export function commentsSchema(additional: AdditionalFields = {}): FeatureSchema
       fields: {
         threadId: { type: "string", references: { model: threadModel, field: "id", onDelete: "cascade" } },
         orgId: { type: "string", defaultValue: "" },
-        authorType: { type: ["user", "external", "system"] },
+        authorType: { type: authorTypes },
         authorId: { type: "string" },
         authorName: { type: "string", required: false },
         format: { type: "string", defaultValue: "text" },

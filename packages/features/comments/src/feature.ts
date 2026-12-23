@@ -16,6 +16,7 @@ import type {
   CreateThreadInput,
   EditCommentInput,
   ReplyInput,
+  ShownAuthor,
   ThreadTarget,
   TypesOf,
   UpdateAnchorInput,
@@ -36,8 +37,9 @@ import {
 } from "./reads.js"
 import type { Config, Context } from "./runtime.js"
 import { commentModel, commentsSchema, threadModel, type Comment, type CommentThread } from "./schema.js"
+import type { ShownComment } from "./shown.js"
 import { commentGrants, commentSubjects } from "./subjects.js"
-import { moveSubject, recountThreads, removeSubject, removeUser, type UpkeepStep } from "./upkeep.js"
+import { moveSubject, recountThreads, removePerson, removeSubject, removeUser, type UpkeepStep } from "./upkeep.js"
 import {
   createThread,
   deleteComment,
@@ -96,7 +98,7 @@ export type SuggestMentionsInput<SubjectType extends string = string> =
 /** What `createThread` and `reply` return. */
 export interface WriteResult<Thread, Message> {
   thread: Thread
-  comment: Message
+  comment: ShownComment<Message>
   /** Mentions that won't notify anyone because those users can't view the thread. Only moderators get the list. */
   droppedMentions: string[]
 }
@@ -191,21 +193,24 @@ export function comments<const Options extends CommentsOptions>(options: Options
         inputs.countThreads,
         countThreads
       ),
-      createThread: action<CreateThreadInput<Types>, WriteResult<Thread, Message>>(inputs.createThread, createThread),
-      reply: action<ReplyInput<Types>, WriteResult<Thread, Message>>(inputs.reply, reply),
-      editComment: action<EditCommentInput<Types>, { comment: Message; droppedMentions: string[] }>(
-        inputs.editComment,
-        editComment
+      createThread: action<CreateThreadInput<Types> & ShownAuthor, WriteResult<Thread, Message>>(
+        inputs.createThread,
+        createThread
       ),
-      deleteComment: action<CommentTarget, { comment: Message; threadDeleted: boolean }>(
+      reply: action<ReplyInput<Types> & ShownAuthor, WriteResult<Thread, Message>>(inputs.reply, reply),
+      editComment: action<
+        EditCommentInput<Types> & ShownAuthor,
+        { comment: ShownComment<Message>; droppedMentions: string[] }
+      >(inputs.editComment, editComment),
+      deleteComment: action<CommentTarget & ShownAuthor, { comment: ShownComment<Message>; threadDeleted: boolean }>(
         inputs.deleteComment,
         deleteComment
       ),
-      resolveThread: action<ThreadTarget, Thread>(inputs.thread, resolveThread),
-      reopenThread: action<ThreadTarget, Thread>(inputs.thread, reopenThread),
-      updateThread: action<UpdateThreadInput<Types>, Thread>(inputs.updateThread, updateThread),
-      updateAnchor: action<UpdateAnchorInput<Types>, Thread>(inputs.updateAnchor, updateAnchor),
-      deleteThread: action<ThreadTarget, { threadId: string }>(inputs.thread, deleteThread),
+      resolveThread: action<ThreadTarget & ShownAuthor, Thread>(inputs.thread, resolveThread),
+      reopenThread: action<ThreadTarget & ShownAuthor, Thread>(inputs.thread, reopenThread),
+      updateThread: action<UpdateThreadInput<Types> & ShownAuthor, Thread>(inputs.updateThread, updateThread),
+      updateAnchor: action<UpdateAnchorInput<Types> & ShownAuthor, Thread>(inputs.updateAnchor, updateAnchor),
+      deleteThread: action<ThreadTarget & ShownAuthor, { threadId: string }>(inputs.thread, deleteThread),
       suggestMentions: action<SuggestMentionsInput<Types["subjectType"]>, IdentityUser[]>(
         inputs.suggestMentions,
         suggestMentions
@@ -219,6 +224,10 @@ export function comments<const Options extends CommentsOptions>(options: Options
         UpkeepStep
       >(inputs.moveSubject, moveSubject),
       removeUser: serverAction<{ userId: string }, UpkeepStep>(inputs.removeUser, removeUser),
+      removePerson: serverAction<{ id: string; orgId?: string | null | undefined }, UpkeepStep>(
+        inputs.removePerson,
+        removePerson
+      ),
       recountThreads: serverAction<
         { threadIds: readonly string[] } | { subjectType: Types["subjectType"]; subjectId: string; cursor?: string },
         UpkeepStep & { cursor: string | null }

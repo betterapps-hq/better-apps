@@ -90,6 +90,8 @@ function queryAt(text: string, caret: number): { start: number; query: string } 
 interface MentionTextareaProps extends Omit<ComponentProps<"textarea">, "value" | "onChange"> {
   draft: Draft
   onDraftChange(draft: Draft): void
+  /** Whether what's typed can mention people, which someone without an account can't. It can, by default. */
+  mentions?: boolean | undefined
   /** The thread being replied to, or the subject a new thread starts on, which decides who can be mentioned. */
   target: { threadId: string } | Subject
   /** Called on Ctrl+Enter or ⌘+Enter. */
@@ -105,6 +107,7 @@ interface MentionTextareaProps extends Omit<ComponentProps<"textarea">, "value" 
 export function MentionTextarea({
   draft,
   onDraftChange,
+  mentions = true,
   target,
   onSubmitShortcut,
   onCancel,
@@ -189,7 +192,7 @@ export function MentionTextarea({
     }
   }
 
-  const describedBy = [props["aria-describedby"], hintId].filter(Boolean).join(" ")
+  const describedBy = [props["aria-describedby"], mentions && hintId].filter(Boolean).join(" ") || undefined
 
   return (
     <div className="mention-field">
@@ -199,14 +202,16 @@ export function MentionTextarea({
         value={draft.text}
         onChange={(event) => {
           onDraftChange({ ...draft, text: event.target.value })
-          setQuery(queryAt(event.target.value, event.target.selectionStart))
+          setQuery(mentions ? queryAt(event.target.value, event.target.selectionStart) : null)
         }}
         onKeyDown={handleKeyDown}
         onBlur={() => setQuery(null)}
       />
-      <span id={hintId} className="visually-hidden">
-        Type @ and a name to mention someone.
-      </span>
+      {mentions && (
+        <span id={hintId} className="visually-hidden">
+          Type @ and a name to mention someone.
+        </span>
+      )}
       <output className="visually-hidden">
         {open && current
           ? `${current.name}, ${suggestions.indexOf(current) + 1} of ${suggestions.length}. Enter picks, arrow keys move.`

@@ -1,9 +1,17 @@
 import type { AnchorKind } from "@better-apps/anchors"
-import type { Actor, Author, StandardSchemaV1, SubjectArgs } from "better-apps"
+import type { Actor, Author, Share, StandardSchemaV1, SubjectArgs, SubjectRef } from "better-apps"
 import type { BodyFormat } from "./formats.js"
 import type { AdditionalFields, CommentThread, InferFields } from "./schema.js"
 
 type Check<Args> = (args: Args) => boolean | Promise<boolean>
+
+/** What `canCommentWhenShared` receives: one thing shared on a record, and who's visiting. */
+export interface SharedArgs extends SubjectRef {
+  /** What was shared, such as a link the visitor opened, with the app's own `metadata` on it. */
+  share: Share
+  /** The signed-in user, or `null` for a guest or a person the share was made for. */
+  actor: Actor | null
+}
 
 /**
  * How comments work on one subject type, such as `invoice`. Who can see a subject, and so its threads, comes from the
@@ -13,11 +21,20 @@ type Check<Args> = (args: Args) => boolean | Promise<boolean>
 export interface CommentRules {
   /** Whether the actor can create threads, reply, and resolve or reopen threads. */
   canComment: Check<SubjectArgs>
+  /**
+   * Whether something shared on a record, such as a link, lets its visitor do what `canComment` does: create threads,
+   * reply, resolve and reopen threads, and change their own. Nobody, by default. It's asked when `canComment` doesn't
+   * already allow it, once for each share, and one yes is enough. It only ever reaches default threads.
+   */
+  canCommentWhenShared?: Check<SharedArgs> | undefined
   /** Whether the actor can delete any comment or thread, move any anchor and change a thread's visibility. Nobody, by default. */
   canModerate?: Check<SubjectArgs> | undefined
   /** Extra visibilities, such as `staff`, each with a check saying who can see threads in it. */
   visibility?: Readonly<Record<string, Check<SubjectArgs>>> | undefined
-  /** A schema that lets clients write a thread's `metadata`. Without one, only server code writes it. */
+  /**
+   * A schema that lets clients write a thread's `metadata`. Without one, only server code writes it. People only a share
+   * lets in can give it to a thread they start, but not change it later, since they aren't shown it.
+   */
   metadata?: StandardSchemaV1<unknown, Record<string, unknown>> | undefined
   /** Whether a user can be mentioned in a thread. The default is whether they can view it. */
   canMention?: Check<{ actor: Actor; thread: CommentThread }> | undefined
@@ -25,9 +42,12 @@ export interface CommentRules {
 
 /** What every before hook receives. */
 export interface HookArgs<Input> {
-  /** The signed-in user, or `null` for server code that names an author. */
+  /** The signed-in user, or `null` for a visitor without an account and for server code that names an author. */
   actor: Actor | null
+  /** Who the write belongs to: a user, a person a share was made for, a guest with the name they typed, or a bot. */
   author: Author
+  /** The request that asked for it, such as to limit how fast an address writes. `null` when server code did without one. */
+  request: Request | null
   /** The thread the action targets, or `null` for `createThread`. */
   thread: CommentThread | null
   input: Input
@@ -111,6 +131,15 @@ export interface TypesOf<Options extends CommentsOptions> {
   commentFields: Options["additionalFields"] extends { comment: infer Fields }
     ? InferFields<Fields>
     : Record<never, never>
+}
+
+/**
+ * Who a write says it belongs to: the `author` a read's `viewer` showed, with the name a guest typed. When that's no
+ * longer who the caller is, the write is refused, so nobody's words go out as someone else's. A signed-in user can leave
+ * it out. Anyone else can't.
+ */
+export interface ShownAuthor {
+  author?: Author | null | undefined
 }
 
 /** A thread id, for actions on a thread. */
