@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Pin only by ids, by data attributes that name an element (`data-id`, `data-testid` and those ending in `-id`) and by the ones an app lists in `attributes`. One that holds state, such as `data-status`, could put a pin on another element for the next viewer. Stored anchors resolve as before",
+  "packageName": "@better-apps/anchors",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
