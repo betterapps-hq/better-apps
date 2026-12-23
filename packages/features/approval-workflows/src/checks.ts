@@ -6,15 +6,13 @@ import { sortedJson } from "./json.js"
 import { engineOf, findRun, findStep, loadAround, notRetracted, type Context, type Engine } from "./loadRun.js"
 import type { CheckAnswer, RespondInput } from "./options.js"
 import { nobody } from "./people.js"
+import { isRepeat } from "./repeats.js"
 import { addResponse, findOpen, requireOpen, requireSmall, stepEnded, takeBack, withdraw } from "./respond.js"
 import { runHook } from "./rules.js"
 import {
   assignmentModel,
-  logModel,
   responseModel,
-  stepModel,
   type AssignmentRow,
-  type LogRow,
   type ResponseRow,
   type RunRow,
   type StepRow
@@ -113,41 +111,6 @@ export async function answerStep(
   return run.id
 }
 
-/**
- * Whether a check has said this already and won't be asked again, so a program that never heard back can repeat itself.
- * Once the record has changed or the run has gone back, the same words are about something new, and came too early.
- */
-async function isRepeat({ db }: Engine, run: RunRow, { check, decision }: CheckAnswer): Promise<boolean> {
-  const where = [{ field: "runId", value: run.id }]
-  const [answers, rows, steps] = await Promise.all([
-    db.findMany<ResponseRow>({
-      model: responseModel,
-      where: [...where, { field: "check", value: check }, notRetracted]
-    }),
-    db.findMany<LogRow>({
-      model: logModel,
-      where: [...where, { field: "type", operator: "in", value: ["response.recorded", "run.updated", "step.opened"] }],
-      sortBy: { field: "number", direction: "desc" }
-    }),
-    db.findMany<StepRow>({ model: stepModel, where })
-  ])
-  const byId = new Map(answers.map((answer) => [answer.id, answer]))
-  const index = rows.findIndex(({ responseId }) => responseId !== null && byId.has(responseId))
-  const last = byId.get(rows[index]?.responseId ?? "")
-  if (last?.decision !== decision) {
-    return false
-  }
-  const order = run.definition.steps.map(({ key }) => key)
-  const placeOf = (stepId: string | null) => order.indexOf(steps.find(({ id }) => id === stepId)?.key ?? "")
-  const since = rows.slice(0, index)
-  const isChanged = since.some(
-    ({ type, details }) => type === "run.updated" && details.changed?.some((part) => part !== "title")
-  )
-  // The first step to open since is the one the answer led to, even when that was back.
-  const others = since.filter(({ type }) => type === "step.opened").slice(0, -1)
-  return !isChanged && !others.some(({ stepId }) => placeOf(stepId) <= placeOf(last.stepId))
-}
-
 type NamedRecord = { subjectType: string; subjectId: string; spot?: string | undefined; flow: string }
 
 /** Responds for a record's open run, wherever that is. Returns `null` when no step of it is waiting on the check. */
@@ -171,12 +134,13 @@ export async function answerRecord(
   if (run.version !== null && run.version !== version) {
     return null
   }
-  const { step, assignments } = await loadAround(engine.db, run)
+  const loaded = await loadAround(engine.db, run)
+  const { step, assignments } = loaded
   const isWaiting = step?.state === "open" && assignments.some((row) => row.check === answer.check)
   if (isWaiting && (await answerAt(config, caller, { run, step }, answer))) {
     return run.id
   }
-  return (await isRepeat(engine, run, answer)) ? run.id : null
+  return (await isRepeat(engine, loaded, answer)) ? run.id : null
 }
 
 /** Responds for a check, for the app's own server. */

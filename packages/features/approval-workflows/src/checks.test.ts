@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vite-plus/test"
-import { day, hour, named, pathOf, refusal, sam, setup, stepOf, stopTheClock, visit } from "../test/app.js"
+import { describe, expect, it, vi } from "vite-plus/test"
+import { day, hour, named, pathOf, refusal, sam, setup, stepOf, stopTheClock, visit, type UserId } from "../test/app.js"
 import type { Flow, WorkflowsOptions } from "./index.js"
 import { WorkflowsError } from "./index.js"
 
@@ -225,6 +225,17 @@ describe("respond by naming the record", () => {
     expect(await api.respond(approve)).toBeNull()
   })
 
+  it("doesn't take new work for a repeat when someone else at its step sent the run back", async () => {
+    const { api, as, stepId, runId, now } = await atBrand()
+    await api.respond(approve)
+    await api.reject({ stepId }, as("lea"))
+    expect((await now())?.step?.key).toBe("designer")
+    expect(await api.respond(approve)).toBeNull()
+    // Its step opens again, and waits for a new answer.
+    await api.approve({ stepId: stepOf({ run: await now() }) }, as("dana"))
+    expect(await api.respond(approve)).toMatchObject({ id: runId, step: { key: "brand", waitingOn: { checks: [] } } })
+  })
+
   it("doesn't take new work for a repeat, once the run has gone back or the record has changed", async () => {
     const back = await atBrand()
     await back.api.respond(approve)
@@ -232,10 +243,173 @@ describe("respond by naming the record", () => {
     await back.api.requestChanges({ stepId: stepOf({ run }) }, back.as("mia"))
     expect(await back.api.respond(approve)).toBeNull()
 
+    const last = await atBrand()
+    await last.api.approve({ stepId: last.stepId }, last.as("lea"))
+    const ended = await last.api.respond(approve)
+    expect(ended?.step?.key).toBe("finance")
+    await last.api.requestChanges({ stepId: stepOf({ run: ended }) }, last.as("mia"))
+    expect(await last.api.respond(approve)).toBeNull()
+
     const changed = await atBrand()
     await changed.api.respond({ ...approve, decision: "reject" })
     await changed.api.changed({ ...design, version: "v2" })
     expect(await changed.api.respond({ ...approve, version: "v2", decision: "reject" })).toBeNull()
+  })
+})
+
+describe("repeating an answer that names the record", () => {
+  const approve = { ...record, check: "brand", decision: "approve" } as const
+  const reject = { ...approve, decision: "reject" } as const
+  const draft = { key: "draft", requires: [{ check: "brand" }] } as const
+  const legal = { key: "legal", requires: [{ group: "legal" }] } as const
+  const final = { key: "final", requires: [{ check: "brand" }] } as const
+  const manager = { key: "manager", requires: [{ group: "finance" }] } as const
+
+  /** A run at its first step, with what a program outside the app gets when it answers. */
+  async function begin(flow: Omit<Flow, "name">, extra: Partial<Omit<WorkflowsOptions, "flows">> = {}) {
+    const app = setup({ review: { name: "Review", ...flow } }, extra)
+    const { api, as } = app
+    await api.start(record, as("dana"))
+    const now = async () => (await api.get(record, as("ada"))).run
+    const at = async () => (await now())?.step?.key ?? (await now())?.state
+    const stepId = async () => stepOf({ run: await now() })
+    const answer = async (given: typeof approve | typeof reject) => ((await api.respond(given)) ? "counted" : null)
+    return { ...app, now, at, stepId, answer }
+  }
+
+  it("doesn't count while a later step that asks the check is still ahead", async () => {
+    const { api, as, at, stepId, answer } = await begin({ steps: [draft, legal, final] })
+    expect([await answer(approve), await at()]).toEqual(["counted", "legal"])
+    expect(await answer(approve)).toBeNull()
+    await api.approve({ stepId: await stepId() }, as("lea"))
+    expect([await at(), await answer(approve), await at()]).toEqual(["final", "counted", "approved"])
+    expect(await answer(approve)).toBe("counted")
+  })
+
+  it("doesn't count after a later step that asked the check ended without it", async () => {
+    const timed = { ...final, deadline: { dueAfter: hour }, on: { overdue: "rejected" } } as const
+    const { app, api, as, at, stepId, answer } = await begin({ steps: [draft, legal, timed] })
+    await answer(approve)
+    await api.approve({ stepId: await stepId() }, as("lea"))
+    vi.setSystemTime(new Date(Date.now() + hour * 1000))
+    expect(await answer(approve)).toBeNull()
+    await app.deliverEvents()
+    expect([await at(), await answer(approve)]).toEqual(["rejected", null])
+  })
+
+  it("doesn't count while an approval can still lead to a detour that asks the check", async () => {
+    const { api, as, at, stepId, answer } = await begin({
+      steps: [draft, { ...legal, on: { approve: "recheck" } }, manager],
+      detours: [{ key: "recheck", requires: [{ check: "brand" }], on: { approve: "manager" } }]
+    })
+    await answer(approve)
+    expect(await answer(approve)).toBeNull()
+    await api.approve({ stepId: await stepId() }, as("lea"))
+    expect([await at(), await answer(approve), await at()]).toEqual(["recheck", "counted", "manager"])
+    expect(await answer(approve)).toBe("counted")
+  })
+
+  it("doesn't count for an answer that led to a detour on its way to a step that asks the check", async () => {
+    const { at, answer } = await begin({
+      steps: [{ ...draft, on: { approve: "extra" } }, legal, final],
+      detours: [{ key: "extra", requires: [{ group: "finance" }], on: { approve: "legal" } }]
+    })
+    await answer(approve)
+    expect([await at(), await answer(approve)]).toEqual(["extra", null])
+  })
+
+  it("doesn't count for a rejection that led forward, to where a later step asks the check", async () => {
+    const { at, answer } = await begin({ steps: [{ ...draft, on: { reject: "legal" } }, manager, legal, final] })
+    await answer(reject)
+    expect([await at(), await answer(reject)]).toEqual(["legal", null])
+  })
+
+  it("doesn't count while a rejection can still lead to a later step that asks the check", async () => {
+    const { api, as, at, stepId, answer } = await begin({
+      steps: [
+        draft,
+        { ...legal, on: { approve: "approved", reject: "appeal" } },
+        { key: "appeal", requires: [{ group: "finance" }, { check: "brand" }] }
+      ]
+    })
+    await answer(approve)
+    expect(await answer(approve)).toBeNull()
+    await api.approve({ stepId: await stepId() }, as("lea"))
+    expect([await at(), await answer(approve)]).toEqual(["approved", "counted"])
+  })
+
+  it("counts once the run has ended before the later step that asks the check", async () => {
+    const { api, as, at, stepId, answer } = await begin({ steps: [draft, legal, final] })
+    await answer(approve)
+    await api.reject({ stepId: await stepId() }, as("lea"))
+    expect([await at(), await answer(approve)]).toEqual(["rejected", "counted"])
+  })
+
+  it("counts after the record gets a new title, which changes nothing the check looked at", async () => {
+    const { api, now, answer } = await begin({ steps: [draft, legal] })
+    await answer(approve)
+    await api.changed({ ...record, title: "Acme's new site" })
+    expect((await now())?.title).toBe("Acme's new site")
+    expect(await answer(approve)).toBe("counted")
+  })
+
+  it("counts for an answer that sent the run back past a step that didn't apply", async () => {
+    const { api, as, at, stepId, answer } = await begin(
+      {
+        steps: [
+          { key: "limit", requires: [{ group: "finance", when: "overLimit" }], on: { approve: "fix" } },
+          { key: "final", requires: [{ check: "brand" }, { group: "legal" }], on: { reject: "limit" } }
+        ],
+        detours: [{ key: "fix", requires: [{ starter: true }], on: { approve: "final" } }]
+      },
+      { conditions: { overLimit: () => false } }
+    )
+    await api.approve({ stepId: await stepId() }, as("dana"))
+    await answer(reject)
+    expect([await at(), await answer(reject)]).toEqual(["fix", "counted"])
+  })
+
+  it("counts once the run has passed over the later step that could have asked the check", async () => {
+    const { api, as, at, stepId, answer } = await begin(
+      { steps: [draft, legal, { ...final, requires: [{ check: "brand", when: "overLimit" }] }, manager] },
+      { conditions: { overLimit: () => false } }
+    )
+    await answer(approve)
+    expect(await answer(approve)).toBeNull()
+    await api.approve({ stepId: await stepId() }, as("lea"))
+    expect([await at(), await answer(approve)]).toEqual(["manager", "counted"])
+  })
+
+  it("counts when the run goes back, but not as far as the check's step", async () => {
+    const { api, as, at, stepId, answer } = await begin({
+      steps: [draft, legal, { ...manager, on: { changes: "legal" } }]
+    })
+    await answer(approve)
+    await api.approve({ stepId: await stepId() }, as("lea"))
+    await api.requestChanges({ stepId: await stepId() }, as("mia"))
+    expect([await at(), await answer(approve)]).toEqual(["legal", "counted"])
+  })
+
+  it("counts for the answer that sent the run back, until someone else does or its step opens again", async () => {
+    const flow = {
+      steps: [legal, { ...manager, on: { reject: "legal" } }, { ...final, on: { reject: "declined" } }],
+      detours: [{ key: "declined", requires: [{ starter: true }], on: { approve: "legal" } }]
+    } as const
+    const { api, as, at, stepId, answer } = await begin(flow)
+    const approveAs = async (...people: UserId[]) => {
+      for (const person of people) {
+        await api.approve({ stepId: await stepId() }, as(person))
+      }
+    }
+    await approveAs("lea", "mia")
+    await answer(reject)
+    expect([await at(), await answer(reject)]).toEqual(["declined", "counted"])
+    await approveAs("dana", "lea")
+    expect([await at(), await answer(reject)]).toEqual(["manager", "counted"])
+    await api.reject({ stepId: await stepId() }, as("mia"))
+    expect([await at(), await answer(reject)]).toEqual(["legal", null])
+    await approveAs("lea", "mia")
+    expect([await at(), await answer(approve), await at()]).toEqual(["final", "counted", "approved"])
   })
 })
 
@@ -409,6 +583,13 @@ describe("a check's token", () => {
     const early = setup({ review }, { checks })
     await early.api.start({ ...record, version: "v1" }, early.as("dana"))
     expect((await early.post("checks/brand", body, { authorization })).status).toBe(409)
+  })
+
+  it("answers 409 to a repeat once someone else has sent the run back, so the program tries again", async () => {
+    const { api, as, post, stepId } = await atBrand({ checks })
+    expect((await post("checks/brand", body, { authorization })).status).toBe(200)
+    await api.reject({ stepId }, as("lea"))
+    expect((await post("checks/brand", body, { authorization })).status).toBe(409)
   })
 
   it("names nobody, even with someone's sign-in on the request", async () => {

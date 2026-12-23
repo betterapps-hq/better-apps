@@ -60,8 +60,10 @@ await app.api.workflows.respond({
 - **It returns `null` when no step is waiting on that check**, and nothing is kept. Respond again when the step opens.
 - When the run has a `version`, leaving it out is refused. An answer for another version returns `null`, so a late one
   never counts for a new version.
-- Repeating an answer returns the run, for a program that never heard back. Once the run has gone back to an earlier
-  step, the same answer is about new work, so it returns `null` until the check's step opens again.
+- **Repeating an answer returns the run**, for a program that never heard back. It returns `null` instead when a step
+  that asks the check has opened since or is still ahead, because the answer could be about that step. That covers a run
+  that someone else sent back, and a flow that asks one check at two steps. There, a repeat between the two returns
+  `null`, and counts for the second step once it opens. To avoid that, respond with the `stepId`.
 
 ## What the app handles
 
