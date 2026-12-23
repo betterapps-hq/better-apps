@@ -188,9 +188,11 @@ export function clerkIdentity(options: ClerkIdentityOptions): Identity {
           limit: size,
           offset
         })
-        const named = memberships.flatMap((membership) => membership.publicUserData?.userId ?? [])
+        // Clerk ignores a role it doesn't have, so what it returns may have other roles.
+        const members = memberships.filter((membership) => roleName(membership.role) === role)
+        const named = members.flatMap((membership) => membership.publicUserData?.userId ?? [])
         userIds.push(...named)
-        hasUnnamed ||= named.length < memberships.length
+        hasUnnamed ||= named.length < members.length
         offset += memberships.length
         if (memberships.length < size) {
           break

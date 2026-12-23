@@ -65,9 +65,11 @@ function mockClerk(
           if (organizationId === "deleted") {
             throw Object.assign(new Error("Not Found"), { status: 404 })
           }
+          // Clerk ignores roles it doesn't have, and doesn't say whether it then returns everyone. This assumes it does.
+          const known = role?.filter((name) => directory.some((user) => user.orgs?.[organizationId] === name))
           const members = directory.filter((user) => {
             const held = user.orgs?.[organizationId]
-            return held && (!userId || userId.includes(user.id)) && (!role || role.includes(held))
+            return held && (!userId || userId.includes(user.id)) && (!known?.length || known.includes(held))
           })
           return {
             data: members.slice(offset, offset + limit).map((user) => ({
@@ -394,7 +396,12 @@ describe("clerkIdentity", () => {
       const list = (role: string) => clerkIdentity({ clerkClient }).listMembers?.({ orgId: "acme", role, limit: 10 })
       expect(await list("admin")).toEqual({ userIds: ["user_ada"], hasMore: false })
       expect(await list("member")).toEqual({ userIds: ["user_grace"], hasMore: true })
-      expect(await list("board")).toEqual({ userIds: [], hasMore: false })
+    })
+
+    it("lists nobody for a role Clerk doesn't have, even if Clerk returns everyone", async () => {
+      const clerkClient = mockClerk(people)
+      const list = clerkIdentity({ clerkClient }).listMembers?.({ orgId: "acme", role: "board", limit: 10 })
+      expect(await list).toEqual({ userIds: [], hasMore: false })
     })
 
     it("reads as many pages as the limit takes, and says when there are more", async () => {
