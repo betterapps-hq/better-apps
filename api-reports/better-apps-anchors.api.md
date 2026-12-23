@@ -35,6 +35,20 @@ export function elementAnchor(): AnchorKind<"element", ElementAnchor>;
 // @public
 export function isSafeSelector(selector: string): boolean;
 
+// @public
+export const rootSelector = ":scope";
+
+// @public
+export interface TextAnchor {
+    end: number;
+    hash: string;
+    selector: string;
+    start: number;
+}
+
+// @public
+export function textAnchor(): AnchorKind<"text", TextAnchor>;
+
 // (No @packageDocumentation comment for this package)
 
 ```

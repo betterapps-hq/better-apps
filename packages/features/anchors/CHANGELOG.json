@@ -2,6 +2,21 @@
   "name": "@better-apps/anchors",
   "entries": [
     {
+      "date": "Wed, 23 Dec 2026 10:58:14 GMT",
+      "version": "0.3.0",
+      "tag": "@better-apps/anchors_v0.3.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/anchors",
+            "commit": "71a0b221ad83f00cfeb2423fd1c81ed78d2a4ae1",
+            "comment": "Pin to selected words with the `text` anchor kind, name the root element itself with `:scope`, follow a root element that mounts later with `useElement`, and render `useAnchorPosition` again only when the position changes"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 23 Dec 2026 10:36:15 GMT",
       "version": "0.2.0",
       "tag": "@better-apps/anchors_v0.2.0",

@@ -23,6 +23,8 @@ export default defineConfig({
       "CLAUDE.md",
       ".github/copilot-instructions.md",
       "**/dist/**",
+      // Written by Void when it builds or deploys.
+      "**/void.lock.json",
       "**/coverage/**",
       "**/node_modules/**",
       "pnpm-lock.yaml",
@@ -37,7 +39,7 @@ export default defineConfig({
       ".agents/skills/**",
       ".claude/skills/**",
       "**/src/vendor/**",
-      "apps/example/src/routeTree.gen.ts",
+      "**/routeTree.gen.ts",
       "apps/example/src/db/better-apps-schema.ts"
     ],
     options: { typeAware: true, typeCheck: true },

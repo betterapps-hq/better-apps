@@ -1,0 +1,332 @@
+// One record's room on a page: what this tab shares, when it says so, and what it does with the room's answers.
+import { BetterAppsClientError } from "better-apps/client"
+import type { Activity } from "./activity.js"
+import type { PresenceRecord, Subject } from "./client.js"
+import { createConnection } from "./connection.js"
+import type { ConnectResult } from "./feature.js"
+import { limits, sizeProblem, typingPlace } from "./limits.js"
+import type { PageSocketConstructor } from "./local.js"
+import type { AwayAfter, JsonObject, PageMessage, RoomMessage, Sends, Status } from "./protocol.js"
+import { createValues } from "./values.js"
+import { createView, type ReadPlace } from "./view.js"
+
+/** What every record's room on a page shares. */
+export interface RecordContext {
+  join(input: Subject & { tab: string }, signal: AbortSignal): Promise<ConnectResult>
+  WebSocket(): PageSocketConstructor
+  activity: Activity
+  /** Names this browser tab, so joining again takes the place of its earlier connection. */
+  tab: string
+}
+
+type Part = "status" | "used" | "metadata" | "cursor" | "selection" | "typing"
+
+/** Milliseconds between a page's messages while someone keeps typing. */
+const typingEveryMs = 1500
+const longestTimeout = 2 ** 31 - 1
+
+/** Joins one record's room for a page, once something on it asks to. */
+export function createRecord(subject: Subject, { join, WebSocket, activity, tab }: RecordContext) {
+  const values = createValues()
+  const view = createView(values.current)
+  let starting: object | null = null
+  let holders = 0
+  let unwatch: (() => void) | null = null
+  let isWelcome = false
+  let awayAfter: AwayAfter = { idle: 300, hidden: 0 }
+  /** Whether others see this person's cursor, selection and values from this tab, as the room last said. */
+  let isCurrent = true
+  let rate: number = limits.messagesPerPage
+  /** What the room last heard from this tab, so nothing goes twice. */
+  let told: { status?: Status; cursor?: string; selection?: string } = {}
+  const outbox = new Set<Part>()
+  let sentAt = 0
+  let sending: ReturnType<typeof setTimeout> | null = null
+  let readCursor: ReadPlace | null = null
+  let readSelection: ReadPlace | null = null
+  let typingIn: string | null = null
+  let typedAt = 0
+  let awayTimer: ReturnType<typeof setTimeout> | undefined
+
+  /** Whether this tab counts as in use, and when that ends unless someone uses it. */
+  const statusNow = (): { status: Status; until: number } => {
+    const { idle, hidden } = awayAfter
+    const hiddenSince = activity.hiddenSince()
+    const until = Math.min(
+      idle === false ? Infinity : activity.usedAt() + idle * 1000,
+      hidden === false || hiddenSince === null ? Infinity : hiddenSince + hidden * 1000
+    )
+    return { status: until <= Date.now() ? "away" : "present", until }
+  }
+
+  /** The place to send when it isn't the one the room has. */
+  const newPlace = (part: "cursor" | "selection", read: ReadPlace | null, isOn: boolean) => {
+    if (!isOn || !outbox.has(part)) {
+      return undefined
+    }
+    const place = read?.() ?? null
+    const json = JSON.stringify(place)
+    if (json === told[part] || json.length > limits.placeBytes) {
+      return undefined
+    }
+    told[part] = json
+    return place
+  }
+
+  /** Everything that changed since the last message, always the latest of it. */
+  const compose = (sends: Sends): PageMessage => {
+    const message: PageMessage = {}
+    const { status } = statusNow()
+    if (outbox.has("status") && status !== told.status) {
+      message.status = status
+      told.status = status
+    }
+    if (outbox.has("used") && !isCurrent) {
+      message.used = true
+    }
+    // Even when the room sends only some keys: the schema may work those out from any value, and only the room runs it.
+    if (outbox.has("metadata") && sends.metadata !== false && values.current() && values.hasUnsent()) {
+      message.metadata = values.send()
+    }
+    const cursor = newPlace("cursor", readCursor, sends.cursors)
+    const selection = newPlace("selection", readSelection, sends.textSelections)
+    return {
+      ...message,
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(selection === undefined ? {} : { selection }),
+      ...(outbox.has("typing") && sends.typing ? { typing: typingIn } : {})
+    }
+  }
+
+  const flush = () => {
+    sending = null
+    const sends = view.sends()
+    // Everything goes again once the room welcomes this tab.
+    if (!isWelcome || !sends) {
+      return
+    }
+    const message = compose(sends)
+    outbox.clear()
+    if (Object.keys(message).length > 0) {
+      sentAt = Date.now()
+      connection.send(message)
+    }
+  }
+
+  /** Sends parts together with whatever else changes at once, at most as often as the room lets a page. */
+  const share = (...parts: Part[]) => {
+    for (const part of parts) {
+      outbox.add(part)
+    }
+    sending ??= setTimeout(flush, Math.max(0, sentAt + 1000 / rate - Date.now()))
+  }
+
+  /** Tells the room when this tab starts or stops being in use, and looks again when that would end by itself. */
+  const watchStatus = () => {
+    clearTimeout(awayTimer)
+    const { status, until } = statusNow()
+    if (status !== told.status) {
+      share("status")
+    }
+    if (status === "present" && until !== Infinity) {
+      awayTimer = setTimeout(watchStatus, Math.min(until - Date.now(), longestTimeout))
+    }
+  }
+
+  const noticed = (used: boolean) => {
+    if (used) {
+      connection.used()
+      if (isWelcome && !isCurrent) {
+        share("used")
+      }
+    } else if (activity.hiddenSince() === null) {
+      connection.shown()
+    }
+    // Hiding the tab can end its time sooner than the timer expects. Using it only puts that off.
+    if (!used || told.status !== statusNow().status) {
+      watchStatus()
+    }
+  }
+
+  const readSends = (before: Sends | null, next: Sends) => {
+    // The room forgets what it stops sending, so whatever comes back on is shared again.
+    if (!next.cursors) {
+      delete told.cursor
+    }
+    if (!next.textSelections) {
+      delete told.selection
+    }
+    if (before && JSON.stringify(next.metadata) !== JSON.stringify(before.metadata)) {
+      values.resend()
+    }
+    share("cursor", "selection", "metadata")
+  }
+
+  /** Takes the room's answers about this tab's values, and returns the error to show. */
+  const readAnswers = ({ accepted, rejected }: RoomMessage): BetterAppsClientError | null => {
+    if (accepted !== undefined) {
+      values.accept(accepted)
+      return null
+    }
+    if (rejected && values.reject(rejected.seq)) {
+      share("metadata")
+    } else if (rejected) {
+      return new BetterAppsClientError("INVALID_INPUT", rejected.message, { status: 400, issues: rejected.issues })
+    }
+    return view.error()
+  }
+
+  const read = (message: RoomMessage) => {
+    const before = view.sends()
+    isCurrent = message.current ?? isCurrent
+    rate = message.rate ?? rate
+    view.read(message)
+    if (message.sends) {
+      readSends(before, message.sends)
+    }
+    if (message.resend) {
+      told = {}
+      values.resend()
+      share("status", "cursor", "selection", "metadata")
+    }
+    let error = readAnswers(message)
+    if (message.welcome) {
+      isWelcome = true
+      awayAfter = message.welcome.awayAfter
+      error = null
+      watchStatus()
+    }
+    if ((message.welcome || message.resend) && !isCurrent && activity.hasFocus()) {
+      share("used")
+    }
+    view.publish({ connection: "open", error })
+  }
+
+  const connection = createConnection({
+    join: async (signal) => join({ ...subject, tab }, signal),
+    WebSocket,
+    events: {
+      // Shared at once, so others see it as soon as they see this person, and because some browsers never hear that a
+      // connection closed unless they sent something on it.
+      opened() {
+        const { status } = statusNow()
+        told = { status }
+        outbox.clear()
+        values.resend()
+        sentAt = Date.now()
+        connection.send(values.current() ? { status, metadata: values.send() } : { status })
+      },
+      received: read,
+      dropped() {
+        isWelcome = false
+        view.dropped()
+      },
+      refused(error) {
+        isWelcome = false
+        view.refused(error)
+      }
+    }
+  })
+
+  const update = (changes: object) => {
+    const problem = sizeProblem(JSON.stringify({ ...values.current(), ...changes }))
+    if (problem) {
+      view.publish({ error: new BetterAppsClientError("INVALID_INPUT", problem, { status: 400 }) })
+      return
+    }
+    values.change(changes as JsonObject)
+    share("metadata")
+    view.publish()
+  }
+
+  const enter = () => {
+    unwatch = activity.subscribe(noticed)
+    connection.start()
+  }
+  const leave = () => {
+    unwatch?.()
+    unwatch = null
+    connection.stop()
+    clearTimeout(awayTimer)
+    clearTimeout(sending ?? undefined)
+    sending = null
+    outbox.clear()
+    isWelcome = false
+    typingIn = null
+    values.clear()
+    view.clear()
+  }
+
+  const { store, cursors, selections, typing } = view
+  const record: PresenceRecord = {
+    store,
+    cursors,
+    selections,
+    typing,
+    open() {
+      holders += 1
+      if (!unwatch) {
+        enter()
+      }
+      let isHeld = true
+      return () => {
+        if (!isHeld) {
+          return
+        }
+        isHeld = false
+        holders -= 1
+        // One view of the record often takes over from another at once, so the room is left only when nothing did.
+        setTimeout(() => {
+          if (holders === 0 && unwatch) {
+            starting = null
+            leave()
+          }
+        })
+      }
+    },
+    start(metadata) {
+      starting ??= metadata
+      if (values.current() === null) {
+        update(metadata)
+      }
+    },
+    update,
+    shareCursor(read) {
+      readCursor = read
+      share("cursor")
+    },
+    shareSelection(read) {
+      readSelection = read
+      share("selection")
+    },
+    type(where = "") {
+      const at = typingPlace(where)
+      const now = Date.now()
+      if (typingIn !== at || now - typedAt >= typingEveryMs) {
+        typingIn = at
+        typedAt = now
+        share("typing")
+      }
+    },
+    stopTyping(where = "") {
+      if (typingIn === typingPlace(where)) {
+        typingIn = null
+        share("typing")
+      }
+    }
+  }
+
+  return {
+    record,
+    /** Leaves and joins again, as whoever is signed in now. */
+    reset() {
+      if (unwatch) {
+        leave()
+        enter()
+        if (starting) {
+          update(starting)
+        }
+      }
+    }
+  }
+}

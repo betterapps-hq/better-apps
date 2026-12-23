@@ -1,6 +1,6 @@
 {
   "name": "@better-apps/anchors",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Spots inside a record, such as an element on a page, that features pin comment threads and annotations to.",
   "license": "MIT",
   "type": "module",
@@ -43,8 +43,8 @@
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
     "@testing-library/react": "^16.3.3",
-    "@types/node": "24.19.2",
-    "@types/react": "^19.3.0",
+    "@types/node": "24.19.5",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "catalog:",
     "better-apps": "workspace:*",
