@@ -1,8 +1,10 @@
+import { createBetterAppsClient } from "better-apps/client"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { day, flows, refusal, stepOf, stopTheClock } from "../test/app.js"
 import { browser } from "../test/browser.js"
 import { createWorkflowsClient } from "./client.js"
 import type { Flow } from "./index.js"
+import type { CheckKeyOf } from "./options.js"
 
 stopTheClock()
 
@@ -31,18 +33,55 @@ describe("the store", () => {
   })
 
   it("keeps what was read when a later read fails", async () => {
-    const { api, as, workflows, session } = open()
+    const { api, as, workflows, unreachable } = open()
     await api.start(record, as("dana"))
     await workflows.load("get", record)
-    session.userId = null
-    await expect(workflows.load("get", record)).rejects.toMatchObject({ code: "UNAUTHENTICATED" })
+    unreachable.add("get").add("inbox")
+    await expect(workflows.load("get", record)).rejects.toMatchObject({ code: "NETWORK_ERROR" })
     expect(workflows.find("get", record)).toMatchObject({
       state: "ready",
       data: { run: { state: "running" } },
-      error: { code: "UNAUTHENTICATED" }
+      error: { code: "NETWORK_ERROR" }
     })
-    await expect(workflows.load("inbox", undefined)).rejects.toMatchObject({ code: "UNAUTHENTICATED" })
+    await expect(workflows.load("inbox", undefined)).rejects.toMatchObject({ code: "NETWORK_ERROR" })
     expect(workflows.find("inbox", undefined)).toMatchObject({ state: "error", data: null })
+  })
+
+  it.each([
+    ["UNAUTHENTICATED", "get", record, "ada", null],
+    ["NOT_FOUND", "get", record, "ada", "gus"],
+    ["FORBIDDEN", "list", { open: true }, "ada", "lea"]
+  ] as const)("forgets what was read when the server says %s", async (code, name, input, first, next) => {
+    const { api, as, workflows, session } = open(first)
+    await api.start(record, as("dana"))
+    await workflows.load(name, input as never)
+    expect(workflows.find(name, input as never)).toMatchObject({ state: "ready" })
+    session.userId = next
+    await expect(workflows.load(name, input as never)).rejects.toMatchObject({ code })
+    expect(workflows.find(name, input as never)).toMatchObject({ state: "error", data: null, error: { code } })
+  })
+
+  it("has what was loaded, even when something outdated it on its way", async () => {
+    const { api, as, workflows, answered, hold } = open()
+    const { run } = await api.start(record, as("dana"))
+    const release = hold("inbox")
+    const reading = workflows.load("inbox", undefined)
+    await expect.poll(() => answered).toEqual(["inbox"])
+    await workflows.write("approve", { stepId: stepOf({ run }) })
+    release()
+    await reading
+    expect(workflows.find("inbox", undefined)).toMatchObject({ state: "ready", data: { items: [] }, stale: false })
+    const again = workflows.load("get", record)
+    workflows.refresh()
+    await again
+    expect(workflows.find("get", record)).toMatchObject({ state: "ready", data: { run: { id: run.id } } })
+  })
+
+  it("has no status for a record the person can't see", async () => {
+    const { workflows } = open()
+    const hidden = { ...record, subjectId: "globex-site" }
+    await workflows.load("status", hidden)
+    expect(workflows.find("status", hidden)).toMatchObject({ state: "ready", data: null, error: null })
   })
 
   it("is one for each Better Apps client", () => {
@@ -134,6 +173,37 @@ describe("write", () => {
     expect(workflows.find("get", record)).toMatchObject({ stale: true, data: { run: { state: "cancelled" } } })
   })
 
+  it("puts its answer in a read that began after it and hasn't arrived", async () => {
+    const { api, as, workflows, hold } = open()
+    const { run } = await api.start(record, as("dana"))
+    const release = hold("get")
+    const approving = workflows.write("approve", { stepId: stepOf({ run }) })
+    const reading = workflows.load("get", record)
+    await approving
+    expect(workflows.find("get", record)).toMatchObject({
+      state: "ready",
+      data: { run: { step: { key: "finance" } } },
+      stale: true
+    })
+    release()
+    await reading
+  })
+
+  it("doesn't take an older run for the latest when that hasn't loaded", async () => {
+    const lasting = { review: { ...review, steps: [review.steps[0]], valid: { for: 30 * day } } } as const
+    const { api, as, workflows, after, unreachable } = browser(lasting, { userId: "ada" })
+    const { run } = await api.approve({ stepId: stepOf(await api.start(record, as("dana"))) }, as("lea"))
+    await after(1)
+    await api.start(record, as("dana"))
+    unreachable.add("get")
+    for (const input of [record, { id: run.id }]) {
+      await expect(workflows.load("get", input)).rejects.toMatchObject({ code: "NETWORK_ERROR" })
+    }
+    await workflows.write("extend", { id: run.id, validUntil: new Date(Date.now() + 60 * day * 1000) })
+    expect(workflows.find("get", record)?.stale).toBe(true)
+    expect(workflows.find("get", { id: run.id })).toMatchObject({ stale: false, data: { run: { id: run.id } } })
+  })
+
   it("leaves a newer run in place when it's about an older one", async () => {
     const lasting = { review: { ...review, steps: [review.steps[0]], valid: { for: 30 * day } } } as const
     const { api, as, workflows, after } = browser(lasting, { userId: "ada" })
@@ -218,12 +288,21 @@ describe("longer lists", () => {
   })
 
   it("stay out of date when the next page of one that already was doesn't load", async () => {
-    const { workflows, items, session } = await inbox()
+    const { workflows, items, unreachable } = await inbox()
     workflows.refresh()
-    session.userId = null
-    await expect(workflows.loadMore("inbox", undefined)).rejects.toMatchObject({ code: "UNAUTHENTICATED" })
+    unreachable.add("inbox")
+    await expect(workflows.loadMore("inbox", undefined)).rejects.toMatchObject({ code: "NETWORK_ERROR" })
     expect(items()).toHaveLength(20)
-    expect(workflows.find("inbox", undefined)).toMatchObject({ stale: true, error: { code: "UNAUTHENTICATED" } })
+    expect(workflows.find("inbox", undefined)).toMatchObject({ stale: true, error: { code: "NETWORK_ERROR" } })
+  })
+
+  it("leave nothing behind when someone else signs in while a page loads", async () => {
+    const { workflows } = await inbox()
+    workflows.refresh()
+    const reading = workflows.loadMore("inbox", undefined).catch((error: unknown) => error)
+    workflows.reset()
+    expect(await reading).toMatchObject({ code: "ABORTED" })
+    expect(workflows.store.getSnapshot()).toEqual({ reads: {} })
   })
 
   it("have every latest run on a record, however many there are", async () => {
@@ -376,5 +455,20 @@ describe("the app's own types", () => {
       // @ts-expect-error The flow asks a client.
       workflows.write("start", { ...design, flow: "design-approval" })
     expectTypeOf(start).returns.resolves.toHaveProperty("viewer")
+  })
+
+  it("take any flow when the app's type doesn't say which it has", () => {
+    const workflows = createWorkflowsClient(createBetterAppsClient())
+    const any = { ...design, flow: "any" }
+    expectTypeOf(workflows.load<"get">).toBeCallableWith("get", any)
+    expectTypeOf(workflows.load<"list">).toBeCallableWith("list", { ...design, latest: true })
+    expectTypeOf(workflows.write<"approve">).toBeCallableWith("approve", { stepId: "step" })
+    expectTypeOf(workflows.write<"start">).toBeCallableWith("start", { ...any, data: { pages: 3 } })
+  })
+
+  it("know the checks an app has, and that it has none", () => {
+    type Without = { flows: typeof flows; subjects: { design: Record<never, never> } }
+    expectTypeOf<CheckKeyOf<Without>>().toBeNever()
+    expectTypeOf<CheckKeyOf<Without & { checks: { brand: { name: string } } }>>().toEqualTypeOf<"brand">()
   })
 })

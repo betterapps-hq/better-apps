@@ -145,10 +145,15 @@ function effectOnGet({ input, data }: { input: GetInput; data: Reads["get"]["dat
     return null
   }
   const shown = data?.run
-  // A write can be about an older run than the one shown, such as extending an approval while a new run is open. Two can
-  // start at the same moment, but an open one is always the latest.
-  const isNewest = !shown || shown.id === run.id || run.state === "running" || shown.startedAt < run.startedAt
-  return isNewest ? { data: view, stale: false } : { data, stale: true }
+  // An open run is always the latest, even when another started at the same moment.
+  if ("id" in input || run.state === "running" || shown?.id === run.id) {
+    return { data: view, stale: false }
+  }
+  // A write can be about an older run than the latest, such as extending an approval while a new run is open.
+  if (data === null) {
+    return { data: view, stale: true }
+  }
+  return !shown || shown.startedAt < run.startedAt ? { data: view, stale: false } : { data, stale: true }
 }
 
 function effectOnItems(data: Loaded<RunAndViewer> | null, view: RunAndViewer) {

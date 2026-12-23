@@ -40,7 +40,7 @@ export * from "./client.js"
 export type ReadResult = {
   /** `ready` once there's something to show, including while it's read again. `idle` when there's nothing to read. */
   state: "idle" | "loading" | "ready" | "error"
-  /** Why the latest read failed. What was read before it stays. */
+  /** Why the latest read failed. What was read before it stays, unless the server refused to show it. */
   error: Error | null
   /** Reads it again, such as when a live update says something changed. A failure is in `error`. */
   refresh(): Promise<void>
@@ -74,7 +74,7 @@ type ServerOnly = "starter" | "validUntil"
 
 /** What starting one flow takes, besides its record. */
 export type FlowStartInput<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options>> =
-  Extract<StartInputOf<Options>, { flow: Key }> extends infer Start
+  StartInputOf<Options, Key> extends infer Start
     ? Start extends unknown
       ? Omit<Start, "subjectType" | "subjectId" | "spot" | "flow" | ServerOnly>
       : never
@@ -170,7 +170,7 @@ type SharedHooks<Options extends WorkflowsOptions> = {
   useWorkflowInboxCount(): ReadResult & { count: number }
   /** Everything that happened to a run, the latest first. `null` for none yet. */
   useRunHistory(run: { id: string } | null): PagedResult & { entries: readonly HistoryEntry[] }
-  /** Whether a record is approved, for anyone who can see it. */
+  /** Whether a record is approved. One the viewer can't see isn't, and has no `latest`. */
   useRunStatus(target: StatusTarget<Options>): ReadResult & RunStatus
   /** The same for a list, in order. `null` for a record the viewer can't see, or that hasn't loaded. */
   useRunStatuses(targets: readonly StatusTarget<Options>[]): ReadResult & { statuses: readonly (RunStatus | null)[] }
@@ -209,12 +209,12 @@ function useReads<Name extends ReadName>(name: Name, inputs: readonly Reads[Name
     isSameList
   )
   useEffect(() => workflows.show(splitKeys(joined)), [workflows, joined])
-  const isCurrent = reads.every((read) => read !== undefined && !read.stale)
+  // Runs on every change to them, since an effect above this one can outdate a read that this has just begun.
   useEffect(() => {
-    if (!isCurrent) {
+    if (reads.some((read) => !read || read.stale)) {
       workflows.ensure(splitKeys(joined))
     }
-  }, [workflows, joined, isCurrent])
+  }, [workflows, joined, reads])
   const refresh = useCallback(async () => workflows.reload(splitKeys(joined)), [workflows, joined])
   return { workflows, key: joined, reads, result: { ...describe(reads), refresh } }
 }

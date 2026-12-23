@@ -296,8 +296,8 @@ They need a `BetterAppsProvider` above them, from `@better-apps/react`.
 | `useWorkflowInbox()`                                 | `items` waiting on the signed-in person, their `count`, and `approveMany`                                                                            |
 | `useWorkflowInboxCount()`                            | The `count` alone                                                                                                                                    |
 | `useRunHistory(run)`                                 | `entries`, the latest first                                                                                                                          |
-| `useRunStatus({ ...record, flow, version? })`        | `approved` and `latest`, for anyone who can see the record                                                                                           |
-| `useRunStatuses(targets)`                            | `statuses` for a list, in order                                                                                                                      |
+| `useRunStatus({ ...record, flow, version? })`        | `approved` and `latest`. A record the viewer can't see isn't approved                                                                                |
+| `useRunStatuses(targets)`                            | `statuses` for a list, in order, with `null` for a record the viewer can't see                                                                       |
 | `useFlowPreview(input)`                              | `preview`, the steps a run would go through                                                                                                          |
 | `useManagedRuns({ open?, blocked?, flow?, check? })` | `runs` of the viewer's organization, for admins, with `extend` and `cancel`                                                                          |
 
@@ -335,7 +335,8 @@ await cancel({ id: run.id, note: "Started twice." })
 ```
 
 - **Each has a `state`**: `loading`, `ready` or `error`, or `idle` when it's given `null` or an empty list. It stays
-  `ready` while it's read again, so nothing flickers or loses focus. `error` says why the latest read failed.
+  `ready` while it's read again, so nothing flickers or loses focus. `error` says why the latest read failed. What was
+  read before stays, unless the server says the viewer can't see it.
 - **A write returns `null` when it's refused**, with the reason in `writeError` until the hook's next one. Nothing
   throws.
 - **A response is about the step the page showed, from the person it showed.** It's refused when that step has ended, or

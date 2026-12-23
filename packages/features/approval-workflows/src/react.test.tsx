@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { BetterAppsProvider } from "@better-apps/react"
 import { act, renderHook, waitFor } from "@testing-library/react"
-import { StrictMode, type ReactNode } from "react"
+import type { BetterApp } from "better-apps"
+import { StrictMode, useEffect, type ReactNode } from "react"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
 import { day, flows, linkFor, named, sam, stepOf, stopTheClock, type UserId } from "../test/app.js"
@@ -214,6 +215,35 @@ describe("keeping current", () => {
     await waitFor(() => expect(again.result.current.state).toBe("ready"))
   })
 
+  it.each([
+    ["reset", false],
+    ["reset", true],
+    ["refresh", false],
+    ["refresh", true]
+  ] as const)(
+    "loads when an effect above it calls %s as the page opens, in strict mode: %s",
+    async (call, isStrict) => {
+      const { hooks, client, workflows } = page("lea")
+      function Above({ children }: { children: ReactNode }) {
+        useEffect(() => workflows[call](), [])
+        return <BetterAppsProvider client={client}>{children}</BetterAppsProvider>
+      }
+      const { result } = renderHook(() => hooks.useClientSignOff(design), { wrapper: Above, reactStrictMode: isStrict })
+      await waitFor(() => expect(result.current).toMatchObject({ state: "ready", viewer: { canStart: true } }))
+    }
+  )
+
+  it("shows nothing once the server won't, such as for someone who signed in from another tab", async () => {
+    const { api, as, hooks, show, session, workflows } = page({ userId: "lea" })
+    await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
+    const { result } = await show(() => hooks.useClientSignOff(design))
+    expect(result.current).toMatchObject({ state: "ready", viewer: { canRespond: true } })
+    session.userId = "gus"
+    act(() => workflows.refresh())
+    await waitFor(() => expect(result.current.error).toMatchObject({ code: "NOT_FOUND" }))
+    expect(result.current).toMatchObject({ state: "error", run: null, viewer: { author: null, canRespond: false } })
+  })
+
   it("reports a failed read, and reads again on refresh", async () => {
     const { hooks, show, session } = page({ userId: null })
     const { result } = await show(() => hooks.useClientSignOff(design))
@@ -260,6 +290,27 @@ describe("useRuns", () => {
     await act(() => result.current.refresh())
     expect(result.current.runs[0]?.run.step?.key).toBe("client")
     expect(rows.result.current.map((row) => row.run?.step?.key)).toEqual(["client"])
+  })
+
+  it("leaves a new row to read its own run while the list is read again, or when that failed", async () => {
+    const { api, as, hooks, show, wrapper, workflows, hold, unreachable } = page("dana")
+    const first = await api.start({ ...design, flow: "client-sign-off", spot: "hero", approvers }, as("dana"))
+    const second = await api.start({ ...design, flow: "client-sign-off", spot: "footer", approvers }, as("dana"))
+    const { result } = await show(() => hooks.useRuns(design))
+    const stepOn = (spot: string) => renderHook(() => hooks.useClientSignOff({ ...design, spot }), { wrapper }).result
+    await api.approve({ stepId: stepOf(first) }, as("lea"))
+    const release = hold("list")
+    act(() => workflows.refresh())
+    const hero = stepOn("hero")
+    await waitFor(() => expect(hero.current.run?.step?.key).toBe("client"))
+    release()
+    await waitFor(() => expect(result.current.runs.map(({ run }) => run.step?.key).sort()).toEqual(["client", "legal"]))
+    await api.approve({ stepId: stepOf(second) }, as("lea"))
+    unreachable.add("list")
+    act(() => workflows.refresh())
+    await waitFor(() => expect(result.current.error).toMatchObject({ code: "NETWORK_ERROR" }))
+    const footer = stepOn("footer")
+    await waitFor(() => expect(footer.current.run?.step?.key).toBe("client"))
   })
 
   it("is about one spot when it names one", async () => {
@@ -363,7 +414,16 @@ describe("useRunStatus and useRunStatuses", () => {
       { approved: false, latest: null }
     ])
     expect(result.current.many.statuses).toHaveLength(62)
-    expect(asked().sort()).toEqual(["status", "statusMany", "statusMany"])
+    expect(asked()).toEqual(["statusMany", "statusMany", "statusMany"])
+  })
+
+  it("say the same of a record the viewer can't see, alone or in a list", async () => {
+    const { hooks, show } = page("lea")
+    const hidden = { subjectType: "design", subjectId: "globex-site", flow: "client-sign-off" } as const
+    const many = await show(() => hooks.useRunStatuses([hidden]))
+    expect(many.result.current).toMatchObject({ state: "ready", error: null, statuses: [null] })
+    const one = await show(() => hooks.useRunStatus(hidden))
+    expect(one.result.current).toMatchObject({ state: "ready", error: null, approved: false, latest: null })
   })
 
   it("have nothing to say about an empty list", () => {
@@ -464,6 +524,21 @@ describe("createWorkflowHooks", () => {
       | "useFlowPreview"
       | "useManagedRuns"
     >()
+  })
+
+  it("takes any flow when the app's type doesn't say which it has", () => {
+    type Untyped = ReturnType<typeof createWorkflowHooks<BetterApp>>
+    const { app } = browser(flows as Record<string, Flow>, { userId: "lea" })
+    type Loose = ReturnType<typeof createWorkflowHooks<typeof app>>
+    const any = { ...design, flow: "any" } as const
+    expectTypeOf<Untyped["useWorkflow"]>().toBeCallableWith(any)
+    expectTypeOf<Untyped["useManagedRuns"]>().toBeCallableWith({ check: "brand" })
+    const useAny = (hooks: Untyped, loose: Loose) => [hooks.useWorkflow(any), loose.useWorkflow(any)] as const
+    type Start = ReturnType<typeof useAny>[number]["start"]
+    expectTypeOf<Start>().toBeCallableWith()
+    expectTypeOf<Start>().toBeCallableWith({ data: { pages: 3 }, approvers: { client: [sam] } })
+    type SpotStart = Parameters<ReturnType<Loose["useRuns"]>["startMany"]>[0][number]
+    expectTypeOf<{ flow: string; spot: string; data: { pages: number } }>().toExtend<SpotStart>()
   })
 
   it("needs nothing to start a flow that takes nothing", () => {

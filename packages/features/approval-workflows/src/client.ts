@@ -1,7 +1,14 @@
 // The framework-free browser half of workflows: a store of what's been read, which any framework binds to, and writes
 // that put their answers in it. It imports no server code.
 import type { BetterApp } from "better-apps"
-import { createStore, type BetterAppsClient, type CallOptions, type Serialized, type Store } from "better-apps/client"
+import {
+  BetterAppsClientError,
+  createStore,
+  type BetterAppsClient,
+  type CallOptions,
+  type Serialized,
+  type Store
+} from "better-apps/client"
 import type { WorkflowsFeature } from "./feature.js"
 import { limits } from "./limits.js"
 import type { OneOfMany } from "./oneOfMany.js"
@@ -29,7 +36,7 @@ export type { Loaded, PagedName, ReadName, Reads } from "./reads.js"
 export type Read<Data = unknown> = {
   /** `ready` once there's something to show, and it stays so while it's read again. */
   state: "loading" | "ready" | "error"
-  /** What was read last. A later read that fails leaves it as it was. */
+  /** What was read last. It stays when a later read fails, unless the server refused to show it. */
   data: Data | null
   /** Why the latest read failed. */
   error: Error | null
@@ -60,13 +67,14 @@ export type Writes = {
 
 export type WriteName = keyof Writes
 
+type Api = BetterAppsClient<BetterApp<readonly [WorkflowsFeature]>>["workflows"]
+
+// An app typed only as `BetterApp` could have any flows.
+type ApiOf<App> = BetterAppsClient<App> extends { workflows: infer Own } ? Own : Api
+
 /** What an action takes, from the app's own type. */
 type InputOf<App, Name extends string> =
-  BetterAppsClient<App> extends {
-    workflows: { [Each in Name]: (input: infer Input, options?: CallOptions) => unknown }
-  }
-    ? Input
-    : never
+  ApiOf<App> extends { [Each in Name]: (input: infer Input, options?: CallOptions) => unknown } ? Input : never
 
 /** What a read takes, from the app's own type. The store adds a longer list's `cursor` and `limit`. */
 export type ReadInput<App, Name extends ReadName> = Name extends "inbox" | "inboxCount"
@@ -106,8 +114,6 @@ export type WorkflowsClient<App = BetterApp> = {
   /** Adds what `dehydrate` returned. */
   hydrate(snapshot: DehydratedWorkflows): void
 }
-
-type Api = BetterAppsClient<BetterApp<readonly [WorkflowsFeature]>>["workflows"]
 
 const clients = new WeakMap<object, WorkflowsClient>()
 
@@ -173,7 +179,8 @@ function loadersFor(api: Api): Loaders {
         const { entries, cursor } = await api.history({ ...input, ...page }, call)
         return { items: entries, cursor }
       }),
-    status: async (input, { signal }) => api.status(input, { signal }),
+    // `status` alone refuses a record the caller can't see, and this says `null` as it does for a list.
+    status: async (input, { signal }) => (await api.statusMany({ records: [input] }, { signal })).statuses[0] ?? null,
     preview: async (input, { signal }) => api.preview(input, { signal })
   }
 }
@@ -222,6 +229,13 @@ function hasRefusal(output: Writes[WriteName]): boolean {
   return "results" in output && output.results.some(({ ok }) => !ok)
 }
 
+const refusals: readonly string[] = ["UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND"]
+
+/** Whether the server said the caller can't see what they asked for, rather than failing to answer. */
+function isRefusal(error: unknown): boolean {
+  return error instanceof BetterAppsClientError && refusals.includes(error.code)
+}
+
 /** How many items a longer list has, or a first page's worth. */
 function heldItems(read: Read | undefined): number {
   const { items = [] } = (read?.data ?? {}) as Partial<Loaded<unknown>>
@@ -258,15 +272,16 @@ function createClientFor(api: Api): WorkflowsClient {
 
   const changedSince = (key: string, moment: number) => (changedAt.get(key) ?? 0) > moment
 
-  /** What each list that's up to date says of the run that a read of its own is about. */
+  /** What each list says of the run that a read of its own is about, unless the list may be out of date. */
   function findListed(key: string): { listKey: string; view: RunAndViewer }[] {
     const ref = refOf(key)
     if (ref.name !== "get") {
       return []
     }
-    return Object.entries(store.getSnapshot().reads).flatMap(([listKey, { state, stale, data }]) => {
+    return Object.entries(store.getSnapshot().reads).flatMap(([listKey, { state, stale, error, data }]) => {
       const list = refOf(listKey)
-      const view = state === "ready" && !stale ? findRun(ref.input, list, runsIn(list, data)) : undefined
+      const isCurrent = state === "ready" && !stale && !error && !latestCalls.has(listKey)
+      const view = isCurrent ? findRun(ref.input, list, runsIn(list, data)) : undefined
       return view ? [{ listKey, view }] : []
     })
   }
@@ -293,8 +308,7 @@ function createClientFor(api: Api): WorkflowsClient {
   /** Reads a run again when a list that landed during its call, which began at `beganAt`, says otherwise. */
   function checkAgainstLists(key: string, beganAt: number) {
     const isOutdone = findListed(key).some(
-      ({ listKey, view }) =>
-        changedSince(listKey, beganAt) && !latestCalls.has(listKey) && !isSameView(readAt(key)?.data, view)
+      ({ listKey, view }) => changedSince(listKey, beganAt) && !isSameView(readAt(key)?.data, view)
     )
     if (isOutdone) {
       outdate([key])
@@ -338,7 +352,11 @@ function createClientFor(api: Api): WorkflowsClient {
         }
       }
     } catch (error) {
-      settle((key) => ({ state: readAt(key)?.state === "ready" ? "ready" : "error", error: toError(error) }))
+      // What was shown before a refusal may be another person's, such as when someone signed in from another tab.
+      settle((key) => {
+        const isKept = readAt(key)?.state === "ready" && !isRefusal(error)
+        return { ...(isKept ? {} : { state: "error", data: null }), error: toError(error) }
+      })
       throw error
     }
   }
@@ -377,8 +395,8 @@ function createClientFor(api: Api): WorkflowsClient {
 
   async function loadKeys(keys: readonly string[]) {
     const statuses = keys.filter((key) => refOf(key).name === "status")
-    const others = statuses.length > 1 ? keys.filter((key) => !statuses.includes(key)) : keys
-    await Promise.all([...others.map(loadOne), ...(statuses.length > 1 ? [loadStatuses(statuses)] : [])])
+    const others = keys.filter((key) => !statuses.includes(key))
+    await Promise.all([...others.map(loadOne), loadStatuses(statuses)])
   }
 
   /** Marks reads as out of date and drops answers still on their way to them. */
@@ -405,7 +423,7 @@ function createClientFor(api: Api): WorkflowsClient {
 
   /**
    * Puts the runs a write returned in what shows them. A read that changed since the write began, such as by another
-   * write, may already hold something newer than this answer, so it's read again instead.
+   * write, may already hold something newer than this answer, so it keeps what it has and is read again.
    */
   function putViews(views: readonly RunAndViewer[], beganAt: number) {
     const changes = new Map<string, Read>()
@@ -414,7 +432,8 @@ function createClientFor(api: Api): WorkflowsClient {
         const changed = apply(refOf(key), changes.get(key) ?? read, view)
         if (changed) {
           latestCalls.delete(key)
-          changes.set(key, changedSince(key, beganAt) ? { ...read, stale: true } : changed)
+          const isOverlapped = changedSince(key, beganAt)
+          changes.set(key, isOverlapped ? { ...(read.data === null ? changed : read), stale: true } : changed)
         }
       }
     }
@@ -424,7 +443,13 @@ function createClientFor(api: Api): WorkflowsClient {
   return {
     store,
     find: (name, input) => readAt(readKey(name, input as never)) as never,
-    load: async (name, input) => loadOne(readKey(name, input as never)),
+    async load(name, input) {
+      const key = readKey(name, input as never)
+      // An answer that something outdated on its way is dropped, so without an earlier one there's nothing to find yet.
+      do {
+        await loadOne(key)
+      } while (readAt(key)?.state === "loading" && !latestCalls.has(key))
+    },
     async loadMore(name, input) {
       const key = readKey(name, input as never)
       const { data, stale } = readAt(key) ?? missing
@@ -433,6 +458,7 @@ function createClientFor(api: Api): WorkflowsClient {
         return
       }
       const { cursor } = held
+      const { signal: person } = calls
       const isCurrent = !stale && !latestCalls.has(key)
       try {
         await fill([key], async (signal) => {
@@ -442,7 +468,7 @@ function createClientFor(api: Api): WorkflowsClient {
         })
       } finally {
         // The page's own call says nothing about the items before it, whether it worked or not.
-        if (!isCurrent) {
+        if (!isCurrent && !person.aborted) {
           outdate([key])
         }
       }

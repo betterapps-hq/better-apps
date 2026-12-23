@@ -255,13 +255,13 @@ type AnchorOf<Anchors> = Anchors extends readonly (infer Anchor)[]
     : never
   : never
 
-/** The input of `start` for an app's own flows. */
-export type StartInputOf<Options extends WorkflowsOptions> = {
-  [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
+/** The input of `start` for an app's own flows, or for some of them. */
+export type StartInputOf<Options extends WorkflowsOptions, Keys extends FlowKeyOf<Options> = FlowKeyOf<Options>> = {
+  [Key in Keys]: RecordInput<SubjectTypeOf<Options>> & {
     flow: Key
     anchor?: AnchorOf<Options["anchors"]> | undefined
   } & FlowStart<Options["flows"][Key]>
-}[FlowKeyOf<Options>]
+}[Keys]
 
 /** The input of `moveSpot`. `anchor: null` takes the pin away, and `anchorVersion` alone keeps it where it is. */
 export type MoveSpotInput<Anchor extends AnchorInput = AnchorInput> = {
@@ -290,8 +290,7 @@ export type RespondInputOf<Options extends WorkflowsOptions> = CheckAnswer<Check
   )
 
 /** The names of an app's checks. */
-export type CheckKeyOf<Options extends WorkflowsOptions> =
-  Options["checks"] extends Readonly<Record<infer Key, unknown>> ? Key & string : never
+export type CheckKeyOf<Options extends WorkflowsOptions> = keyof NonNullable<Options["checks"]> & string
 
 /** The input of `changed`, whatever the flow. */
 export type ChangedInput = RecordInput & {

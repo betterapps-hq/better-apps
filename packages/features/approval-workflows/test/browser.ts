@@ -20,11 +20,16 @@ export function browser<const Flows extends Record<string, Flow>>(
   const answered: string[] = []
   /** Holds each request to these actions until the test lets it go. */
   const held = new Map<string, Promise<void>>()
+  /** Actions whose requests never reach the server, as when a connection drops. */
+  const unreachable = new Set<string>()
   const client = createBetterAppsClient<typeof app>({
     baseURL: "https://app.test",
     fetch: async (url, init) => {
       const action = url.slice(url.lastIndexOf("/") + 1)
       requests.push(action)
+      if (unreachable.has(action)) {
+        throw new TypeError("Failed to fetch")
+      }
       const { userId, links = [] } = session
       const { headers } = visit(links, userId === null ? {} : identity.headers(userId))
       headers.set("content-type", "application/json")
@@ -45,5 +50,5 @@ export function browser<const Flows extends Record<string, Flow>>(
   }
   /** What was asked for since the last call. */
   const asked = () => requests.splice(0)
-  return { ...server, client, workflows: createWorkflowsClient(client), session, answered, hold, asked }
+  return { ...server, client, workflows: createWorkflowsClient(client), session, answered, unreachable, hold, asked }
 }
