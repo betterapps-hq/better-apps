@@ -2,10 +2,11 @@
 // `POST {path}/checks/:check` with the check's token, for a program that names the record.
 import { defineRoute, type RouteContext, type RouteDefinition } from "better-apps"
 import { answerRecord, answerStep, type CheckCaller } from "./checks.js"
-import { limits, type Config } from "./config.js"
+import type { Config } from "./config.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
 import { hashOf } from "./ids.js"
 import { inputs } from "./inputs.js"
+import { limits } from "./limits.js"
 import { assignmentModel, type AssignmentRow } from "./schema.js"
 
 /** Reads a small JSON body, and stops at the first byte too many. */

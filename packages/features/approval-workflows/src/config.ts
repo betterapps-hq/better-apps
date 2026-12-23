@@ -3,27 +3,10 @@ import type { StandardSchemaV1 } from "better-apps"
 import { checkFlow, type FlowProblem, type KnownNames } from "./checkFlow.js"
 import { refuseInput } from "./errors.js"
 import { planFlow, type Flow, type Step } from "./flow.js"
+import { hookNameOf, sharedHooks } from "./hookNames.js"
+import { limits } from "./limits.js"
 import type { SubjectRules, WorkflowsOptions } from "./options.js"
 import type { Definition } from "./schema.js"
-
-/** The most of everything that isn't about a flow's own shape. */
-export const limits = {
-  /** People one requirement can ask, and members of a role that can be counted. */
-  people: 100,
-  note: 2000,
-  responseBytes: 4 * 1024,
-  dataBytes: 16 * 1024,
-  anchorBytes: 4 * 1024,
-  /** What a program outside the app can send: a note and data, however they're escaped. */
-  bodyBytes: 32 * 1024,
-  /** The fewest characters of a check's token, which works for every organization's records. */
-  tokenLength: 32,
-  /** Runs in one `startMany`, steps in one `approveMany` and records in one `statusMany`. */
-  bulk: 50,
-  page: 20,
-  maxPage: 50,
-  inboxCount: 100
-} as const
 
 /** A flow a run can start with: how it's kept, and the schema that checks its data. */
 export type StartableFlow = {
@@ -46,7 +29,8 @@ export type Config = {
   baseUrl: string | null
 }
 
-const flowKeyPattern = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
+// Each word starts with a letter, so a hook's name says which flow it's for.
+const flowKeyPattern = /^[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*$/
 
 /** A flow's problems, one to a line, each with the step it's about. */
 export function describeProblems(problems: readonly FlowProblem[]): string {
@@ -101,8 +85,13 @@ export function resolveConfig(options: WorkflowsOptions): Config {
   for (const [key, flow] of Object.entries(options.flows)) {
     if (!flowKeyPattern.test(key)) {
       throw new Error(
-        `The flow "${key}" must have a key of lowercase words joined by hyphens, such as design-approval.`
+        `The flow "${key}" must have a key of lowercase words joined by hyphens, each starting with a letter, such as ` +
+          "design-approval."
       )
+    }
+    const hook = hookNameOf(key)
+    if (sharedHooks.some((name) => name === hook)) {
+      throw new Error(`The flow "${key}" needs another key, since its hook would be \`${hook}\`, which every app has.`)
     }
     const problems = checkFlow(flow, names)
     if (problems.length > 0) {
