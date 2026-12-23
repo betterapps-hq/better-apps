@@ -40,8 +40,11 @@ const patience = 15_000
 const answerMs = 3000
 /** Milliseconds without a word from the room after which a page in use checks. A page that's awake hears its pings. */
 const quietMs = limits.pingEveryMs + answerMs
-/** Milliseconds between tries while someone uses a page that can't reach the room. */
-const retryEveryMs = 10_000
+/**
+ * Milliseconds a page in use waits to try again, at most. It's longer than the random wait after a room closes, so its
+ * pages still don't all come back at once.
+ */
+const inUseMs = 10_000
 
 const between = (from: number, to: number) => from + Math.random() * (to - from)
 /** A wait that doubles with each failure, at random within half of it, so pages that dropped together don't come back together. */
@@ -75,14 +78,15 @@ export function createConnection(options: {
   /** The request to join that's waiting for its answer. */
   let joining: AbortController | null = null
   let failures = 0
-  let triedAt = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   /** What a page that isn't connected waits for before it tries again. */
   let waitingFor: "network" | "room" | "use" | null = null
+  let waitingSince = 0
 
   const tryIn = (ms: number, reason: typeof waitingFor) => {
     clearTimeout(timer)
     waitingFor = reason
+    waitingSince = Date.now()
     timer = setTimeout(attempt, ms)
   }
 
@@ -290,7 +294,6 @@ export function createConnection(options: {
     }
     clearTimeout(timer)
     waitingFor = null
-    triedAt = Date.now()
     const request = new AbortController()
     joining = request
     // The answer can be lost for good, as when the computer slept meanwhile.
@@ -337,7 +340,7 @@ export function createConnection(options: {
     used() {
       const isQuiet = active
         ? Date.now() - active.heardAt > quietMs
-        : waitingFor === "network" && Date.now() - triedAt >= retryEveryMs
+        : waitingFor === "network" && Date.now() - waitingSince >= inUseMs
       if (waitingFor === "use") {
         void attempt()
       } else if (isQuiet) {

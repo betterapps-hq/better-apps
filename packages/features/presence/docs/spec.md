@@ -441,7 +441,8 @@ pass the one it had.
 - **Coming back:** a tab or a computer that slept often never hears that its connection closed, and what the page sends
   on it is lost. So when someone shows the tab again, or uses a page that hasn't heard from the room for longer than a
   ping takes, the page checks the connection and joins again if no answer comes within three seconds. A page that's
-  waiting to try again tries at once. A request to join that gets no answer is given up after 15 seconds.
+  waiting to try again does so at once when it's shown, and within ten seconds while someone uses it. A request to join
+  that gets no answer is given up after 15 seconds.
 - **After a deploy**, a quiet room keeps its connections and wakes on the new code. A busy one restarts
   [within about five minutes](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/),
   and its pages reconnect after a random wait, so they don't all arrive at once. A room closes a connection whose saved

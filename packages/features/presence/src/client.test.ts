@@ -221,6 +221,21 @@ describe("getting over trouble", () => {
     expect(adas.store.getSnapshot()).toMatchObject({ connection: "open", others: [{ userId: "bob" }] })
   })
 
+  it("waits its random moment after a room closes everyone, even while someone uses the page", async () => {
+    const { server, ada, adas } = await together()
+    await tick(60_000)
+    const before = ada.joins()
+    await server.api.disconnect(invoice)
+    for (let moves = 0; moves < 90; moves += 1) {
+      use()
+      await tick(10)
+    }
+    expect(ada.joins()).toBe(before)
+    await tick(2500)
+    expect(ada.joins()).toBe(before + 1)
+    expect(adas.store.getSnapshot().connection).toBe("open")
+  })
+
   it("gives its place to a newer tab, and takes it back when it's used", async () => {
     const { server, adas } = await together()
     for (let count = 0; count < 10; count += 1) {
