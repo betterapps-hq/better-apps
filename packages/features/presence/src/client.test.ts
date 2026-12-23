@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
+import { z } from "zod"
 import { invoice, setup } from "../test/app.js"
 import { browser } from "../test/browser.js"
 import { limits } from "./limits.js"
@@ -498,6 +499,26 @@ describe("what a page shares", () => {
     record.update(nothing)
     await tick()
     expect(record.store.getSnapshot()).toMatchObject({ me: { metadata: nothing }, error: null })
+  })
+
+  it("reaches others when their values are worked out from it, even though those have other names", async () => {
+    const metadata = z
+      .object({ first: z.string(), last: z.string() })
+      .transform(({ first, last }) => ({ displayName: `${first} ${last}` }))
+    const { adas, bobs, seen } = await together({ metadata, sends: { metadata: ["displayName"] } })
+    // The test app's own schema types these values, and this room has another.
+    const own = adas as unknown as Record<"start" | "update", (values: Record<string, string>) => void>
+    own.start({ first: "Ada", last: "Byron" })
+    await tick()
+    expect(seen()?.metadata).toEqual({ displayName: "Ada Byron" })
+    own.update({ last: "Lovelace" })
+    await tick()
+    expect(seen()?.metadata).toEqual({ displayName: "Ada Lovelace" })
+    const changes = vi.fn<() => void>()
+    bobs.store.subscribe(changes)
+    own.update({ note: "Nobody else sees this" })
+    await tick()
+    expect(changes).not.toHaveBeenCalled()
   })
 
   it("reaches a room that only begins to send it as this page joins", async () => {

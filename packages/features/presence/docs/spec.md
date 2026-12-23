@@ -92,10 +92,11 @@ on:
 - The first row is always on because there's no list of people without it. With `names` off, everyone else's `name` is
   `null`.
 - `metadata` takes `true`, `false` or a list of the top-level keys to send, such as
-  `metadata: connections <= 30 ? true : ["activeField"]`. Others don't get the rest, and a change to only those keys
-  isn't sent. The room still checks the whole value against the schema.
-- **The room applies it, not the page.** Pages are told what's on and don't send the rest. If one does anyway, the room
-  drops it.
+  `metadata: connections <= 30 ? true : ["activeField"]`. They're the keys that come out of the schema, which may differ
+  from what the page gave it. So the page sends the room its whole value whenever any of it changes, and others get only
+  the keys on the list, when those change.
+- **The room applies it, not the page.** Pages are told what's on and don't send what's off. If one does anyway, the
+  room drops it.
 - When the function throws, or answers with something that isn't settings, the room sends only the first row and logs
   the error.
 - When something is turned off, it disappears from everyone's page, and its hook returns nothing until it's back on.

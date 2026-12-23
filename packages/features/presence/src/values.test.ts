@@ -16,10 +16,9 @@ describe("own values", () => {
     values.change({ field: null })
     expect(values.current()).toBe(before)
     values.change({ field: "due" })
-    expect(values.hasUnsent(["rows"])).toBe(false)
-    expect(values.hasUnsent(["field"])).toBe(true)
+    expect(values.hasUnsent()).toBe(true)
     expect(values.send()).toEqual({ seq: 2, value: { field: "due", rows: [] } })
-    expect(values.hasUnsent(null)).toBe(false)
+    expect(values.hasUnsent()).toBe(false)
   })
 
   it("drops only the refused change, and sends again what went with it since", () => {
@@ -32,7 +31,7 @@ describe("own values", () => {
     expect(values.current()).toEqual({ field: null, rows: ["row-1"] })
     // The room refuses this one too, for the value it repeated, which isn't the new change's fault.
     expect(values.reject(repeated)).toBe(true)
-    expect(values.hasUnsent(null)).toBe(true)
+    expect(values.hasUnsent()).toBe(true)
     const again = values.send()
     expect(again.value).toEqual({ field: null, rows: ["row-1"] })
     // Refused on its own, it's dropped as well.
@@ -55,7 +54,7 @@ describe("own values", () => {
     expect(values.current()).toEqual({ field: "note", rows: ["row-2"] })
     expect(values.send().value).toEqual({ field: "note", rows: ["row-2"] })
     values.accept(seq + 1)
-    expect(values.hasUnsent(null)).toBe(false)
+    expect(values.hasUnsent()).toBe(false)
   })
 
   it("keeps changes that wait to be sent as one, however many there are", () => {
@@ -82,6 +81,6 @@ describe("own values", () => {
     expect(values.reject(seq)).toBe(false)
     values.accept(seq)
     expect(values.current()).toEqual({ field: "due", rows: [] })
-    expect(values.hasUnsent(["rows"])).toBe(true)
+    expect(values.hasUnsent()).toBe(true)
   })
 })

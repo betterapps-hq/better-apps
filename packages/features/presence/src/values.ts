@@ -52,12 +52,8 @@ export function createValues() {
       }
       refresh()
     },
-    /** Whether the room should hear about a change in these keys, or in any. */
-    hasUnsent: (keys: readonly string[] | null): boolean =>
-      isDue ||
-      pending.some(
-        (change) => change.seq === null && (keys === null || keys.some((key) => Object.hasOwn(change.changes, key)))
-      ),
+    /** Whether the room should hear about a change. */
+    hasUnsent: (): boolean => isDue || pending.some((change) => change.seq === null),
     /** The next message with every value, which the room answers by its number. */
     send(): { seq: number; value: JsonObject } {
       seq += 1

@@ -84,8 +84,8 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
     if (outbox.has("used") && !isCurrent) {
       message.used = true
     }
-    const keys = sends.metadata === true ? null : sends.metadata
-    if (outbox.has("metadata") && keys !== false && values.current() && values.hasUnsent(keys)) {
+    // Even when the room sends only some keys: the schema may work those out from any value, and only the room runs it.
+    if (outbox.has("metadata") && sends.metadata !== false && values.current() && values.hasUnsent()) {
       message.metadata = values.send()
     }
     const cursor = newPlace("cursor", readCursor, sends.cursors)
