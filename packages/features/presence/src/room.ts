@@ -26,6 +26,7 @@ export {
   ping,
   subprotocol,
   ticketPrefix,
+  type AwayAfter,
   type JsonObject,
   type PersonType,
   type Sends,

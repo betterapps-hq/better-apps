@@ -60,7 +60,7 @@ export function roomsHandler({
       return await run(last, request)
     } catch (error) {
       console.error(error)
-      return answer(500, error instanceof Error ? error.message : "The room failed.")
+      return answer(500, error instanceof Error ? error.message : "The room couldn't answer.")
     }
   }
 }

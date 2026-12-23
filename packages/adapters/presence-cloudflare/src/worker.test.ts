@@ -100,7 +100,10 @@ describe.concurrent.each(Object.entries(setups))("rooms %s", (_, { handle, list,
     const invoice = newInvoice()
     const [ada, bob] = [openPage("ada", invoice), openPage("bob", invoice)]
     ada.record.start({ activeField: "due" })
-    await until(() => expect(bob.state().others).toMatchObject([{ metadata: { activeField: "due" } }]))
+    await until(() => {
+      expect(ada.state().me).not.toBeNull()
+      expect(bob.state().others).toMatchObject([{ metadata: { activeField: "due" } }])
+    })
     const [me, before] = [ada.state().me, bob.state().others]
     await worker.sleep(roomName({ ...invoice, orgId: "acme" }))
     ada.record.type("thread")

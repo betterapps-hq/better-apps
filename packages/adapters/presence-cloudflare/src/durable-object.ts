@@ -29,7 +29,7 @@ export interface PresenceRoom extends DurableObject {
 }
 
 /** The class a Worker exports for its rooms. */
-export type PresenceRoomClass = new (ctx: DurableObjectState, env: never) => PresenceRoom
+export type PresenceRoomClass = new (ctx: ConstructorParameters<typeof DurableObject>[0], env: never) => PresenceRoom
 
 /** What a room needs from the Durable Object it runs in. */
 function hostOf(ctx: DurableObjectState): RoomHost<WebSocket> {
