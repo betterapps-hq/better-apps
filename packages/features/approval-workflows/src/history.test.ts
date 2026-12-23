@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vite-plus/test"
+import { flows, linkFor, refusal, sam, setup, stepOf, type UserId } from "../test/app.js"
+import type { Flow, WorkflowsOptions } from "./index.js"
+
+const record = { subjectType: "design", subjectId: "acme-site", flow: "review" } as const
+const review = {
+  name: "Review",
+  steps: [
+    { key: "legal", requires: [{ group: "legal" }] },
+    { key: "publish", requires: [{ role: "account-manager" }] }
+  ]
+} as const satisfies Flow
+
+describe("history", () => {
+  it("has everything that happened, the latest first, with who did it", async () => {
+    const { api, as } = setup({ review })
+    const started = await api.start(record, as("dana"))
+    const next = await api.approve({ stepId: stepOf(started), note: "Clear." }, as("lea"))
+    await api.reject({ stepId: stepOf(next), note: "Not now." }, as("mia"))
+    const { entries, cursor } = await api.history({ id: started.run?.id ?? "" }, as("dana"))
+    expect(
+      entries.map(({ type, step, person, response }) => [type, step?.key, person?.userId, response?.note])
+    ).toEqual([
+      ["run.rejected", "publish", "mia", undefined],
+      ["step.ended", "publish", "mia", undefined],
+      ["response.recorded", "publish", "mia", "Not now."],
+      ["step.opened", "publish", "lea", undefined],
+      ["step.ended", "legal", "lea", undefined],
+      ["response.recorded", "legal", "lea", "Clear."],
+      ["step.opened", "legal", "dana", undefined],
+      ["run.started", undefined, "dana", undefined]
+    ])
+    expect(entries[4]?.details).toEqual({ state: "approved", to: "publish" })
+    expect(cursor).toBeNull()
+  })
+
+  it("comes in pages", async () => {
+    const { api, as } = setup({ review })
+    const started = await api.start(record, as("dana"))
+    const id = started.run?.id ?? ""
+    await api.approve({ stepId: stepOf(started) }, as("lea"))
+    const first = await api.history({ id, limit: 3 }, as("dana"))
+    const second = await api.history({ id, limit: 3, cursor: first.cursor ?? "" }, as("dana"))
+    expect([first, second].map(({ entries }) => entries.map(({ type }) => type))).toEqual([
+      ["step.opened", "step.ended", "response.recorded"],
+      ["step.opened", "run.started"]
+    ])
+    expect(second.cursor).toBeNull()
+    expect(await refusal(api.history({ id, cursor: "nothing" }, as("dana")))).toMatchObject({ code: "INVALID_INPUT" })
+  })
+
+  it("is for those who see the whole run", async () => {
+    const { api, as, from, given } = setup({ review })
+    given.groups.legal = [sam]
+    const { run } = await api.start(record, as("dana"))
+    const id = run?.id ?? ""
+    expect(await refusal(api.history({ id }, from(linkFor("acme-site"))))).toMatchObject({ code: "FORBIDDEN" })
+    expect(await refusal(api.history({ id }, as("gus")))).toMatchObject({ code: "NOT_FOUND" })
+    expect((await api.history({ id })).entries).toHaveLength(2)
+  })
+})
+
+describe("a closed vote", () => {
+  const record = { subjectType: "application", subjectId: "hoa-fence", flow: "structure-application" } as const
+  const voters = ["cal", "cam", "cat", "chi"] as const
+
+  async function voting(extra: Partial<Omit<WorkflowsOptions, "flows">> = {}) {
+    const app = setup(flows, extra)
+    const { api, as } = app
+    const started = await api.start(record, as("amy"))
+    const view = await api.approve({ stepId: stepOf(started) }, as("stan"))
+    app.delivered.splice(0)
+    return { ...app, id: view.run?.id ?? "", stepId: stepOf(view) }
+  }
+
+  const naming = (value: unknown, people: readonly string[] = voters) =>
+    people.filter((person) => JSON.stringify(value).includes(`"${person}"`))
+
+  it("never says who voted, in an event, a read or the history, even when a vote is taken back", async () => {
+    const { api, as, id, stepId, delivered } = await voting()
+    await api.reject({ stepId, note: "Too tall." }, as("cal"))
+    await api.retract({ stepId }, as("cal"))
+    for (const voter of voters) {
+      await api.approve({ stepId, note: "Fine." }, as(voter))
+    }
+    // The committee's names are on the step that opened before, and nothing since names one.
+    expect(naming(delivered)).toEqual([])
+    expect(JSON.stringify(delivered)).not.toMatch(/Too tall|Fine\./)
+    expect(delivered.map(({ type, actor, author }) => [type, actor, author])).toEqual([
+      ["step.ended", null, null],
+      ["step.opened", null, null]
+    ])
+    expect(delivered[0]?.data).toMatchObject({
+      votes: [{ requirement: "committee", approved: 4, rejected: 0, abstained: 0 }]
+    })
+    for (const viewer of [as("stan"), as("amy"), as("cora"), undefined]) {
+      const { run } = await api.get(record, viewer)
+      const { entries } = await api.history({ id }, viewer)
+      expect(naming([run, entries])).toEqual([])
+      expect(run?.steps[1]?.votes).toEqual([{ requirement: "committee", approved: 4, rejected: 0, abstained: 0 }])
+    }
+  })
+
+  it("says only that it's open until it ends", async () => {
+    const { api, as, stepId } = await voting()
+    await api.approve({ stepId }, as("cal"))
+    const { run } = await api.get(record, as("amy"))
+    expect(run?.step).toMatchObject({ key: "committee", waitingOn: null, responses: [], votes: [] })
+    // An admin can chase whoever hasn't voted, without seeing how the others did.
+    const managed = await api.get(record, as("stan"))
+    expect(managed.run?.step?.waitingOn?.people).toHaveLength(6)
+    expect(managed.run?.step?.responses).toEqual([])
+  })
+
+  it("shows voters their own vote, and everyone's to those `canSeeVotes` allows", async () => {
+    const { api, as, id, stepId } = await voting({ canSeeVotes: ({ actor }) => actor.userId === "stan" })
+    await api.approve({ stepId, note: "Mine." }, as("cal"))
+    await api.reject({ stepId, note: "Theirs." }, as("cam"))
+    const read = async (userId: UserId) => {
+      const [{ run }, { entries }] = await Promise.all([api.get(record, as(userId)), api.history({ id }, as(userId))])
+      return [
+        run?.step?.responses.map(({ note }) => note),
+        entries.flatMap(({ type, response }) => (type === "response.recorded" && response?.note ? response.note : []))
+      ]
+    }
+    expect(await read("cal")).toEqual([["Mine."], ["Mine."]])
+    expect(await read("stan")).toEqual([
+      ["Mine.", "Theirs."],
+      ["Theirs.", "Mine."]
+    ])
+    expect(await read("cat")).toEqual([[], []])
+  })
+
+  it("doesn't show that a page of history left something out", async () => {
+    const { api, as, id, stepId } = await voting()
+    for (const voter of voters.slice(0, 3)) {
+      await api.approve({ stepId }, as(voter))
+    }
+    const first = await api.history({ id, limit: 1 }, as("amy"))
+    expect(first.entries.map(({ type, step }) => [type, step?.key])).toEqual([["step.opened", "committee"]])
+    const { entries } = await api.history({ id, cursor: first.cursor ?? "", limit: 1 }, as("amy"))
+    expect(entries.map(({ type }) => type)).toEqual(["step.ended"])
+  })
+})

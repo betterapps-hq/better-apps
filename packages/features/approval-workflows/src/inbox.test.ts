@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vite-plus/test"
+import { named, refusal, sam, setup, stepOf } from "../test/app.js"
+import type { Flow } from "./index.js"
+
+const record = { subjectType: "design", subjectId: "acme-site" } as const
+const within = (hours: number, requires: Flow["steps"][number]["requires"]) => ({
+  name: `Within ${hours} hours`,
+  steps: [{ key: "review", requires, ...(hours > 0 ? { deadline: { dueAfter: hours * 3600 } } : {}) }]
+})
+
+const flows = {
+  slow: within(48, [{ group: "legal" }]),
+  quick: within(1, [{ group: "legal" }, { role: "account-manager" }]),
+  whenever: within(0, [{ role: "account-manager" }, { group: "finance" }]),
+  outside: within(2, [{ group: "senior-designers" }])
+}
+
+async function waiting() {
+  const app = setup(flows)
+  app.given.groups["senior-designers"] = [{ name: "Cleo", email: "cleo@client.test" }, sam]
+  const ids: Record<string, string> = {}
+  for (const flow of Object.keys(flows) as (keyof typeof flows)[]) {
+    ids[flow] = stepOf(await app.api.start({ ...record, flow }, app.as("dana")))
+  }
+  const read = async (...args: Parameters<typeof app.api.inbox>) =>
+    (await app.api.inbox(...args)).items.map(({ run }) => run.flow)
+  return { ...app, ids, read }
+}
+
+describe("inbox", () => {
+  it("has what's waiting on someone by their account, address and roles, the soonest deadline first", async () => {
+    const { api, as, read } = await waiting()
+    expect(await read(undefined, as("lea"))).toEqual(["quick", "slow"])
+    // Mia is asked twice at one step, by a role and by a group.
+    expect(await read(undefined, as("mia"))).toEqual(["quick", "whenever"])
+    expect(await read(undefined, as("cleo"))).toEqual(["outside"])
+    expect(await read(undefined, as("gus"))).toEqual([])
+    expect(await read(undefined, { author: named(sam) })).toEqual(["outside"])
+    expect(await api.inboxCount(undefined, as("mia"))).toEqual({ count: 2 })
+  })
+
+  it("leaves out what they've answered, and what a colleague answered for both", async () => {
+    const { api, as, ids, read } = await waiting()
+    const { run } = await api.approve({ stepId: ids.quick ?? "" }, as("mia"))
+    expect(run?.step?.waitingOn).toMatchObject({ people: [{ userId: "lea" }, { userId: "lou" }], roles: [] })
+    expect(await read(undefined, as("mia"))).toEqual(["whenever"])
+    expect(await read(undefined, as("lea"))).toEqual(["quick", "slow"])
+    expect(await read(undefined, as("max"))).toEqual(["whenever"])
+    // Max can still object while the step is open.
+    expect((await api.get({ ...record, flow: "quick" }, as("max"))).viewer.canRespond).toBe(true)
+    await api.retract({ stepId: ids.quick ?? "" }, as("mia"))
+    expect(await read(undefined, as("max"))).toEqual(["quick", "whenever"])
+  })
+
+  it("leaves out their own runs", async () => {
+    const { api, as, read } = setupOwn()
+    await api.start({ ...record, flow: "quick" }, as("mia"))
+    expect(await read(undefined, as("mia"))).toEqual([])
+    expect(await read(undefined, as("max"))).toEqual(["quick"])
+  })
+
+  it("comes in pages that never repeat or skip a step", async () => {
+    const { api, as } = await waiting()
+    const first = await api.inbox({ limit: 1 }, as("mia"))
+    const second = await api.inbox({ limit: 1, cursor: first.cursor ?? "" }, as("mia"))
+    expect([first, second].map(({ items }) => items.map(({ run }) => run.flow))).toEqual([["quick"], ["whenever"]])
+    expect(second.cursor).toBeNull()
+  })
+
+  it("reads past a page of steps they've answered", async () => {
+    const { api, as } = setup({ quick: within(1, [{ role: "account-manager", count: 2 }]) })
+    for (let number = 1; number <= 4; number += 1) {
+      const spot = String(number)
+      const started = await api.start({ ...record, flow: "quick", spot }, as("dana"))
+      if (number < 4) {
+        await api.approve({ stepId: stepOf(started) }, as("mia"))
+      }
+    }
+    const { items } = await api.inbox({ limit: 1 }, as("mia"))
+    expect(items.map(({ run }) => run.spot)).toEqual(["4"])
+  })
+
+  it("is for people who are signed in", async () => {
+    const { api, post } = await waiting()
+    expect(await refusal(api.inbox(undefined, { actor: null }))).toMatchObject({ code: "UNAUTHENTICATED" })
+    expect(await refusal(api.inbox(undefined))).toMatchObject({ code: "INVALID_INPUT" })
+    expect((await post("inboxCount", {})).status).toBe(401)
+  })
+})
+
+function setupOwn() {
+  const app = setup(flows)
+  const read = async (...args: Parameters<typeof app.api.inbox>) =>
+    (await app.api.inbox(...args)).items.map(({ run }) => run.flow)
+  return { ...app, read }
+}

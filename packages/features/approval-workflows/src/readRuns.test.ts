@@ -1,0 +1,336 @@
+import { describe, expect, it } from "vite-plus/test"
+import { linkFor, named, pathOf, refusal, sam, setup, stepOf, visit, type UserId } from "../test/app.js"
+import type { Flow, WorkflowsOptions } from "./index.js"
+
+const record = { subjectType: "design", subjectId: "acme-site", flow: "review" } as const
+const page = { ...record, subjectType: "page" } as const
+
+const review = {
+  name: "Review",
+  steps: [
+    { key: "legal", requires: [{ group: "legal" }] },
+    { key: "client", requires: [{ group: "finance", count: "all" }] }
+  ]
+} as const satisfies Flow
+const short = { name: "Short", steps: [{ key: "legal", requires: [{ group: "legal" }] }] } as const satisfies Flow
+
+function reviewing(extra: Partial<Omit<WorkflowsOptions, "flows">> = {}) {
+  const app = setup({ review, other: short }, extra)
+  app.given.groups.finance = [sam, { userId: "cleo" }]
+  return app
+}
+
+describe("get", () => {
+  it("shows admins and colleagues everything, and only admins addresses and why a run is blocked", async () => {
+    const app = reviewing()
+    const { api, as, given } = app
+    given.groups.legal = [{ userId: "lea" }]
+    const started = await api.start({ ...record, title: "Homepage" }, as("dana"))
+    await api.approve({ stepId: stepOf(started), note: "Clear." }, as("lea"))
+    const [admin, colleague] = await Promise.all([api.get(record, as("ada")), api.get(record, as("max"))])
+    const samAs = { userId: null, name: "Sam Client", image: null }
+    expect(admin.run?.step?.waitingOn?.people[0]).toEqual({ ...samAs, id: sam.email, email: sam.email })
+    expect(colleague.run?.step?.waitingOn?.people[0]).toEqual({ ...samAs, id: null, email: null })
+    expect(colleague.run?.steps[0]?.responses).toMatchObject([{ note: "Clear.", person: { userId: "lea" } }])
+    expect([admin.viewer.canManage, colleague.viewer.canManage]).toEqual([true, false])
+    expect(JSON.stringify(colleague)).not.toContain(sam.email)
+    await api.abstain({ stepId: stepOf(admin) }, as("cleo"))
+    await api.abstain({ stepId: stepOf(admin) }, { author: named(sam) })
+    expect((await api.get(record, as("ada"))).run?.blockedBy).toEqual({ requirements: ["finance"] })
+    expect((await api.get(record, as("max"))).run).toMatchObject({ blocked: true, blockedBy: null })
+  })
+
+  it("still shows someone what they said once they lose the role that asked them", async () => {
+    const flow = {
+      name: "Manager",
+      steps: [{ key: "manager", requires: [{ role: "account-manager" }, { group: "legal" }] }]
+    } as const satisfies Flow
+    const { api, app, identity } = setup({ review: flow })
+    const booking = { subjectType: "booking", subjectId: "solo-1", flow: "review" } as const
+    const { run } = await api.start(booking, {})
+    const cleo = identity.actor("cleo")
+    const id = run.id
+    const responded = await api.approve({ stepId: stepOf({ run }) }, { actor: { ...cleo, roles: ["account-manager"] } })
+    const later = await api.get({ id }, { actor: cleo })
+    expect(responded.run.steps).toHaveLength(1)
+    expect(later.run?.steps[0]?.responses).toMatchObject([{ decision: "approve", person: { userId: "cleo" } }])
+    expect(await refusal(api.get({ id }, { actor: identity.actor("gus") }))).toMatchObject({ code: "NOT_FOUND" })
+    expect(await app.db.count({ model: "workflowResponse" })).toBe(1)
+  })
+
+  it("shows a client its own step and answers, and nothing about the others", async () => {
+    const { api, as, from } = reviewing()
+    const started = await api.start({ ...record, title: "Homepage" }, as("dana"))
+    const link = linkFor("acme-site")
+    // Nothing has asked Sam yet, so there's nothing to say, and nothing they could do about it.
+    expect(await api.get(record, from(link))).toMatchObject({
+      run: null,
+      viewer: { canStart: false, canRespond: false }
+    })
+    await api.approve({ stepId: stepOf(started), note: "Secret." }, as("lea"))
+    const { run, viewer } = await api.get(record, from(link))
+    expect(run).toMatchObject({
+      title: "Homepage",
+      state: "running",
+      data: null,
+      starter: null,
+      step: { key: "client" }
+    })
+    expect(run?.steps.map(({ key }) => key)).toEqual(["client"])
+    expect(run?.step?.waitingOn?.people).toEqual([
+      { userId: null, id: null, name: "Sam Client", image: null, email: null }
+    ])
+    expect(viewer).toMatchObject({ canRespond: true, canManage: false })
+    expect(JSON.stringify({ run, viewer })).not.toMatch(/Secret|legal|lea|client\.test/)
+    await api.approve({ stepId: stepOf({ run }), note: "Cleo's." }, as("cleo"))
+    expect(JSON.stringify(await api.get(record, from(link)))).not.toContain("Cleo")
+  })
+
+  it("lets someone asked by their account see the record while the run is open, unless the app says not to", async () => {
+    const { api, as, app, identity } = reviewing()
+    const started = await api.start(record, as("dana"))
+    const cleo = identity.actor("cleo")
+    const request = visit([], identity.headers("cleo"))
+    const site = { subjectType: "design", subjectId: "acme-site" }
+    expect(await refusal(api.get(record, { request }))).toMatchObject({ code: "NOT_FOUND" })
+    await api.approve({ stepId: stepOf(started) }, as("lea"))
+    const { run } = await api.get(record, { request })
+    expect(run?.step?.key).toBe("client")
+    // Another feature's action sees the same share.
+    const { subjects } = app
+    expect(await subjects.canView(cleo, site, { request })).toBe(true)
+    expect(await subjects.canView(cleo, site)).toBe(false)
+    expect(await subjects.canView(cleo, { ...site, subjectId: "acme-other" }, { request })).toBe(false)
+    expect((await subjects.getVisitor(site, { actor: cleo, request })).shares).toEqual([
+      { metadata: { runId: run?.id }, person: null }
+    ])
+    await api.cancel({ id: run?.id ?? "" }, as("dana"))
+    expect(await subjects.canView(cleo, site, { request })).toBe(false)
+  })
+
+  it("lets nobody see a record because it asks them when `approversCanView` is false", async () => {
+    const rules = { flows: ["review"], canStart: () => true, approversCanView: false }
+    const { api, as, app, identity } = reviewing({ subjects: { design: rules } })
+    const started = await api.start(record, as("dana"))
+    await api.approve({ stepId: stepOf(started) }, as("lea"))
+    const request = visit([], identity.headers("cleo"))
+    const site = { subjectType: "design", subjectId: "acme-site" }
+    expect(await app.subjects.canView(identity.actor("cleo"), site, { request })).toBe(false)
+  })
+
+  it("shows a visitor to a public record nothing but its status", async () => {
+    const { api, as, post } = reviewing()
+    const { run } = await api.start(page, as("dana"))
+    const visitor = { actor: null }
+    expect(await api.get(page, visitor)).toEqual({
+      run: null,
+      viewer: { author: null, canStart: false, canRespond: false, canManage: false, response: null }
+    })
+    expect((await api.list({ subjectType: "page", subjectId: "acme-site" }, visitor)).runs).toEqual([])
+    expect(await refusal(api.get({ id: run?.id ?? "" }, visitor))).toMatchObject({ code: "NOT_FOUND" })
+    expect(await refusal(api.history({ id: run?.id ?? "" }, visitor))).toMatchObject({ code: "NOT_FOUND" })
+    expect(await api.status(page, visitor)).toEqual({
+      approved: false,
+      latest: { id: run?.id, state: "running", version: null }
+    })
+    // Someone signed in elsewhere sees no more, and a member of its organization does.
+    expect((await api.get(page, as("gus"))).run).toBeNull()
+    expect((await api.get(page, as("max"))).run?.id).toBe(run?.id)
+    expect((await post("status", { ...page, subjectId: "acme-site", subjectType: "design" })).status).toBe(401)
+  })
+
+  it("follows `canSeeStep`, and hides where a run went when that's hidden", async () => {
+    const { api, as } = reviewing({
+      canSeeStep: ({ actor, step }) => {
+        if (step.key === "client" && actor?.userId === "max") {
+          return false
+        }
+        return actor?.userId === "cleo" ? true : undefined
+      }
+    })
+    const started = await api.start(record, as("dana"))
+    await api.approve({ stepId: stepOf(started) }, as("lea"))
+    const hidden = await api.get(record, as("max"))
+    expect(hidden.run).toMatchObject({ step: null, steps: [{ key: "legal", ledTo: null }] })
+    const { entries } = await api.history({ id: hidden.run?.id ?? "" }, as("max"))
+    expect(JSON.stringify(entries)).not.toContain("client")
+    expect((await api.get(record, as("cleo"))).run?.steps.map(({ key }) => key)).toEqual(["legal", "client"])
+  })
+
+  it("says whether someone can start another once a run has ended", async () => {
+    const { api, as } = reviewing()
+    expect(await api.get(record, as("dana"))).toMatchObject({ run: null, viewer: { canStart: true } })
+    const { run, viewer } = await api.start(record, as("dana"))
+    expect(viewer.canStart).toBe(false)
+    const cancelled = await api.cancel({ id: run?.id ?? "" }, as("dana"))
+    expect(cancelled.viewer.canStart).toBe(true)
+    await api.start(record, as("dana"))
+    expect((await api.get({ id: run?.id ?? "" }, as("dana"))).viewer.canStart).toBe(false)
+  })
+})
+
+describe("list", () => {
+  it("pages through a record's runs, the latest first, and narrows them", async () => {
+    const { api, as } = reviewing()
+    const site = { subjectType: "design", subjectId: "acme-site" } as const
+    const at = (minute: number) => ({ ...as("dana"), createdAt: new Date(Date.UTC(2026, 2, 1, 9, minute)) })
+    const first = await api.start({ ...record, spot: "1" }, at(1))
+    await api.cancel({ id: first.run?.id ?? "" }, as("dana"))
+    await api.start({ ...record, spot: "1" }, at(2))
+    await api.start({ ...record, spot: "2" }, at(3))
+    await api.start({ ...record, flow: "other" }, at(3))
+    const spots = (list: { runs: { run: { spot: string | null; state: string } | null }[] }) =>
+      list.runs.map(({ run }) => `${run?.spot} ${run?.state}`)
+    const one = await api.list({ ...site, limit: 3 }, as("dana"))
+    const two = await api.list({ ...site, limit: 3, cursor: one.cursor ?? "" }, as("dana"))
+    expect([...spots(one), ...spots(two)].sort()).toEqual(["1 cancelled", "1 running", "2 running", "null running"])
+    expect(two.cursor).toBeNull()
+    expect(spots(await api.list({ ...site, spot: "1", latest: true }, as("dana")))).toEqual(["1 running"])
+    expect(spots(await api.list({ ...site, open: false }, as("dana")))).toEqual(["1 cancelled"])
+    expect(spots(await api.list({ ...site, flow: "other" }, as("dana")))).toEqual(["null running"])
+    expect(await refusal(api.list(site, as("gus")))).toMatchObject({ code: "NOT_FOUND" })
+    expect(await refusal(api.list({ ...site, cursor: "nonsense" }, as("dana")))).toMatchObject({
+      code: "INVALID_INPUT"
+    })
+  })
+
+  it("lists an organization's runs for its admins, and any for the server", async () => {
+    const { api, as, given } = reviewing()
+    given.groups.legal = []
+    await api.start(record, as("dana"))
+    given.groups.legal = [{ userId: "lea" }]
+    await api.start({ ...record, spot: "2" }, as("dana"))
+    await api.start({ ...record, subjectId: "globex-1" }, as("gus"))
+    const subjects = async (userId?: UserId) =>
+      (await api.list({}, userId && as(userId))).runs.map(({ run }) => run?.subjectId).sort()
+    expect(await subjects("ada")).toEqual(["acme-site", "acme-site"])
+    expect(await subjects("gus")).toEqual(["globex-1"])
+    expect(await subjects()).toEqual(["acme-site", "acme-site", "globex-1"])
+    expect((await api.list({ orgId: "globex" })).runs).toHaveLength(1)
+    expect((await api.list({ blocked: true }, as("ada"))).runs).toMatchObject([{ run: { spot: null, blocked: true } }])
+    expect(await refusal(api.list({}, as("dana")))).toMatchObject({ code: "FORBIDDEN" })
+    expect(await refusal(api.list({}, { actor: null }))).toMatchObject({ code: "UNAUTHENTICATED" })
+    expect(await refusal(api.list({ subjectType: "design" }))).toMatchObject({ code: "INVALID_INPUT" })
+  })
+
+  it("finds the open runs waiting on a check, the soonest deadline first", async () => {
+    const checked = (hours: number) =>
+      ({
+        name: "Checked",
+        steps: [{ key: "brand", requires: [{ check: "brand" }], deadline: { dueAfter: hours * 3600 } }]
+      }) as const satisfies Flow
+    const { api, as } = setup({ slow: checked(9), quick: checked(1) })
+    await api.start({ ...record, flow: "slow" }, as("dana"))
+    await api.start({ ...record, flow: "quick" }, as("dana"))
+    const first = await api.list({ check: "brand", limit: 1 })
+    const second = await api.list({ check: "brand", limit: 1, cursor: first.cursor ?? "" })
+    expect([...first.runs, ...second.runs].map(({ run }) => run?.flow)).toEqual(["quick", "slow"])
+    expect(second.cursor).toBeNull()
+    expect(JSON.stringify(first)).not.toContain("code")
+  })
+})
+
+describe("whether something is approved", () => {
+  const approve = async ({ api, as }: ReturnType<typeof reviewing>, input: { version?: string; spot?: string }) => {
+    const started = await api.start({ ...record, flow: "other", ...input }, as("dana"))
+    return api.approve({ stepId: stepOf(started) }, as("lea"))
+  }
+  const other = { ...record, flow: "other" } as const
+
+  it("counts the last run decided for that version, flow and spot", async () => {
+    const app = reviewing()
+    const { api, as } = app
+    await approve(app, { version: "1" })
+    expect((await api.requireApproval({ ...other, version: "1" })).version).toBe("1")
+    for (const wrong of [
+      { ...other, version: "2" },
+      { ...record, version: "1" },
+      { ...other, version: "1", spot: "frame:1" }
+    ]) {
+      expect(await refusal(api.requireApproval(wrong))).toEqual({
+        code: "NOT_APPROVED",
+        message: "This isn't approved."
+      })
+    }
+    expect(await refusal(api.requireApproval(other))).toMatchObject({ code: "INVALID_INPUT" })
+    expect(await api.status(other, as("dana"))).toMatchObject({ approved: false, latest: { state: "approved" } })
+  })
+
+  it("isn't changed by starting or cancelling another run, and is by a rejection", async () => {
+    const app = reviewing()
+    const { api, as } = app
+    await approve(app, { version: "1" })
+    const input = { ...other, version: "1" }
+    const again = await api.start(input, as("dana"))
+    expect(await api.status(input, as("dana"))).toMatchObject({ approved: true, latest: { state: "running" } })
+    await api.cancel({ id: again.run?.id ?? "" }, as("dana"))
+    expect(await api.status(input, as("dana"))).toMatchObject({ approved: true, latest: { state: "cancelled" } })
+    const third = await api.start(input, as("dana"))
+    await api.reject({ stepId: stepOf(third) }, as("lea"))
+    expect(await api.status(input, as("dana"))).toMatchObject({ approved: false, latest: { state: "rejected" } })
+  })
+
+  it("covers every version when the run had none", async () => {
+    const app = reviewing()
+    await approve(app, {})
+    expect((await app.api.requireApproval({ ...other, version: "9" })).version).toBeNull()
+    expect((await app.api.requireApproval(other)).state).toBe("approved")
+  })
+
+  it("runs out at `validUntil`", async () => {
+    const { api, as } = reviewing()
+    const validUntil = new Date("2026-06-01T00:00:00.000Z")
+    const started = await api.start({ ...other, validUntil }, { createdAt: new Date("2026-05-01T00:00:00.000Z") })
+    await api.approve({ stepId: stepOf(started) }, as("lea"))
+    const at = (createdAt: Date) => ({ ...as("dana"), createdAt })
+    expect(await api.status(other, at(new Date("2026-05-31T23:59:59.000Z")))).toMatchObject({ approved: true })
+    expect(await api.status(other, at(validUntil))).toMatchObject({ approved: false, latest: { state: "lapsed" } })
+    expect((await api.get(other, at(validUntil))).run?.state).toBe("lapsed")
+  })
+
+  it("answers for a list in order, and says nothing about records the caller can't see", async () => {
+    const app = reviewing()
+    await approve(app, {})
+    const { statuses } = await app.api.statusMany(
+      { records: [other, { ...other, subjectId: "globex-1" }, { ...other, subjectId: "acme-none" }] },
+      app.as("dana")
+    )
+    expect(statuses).toMatchObject([{ approved: true }, null, { approved: false, latest: null }])
+  })
+
+  it("isn't something a browser can ask to have enforced", async () => {
+    const { post, identity } = reviewing()
+    expect((await post("requireApproval", other, identity.headers("ada"))).status).toBe(404)
+  })
+})
+
+describe("cancel", () => {
+  it("is for whoever started a run and its admins", async () => {
+    const { api, as, events } = reviewing()
+    const { run } = await api.start(record, as("dana"))
+    const id = run?.id ?? ""
+    expect(await refusal(api.cancel({ id }, as("lea")))).toMatchObject({ code: "FORBIDDEN" })
+    expect(await refusal(api.cancel({ id }, as("gus")))).toMatchObject({ code: "NOT_FOUND" })
+    expect(await refusal(api.cancel({ id }, { actor: null }))).toMatchObject({ code: "UNAUTHENTICATED" })
+    const cancelled = await api.cancel({ id, note: "Client left." }, as("ada"))
+    expect(pathOf(cancelled)).toBe("legal cancelled > cancelled")
+    expect(cancelled.run?.steps[0]?.waitingOn).toEqual({ people: [], roles: [], checks: [] })
+    await api.cancel({ id }, as("dana"))
+    expect(events("run.cancelled")).toMatchObject([
+      { author: { userId: "ada" }, data: { run: { state: "cancelled" }, step: { key: "legal", state: "cancelled" } } }
+    ])
+    const { entries } = await api.history({ id }, as("dana"))
+    expect(entries[0]).toMatchObject({
+      type: "run.cancelled",
+      person: { userId: "ada" },
+      details: { note: "Client left." }
+    })
+  })
+
+  it("refuses a run that has been decided", async () => {
+    const { api, as } = reviewing()
+    const started = await api.start({ ...record, flow: "other" }, as("dana"))
+    await api.approve({ stepId: stepOf(started) }, as("lea"))
+    expect(await refusal(api.cancel({ id: started.run?.id ?? "" }, as("dana")))).toMatchObject({ code: "CONFLICT" })
+  })
+})

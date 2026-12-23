@@ -1,0 +1,81 @@
+import type { Identity } from "better-apps"
+import { limits, rulesFor, stepsOf, type Config, type StartableFlow } from "./config.js"
+import { refuseInput } from "./errors.js"
+import { countOf, keyOf } from "./flow.js"
+import type { StartInput } from "./options.js"
+
+const encoder = new TextEncoder()
+
+/** How many bytes a value takes as JSON. */
+export function jsonBytes(value: unknown): number {
+  return encoder.encode(JSON.stringify(value)).length
+}
+
+/** The flow a record's run can start with, or `INVALID_INPUT`. */
+export function findFlow(config: Config, { subjectType, flow: key }: Pick<StartInput, "subjectType" | "flow">) {
+  const flow = config.flows.get(key)
+  if (!flow || !rulesFor(config, subjectType).flows?.includes(key)) {
+    return refuseInput(`The "${subjectType}" subject type has no "${key}" flow.`)
+  }
+  return flow
+}
+
+/** Refuses a flow that counts everyone with a role, when the identity provider can't say who that is. */
+export function requireRoles(identity: Identity, flow: StartableFlow): void {
+  if (identity.listMembers) {
+    return
+  }
+  for (const step of stepsOf(flow.definition)) {
+    for (const requirement of step.requires) {
+      if ("role" in requirement && (requirement.vote || typeof countOf(requirement) !== "number")) {
+        refuseInput(
+          `The identity provider can't list who has the "${requirement.role}" role, so "${keyOf(requirement)}" in the ` +
+            `"${step.key}" step can only ask for a number of approvals.`
+        )
+      }
+    }
+  }
+}
+
+/** Refuses approvers that don't match the words the flow uses for people whoever starts it chooses. */
+export function checkApprovers({ definition }: StartableFlow, approvers: StartInput["approvers"] = {}) {
+  const words = new Set(
+    stepsOf(definition).flatMap(({ requires }) => requires.flatMap((one) => ("chosen" in one ? one.chosen : [])))
+  )
+  const unknown = Object.keys(approvers).find((word) => !words.has(word))
+  if (unknown !== undefined) {
+    refuseInput(`This flow has nobody called "${unknown}" to choose.`)
+  }
+  const missing = [...words].find((word) => !approvers[word]?.length)
+  if (missing !== undefined) {
+    refuseInput(`Choose at least one person for "${missing}".`)
+  }
+  return Object.fromEntries(Object.entries(approvers).map(([word, people]) => [word, [...people]]))
+}
+
+/** Checks a run's facts with the flow's own schema. A flow in code without one takes none. */
+export async function checkFacts(
+  { schema, version }: StartableFlow,
+  data: Record<string, unknown> | undefined
+): Promise<Record<string, unknown> | null> {
+  let facts: unknown = data
+  if (schema) {
+    const result = await schema["~standard"].validate(data)
+    if (result.issues) {
+      return refuseInput("The run's `data` isn't valid.", result.issues)
+    }
+    facts = result.value
+  } else if (version === null && data !== undefined) {
+    return refuseInput("This flow has no `data` schema, so it takes no `data`.")
+  }
+  if (facts === undefined || facts === null) {
+    return null
+  }
+  if (typeof facts !== "object" || Array.isArray(facts)) {
+    return refuseInput("The run's `data` must be an object.")
+  }
+  if (jsonBytes(facts) > limits.dataBytes) {
+    return refuseInput(`The run's \`data\` must be at most ${limits.dataBytes / 1024} KB.`)
+  }
+  return { ...facts }
+}
