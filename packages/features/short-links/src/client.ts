@@ -3,11 +3,19 @@
 import type { BetterApp } from "better-apps"
 import { createStore, type BetterAppsClient, type CallOptions, type Store } from "better-apps/client"
 import type { LinkPage } from "./feature.js"
-import type { ShortLink } from "./link.js"
-import type { CreateLinkInput, OwnerType, ShortLinksOptions, SubjectTypeOf, UpdateLinkInput } from "./options.js"
+import type { NewShortLink, ShortLink } from "./link.js"
+import type {
+  CreateLinkInput,
+  LinkPerson,
+  LinkSubject,
+  OwnerType,
+  ShortLinksOptions,
+  SubjectTypeOf,
+  UpdateLinkInput
+} from "./options.js"
 
 export type { ClicksBy, ClicksByDay, ClickTotals, LinkPage } from "./feature.js"
-export type { ShortLink, ShortLinkTarget } from "./link.js"
+export type { LinkOwner, NewShortLink, ShortLink, ShortLinkTarget } from "./link.js"
 export type {
   ClickDimension,
   ClicksByDayInput,
@@ -15,6 +23,7 @@ export type {
   ClickTotalsInput,
   CreateLinkInput,
   DayRangeInput,
+  LinkPerson,
   LinkSort,
   LinkSubject,
   LinkTarget,
@@ -52,14 +61,38 @@ export interface LinkList {
   error: Error | null
 }
 
-/** Everything the store holds: lists keyed by `listKey`. */
+/** Whether a link this browser opened to a record is waiting for its visitor to sign in. */
+export interface SignInCheck {
+  /** `false` until the answer has loaded. */
+  needsSignIn: boolean
+  state: LoadState
+  error: Error | null
+}
+
+/** Everything the store holds: lists keyed by `listKey`, and sign-in checks by `subjectKey`. */
 export interface ShortLinksState {
   lists: Readonly<Record<string, LinkList>>
+  signInChecks: Readonly<Record<string, SignInCheck>>
 }
+
+/**
+ * What a browser can make a link with. One for a person always waits for them to sign in, since only the app's server
+ * can make one that doesn't.
+ */
+export type BrowserLinkInput<SubjectType extends string = string> = Omit<
+  CreateLinkInput<SubjectType>,
+  "for" | "signIn"
+> &
+  ({ for?: undefined; signIn?: boolean | undefined } | { for: LinkPerson; signIn: true })
 
 /** Keys the list for a filter. */
 export function listKey(filter: LinkFilter = {}): string {
   return JSON.stringify([filter.subjectType ?? null, filter.subjectId ?? null, filter.owner ?? null])
+}
+
+/** Keys a record's sign-in check. */
+export function subjectKey({ subjectType, subjectId }: LinkSubject): string {
+  return JSON.stringify([subjectType, subjectId])
 }
 
 const toDate = (value: unknown): Date | null => (typeof value === "string" ? new Date(value) : (value as Date | null))
@@ -91,7 +124,7 @@ function belongs(filter: LinkFilter, link: ShortLink): boolean {
   )
 }
 
-const empty: ShortLinksState = { lists: {} }
+const empty: ShortLinksState = { lists: {}, signInChecks: {} }
 const idle: LinkList = { links: [], cursor: null, state: "idle", error: null }
 
 /** The short links client: a store plus the calls that fill and change it. */
@@ -125,6 +158,7 @@ function createShortLinksClientFor<SubjectType extends string>(
   const run = (action: string, input: unknown) => call("shortLinks", action, input, { signal: calls.signal })
   const filters = new Map<string, LinkFilter>()
   const loading = new Map<string, Promise<void>>()
+  const checking = new Map<string, Promise<void>>()
 
   // A load's answer may have been read before a change made here since it was asked, so each change is numbered and
   // kept while a load is under way, then made again on top of its answer. Each is safe to make twice: a link listed
@@ -156,12 +190,13 @@ function createShortLinksClientFor<SubjectType extends string>(
   const setList = (key: string, change: (list: LinkList) => Partial<LinkList>) =>
     store.setState((state) => {
       const current = state.lists[key] ?? idle
-      return { lists: { ...state.lists, [key]: { ...current, ...change(current) } } }
+      return { ...state, lists: { ...state.lists, [key]: { ...current, ...change(current) } } }
     })
 
   /** Applies a change to every loaded list. */
   const eachList = (apply: (list: LinkList, filter: LinkFilter) => LinkList) =>
     store.setState((state) => ({
+      ...state,
       lists: Object.fromEntries(
         Object.entries(state.lists).map(([key, list]) => [key, apply(list, filters.get(key) ?? {})])
       )
@@ -216,6 +251,39 @@ function createShortLinksClientFor<SubjectType extends string>(
     return page
   }
 
+  const fetchSignInCheck = (subject: LinkSubject): Promise<void> => {
+    const key = subjectKey(subject)
+    const going = checking.get(key)
+    if (going) {
+      return going
+    }
+    const started = generation
+    const set = (check: SignInCheck) =>
+      store.setState((state) => ({ ...state, signInChecks: { ...state.signInChecks, [key]: check } }))
+    const before = store.getSnapshot().signInChecks[key]?.needsSignIn ?? false
+    set({ needsSignIn: before, state: "loading", error: null })
+    const check = (async () => {
+      try {
+        const { subjectType, subjectId } = subject
+        const needsSignIn = (await run("needsSignIn", { subjectType, subjectId })) as boolean
+        if (started === generation) {
+          set({ needsSignIn, state: "ready", error: null })
+        }
+      } catch (error) {
+        if (started === generation) {
+          set({ needsSignIn: before, state: "error", error: error as Error })
+        }
+        throw error
+      } finally {
+        if (started === generation) {
+          checking.delete(key)
+        }
+      }
+    })()
+    checking.set(key, check)
+    return check
+  }
+
   return {
     store,
     /** Loads the first page of a list, such as a record's links. A load under way for the same list is shared. */
@@ -223,9 +291,9 @@ function createShortLinksClientFor<SubjectType extends string>(
     /** Loads the next page of a list that has one. */
     loadMore: (filter: LinkFilter<SubjectType> = {}) => fetchPage(filter, true),
     /** Makes a link and puts it first in the loaded lists it belongs in. */
-    async create(input: CreateLinkInput<SubjectType>): Promise<ShortLink> {
+    async create(input: BrowserLinkInput<SubjectType>): Promise<NewShortLink> {
       const started = generation
-      const link = revive(await run("create", input))
+      const link = revive(await run("create", input)) as NewShortLink
       if (started === generation) {
         change((links, filter) =>
           belongs(filter, link) && !links.some((had) => had.id === link.id) ? [link, ...links] : [...links]
@@ -253,12 +321,18 @@ function createShortLinksClientFor<SubjectType extends string>(
       }
       return result
     },
+    /**
+     * Asks whether a link this browser opened to a record is waiting for its visitor to sign in. A check under way for
+     * the same record is shared.
+     */
+    checkSignIn: (subject: LinkSubject<SubjectType>) => fetchSignInCheck(subject),
     /** Empties the store and cancels calls under way, such as when someone else signs in. */
     reset() {
       calls.abort()
       calls = new AbortController()
       generation += 1
       loading.clear()
+      checking.clear()
       filters.clear()
       asked.clear()
       changes = []

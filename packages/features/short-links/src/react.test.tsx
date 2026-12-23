@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { BetterAppsProvider } from "@better-apps/react"
 import { act, renderHook, waitFor } from "@testing-library/react"
+import { createBetterAppsClient } from "better-apps/client"
 import type { ReactNode } from "react"
 import { describe, expect, it } from "vite-plus/test"
 import { browser } from "../test/browser.js"
-import { useLinks, useShortLinks } from "./react.js"
+import { useLinks, useNeedsSignIn, useShortLinks } from "./react.js"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 
@@ -38,5 +39,24 @@ describe("short links hooks", () => {
       await result.current.first.loadMore()
     })
     expect(requests).toEqual(["list", "create"])
+  })
+
+  it("tell a page that a link the visitor opened is waiting for sign-in, asking once for each record", async () => {
+    const requests: unknown[] = []
+    // A stand-in for the server, since happy-dom's requests don't carry cookies. The client's test asks the real one.
+    const client = createBetterAppsClient({
+      baseURL: "https://app.test",
+      fetch: async (_url, init) => {
+        requests.push(JSON.parse(String(init.body)))
+        return Response.json(true)
+      }
+    })
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <BetterAppsProvider client={client}>{children}</BetterAppsProvider>
+    )
+    const { result } = renderHook(() => [useNeedsSignIn(inv1), useNeedsSignIn({ ...inv1 })], { wrapper })
+    expect(result.current[0]?.needsSignIn).toBe(false)
+    await waitFor(() => expect(result.current[1]).toEqual({ needsSignIn: true, state: "ready", error: null }))
+    expect(requests).toEqual([inv1])
   })
 })

@@ -1,15 +1,17 @@
 import { defineEvent } from "better-apps"
-import type { ShortLink } from "./link.js"
+import type { LinkOwner, ShortLink } from "./link.js"
 import type { LinkSubject, OwnerType } from "./options.js"
 
 /** Whose link was opened, as events about opening one carry it. */
 export interface OpenedLink {
   linkId: string
-  owner: { type: OwnerType; id: string }
+  owner: LinkOwner
   /** The organization the link was made in, or `null` outside any. */
   orgId: string | null
   /** The record it opens, or `null` for a link to a URL. */
   subject: LinkSubject | null
+  /** The app's own data on the link, such as a campaign's name, or `null`. */
+  metadata: Record<string, unknown> | null
   /** The host it was opened on, such as `links.acme.com`. */
   host: string
 }
@@ -37,7 +39,10 @@ export interface LinkClick extends OpenedLink {
   sampleRate: number
 }
 
-/** What `link.granted` carries: a link that lets people see a record set its access cookie for a new visitor. */
+/**
+ * What `link.granted` carries: a link that lets people see a record set its access cookie for a new visitor. One with
+ * `signIn` still gives them nothing until they sign in.
+ */
 export interface LinkGrant extends OpenedLink {
   subject: LinkSubject
   grantedAt: Date
@@ -52,7 +57,10 @@ export interface LinkNotFound {
   host: string
   /** The organization whose domain the host is, or `null` for the app's own host. */
   orgId: string | null
-  /** The code as the visitor gave it, up to 64 characters. It may be anything, including another scope's code. */
+  /**
+   * The code as the visitor gave it, which may be anything, including another scope's code. One over 8 characters may be
+   * most of a code that lets someone in, such as a link that's off or mistyped, so only its first 4 are here.
+   */
   code: string
   requestedAt: Date
 }
@@ -76,6 +84,8 @@ export const shortLinkEvents = {
   "subject.removed": defineEvent<{ subjectType: string; subjectId: string }>(),
   /** A person's or an organization's links were removed. */
   "owner.removed": defineEvent<{ owner: { type: OwnerType; id: string } }>(),
+  /** The links made for someone were removed, in one organization or, without `orgId`, in all of them. */
+  "person.removed": defineEvent<{ id: string; orgId?: string | null | undefined }>(),
   /**
    * Short links' own: a link's expiry, which the outbox holds until `expiresAt`, delivered by a later
    * `app.deliverEvents()` run, which emits `link.expired` unless the expiry changed since.

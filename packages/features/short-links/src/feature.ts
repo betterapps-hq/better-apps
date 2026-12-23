@@ -2,66 +2,46 @@ import {
   defineAction,
   defineFeature,
   defineRoute,
+  guestCookie,
   type ActionContext,
   type Actor,
   type EventContext,
-  type GrantArgs,
-  type GrantCheck,
   type RouteContext,
-  type Share,
-  type SubjectContext,
-  type SubjectGrants,
   type SubjectRef,
   type StandardSchemaV1,
   type Where,
   type WriteOperation
 } from "better-apps"
 import { z } from "zod"
-import {
-  clickOf,
-  eventSettings,
-  grant,
-  passed,
-  perMinuteLimit,
-  sampled,
-  siteOf,
-  type ClickRecord,
-  type EventSettings
-} from "./activity.js"
-import { codeLimits, generateCode, isValidCode, normalizeCode } from "./codes.js"
-import {
-  grantCookie,
-  grantEntries,
-  grantKey,
-  isUnder,
-  reachesHost,
-  type CookieSettings,
-  type GrantEntry
-} from "./cookie.js"
+import { clickOf, grant, passed, perMinuteLimit, sampled, siteOf, type ClickRecord } from "./activity.js"
+import { chunks } from "./chunks.js"
+import { codeLimits, generateCode, isValidCode, normalizeCode, reportedCode } from "./codes.js"
+import { httpUrl, resolve, rulesFor, rulesOf, type Config } from "./config.js"
+import { grantCookie, grantEntries, grantKey, reachesHost } from "./cookie.js"
 import { dayLimits, maxRangeDays, rangeOf, slotOf } from "./days.js"
 import { ShortLinksError } from "./errors.js"
 import { shortLinkEvents } from "./events.js"
-import { isOpen, ownerKey, toLink, type ShortLink } from "./link.js"
+import { appOwner, isOpen, isPersonalKey, ownerKey, toLink, type NewShortLink, type ShortLink } from "./link.js"
 import type {
   ClickDimension,
   ClicksByDayInput,
   ClicksByInput,
   ClickTotalsInput,
   CreateLinkInput,
-  LinkHosts,
   LinkRules,
-  LinkSource,
   LinkSubject,
   ListLinksInput,
   OwnerType,
   RecordClicksInput,
   RecordedClick,
+  RemovePersonInput,
   ShortLinksOptions,
   SubjectTypeOf,
   UpdateLinkInput
 } from "./options.js"
 import { decodeCursor, encodeCursor, readPage } from "./pages.js"
 import { clickModel, linkModel, shortLinksSchema, type ClickRow, type LinkRow } from "./schema.js"
+import { allowsLink, awaitsSignIn, grantsFor } from "./shares.js"
 
 /** A page of links, in the order `list` was asked for: newest first, or most opened first with `sort: "clicks"`. */
 export interface LinkPage {
@@ -102,6 +82,10 @@ export const limits = {
   linksPerPage: 20,
   maxLinksPerPage: 50,
   urlLength: 2048,
+  /** The most the app's own data on a link takes, as JSON. */
+  metadataBytes: 4 * 1024,
+  /** The longest name of a person a link is for. */
+  personName: 100,
   /** The longest range clicks are counted over, in days. */
   maxRangeDays,
   /** The most clicks `recordClicks` records in one call. */
@@ -112,113 +96,10 @@ export const limits = {
   ...codeLimits
 } as const
 
-/** What the actions receive. A `trusted` call manages any link, but can't make one, since a link is someone's. */
+/** What the actions receive. A `trusted` call manages any link, and the ones it makes are the server's own. */
 type Context = ActionContext<unknown>
 
-/** Short links' settings, checked once when the feature is created. */
-interface Config {
-  subjects: Readonly<Record<string, LinkRules>>
-  validateUrl: ShortLinksOptions["validateUrl"]
-  canManage: ShortLinksOptions["canManage"]
-  path: string
-  baseUrl: string | undefined
-  /** `hosts`, with `baseUrl`, which it needs. */
-  hosts: (LinkHosts & { baseUrl: string }) | undefined
-  codeLength: number
-  cookie: CookieSettings
-  notFound: NonNullable<ShortLinksOptions["notFound"]>
-  events: EventSettings
-  source: LinkSource | undefined
-}
-
-/** An http or https URL, with any host, including `127.0.0.1` and `[::1]`. */
-// `abort` stops at a value that isn't a URL, so later checks can parse it.
-const httpUrl = z.url({ protocol: /^https?$/, abort: true })
-
-/** `baseUrl`: an http or https URL that short URLs can follow with a path, so without credentials, query or fragment. */
-const baseUrlSchema = httpUrl.refine((value) => {
-  const url = new URL(value)
-  // A parsed URL escapes `?` and `#` in its path, so either one in `href` starts a query or a fragment.
-  return url.username === "" && url.password === "" && !/[?#]/.test(url.href)
-})
-
 const refusedSchemes = new Set(["javascript:", "data:", "vbscript:", "file:"])
-
-const notFoundPage = () =>
-  new Response("This link isn't available. It may have been turned off, expired or mistyped.\n", {
-    status: 404,
-    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "private, no-store" }
-  })
-
-function resolve(options: ShortLinksOptions): Config {
-  const path = options.path ?? "/s"
-  if (!/^(\/[\w\-.~]+)+$/.test(path)) {
-    throw new Error(`Short links' path "${path}" must start with / and have no empty segments or trailing /.`)
-  }
-  const codeLength = options.codeLength ?? codeLimits.defaultLength
-  if (!Number.isInteger(codeLength) || codeLength < codeLimits.minGenerated || codeLength > codeLimits.maxGenerated) {
-    throw new Error(
-      `\`codeLength\` must be a whole number from ${codeLimits.minGenerated} to ${codeLimits.maxGenerated}.`
-    )
-  }
-  let baseUrl: string | undefined
-  if (options.baseUrl !== undefined) {
-    const parsed = baseUrlSchema.safeParse(options.baseUrl)
-    if (!parsed.success) {
-      throw new Error(
-        `\`baseUrl\` must be an http or https URL without credentials, a query or a fragment, such as https://go.example.com.`
-      )
-    }
-    baseUrl = new URL(parsed.data).href.replace(/\/+$/, "")
-  }
-  let hosts: Config["hosts"]
-  if (options.hosts !== undefined) {
-    if (typeof options.hosts.resolve !== "function") {
-      throw new Error("`hosts.resolve` must be a function that says whose links a host opens.")
-    }
-    // An action can be called from an organization's domain, which doesn't open everyone's links.
-    if (baseUrl === undefined) {
-      throw new Error(
-        "Short links with `hosts` need `baseUrl`, the app's own origin, where links with the app's codes open."
-      )
-    }
-    hosts = { ...options.hosts, baseUrl }
-  }
-  const cookieName = options.cookie?.name ?? "better-apps-links"
-  if (!/^[\w\-.]+$/.test(cookieName)) {
-    throw new Error(`The cookie name "${cookieName}" may use only letters, digits, _, - and .`)
-  }
-  const cookieMaxAge = options.cookie?.maxAge ?? 30 * 24 * 60 * 60
-  if (!Number.isInteger(cookieMaxAge) || cookieMaxAge <= 0) {
-    throw new Error("The cookie's `maxAge` must be a whole number of seconds above 0.")
-  }
-  const domain = options.cookie?.domain
-  if (domain !== undefined) {
-    if (!/^\.?([a-z\d-]+\.)*[a-z\d-]+$/i.test(domain)) {
-      throw new Error(`The cookie's domain "${domain}" must be a host name, such as example.com.`)
-    }
-    if (baseUrl !== undefined && !isUnder(new URL(baseUrl).hostname, domain)) {
-      throw new Error(`\`baseUrl\`'s host must be under the cookie's domain, "${domain}", or browsers drop the cookie.`)
-    }
-  }
-  const source = options.source
-  if (source !== undefined && !/^[\w\-.]{1,64}$/.test(source.param)) {
-    throw new Error(`The source parameter "${source.param}" must be 1 to 64 letters, digits, _, - and .`)
-  }
-  return {
-    subjects: options.subjects ?? {},
-    validateUrl: options.validateUrl,
-    canManage: options.canManage,
-    path,
-    baseUrl,
-    hosts,
-    codeLength,
-    cookie: { name: cookieName, maxAge: cookieMaxAge, domain },
-    notFound: options.notFound ?? notFoundPage,
-    events: eventSettings(options.events),
-    source
-  }
-}
 
 /** Where a call's links live on the app's own host: `baseUrl`, or the request's origin, with the path. */
 function prefixOf(config: Config, request: Request | null): string {
@@ -240,7 +121,7 @@ function originOf(value: string): string {
 interface Prefixer {
   /** The prefix of a link's short URL, such as `https://links.acme.com/s`, or `null` while no host opens it. */
   of: (row: LinkRow) => Promise<string | null>
-  /** Whether the cookie a link that grants access sets, on the host its short URL uses, reaches the record. */
+  /** Whether the cookie a link that grants access sets, where its short URL leads, reaches the record. */
   reaches: (row: LinkRow) => Promise<boolean>
   /**
    * The scope a new link is made in: its organization's, for an organization's own link shared on the organization's
@@ -267,7 +148,8 @@ function loadOnce<T>(): (key: string, load: () => T | Promise<T>) => Promise<T> 
  * organization, and has none while it gives none, or while the cookie a link that grants access sets wouldn't reach the
  * record from there. A link made outside any organization is on `hosts.origin`'s host for
  * links outside any, when the cookie a link that grants access sets reaches the record from there. Every other link is
- * on the app's own host. Each organization's origin, and each record's `url`, is asked once per call.
+ * on the app's own host, and so is every link for a person who doesn't sign in, whose code is only ever the app's to
+ * hand out. Each organization's origin, and each record's `url`, is asked once per call.
  */
 function prefixer(config: Config, request: Request | null): Prefixer {
   const own = prefixOf(config, request)
@@ -290,17 +172,21 @@ function prefixer(config: Config, request: Request | null): Prefixer {
    * which actions called without a request or `baseUrl` have, there's no host to tell from, so it's taken to reach.
    */
   const reachesFrom = async (row: LinkRow, prefix: string): Promise<boolean> => {
+    const page = await pageOf(row, prefix)
+    return !row.grantsView || page === null || reachesHost(prefix, page, config.cookie.domain)
+  }
+  /** The address of a link's record, for a link under `prefix`, or `null` for a link to a URL or without a host. */
+  const pageOf = async (row: LinkRow, prefix: string): Promise<string | null> => {
     const rules = rulesFor(config, row.subjectType)
     const { subjectType, subjectId } = row
-    if (!row.grantsView || !rules || subjectType === null || subjectId === null || !URL.canParse(prefix)) {
-      return true
+    if (!rules || subjectType === null || subjectId === null || !URL.canParse(prefix)) {
+      return null
     }
-    const link = `${prefix}/${row.code}`
     const orgId = row.orgId === "" ? null : row.orgId
     const path = await urls(JSON.stringify([subjectType, subjectId, row.orgId]), () =>
       rules.url({ subjectType, subjectId, orgId })
     )
-    return reachesHost(link, new URL(path, link).href, config.cookie.domain)
+    return new URL(path, `${prefix}/${row.code}`).href
   }
   /** `hosts.origin`'s prefix for the link's organization, or outside any, when the link's cookie reaches from there. */
   const sharedOf = async (row: LinkRow): Promise<string | null> => {
@@ -308,6 +194,9 @@ function prefixer(config: Config, request: Request | null): Prefixer {
     return shared !== null && (await reachesFrom(row, shared)) ? shared : null
   }
   const of = async (row: LinkRow): Promise<string | null> => {
+    if (isPersonalKey(row)) {
+      return own
+    }
     if (row.scope !== "") {
       // No other host opens the link, so it has no short URL where its cookie wouldn't reach the record, such as after
       // `origin` moves from a subdomain under the cookie's domain to one of the organization's own domains.
@@ -316,45 +205,45 @@ function prefixer(config: Config, request: Request | null): Prefixer {
     return (row.orgId === "" ? await sharedOf(row) : null) ?? own
   }
   const isOrgs = (row: LinkRow) => row.orgId !== "" && row.owner === ownerKey("org", row.orgId)
-  const resolved = loadOnce<boolean>()
+  const resolved = loadOnce<Awaited<ReturnType<NonNullable<Config["hosts"]>["resolve"]>> | undefined>()
+  /** Whose links `hosts.resolve` says the host of an address opens. */
+  const opensAt = async (address: string) => {
+    const hostname = new URL(address).hostname.replace(/\.$/, "")
+    return resolved(hostname, () => config.hosts?.resolve({ hostname, request }))
+  }
   /**
-   * Whether `hosts.resolve` gives the organization the host of `prefix`, so a link made in its scope opens there. An
-   * origin that names one of the app's hosts, say, keeps the organization's links in the app's scope.
+   * Whether `hosts.resolve` gives the organization the host of an address, so its own links open there. An origin that
+   * names one of the app's hosts, say, keeps the organization's links in the app's scope.
    */
-  const opensOn = async (orgId: string, prefix: string): Promise<boolean> =>
-    resolved(orgId, async () => {
-      const host = await config.hosts?.resolve({ hostname: new URL(prefix).hostname.replace(/\.$/, ""), request })
-      return typeof host === "object" && host !== null && host.orgId === orgId
-    })
+  const opensOn = async (orgId: string, address: string): Promise<boolean> => {
+    const host = await opensAt(address)
+    return typeof host === "object" && host !== null && host.orgId === orgId
+  }
   return {
     of,
     reaches: async (row) => {
       const prefix = await of(row)
-      return prefix === null || reachesFrom(row, prefix)
+      if (prefix === null || (await reachesFrom(row, prefix))) {
+        return true
+      }
+      // A link for a person who doesn't sign in is always on the app's host, which sends them on to the record's own
+      // host, so it's enough that the link opens there.
+      const page = isPersonalKey(row) ? await pageOf(row, prefix) : null
+      return page !== null && ((await opensAt(page)) === "app" || (isOrgs(row) && (await opensOn(row.orgId, page))))
     },
     scopeOf: async (row) => {
-      const shared = config.hosts && isOrgs(row) ? await sharedOf(row) : null
+      const shared = config.hosts && isOrgs(row) && !isPersonalKey(row) ? await sharedOf(row) : null
       return shared !== null && (await opensOn(row.orgId, shared)) ? row.orgId : ""
     }
   }
 }
 
-/** A row as actions return it, with its short URL from `prefix`. */
-async function present(prefix: Prefixer, row: LinkRow): Promise<ShortLink> {
-  return toLink(row, await prefix.of(row))
-}
-
-/** How links work on a subject type, or `undefined` for one the feature doesn't have. */
-function rulesFor(config: Config, subjectType: string | null): LinkRules | undefined {
-  return subjectType !== null && Object.hasOwn(config.subjects, subjectType) ? config.subjects[subjectType] : undefined
-}
-
-function rulesOf(config: Config, subjectType: string): LinkRules {
-  const rules = rulesFor(config, subjectType)
-  if (!rules) {
-    throw new ShortLinksError("INVALID_INPUT", `Links can't point to "${subjectType}" records.`)
-  }
-  return rules
+/**
+ * A row as actions return it, with its short URL from `prefix`. The code of a link for a person who doesn't sign in is
+ * left out, as events need it, unless `reveal` says the caller may have it, as trusted calls may.
+ */
+async function present(prefix: Prefixer, row: LinkRow, reveal = false): Promise<ShortLink> {
+  return toLink(row, await prefix.of(row), reveal)
 }
 
 /** Whether an actor manages an organization's links. */
@@ -362,9 +251,17 @@ async function managesOrg(config: Config, actor: Actor, orgId: string): Promise<
   return actor.orgId === orgId && (config.canManage ? (await config.canManage({ actor, orgId })) === true : true)
 }
 
+/** The record a link opens, or `null` for a link to a URL. */
+function recordOf(row: Pick<LinkRow, "subjectType" | "subjectId">): SubjectRef | null {
+  const { subjectType: type, subjectId: id } = row
+  return type === null || id === null ? null : { subjectType: type, subjectId: id }
+}
+
 /**
  * Whether the caller manages a link: trusted server code, the owner of a link made outside any organization, or, for a
- * link made in one, a member who owns or made it and the organization's managers.
+ * link made in one, a member who owns or made it and the organization's managers. One the server made for itself outside
+ * any organization has nobody of its own, so it's managed by whoever could make it: people who can see its record and
+ * whom `canShare` allows.
  */
 async function manages(config: Config, context: Context, row: LinkRow): Promise<boolean> {
   if (context.trusted) {
@@ -373,6 +270,10 @@ async function manages(config: Config, context: Context, row: LinkRow): Promise<
   const { actor } = context
   if (!actor) {
     return false
+  }
+  if (row.owner === appOwner) {
+    const ref = recordOf(row)
+    return ref !== null && (await context.subjects.canView(actor, ref)) && couldMake(config, actor, ref, row)
   }
   if (row.orgId === "") {
     return row.owner === ownerKey("user", actor.userId)
@@ -387,6 +288,12 @@ async function manages(config: Config, context: Context, row: LinkRow): Promise<
     row.createdBy === actor.userId ||
     managesOrg(config, actor, row.orgId)
   )
+}
+
+/** Whether `canShare` names someone who could make a link the server made for itself. Nobody could without one. */
+async function couldMake(config: Config, actor: Actor, ref: SubjectRef, row: LinkRow): Promise<boolean> {
+  const rules = rulesFor(config, ref.subjectType)
+  return rules?.canShare !== undefined && allowsLink(rules, actor, ref, row)
 }
 
 /** A code in a scope, which is one link at most. */
@@ -444,8 +351,16 @@ function checkExpiry(expiresAt: Date | null | undefined): void {
   }
 }
 
-/** Refuses a link to a record the caller can't see or share. Trusted server code may link to any. */
-async function checkSharer(context: Context, rules: LinkRules, ref: SubjectRef): Promise<void> {
+/**
+ * Refuses a link the caller can't make, or change to be as `link` describes: one to a record they can't see, or one
+ * `canShare` refuses. Trusted server code may make any.
+ */
+async function checkShare(
+  context: Context,
+  rules: LinkRules,
+  ref: SubjectRef,
+  link: Parameters<typeof allowsLink>[3]
+): Promise<void> {
   if (context.trusted) {
     return
   }
@@ -453,36 +368,81 @@ async function checkSharer(context: Context, rules: LinkRules, ref: SubjectRef):
   if (!actor || !(await context.subjects.canView(actor, ref))) {
     throw new ShortLinksError("NOT_FOUND", "That record doesn't exist, or you can't see it.")
   }
-  if (rules.canShare && !(await rules.canShare({ actor, ...ref }))) {
-    throw new ShortLinksError("FORBIDDEN", "You can't make links to this.")
+  if (!(await allowsLink(rules, actor, ref, link))) {
+    throw new ShortLinksError("FORBIDDEN", "You can't share this that way.")
   }
 }
 
 /**
- * Refuses access through a link the record's rules don't allow: a person `grantView` refuses, a link made in another
- * organization, or one a member owns rather than the record's organization.
+ * Refuses access through a link that can't give it: one made in another organization than the record's, or one a member
+ * owns rather than the organization.
  */
-async function checkGrant(
-  context: Context,
-  rules: LinkRules,
-  ref: SubjectRef,
-  link: Pick<LinkRow, "owner" | "orgId">
-): Promise<void> {
-  const { actor } = context
-  if (!context.trusted) {
-    const allowed =
-      typeof rules.grantView === "function"
-        ? actor !== null && (await rules.grantView({ actor, ...ref })) === true
-        : rules.grantView === true
-    if (!allowed) {
-      throw new ShortLinksError("FORBIDDEN", "You can't let people see this through a link.")
-    }
-  }
-  if (((await context.subjects.getOrgId(ref, actor)) ?? "") !== link.orgId) {
+async function checkGrant(context: Context, ref: SubjectRef, link: Pick<LinkRow, "owner" | "orgId">): Promise<void> {
+  if (((await context.subjects.getOrgId(ref, context.actor)) ?? "") !== link.orgId) {
     throw new ShortLinksError("INVALID_INPUT", "Only links made in the record's organization can let people see it.")
   }
   if (link.orgId !== "" && link.owner !== ownerKey("org", link.orgId)) {
     throw new ShortLinksError("INVALID_INPUT", "Only your organization's links can let people see its records.")
+  }
+}
+
+/**
+ * The app's data for a link, checked: up to 4 KB as JSON, and from a browser, only what the record type's `metadata`
+ * schema takes, where `canShare` says who may share.
+ */
+async function checkMetadata(
+  context: Context,
+  rules: LinkRules | undefined,
+  metadata: Record<string, unknown> | null
+): Promise<Record<string, unknown> | null> {
+  let checked = metadata
+  if (context.source === "http") {
+    if (!rules?.metadata || !rules.canShare) {
+      throw new ShortLinksError("FORBIDDEN", "Only the app's server can set this link's metadata.")
+    }
+    if (metadata !== null) {
+      const result = await rules.metadata["~standard"].validate(metadata)
+      if (result.issues) {
+        throw new ShortLinksError("INVALID_INPUT", "The link's metadata isn't valid.", { issues: result.issues })
+      }
+      checked = result.value
+    }
+  }
+  if (new TextEncoder().encode(JSON.stringify(checked)).length > limits.metadataBytes) {
+    throw new ShortLinksError("INVALID_INPUT", `A link's metadata can be up to ${limits.metadataBytes / 1024} KB.`)
+  }
+  return checked
+}
+
+/**
+ * Refuses a link that names a person or waits for sign-in when it can't keep that promise. A link for a person who
+ * doesn't sign in is a key to being them, so only the app's server makes one, on the app's own address. One that waits
+ * for them to sign in needs a provider that says whose address is whose.
+ */
+function checkAudience(config: Config, context: Context, input: Parsed<CreateLinkInput>): void {
+  if (input.for === undefined && input.signIn !== true) {
+    return
+  }
+  if (!input.grantsView) {
+    throw new ShortLinksError("INVALID_INPUT", "Only links that let people see a record can use `for` or `signIn`.")
+  }
+  if (input.for === undefined) {
+    return
+  }
+  if (input.signIn) {
+    if (!context.identity.getUsers) {
+      throw new ShortLinksError(
+        "INVALID_INPUT",
+        "This app can't check people's email addresses, so a link for someone can't wait for them to sign in."
+      )
+    }
+    return
+  }
+  if (context.source === "http") {
+    throw new ShortLinksError("FORBIDDEN", "Only the app's server can make a link for someone who doesn't sign in.")
+  }
+  if (config.baseUrl === undefined) {
+    throw new ShortLinksError("INVALID_INPUT", "Links for someone who doesn't sign in need short links' `baseUrl`.")
   }
 }
 
@@ -563,6 +523,9 @@ const linkId = z.string().min(1).max(255)
 const url = z.string().min(1).max(limits.urlLength)
 const owner = z.enum(["user", "org"])
 const date = z.coerce.date()
+const metadata = z.record(z.string(), z.unknown()).nullable().optional()
+/** An email address as links store it, in lowercase, so it's the same person however they write it. */
+const email = z.string().trim().toLowerCase().max(254)
 const subject = z.object({ subjectType, subjectId })
 const days = {
   from: z.string().min(1).max(10),
@@ -575,6 +538,14 @@ const inputs = {
     code: code.optional(),
     owner: owner.optional(),
     grantsView: z.boolean().optional(),
+    metadata,
+    for: z
+      .object({
+        email: email.pipe(z.email({ pattern: z.regexes.unicodeEmail })),
+        name: z.string().trim().min(1).max(limits.personName)
+      })
+      .optional(),
+    signIn: z.boolean().optional(),
     expiresAt: date.optional()
   }),
   id: z.object({ id: z.string().min(1).max(255) }),
@@ -590,11 +561,13 @@ const inputs = {
     id: z.string().min(1).max(255),
     url: url.optional(),
     grantsView: z.literal(false).optional(),
+    metadata,
     enabled: z.boolean().optional(),
     expiresAt: date.nullable().optional()
   }),
   subject,
   removeOwner: z.object({ owner: z.object({ type: owner, id: z.string().min(1).max(255) }) }),
+  removePerson: z.object({ id: email.min(1), orgId: z.string().min(1).max(255).nullable().optional() }),
   clicksByDay: z.object({ id: linkId, ...days }),
   clickTotals: z.object({ ids: z.array(linkId).min(1).max(limits.maxLinksPerPage), ...days }),
   clicksBy: z.object({
@@ -629,27 +602,53 @@ const inputs = {
 
 type Parsed<Input> = Omit<Input, "expiresAt"> & { expiresAt?: Date | null | undefined }
 
-async function create(config: Config, context: Context): Promise<ShortLink> {
-  const input = context.input as Parsed<CreateLinkInput>
-  const { actor } = context
-  if (!actor) {
-    throw new ShortLinksError("UNAUTHENTICATED", "Sign in to make links.")
-  }
+/** Whose a new link is, and the organization it's made in, `""` for none. */
+type Belonging = Pick<LinkRow, "owner" | "orgId" | "createdBy">
+
+/** Whose a link someone makes is: their organization's or their own. */
+async function belongingOf(config: Config, actor: Actor, input: Parsed<CreateLinkInput>): Promise<Belonging> {
   const manager = actor.orgId !== null && (await managesOrg(config, actor, actor.orgId))
   // Inside an organization, a manager's links and links that grant access are the organization's by default, and
   // other links their maker's.
   const ownerType: OwnerType =
     input.owner ?? (actor.orgId !== null && (manager || input.grantsView === true) ? "org" : "user")
-  if (ownerType === "org") {
-    if (actor.orgId === null) {
-      throw new ShortLinksError("INVALID_INPUT", "You're not in an organization, so the link can only be yours.")
-    }
-    // A member who may share a record can make the organization's link to it. Other links need a manager.
-    if (!manager && "url" in input.target) {
-      throw new ShortLinksError("FORBIDDEN", "You can't make links for your organization.")
-    }
-  }
   const orgId = actor.orgId ?? ""
+  if (ownerType === "user") {
+    return { owner: ownerKey("user", actor.userId), orgId, createdBy: actor.userId }
+  }
+  if (actor.orgId === null) {
+    throw new ShortLinksError("INVALID_INPUT", "You're not in an organization, so the link can only be yours.")
+  }
+  // A member who may share a record can make the organization's link to it. Other links need a manager.
+  if (!manager && "url" in input.target) {
+    throw new ShortLinksError("FORBIDDEN", "You can't make links for your organization.")
+  }
+  return { owner: ownerKey("org", orgId), orgId, createdBy: actor.userId }
+}
+
+/** Whose a link the server makes for itself is: the record's organization, or the app when there's none. */
+async function serversOwn(context: Context, input: Parsed<CreateLinkInput>): Promise<Belonging> {
+  if (input.owner !== undefined) {
+    throw new ShortLinksError(
+      "INVALID_INPUT",
+      "A link the server makes for itself takes no `owner`. Pass an `actor` to make someone's link."
+    )
+  }
+  const orgId = "url" in input.target ? null : await context.subjects.getOrgId(input.target)
+  return orgId === null
+    ? { owner: appOwner, orgId: "", createdBy: "" }
+    : { owner: ownerKey("org", orgId), orgId, createdBy: "" }
+}
+
+async function create(config: Config, context: Context): Promise<NewShortLink> {
+  const input = context.input as Parsed<CreateLinkInput>
+  const { actor } = context
+  if (!actor && !context.trusted) {
+    throw new ShortLinksError("UNAUTHENTICATED", "Sign in to make links.")
+  }
+  checkAudience(config, context, input)
+  const belonging = actor ? await belongingOf(config, actor, input) : await serversOwn(context, input)
+  const { owner, orgId } = belonging
   if (input.code !== undefined && !isValidCode(input.code)) {
     throw new ShortLinksError("INVALID_INPUT", "Codes are 1 to 64 letters, digits, - and _.")
   }
@@ -663,24 +662,38 @@ async function create(config: Config, context: Context): Promise<ShortLink> {
     )
   }
   checkExpiry(input.expiresAt)
-  const owner = ownerKey(ownerType, ownerType === "org" ? orgId : actor.userId)
   const prefixes = prefixer(config, context.request)
+  /** What the link lets people do, and whom. */
+  const sharing: Pick<LinkRow, "grantsView" | "metadata" | "forEmail" | "forName" | "signIn"> = {
+    grantsView: input.grantsView === true,
+    metadata: null,
+    forEmail: input.for?.email ?? null,
+    forName: input.for?.name ?? null,
+    signIn: input.signIn === true
+  }
   let target: Pick<LinkRow, "url" | "subjectType" | "subjectId">
   if ("url" in input.target) {
     if (input.grantsView) {
       throw new ShortLinksError("INVALID_INPUT", "Only links to records can let people see them.")
     }
-    target = { url: await checkUrl(config, input.target.url, actor, actor.orgId), subjectType: null, subjectId: null }
+    if (input.metadata) {
+      sharing.metadata = await checkMetadata(context, undefined, input.metadata)
+    }
+    const url = await checkUrl(config, input.target.url, actor, orgId === "" ? null : orgId)
+    target = { url, subjectType: null, subjectId: null }
   } else {
     const ref = { subjectType: input.target.subjectType, subjectId: input.target.subjectId }
     const rules = rulesOf(config, ref.subjectType)
-    await checkSharer(context, rules, ref)
+    if (input.metadata) {
+      sharing.metadata = await checkMetadata(context, rules, input.metadata)
+    }
+    await checkShare(context, rules, ref, sharing)
     const recordOrg = (await context.subjects.getOrgId(ref, actor)) ?? ""
-    if (ownerType === "org" && recordOrg !== "" && recordOrg !== orgId) {
+    if (owner === ownerKey("org", orgId) && recordOrg !== "" && recordOrg !== orgId) {
       throw new ShortLinksError("INVALID_INPUT", "Your organization's links can only point to its own records.")
     }
     if (input.grantsView) {
-      await checkGrant(context, rules, ref, { owner, orgId })
+      await checkGrant(context, ref, belonging)
     }
     target = { url: null, ...ref }
   }
@@ -695,11 +708,9 @@ async function create(config: Config, context: Context): Promise<ShortLink> {
   }
   const fields: Omit<LinkRow, "id" | "code"> = {
     scope: "",
-    owner,
-    orgId,
-    createdBy: actor.userId,
+    ...belonging,
     ...target,
-    grantsView: input.grantsView === true,
+    ...sharing,
     enabled: true,
     expiresAt: input.expiresAt ?? null,
     expiryToken: input.expiresAt ? crypto.randomUUID() : null,
@@ -723,12 +734,12 @@ async function create(config: Config, context: Context): Promise<ShortLink> {
       (await context.db.findOne({ model: linkModel, where: orgsOwnInApp(row.code, row.scope), select: ["id"] })) !==
         null
     if (!hides) {
-      const link = await present(prefixes, row)
-      context.emit("link.created", { link })
+      context.emit("link.created", { link: await present(prefixes, row) })
       scheduleExpiry(context, row)
       try {
         await context.db.batch([{ type: "create", model: linkModel, data: row }])
-        return link
+        // Only the server makes a link whose code is kept from everyone else, and this is its chance to send it.
+        return { ...(await present(prefixes, row, true)), code: row.code }
       } catch (error) {
         if (!(await context.db.findOne({ model: linkModel, where: inScope(row.code, row.scope), select: ["id"] }))) {
           throw error
@@ -747,7 +758,7 @@ async function create(config: Config, context: Context): Promise<ShortLink> {
 
 async function get(config: Config, context: Context): Promise<ShortLink> {
   const { id } = context.input as { id: string }
-  return present(prefixer(config, context.request), await requireLink(config, context, id))
+  return present(prefixer(config, context.request), await requireLink(config, context, id), context.trusted)
 }
 
 /**
@@ -781,20 +792,27 @@ async function list(config: Config, context: Context): Promise<LinkPage> {
   if ((input.subjectType === undefined) !== (input.subjectId === undefined)) {
     throw new ShortLinksError("INVALID_INPUT", "Pass both `subjectType` and `subjectId` to list a record's links.")
   }
-  const record: Where[] =
-    input.subjectType !== undefined && input.subjectId !== undefined
-      ? [
-          { field: "subjectType", value: input.subjectType },
-          { field: "subjectId", value: input.subjectId }
-        ]
-      : []
+  const { actor } = context
+  const ref = recordOf({ subjectType: input.subjectType ?? null, subjectId: input.subjectId ?? null })
+  const record: Where[] = ref
+    ? [
+        { field: "subjectType", value: ref.subjectType },
+        { field: "subjectId", value: ref.subjectId }
+      ]
+    : []
   let parts: Where[][] = [[]]
   if (!context.trusted) {
-    if (!context.actor) {
+    if (!actor) {
       throw new ShortLinksError("UNAUTHENTICATED", "Sign in to see your links.")
     }
-    parts = await managedParts(config, context.actor, input.owner)
-  } else if (record.length === 0) {
+    parts = await managedParts(config, actor, input.owner)
+    // A record's links also include the ones the server made for itself outside any organization, for people who could
+    // make them. `canShare` is asked about each one below.
+    const shareable = ref !== null && rulesFor(config, ref.subjectType)?.canShare !== undefined
+    if (shareable && input.owner === undefined && (await context.subjects.canView(actor, ref))) {
+      parts.push([{ field: "owner", value: appOwner }])
+    }
+  } else if (ref === null) {
     throw new ShortLinksError("INVALID_INPUT", "Server code without an actor lists one record's links at a time.")
   }
   const limit = input.limit ?? limits.linksPerPage
@@ -807,8 +825,16 @@ async function list(config: Config, context: Context): Promise<LinkPage> {
   )
   const prefix = prefixer(config, context.request)
   const last = rows.at(-1)
+  const listed = await Promise.all(
+    rows.map(
+      async (row) =>
+        row.owner !== appOwner || context.trusted || (actor && ref ? couldMake(config, actor, ref, row) : false)
+    )
+  )
   return {
-    links: await Promise.all(rows.map(async (row) => present(prefix, row))),
+    links: await Promise.all(
+      rows.filter((_, index) => listed[index]).map(async (row) => present(prefix, row, context.trusted))
+    ),
     cursor: more && last ? encodeCursor(last, sort) : null
   }
 }
@@ -816,6 +842,12 @@ async function list(config: Config, context: Context): Promise<LinkPage> {
 async function update(config: Config, context: Context): Promise<ShortLink> {
   const input = context.input as Parsed<UpdateLinkInput>
   const row = await requireLink(config, context, input.id)
+  const onlySwitches = [input.url, input.grantsView, input.metadata, input.expiresAt].every(
+    (value) => value === undefined
+  )
+  if (isPersonalKey(row) && context.source === "http" && !onlySwitches) {
+    throw new ShortLinksError("FORBIDDEN", "Only the app's server can change this link, besides turning it on or off.")
+  }
   const changes: Partial<LinkRow> = { updatedAt: context.now }
   if (input.url !== undefined) {
     if (row.url === null) {
@@ -825,6 +857,9 @@ async function update(config: Config, context: Context): Promise<ShortLink> {
   }
   if (input.grantsView === false) {
     changes.grantsView = false
+  }
+  if (input.metadata !== undefined) {
+    changes.metadata = await checkMetadata(context, rulesFor(config, row.subjectType), input.metadata)
   }
   if (input.enabled !== undefined) {
     changes.enabled = input.enabled
@@ -836,21 +871,24 @@ async function update(config: Config, context: Context): Promise<ShortLink> {
     changes.expiryToken = input.expiresAt ? crypto.randomUUID() : null
   }
   // A link that lets people see a record, turned back on or given longer, is checked again as if it were made now, so
-  // someone who has since lost access to the record, or left its organization, can't reopen it.
+  // someone who has since lost access to the record, or left its organization, can't reopen it. So is one whose
+  // metadata changes, since that may let people do more.
   const reopens =
     (input.enabled === true && !row.enabled) ||
     (input.expiresAt !== undefined && isLater(input.expiresAt, row.expiresAt))
-  const grants = (changes.grantsView ?? row.grantsView) && (changes.enabled ?? row.enabled)
-  if (grants && reopens && row.subjectType !== null && row.subjectId !== null) {
-    const ref = { subjectType: row.subjectType, subjectId: row.subjectId }
-    const rules = rulesOf(config, ref.subjectType)
-    await checkSharer(context, rules, ref)
-    await checkGrant(context, rules, ref, row)
+  const next = { ...row, ...changes }
+  const grantsAgain = reopens && next.grantsView && next.enabled
+  const ref = recordOf(row)
+  if (ref && (grantsAgain || input.metadata !== undefined)) {
+    await checkShare(context, rulesOf(config, ref.subjectType), ref, next)
+    if (grantsAgain) {
+      await checkGrant(context, ref, row)
+    }
   }
-  const link = await present(prefixer(config, context.request), { ...row, ...changes })
-  context.emit("link.updated", { link })
+  const prefixes = prefixer(config, context.request)
+  context.emit("link.updated", { link: await present(prefixes, next) })
   if (changes.expiryToken !== undefined) {
-    scheduleExpiry(context, { ...row, ...changes })
+    scheduleExpiry(context, next)
   }
   const [updated] = await context.db.batch([
     { type: "update", model: linkModel, where: [{ field: "id", value: row.id }], update: changes }
@@ -858,7 +896,7 @@ async function update(config: Config, context: Context): Promise<ShortLink> {
   if (!updated) {
     throw new ShortLinksError("NOT_FOUND", "That link doesn't exist, or you can't manage it.")
   }
-  return link
+  return present(prefixes, next, context.trusted)
 }
 
 async function remove(config: Config, context: Context): Promise<{ removed: boolean }> {
@@ -895,6 +933,26 @@ async function removeOwner(_config: Config, context: Context): Promise<{ removed
     { type: "deleteMany", model: linkModel, where: [{ field: "owner", value: ownerKey(who.type, who.id) }] }
   ])
   return { removed: typeof removed === "number" ? removed : 0 }
+}
+
+/** Removes the links made for someone, by their email address: every one, or those in one organization. */
+async function removePerson(_config: Config, context: Context): Promise<{ removed: number }> {
+  const { id, orgId } = context.input as RemovePersonInput
+  context.emit("person.removed", orgId === undefined ? { id } : { id, orgId })
+  const where: Where[] = [{ field: "forEmail", value: id }]
+  if (orgId !== undefined) {
+    where.push({ field: "orgId", value: orgId ?? "" })
+  }
+  const [removed] = await context.db.batch([{ type: "deleteMany", model: linkModel, where }])
+  return { removed: typeof removed === "number" ? removed : 0 }
+}
+
+/** Whether a link this browser opened to a record is waiting for its visitor to sign in. */
+async function needsSignIn(config: Config, context: Context): Promise<boolean> {
+  const ref = context.input as LinkSubject
+  rulesOf(config, ref.subjectType)
+  const { actor, request } = context
+  return request !== null && awaitsSignIn(config, { ...ref, actor, request }, context)
 }
 
 /**
@@ -936,8 +994,9 @@ async function read(db: RouteContext["db"], code: string, scope: string): Promis
  * Opens a link: one read of its code in the host's scope, and on an organization's domain a second only when the first
  * misses, then a temporary redirect, so a link turned off or changed takes effect at once. An organization's domain
  * opens the links in its scope, and its own with the app's codes, and the app's own host the ones in the app's scope. A
- * link that grants access adds its code and scope to the visitor's cookie. The click, and the events about it, are
- * written after the response, and only for `GET`.
+ * link that grants access adds its code and scope to the visitor's cookie, and one that anyone can use without signing
+ * in gives a visitor an id as a guest, which tells them apart in what they write later. The click, and the events about
+ * it, are written after the response, and only for `GET`.
  */
 async function open(config: Config, opener: Opener, context: RouteContext): Promise<Response> {
   const { request, params, db, now, emit } = context
@@ -953,7 +1012,7 @@ async function open(config: Config, opener: Opener, context: RouteContext): Prom
   /** The missing link's answer, with `link.notFound`, which is the same whatever kept the code from opening. */
   const missing = () => {
     if (counted && opener.allowNotFound(host, now)) {
-      const code = wanted.slice(0, limits.maxCode)
+      const code = reportedCode(wanted)
       emit("link.notFound", { host, orgId: scope === "" ? null : scope, code, requestedAt: now })
     }
     return config.notFound({ request, code: wanted })
@@ -999,7 +1058,10 @@ async function open(config: Config, opener: Opener, context: RouteContext): Prom
     const entry = { code: row.code, scope: row.scope }
     // A visitor whose cookie already holds the link was given access before.
     const fresh = !grantEntries(request, config.cookie.name).some((held) => grantKey(held) === grantKey(entry))
-    headers.set("set-cookie", grantCookie(request, config.cookie, entry))
+    headers.append("set-cookie", grantCookie(request, config.cookie, entry))
+    if (row.forEmail === null && !row.signIn) {
+      headers.append("set-cookie", guestCookie(request, { domain: config.cookie.domain }))
+    }
     const event = counted && fresh ? grant(row, host, now) : null
     if (event) {
       emit("link.granted", event)
@@ -1068,13 +1130,14 @@ async function onward(
 
 /**
  * The address a link redirects to, with its code in `source.param`, so the page knows which link opened it. Links that
- * grant access carry it only with `source.grants`, since their code is all it takes to see the record. Links to web
+ * grant access carry it only with `source.grants`, since their code is all it takes to see the record, and ones for a
+ * person who doesn't sign in never do, since theirs is all it takes to be that person. Links to web
  * addresses carry it only where `source.urls` allows, and only to http and https ones. The rest of the query stays as
  * it was written, since servers differ in how they read `+`, `;` and bare names.
  */
 async function withSource(config: Config, row: LinkRow, location: string): Promise<string> {
   const { source } = config
-  if (!source || (row.grantsView && source.grants !== true)) {
+  if (!source || isPersonalKey(row) || (row.grantsView && source.grants !== true)) {
     return location
   }
   const url = new URL(location)
@@ -1283,193 +1346,7 @@ async function recordClicks(config: Config, context: Context): Promise<ShortLink
     )
     throw gone()
   }
-  return present(prefixer(config, context.request), updated as LinkRow)
-}
-
-/**
- * Whether a link may still grant access: its subject type still lets links do so, and a link to an organization's
- * record is the organization's. So turning `grantView` off ends the access existing links give at once.
- */
-function mayGrant(config: Config, row: LinkRow): boolean {
-  return grantsOn(config, row.subjectType) && (row.orgId === "" || row.owner === ownerKey("org", row.orgId))
-}
-
-/** Whether links to a subject type may let people see its records at all. */
-function grantsOn(config: Config, subjectType: string | null): boolean {
-  const rules = rulesFor(config, subjectType)
-  return rules !== undefined && rules.grantView !== undefined && rules.grantView !== false
-}
-
-/** Splits codes into lists of at most 90, under D1's limit of 100 bound parameters. */
-function chunks<Item>(items: readonly Item[], size = 90): Item[][] {
-  const lists: Item[][] = []
-  for (let start = 0; start < items.length; start += size) {
-    lists.push(items.slice(start, start + size))
-  }
-  return lists
-}
-
-/** What every link shares: a look at its record, for anyone who has it. */
-const forAnyone: Share = { metadata: null, person: null }
-
-/**
- * What's shared through the links in each request's cookie, one share per link, the one opened last at the end. One
- * query reads every request's links, and a link counts for its own subject when it's in that request's cookie, on,
- * unexpired, and in the record's current organization. Subject types whose links can't grant access cost nothing.
- * Nothing is kept between checks, so turning a link off counts at once, even for a live connection that reuses its
- * request.
- */
-function grantsFor(config: Config): SubjectGrants {
-  return {
-    async getShares(checks: readonly GrantCheck[], { reportError }: GrantArgs, context: SubjectContext) {
-      const entriesOf = checks.map(({ subjectType, request }) =>
-        grantsOn(config, subjectType) ? grantEntries(request, config.cookie.name) : []
-      )
-      const entries = entriesOf.flat()
-      if (entries.length === 0) {
-        return checks.map(() => [])
-      }
-      const now = new Date()
-      // A link counts only for an entry with its code and its scope, so the same code in another scope never matches.
-      const byKey = new Map(
-        (
-          await readLinks(
-            context,
-            entries,
-            checks.filter((_, index) => (entriesOf[index] ?? []).length > 0)
-          )
-        )
-          .filter((row) => row.grantsView && isOpen(row, now) && mayGrant(config, row))
-          .map((row) => [grantKey(row), row])
-      )
-      const links = checks.map((check, index) =>
-        (entriesOf[index] ?? []).flatMap((entry) => {
-          const row = byKey.get(grantKey(entry))
-          return row && row.subjectType === check.subjectType && row.subjectId === check.subjectId ? [row] : []
-        })
-      )
-      const found = [...new Set(links.flat())]
-      if (found.length === 0) {
-        return checks.map(() => [])
-      }
-      // The record's organization must still be the link's, looked up once per record however many links it has.
-      const records = new Map(found.map((row) => [recordKey(refOf(row)), refOf(row)]))
-      const orgIds = await context.subjects.getOrgIds([...records.values()])
-      const orgOf = new Map([...records.keys()].map((key, index) => [key, orgIds[index] ?? ""]))
-      const placed = found.filter((row) => orgOf.get(recordKey(refOf(row))) === row.orgId)
-      const valid = new Set(placed.filter((row) => row.orgId !== ""))
-      const loose = placed.filter((row) => row.orgId === "")
-      if (loose.length > 0) {
-        // Each link's maker is checked once, however many requests hold the link.
-        const answers = await stillShared(config, context, loose, reportError)
-        for (const [index, row] of loose.entries()) {
-          if (answers[index]) {
-            valid.add(row)
-          }
-        }
-      }
-      return checks.map((_, index) => (links[index] ?? []).filter((row) => valid.has(row)).map(() => forAnyone))
-    }
-  }
-}
-
-const refOf = (row: LinkRow): SubjectRef => ({ subjectType: row.subjectType ?? "", subjectId: row.subjectId ?? "" })
-
-const recordKey = ({ subjectType, subjectId }: SubjectRef) => JSON.stringify([subjectType, subjectId])
-
-/**
- * The links a batch of checks may be granted by, in as few queries as it takes: by their codes, 90 to a query, or, when
- * the checks name fewer records than that takes, such as one record shown to many live viewers, by those records. Only
- * links whose code and scope an entry holds come back.
- */
-async function readLinks(
-  context: SubjectContext,
-  entries: readonly GrantEntry[],
-  checks: readonly SubjectRef[]
-): Promise<LinkRow[]> {
-  const wanted = new Set(entries.map(grantKey))
-  const codes = [...new Set(entries.map((entry) => entry.code))]
-  const records = new Map<string, Set<string>>()
-  for (const { subjectType, subjectId } of checks) {
-    records.set(subjectType, (records.get(subjectType) ?? new Set()).add(subjectId))
-  }
-  const byRecord = [...records].flatMap(([subjectType, ids]) => chunks([...ids]).map((list) => ({ subjectType, list })))
-  const byCode = chunks(codes)
-  if (byRecord.length < byCode.length) {
-    const read = await Promise.all(
-      byRecord.map(async ({ subjectType, list }) =>
-        context.db.findMany<LinkRow>({
-          model: linkModel,
-          where: [
-            { field: "subjectType", value: subjectType },
-            { field: "subjectId", operator: "in", value: list },
-            { field: "grantsView", value: true }
-          ]
-        })
-      )
-    )
-    return read.flat().filter((row) => wanted.has(grantKey(row)))
-  }
-  const read = await Promise.all(
-    byCode.map(async (list) =>
-      // Only links that grant access, since other scopes may have links with the same codes.
-      context.db.findMany<LinkRow>({
-        model: linkModel,
-        where: [
-          { field: "code", operator: "in", value: list },
-          { field: "grantsView", value: true }
-        ]
-      })
-    )
-  )
-  return read.flat().filter((row) => wanted.has(grantKey(row)))
-}
-
-/**
- * The links outside any organization whose maker could still make them: they can see the record, and `canShare` and
- * `grantView` allow them. Such a link stands for its maker alone, so it grants nothing once they lose access. An
- * organization's links stand for the organization instead, and outlive the members who made them. When a check fails,
- * such as when the identity service is down, these links grant nothing to any request in the batch being checked, and
- * other links still count.
- */
-async function stillShared(
-  config: Config,
-  context: SubjectContext,
-  rows: readonly LinkRow[],
-  reportError: GrantArgs["reportError"]
-): Promise<boolean[]> {
-  try {
-    const shared = new Set(await sharedByMaker(config, context, rows))
-    return rows.map((row) => shared.has(row))
-  } catch (error) {
-    // Reported, so links don't quietly stop granting, such as after an identity key rotation.
-    reportError(error)
-    return rows.map(() => false)
-  }
-}
-
-async function sharedByMaker(config: Config, context: SubjectContext, rows: readonly LinkRow[]): Promise<LinkRow[]> {
-  const makers = await context.identity.getActorsFor([...new Set(rows.map((row) => row.createdBy))], null)
-  const makerOf = new Map(makers.map((maker) => [maker.userId, maker]))
-  const checks = rows.flatMap((row) => {
-    const maker = makerOf.get(row.createdBy)
-    return maker ? [{ row, maker }] : []
-  })
-  // Without the request, so the check is the maker's own access, not what the visitor's links grant.
-  const viewable = await context.subjects.canViewMany(checks.map(({ row, maker }) => ({ actor: maker, ...refOf(row) })))
-  const allowed = await Promise.all(
-    checks.map(async ({ row, maker }, index) => {
-      if (!viewable[index]) {
-        return false
-      }
-      const rules = config.subjects[row.subjectType ?? ""] as LinkRules
-      const args = { actor: maker, ...refOf(row) }
-      const sharable = !rules.canShare || (await rules.canShare(args)) === true
-      const grantable = typeof rules.grantView !== "function" || (await rules.grantView(args)) === true
-      return sharable && grantable
-    })
-  )
-  return checks.flatMap(({ row }, index) => (allowed[index] ? [row] : []))
+  return present(prefixer(config, context.request), updated as LinkRow, context.trusted)
 }
 
 const unchecked = <Input>(): StandardSchemaV1<Input, Input> => ({
@@ -1478,7 +1355,7 @@ const unchecked = <Input>(): StandardSchemaV1<Input, Input> => ({
 
 /**
  * Short links to the app's records or to any URL, owned by a user or an organization, with click counts. A link to a
- * record can let anyone who has it see the record, when the record's rules allow it.
+ * record can let people see it: anyone who has the link, people who sign in, or the one person it was made for.
  */
 export function shortLinks<const Options extends ShortLinksOptions>(options: Options = {} as Options) {
   type SubjectType = SubjectTypeOf<Options>
@@ -1495,10 +1372,6 @@ export function shortLinks<const Options extends ShortLinksOptions>(options: Opt
       serverOnly,
       handler: async (context) => run(config, context as Context)
     })
-  const granting = Object.values(config.subjects).some(
-    (rules) => rules.grantView !== undefined && rules.grantView !== false
-  )
-
   return defineFeature({
     id: "shortLinks",
     schema: shortLinksSchema,
@@ -1518,10 +1391,9 @@ export function shortLinks<const Options extends ShortLinksOptions>(options: Opt
         "expiry.scheduled": (event, context) => expire(config, context, event.data as ScheduledExpiry)
       }
     },
-    // Only apps that let links grant access ask the cookie about every refused check.
-    grants: granting ? grantsFor(config) : undefined,
+    grants: grantsFor(config),
     actions: {
-      create: action<CreateLinkInput<SubjectType>, ShortLink>(inputs.create, create),
+      create: action<CreateLinkInput<SubjectType>, NewShortLink>(inputs.create, create),
       get: action<{ id: string }, ShortLink>(inputs.id, get),
       list: action<ListLinksInput<SubjectType>, LinkPage>(inputs.list, list),
       update: action<UpdateLinkInput, ShortLink>(inputs.update, update),
@@ -1532,6 +1404,8 @@ export function shortLinks<const Options extends ShortLinksOptions>(options: Opt
         removeOwner,
         true
       ),
+      removePerson: action<RemovePersonInput, { removed: number }, true>(inputs.removePerson, removePerson, true),
+      needsSignIn: action<LinkSubject<SubjectType>, boolean>(inputs.subject, needsSignIn),
       clicksByDay: action<ClicksByDayInput, ClicksByDay>(inputs.clicksByDay, clicksByDay),
       clickTotals: action<ClickTotalsInput, ClickTotals>(inputs.clickTotals, clickTotals),
       clicksBy: action<ClicksByInput, ClicksBy>(inputs.clicksBy, clicksBy),

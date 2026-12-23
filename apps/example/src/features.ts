@@ -146,7 +146,7 @@ export const linkHosts = domainHosts({
  * first ready domain.
  */
 const invoiceLinks = shortLinks({
-  subjects: { invoice: { url: ({ subjectId }) => `${appUrl.origin}/invoices/${subjectId}`, grantView: true } },
+  subjects: { invoice: { url: ({ subjectId }) => `${appUrl.origin}/invoices/${subjectId}`, canShare: () => true } },
   baseUrl: appUrl.origin,
   hosts: linkHosts.hosts
 })

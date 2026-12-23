@@ -123,6 +123,10 @@ export const shortLink = sqliteTable(
     subjectType: text("subject_type"),
     subjectId: text("subject_id"),
     grantsView: integer("grants_view", { mode: "boolean" }).default(false).notNull(),
+    metadata: text("metadata", { mode: "json" }),
+    forEmail: text("for_email"),
+    forName: text("for_name"),
+    signIn: integer("sign_in", { mode: "boolean" }).default(false).notNull(),
     enabled: integer("enabled", { mode: "boolean" }).default(true).notNull(),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
     expiryToken: text("expiry_token"),
@@ -136,7 +140,8 @@ export const shortLink = sqliteTable(
     index("short_link_by_owner").on(table.owner, table.orgId, table.createdAt),
     index("short_link_by_maker").on(table.createdBy, table.orgId, table.createdAt),
     index("short_link_by_org").on(table.orgId, table.createdAt),
-    index("short_link_by_subject").on(table.subjectType, table.subjectId, table.createdAt)
+    index("short_link_by_subject").on(table.subjectType, table.subjectId, table.createdAt),
+    index("short_link_by_person").on(table.forEmail, table.orgId)
   ]
 )
 

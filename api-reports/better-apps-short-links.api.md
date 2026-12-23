@@ -97,8 +97,11 @@ export const codeLimits: {
 export interface CreateLinkInput<SubjectType extends string = string> {
     code?: string | undefined;
     expiresAt?: Date | string | undefined;
+    for?: LinkPerson | undefined;
     grantsView?: boolean | undefined;
+    metadata?: Record<string, unknown> | null | undefined;
     owner?: OwnerType | undefined;
+    signIn?: boolean | undefined;
     // (undocumented)
     target: LinkTarget<SubjectType>;
 }
@@ -133,6 +136,8 @@ export const limits: {
     readonly linksPerPage: 20;
     readonly maxLinksPerPage: 50;
     readonly urlLength: 2048;
+    readonly metadataBytes: number;
+    readonly personName: 100;
     readonly maxRangeDays: 366;
     readonly maxRecordedClicks: 500;
     readonly clickValues: 10;
@@ -195,10 +200,25 @@ export interface LinkOriginArgs {
 }
 
 // @public
+export type LinkOwner = {
+    type: OwnerType;
+    id: string;
+} | {
+    type: "app";
+    id: null;
+};
+
+// @public
 export interface LinkPage {
     cursor: string | null;
     // (undocumented)
     links: ShortLink[];
+}
+
+// @public
+export interface LinkPerson {
+    email: string;
+    name: string;
 }
 
 // @public
@@ -213,6 +233,10 @@ export type LinkRow = {
     subjectType: string | null;
     subjectId: string | null;
     grantsView: boolean;
+    metadata: Record<string, unknown> | null;
+    forEmail: string | null;
+    forName: string | null;
+    signIn: boolean;
     enabled: boolean;
     expiresAt: Date | null;
     expiryToken: string | null;
@@ -224,8 +248,8 @@ export type LinkRow = {
 
 // @public
 export interface LinkRules {
-    canShare?: ((args: SubjectArgs) => boolean | Promise<boolean>) | undefined;
-    grantView?: boolean | ((args: SubjectArgs) => boolean | Promise<boolean>) | undefined;
+    canShare?: ((args: ShareArgs) => boolean | Promise<boolean>) | undefined;
+    metadata?: StandardSchemaV1<unknown, Record<string, unknown>> | undefined;
     url: (args: LinkTargetArgs) => string | Promise<string>;
 }
 
@@ -282,6 +306,11 @@ export interface ManageArgs {
 }
 
 // @public
+export type NewShortLink = ShortLink & {
+    code: string;
+};
+
+// @public
 export interface NotFoundArgs {
     // (undocumented)
     code: string;
@@ -294,12 +323,10 @@ export interface OpenedLink {
     host: string;
     // (undocumented)
     linkId: string;
+    metadata: Record<string, unknown> | null;
     orgId: string | null;
     // (undocumented)
-    owner: {
-        type: OwnerType;
-        id: string;
-    };
+    owner: LinkOwner;
     subject: LinkSubject | null;
 }
 
@@ -323,34 +350,53 @@ export interface RecordedClick {
 }
 
 // @public
+export interface RemovePersonInput {
+    id: string;
+    orgId?: string | null | undefined;
+}
+
+// @public
 export interface ResolveHostArgs {
     hostname: string;
     request: Request | null;
 }
 
 // @public
+export interface ShareArgs extends SubjectArgs {
+    // (undocumented)
+    link: SharedLink;
+}
+
+// @public
+export interface SharedLink {
+    for: LinkPerson | null;
+    grantsView: boolean;
+    metadata: Readonly<Record<string, unknown>> | null;
+    signIn: boolean;
+}
+
+// @public
 export interface ShortLink {
     clicks: number;
-    // (undocumented)
-    code: string;
+    code: string | null;
     // (undocumented)
     createdAt: Date;
-    createdBy: string;
+    createdBy: string | null;
     enabled: boolean;
     // (undocumented)
     expiresAt: Date | null;
+    for: LinkPerson | null;
     grantsView: boolean;
     // (undocumented)
     id: string;
     // (undocumented)
     lastClickedAt: Date | null;
+    metadata: Record<string, unknown> | null;
     orgId: string | null;
     // (undocumented)
-    owner: {
-        type: OwnerType;
-        id: string;
-    };
+    owner: LinkOwner;
     shortUrl: string | null;
+    signIn: boolean;
     // (undocumented)
     target: ShortLinkTarget;
     // (undocumented)
@@ -387,6 +433,10 @@ export const shortLinkEvents: {
     type: OwnerType;
     id: string;
     };
+    }>;
+    "person.removed": EventDefinition<    {
+    id: string;
+    orgId?: string | null | undefined;
     }>;
     "expiry.scheduled": EventDefinition<    {
     linkId: string;
@@ -428,6 +478,10 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
         id: string;
         };
         }>;
+        "person.removed": EventDefinition<    {
+        id: string;
+        orgId?: string | null | undefined;
+        }>;
         "expiry.scheduled": EventDefinition<    {
         linkId: string;
         token: string;
@@ -443,9 +497,9 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
             readonly "expiry.scheduled": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
         };
     };
-    readonly grants: SubjectGrants | undefined;
+    readonly grants: SubjectGrants;
     readonly actions: {
-        create: ActionDefinition<StandardSchemaV1<CreateLinkInput<SubjectTypeOf<Options>>, CreateLinkInput<SubjectTypeOf<Options>>>, ShortLink> & {
+        create: ActionDefinition<StandardSchemaV1<CreateLinkInput<SubjectTypeOf<Options>>, CreateLinkInput<SubjectTypeOf<Options>>>, NewShortLink> & {
             serverOnly?: false | undefined;
         };
         get: ActionDefinition<StandardSchemaV1<{
@@ -489,6 +543,14 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
         removed: number;
         }> & {
             serverOnly?: true | undefined;
+        };
+        removePerson: ActionDefinition<StandardSchemaV1<RemovePersonInput, RemovePersonInput>, {
+        removed: number;
+        }> & {
+            serverOnly?: true | undefined;
+        };
+        needsSignIn: ActionDefinition<StandardSchemaV1<LinkSubject<SubjectTypeOf<Options>>, LinkSubject<SubjectTypeOf<Options>>>, boolean> & {
+            serverOnly?: false | undefined;
         };
         clicksByDay: ActionDefinition<StandardSchemaV1<ClicksByDayInput, ClicksByDayInput>, ClicksByDay> & {
             serverOnly?: false | undefined;
@@ -573,6 +635,7 @@ export interface UpdateLinkInput {
     grantsView?: false | undefined;
     // (undocumented)
     id: string;
+    metadata?: Record<string, unknown> | null | undefined;
     url?: string | undefined;
 }
 

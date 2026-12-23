@@ -1,7 +1,7 @@
 // A test app whose links point to invoices, each in an organization, to documents outside any, which only the people
-// listed see and can share unless locked, and to pages anyone signed in can see. Links to invoices and shareable documents may let anyone who has
-// them see the record. A `feed` feature records every short links event it's
-// delivered.
+// listed see and can share unless locked, and to pages anyone signed in can see. Admins and Bob may let people see an
+// invoice through a link, and a document's viewers may unless it isn't shareable. Nobody shares pages. A `feed` feature
+// records every short links event it's delivered.
 import { createTestApp, type TestUser } from "@better-apps/testing"
 import {
   defineFeature,
@@ -10,6 +10,7 @@ import {
   type EventHandler,
   type SubjectDefinition
 } from "better-apps"
+import { z } from "zod"
 import { shortLinkEvents, shortLinks, type ShortLinksOptions } from "../src/index.js"
 
 export const users = [
@@ -17,7 +18,11 @@ export const users = [
   { id: "bob", name: "Bob Babbage", orgId: "acme", roles: [] },
   { id: "cy", name: "Cy Clerk", orgId: "acme", roles: [] },
   { id: "gus", name: "Gus Globex", orgId: "globex", roles: ["admin"] },
-  { id: "solo", name: "Solo Sole", orgId: null, roles: [] }
+  { id: "solo", name: "Solo Sole", orgId: null, roles: [] },
+  // Clients, outside every organization. Uma signed up with Sam's address, which nobody has checked.
+  { id: "sam", name: "Sam Reyes", email: "Sam@Client.example", emailVerified: true, orgId: null, roles: [] },
+  { id: "uma", name: "Uma Unchecked", email: "sam@client.example", emailVerified: false, orgId: null, roles: [] },
+  { id: "anon", name: null, orgId: null, roles: [], anonymous: true }
 ] as const satisfies readonly TestUser[]
 
 export type UserId = (typeof users)[number]["id"]
@@ -51,13 +56,17 @@ export const options = {
   subjects: {
     invoice: {
       url: ({ subjectId }) => `/invoices/${subjectId}`,
-      canShare: ({ subjectId }) => invoices.get(subjectId)?.locked !== true,
-      grantView: ({ actor }) => actor.roles.includes("admin") || actor.userId === "bob"
+      canShare: ({ actor, subjectId, link }) =>
+        invoices.get(subjectId)?.locked !== true &&
+        (!link.grantsView || actor.roles.includes("admin") || actor.userId === "bob"),
+      metadata: z.object({ canComment: z.boolean() })
     },
     document: {
       url: ({ subjectId }) => `/documents/${subjectId}`,
-      canShare: ({ subjectId }) => documents.get(subjectId)?.locked !== true,
-      grantView: ({ subjectId }) => documents.get(subjectId)?.shareable !== false
+      canShare: ({ subjectId, link }) => {
+        const document = documents.get(subjectId)
+        return document?.locked !== true && (!link.grantsView || document?.shareable !== false)
+      }
     },
     page: { url: ({ subjectId }) => `https://docs.test/pages/${subjectId}` }
   },
@@ -116,7 +125,12 @@ export async function expectCode(promise: Promise<unknown>, code: string): Promi
   }
 }
 
-/** The cookie a response sets, as a browser would send it back. */
+/** The links cookie a response sets, as a browser would send it back. */
 export function cookieOf(response: Response): string {
-  return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? ""
+  return cookiesOf(response).find((cookie) => cookie.startsWith("better-apps-links=")) ?? ""
+}
+
+/** Every cookie a response sets, as a browser would send them back. */
+export function cookiesOf(response: Response): string[] {
+  return response.headers.getSetCookie().map((cookie) => cookie.split(";")[0] ?? "")
 }

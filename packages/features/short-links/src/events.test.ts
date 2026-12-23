@@ -52,6 +52,7 @@ describe("link.clicked", () => {
         owner: { type: "org", id: "acme" },
         orgId: "acme",
         subject: inv1,
+        metadata: null,
         host: "app.test",
         outcome: "opened",
         forwardedTo: null,
@@ -117,7 +118,7 @@ describe("link.clicked", () => {
       subjects: {
         invoice: {
           url: ({ subjectId }) => `https://app.test/invoices/${subjectId}`,
-          grantView: true
+          canShare: () => true
         }
       }
     })
@@ -147,6 +148,7 @@ describe("link.granted", () => {
         owner: { type: "org", id: "acme" },
         orgId: "acme",
         subject: inv1,
+        metadata: null,
         host: "app.test",
         grantedAt: expect.any(String)
       },
@@ -215,7 +217,7 @@ describe("link.notFound", () => {
     ])
     // Codes longer than any link's are cut short.
     await openOn(t, "links.globex.test", "x".repeat(300))
-    expect(dataOf(t, "link.notFound").at(-1)).toMatchObject({ code: "x".repeat(64) })
+    expect(dataOf(t, "link.notFound").at(-1)).toMatchObject({ code: "xxxx" })
 
     const quiet = setup({ events: { notFoundPerMinute: 0 } })
     await openOn(quiet, "app.test", "missing1")

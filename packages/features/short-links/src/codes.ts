@@ -42,3 +42,11 @@ export function isValidCode(code: string): boolean {
 export function normalizeCode(code: string): string {
   return code.toLowerCase()
 }
+
+/**
+ * A code nothing opened for, as events report it. Past the default length, it may be most of one that lets someone in,
+ * such as a link that's off or missing its last letter, so only its first four characters are kept.
+ */
+export function reportedCode(code: string): string {
+  return code.length > codeLimits.defaultLength ? code.slice(0, 4) : code
+}

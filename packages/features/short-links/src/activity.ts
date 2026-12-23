@@ -45,6 +45,7 @@ export function opened(row: LinkRow, host: string): OpenedLink {
       row.subjectType !== null && row.subjectId !== null
         ? { subjectType: row.subjectType, subjectId: row.subjectId }
         : null,
+    metadata: row.metadata,
     host
   }
 }
