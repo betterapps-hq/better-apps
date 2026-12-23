@@ -24,8 +24,8 @@ import { presenceRoom } from "@better-apps/presence-cloudflare/room"
 export const PresenceRoom = presenceRoom({ subjects: presenceSubjects })
 ```
 
-`presenceRoom` takes the same `subjects` as `presence`, and uses their `metadata`, `sends`, `awayAfter` and
-`maxConnections`. `cloudflarePresence({ binding })` names another binding.
+`presenceRoom` takes the same `subjects` as `presence`, and uses their `metadata`, `sends`, `awayAfter`,
+`maxConnections` and `maxRate`. `cloudflarePresence({ binding })` names another binding.
 
 ## In an app of its own
 

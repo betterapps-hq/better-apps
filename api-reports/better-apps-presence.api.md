@@ -87,8 +87,14 @@ export const limits: {
     readonly maxConnections: 200;
     readonly connectionsPerPerson: 10;
     readonly joinsPerMinute: 30;
-    readonly messagesPerPage: 20;
-    readonly messagesPerRoom: 500;
+    readonly defaultRate: {
+        readonly page: 60;
+        readonly room: 500;
+    };
+    readonly maxRate: {
+        readonly page: 120;
+        readonly room: 1000;
+    };
     readonly overShare: 3;
     readonly batchMs: 50;
     readonly messageBytes: number;
@@ -287,6 +293,10 @@ export interface RoomRules {
         hidden?: number | false | undefined;
     } | undefined;
     maxConnections?: number | undefined;
+    maxRate?: {
+        page?: number | undefined;
+        room?: number | undefined;
+    } | undefined;
     metadata?: StandardSchemaV1 | undefined;
     sends?: SendsSettings | ((facts: RoomFacts) => SendsSettings) | undefined;
 }
@@ -347,7 +357,7 @@ export type TypesOf<Options extends PresenceOptions> = {
 
 // Warnings were encountered during analysis:
 //
-// dist/options.d.ts:134:5 - (ae-forgotten-export) The symbol "Shared" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:144:5 - (ae-forgotten-export) The symbol "Shared" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

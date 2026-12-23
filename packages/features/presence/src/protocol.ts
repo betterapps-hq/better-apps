@@ -26,6 +26,14 @@ export interface Place {
   value: JsonObject
 }
 
+/** Where a mouse is, and when, in milliseconds on its page's own clock. Others play its movement back by these times. */
+export interface CursorPlace extends Place {
+  /** When it was there. */
+  at: number
+  /** When it started to move, after it last rested. */
+  since: number
+}
+
 /** What a room sends now. `metadata` can be a list of the keys to send. */
 export interface Sends {
   names: boolean
@@ -51,7 +59,7 @@ export interface Profile {
 export interface PersonState extends Profile {
   status: Status | null
   metadata: JsonObject | null
-  cursor: Place | null
+  cursor: CursorPlace | null
   selection: Place | null
 }
 
@@ -90,7 +98,7 @@ export interface PageMessage {
   used?: true
   /** This tab's whole value, with a number the room answers with. */
   metadata?: { seq: number; value: JsonObject }
-  cursor?: Place | null
+  cursor?: CursorPlace | null
   selection?: Place | null
   /** Where a key was just pressed, `""` for the record as a whole, or `null` once they stop. */
   typing?: string | null

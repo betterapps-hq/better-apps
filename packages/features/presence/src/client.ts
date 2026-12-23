@@ -8,12 +8,13 @@ import type { ConnectResult } from "./feature.js"
 import type { PageSocketConstructor } from "./local.js"
 import type { PresenceOptions, RecordTypes, TypesOf } from "./options.js"
 import { createRecord, type RecordContext } from "./record.js"
-import type { PresenceState, ReadPlace, SharedPlace, SharedTyping } from "./view.js"
+import type { PresenceState, ReadPlace, SharedCursor, SharedPlace, SharedTyping } from "./view.js"
 
+export { createGlide, type Glide, type GlidePoint, type GlideStop } from "./glide.js"
 export type { PageSocket, PageSocketConstructor } from "./local.js"
 export type { Person, RecordTypes } from "./options.js"
-export type { JsonObject, PersonType, Place, Sends, Status } from "./protocol.js"
-export type { ConnectionState, PresenceState, ReadPlace, SharedPlace, SharedTyping } from "./view.js"
+export type { CursorPlace, JsonObject, PersonType, Place, Sends, Status } from "./protocol.js"
+export type { ConnectionState, PresenceState, ReadPlace, SharedCursor, SharedPlace, SharedTyping } from "./view.js"
 
 type PresenceFeatureOf<App> =
   App extends BetterApp<infer Features> ? Extract<Features[number], { id: "presence" }> : never
@@ -34,7 +35,7 @@ export interface Subject<SubjectType extends string = string> {
 export interface PresenceRecord<Types extends RecordTypes = RecordTypes> {
   store: Store<PresenceState<Types>>
   /** Other people's cursors, selections and typing. Empty while the room doesn't send them. */
-  cursors: Store<readonly SharedPlace[]>
+  cursors: Store<readonly SharedCursor[]>
   selections: Store<readonly SharedPlace[]>
   typing: Store<readonly SharedTyping[]>
   /** Joins the room, or keeps this page in it. Returns a function that leaves, once everything that joined has left. */
@@ -43,8 +44,8 @@ export interface PresenceRecord<Types extends RecordTypes = RecordTypes> {
   start(metadata: Types["metadata"]): void
   /** Replaces the top-level keys it's given in this tab's own values. */
   update(changes: Partial<Types["metadata"]>): void
-  /** Shares a cursor, or takes it back with `null`. */
-  shareCursor(read: ReadPlace | null): void
+  /** Shares a cursor, or takes it back with `null`. `at` is when the mouse was there, as an event's `timeStamp` says. */
+  shareCursor(read: ReadPlace | null, at?: number): void
   /** Shares a selection, or takes it back with `null`. */
   shareSelection(read: ReadPlace | null): void
   /** Says a key was pressed, in one place on the record or on it as a whole. */

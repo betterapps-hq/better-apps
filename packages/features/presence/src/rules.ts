@@ -1,6 +1,6 @@
 // The rooms' own settings, checked when the app or the room starts, so a mistake shows up before anyone joins.
 import type { StandardSchemaV1 } from "better-apps"
-import { limits } from "./limits.js"
+import { limits, type Rate } from "./limits.js"
 import type { RoomFacts, RoomRules, RoomSubjects } from "./options.js"
 import type { AwayAfter, Sends } from "./protocol.js"
 
@@ -13,6 +13,7 @@ export interface ResolvedRules {
   metadata: StandardSchemaV1 | null
   awayAfter: AwayAfter
   maxConnections: number
+  maxRate: Rate
 }
 
 /** Sends only that someone is here. A room uses it when the app's `sends` fails. */
@@ -88,7 +89,21 @@ export function resolveRules(subjectType: string, rules: RoomRules): ResolvedRul
       rules.maxConnections ?? limits.defaultConnections,
       2,
       limits.maxConnections
-    )
+    ),
+    maxRate: {
+      page: wholeNumber(
+        `${where} \`maxRate.page\``,
+        rules.maxRate?.page ?? limits.defaultRate.page,
+        1,
+        limits.maxRate.page
+      ),
+      room: wholeNumber(
+        `${where} \`maxRate.room\``,
+        rules.maxRate?.room ?? limits.defaultRate.room,
+        10,
+        limits.maxRate.room
+      )
+    }
   }
 }
 
