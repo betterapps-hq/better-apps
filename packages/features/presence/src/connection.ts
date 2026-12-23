@@ -21,16 +21,27 @@ interface Link {
   isOpen: boolean
   isGone: boolean
   closing: ClosingReason | null
+  /** When the room last said anything, and when it was last asked to. */
   heardAt: number
+  askedAt: number
+  /** Whether it's being checked because the page may have slept. */
+  isDoubted: boolean
   /** What came before the welcome: answers to the values this page shares as soon as it connects. */
   early: RoomMessage[]
-  timers: ReturnType<typeof setTimeout>[]
+  /** Gives up on it, unless the room answers first. */
+  timer: ReturnType<typeof setTimeout> | undefined
 }
 
 /** Codes that asking again can't change. */
 const final = new Set(["UNAUTHENTICATED", "NOT_FOUND", "FORBIDDEN", "INVALID_INPUT"])
-/** Milliseconds to wait for a room's welcome. */
+/** Milliseconds to wait for the app's server to let this tab in, and then for the room's welcome. */
 const patience = 15_000
+/** Milliseconds to wait for a room's answer when someone is back at a page that may have slept. */
+const answerMs = 3000
+/** Milliseconds without a word from the room after which a page in use checks. A page that's awake hears its pings. */
+const quietMs = limits.pingEveryMs + answerMs
+/** Milliseconds between tries while someone uses a page that can't reach the room. */
+const retryEveryMs = 10_000
 
 const between = (from: number, to: number) => from + Math.random() * (to - from)
 /** A wait that doubles with each failure, at random within half of it, so pages that dropped together don't come back together. */
@@ -64,6 +75,7 @@ export function createConnection(options: {
   /** The request to join that's waiting for its answer. */
   let joining: AbortController | null = null
   let failures = 0
+  let triedAt = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   /** What a page that isn't connected waits for before it tries again. */
   let waitingFor: "network" | "room" | "use" | null = null
@@ -79,7 +91,7 @@ export function createConnection(options: {
       return
     }
     link.isGone = true
-    link.timers.forEach(clearTimeout)
+    clearTimeout(link.timer)
     try {
       link.socket.close()
     } catch {
@@ -179,19 +191,31 @@ export function createConnection(options: {
     }
   }
 
-  /** Pings, which keep the connection open and show that it still works. */
-  const keepAlive = (link: Link) => {
-    let askedAt = 0
-    const beat = () => {
-      if (link.heardAt < askedAt) {
+  /** Pings, which keeps the connection open, and gives up on it when no answer has come by the time the next is due. */
+  const beat = (link: Link, nextMs: number) => {
+    link.askedAt = Date.now()
+    link.socket.send(ping.request)
+    clearTimeout(link.timer)
+    link.timer = setTimeout(() => {
+      if (link.heardAt < link.askedAt) {
         gone(link)
-        return
+      } else {
+        beat(link, limits.pingEveryMs)
       }
-      askedAt = Date.now()
-      link.socket.send(ping.request)
-      link.timers.push(setTimeout(beat, limits.pingEveryMs))
+    }, nextMs)
+  }
+
+  /**
+   * Finds out whether the connection still works. A tab or computer that slept often never hears that it closed, and
+   * whatever a page sends on it is lost.
+   */
+  const check = () => {
+    if (waitingFor === "network") {
+      void attempt()
+    } else if (active && !active.isDoubted) {
+      active.isDoubted = true
+      beat(active, answerMs)
     }
-    link.timers.push(setTimeout(beat, limits.pingEveryMs))
   }
 
   const welcomed = (link: Link, expiresIn: number) => {
@@ -201,8 +225,8 @@ export function createConnection(options: {
     drop(before)
     failures = 0
     waitingFor = null
-    link.timers.splice(0).forEach(clearTimeout)
-    keepAlive(link)
+    clearTimeout(link.timer)
+    link.timer = setTimeout(() => beat(link, limits.pingEveryMs), limits.pingEveryMs)
     clearTimeout(timer)
     // Halfway through, so there's time to try again when the server can't be reached.
     timer = setTimeout(attempt, expiresIn * between(0.45, 0.55))
@@ -210,6 +234,7 @@ export function createConnection(options: {
 
   const read = (link: Link, data: unknown) => {
     link.heardAt = Date.now()
+    link.isDoubted = false
     if (link.isGone || typeof data !== "string" || data === ping.response) {
       return
     }
@@ -236,9 +261,19 @@ export function createConnection(options: {
   const open = ({ url, ticket }: ConnectResult) => {
     const WebSocket = options.WebSocket()
     const socket = new WebSocket(addressOf(url), [subprotocol, `${ticketPrefix}${ticket}`])
-    const link: Link = { socket, isOpen: false, isGone: false, closing: null, heardAt: 0, early: [], timers: [] }
+    const link: Link = {
+      socket,
+      isOpen: false,
+      isGone: false,
+      closing: null,
+      heardAt: 0,
+      askedAt: 0,
+      isDoubted: false,
+      early: [],
+      timer: undefined
+    }
     next = link
-    link.timers.push(setTimeout(() => gone(link), patience))
+    link.timer = setTimeout(() => gone(link), patience)
     socket.addEventListener("open", () => {
       if (!link.isGone) {
         link.isOpen = true
@@ -255,8 +290,17 @@ export function createConnection(options: {
     }
     clearTimeout(timer)
     waitingFor = null
+    triedAt = Date.now()
     const request = new AbortController()
     joining = request
+    // The answer can be lost for good, as when the computer slept meanwhile.
+    const giveUp = setTimeout(() => {
+      if (joining === request) {
+        request.abort()
+        joining = null
+        failed(null)
+      }
+    }, patience)
     try {
       const grant = await join(request.signal)
       if (!request.signal.aborted) {
@@ -268,12 +312,8 @@ export function createConnection(options: {
         joining = null
         failed(error)
       }
-    }
-  }
-
-  const retry = () => {
-    if (waitingFor === "network") {
-      void attempt()
+    } finally {
+      clearTimeout(giveUp)
     }
   }
 
@@ -282,7 +322,7 @@ export function createConnection(options: {
       isRunning = true
       failures = 0
       if (typeof window !== "undefined") {
-        window.addEventListener("online", retry)
+        window.addEventListener("online", check)
       }
       void attempt()
     },
@@ -290,15 +330,22 @@ export function createConnection(options: {
       isRunning = false
       leave()
       if (typeof window !== "undefined") {
-        window.removeEventListener("online", retry)
+        window.removeEventListener("online", check)
       }
     },
     /** Someone used this tab, so it takes its place back from a newer one. */
     used() {
+      const isQuiet = active
+        ? Date.now() - active.heardAt > quietMs
+        : waitingFor === "network" && Date.now() - triedAt >= retryEveryMs
       if (waitingFor === "use") {
         void attempt()
+      } else if (isQuiet) {
+        check()
       }
     },
+    /** The tab was hidden, and someone sees it again. */
+    shown: check,
     send(message: PageMessage) {
       const link = next?.isOpen ? next : active
       link?.socket.send(JSON.stringify(message))

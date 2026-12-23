@@ -32,6 +32,13 @@ async function renewal(page: ReturnType<typeof browser>) {
   }
 }
 
+/** Cuts a page's connection without the page hearing about it, as when its tab or its computer slept. */
+function cut(page: ReturnType<typeof browser>) {
+  const socket = page.sockets.at(-1) as (typeof page.sockets)[number]
+  socket.dispatchEvent = () => true
+  socket.send = () => undefined
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-01-05T09:00:00Z") })
   vi.spyOn(document, "hasFocus").mockReturnValue(false)
@@ -305,6 +312,94 @@ describe("getting over trouble", () => {
     await tick(10_000)
     expect(ada.sockets).toHaveLength(2)
     expect(adas.store.getSnapshot()).toMatchObject({ connection: "open", error: null })
+  })
+})
+
+describe("coming back to a page", () => {
+  it("shares again within seconds when its connection died without a word while it was hidden", async () => {
+    const { ada, adas, bobs, seen } = await together()
+    adas.start(nothing)
+    setHidden(true)
+    await tick(30_000)
+    cut(ada)
+    await tick(20_000)
+    setHidden(false)
+    use()
+    adas.update({ activeField: "due" })
+    adas.type("thread")
+    await tick(5000)
+    expect(seen()).toMatchObject({ status: "present", metadata: { activeField: "due" } })
+    adas.type("thread")
+    await tick()
+    expect(bobs.typing.getSnapshot()).toHaveLength(1)
+    expect(ada.sockets).toHaveLength(2)
+  })
+
+  it("shares again within seconds of being used when the whole computer slept", async () => {
+    const { ada, adas, seen } = await together()
+    adas.start(nothing)
+    await tick(30_000)
+    cut(ada)
+    // Nothing on the page runs while the computer sleeps, and its clock goes on.
+    vi.setSystemTime(Date.now() + 600_000)
+    for (let moves = 0; moves < 50; moves += 1) {
+      use()
+      await tick(100)
+    }
+    adas.update({ activeField: "due" })
+    await tick()
+    expect(seen()).toMatchObject({ status: "present", metadata: { activeField: "due" } })
+    expect(ada.sockets).toHaveLength(2)
+  })
+
+  it("keeps a connection that still works", async () => {
+    const { ada, adas } = await together()
+    const states: string[] = []
+    adas.store.subscribe(() => states.push(adas.store.getSnapshot().connection))
+    for (let count = 0; count < 5; count += 1) {
+      setHidden(true)
+      await tick(50_000)
+      setHidden(false)
+      use()
+      await tick(10_000)
+    }
+    expect(ada.sockets).toHaveLength(1)
+    expect(new Set(states)).toEqual(new Set(["open"]))
+  })
+
+  it("asks to join again when the answer to a request was lost", async () => {
+    const server = setup()
+    const { presence, network, joins } = browser(server, { userId: "ada" })
+    network.fail = async () => new Promise<Response>(() => undefined)
+    const record = presence.record(invoice)
+    record.open()
+    await tick(10_000)
+    expect(joins()).toBe(1)
+    network.fail = null
+    await tick(7000)
+    expect(record.store.getSnapshot()).toMatchObject({ connection: "open", error: null })
+  })
+
+  it("tries at once, and then only now and then, while the server can't be reached", async () => {
+    const { ada, adas } = await together()
+    ada.network.fail = () => {
+      throw new Error("Offline")
+    }
+    cut(ada)
+    await tick(300_000)
+    const before = ada.joins()
+    setHidden(false)
+    await tick(10)
+    expect(ada.joins()).toBe(before + 1)
+    for (let moves = 0; moves < 300; moves += 1) {
+      use()
+      await tick(100)
+    }
+    expect(ada.joins() - before).toBeLessThanOrEqual(6)
+    ada.network.fail = null
+    window.dispatchEvent(new Event("online"))
+    await tick()
+    expect(adas.store.getSnapshot().connection).toBe("open")
   })
 })
 

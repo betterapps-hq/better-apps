@@ -139,6 +139,8 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
       if (isWelcome && !isCurrent) {
         share("used")
       }
+    } else if (activity.hiddenSince() === null) {
+      connection.shown()
     }
     // Hiding the tab can end its time sooner than the timer expects. Using it only puts that off.
     if (!used || told.status !== statusNow().status) {
