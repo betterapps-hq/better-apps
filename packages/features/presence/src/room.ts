@@ -3,7 +3,7 @@
 // so it rebuilds itself from its storage and from what it saved with each connection.
 import type { Arrival, Refusal, RoomRef } from "./adapter.js"
 import { createAdmission, randomHex, type RoomStore } from "./admission.js"
-import { limits, pageShare } from "./limits.js"
+import { batchMs, limits, pageShare } from "./limits.js"
 import { checkMetadata, readPageMessage } from "./messages.js"
 import type { Person } from "./options.js"
 import { byPerson, changesTo, decodeTab, encodeTab, sentMetadata, showPerson, type Tab } from "./people.js"
@@ -20,6 +20,7 @@ import { sendsNothing, sendsTheSame, type ResolvedRules } from "./rules.js"
 
 export { roomName, type Arrival, type JoinAnswer, type Refusal, type RoomRef } from "./adapter.js"
 export type { RoomStore } from "./admission.js"
+export type { Rate } from "./limits.js"
 export type { Person, RoomFacts, RoomRules, RoomSubjects, SendsSettings } from "./options.js"
 export { resolveSubjects, type ResolvedRules } from "./rules.js"
 export {
@@ -107,11 +108,11 @@ export function createRoom<Socket extends object>(
   const changed = new Set<string>()
   /** People who pressed a key or stopped typing. */
   const typed = new Set<string>()
-  /** How many messages a second pages were last told to send. */
-  let share = (stored.get("share") as number | undefined) ?? pageShare(0)
   let lastUse = 0
   let alarm: number | null = null
   let batch: { timer: ReturnType<typeof setTimeout>; at: number } | null = null
+  /** When pages were last sent what changed. */
+  let flushedAt = 0
 
   const rulesOf = ({ subjectType }: RoomRef): ResolvedRules => {
     const rules = subjects.get(subjectType)
@@ -129,6 +130,12 @@ export function createRoom<Socket extends object>(
     }
   }
 
+  /** How many messages a second each page may send when this many are connected. */
+  const shareOf = (count: number) =>
+    pageShare((ref && subjects.get(ref.subjectType)?.maxRate) ?? limits.defaultRate, count)
+  /** What pages were last told. */
+  let share = (stored.get("share") as number | undefined) ?? shareOf(0)
+
   /** The connections whose time isn't up. */
   const live = (now: number) => [...connections.values()].filter(({ until }) => until > now)
 
@@ -143,7 +150,6 @@ export function createRoom<Socket extends object>(
   const touch = (connection: Connection<Socket>) => {
     connection.isSaved = false
     changed.add(connection.id)
-    flushIn(limits.batchMs)
   }
 
   const flushIn = (ms: number) => {
@@ -219,13 +225,14 @@ export function createRoom<Socket extends object>(
       return
     }
     const now = Date.now()
+    flushedAt = now
     const people = byPerson(live(now))
     const count = live(now).length
     const isDecided = decide(ref, people.size, count, now)
     const on = sends ?? sendsNothing
     const message: RoomMessage = isDecided ? { sends: on } : {}
-    if (pageShare(count) !== share) {
-      share = pageShare(count)
+    if (shareOf(count) !== share) {
+      share = shareOf(count)
       host.store.put("share", share)
       message.rate = share
     }
@@ -297,7 +304,7 @@ export function createRoom<Socket extends object>(
       ref = null
       sends = null
       asked = null
-      share = pageShare(0)
+      share = shareOf(0)
       host.clear()
     } else if (alarm === null || alarm <= now || next < alarm) {
       alarm = Math.max(next, now + 1)
@@ -328,9 +335,11 @@ export function createRoom<Socket extends object>(
 
   /** Whether a message is within what a connection may send. One that keeps going over is closed. */
   const mayGoOn = (connection: Connection<Socket>, now: number): boolean => {
-    const most = share * limits.overShare
+    const perSecond = share * limits.overShare
+    // In a full room with a low `maxRate`, a page's share can be less than one a second. It still has to fit a message.
+    const most = Math.max(perSecond, limits.overShare)
     const { budget } = connection
-    budget.messages = Math.min(most, budget.messages + ((now - budget.at) / 1000) * most)
+    budget.messages = Math.min(most, budget.messages + ((now - budget.at) / 1000) * perSecond)
     budget.at = now
     if (budget.messages >= 1) {
       budget.messages -= 1
@@ -395,7 +404,7 @@ export function createRoom<Socket extends object>(
       isWelcome,
       isCurrent: false,
       isSaved: isWelcome,
-      budget: { messages: pageShare(0) * limits.overShare, at: saved.openedAt },
+      budget: { messages: shareOf(0) * limits.overShare, at: saved.openedAt },
       dropped: 0,
       droppedAt: 0
     }
@@ -568,7 +577,9 @@ export function createRoom<Socket extends object>(
       for (const old of same) {
         end(old, "RENEWED")
       }
+      // Its page shares its values as soon as it's connected, so others see both together.
       touch(connection)
+      flushIn(limits.batchMs)
       schedule()
       return true
     },
@@ -605,6 +616,13 @@ export function createRoom<Socket extends object>(
         typed.add(connection.id)
       }
       touch(connection)
+      // At once, unless pages just heard something. Then it goes with whatever else changes until the next message.
+      const wait = flushedAt + batchMs(share) - now
+      if (wait <= 0) {
+        flush()
+      } else {
+        flushIn(wait)
+      }
     },
     closed(socket) {
       const connection = connections.get(socket) ?? missed(socket)

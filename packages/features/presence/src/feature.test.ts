@@ -180,6 +180,8 @@ describe("the feature's options", () => {
       [{}, /at least one subject type/],
       [{ invoice: { accessTtl: 60 } }, /`accessTtl` must be a whole number from 180 to 86400/],
       [{ invoice: { maxConnections: 1 } }, /`maxConnections` must be a whole number from 2/],
+      [{ invoice: { maxRate: { page: 200 } } }, /`maxRate.page` must be a whole number from 1 to 120/],
+      [{ invoice: { maxRate: { room: 5 } } }, /`maxRate.room` must be a whole number from 10 to 1000/],
       [{ invoice: { awayAfter: { idle: 10 } } }, /`awayAfter.idle` must be a whole number from 30/],
       [{ invoice: { awayAfter: { hidden: -1 } } }, /`awayAfter.hidden` must be a whole number from 0/],
       [{ invoice: { sends: { cursor: true } as object } }, /has no `cursor` setting/],
@@ -192,7 +194,9 @@ describe("the feature's options", () => {
     }
     expect(() => make({ invoice: {} }, { path: "/" })).toThrow(/must be a path/)
     expect(() => make({ invoice: {} }, { baseUrl: "https://app.test/apps" })).toThrow(/must be an origin/)
-    expect(() => make({ invoice: { awayAfter: { idle: false, hidden: 60 }, accessTtl: 180 } })).not.toThrow()
+    expect(() =>
+      make({ invoice: { awayAfter: { idle: false, hidden: 60 }, accessTtl: 180, maxRate: { page: 20 } } })
+    ).not.toThrow()
   })
 
   it("say where rooms are, for adapters that keep them in this app", async () => {

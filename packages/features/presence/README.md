@@ -75,7 +75,7 @@ which opens with the first hook on the page and closes with the last. `record` i
 | Hook                             | Returns                                                  | Use it for                                   |
 | -------------------------------- | -------------------------------------------------------- | -------------------------------------------- |
 | `usePresence(record, options?)`  | `me`, `others`, `update`, `sends`, `connection`, `error` | Avatars, status and the app's own values     |
-| `useCursors(record, ref)`        | `{ person, x, y }` for each cursor                       | Drawing other people's cursors               |
+| `useCursors(record, ref)`        | `{ person, x, y, at, since }` for each cursor            | Drawing other people's cursors               |
 | `useTextSelections(record, ref)` | `{ person, text, rects, anchor }` for each selection     | Highlighting or quoting what others selected |
 | `useTyping(record, where?)`      | `people`, `onInput`, `stop`                              | "Sam is typing" beside a field               |
 | `usePresenceClient()`            | The presence client, with `record` and `reset`           | Joining again after someone signs in or out  |
@@ -89,13 +89,44 @@ which opens with the first hook on the page and closes with the last. `record` i
   people's in pixels from its top left corner. The element can mount later, such as once the record has loaded. A cursor
   follows the page element under it, so it lands on the same button or row on a phone and on a wide screen. Give
   `pointer-events: none` to anything drawn inside `ref`, and to anything only some people see, such as "Selected by
-  Ada". Positions arrive up to 20 times a second, so glide between them, as
-  [the demo does](../../../apps/presence/src/glide.ts).
+  Ada". Draw each one with [`createGlide`](#smooth-cursors).
 - **`useTextSelections`** shares what this person selects inside `ref`. `rects` are the lines to highlight, in the same
   pixels, and `anchor` is the `{ kind, value }` that comments' `createThread` takes, for starting a comment on those
   words. A selection is left out on a page that doesn't have the same words, or shows none of them.
 - **`useTyping`** takes the name of a place, such as a thread's id, so typing in one doesn't show in another. Put
   `onInput` on the field, and call `stop` when it's sent. What people type is never sent.
+
+### Smooth cursors
+
+Positions come a few at a time, and networks deliver them unevenly. `createGlide(draw)` plays them back as the mouse
+moved, a moment behind, and calls `draw` for each frame:
+
+```tsx
+import { createGlide, type Cursor, type Glide } from "@better-apps/presence/react"
+
+function Pointer({ person, x, y, at, since }: Cursor) {
+  const element = useRef<HTMLDivElement>(null)
+  const glide = useRef<Glide>(null)
+  useLayoutEffect(() => {
+    glide.current ??= createGlide((point) => {
+      element.current?.style.setProperty("transform", `translate(${point.x}px, ${point.y}px)`)
+    })
+    glide.current.to({ x, y, at, since })
+  }, [x, y, at, since])
+  useEffect(() => () => glide.current?.stop(), [])
+  return (
+    <div ref={element} className="pointer">
+      {person.name}
+    </div>
+  )
+}
+```
+
+Moving the element itself, and not React's state, keeps 60 frames a second cheap. It trails by about a tenth of a second
+in a small room, and by up to 0.3 seconds when positions arrive late or seldom. With fewer than five positions a second,
+which by default means above 100 connections, it trails further and starts to stop at each one. For someone who asked
+for reduced motion, the cursor goes straight to each position. [The demo](../../../apps/presence/src/pointers.tsx) draws
+an arrow and a name this way.
 
 `useCursors`, `useTextSelections` and `useTyping` return nothing, and share nothing, until the app turns them on with
 `sends`. Each hook has more detail and an example in the [spec](docs/spec.md#hooks).
@@ -151,8 +182,18 @@ Each subject type can also set:
 | `awayAfter`      | How many seconds without input, or with every tab hidden, make them away | `{ idle: 300, hidden: 0 }` |
 | `accessTtl`      | How many seconds a connection lasts after access was checked             | `900`                      |
 | `maxConnections` | How many connections a room holds, one for each tab, from 2 to 200       | `100`                      |
+| `maxRate`        | The most messages a second one page sends, and a room's pages together   | `{ page: 60, room: 500 }`  |
 
 Guests can fill half of a room, since one browser can pose as many.
+
+`maxRate` is how live a room feels, against what it costs. A page sends everything that changed in one message, at most
+`page` times a second. Once the room is too full for that, its pages share `room` evenly: by default, 60 a second each
+up to 8 connections, 20 at 25 and 5 at 100. `page` is from 1 to 120, and `room` from 10 to 1000.
+
+A lower rate makes cursors trail further behind, and below five messages a second from each page they
+[no longer move smoothly](#smooth-cursors). Typing shows for four seconds at a time, so with less than one message every
+four seconds from each page, it comes and goes while someone is still typing. Turn off what a room is too full for with
+[`sends`](#what-a-room-sends).
 
 ## On the server
 

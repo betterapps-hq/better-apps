@@ -2,12 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { invoice, setup, teamShare, type Page } from "../test/app.js"
 import { limits, pageShare } from "./limits.js"
 import type { PresenceSubjects, RoomFacts } from "./options.js"
-import type { JsonObject, Place, RoomMessage } from "./protocol.js"
+import type { CursorPlace, JsonObject, Place, RoomMessage } from "./protocol.js"
 import { createRoom, resolveSubjects, type Arrival, type RoomHost } from "./room.js"
 
 const tick = async (ms = 60) => vi.advanceTimersByTimeAsync(ms)
 const values = { selectedRows: ["row-1"], activeField: null }
 const place = (selector: string): Place => ({ kind: "element", value: { selector } })
+const spot = (selector: string): CursorPlace => ({ ...place(selector), at: 20, since: 10 })
 /** What a page got since the last time it was asked. */
 const since = (page: Page) => page.messages.splice(0)
 
@@ -18,28 +19,28 @@ describe("a room", () => {
   it("welcomes someone with everyone's state, then tells them what changes", async () => {
     const { enter } = setup()
     const ada = await enter({ userId: "ada" })
-    ada.send({ metadata: { seq: 1, value: values }, cursor: place("#total") })
+    ada.send({ metadata: { seq: 1, value: values }, cursor: spot("#total") })
     await tick()
     const bob = await enter({ userId: "bob" })
     await tick()
     expect(bob.messages[0]).toMatchObject({
       welcome: { me: { id: bob.me().id, name: "Bob Babbage", userId: "bob" }, awayAfter: { idle: 300, hidden: 0 } },
-      rate: 20,
+      rate: 60,
       current: true,
       sends: { names: true, cursors: true }
     })
     expect(bob.others()).toMatchObject([
-      { name: "Ada Lovelace", status: "present", metadata: values, cursor: place("#total"), selection: null }
+      { name: "Ada Lovelace", status: "present", metadata: values, cursor: spot("#total"), selection: null }
     ])
     since(ada)
-    bob.send({ cursor: place("#due"), status: "away" })
-    bob.send({ cursor: place("#note") })
+    bob.send({ cursor: spot("#due"), status: "away" })
+    bob.send({ cursor: spot("#note") })
     await tick()
     // Away hides the cursor, so all Ada hears about is the status.
     expect(since(ada)).toEqual([{ changes: [{ id: bob.me().id, status: "away" }] }])
     bob.send({ status: "present" })
     await tick()
-    expect(since(ada)).toEqual([{ changes: [{ id: bob.me().id, status: "present", cursor: place("#note") }] }])
+    expect(since(ada)).toEqual([{ changes: [{ id: bob.me().id, status: "present", cursor: spot("#note") }] }])
     bob.close()
     await tick()
     expect(since(ada)).toEqual([{ left: [bob.others()[0] ? bob.me().id : ""] }])
@@ -143,6 +144,10 @@ describe("a room", () => {
     await tick()
     since(bob)
     const long = { kind: "element", value: { selector: "x".repeat(2100) } }
+    ada.send(JSON.stringify({ cursor: place("#a") }))
+    for (const times of [{ at: 1 }, { at: 1, since: null }, { at: "1", since: 1 }, { at: 1, since: 1, more: 1 }]) {
+      ada.send(JSON.stringify({ cursor: { ...place("#a"), ...times } }))
+    }
     for (const sent of ["", "[]", "null", "{", JSON.stringify({ status: "away", more: "x".repeat(11_000) })]) {
       ada.send(sent)
     }
@@ -163,7 +168,7 @@ describe("what a room sends", () => {
     const [ada, bob] = [await enter({ userId: "ada" }), await enter({ userId: "bob" })]
     ada.send({
       status: "away",
-      cursor: place("#a"),
+      cursor: spot("#a"),
       selection: place("#a"),
       typing: "a",
       metadata: { seq: 1, value: values }
@@ -194,7 +199,7 @@ describe("what a room sends", () => {
     }))
     const { enter } = setup({ sends })
     const ada = await enter({ userId: "ada" })
-    ada.send({ cursor: place("#a"), metadata: { seq: 1, value: values } })
+    ada.send({ cursor: spot("#a"), metadata: { seq: 1, value: values } })
     await tick()
     expect(sends.mock.lastCall?.[0]).toEqual({
       ...invoice,
@@ -207,7 +212,7 @@ describe("what a room sends", () => {
     await enter({ userId: "bob" })
     await tick()
     expect(sends).toHaveBeenCalledTimes(1)
-    expect(bob.others()).toMatchObject([{ cursor: place("#a"), metadata: values }])
+    expect(bob.others()).toMatchObject([{ cursor: spot("#a"), metadata: values }])
     since(bob)
     await tick(5000)
     expect(sends).toHaveBeenCalledTimes(2)
@@ -223,7 +228,7 @@ describe("what a room sends", () => {
     await tick()
     expect(since(bob)).toEqual([])
     bob.close()
-    ada.send({ cursor: place("#b") })
+    ada.send({ cursor: spot("#b") })
     await tick(5000)
     // Two connections aren't few enough for cursors to come back on.
     expect(ada.messages.at(-1)?.sends).toMatchObject({ cursors: false, metadata: true })
@@ -273,7 +278,7 @@ describe("a room's limits", () => {
   it("let a tab join again in a full room, and keep what it shared", async () => {
     const { enter } = setup({ maxConnections: 2 })
     const [ada, bob] = [await enter({ userId: "ada" }, { tab: "one" }), await enter({ userId: "bob" })]
-    ada.send({ metadata: { seq: 1, value: values }, cursor: place("#a"), status: "away" })
+    ada.send({ metadata: { seq: 1, value: values }, cursor: spot("#a"), status: "away" })
     await tick()
     since(bob)
     const again = await enter({ userId: "ada" }, { tab: "one" })
@@ -298,6 +303,55 @@ describe("a room's limits", () => {
     await tick()
     expect(tabs.map((tab) => tab.closedWith())).toEqual([null, 4001, ...Array.from({ length: 8 }, () => null)])
     expect(tabs[1]?.messages.at(-1)).toEqual({ closing: "REPLACED" })
+  })
+
+  it("pass a change on at once, then gather what follows", async () => {
+    const { enter } = setup()
+    const [ada, bob] = [await enter({ userId: "ada" }), await enter({ userId: "bob" })]
+    await tick(1000)
+    const heard = bob.messages.length
+    const move = (x: number) => ada.send({ cursor: spot(`#at-${x}`) })
+    move(0.1)
+    await tick(2)
+    expect(bob.messages).toHaveLength(heard + 1)
+    move(0.2)
+    await tick(3)
+    move(0.3)
+    await tick(3)
+    expect(bob.messages).toHaveLength(heard + 1)
+    await tick(10)
+    expect(bob.messages).toHaveLength(heard + 2)
+    expect(bob.others()).toMatchObject([{ cursor: spot("#at-0.3") }])
+  })
+
+  it("send as often as the app lets them", async () => {
+    const { enter } = setup({ maxRate: { page: 30, room: 40 } })
+    const ada = await enter({ userId: "ada" })
+    await tick()
+    await enter({ userId: "bob" })
+    await tick()
+    expect(ada.messages.flatMap(({ rate }) => rate ?? [])).toEqual([30, 20])
+  })
+
+  it("send each page at most 20 messages a second once the room fills", async () => {
+    const { enter } = setup({ maxConnections: 60 })
+    const pages: Page[] = []
+    for (const userId of ["ada", "bob", "ann"] as const) {
+      for (let count = 0; count < limits.connectionsPerPerson; count += 1) {
+        pages.push(await enter({ userId }))
+      }
+    }
+    await tick(1000)
+    const [ada] = pages
+    const last = pages.at(-1)
+    last?.messages.splice(0)
+    for (let index = 0; index < 100; index += 1) {
+      pages[index % 5]?.send({ typing: `place ${index}` })
+      await tick(10)
+    }
+    expect(ada?.closedWith()).toBeNull()
+    expect(last?.messages.length).toBeGreaterThan(15)
+    expect(last?.messages.length).toBeLessThanOrEqual(21)
   })
 
   it("take back the unused ticket of a tab they close for a newer one", async () => {
@@ -355,28 +409,56 @@ describe("a room's limits", () => {
     await tick()
     const burst = (from: number, count: number) => {
       for (let index = from; index < from + count; index += 1) {
-        ada.send({ cursor: place(`#n${index}`) })
+        ada.send({ cursor: spot(`#n${index}`) })
       }
     }
-    burst(0, 100)
+    const most = limits.defaultRate.page * limits.overShare
+    burst(0, most + 40)
     await tick()
-    expect(bob.others()).toMatchObject([{ cursor: place("#n59") }])
+    expect(bob.others()).toMatchObject([{ cursor: spot(`#n${most - 1}`) }])
     since(ada)
     await tick(3100)
     expect(since(ada)).toContainEqual({ resend: true })
-    ada.send({ cursor: place("#latest") })
+    ada.send({ cursor: spot("#latest") })
     await tick()
-    expect(bob.others()).toMatchObject([{ cursor: place("#latest") }])
+    expect(bob.others()).toMatchObject([{ cursor: spot("#latest") }])
     for (let second = 0; second < 5; second += 1) {
-      burst(0, 200)
+      burst(0, most * 4)
       await tick(1000)
     }
     expect(ada.closedWith()).toBe(4004)
     expect(ada.messages.at(-1)).toEqual({ closing: "RATE_LIMITED" })
   })
 
+  it("hear every page that keeps to its share, even one below a message a second", async () => {
+    const { enter } = setup({ maxConnections: 60, maxRate: { room: 10 } })
+    const members = ["bob", "ada", "ann"] as const
+    const [bob] = await Promise.all(members.map((userId) => enter({ userId })))
+    const guests: Page[] = []
+    for (const guest of "0123456789") {
+      guests.push(await enter({ shares: [teamShare], guest }))
+    }
+    for (const userId of members) {
+      for (let count = 1; count < limits.connectionsPerPerson; count += 1) {
+        await enter({ userId })
+      }
+    }
+    expect(pageShare({ page: 60, room: 10 }, 40)).toBe(0.25)
+    for (const selector of ["#one", "#two", "#three", "#four"]) {
+      await tick(4000)
+      for (const guest of guests) {
+        guest.send({ cursor: spot(selector) })
+      }
+      await tick()
+      const seen = bob?.others().filter(({ cursor }) => cursor?.value.selector === selector)
+      expect(seen).toHaveLength(guests.length)
+    }
+    expect(guests.flatMap(({ messages }) => messages.filter(({ resend }) => resend))).toEqual([])
+    expect(guests.map((guest) => guest.closedWith())).toEqual(guests.map(() => null))
+  })
+
   it("share out how often pages send as the room fills", async () => {
-    expect([0, 1, 25, 50, 100].map(pageShare)).toEqual([20, 20, 20, 10, 5])
+    expect([0, 1, 8, 25, 50, 100].map((count) => pageShare(limits.defaultRate, count))).toEqual([60, 60, 60, 20, 10, 5])
     const { enter } = setup({ maxConnections: 60 })
     const ada = await enter({ userId: "ada" })
     await tick()
@@ -386,7 +468,7 @@ describe("a room's limits", () => {
       }
     }
     await tick()
-    expect(ada.messages.flatMap(({ rate }) => rate ?? [])).toEqual([20, 500 / 30])
+    expect(ada.messages.flatMap(({ rate }) => rate ?? [])).toEqual([60, 500 / 30])
   })
 })
 
@@ -499,7 +581,7 @@ describe("a room that slept", () => {
     const { start } = sleeper()
     const before = start()
     const ada = before.enter("ada")
-    before.message(ada, JSON.stringify({ cursor: place("#a"), status: "away" }))
+    before.message(ada, JSON.stringify({ cursor: spot("#a"), status: "away" }))
     await tick()
     ada.messages.splice(0)
     const after = start()
@@ -509,7 +591,7 @@ describe("a room that slept", () => {
     const bob = after.enter("bob")
     after.message(ada, JSON.stringify({ status: "present" }))
     await tick()
-    expect(bob.messages[0]?.people).toMatchObject([{ name: "ada", cursor: place("#a") }, { name: "bob" }])
+    expect(bob.messages[0]?.people).toMatchObject([{ name: "ada", cursor: spot("#a") }, { name: "bob" }])
   })
 
   it("tells pages how often they may send when others left while it slept", async () => {
@@ -525,14 +607,14 @@ describe("a room that slept", () => {
     }
     start()
     await tick()
-    expect(stays?.messages).toEqual([{ rate: 20 }])
+    expect(stays?.messages).toEqual([{ rate: 60 }])
   })
 
   it("tells pages about a connection that closed before it woke", async () => {
     const { start } = sleeper()
     const before = start()
     const [ada, bob, tab] = [before.enter("ada"), before.enter("bob"), before.enter("bob", "second")]
-    before.message(tab, JSON.stringify({ used: true, cursor: place("#a") }))
+    before.message(tab, JSON.stringify({ used: true, cursor: spot("#a") }))
     await tick()
     const id = before.list()[1]?.id
     ada.messages.splice(0)
@@ -596,7 +678,7 @@ describe("a room that slept", () => {
     const { start } = sleeper()
     const room = start()
     const ada = room.enter("ada")
-    room.message(ada, JSON.stringify({ cursor: place("#a") }))
+    room.message(ada, JSON.stringify({ cursor: spot("#a") }))
     await tick()
     start({ invoice: { sends: { names: false } } })
     await tick()
