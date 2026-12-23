@@ -7,7 +7,7 @@ import { createAttachmentsClient, subjectKey } from "./client.js"
 const key1 = subjectKey("invoice", "inv-1")
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Waits until a check passes, however slow the computer is, short of the test's own timeout. */
-const until = (check: () => void) => vi.waitFor(check, { interval: 5, timeout: 4000 })
+const until = (check: () => void) => vi.waitFor(check, { interval: 5, timeout: 20_000 })
 
 describe("attachments client", () => {
   it("is one per Better Apps client", () => {

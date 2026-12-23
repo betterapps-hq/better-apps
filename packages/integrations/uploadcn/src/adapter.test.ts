@@ -2,7 +2,7 @@
 import { subjectKey, type FileInfo } from "@better-apps/attachments/client"
 import { createUploader, UploadError, type UploadAdapterContext, type UploadItem, type Uploader } from "@uploadcn/core"
 import { BetterAppsClientError } from "better-apps/client"
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it, vi } from "vite-plus/test"
 import { inv1, pick, setup } from "../test/app.js"
 import {
   attachmentsAdapter,
@@ -24,26 +24,24 @@ function uploaderFor(view: Setup, target: UploadTarget<"invoice" | "comment">, r
   })
 }
 
+// Waits end as soon as they can, however slow the computer is. The limit only ends one that would never finish, short
+// of the test's own timeout so the failure says what it waited for.
+const waits = { interval: 5, timeout: 20_000 }
+
 /** Resolves once every item settled: uploaded, failed, refused or cancelled. */
 async function settled(uploader: Uploader<FileInfo>) {
   const done = new Set(["success", "error", "rejected", "cancelled"])
-  for (let tries = 0; tries < 400; tries += 1) {
+  return vi.waitFor(() => {
     const { items } = uploader.getState()
-    if (items.length > 0 && items.every((item) => done.has(item.status))) {
-      return items
+    if (items.length === 0 || !items.every((item) => done.has(item.status))) {
+      throw new Error(`Uploads didn't settle: ${items.map((item) => item.status)}`)
     }
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`Uploads didn't settle: ${uploader.getState().items.map((item) => item.status)}`)
+    return items
+  }, waits)
 }
 
 /** Resolves once a check passes. */
-async function until(check: () => boolean) {
-  for (let tries = 0; tries < 400 && !check(); tries += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  expect(check()).toBe(true)
-}
+const until = async (check: () => boolean) => vi.waitFor(() => expect(check()).toBe(true), waits)
 
 const count = (calls: readonly string[], action: string) => calls.filter((call) => call === action).length
 

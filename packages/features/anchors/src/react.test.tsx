@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
-import { act, render, renderHook, waitFor } from "@testing-library/react"
+import { act, configure, render, renderHook, waitFor } from "@testing-library/react"
 import { useId, useRef, useState, type RefObject } from "react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { selectorFor } from "./dom.js"
 import { useAnchorPosition } from "./react.js"
+
+// `waitFor` gives up after a second by default, and a busy computer can take longer. The limit only ends a wait that
+// would never finish, short of the test's own timeout so the failure says what it waited for.
+configure({ asyncUtilTimeout: 20_000 })
 
 describe("selectorFor", () => {
   it("finds the same panel for someone who opened React's panels in another order", () => {

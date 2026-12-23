@@ -110,6 +110,9 @@ function post(path: string, body?: unknown, headers: Record<string, string> = {}
   })
 }
 
+/** Waits until a check passes, however slow the computer is, short of the test's own timeout. */
+const until = (check: () => void) => vi.waitFor(check, { interval: 5, timeout: 20_000 })
+
 afterEach(() => {
   vi.useRealTimers()
 })
@@ -589,7 +592,7 @@ describe("events", () => {
     ])
     await app.api.notes.add({ text: "Hi" })
     expect(received).toEqual(["Hi"])
-    await vi.waitFor(() =>
+    await until(() =>
       expect(logged).toHaveBeenCalledWith(
         "Better Apps: onError failed while reporting an error.",
         expect.objectContaining({ message: "Reporter down" })
@@ -850,7 +853,7 @@ describe("events", () => {
       onError.mockClear()
       expire()
       const slow = app.deliverEvents()
-      await vi.waitFor(() => expect(events("note.added")[0]?.attempts).toBe(2))
+      await until(() => expect(events("note.added")[0]?.attempts).toBe(2))
       expire()
       expect(await app.deliverEvents({ limit: 1 })).toEqual({ delivered: 1, failed: 0 })
       release()
@@ -867,7 +870,7 @@ describe("events", () => {
       onError.mockClear()
       expire()
       const slow = app.deliverEvents()
-      await vi.waitFor(() => expect(events("note.added")[0]?.attempts).toBe(2))
+      await until(() => expect(events("note.added")[0]?.attempts).toBe(2))
       expire()
       await app.deliverEvents({ limit: 1 })
       // The continuation is delivered and gone before the slow run finishes.

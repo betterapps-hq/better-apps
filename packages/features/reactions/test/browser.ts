@@ -14,6 +14,8 @@ export function browser(
   const server = setup(extra)
   const { app, identity } = server
   const requests: string[] = []
+  // Actions the server has answered, whether or not the answer reached the browser yet.
+  const answered: string[] = []
   // Calls to a held action wait until it's let go, so a test can make the server answer late.
   const held = new Map<string, Promise<void>>()
   // Answers of an action held this way wait after the server has answered, so a test can make an answer arrive stale.
@@ -33,6 +35,7 @@ export function browser(
           ? JSON.stringify({ ...(JSON.parse(String(init.body)) as object), limit: reactorsPerPage })
           : init.body
       const response = await app.handler(new Request(url, { ...init, headers, body }))
+      answered.push(action)
       await heldAnswers.get(action)
       return response
     }
@@ -52,5 +55,5 @@ export function browser(
   }
   const hold = (action: string) => holdIn(held, action)
   const holdAnswer = (action: string) => holdIn(heldAnswers, action)
-  return { ...server, client, reactions: createReactionsClient(client), requests, hold, holdAnswer }
+  return { ...server, client, reactions: createReactionsClient(client), requests, answered, hold, holdAnswer }
 }

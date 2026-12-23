@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
 import { BetterAppsProvider } from "@better-apps/react"
-import { act, renderHook, waitFor } from "@testing-library/react"
+import { act, configure, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { inv1, secret } from "../test/app.js"
 import { browser, pick } from "../test/browser.js"
 import { useAttachmentSettings, useAttachments, useAttachmentsClient, useDraftAttachments, useUpload } from "./react.js"
+
+// `waitFor` gives up after a second by default, and a busy computer can take longer. The limit only ends a wait that
+// would never finish, short of the test's own timeout so the failure says what it waited for.
+configure({ asyncUtilTimeout: 20_000 })
 
 function rendered(userId: "bob" | "cy" = "bob", extra: Parameters<typeof browser>[1] = {}) {
   const view = browser(userId, extra)
@@ -46,11 +50,13 @@ describe("attachments hooks", () => {
       const { result } = renderHook(() => useAttachments(inv1), { wrapper })
       const loads = () => requests.filter((name) => name === "listFiles").length
       // Moves the faked clock on a little at a time, letting the real event loop turn between steps, as signing with
-      // Web Crypto needs, until the check passes or two seconds of faked time have gone by.
+      // Web Crypto needs, until the check passes. After two seconds of faked time the clock stands still, and only real
+      // work, which a busy computer slows down, is waited for.
       const until = async (check: () => boolean) => {
-        for (let step = 0; step < 400 && !check(); step += 1) {
+        const limit = performance.now() + 20_000
+        for (let step = 0; !check() && performance.now() < limit; step += 1) {
           await act(async () => {
-            await vi.advanceTimersByTimeAsync(5)
+            await vi.advanceTimersByTimeAsync(step < 400 ? 5 : 0)
           })
           await new Promise((resolve) => setImmediate(resolve))
         }

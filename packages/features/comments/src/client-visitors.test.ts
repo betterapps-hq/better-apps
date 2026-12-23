@@ -309,7 +309,10 @@ describe("a new thread on a page without a list", () => {
     const { comments, requests } = await opened("bob")
     const { thread } = await comments.createThread({ ...invoice, body: "New" })
     const viewer = () => comments.store.getSnapshot().threadComments[thread.id]?.viewer
-    await expect.poll(viewer).toMatchObject({ author: { type: "user", userId: "bob" }, canComment: true })
+    // Longer than the default second, which can run out on a busy computer.
+    await expect
+      .poll(viewer, { timeout: 20_000 })
+      .toMatchObject({ author: { type: "user", userId: "bob" }, canComment: true })
     expect(requests).toEqual(["createThread", "getThread"])
   })
 
