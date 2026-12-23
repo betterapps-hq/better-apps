@@ -1,0 +1,37 @@
+{
+  "name": "@better-apps/presence-app",
+  "private": true,
+  "description": "A TanStack Start app that runs Better Apps presence on Cloudflare Workers, for trying it with several people.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vp dev --host 127.0.0.1 --port 4200",
+    "build": "vp build"
+  },
+  "dependencies": {
+    "@better-apps/presence": "workspace:*",
+    "@better-apps/presence-cloudflare": "workspace:*",
+    "@better-apps/react": "workspace:*",
+    "@better-apps/tanstack-start": "workspace:*",
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-start": "^1.170.1",
+    "better-apps": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "void": "1.18.1"
+  }
+}

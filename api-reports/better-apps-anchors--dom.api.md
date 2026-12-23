@@ -33,7 +33,13 @@ export function elementAnchorFor(element: Element, root: Element, point?: {
 }, options?: SelectorOptions): ElementAnchor;
 
 // @public
+export function onLayoutChange(root: Element, listener: () => void): () => void;
+
+// @public
 export function resolveAnchor(anchored: Anchored, root: Element, version?: string | null): AnchorResolution | null;
+
+// @public
+export function resolveText(anchor: unknown, root: Element): TextResolution | null;
 
 // @public
 export function selectorFor(element: Element, root: Element, options?: SelectorOptions): string;
@@ -41,6 +47,30 @@ export function selectorFor(element: Element, root: Element, options?: SelectorO
 // @public
 export interface SelectorOptions {
     attributes?: readonly `data-${string}`[] | undefined;
+}
+
+// Warning: (ae-forgotten-export) The symbol "TextAnchor" needs to be exported by the entry point dom.d.ts
+//
+// @public
+export function textAnchorFor(range: Range, root: Element): TextAnchor | null;
+
+// @public
+export interface TextRect {
+    // (undocumented)
+    height: number;
+    // (undocumented)
+    width: number;
+    // (undocumented)
+    x: number;
+    // (undocumented)
+    y: number;
+}
+
+// @public
+export interface TextResolution {
+    element: Element;
+    rects: TextRect[];
+    text: string;
 }
 
 // (No @packageDocumentation comment for this package)

@@ -118,10 +118,14 @@ const spki = Buffer.from(await crypto.subtle.exportKey("spki", publicKey)).toStr
 const jwtKey = `-----BEGIN PUBLIC KEY-----\n${spki.match(/.{1,64}/g)!.join("\n")}\n-----END PUBLIC KEY-----`
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url")
 
+// The kinds of token Clerk signs, which it names in a token's header.
+const sessionCategory = "cl_B7d4PD111AAA"
+const templateCategory = "cl_B7d4PD222AAA"
+
 /** Signs a session token the way Clerk does, with version 2 claims. */
-const sessionToken = async (claims: object, { azp = "https://app.test" } = {}) => {
+const sessionToken = async (claims: object, { azp = "https://app.test", cat = sessionCategory } = {}) => {
   const now = Math.floor(Date.now() / 1000)
-  const body = `${encode({ alg: "RS256", typ: "JWT", kid: "ins_test" })}.${encode({
+  const body = `${encode({ alg: "RS256", cat, typ: "JWT", kid: "ins_test" })}.${encode({
     sub: "user_ada",
     sid: "sess_1",
     iss: "https://clerk.app.test",
@@ -156,6 +160,10 @@ describe("clerkIdentity", () => {
       const expired = await sessionToken({ exp: Math.floor(Date.now() / 1000) - 60 })
       expect(await identity.getActor(request(expired))).toBeNull()
       expect(await identity.getActor(request(await sessionToken({}, { azp: "https://evil.test" })))).toBeNull()
+    })
+
+    it("acts as nobody with a token from a JWT template, which isn't a session", async () => {
+      expect(await identity.getActor(request(await sessionToken({}, { cat: templateCategory })))).toBeNull()
     })
 
     it("acts outside any organization without an active one", async () => {

@@ -1,8 +1,27 @@
 # Change Log - @better-apps/anchors
 
-<!-- This log was last generated on Wed, 23 Dec 2026 10:36:15 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 23 Dec 2026 11:28:51 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.3.1
+
+Wed, 23 Dec 2026 11:28:51 GMT
+
+### Patches
+
+- Leave ids that React's `useId` makes, such as `_r_1_`, out of new anchors. React numbers them as components mount, so
+  a pin could land on another element for the next viewer. Stored anchors resolve as before (ajcraswell@gmail.com)
+
+## 0.3.0
+
+Wed, 23 Dec 2026 10:58:14 GMT
+
+### Minor changes
+
+- Pin to selected words with the `text` anchor kind, name the root element itself with `:scope`, follow a root element
+  that mounts later with `useElement`, and render `useAnchorPosition` again only when the position changes
+  (ajcraswell@gmail.com)
 
 ## 0.2.0
 

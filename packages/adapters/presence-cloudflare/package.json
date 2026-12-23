@@ -1,0 +1,75 @@
+{
+  "name": "@better-apps/presence-cloudflare",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cloudflare Durable Object rooms for Better Apps presence, in the app itself or in one beside it.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./room": {
+      "types": "./dist/room.d.ts",
+      "import": "./dist/room.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build",
+    "test": "vp test run",
+    "test:coverage": "vp test run --coverage"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@better-apps/presence": "workspace:*"
+  },
+  "devDependencies": {
+    "@better-apps/presence": "workspace:*",
+    "@better-apps/testing": "workspace:*",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "24.19.5",
+    "@vitest/coverage-v8": "catalog:",
+    "better-apps": "workspace:*",
+    "miniflare": "5.20261217.1",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vite-plus": "catalog:",
+    "zod": "4.6.7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/betterapps-hq/better-apps.git",
+    "directory": "packages/adapters/presence-cloudflare"
+  },
+  "homepage": "https://github.com/betterapps-hq/better-apps/tree/main/packages/adapters/presence-cloudflare#readme",
+  "bugs": {
+    "url": "https://github.com/betterapps-hq/better-apps/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "keywords": [
+    "better-apps",
+    "cloudflare",
+    "durable-objects",
+    "presence",
+    "websocket"
+  ]
+}

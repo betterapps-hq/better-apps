@@ -4,7 +4,7 @@
   "license": "MIT",
   "packageManager": "pnpm@12.10.1",
   "engines": {
-    "node": "^24.11.0 || >=26.0.0",
+    "node": "^24.22.0 || >=26.12.0",
     "pnpm": ">=12 <13"
   },
   "scripts": {
@@ -34,10 +34,10 @@
   },
   "devDependencies": {
     "beachball": "^2.65.5",
-    "knip": "^6.44.1",
+    "knip": "^6.57.0",
     "vite-plus": "catalog:",
     "@betterapps/playbook": "github:betterapps-hq/playbook",
     "rulesync": "43.5.0",
-    "skills": "1.7.6"
+    "skills": "1.11.0"
   }
 }

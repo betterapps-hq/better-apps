@@ -1,0 +1,218 @@
+import {
+  BetterAppsError,
+  defineAction,
+  defineFeature,
+  defineRoute,
+  type ActionContext,
+  type RouteDefinition,
+  type StandardSchemaV1
+} from "better-apps"
+import { z } from "zod"
+import { arrivalOf } from "./access.js"
+import type { PresenceRooms, RoomRef } from "./adapter.js"
+import { randomHex } from "./admission.js"
+import { PresenceError } from "./errors.js"
+import { limits } from "./limits.js"
+import type { Person, PresenceOptions, PresenceRules, TypesOf } from "./options.js"
+import { resolveSubjects, wholeNumber } from "./rules.js"
+
+const subject = z.object({ subjectType: z.string().min(1).max(255), subjectId: z.string().min(1).max(255) })
+const orgId = z.string().max(255).nullable().optional()
+const inputs = {
+  connect: subject.extend({ tab: z.string().min(1).max(64).optional() }),
+  list: subject.extend({ orgId }),
+  disconnect: subject.extend({ orgId, userId: z.string().min(1).max(255).optional() })
+}
+
+/** A record whose room is asked about. */
+export interface PresenceSubject<SubjectType extends string = string> {
+  subjectType: SubjectType
+  subjectId: string
+}
+
+/** The input of `connect`. */
+export interface ConnectInput<SubjectType extends string = string> extends PresenceSubject<SubjectType> {
+  /** Names the browser tab, so joining again takes the place of its earlier connection. */
+  tab?: string | undefined
+}
+
+/** How a page opens its connection to a room. */
+export interface ConnectResult {
+  /** The WebSocket's address. */
+  url: string
+  /** Works once, within a minute, as the `ticket.<ticket>` subprotocol beside `better-apps-presence`. */
+  ticket: string
+}
+
+/** The input of `list`. */
+export interface ListPresenceInput<SubjectType extends string = string> extends PresenceSubject<SubjectType> {
+  /** The organization whose room to use. The default is the record's current one. */
+  orgId?: string | null | undefined
+}
+
+/** The input of `disconnect`. */
+export interface DisconnectInput<SubjectType extends string = string> extends ListPresenceInput<SubjectType> {
+  /** Closes only this user's connections. */
+  userId?: string | undefined
+}
+
+/** The feature's options, checked. */
+interface Config {
+  rooms: PresenceRooms
+  subjects: Readonly<Record<string, PresenceRules>>
+  accessTtlMs: ReadonlyMap<string, number>
+  path: string
+  baseUrl: string | null
+}
+
+function resolvePath(path: string): string {
+  const trimmed = `/${path.replace(/^\/+|\/+$/g, "")}`
+  if (!/^(?:\/[\w\-.~!$&'()*+,;=@]+)+$/.test(trimmed)) {
+    throw new Error(`The presence \`path\` "${path}" must be a path such as "/api/apps/presence".`)
+  }
+  return trimmed
+}
+
+function resolveBaseUrl(baseUrl: string): string {
+  const url = new URL(baseUrl)
+  if (!/^https?:$/.test(url.protocol) || url.pathname !== "/" || url.search || url.hash) {
+    throw new Error(`The presence \`baseUrl\` "${baseUrl}" must be an origin, such as "https://app.example.com".`)
+  }
+  return url.origin
+}
+
+function resolve(options: PresenceOptions): Config {
+  const { adapter, subjects } = options
+  if (Object.keys(subjects).length === 0) {
+    throw new Error("Presence needs at least one subject type.")
+  }
+  // Checks the rooms' own settings, even when the rooms are in another app.
+  resolveSubjects(subjects)
+  const ttl = Object.entries(subjects).map(([type, { accessTtl = limits.accessTtl }]) => {
+    const name = `The "${type}" subject type's \`accessTtl\``
+    return [type, wholeNumber(name, accessTtl, 180, 24 * 60 * 60) * 1000] as const
+  })
+  return {
+    rooms: adapter.createRooms({ subjects }),
+    subjects,
+    accessTtlMs: new Map(ttl),
+    path: resolvePath(options.path ?? "/api/apps/presence"),
+    baseUrl: options.baseUrl === undefined ? null : resolveBaseUrl(options.baseUrl)
+  }
+}
+
+function rulesOf({ subjects }: Config, subjectType: string): PresenceRules {
+  if (!Object.hasOwn(subjects, subjectType)) {
+    throw new PresenceError("INVALID_INPUT", `Presence isn't set up for the "${subjectType}" subject type.`)
+  }
+  return subjects[subjectType] as PresenceRules
+}
+
+const sleep = async (ms: number) => new Promise<void>((done) => void setTimeout(done, ms))
+
+/** The address of one of this app's own rooms: the origin the app was asked at, unless it says another. */
+function addressOf({ path, baseUrl }: Config, room: string, request: Request | null): string {
+  const origin = baseUrl ?? (request ? new URL(request.url).origin : "")
+  return `${origin.replace(/^http/, "ws")}${path}/rooms/${encodeURIComponent(room)}`
+}
+
+/** How often access is checked again when the app disconnects someone while they join. */
+const attempts = 3
+
+async function connect(config: Config, context: ActionContext<unknown>): Promise<ConnectResult> {
+  const { subjectType, subjectId, tab = randomHex(16) } = context.input as ConnectInput
+  const rules = rulesOf(config, subjectType)
+  const ref = { subjectType, subjectId }
+  for (let attempt = 1; ; attempt += 1) {
+    // Taken before the rules run, so the room can tell whether they ran before the app disconnected someone.
+    const checkedAt = Date.now()
+    const arrival = await arrivalOf(rules, context, ref)
+    const room = { ...ref, orgId: await context.subjects.getOrgId(ref, context.actor) }
+    const ttl = config.accessTtlMs.get(subjectType) as number
+    const answer = await config.rooms.join(room, { ...arrival, tab, checkedAt, ttl })
+    if ("ticket" in answer) {
+      return { url: answer.url ?? addressOf(config, answer.room, context.request), ticket: answer.ticket }
+    }
+    if (answer.refused === "LIMIT_EXCEEDED") {
+      throw new PresenceError("LIMIT_EXCEEDED", "Too many people have this open to show who's here.")
+    }
+    if (answer.refused === "RATE_LIMITED" || attempt === attempts) {
+      throw new PresenceError("RATE_LIMITED", "This page asked to join too often. It tries again shortly.")
+    }
+    await sleep(limits.clockSkewMs)
+  }
+}
+
+/** The route pages open their connections at. Rooms kept somewhere else, as in a rooms app, have their own address. */
+function roomRoutes({ rooms, path }: Config): Record<string, RouteDefinition> {
+  if (!rooms.open) {
+    return {}
+  }
+  return {
+    room: defineRoute({
+      path: `${path}/rooms/:room`,
+      method: "GET",
+      handler: async ({ request, params }) => {
+        if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+          throw new BetterAppsError("INVALID_INPUT", "This address takes WebSocket connections.", { status: 426 })
+        }
+        return (await rooms.open?.(request, params.room ?? "")) ?? new Response(null, { status: 404 })
+      }
+    })
+  }
+}
+
+async function roomOf(config: Config, { subjects, input }: ActionContext<unknown>): Promise<RoomRef> {
+  const { subjectType, subjectId, orgId: given } = input as ListPresenceInput
+  rulesOf(config, subjectType)
+  const ref = { subjectType, subjectId }
+  return { ...ref, orgId: given === undefined ? await subjects.getOrgId(ref) : given }
+}
+
+/** Shows who else has a record open, and what they're doing there. */
+export function presence<const Options extends PresenceOptions>(options: Options) {
+  type Types = TypesOf<Options>
+  type SubjectType = keyof Types & string
+  type ListedPerson<Type extends SubjectType> = Person<Types[Type]["sharedMetadata"]>
+  const config = resolve(options)
+  const action = <Input, Output, ServerOnly extends boolean = false>(
+    schema: StandardSchemaV1,
+    run: (config: Config, context: ActionContext<unknown>) => Promise<Output>,
+    serverOnly?: ServerOnly
+  ) =>
+    defineAction<StandardSchemaV1<Input, Input>, Output, ServerOnly>({
+      input: schema as StandardSchemaV1<Input, Input>,
+      serverOnly,
+      handler: async (context) => run(config, context as ActionContext<unknown>)
+    })
+
+  return defineFeature({
+    id: "presence",
+    usesSubjects: Object.keys(options.subjects) as SubjectType[],
+    options,
+    routes: roomRoutes(config),
+    actions: {
+      /** Checks whether the caller may join a record's room, and returns how to connect. */
+      connect: action<ConnectInput<SubjectType>, ConnectResult>(inputs.connect, connect),
+      /** Everyone in a record's room, with `userId` filled in for users. */
+      list: action<ListPresenceInput<SubjectType>, ListedPerson<SubjectType>[], true>(
+        inputs.list,
+        async (config, context) =>
+          (await config.rooms.list(await roomOf(config, context))) as ListedPerson<SubjectType>[],
+        true
+      ),
+      /** Closes a record's room, or one user's connections to it. Pages ask to join again. */
+      disconnect: action<DisconnectInput<SubjectType>, void, true>(
+        inputs.disconnect,
+        async (config, context) => {
+          const { userId = null } = context.input as DisconnectInput
+          await config.rooms.disconnect(await roomOf(config, context), { userId })
+        },
+        true
+      )
+    }
+  })
+}
+
+/** The presence feature as `presence()` returns it. */
+export type PresenceFeature<Options extends PresenceOptions = PresenceOptions> = ReturnType<typeof presence<Options>>
