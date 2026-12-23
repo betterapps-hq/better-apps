@@ -152,7 +152,7 @@ export async function moveSubject(
 /** The subject types comments declares for its own records. */
 const commentTypes = { thread: "comments.thread", comment: "comments.comment" } as const
 
-type ThreadData = { thread: { id: string; orgId: string }; commentIds?: string[] }
+type ThreadData = { thread: { id: string }; commentIds?: string[] }
 
 /** Which of some records have runs. */
 async function withRuns(db: Engine["db"], records: readonly SubjectRef[]): Promise<SubjectRef[]> {
@@ -167,19 +167,19 @@ async function withRuns(db: Engine["db"], records: readonly SubjectRef[]): Promi
 }
 
 /** Removes or moves the runs of comments' records with them, and leaves what's too much for one delivery to the next. */
-export async function follow(given: Engine, { records, movedTo }: FollowData): Promise<void> {
+export async function follow(given: Engine, { records, moved }: FollowData): Promise<void> {
   const share = shareOf(given)
   const { engine, hasRoomFor } = share
   const left = await withRuns(engine.db, records.slice(0, followedPerDelivery))
   const follows = async (ref: SubjectRef): Promise<RemovalStep> => {
-    if (movedTo === null) {
+    if (!moved) {
       return removeRuns(engine, onRecord(ref), () => engine.emit("subject.removed", ref))
     }
-    // Where it is now, so an event that comes late can't move them back.
-    return moveRuns(share, ref, (await engine.subjects.getOrgId(ref, null)) ?? movedTo)
+    // Where it is now, which may be no organization, so an event that comes late can't move them back.
+    return moveRuns(share, ref, (await engine.subjects.getOrgId(ref, null)) ?? "")
   }
   // Finding a moved record's organization and its runs takes two more.
-  const needed = movedTo === null ? removalQueries : runQueries + 2
+  const needed = moved ? runQueries + 2 : removalQueries
   for (let ref = left[0]; ref && hasRoomFor(needed); ref = left[0]) {
     if ((await follows(ref)).done) {
       left.shift()
@@ -188,7 +188,7 @@ export async function follow(given: Engine, { records, movedTo }: FollowData): P
   const rest = [...left, ...records.slice(followedPerDelivery)]
   if (rest.length > 0) {
     // With its own event's removal, so a crash can't leave two of them going.
-    engine.emit("comments.follow", { records: rest, movedTo }, { author: null, later: true })
+    engine.emit("comments.follow", { records: rest, moved }, { author: null, later: true })
   }
 }
 
@@ -207,16 +207,15 @@ export function commentHandlers(config: Config): Record<string, EventHandler> | 
   return {
     "comment.deleted": async (event, context) => {
       const { comment } = event.data as { comment: { id: string } }
-      await follow(engineFor(config, event, context), { records: recordsOf([], [comment.id]), movedTo: null })
+      await follow(engineFor(config, event, context), { records: recordsOf([], [comment.id]), moved: false })
     },
     "thread.deleted": async (event, context) => {
       const { thread, commentIds } = event.data as ThreadData
-      await follow(engineFor(config, event, context), { records: recordsOf([thread.id], commentIds), movedTo: null })
+      await follow(engineFor(config, event, context), { records: recordsOf([thread.id], commentIds), moved: false })
     },
     "thread.moved": async (event, context) => {
       const { thread, commentIds } = event.data as ThreadData
-      const records = recordsOf([thread.id], commentIds)
-      await follow(engineFor(config, event, context), { records, movedTo: thread.orgId })
+      await follow(engineFor(config, event, context), { records: recordsOf([thread.id], commentIds), moved: true })
     }
   }
 }

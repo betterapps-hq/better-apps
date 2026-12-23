@@ -223,7 +223,7 @@ describe("with comments", () => {
     const orgs = new Map([["t-1", "acme"]])
     const inOrg: SubjectDefinition = {
       canView: ({ actor }) => actor.orgId === orgs.get("t-1"),
-      getOrgId: () => orgs.get("t-1") ?? null
+      getOrgId: () => orgs.get("t-1") || null
     }
     const comments = defineFeature({
       id: "comments",
@@ -312,12 +312,15 @@ describe("with comments", () => {
     expect(await created.db.count({ model: eventModel, where: unfinished })).toBe(0)
   })
 
-  it("aren't moved back by an event that comes late", async () => {
+  it.each([
+    ["another organization", "hoa"],
+    ["no organization", ""]
+  ])("aren't moved back by an event that comes after they went to %s", async (_, orgId) => {
     const { start, states, emit, orgs } = withComments()
     await start("comments.thread", "t-1")
-    orgs.set("t-1", "hoa")
+    orgs.set("t-1", orgId)
     await emit({ type: "thread.moved", data: { thread: { id: "t-1", orgId: "globex" }, commentIds: [] } })
-    expect(await states()).toEqual(["t-1 hoa cancelled"])
+    expect(await states()).toEqual([`t-1 ${orgId} cancelled`])
   })
 
   it("follows them only when they can have runs", () => {

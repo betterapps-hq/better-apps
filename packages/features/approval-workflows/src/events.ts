@@ -81,8 +81,8 @@ export type EventFlow = {
 /** Who workflows are forgetting, for workflows themselves, and how far they've got. */
 export type FollowData = {
   records: SubjectRef[]
-  /** The organization a moved thread went to, or `null` for records that were deleted. `""` is an app without any. */
-  movedTo: string | null
+  /** Whether they moved to another organization. They were deleted otherwise. */
+  moved: boolean
 }
 
 export type ForgetData = {
