@@ -6,7 +6,7 @@ import { countStep } from "./countStep.js"
 import { isEndedByDeadline } from "./deadlines.js"
 import { isMet } from "./decideStep.js"
 import { keyOf, planFlow } from "./flow.js"
-import { definitionAt, findIn, findRun, isClosedVote, notRetracted, type Context, type LoadedRun } from "./loadRun.js"
+import { definitionAt, findIn, findRun, hasClosedVote, notRetracted, type Context, type LoadedRun } from "./loadRun.js"
 import {
   getUsers,
   isSamePerson,
@@ -185,7 +185,7 @@ function groupBy<Row>(rows: readonly Row[], keyOf: (row: Row) => string): Map<st
  */
 async function metRequirements({ identity }: Context, loaded: LoadedRun): Promise<ReadonlySet<string>> {
   const { plan, step, responses } = loaded
-  if (step?.state !== "open" || step.asked.length < 2 || responses.length === 0 || isClosedVote(plan, step)) {
+  if (step?.state !== "open" || step.asked.length < 2 || responses.length === 0 || hasClosedVote(plan, step)) {
     return new Set()
   }
   const { asked } = await countStep(identity, { ...loaded, step })
@@ -348,7 +348,7 @@ export async function seesVotes(
   { run, plan }: Pick<LoadedRun, "run" | "plan">,
   step: StepRow
 ): Promise<boolean> {
-  if (!isClosedVote(plan, step)) {
+  if (!hasClosedVote(plan, step)) {
     return true
   }
   const { actor } = context
@@ -387,8 +387,7 @@ async function describeStep(
   const showsVotes = await seesVotes(config, context, seen, step)
   const responses = allResponses.filter(
     (response) =>
-      response.stepId === step.id &&
-      (isCaller(partyOf(response)) || (seesAll && (showsVotes || response.check !== null)))
+      response.stepId === step.id && (isCaller(partyOf(response)) || (seesAll && (showsVotes || !response.private)))
   )
   const waiting = allAssignments.filter(
     (row) => row.stepId === step.id && row.open && !seen.met.has(row.requirement) && (seesAll || asks(row, seen))
@@ -403,7 +402,7 @@ async function describeStep(
     dueAt: step.dueAt,
     ledTo: isHiddenNext ? null : step.ledTo,
     waitingOn:
-      step.state === "open" && isClosedVote(plan, step) && !showsVotes && !isManager
+      step.state === "open" && hasClosedVote(plan, step) && !showsVotes && !isManager
         ? null
         : {
             people: waiting
@@ -537,10 +536,18 @@ export function isVisible(view: RunAndViewer<WorkflowRun | null> | undefined): v
   return view !== undefined && view.run !== null
 }
 
-/** A run after a call that changed it, which whoever made the call can see. */
+/**
+ * A run after a call that changed it. Whoever made the call had a part in the run, so they see that much of it, even when
+ * the change ended their part, such as taking back what they said for a role they've lost.
+ */
 export async function viewRun(config: Config, context: Context, runId: string): Promise<RunAndViewer> {
   const run = await findRun(context.db, runId)
-  const [view] = run ? await viewRuns(config, context, [run]) : []
+  const seen = run ? await seeRuns(config, context, [run]) : []
+  const [view] = await viewSeenRuns(
+    config,
+    context,
+    seen.map((one) => (one.level === "none" ? { ...one, level: "own" } : one))
+  )
   if (!isVisible(view)) {
     throw new Error("A run that was just changed is gone.")
   }

@@ -139,6 +139,8 @@ export type ResponseRow = {
   decision: Decision
   note: string | null
   data: Record<string, unknown> | null
+  /** Whether it's a vote in a closed vote, so nothing may say whose it is. */
+  private: boolean
   createdAt: Date
   retractedAt: Date | null
 }
@@ -284,6 +286,7 @@ export const workflowsSchema: FeatureSchema = {
       decision: { type: decisions },
       note: optionalString,
       data: optionalJson,
+      private: { type: "boolean", defaultValue: false },
       createdAt: { type: "date" },
       retractedAt: optionalDate
     },

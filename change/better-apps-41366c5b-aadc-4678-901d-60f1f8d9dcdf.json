@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Let an action report an error it recovered from to the app's `onError`, with `reportError(error)`",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

@@ -236,7 +236,67 @@ describe("when the app's code fails", () => {
   })
 })
 
+describe("a run's `data`", () => {
+  const dated = {
+    name: "Dated",
+    data: z.object({ due: z.coerce.date(), note: z.string().optional() }),
+    steps: [
+      { key: "finance", requires: [{ group: "finance", when: "overLimit" }] },
+      { key: "legal", requires: [{ group: "legal", when: "overLimit" }] }
+    ]
+  } as const satisfies Flow
+
+  it("is the same for the app's code before and after it's saved, whatever its schema returns", async () => {
+    const seen: unknown[] = []
+    const { api, as } = setup({ dated }, { conditions: { overLimit: ({ run }) => seen.push(run.data) > 0 } })
+    const input = { ...record, flow: "dated", data: { due: "2026-03-01", note: undefined } } as const
+    const started = await api.start(input, as("dana"))
+    await api.approve({ stepId: stepOf(started) }, as("mia"))
+    const facts = { due: "2026-03-01T00:00:00.000Z" }
+    expect(seen.length).toBeGreaterThan(1)
+    for (const data of [started.run?.data, ...seen]) {
+      expect(data).toStrictEqual(facts)
+    }
+  })
+
+  it("is refused when JSON can't hold it", async () => {
+    const huge = { ...dated, data: z.object({ due: z.coerce.bigint() }) } as const satisfies Flow
+    const { api, as } = setup({ dated: huge })
+    expect(await refusal(api.start({ ...record, flow: "dated", data: { due: "9" } }, as("dana")))).toMatchObject({
+      code: "INVALID_INPUT"
+    })
+  })
+})
+
 describe("startMany", () => {
+  it("says which run the app's own code failed for, reports why, and starts the rest", async () => {
+    const down = new Error("The ledger is down.")
+    const { api, as, errors, events } = setup(
+      { review: { ...review, steps: [{ key: "legal", requires: [{ group: "legal", when: "overLimit" }] }] } },
+      {
+        conditions: {
+          overLimit: ({ run }) => {
+            if (run.spot === "2") {
+              throw down
+            }
+            return true
+          }
+        }
+      }
+    )
+    const { batch, results } = await api.startMany(
+      { runs: ["1", "2", "3"].map((spot) => ({ ...record, spot })) },
+      as("dana")
+    )
+    expect(results).toMatchObject([
+      { ok: true, run: { spot: "1", batch } },
+      { ok: false, error: { code: "INTERNAL_ERROR", message: "Something went wrong." } },
+      { ok: true, run: { spot: "3", batch } }
+    ])
+    expect(errors).toEqual([down])
+    expect(events("run.started")).toHaveLength(2)
+  })
+
   it("starts what it can, and says why it couldn't start the rest", async () => {
     const { api, as, events } = setup({ review })
     await api.start({ ...record, spot: "2" }, as("dana"))

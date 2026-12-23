@@ -126,16 +126,14 @@ export function askedAt(plan: Plan, step: StepRow): readonly Requirement[] {
   return getStep(plan, step.key).requires.filter((requirement) => step.asked.includes(keyOf(requirement)))
 }
 
-/** Whether a step keeps who voted which way private. */
-export function isClosedVote(plan: Plan, step: StepRow): boolean {
-  return askedAt(plan, step).some(
-    (requirement) => !("check" in requirement) && typeof requirement.vote === "object" && requirement.vote.closed
-  )
+/** Whether a requirement keeps who voted which way private. */
+export function isClosedVote(requirement: Requirement): boolean {
+  return !("check" in requirement) && typeof requirement.vote === "object" && requirement.vote.closed === true
 }
 
-/** Whether a response is someone's part in a closed vote, so nothing may say whose it was. */
-export function isPrivateVote(plan: Plan, step: StepRow, { check }: Pick<ResponseRow, "check">): boolean {
-  return check === null && isClosedVote(plan, step)
+/** Whether a step has a closed vote, so what's known about it while it's open could say how the vote is going. */
+export function hasClosedVote(plan: Plan, step: StepRow): boolean {
+  return askedAt(plan, step).some(isClosedVote)
 }
 
 export function definitionAt(plan: Plan, step: StepRow): Step {

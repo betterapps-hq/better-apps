@@ -67,6 +67,41 @@ describe("inbox", () => {
     expect(second.cursor).toBeNull()
   })
 
+  it("never skips a step after one that asks them several times", async () => {
+    const { api, as, given } = setup({
+      thrice: within(1, [{ group: "legal" }, { group: "finance" }, { group: "staff" }]),
+      once: within(2, [{ group: "finance" }]),
+      role: within(3, [{ role: "account-manager" }])
+    })
+    Object.assign(given.groups, { legal: [{ userId: "mia" }], staff: [{ userId: "mia" }] })
+    for (const flow of ["thrice", "once", "role"] as const) {
+      await api.start({ ...record, flow }, as("dana"))
+    }
+    const pages: string[][] = []
+    let cursor: string | null = null
+    do {
+      const page: Awaited<ReturnType<typeof api.inbox>> = await api.inbox(
+        { limit: 2, ...(cursor === null ? {} : { cursor }) },
+        as("mia")
+      )
+      pages.push(page.items.map(({ run }) => run.flow))
+      ;({ cursor } = page)
+    } while (cursor !== null)
+    expect(pages.flat()).toEqual(["thrice", "once", "role"])
+  })
+
+  it("counts a user's roles in the organization server code names, and refuses to guess it", async () => {
+    const { api, as, read } = await waiting()
+    const mia = { author: { type: "user", userId: "mia" } } as const
+    expect(await refusal(api.inbox(undefined, mia))).toMatchObject({ code: "INVALID_INPUT" })
+    expect(await refusal(api.inboxCount(undefined, mia))).toMatchObject({ code: "INVALID_INPUT" })
+    expect(await read({ orgId: "acme" }, mia)).toEqual(["quick", "whenever"])
+    expect(await api.inboxCount({ orgId: "acme" }, mia)).toEqual({ count: 2 })
+    // Only the finance group asks her by name.
+    expect(await read({ orgId: null }, mia)).toEqual(["whenever"])
+    expect(await refusal(api.inbox({ orgId: "acme" }, as("mia")))).toMatchObject({ code: "INVALID_INPUT" })
+  })
+
   it("reads past a page of steps they've answered", async () => {
     const { api, as } = setup({ quick: within(1, [{ role: "account-manager", count: 2 }]) })
     for (let number = 1; number <= 4; number += 1) {

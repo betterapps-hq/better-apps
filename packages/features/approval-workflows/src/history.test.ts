@@ -142,3 +142,62 @@ describe("a closed vote", () => {
     expect(entries.map(({ type }) => type)).toEqual(["step.ended"])
   })
 })
+
+describe("a step with a closed vote and a review", () => {
+  const mixed = {
+    name: "Mixed",
+    steps: [
+      {
+        key: "both",
+        requires: [{ group: "committee", vote: { closed: true } }, { group: "legal" }],
+        on: { changes: "starter" }
+      }
+    ]
+  } as const satisfies Flow
+  const mixedRecord = { ...record, flow: "mixed" } as const
+
+  async function opened() {
+    const app = setup({ mixed })
+    // Lou reviews it, and votes too.
+    app.given.groups.committee = [{ userId: "cal" }, { userId: "cam" }, { userId: "lou" }]
+    const started = await app.api.start(mixedRecord, app.as("dana"))
+    app.delivered.splice(0)
+    return { ...app, stepId: stepOf(started), id: started.run?.id ?? "" }
+  }
+
+  it("tells whoever started it which changes a reviewer wants, and still names no voter", async () => {
+    const { api, as, id, stepId, events, delivered } = await opened()
+    await api.approve({ stepId, note: "Aye." }, as("cal"))
+    await api.requestChanges({ stepId, note: "Move the logo." }, as("lea"))
+    expect(events("response.recorded")).toMatchObject([
+      { author: { userId: "lea" }, data: { response: { person: { userId: "lea" }, note: "Move the logo." } } }
+    ])
+    const { run } = await api.get(mixedRecord, as("dana"))
+    expect(run?.steps[0]?.responses).toMatchObject([{ person: { userId: "lea" }, note: "Move the logo." }])
+    const { entries } = await api.history({ id }, as("dana"))
+    expect(entries.flatMap(({ response }) => response?.note ?? [])).toEqual(["Move the logo."])
+    expect(JSON.stringify([delivered, run, entries])).not.toMatch(/"cal"|Aye\./)
+  })
+
+  it("shows a review that's taken back, and never a vote that is", async () => {
+    const { api, as, stepId, events } = await opened()
+    for (const userId of ["lea", "cal"] as const) {
+      await api.approve({ stepId }, as(userId))
+      await api.retract({ stepId }, as(userId))
+    }
+    expect(events().map(({ type, author }) => [type, author])).toEqual([
+      ["response.recorded", { type: "user", userId: "lea" }],
+      ["response.retracted", { type: "user", userId: "lea" }]
+    ])
+  })
+
+  it("keeps an answer that is also a vote private, and not a request for changes, which can't be one", async () => {
+    const voted = await opened()
+    await voted.api.approve({ stepId: voted.stepId, note: "Aye." }, voted.as("lou"))
+    expect(voted.events()).toEqual([])
+    expect((await voted.api.get(mixedRecord, voted.as("dana"))).run?.step?.responses).toEqual([])
+    const asked = await opened()
+    await asked.api.requestChanges({ stepId: asked.stepId, note: "Crop it." }, asked.as("lou"))
+    expect(asked.events("response.recorded")).toMatchObject([{ data: { response: { note: "Crop it." } } }])
+  })
+})

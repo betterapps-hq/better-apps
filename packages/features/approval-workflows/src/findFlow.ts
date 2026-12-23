@@ -11,6 +11,19 @@ export function jsonBytes(value: unknown): number {
   return encoder.encode(JSON.stringify(value)).length
 }
 
+/**
+ * A value as the database gives it back, such as a date as text, so the app's code sees the same one before and after
+ * it's saved. `undefined` for something JSON can't hold.
+ */
+export function asSaved(value: unknown): unknown {
+  try {
+    const json = JSON.stringify(value) as string | undefined
+    return json === undefined ? undefined : JSON.parse(json)
+  } catch {
+    return undefined
+  }
+}
+
 /** The flow a record's run can start with, or `INVALID_INPUT`. */
 export function findFlow(config: Config, { subjectType, flow: key }: Pick<StartInput, "subjectType" | "flow">) {
   const flow = config.flows.get(key)
@@ -71,11 +84,12 @@ export async function checkFacts(
   if (facts === undefined || facts === null) {
     return null
   }
-  if (typeof facts !== "object" || Array.isArray(facts)) {
-    return refuseInput("The run's `data` must be an object.")
+  const saved = asSaved(facts)
+  if (typeof saved !== "object" || saved === null || Array.isArray(saved)) {
+    return refuseInput("The run's `data` must be an object that JSON can hold.")
   }
-  if (jsonBytes(facts) > limits.dataBytes) {
+  if (jsonBytes(saved) > limits.dataBytes) {
     return refuseInput(`The run's \`data\` must be at most ${limits.dataBytes / 1024} KB.`)
   }
-  return { ...facts }
+  return { ...saved }
 }

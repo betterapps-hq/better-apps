@@ -328,6 +328,8 @@ export async function requireApproval(config: Config, context: Context, input: S
   if (!decided?.run || !isApproved(decided, context.now)) {
     throw new WorkflowsError("NOT_APPROVED", "This isn't approved.")
   }
-  const [view] = await viewRuns(config, context, [decided.run])
+  // The app is the one asking, whoever it's handling a request for, so it sees the whole run.
+  const app = { ...context, actor: null, request: null, trusted: true }
+  const [view] = await viewRuns(config, app, [decided.run])
   return view?.run ?? notFound("run")
 }

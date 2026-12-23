@@ -270,6 +270,19 @@ describe("whether something is approved", () => {
     expect(await api.status(input, as("dana"))).toMatchObject({ approved: false, latest: { state: "rejected" } })
   })
 
+  it("answers the app about an approved record, whoever the app is asking for", async () => {
+    const { api, as } = setup({ other: short })
+    const { run } = await api.start({ ...record, flow: "other", approvers: undefined }, as("dana"))
+    await api.approve({ stepId: stepOf({ run }) }, as("lea"))
+    const input = { ...record, flow: "other" } as const
+    // Neither can see the record, let alone the run.
+    for (const caller of [as("gus"), { actor: null }, { request: visit([]) }]) {
+      const approved = await api.requireApproval(input, caller)
+      expect(approved).toMatchObject({ id: run?.id, state: "approved", starter: { userId: "dana" } })
+      expect(approved.steps).toHaveLength(1)
+    }
+  })
+
   it("covers every version when the run had none", async () => {
     const app = reviewing()
     await approve(app, {})

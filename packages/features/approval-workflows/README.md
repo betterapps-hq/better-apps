@@ -4,8 +4,8 @@ Takes any record an app owns through the steps it needs before it's approved: a 
 application a committee votes on, an invoice finance checks. It keeps who was asked, what each of them said and what
 happens next. The app decides what needs approval, who's in each group, and what an unapproved record can't do.
 
-**It isn't ready for an app yet.** Runs can be started, responded to and read. A missed deadline doesn't move a run,
-nothing can respond for a check, and there's no browser client.
+**It isn't ready for an app yet.** Runs can be started, responded to and read. A missed deadline doesn't move a run, a
+flow's `valid` doesn't end its approvals, nothing can respond for a check, and there's no browser client.
 
 ## Usage
 
@@ -96,8 +96,11 @@ of those who can see the record by the app's own rules. **Without `canStart`, on
 - `version` is the app's name for what's being approved, such as a revision's id. A run without one approves the record
   however it changes later.
 - `approvers` has the people for each `chosen` word the flow uses, and `data` the facts its `data` schema takes, up to
-  16 KB. Both are typed from the flow.
+  16 KB. Both are typed from the flow. A run keeps what the schema returns as JSON, so the app's code always sees a date
+  as text.
 - `startMany({ runs })` starts up to 50 and returns a result for each. They share a `batch`, which their events carry.
+  When the app's own code fails for one, its result says `INTERNAL_ERROR`, the error goes to `onError`, and the others
+  still start.
 - `preview` takes the same as `start` and returns the steps a run would go through, with who each would ask. It supposes
   that everyone approves, unless `responses` says otherwise, such as `[{ step: "reviews", decision: "changes" }]`. In a
   [`separate`](docs/flows.md#options) flow it leaves out anyone an earlier step couldn't be decided without. When any of
@@ -109,14 +112,14 @@ condition that guards money is safer reading the app's own record.
 
 ## Responding
 
-| Action           | Does                                                                   |
-| ---------------- | ---------------------------------------------------------------------- |
-| `approve`        | Counts toward every requirement the person is in                       |
-| `reject`         | Ends the step, or counts as a vote against                             |
-| `requestChanges` | Ends the step and sends the run back, to whoever started it by default |
-| `abstain`        | Takes them out of the step                                             |
-| `retract`        | Takes back their response, until the step is decided                   |
-| `approveMany`    | Approves up to 50 steps, and says which couldn't be                    |
+| Action           | Does                                                                     |
+| ---------------- | ------------------------------------------------------------------------ |
+| `approve`        | Counts toward every requirement the person is in                         |
+| `reject`         | Ends the step, or counts as a vote against                               |
+| `requestChanges` | Ends the step and sends the run back, to whoever started it by default   |
+| `abstain`        | Takes them out of the step                                               |
+| `retract`        | Takes back their response, until the step is decided                     |
+| `approveMany`    | Approves up to 50 steps, and says which couldn't be, as `startMany` does |
 
 - **Each takes the `stepId` the person was shown**, with an optional `note` and `data`. A step has a new id each time it
   opens and returns `CONFLICT` once it has ended, so nobody approves a new version from a page they left open.
@@ -143,7 +146,7 @@ A call from someone who isn't signed in must include the `author` its page showe
 Nothing is locked. The app asks before it does what needs approval:
 
 - `requireApproval({ ...record, flow, spot?, version? })`, for server code, returns the approved run or throws
-  `NOT_APPROVED`.
+  `NOT_APPROVED`. The run has everything server code sees, whosever request the app is handling.
 - `status` takes the same and returns `{ approved, latest }`, for a badge. `statusMany({ records })` does it for up
   to 50.
 - Events say when to act, such as confirming a booking on `run.approved`.
@@ -160,7 +163,8 @@ changes nothing, so asking again doesn't take an approval away, and a rejection 
 - `get` takes a run's `id`, or a record and `flow` for its newest run.
 - `list` takes a record, or no record for admins and server code. `flow`, `spot`, `open`, `blocked` and `latest` narrow
   it, and `check` lists what waits on one.
-- `inbox` has what's waiting on the caller, the soonest deadline first, and `inboxCount` how much, up to 100.
+- `inbox` has what's waiting on the caller, the soonest deadline first, and `inboxCount` how much, up to 100. Server
+  code that names a user as the `author` also passes `orgId`, the organization whose roles count, or `null` for none.
 - `history({ id })` pages through everything that happened to a run, the latest first.
 
 | Who                                                             | Sees                                                                                 |
@@ -235,4 +239,4 @@ Workflows send no notifications. The app sends them from `step.opened`, such as 
 account.
 
 **In a [closed vote](docs/flows.md#votes), no event names who voted.** There's no event for a vote, and the events that
-follow from one have no actor or author.
+follow from one have no actor or author. Anyone the same step asks for something else has events as usual.

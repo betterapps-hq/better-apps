@@ -41,6 +41,12 @@ export interface ActionContext<Input> {
    * Events nobody subscribes to are dropped.
    */
   emit(type: string, data: unknown, options?: EmitOptions): void
+  /**
+   * Reports an error the action recovered from, such as one of many items that failed, to the app's `onError`, named as
+   * the action's. An error the handler throws is reported or thrown to its caller already. It never throws, and it
+   * doesn't wait for the report.
+   */
+  reportError(error: unknown): void
 }
 
 /** A server function a feature exposes, with an optional Standard Schema for its input. */

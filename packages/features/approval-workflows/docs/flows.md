@@ -113,7 +113,8 @@ share. `quorumCountsAbstentions: true` counts whoever abstains toward it. They s
 
 **`vote: { closed: true }` keeps who voted which way private.** People see the totals once the vote ends, and before
 that only that it's open. Voters see their own vote, and the app's `canSeeVotes` says who sees everyone's. History and
-events follow the same rule, including when someone takes a vote back.
+events follow the same rule, including when someone takes a vote back. It covers only votes. When the same step also
+asks someone for a review, their answer and any changes they ask for show as usual, unless that answer is a vote too.
 
 ## Options
 

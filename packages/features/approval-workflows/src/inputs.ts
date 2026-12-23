@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { limits } from "./config.js"
+import { asSaved } from "./findFlow.js"
 import { peopleInput, personInput } from "./people.js"
 
 const rowId = z.string().min(1).max(64)
@@ -14,6 +15,7 @@ const version = z.string().min(1).max(255).optional()
 const facts = z.record(z.string(), z.unknown())
 const note = z.string().trim().max(limits.note).optional()
 const cursor = z.string().min(1).max(512).optional()
+const orgId = z.string().max(255).nullable().optional()
 const pageSize = z.number().int().min(1).max(limits.maxPage).optional()
 
 /** Who a page showed they'd respond as. */
@@ -37,7 +39,13 @@ const start = z.object({
 
 const target = z.object({ ...recordFields, flow, version })
 
-const response = z.object({ stepId: rowId, note, data: facts.optional() })
+/** What a response carries, as it's saved, since a route's condition can be asked about it before and after that. */
+const responseData = facts
+  .transform(asSaved)
+  .pipe(z.record(z.string(), z.unknown(), "It must be an object that JSON can hold."))
+  .optional()
+
+const response = z.object({ stepId: rowId, note, data: responseData })
 
 export const inputs = {
   start,
@@ -55,7 +63,7 @@ export const inputs = {
           step: word,
           decision: z.enum(["approve", "reject", "changes", "overdue"]),
           check: word.optional(),
-          data: facts.optional()
+          data: responseData
         })
       )
       .max(limits.bulk)
@@ -77,13 +85,13 @@ export const inputs = {
     open: z.boolean().optional(),
     blocked: z.boolean().optional(),
     check: word.optional(),
-    orgId: z.string().max(255).nullable().optional(),
+    orgId,
     cursor,
     limit: pageSize
   }),
   target,
   statusMany: z.object({ records: z.array(target).min(1).max(limits.bulk) }),
-  page: z.object({ cursor, limit: pageSize }).optional(),
-  nothing: z.undefined().or(z.object({})),
+  inbox: z.object({ orgId, cursor, limit: pageSize }).optional(),
+  inboxCount: z.object({ orgId }).optional(),
   history: z.object({ id: rowId, cursor, limit: pageSize })
 }

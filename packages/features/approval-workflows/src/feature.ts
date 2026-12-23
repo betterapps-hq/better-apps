@@ -5,7 +5,7 @@ import { resolveConfig, type Config } from "./config.js"
 import { continueRun } from "./continueRun.js"
 import { workflowsEvents, type WorkflowsEventData } from "./events.js"
 import { history } from "./history.js"
-import { inbox, inboxCount } from "./inbox.js"
+import { inbox, inboxCount, type InboxOrg } from "./inbox.js"
 import { inputs } from "./inputs.js"
 import { engineFor, type Context } from "./loadRun.js"
 import type {
@@ -101,8 +101,8 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
       status: action<VersionedRecord>()(inputs.target, status),
       statusMany: action<{ records: readonly VersionedRecord[] }>()(inputs.statusMany, statusMany),
       history: action<PageInput & { id: string }>()(inputs.history, history),
-      inbox: action<PageInput | undefined>()(inputs.page, inbox),
-      inboxCount: action<undefined>()(inputs.nothing, inboxCount),
+      inbox: action<(PageInput & InboxOrg) | undefined>()(inputs.inbox, inbox),
+      inboxCount: action<InboxOrg | undefined>()(inputs.inboxCount, inboxCount),
       requireApproval: defineAction<StandardSchemaV1<VersionedRecord, VersionedRecord>, WorkflowRun, true>({
         input: inputs.target as StandardSchemaV1<VersionedRecord, VersionedRecord>,
         serverOnly: true,

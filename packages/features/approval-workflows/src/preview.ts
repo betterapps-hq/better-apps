@@ -58,6 +58,7 @@ function routeResponse(given: PreviewResponse | undefined, place: Place): Respon
     decision: given.decision,
     note: null,
     data: given.data ?? null,
+    private: false,
     createdAt: step.openedAt,
     retractedAt: null
   }

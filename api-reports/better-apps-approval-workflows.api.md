@@ -867,13 +867,16 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         }>, HistoryPage> & {
             serverOnly?: false | undefined;
         };
-        inbox: ActionDefinition<StandardSchemaV1<PageInput | undefined, {
+        inbox: ActionDefinition<StandardSchemaV1<(PageInput & InboxOrg) | undefined, {
+        orgId?: string | null | undefined;
         cursor?: string | undefined;
         limit?: number | undefined;
         } | undefined>, InboxPage> & {
             serverOnly?: false | undefined;
         };
-        inboxCount: ActionDefinition<StandardSchemaV1<undefined, Record<string, never> | undefined>, {
+        inboxCount: ActionDefinition<StandardSchemaV1<InboxOrg | undefined, {
+        orgId?: string | null | undefined;
+        } | undefined>, {
         count: number;
         }> & {
             serverOnly?: false | undefined;
@@ -1019,11 +1022,12 @@ export const workflowSubjectTypes: {
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:69:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:136:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:162:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:258:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:261:13 - (ae-forgotten-export) The symbol "FlowKeyOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:70:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:137:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:163:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:259:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:262:13 - (ae-forgotten-export) The symbol "FlowKeyOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:331:9 - (ae-forgotten-export) The symbol "InboxOrg" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:72:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:113:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
 

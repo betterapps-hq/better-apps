@@ -20,7 +20,7 @@ import {
   engineOf,
   findRun,
   findStep,
-  isPrivateVote,
+  isClosedVote,
   loadAround,
   notRetracted,
   type Context,
@@ -92,7 +92,13 @@ async function requireAsked(
   return rows
 }
 
-function newResponse(draft: Draft, step: StepRow, who: { party: Party } | { check: string }, said: Said): ResponseRow {
+function newResponse(
+  draft: Draft,
+  step: StepRow,
+  who: { party: Party } | { check: string },
+  said: Said,
+  isVote: boolean
+): ResponseRow {
   // A user's name and address come from the identity provider whenever they're shown.
   const party = "party" in who ? who.party : nobody
   const stored = party.userId === null ? party : { ...nobody, userId: party.userId }
@@ -106,14 +112,24 @@ function newResponse(draft: Draft, step: StepRow, who: { party: Party } | { chec
     decision: said.decision,
     note: said.note || null,
     data: said.data ?? null,
+    private: isVote,
     createdAt: draft.engine.now,
     retractedAt: null
   }
 }
 
+/** Whether a response is a vote in a closed vote. A request for changes never is, since a vote can't ask for any. */
+function isPrivate({ plan }: Draft, step: StepRow, decision: Decision, rows: readonly AssignmentRow[]): boolean {
+  const answered = new Set(rows.map(({ requirement }) => requirement))
+  return (
+    decision !== "changes" &&
+    askedAt(plan, step).some((requirement) => isClosedVote(requirement) && answered.has(keyOf(requirement)))
+  )
+}
+
 type Said = { decision: Decision; note?: string | undefined; data?: Record<string, unknown> | undefined }
 
-/** Adds a response to an open step, and does what follows from it. `rows` are the ones it answers for good. */
+/** Adds a response to an open step, and does what follows from it. `rows` are the ones it answers. */
 export async function addResponse(
   draft: Draft,
   step: StepRow,
@@ -121,8 +137,8 @@ export async function addResponse(
   said: Said,
   rows: readonly AssignmentRow[]
 ): Promise<void> {
-  const response = newResponse(draft, step, who, said)
-  draft.isPrivate = isPrivateVote(draft.plan, step, response)
+  const response = newResponse(draft, step, who, said, isPrivate(draft, step, said.decision, rows))
+  draft.isPrivate = response.private
   draft.by = "party" in who ? who.party : nobody
   draft.newResponses.push(response)
   draft.responses.push(response)
@@ -265,7 +281,7 @@ export async function retractAs(
 /** Takes a response back, and counts the step again, since it may have someone to ask now. */
 export async function takeBack(draft: Draft, step: StepRow, response: ResponseRow, party: Party): Promise<void> {
   const { engine } = draft
-  draft.isPrivate = isPrivateVote(draft.plan, step, response)
+  draft.isPrivate = response.private
   draft.by = party
   draft.responses = draft.responses.filter(({ id }) => id !== response.id)
   draft.writes.push({
@@ -300,7 +316,9 @@ export async function approveMany(
   const results: ({ stepId: string } & OneOfMany<RunAndViewer>)[] = []
   // One after another, since several can be steps of one run's record and each writes a batch of its own.
   for (const stepId of new Set(stepIds)) {
-    const result = await oneOfMany(async () => respondAs(config, context, "approve", { stepId, note: said, author }))
+    const result = await oneOfMany(context, async () =>
+      respondAs(config, context, "approve", { stepId, note: said, author })
+    )
     results.push({ stepId, ...result })
   }
   return { results }

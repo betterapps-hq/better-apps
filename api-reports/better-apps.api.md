@@ -14,6 +14,7 @@ export interface ActionContext<Input> {
     identity: Identity;
     input: Input;
     now: Date;
+    reportError(error: unknown): void;
     request: Request | null;
     silent: boolean;
     source: "http" | "api";

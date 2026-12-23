@@ -1,3 +1,4 @@
+import { eventModel } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import { linkFor, named, pathOf, refusal, sam, setup, stepOf, visit, type Link, type UserId } from "../test/app.js"
 import { WorkflowsError, type Flow } from "./index.js"
@@ -17,6 +18,35 @@ async function started(flow: Flow, extra: Parameters<typeof setup>[1] = {}, peop
   const view = await app.api.start(record, app.as("dana"))
   return { ...app, stepId: stepOf(view), runId: view.run?.id ?? "" }
 }
+
+describe("a response's `data`", () => {
+  it("is the same for a route's condition before and after it's saved", async () => {
+    const seen: unknown[] = []
+    let isDown = true
+    const { api, app, as, stepId } = await started(
+      flowOf({ ...legal, on: { reject: [{ to: "client", when: "manyIssues" }, "rejected"] } }, client),
+      {
+        conditions: {
+          manyIssues: ({ response }) => {
+            seen.push(response?.data)
+            if (isDown) {
+              throw new Error("Down.")
+            }
+            return true
+          }
+        }
+      }
+    )
+    await api.reject({ stepId, data: { at: new Date("2026-03-01T00:00:00.000Z") } }, as("lea"))
+    isDown = false
+    await app.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date(0) } })
+    await app.deliverEvents()
+    expect(seen.length).toBeGreaterThan(1)
+    for (const data of seen) {
+      expect(data).toStrictEqual({ at: "2026-03-01T00:00:00.000Z" })
+    }
+  })
+})
 
 describe("approving", () => {
   it("opens the next step in the same call, and records who said what", async () => {
@@ -307,6 +337,18 @@ describe("taking a response back", () => {
     expect(await refusal(api.retract({ stepId }, as("mia")))).toMatchObject({ code: "FORBIDDEN" })
   })
 
+  it("works for someone who has lost the role that asked them, and can't see the record any more", async () => {
+    const role = { key: "legal", requires: [{ role: "account-manager", count: 2 }] }
+    const { api, as, stepId, runId, identity, events } = await started(flowOf(role))
+    await api.approve({ stepId }, as("mia"))
+    const moved = { actor: { ...identity.actor("mia"), orgId: "globex", roles: [] } }
+    const { run, viewer } = await api.retract({ stepId }, moved)
+    expect(run).toMatchObject({ id: runId, state: "running", data: null, starter: null, step: null, steps: [] })
+    expect(viewer).toMatchObject({ canRespond: false, response: null })
+    expect(events("response.retracted")).toHaveLength(1)
+    expect(await refusal(api.get({ id: runId }, moved))).toMatchObject({ code: "NOT_FOUND" })
+  })
+
   it("is refused once the step is decided", async () => {
     const { api, as, stepId } = await started(flowOf(legal, client))
     await api.approve({ stepId }, as("lea"))
@@ -374,6 +416,31 @@ describe("hooks", () => {
 })
 
 describe("approveMany", () => {
+  it("goes on after the app's own code fails for one step, and reports why", async () => {
+    const down = new Error("The rules are down.")
+    const { api, as, errors } = setup(
+      { review: flowOf(both) },
+      {
+        canSeeStep: ({ run, actor }) => {
+          if (run.spot === "1" && actor?.userId === "lea") {
+            throw down
+          }
+          return undefined
+        }
+      }
+    )
+    const stepIds: string[] = []
+    for (const spot of ["1", "2"]) {
+      stepIds.push(stepOf(await api.start({ ...record, spot }, as("dana"))))
+    }
+    const { results } = await api.approveMany({ stepIds }, as("lea"))
+    expect(results).toMatchObject([
+      { stepId: stepIds[0], ok: false, error: { code: "INTERNAL_ERROR" } },
+      { stepId: stepIds[1], ok: true }
+    ])
+    expect(errors).toEqual([down])
+  })
+
   it("approves what it can, and says why it couldn't approve the rest", async () => {
     const { api, as } = setup({ review: flowOf(legal) })
     const ids: string[] = []

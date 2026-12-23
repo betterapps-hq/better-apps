@@ -191,7 +191,7 @@ export async function startMany(
   const batch = crypto.randomUUID()
   const results: OneOfMany<RunAndViewer>[] = []
   for (const input of runs) {
-    results.push(await oneOfMany(async () => startOne(config, context, input, batch)))
+    results.push(await oneOfMany(context, async () => startOne(config, context, input, batch)))
   }
   return { batch, results }
 }
