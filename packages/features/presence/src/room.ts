@@ -20,7 +20,6 @@ import { sendsNothing, sendsTheSame, type ResolvedRules } from "./rules.js"
 
 export { roomName, type Arrival, type JoinAnswer, type Refusal, type RoomRef } from "./adapter.js"
 export type { RoomStore } from "./admission.js"
-export type { Rate } from "./limits.js"
 export type { Person, RoomFacts, RoomRules, RoomSubjects, SendsSettings } from "./options.js"
 export { resolveSubjects, type ResolvedRules } from "./rules.js"
 export {

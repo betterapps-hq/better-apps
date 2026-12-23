@@ -29,43 +29,14 @@ export type AppPresenceTypes<App> = PresenceFeatureOf<App> extends {
 export type ConnectionState = "connecting" | "open" | "reconnecting" | "refused";
 
 // @public
-export function createGlide(draw: (point: GlidePoint) => void): Glide;
-
-// @public
 export function createPresenceClient<App = BetterApp>(client: BetterAppsClient<App>, options?: PresenceClientOptions): PresenceClient<AppPresenceTypes<App>>;
 
 // @public
-export interface Cursor<Types extends RecordTypes = RecordTypes> extends GlideStop {
+export interface Cursor<Types extends RecordTypes = RecordTypes> {
     // (undocumented)
     person: Person<Types["sharedMetadata"]>;
     x: number;
     y: number;
-}
-
-// @public
-export interface CursorPlace extends Place {
-    at: number;
-    since: number;
-}
-
-// @public
-export interface Glide {
-    stop(): void;
-    to(stop: GlideStop): void;
-}
-
-// @public
-export interface GlidePoint {
-    // (undocumented)
-    x: number;
-    // (undocumented)
-    y: number;
-}
-
-// @public
-export interface GlideStop extends GlidePoint {
-    at: number;
-    since: number;
 }
 
 // @public (undocumented)
@@ -127,11 +98,11 @@ export interface PresenceClientOptions {
 
 // @public
 export interface PresenceRecord<Types extends RecordTypes = RecordTypes> {
-    cursors: Store<readonly SharedCursor[]>;
+    cursors: Store<readonly SharedPlace[]>;
     open(): () => void;
     // (undocumented)
     selections: Store<readonly SharedPlace[]>;
-    shareCursor(read: ReadPlace | null, at?: number): void;
+    shareCursor(read: ReadPlace | null): void;
     shareSelection(read: ReadPlace | null): void;
     start(metadata: Types["metadata"]): void;
     stopTyping(where?: string): void;
@@ -202,12 +173,6 @@ export interface Sends {
 }
 
 // @public
-export interface SharedCursor extends SharedPlace {
-    // (undocumented)
-    place: CursorPlace;
-}
-
-// @public
 export interface SharedPlace {
     // (undocumented)
     personId: string;
@@ -270,7 +235,7 @@ export function useTyping<Types extends RecordTypes = RecordTypes>(subject: Subj
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:16:5 - (ae-forgotten-export) The symbol "PresenceOptions" needs to be exported by the entry point react.d.ts
+// dist/client.d.ts:15:5 - (ae-forgotten-export) The symbol "PresenceOptions" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 
