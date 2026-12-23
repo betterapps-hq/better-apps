@@ -74,11 +74,31 @@ describe("selectorFor", () => {
       state: "a highlighted parent",
       mine: '<p data-highlighted=""><a>Invoices</a></p><p><a>People</a></p>',
       theirs: '<p><a>Invoices</a></p><p data-highlighted=""><a>People</a></p>'
+    },
+    {
+      state: "a generated id",
+      mine: '<a id="_r_0_">Invoices</a><a id="_r_1_">People</a>',
+      theirs: '<a id="_r_1_">Invoices</a><a id="_r_0_">People</a>'
+    },
+    {
+      state: "an id built around a generated one",
+      mine: '<a id="radix-_r_0_-trigger">Invoices</a><a id="radix-_r_1_-trigger">People</a>',
+      theirs: '<a id="radix-_r_1_-trigger">Invoices</a><a id="radix-_r_0_-trigger">People</a>'
+    },
+    {
+      state: "a generated id in a data attribute",
+      mine: '<a data-item-id=":r0:">Invoices</a><a data-item-id=":r1:">People</a>',
+      theirs: '<a data-item-id=":r1:">Invoices</a><a data-item-id=":r0:">People</a>'
     }
   ])("finds the same element for someone whose page has $state elsewhere", ({ mine, theirs }) => {
     const root = page(mine)
     const selector = selectorFor(root.querySelector("a") as Element, root)
     expect(page(theirs).querySelector(selector)?.textContent).toBe("Invoices")
+  })
+
+  it.each(["cost_r_d_total", "fiscal_year_2024_total", "_private"])("uses an id the app wrote, such as %s", (id) => {
+    const root = page(`<p id="${id}">Total</p>`)
+    expect(selectorFor(root.querySelector("p") as Element, root)).toBe(`#${id}`)
   })
 
   it("uses other data attributes only when the app names them", () => {
@@ -120,9 +140,9 @@ describe("resolveAnchor", () => {
     })
   })
 
-  it("finds a stored anchor by any data attribute", () => {
+  it("finds a stored anchor by any id or data attribute", () => {
     const root = page(
-      '<ul data-list="items"><li>One</li><li data-line="3">Two</li></ul><a data-status="active">Now</a>'
+      '<ul data-list="items"><li>One</li><li data-line="3">Two</li></ul><a data-status="active">Now</a><p id="_r_0_">Panel</p>'
     )
     const found = (selector: string) => {
       const resolution = resolveAnchor({ anchorKind: "element", anchor: { selector }, anchorVersion: null }, root)
@@ -131,6 +151,7 @@ describe("resolveAnchor", () => {
     expect(found('[data-line="3"]')).toBe("Two")
     expect(found('[data-list="items"] > li:nth-of-type(1)')).toBe("One")
     expect(found('[data-status="active"]')).toBe("Now")
+    expect(found("#_r_0_")).toBe("Panel")
   })
 
   it("reports threads it can't place, and ignores threads on the whole subject", () => {
