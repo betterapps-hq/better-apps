@@ -133,6 +133,11 @@ export function isClosedVote(plan: Plan, step: StepRow): boolean {
   )
 }
 
+/** Whether a response is someone's part in a closed vote, so nothing may say whose it was. */
+export function isPrivateVote(plan: Plan, step: StepRow, { check }: Pick<ResponseRow, "check">): boolean {
+  return check === null && isClosedVote(plan, step)
+}
+
 export function definitionAt(plan: Plan, step: StepRow): Step {
   return getStep(plan, step.key)
 }

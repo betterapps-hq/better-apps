@@ -20,7 +20,7 @@ import {
   engineOf,
   findRun,
   findStep,
-  isClosedVote,
+  isPrivateVote,
   loadAround,
   notRetracted,
   type Context,
@@ -121,9 +121,9 @@ export async function addResponse(
   said: Said,
   rows: readonly AssignmentRow[]
 ): Promise<void> {
-  draft.isPrivate = "party" in who && isClosedVote(draft.plan, step)
-  draft.by = "party" in who ? who.party : nobody
   const response = newResponse(draft, step, who, said)
+  draft.isPrivate = isPrivateVote(draft.plan, step, response)
+  draft.by = "party" in who ? who.party : nobody
   draft.newResponses.push(response)
   draft.responses.push(response)
   setOpen(draft, rows, false)
@@ -265,7 +265,7 @@ export async function retractAs(
 /** Takes a response back, and counts the step again, since it may have someone to ask now. */
 export async function takeBack(draft: Draft, step: StepRow, response: ResponseRow, party: Party): Promise<void> {
   const { engine } = draft
-  draft.isPrivate = response.check === null && isClosedVote(draft.plan, step)
+  draft.isPrivate = isPrivateVote(draft.plan, step, response)
   draft.by = party
   draft.responses = draft.responses.filter(({ id }) => id !== response.id)
   draft.writes.push({

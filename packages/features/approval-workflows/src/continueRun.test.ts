@@ -91,6 +91,44 @@ describe("when the app's code can't say where a decided step leads", () => {
   })
 })
 
+describe("a vote that ends a run once the app's code works again", () => {
+  /** Lea and Lou vote while the limit can't be read, and then it can. */
+  async function voted(closed: boolean) {
+    const vote = {
+      name: "Vote",
+      steps: [
+        { key: "vote", requires: [{ group: "legal", vote: { closed } }] },
+        { key: "finance", requires: [{ group: "finance", when: "overLimit" }] }
+      ]
+    } as const satisfies Flow
+    const { api, as, given, app, events, delivered } = setup({ vote })
+    const started = await api.start({ ...record, flow: "vote" }, as("dana"))
+    const stepId = stepOf(started)
+    given.conditions.overLimit = new Error("The ledger is down.")
+    delivered.splice(0)
+    await api.approve({ stepId }, as("lea"))
+    await api.approve({ stepId, note: "Fine." }, as("lou"))
+    expect(events("run.approved")).toEqual([])
+    given.conditions.overLimit = false
+    await app.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date(0) } })
+    await app.deliverEvents()
+    return { approved: events("run.approved"), delivered }
+  }
+
+  it("still never says who voted, when the vote is closed", async () => {
+    const { approved, delivered } = await voted(true)
+    expect(approved).toMatchObject([
+      { actor: null, author: null, data: { response: null, votes: [{ approved: 2, rejected: 0 }] } }
+    ])
+    expect(JSON.stringify(delivered)).not.toMatch(/"lea"|"lou"|Fine\./)
+  })
+
+  it("says whose vote decided it, when the vote is open", async () => {
+    const { approved } = await voted(false)
+    expect(approved).toMatchObject([{ data: { response: { person: { userId: "lou" }, note: "Fine." } } }])
+  })
+})
+
 describe("a condition that gives no answer", () => {
   it("counts as failing, rather than as `false`", async () => {
     const { api, as } = setup({ payment }, { conditions: { overLimit: () => undefined as never } })
