@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vite-plus/test"
-import { elementAnchorFor, resolveAnchor, selectorFor } from "./dom.js"
+import { elementAnchorFor, resolveAnchor, resolveText, selectorFor, textAnchorFor } from "./dom.js"
+import { textAnchor } from "./index.js"
 
 function page(html: string) {
   const root = document.createElement("main")
@@ -37,14 +38,25 @@ describe("selectorFor", () => {
     expect(selectorFor(pick("[data-line-id]"), root)).toBe('[data-line-id="3"]')
     expect(selectorFor(pick("li", 1), root)).toBe('[data-testid="items"] > li:nth-of-type(2)')
     expect(selectorFor(pick("section p"), root)).toBe("#totals > p:nth-of-type(1)")
-    expect(selectorFor(pick("div p", 1), root)).toBe("div > p:nth-of-type(2)")
+    expect(selectorFor(pick("div p", 1), root)).toBe(":scope > div > p:nth-of-type(2)")
     // A duplicated id isn't unique, so its position is used.
-    expect(selectorFor(pick("p", 6), root)).toBe("p:nth-of-type(2)")
-    expect(selectorFor(pick("p", 7), root)).toBe("p:nth-of-type(3)")
-    expect(selectorFor(pick("p", 8), root)).toBe("p:nth-of-type(4)")
+    expect(selectorFor(pick("p", 6), root)).toBe(":scope > p:nth-of-type(2)")
+    expect(selectorFor(pick("p", 7), root)).toBe(":scope > p:nth-of-type(3)")
+    expect(selectorFor(pick("p", 8), root)).toBe(":scope > p:nth-of-type(4)")
     for (const element of [pick("li", 1), pick("section p"), pick("div p", 1)]) {
       expect(root.querySelector(selectorFor(element, root))).toBe(element)
     }
+  })
+
+  it("finds an element by its place under the root, not a deeper one that comes first", () => {
+    const root = page("<section><p>Nested one</p><p>Nested two</p></section><p>One</p><p>Two</p>")
+    const second = root.children[2] as Element
+    expect(root.querySelector(selectorFor(second, root))?.textContent).toBe("Two")
+  })
+
+  it("names the root itself", () => {
+    const root = page("<p>One</p>")
+    expect(selectorFor(root, root)).toBe(":scope")
   })
 
   it.each([
@@ -93,7 +105,7 @@ describe("selectorFor", () => {
     const root = page('<dl data-list="details"><dd data-field="due">Friday</dd><dd>Net 30</dd></dl>')
     const due = root.querySelector("dd:first-child") as Element
     const terms = root.querySelector("dd:last-child") as Element
-    expect(selectorFor(due, root)).toBe("dl > dd:nth-of-type(1)")
+    expect(selectorFor(due, root)).toBe(":scope > dl > dd:nth-of-type(1)")
     expect(selectorFor(due, root, { attributes: ["data-field"] })).toBe('[data-field="due"]')
     expect(selectorFor(terms, root, { attributes: ["data-list"] })).toBe('[data-list="details"] > dd:nth-of-type(2)')
     expect(elementAnchorFor(due, root, undefined, { attributes: ["data-field"] }).selector).toBe('[data-field="due"]')
@@ -114,6 +126,18 @@ describe("resolveAnchor", () => {
     expect(resolveAnchor(thread, root)).toMatchObject({ status: "attached" })
     expect(resolveAnchor(thread, root, "v2")).toMatchObject({ status: "outdated", x: 300 })
     expect(resolveAnchor({ ...thread, anchor: { selector: "#total" } }, root)).toMatchObject({ x: 200, y: 100 })
+  })
+
+  it("places a pin on the root itself", () => {
+    const root = page("<p>One</p>")
+    place(root, { left: 100, top: 50, width: 800, height: 600 })
+    const thread = { anchorKind: "element", anchor: { selector: ":scope", offset: { x: 0.25, y: 0.5 } } }
+    expect(resolveAnchor({ ...thread, anchorVersion: null }, root)).toEqual({
+      status: "attached",
+      element: root,
+      x: 200,
+      y: 300
+    })
   })
 
   it("finds a stored anchor by any id or data attribute", () => {
@@ -153,5 +177,153 @@ describe("elementAnchorFor", () => {
     })
     expect(elementAnchorFor(element, root, { clientX: 900, clientY: 0 }).offset).toEqual({ x: 1, y: 0 })
     expect(elementAnchorFor(element, root)).not.toHaveProperty("offset")
+  })
+})
+
+describe("text anchors", () => {
+  /** Selects from one text node to another, by the text each starts or ends at. */
+  function select(root: Element, from: string, to: string): Range {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    const range = document.createRange()
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+      if (node.data.includes(from)) {
+        range.setStart(node, node.data.indexOf(from))
+      }
+      if (node.data.includes(to)) {
+        range.setEnd(node, node.data.indexOf(to) + to.length)
+        return range
+      }
+    }
+    throw new Error(`There's no "${to}".`)
+  }
+
+  /** Gives every range one box, since this DOM has no layout. */
+  const layOut = (...boxes: { left: number; top: number; width: number; height: number }[]) =>
+    vi.spyOn(Range.prototype, "getClientRects").mockReturnValue(boxes as unknown as DOMRectList)
+
+  const invoice = `<h1>Invoice</h1><p id="note">Pay <b>within thirty</b> days, please.</p><p>Thank you</p>`
+
+  it("find the same words again, with the lines they're on", async () => {
+    const root = page(invoice)
+    place(root, { left: 100, top: 50, width: 800, height: 600 })
+    const anchor = textAnchorFor(select(root, "within", "days"), root)
+    expect(anchor).toMatchObject({ selector: "#note", start: 4, end: 22 })
+    expect(await textAnchor().schema["~standard"].validate(anchor)).toEqual({ value: anchor })
+    layOut({ left: 120, top: 70, width: 90, height: 20 })
+    // A page with the same words in other markup still has them.
+    root.innerHTML = '<div><p id="note">Pay within <i>thirty days</i>, please.</p></div>'
+    expect(resolveText(anchor, root)).toEqual({
+      element: root.querySelector("#note"),
+      text: "within thirty days",
+      rects: [{ x: 20, y: 20, width: 90, height: 20 }]
+    })
+    expect(resolveAnchor({ anchorKind: "text", anchor, anchorVersion: "v1" }, root, "v2")).toEqual({
+      status: "outdated",
+      element: root.querySelector("#note"),
+      x: 20,
+      y: 20
+    })
+  })
+
+  it("aren't found when the words changed or moved, or the anchor isn't one", () => {
+    const root = page(invoice)
+    layOut({ left: 0, top: 0, width: 10, height: 10 })
+    const anchor = textAnchorFor(select(root, "within", "days"), root)
+    root.querySelector("b")!.textContent = "within twenty"
+    expect(resolveText(anchor, root)).toBeNull()
+    expect(resolveAnchor({ anchorKind: "text", anchor, anchorVersion: null }, root)).toEqual({ status: "detached" })
+    root.querySelector("#note")!.textContent = "Pay"
+    expect(resolveText(anchor, root)).toBeNull()
+    for (const value of [null, {}, { ...anchor, selector: ".note" }, { ...anchor, start: -1 }, { ...anchor, end: 0 }]) {
+      expect(resolveText(value, root)).toBeNull()
+    }
+  })
+
+  it("hold words across elements, which read with a space between blocks", () => {
+    const root = page(invoice)
+    layOut({ left: 0, top: 0, width: 10, height: 10 })
+    const anchor = textAnchorFor(select(root, "please", "Thank"), root)
+    expect(anchor?.selector).toBe(":scope")
+    expect(resolveText(anchor, root)?.text).toBe("please. Thank")
+  })
+
+  it("read with a space for a line break, even around words the page hides", () => {
+    const root = page(
+      `<p>12 High Street<br>Leeds<br/><i style="display: none">UK</i>LS1 <b style="display: inline">4</b>AB</p>`
+    )
+    layOut({ left: 0, top: 0, width: 10, height: 10 })
+    const anchor = textAnchorFor(select(root, "High", "AB"), root)
+    expect(resolveText(anchor, root)?.text).toBe("High Street Leeds LS1 4AB")
+  })
+
+  it("count only the words inside the root", () => {
+    const root = page(invoice)
+    layOut({ left: 0, top: 0, width: 10, height: 10 })
+    const outside = document.createElement("p")
+    outside.textContent = "Outside"
+    document.body.append(outside)
+    const range = select(document.body, "Thank", "Outside")
+    expect(resolveText(textAnchorFor(range, root), root)?.text).toBe("Thank you")
+    range.selectNodeContents(outside)
+    expect(textAnchorFor(range, root)).toBeNull()
+    range.collapse()
+    expect(textAnchorFor(range, root)).toBeNull()
+  })
+
+  it("leave out what people type and what the page doesn't show", () => {
+    const root = page(
+      `<p>Total <style>p { color: red }</style>due</p><div contenteditable="true"><p>A draft</p></div>
+       <div contenteditable="false"><p>Fixed</p></div><textarea>Typed</textarea>`
+    )
+    layOut({ left: 0, top: 0, width: 10, height: 10 })
+    const anchor = textAnchorFor(select(root, "Total", "due"), root)
+    expect(anchor).toMatchObject({ start: 0, end: 9 })
+    expect(resolveText(anchor, root)?.text).toBe("Total due")
+    expect(textAnchorFor(select(root, "draft", "draft"), root)).toBeNull()
+    expect(resolveText(textAnchorFor(select(root, "due", "draft"), root), root)?.text).toBe("due")
+    expect(textAnchorFor(select(root, "Fixed", "Fixed"), root)).not.toBeNull()
+    const typed = { selector: "[contenteditable]", start: 0, end: 5, hash: "0".repeat(14) }
+    expect(resolveText({ ...typed, selector: ":scope > div:nth-of-type(1)" }, root)).toBeNull()
+  })
+
+  it("stay where they are while someone types in an editor around them", () => {
+    const root = page(`<div contenteditable="true">Draft</div><p>Total due</p><p>Thank you</p>`)
+    layOut({ left: 0, top: 0, width: 10, height: 10 })
+    const anchor = textAnchorFor(select(root, "due", "Thank"), root)
+    expect(anchor?.selector).toBe(":scope")
+    root.querySelector("div")!.textContent = "A longer draft"
+    expect(resolveText(anchor, root)?.text).toBe("due Thank")
+  })
+
+  it("quote only what the page shows, and are found on a screen that shows more", () => {
+    const root = page(
+      `<p id="note">Pay <span class="long">the full amount </span><b style="visibility: hidden">secretly </b>now</p>`
+    )
+    layOut({ left: 0, top: 0, width: 10, height: 10 })
+    const long = root.querySelector<HTMLElement>(".long")!
+    long.style.display = "none"
+    const anchor = textAnchorFor(select(root, "Pay", "now"), root)
+    expect(resolveText(anchor, root)?.text).toBe("Pay now")
+    long.style.display = ""
+    expect(resolveText(anchor, root)?.text).toBe("Pay the full amount now")
+    root.querySelector<HTMLElement>("#note")!.style.display = "none"
+    expect(resolveText(anchor, root)).toBeNull()
+  })
+
+  it("join boxes on one line, and keep lines and columns apart", () => {
+    const root = page(invoice)
+    const anchor = textAnchorFor(select(root, "Thank", "you"), root)
+    layOut(
+      { left: 0, top: 0, width: 50, height: 20 },
+      { left: 52, top: 2, width: 40, height: 16 },
+      { left: 300, top: 0, width: 40, height: 20 },
+      { left: 0, top: 24, width: 30, height: 20 },
+      { left: 30, top: 24, width: 0, height: 20 }
+    )
+    expect(resolveText(anchor, root)?.rects).toEqual([
+      { x: 0, y: 0, width: 92, height: 20 },
+      { x: 300, y: 0, width: 40, height: 20 },
+      { x: 0, y: 24, width: 30, height: 20 }
+    ])
   })
 })

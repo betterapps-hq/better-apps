@@ -1,0 +1,27 @@
+{
+  "name": "@better-apps/presence-rooms",
+  "private": true,
+  "description": "The presence app's rooms, for platforms that don't run its Durable Objects inside the app.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vp dev --host 127.0.0.1 --port 4210",
+    "build": "vp build"
+  },
+  "dependencies": {
+    "@better-apps/presence": "workspace:*",
+    "@better-apps/presence-cloudflare": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "24.19.5",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "void": "1.18.1"
+  }
+}
