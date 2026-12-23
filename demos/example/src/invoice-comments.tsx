@@ -1,5 +1,3 @@
-import { elementAnchorFor } from "@better-apps/anchors/dom"
-import { useAnchorPosition } from "@better-apps/anchors/react"
 import {
   useCreateThread,
   useDeleteComment,
@@ -10,7 +8,6 @@ import {
   useResolveThread,
   useThread,
   useThreads,
-  useUpdateAnchor,
   type Subject,
   type Viewer
 } from "@better-apps/comments/react"
@@ -25,94 +22,51 @@ import {
   DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
   Field,
   FieldLabel,
   Input,
-  Spinner,
-  toast,
-  ToggleGroup,
-  ToggleGroupItem,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
+  toast
 } from "@buildkitgg/shadcn"
-import { AlertRegion } from "@buildkitgg/shadcn-alerts-manager"
 import { Link, useLocation } from "@tanstack/react-router"
 import { BetterAppsClientError } from "better-apps/client"
 import {
   CheckIcon,
+  ChevronDownIcon,
   EllipsisIcon,
-  MapPinIcon,
-  MessageSquarePlusIcon,
-  MessagesSquareIcon,
+  GlobeIcon,
+  LockIcon,
   PencilIcon,
+  ReplyIcon,
   RotateCcwIcon,
   Trash2Icon,
-  XIcon
+  UserIcon
 } from "lucide-react"
-import {
-  createContext,
-  use,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-  type RefObject
-} from "react"
-import { initials, SignInPrompt } from "./app-shell"
+import { createContext, use, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { initials } from "./app-shell"
 import type { CommentTypes } from "./app-types"
+import { bodyOf, CommentBody, textOf, type CommentRecord } from "./comment-body"
+import {
+  bodyIn,
+  EditorField,
+  EmojiButton,
+  FormatBar,
+  MentionButton,
+  pickedName,
+  useCommentEditor,
+  useIsEmpty
+} from "./comment-editor"
 import { CommentReactions, RemoveReactionsMenu } from "./comment-reactions"
-import { formatTime, plural } from "./format"
+import { formatDay, formatTime, plural } from "./format"
 import { AttachButton, CommentFileList, CommentForm, DraftFiles, useCommentFiles } from "./invoice-files"
-import { CommentText, emptyDraft, MentionTextarea, pickedName, toBody, toDraft, type Draft } from "./mention-textarea"
+import { mentionedIn, type NameOf, type RichText } from "./rich-text"
+import { Stop, type StopProps } from "./stop"
 import { alerts, modals } from "./ui"
 import { useViewer } from "./viewer"
 
-/** One of the invoice's details, which a thread can be pinned to. */
-export interface Detail {
-  field: string
-  label: string
-}
+export type Thread = ReturnType<typeof useThreads<CommentTypes>>["threads"][number]
 
-type Thread = ReturnType<typeof useThreads<CommentTypes>>["threads"][number]
-
-/** The detail a thread is pinned to. Every pin this page makes selects a detail by its `data-field`. */
-function pinnedField(thread: Thread): string | null {
-  const selector = (thread.anchor as { selector?: unknown } | null)?.selector
-  const match = typeof selector === "string" ? /^\[data-field="([\w-]+)"\]$/.exec(selector) : null
-  return match?.[1] ?? null
-}
-
-/** An anchor on a detail's top right corner, or `null` when the detail isn't on the page. */
-function anchorOn(field: string, root: HTMLElement) {
-  const element = root.querySelector(`[data-field="${field}"]`)
-  if (!element) {
-    return null
-  }
-  const box = element.getBoundingClientRect()
-  const corner = { clientX: box.right, clientY: box.top }
-  return { kind: "element", value: elementAnchorFor(element, root, corner, { attributes: ["data-field"] }) }
-}
-
-/** The id of the panel's heading. */
-const headingId = "comments-title"
-
-/** The id of the textarea that starts a thread. */
-const composerId = "new-comment"
-
-/** Where alerts about comments show, above the threads. */
+/** Where alerts about comments show, above the comment box. */
 const alertRegion = "comments"
 
 /** Shows why a write failed until it's dismissed or the next write succeeds. */
@@ -137,33 +91,20 @@ async function attachTo(picked: DraftHandoff, commentId: string) {
   }
 }
 
-type Filter = "open" | "resolved"
-
 interface InvoiceComments {
   subject: Subject<CommentTypes["subjectType"]>
   /** Who's reading the comments, and what they can do with them. `null` until the comments load. */
   commenter: Viewer | null
-  /** The element that holds the invoice's details, which pins are placed in. */
-  root: RefObject<HTMLElement | null>
-  details: readonly Detail[]
-  labelOf(field: string | null): string
-  /** The detail the next thread is pinned to, or `null` for the whole invoice. */
-  target: Detail | null
-  setTarget(target: Detail | null): void
-  /** Starts a thread on a detail: pins the composer to it and moves focus there. */
-  commentOn(detail: Detail): void
-  filter: Filter
-  setFilter(filter: Filter): void
-  /** The detail and thread to point out, such as while one of them is hovered. */
-  highlight: { field: string | null; threadId: string | null }
-  setHighlight(highlight: { field: string | null; threadId: string | null }): void
-  /** Shows a thread in the panel and moves focus to it. */
-  showThread(thread: Thread): void
+  /** The resolved threads someone has opened, which are one line until then. */
+  opened: ReadonlySet<string>
+  setOpened(threadId: string, isOpened: boolean): void
+  /** Goes to a thread on the timeline and moves focus to it. */
+  showThread(threadId: string): void
 }
 
 const Context = createContext<InvoiceComments | null>(null)
 
-function useInvoiceComments() {
+export function useInvoiceComments() {
   const context = use(Context)
   if (!context) {
     throw new Error("Invoice comments need an InvoiceCommentsProvider.")
@@ -173,48 +114,31 @@ function useInvoiceComments() {
 
 interface ProviderProps {
   subject: Subject<CommentTypes["subjectType"]>
-  root: RefObject<HTMLElement | null>
-  details: readonly Detail[]
   children: ReactNode
 }
 
-/** What the invoice sheet and the comments panel share: the composer's target and what's pointed out. */
-export function InvoiceCommentsProvider({ subject, root, details, children }: ProviderProps) {
-  const [target, setTarget] = useState<Detail | null>(null)
-  const [filter, setFilter] = useState<Filter>("open")
-  const [highlight, setHighlight] = useState<InvoiceComments["highlight"]>({ field: null, threadId: null })
-  const labels = new Map(details.map((detail) => [detail.field, detail.label]))
+/** What the approval beside the invoice and the timeline below it share about its comments. */
+export function InvoiceCommentsProvider({ subject, children }: ProviderProps) {
+  const [opened, setAllOpened] = useState<ReadonlySet<string>>(new Set())
   const { viewer: commenter } = useThreads<CommentTypes>(subject)
 
-  // Points out the highlighted detail on the sheet, which the page renders without knowing about comments.
-  useEffect(() => {
-    const element = highlight.field ? root.current?.querySelector(`[data-field="${highlight.field}"]`) : null
-    element?.setAttribute("data-highlighted", "")
-    return () => element?.removeAttribute("data-highlighted")
-  }, [highlight.field, root])
+  function setOpened(threadId: string, isOpened: boolean) {
+    setAllOpened((ids) => new Set(isOpened ? [...ids, threadId] : [...ids].filter((id) => id !== threadId)))
+  }
 
   const value: InvoiceComments = {
     subject,
     commenter,
-    root,
-    details,
-    labelOf: (field) => (field ? (labels.get(field) ?? "a detail") : "the invoice"),
-    target,
-    setTarget,
-    commentOn(detail) {
-      setTarget(detail)
-      document.getElementById(composerId)?.focus()
-    },
-    filter,
-    setFilter,
-    highlight,
-    setHighlight,
-    showThread(thread) {
-      setFilter(thread.status)
-      setHighlight({ field: pinnedField(thread), threadId: thread.id })
+    opened,
+    setOpened,
+    showThread(threadId) {
+      setOpened(threadId, true)
       requestAnimationFrame(() => {
-        const element = document.getElementById(`thread-${thread.id}`)
-        element?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+        const element = document.getElementById(`thread-${threadId}`)
+        element?.scrollIntoView({
+          block: "center",
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
+        })
         element?.focus({ preventScroll: true })
       })
     }
@@ -222,114 +146,25 @@ export function InvoiceCommentsProvider({ subject, root, details, children }: Pr
   return <Context value={value}>{children}</Context>
 }
 
-/** A button on a detail that starts a thread pinned to it. It shows while the detail is hovered or focused. */
-export function CommentHere({ field, label }: Detail) {
-  const { commentOn } = useInvoiceComments()
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant="secondary"
-            size="icon-xs"
-            className="comment-here"
-            aria-label={`Comment on ${label}`}
-            onClick={() => commentOn({ field, label })}
-          />
-        }
-      >
-        <MessageSquarePlusIcon />
-      </TooltipTrigger>
-      <TooltipContent>Comment on {label}</TooltipContent>
-    </Tooltip>
-  )
+/**
+ * What a thread says first, as a link to it on the timeline, for where that's further down the page. Nothing while
+ * the thread isn't there.
+ */
+export function CommentQuote({ threadId }: { threadId: string }) {
+  const { subject, showThread } = useInvoiceComments()
+  const isThere = useThreads<CommentTypes>(subject).threads.some(({ id }) => id === threadId)
+  return isThere ? <ThreadQuote threadId={threadId} onShow={() => showThread(threadId)} /> : null
 }
 
-/**
- * The invoice's threads, newest activity first, with a form to start one. Someone signed out sees them only through a
- * share link, and can add to them when it was shared for commenting.
- */
-export function CommentsPanel() {
-  const { subject, commenter, filter, setFilter } = useInvoiceComments()
-  const { threads, state, error, hasMore, loadMore, refresh } = useThreads<CommentTypes>(subject)
-  const headingRef = useRef<HTMLHeadingElement>(null)
-  const open = threads.filter((thread) => thread.status === "open")
-  const resolved = threads.filter((thread) => thread.status === "resolved")
-  const shown = filter === "open" ? open : resolved
-
-  return (
-    <section className="comments-panel" aria-labelledby={headingId}>
-      <div className="comments-panel-head">
-        <h2 id={headingId} ref={headingRef} tabIndex={-1}>
-          Comments
-        </h2>
-        <ToggleGroup
-          aria-label="Show threads"
-          variant="outline"
-          size="sm"
-          spacing={0}
-          value={[filter]}
-          onValueChange={(value: string[]) => {
-            const [picked] = value
-            if (picked) {
-              setFilter(picked as Filter)
-            }
-          }}
-        >
-          <ToggleGroupItem value="open">Open {open.length}</ToggleGroupItem>
-          <ToggleGroupItem value="resolved">Resolved {resolved.length}</ToggleGroupItem>
-        </ToggleGroup>
-      </div>
-      {/* Without a composer until it's known who's reading, so what one person typed never waits for the next. */}
-      {commenter && (commenter.canComment ? <Composer /> : <SignInPrompt>to comment on this invoice.</SignInPrompt>)}
-      <AlertRegion manager={alerts} region={alertRegion} label="Comment alerts" />
-      {state === "error" && (
-        <Empty role="alert">
-          <EmptyHeader>
-            <EmptyTitle>Comments couldn’t load</EmptyTitle>
-            <EmptyDescription>{error?.message ?? "Try again in a moment."}</EmptyDescription>
-          </EmptyHeader>
-          <Button variant="outline" onClick={() => void refresh().catch(() => undefined)}>
-            Try again
-          </Button>
-        </Empty>
-      )}
-      {state === "loading" && threads.length === 0 && (
-        <p className="muted">
-          <Spinner /> Loading comments
-        </p>
-      )}
-      {state === "ready" && shown.length === 0 && (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <MessagesSquareIcon />
-            </EmptyMedia>
-            <EmptyTitle>{filter === "open" ? "No open threads" : "No resolved threads"}</EmptyTitle>
-            {commenter?.canComment && (
-              <EmptyDescription>
-                {filter === "open"
-                  ? "Start a thread above, or hover a detail on the invoice to comment on it."
-                  : "Threads you resolve move here."}
-              </EmptyDescription>
-            )}
-          </EmptyHeader>
-        </Empty>
-      )}
-      <ol className="threads" aria-label={filter === "open" ? "Open threads" : "Resolved threads"}>
-        {shown.map((thread) => (
-          <li key={thread.id}>
-            <ThreadCard thread={thread} onGone={() => headingRef.current?.focus()} />
-          </li>
-        ))}
-      </ol>
-      {hasMore && (
-        <Button variant="outline" onClick={() => void loadMore().catch(() => undefined)}>
-          Show more threads
-        </Button>
-      )}
-    </section>
-  )
+function ThreadQuote({ threadId, onShow }: { threadId: string; onShow(): void }) {
+  const [first] = useThread<CommentTypes>(threadId).comments
+  const { nameOf } = useNames(threadId)
+  return first && first.deletedAt === null ? (
+    <button type="button" className="comment-quote" onClick={onShow}>
+      <span className="visually-hidden">Go to the comment: </span>
+      <span className="comment-quote-text">{textOf(first, nameOf)}</span>
+    </button>
+  ) : null
 }
 
 /**
@@ -394,7 +229,7 @@ function WriteError({ id, error }: { id?: string | undefined; error: Error }) {
           size="sm"
           onClick={() => {
             // The form goes with whoever was typing, so focus moves to what stays.
-            document.getElementById(headingId)?.focus()
+            document.getElementById("timeline-title")?.focus()
             void refresh().catch(() => undefined)
           }}
         >
@@ -405,37 +240,130 @@ function WriteError({ id, error }: { id?: string | undefined; error: Error }) {
   )
 }
 
-/** Starts a thread on the whole invoice, or on the detail picked on the sheet. */
-function Composer() {
+/** Who can read a thread: whoever can see the invoice, with a link too, or only people with an account here. */
+type Audience = "default" | "team"
+
+const audiences = {
+  default: { label: "Everyone", hint: "Your team, and anyone with the link", Icon: GlobeIcon },
+  team: { label: "Team only", hint: "Hidden from people with the link", Icon: LockIcon }
+} as const satisfies Record<Audience, { label: string; hint: string; Icon: typeof GlobeIcon }>
+
+const choices = ["default", "team"] as const satisfies readonly Audience[]
+
+interface AudiencePickerProps {
+  audience: Audience
+  onPick(audience: Audience): void
+}
+
+/** Says who'll be able to read a comment, and changes it. */
+function AudiencePicker({ audience, onPick }: AudiencePickerProps) {
+  const { label, Icon } = audiences[audience]
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="audience"
+            aria-label={`Who can read it: ${label}`}
+          />
+        }
+      >
+        <Icon />
+        <span className="audience-label">{label}</span>
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="audience-menu">
+        <DropdownMenuRadioGroup value={audience} onValueChange={(picked: Audience) => onPick(picked)}>
+          {choices.map((choice) => (
+            <DropdownMenuRadioItem key={choice} value={choice} closeOnClick>
+              <span>
+                {audiences[choice].label}
+                <small>{audiences[choice].hint}</small>
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+interface CommentBoxProps {
+  /** The id of the text itself. */
+  id: string
+  label: string
+  placeholder: string
+  /** What the button says. */
+  action: string
+  /** The thread being replied to, or the subject a new thread starts on, which decides who can be mentioned. */
+  target: { threadId: string } | Subject
+  startsFocused?: boolean
+  /** Who can read it. */
+  audience: Audience
+  /** Changes who can read it, when it starts a thread. */
+  onPickAudience?: ((audience: Audience) => void) | undefined
+  /** Posts what was written, and returns the comment's id. */
+  post(body: RichText, guestName: string | undefined): Promise<string>
+  /** Why the last one wasn't posted. */
+  error: Error | null
+  /** Closes the box once a comment is posted, or when it's given up, if it closes. */
+  onClose?: (() => void) | undefined
+}
+
+/**
+ * Where a comment is written: its text and how it looks, people to mention, emoji, files, and who can read it. Files can
+ * be dropped anywhere on it or pasted into the text.
+ */
+function CommentBox(props: CommentBoxProps) {
+  const { id, label, placeholder, action, target, startsFocused, audience, onPickAudience, post, error, onClose } =
+    props
   const signedIn = useViewer() !== null
-  const { subject, root, target, setTarget } = useInvoiceComments()
-  const create = useCreateThread()
   const guest = useGuestName()
-  const [draft, setDraft] = useState<Draft>(emptyDraft)
   const files = useCommentFiles()
   const attachRef = useRef<HTMLButtonElement>(null)
+  const [isPosting, setPosting] = useState(false)
+  const editor = useCommentEditor({
+    id,
+    label,
+    placeholder,
+    startsFocused,
+    describedBy: error ? `${id}-error ${id}-hint` : `${id}-hint`,
+    isInvalid: error !== null
+  })
+  const isEmpty = useIsEmpty(editor)
+  const isWaiting = isPosting || files.busy
 
   async function submit() {
-    const body = toBody(draft)
-    if (!body || create.status === "pending" || files.busy) {
+    if (!editor || isWaiting) {
       return
     }
-    const anchor = target && root.current ? anchorOn(target.field, root.current) : null
+    if (isEmpty) {
+      editor.commands.focus()
+      return
+    }
+    // The comment shows at once. If the server refuses it, it's removed again and the text comes back.
+    const body = bodyIn(editor)
     // Files picked while the comment posts wait for the next one.
     const picked = files.take()
-    // The thread shows at once. If the server refuses it, it's removed again and the text comes back.
-    const sent = draft
-    setDraft(emptyDraft)
-    let posted: Awaited<ReturnType<typeof create.mutate>>
+    editor.commands.clearContent(true)
+    setPosting(true)
+    let commentId: string
     try {
-      posted = await create.mutate({ ...subject, body, anchor, guestName: guest?.name })
+      commentId = await post(body, guest?.name)
     } catch {
-      setDraft(sent)
+      setPosting(false)
+      if (!editor.isDestroyed) {
+        editor.commands.setContent(body, { emitUpdate: true })
+      }
       return
     }
-    setTarget(null)
     guest?.setTyped(null)
-    await attachTo(picked, posted.comment.id)
+    await attachTo(picked, commentId)
+    setPosting(false)
+    onClose?.()
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -443,158 +371,295 @@ function Composer() {
     void submit()
   }
 
+  function cancel() {
+    files.clear()
+    onClose?.()
+  }
+
+  const { label: readers, Icon } = audiences[audience]
   return (
-    <CommentForm files={files} className="composer" onSubmit={handleSubmit}>
-      <label htmlFor={composerId} className="visually-hidden">
-        {target ? `Comment on ${target.label}` : "Comment on the invoice"}
-      </label>
-      {target && (
-        <p className="composer-target">
-          <span>
-            <MapPinIcon size={14} aria-hidden="true" style={{ display: "inline", verticalAlign: "-2px" }} /> Pinned to{" "}
-            {target.label}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            onClick={() => setTarget(null)}
-            aria-label={`Don’t pin to ${target.label}`}
-          >
-            <XIcon />
-          </Button>
-        </p>
-      )}
-      {guest && <GuestNameField guest={guest} />}
-      <MentionTextarea
-        id={composerId}
-        target={subject}
+    <CommentForm
+      files={files}
+      takesDrops={signedIn}
+      className="comment-box"
+      data-audience={audience}
+      onSubmit={handleSubmit}
+    >
+      <FormatBar editor={editor} />
+      <EditorField
+        editor={editor}
+        target={target}
         mentions={signedIn}
-        rows={3}
-        maxLength={10_000}
-        required
-        placeholder={composerPlaceholder(target, signedIn)}
-        draft={draft}
-        onDraftChange={setDraft}
         onSubmitShortcut={() => void submit()}
-        aria-invalid={create.error ? true : undefined}
-        aria-describedby={create.error ? "new-comment-error" : "new-comment-hint"}
+        onCancel={onClose && isEmpty && files.count === 0 ? cancel : undefined}
+        onPasteFiles={signedIn ? (pasted) => void files.uploader.add(pasted) : undefined}
       />
-      <DraftFiles files={files} returnFocus={attachRef} />
-      {create.error && <WriteError id="new-comment-error" error={create.error} />}
-      <div className="composer-actions">
-        <span id="new-comment-hint" className="composer-hint">
-          {files.busy ? "Files are still uploading" : "Ctrl+Enter to send"}
-        </span>
-        <span className="composer-buttons">
+      <DraftFiles files={files} returnFocus={attachRef} fallbackFocusId={id} />
+      {guest && <GuestNameField guest={guest} />}
+      {error && <WriteError id={`${id}-error`} error={error} />}
+      <div className="box-foot">
+        <div className="box-tools">
           {signedIn && <AttachButton files={files} buttonRef={attachRef} />}
-          <Button
-            type="submit"
-            size="sm"
-            aria-disabled={create.status === "pending" || files.busy}
-            aria-describedby="new-comment-hint"
-          >
-            Comment
-          </Button>
+          {signedIn && <MentionButton editor={editor} />}
+          <EmojiButton editor={editor} />
+        </div>
+        {signedIn && onPickAudience && <AudiencePicker audience={audience} onPick={onPickAudience} />}
+        {signedIn && !onPickAudience && (
+          <span className="audience">
+            <Icon aria-hidden="true" />
+            <span className="visually-hidden">Who can read it: </span>
+            <span className="audience-label">{readers}</span>
+          </span>
+        )}
+        <span id={`${id}-hint`} className="visually-hidden">
+          {files.busy ? "Files are still uploading. " : ""}
+          {signedIn ? "Type @ and a name to mention someone. " : ""}
+          Ctrl+Enter posts it.
         </span>
+        <div className="box-actions">
+          {onClose && (
+            <Button type="button" variant="ghost" size="sm" onClick={cancel}>
+              Cancel
+            </Button>
+          )}
+          <Button type="submit" size="sm" aria-disabled={isEmpty || isWaiting} aria-describedby={`${id}-hint`}>
+            {files.busy ? "Uploading" : action}
+          </Button>
+        </div>
       </div>
     </CommentForm>
   )
 }
 
-/** What the composer suggests writing. Only someone with an account can mention people. */
-function composerPlaceholder(target: Detail | null, canMention: boolean) {
-  if (target) {
-    return `Comment on ${target.label}`
-  }
-  return canMention ? "Comment on this invoice. Type @ to mention someone." : "Comment on this invoice"
+/** Starts a thread on the invoice, at the end of its timeline. */
+export function Composer() {
+  const viewer = useViewer()
+  const { subject } = useInvoiceComments()
+  const create = useCreateThread()
+  const [audience, setAudience] = useState<Audience>("default")
+  return (
+    <div className="composer">
+      <Avatar size="sm" aria-hidden="true">
+        <AvatarFallback>{viewer ? initials(viewer.name) : <UserIcon size={14} />}</AvatarFallback>
+      </Avatar>
+      <CommentBox
+        id="new-comment"
+        label="Comment on the invoice"
+        placeholder={viewer ? "Write a comment, or type @ to mention someone" : "Write a comment"}
+        action="Comment"
+        target={subject}
+        audience={audience}
+        onPickAudience={setAudience}
+        error={create.error}
+        post={async (body, guestName) => {
+          const { comment } = await create.mutate({
+            ...subject,
+            format: "rich",
+            body,
+            guestName,
+            // Nobody signed out can choose, and saying so would be refused.
+            ...(viewer ? { visibility: audience } : {})
+          })
+          return comment.id
+        }}
+      />
+    </div>
+  )
 }
 
-interface ThreadCardProps {
+/** Changes what one of the viewer's comments says. */
+function EditBox({ id, body, nameOf, threadId, onSave, onCancel }: EditBoxProps) {
+  const signedIn = useViewer() !== null
+  const names = new Map(mentionedIn(body).map((userId) => [userId, nameOf(userId) ?? "Former user"]))
+  const editor = useCommentEditor({ id, label: "Edit your comment", initial: { body, names }, startsFocused: true })
+  const isEmpty = useIsEmpty(editor)
+
+  function save() {
+    if (editor && !isEmpty) {
+      onSave(bodyIn(editor))
+    }
+  }
+
+  return (
+    <form
+      className="comment-box"
+      onSubmit={(event) => {
+        event.preventDefault()
+        save()
+      }}
+    >
+      <FormatBar editor={editor} />
+      <EditorField
+        editor={editor}
+        target={{ threadId }}
+        mentions={signedIn}
+        onSubmitShortcut={save}
+        onCancel={onCancel}
+      />
+      <div className="box-foot">
+        <div className="box-tools">
+          {signedIn && <MentionButton editor={editor} />}
+          <EmojiButton editor={editor} />
+        </div>
+        <div className="box-actions">
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button type="submit" size="sm" aria-disabled={isEmpty}>
+            Save
+          </Button>
+        </div>
+      </div>
+    </form>
+  )
+}
+
+interface EditBoxProps {
+  id: string
+  /** What it says now. */
+  body: RichText
+  nameOf: NameOf
+  threadId: string
+  onSave(body: RichText): void
+  onCancel(): void
+}
+
+/** Names the people who wrote a thread's comments, and those they mention. */
+function useNames(threadId: string) {
+  const viewer = useViewer()
+  const { users } = useThread<CommentTypes>(threadId)
+  const nameOf: NameOf = (userId) => (userId === viewer?.id ? viewer.name : users[userId]?.name) ?? pickedName(userId)
+  return {
+    nameOf,
+    authorOf(comment: CommentRecord) {
+      if (comment.authorType !== "user") {
+        // A guest needn't give a name.
+        return comment.authorName || (comment.authorType === "guest" ? "Guest" : "Unknown author")
+      }
+      // Writes don't return their author's name, so the viewer's own comments use the viewer's.
+      if (comment.mine) {
+        return viewer?.name ?? "You"
+      }
+      // A visitor with a share link gets the author's name on the comment, without their user id.
+      return users[comment.authorId]?.name ?? comment.authorName ?? "Former user"
+    }
+  }
+}
+
+interface ThreadStopProps extends Partial<Pick<StopProps, "marker" | "title" | "at" | "isSameDay" | "isNew">> {
   thread: Thread
-  /** Moves focus somewhere that stays, once this thread leaves the list. */
+  /** Moves focus somewhere that stays, once this thread leaves the timeline. */
   onGone(): void
 }
 
 /**
- * A thread with its comments, and a reply form and what can be done with it for whoever can comment.
+ * A thread on the timeline. It says who started it, unless it's the reason for an answer, which brings its own marker and
+ * title. A resolved one is a single line until someone opens it.
  */
-function ThreadCard({ thread, onGone }: ThreadCardProps) {
-  const viewer = useViewer()
-  const { root, commenter, details, labelOf, highlight, setHighlight } = useInvoiceComments()
-  const { comments, users, state, isPending } = useThread<CommentTypes>(thread.id)
+export function ThreadStop({ thread, onGone, marker, title, ...stop }: ThreadStopProps) {
+  const { opened, setOpened } = useInvoiceComments()
+  const { comments } = useThread<CommentTypes>(thread.id)
+  const { authorOf } = useNames(thread.id)
+  const [first] = comments
+  const author = first ? authorOf(first) : "Someone"
+  const titleId = `thread-${thread.id}-title`
+  const isResolved = thread.status === "resolved"
+  const isOpen = !isResolved || opened.has(thread.id)
+  return (
+    <Stop
+      {...stop}
+      titleId={titleId}
+      marker={
+        marker ?? (
+          <Avatar size="sm">
+            <AvatarFallback>{initials(author)}</AvatarFallback>
+          </Avatar>
+        )
+      }
+      title={
+        title ?? (
+          <>
+            <strong>{first?.mine && first.authorType === "user" ? "You" : author}</strong>{" "}
+            {first && <GuestBadge comment={first} />} commented
+            {thread.visibility === "team" && (
+              <span className="team-only">
+                <LockIcon aria-hidden="true" />
+                Team only
+              </span>
+            )}
+          </>
+        )
+      }
+    >
+      {isResolved && (
+        <button
+          type="button"
+          id={`thread-${thread.id}-toggle`}
+          className="stop-toggle"
+          aria-expanded={isOpen}
+          aria-describedby={titleId}
+          onClick={() => setOpened(thread.id, !isOpen)}
+        >
+          Resolved, {plural(thread.commentCount, "comment", "comments")}
+          <ChevronDownIcon aria-hidden="true" />
+        </button>
+      )}
+      {isOpen && <ThreadCard thread={thread} titleId={titleId} author={author} onGone={onGone} />}
+    </Stop>
+  )
+}
+
+interface ThreadCardProps extends Pick<ThreadStopProps, "thread" | "onGone"> {
+  titleId: string
+  /** Who started it. */
+  author: string
+}
+
+/** What was said in a thread, with a way to reply and what can be done with it for whoever can comment. */
+function ThreadCard({ thread, titleId, author, onGone }: ThreadCardProps) {
+  const { commenter, setOpened } = useInvoiceComments()
+  const { comments, state, isPending } = useThread<CommentTypes>(thread.id)
+  const { nameOf, authorOf } = useNames(thread.id)
   const reply = useReply()
-  const guest = useGuestName()
   const resolve = useResolveThread()
   const reopen = useReopenThread()
   const remove = useDeleteComment()
   const removeThread = useDeleteThread()
-  const move = useUpdateAnchor()
-  const position = useAnchorPosition(thread, root)
-  const [draft, setDraft] = useState<Draft>(emptyDraft)
-  const files = useCommentFiles()
-  const attachRef = useRef<HTMLButtonElement>(null)
-  const field = pinnedField(thread)
-  const place = labelOf(field)
-  const titleId = `thread-${thread.id}-title`
-  const replyId = `thread-${thread.id}-reply`
+  const [isReplying, setReplying] = useState(false)
+  const replyRef = useRef<HTMLButtonElement>(null)
+  const wasReplying = useRef(false)
   const canComment = commenter?.canComment ?? false
   const canModerate = commenter?.canModerate ?? false
-  // Whoever wrote the first comment started the thread.
-  const canMove = canModerate || (canComment && comments[0]?.mine === true)
-  const nameOf = (userId: string) =>
-    (userId === viewer?.id ? viewer.name : users[userId]?.name) ?? pickedName(userId) ?? undefined
+  const isTeamOnly = thread.visibility === "team"
 
-  async function submitReply() {
-    const body = toBody(draft)
-    if (!body || reply.status === "pending" || files.busy) {
-      return
+  // Closing the box takes the focus that was in it, which goes back to the button that opened it.
+  useEffect(() => {
+    if (wasReplying.current && !isReplying && document.activeElement === document.body) {
+      replyRef.current?.focus()
     }
-    const picked = files.take()
-    const sent = draft
-    setDraft(emptyDraft)
-    let posted: Awaited<ReturnType<typeof reply.mutate>>
-    try {
-      posted = await reply.mutate({ threadId: thread.id, body, guestName: guest?.name })
-    } catch {
-      setDraft(sent)
-      return
-    }
-    guest?.setTyped(null)
-    await attachTo(picked, posted.comment.id)
-  }
+    wasReplying.current = isReplying
+  }, [isReplying])
 
   async function changeStatus() {
     const resolving = thread.status === "open"
-    // The thread leaves this list at once, taking its focused button, so focus moves to what stays.
+    // Resolving folds the thread into one line, taking its focused button, so focus moves to what opens it again.
+    setOpened(thread.id, false)
     const changing = (resolving ? resolve : reopen).mutate({ threadId: thread.id })
-    requestAnimationFrame(onGone)
+    requestAnimationFrame(() =>
+      document.getElementById(resolving ? `thread-${thread.id}-toggle` : `thread-${thread.id}`)?.focus()
+    )
     try {
       await changing
-      done(resolving ? `Thread on ${place} resolved` : `Thread on ${place} reopened`)
+      done(resolving ? "Thread resolved" : "Thread reopened")
     } catch (error) {
       reportError(resolving ? "The thread couldn’t be resolved" : "The thread couldn’t be reopened", error)
-    }
-  }
-
-  async function moveTo(to: Detail | null) {
-    const anchor = to && root.current ? anchorOn(to.field, root.current) : null
-    if (to && !anchor) {
-      return
-    }
-    try {
-      await move.mutate({ threadId: thread.id, anchor })
-      done(to ? `Pin moved to ${to.label}` : "Thread moved to the whole invoice")
-      setHighlight({ field: to?.field ?? null, threadId: thread.id })
-    } catch (error) {
-      reportError("The pin couldn’t be moved", error)
     }
   }
 
   async function deleteThread() {
     const confirmed = await modals.confirm({
       title: "Delete this thread?",
-      description: `${plural(thread.commentCount, "comment", "comments")} on ${place} will be deleted for everyone. This can’t be undone.`,
+      description: `${plural(thread.commentCount, "comment", "comments")} will be deleted for everyone. This can’t be undone.`,
       confirmLabel: "Delete thread"
     })
     if (!confirmed) {
@@ -633,196 +698,64 @@ function ThreadCard({ thread, onGone }: ThreadCardProps) {
     }
   }
 
-  const authorName = (comment: (typeof comments)[number]) => {
-    if (comment.authorType !== "user") {
-      // A guest needn't give a name.
-      return comment.authorName || (comment.authorType === "guest" ? "Guest" : "Unknown author")
-    }
-    // Writes don't return their author's name, so the viewer's own comments use the viewer's.
-    if (comment.mine) {
-      return viewer?.name ?? "You"
-    }
-    // A visitor with a share link gets the author's name on the comment, without their user id.
-    return users[comment.authorId]?.name ?? comment.authorName ?? "Former user"
-  }
-
-  // Points out the thread's detail on the invoice while the thread is hovered or has focus.
-  const card = useRef<HTMLElement>(null)
-  useEffect(() => {
-    const element = card.current
-    if (!element) {
-      return
-    }
-    const point = () => setHighlight({ field, threadId: thread.id })
-    const unpoint = (event: Event) => {
-      const next = (event as FocusEvent).relatedTarget as Node | null
-      if (event.type === "pointerleave" || !element.contains(next)) {
-        setHighlight({ field: null, threadId: null })
-      }
-    }
-    const listeners = [
-      ["pointerenter", point],
-      ["focusin", point],
-      ["pointerleave", unpoint],
-      ["focusout", unpoint]
-    ] as const
-    for (const [type, listener] of listeners) {
-      element.addEventListener(type, listener)
-    }
-    return () => {
-      for (const [type, listener] of listeners) {
-        element.removeEventListener(type, listener)
-      }
-    }
-  }, [field, thread.id, setHighlight])
+  const threadMenu = canModerate && thread.commentCount > 1 && (
+    <DropdownMenuItem variant="destructive" onClick={() => void deleteThread()}>
+      <Trash2Icon />
+      Delete thread
+    </DropdownMenuItem>
+  )
 
   return (
-    <article
-      ref={card}
-      id={`thread-${thread.id}`}
-      className={`thread thread-${thread.status}`}
-      aria-labelledby={titleId}
-      tabIndex={-1}
-      data-highlighted={highlight.threadId === thread.id ? "" : undefined}
-    >
-      <div className="thread-head">
-        {field && <MapPinIcon size={14} aria-hidden="true" style={{ color: "var(--pin)" }} />}
-        <h3 id={titleId}>On {place}</h3>
-        {thread.status === "resolved" && <Badge variant="secondary">Resolved</Badge>}
-        {canComment && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={
-                    thread.status === "open" ? `Resolve the thread on ${place}` : `Reopen the thread on ${place}`
-                  }
-                  onClick={() => void changeStatus()}
-                />
-              }
-            >
-              {thread.status === "open" ? <CheckIcon /> : <RotateCcwIcon />}
-            </TooltipTrigger>
-            <TooltipContent>{thread.status === "open" ? "Resolve" : "Reopen"}</TooltipContent>
-          </Tooltip>
-        )}
-        {canMove && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button variant="ghost" size="icon-xs" aria-label={`More for the thread on ${place}`} />}
-            >
-              <EllipsisIcon />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <MapPinIcon />
-                  Move pin
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>
-                  <DropdownMenuRadioGroup
-                    value={field ?? ""}
-                    onValueChange={(value: string) =>
-                      void moveTo(details.find((detail) => detail.field === value) ?? null)
-                    }
-                  >
-                    <DropdownMenuRadioItem value="" closeOnClick>
-                      The whole invoice
-                    </DropdownMenuRadioItem>
-                    {details.map((detail) => (
-                      <DropdownMenuRadioItem key={detail.field} value={detail.field} closeOnClick>
-                        {detail.label}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-              {canModerate && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive" onClick={() => void deleteThread()}>
-                    <Trash2Icon />
-                    Delete thread
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
-      {position?.status === "detached" && <p className="muted">This detail is no longer on the invoice.</p>}
+    <article id={`thread-${thread.id}`} className="thread" aria-labelledby={titleId} tabIndex={-1}>
       {state === "loading" && comments.length === 0 && <p className="muted">Loading comments</p>}
       <ol className="thread-comments">
-        {comments.map((comment) => (
+        {comments.map((comment, index) => (
           <li key={comment.id}>
             <CommentItem
               comment={comment}
-              author={authorName(comment)}
+              author={authorOf(comment)}
               pending={isPending(comment.id)}
               canEdit={canComment && comment.mine}
               threadId={thread.id}
               nameOf={nameOf}
               onDelete={() => void deleteComment(comment.id)}
+              opening={index === 0 ? { menu: threadMenu } : undefined}
             />
           </li>
         ))}
       </ol>
-      {reply.error && <WriteError error={reply.error} />}
-      {canComment && (
-        <CommentForm
-          files={files}
-          className="reply"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void submitReply()
+      {canComment && isReplying && (
+        <CommentBox
+          id={`thread-${thread.id}-reply`}
+          label={`Reply to ${author}`}
+          placeholder={thread.status === "resolved" ? "Write a reply, which reopens the thread" : "Write a reply"}
+          action="Reply"
+          target={{ threadId: thread.id }}
+          startsFocused
+          audience={isTeamOnly ? "team" : "default"}
+          error={reply.error}
+          post={async (body, guestName) => {
+            const { comment } = await reply.mutate({ threadId: thread.id, format: "rich", body, guestName })
+            return comment.id
           }}
-        >
-          <label htmlFor={replyId} className="visually-hidden">
-            Reply to the thread on {place}
-          </label>
-          <MentionTextarea
-            id={replyId}
-            target={{ threadId: thread.id }}
-            mentions={viewer !== null}
-            rows={1}
-            maxLength={10_000}
-            required
-            placeholder={thread.status === "resolved" ? "Reply to reopen" : "Reply"}
-            draft={draft}
-            onDraftChange={setDraft}
-            onSubmitShortcut={() => void submitReply()}
-          />
-          <DraftFiles files={files} returnFocus={attachRef} fallbackFocusId={replyId} />
-          {guest && draft.text.trim() !== "" && <GuestNameField guest={guest} />}
-          {(draft.text.trim() !== "" || files.count > 0) && (
-            <div className="reply-actions">
-              {viewer && <AttachButton files={files} buttonRef={attachRef} />}
-              {files.busy && <span className="composer-hint">Files are still uploading</span>}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setDraft(emptyDraft)
-                  files.clear()
-                }}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" aria-disabled={reply.status === "pending" || files.busy}>
-                Reply
-              </Button>
-            </div>
-          )}
-        </CommentForm>
+          onClose={() => setReplying(false)}
+        />
+      )}
+      {canComment && !isReplying && (
+        <div className="thread-actions">
+          <Button ref={replyRef} variant="ghost" size="xs" aria-describedby={titleId} onClick={() => setReplying(true)}>
+            <ReplyIcon />
+            Reply
+          </Button>
+          <Button variant="ghost" size="xs" aria-describedby={titleId} onClick={() => void changeStatus()}>
+            {thread.status === "open" ? <CheckIcon /> : <RotateCcwIcon />}
+            {thread.status === "open" ? "Resolve" : "Reopen"}
+          </Button>
+        </div>
       )}
     </article>
   )
 }
-
-type CommentRecord = ReturnType<typeof useThread<CommentTypes>>["comments"][number]
 
 interface CommentItemProps {
   comment: CommentRecord
@@ -831,21 +764,29 @@ interface CommentItemProps {
   /** Whether it's the reader's own, which they can change. */
   canEdit: boolean
   threadId: string
-  nameOf(userId: string): string | undefined
+  nameOf: NameOf
   onDelete(): void
+  /** What's added when it's the thread's first comment, whose author and day the timeline gives. */
+  opening?: { menu: ReactNode } | undefined
 }
 
+/** Anyone can type any name, so a guest's says that's all it is. */
+const GuestBadge = ({ comment }: { comment: CommentRecord }) =>
+  comment.authorType === "guest" && comment.authorName ? <Badge variant="secondary">Guest</Badge> : null
+
 /** One comment, which its author can edit or delete, and anyone signed in can react to. */
-function CommentItem({ comment, author, pending, canEdit, threadId, nameOf, onDelete }: CommentItemProps) {
+function CommentItem(props: CommentItemProps) {
+  const { comment, author, pending, canEdit, threadId, nameOf, onDelete, opening } = props
   const viewer = useViewer()
   const canModerate = useInvoiceComments().commenter?.canModerate ?? false
   const edit = useEditComment()
-  const [editing, setEditing] = useState<Draft | null>(null)
+  /** What it says, or said before a change to it failed, while it's being edited. */
+  const [editing, setEditing] = useState<RichText | null>(null)
   const menuRef = useRef<HTMLButtonElement>(null)
   // A visitor with a share link gets others' comments as text, without a body.
   const deleted = comment.deletedAt !== null || (comment.body === null && !comment.bodyText)
-  const canDelete = canEdit || canModerate
-  const editId = `comment-${comment.id}-edit`
+  const canDelete = (canEdit || canModerate) && !deleted && !pending
+  const isEdited = comment.editedAt !== null && !deleted
   const when = formatTime(comment.createdAt)
 
   function cancelEdit() {
@@ -853,22 +794,13 @@ function CommentItem({ comment, author, pending, canEdit, threadId, nameOf, onDe
     requestAnimationFrame(() => menuRef.current?.focus())
   }
 
-  async function save() {
-    if (!editing) {
-      return
-    }
-    const body = toBody(editing)
-    if (!body) {
-      return
-    }
-    const previous = editing
+  async function save(body: RichText) {
     setEditing(null)
     try {
-      await edit.mutate({ commentId: comment.id, body })
+      await edit.mutate({ commentId: comment.id, format: "rich", body })
     } catch (error) {
-      setEditing(previous)
+      setEditing(body)
       reportError("The comment couldn’t be saved", error)
-      requestAnimationFrame(() => document.getElementById(editId)?.focus())
       return
     }
     // The menu is gone while the edit saves, so focus returns to it afterwards, unless it has moved on.
@@ -879,140 +811,84 @@ function CommentItem({ comment, author, pending, canEdit, threadId, nameOf, onDe
     })
   }
 
+  const menu = (canDelete || opening?.menu) && (
+    <span className="comment-menu">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              ref={menuRef}
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`More for ${canEdit ? "your" : `${author}’s`} comment from ${when}`}
+            />
+          }
+        >
+          <EllipsisIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" style={{ width: "auto" }}>
+          {canDelete && canEdit && (
+            <DropdownMenuItem onClick={() => setEditing(bodyOf(comment))}>
+              <PencilIcon />
+              Edit
+            </DropdownMenuItem>
+          )}
+          {opening?.menu}
+          {canDelete && canModerate && (
+            <RemoveReactionsMenu commentId={comment.id} onRemoved={done} onError={reportError} />
+          )}
+          {canDelete && (
+            <DropdownMenuItem variant="destructive" onClick={onDelete}>
+              <Trash2Icon />
+              Delete
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
+  )
+
   return (
-    <div className="comment">
-      <Avatar size="sm">
-        <AvatarFallback>{initials(author)}</AvatarFallback>
-      </Avatar>
-      <p className="comment-meta">
-        <span className="author">{author}</span>
-        {/* Anyone can type any name, so a guest's says that's all it is. */}
-        {comment.authorType === "guest" && comment.authorName && <Badge variant="secondary">Guest</Badge>}
-        <time dateTime={comment.createdAt.toISOString()}>{when}</time>
-        {comment.editedAt && !deleted && <span>Edited</span>}
-        {pending && <span>Sending</span>}
-        {canDelete && !deleted && !pending && (
-          <span className="comment-menu">
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    ref={menuRef}
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={`More for ${canEdit ? "your" : `${author}’s`} comment from ${when}`}
-                  />
-                }
-              >
-                <EllipsisIcon />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" style={{ width: "auto" }}>
-                {canEdit && (
-                  <DropdownMenuItem
-                    onClick={() => {
-                      setEditing(toDraft(comment.body as string, nameOf))
-                      requestAnimationFrame(() => document.getElementById(editId)?.focus())
-                    }}
-                  >
-                    <PencilIcon />
-                    Edit
-                  </DropdownMenuItem>
-                )}
-                {canModerate && <RemoveReactionsMenu commentId={comment.id} onRemoved={done} onError={reportError} />}
-                <DropdownMenuItem variant="destructive" onClick={onDelete}>
-                  <Trash2Icon />
-                  Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </span>
-        )}
-      </p>
+    <div className={opening ? "comment comment-opening" : "comment"}>
+      {opening ? (
+        menu
+      ) : (
+        <>
+          <Avatar size="sm">
+            <AvatarFallback>{initials(author)}</AvatarFallback>
+          </Avatar>
+          <p className="comment-meta">
+            <span className="author">{author}</span>
+            <GuestBadge comment={comment} />
+            <time dateTime={comment.createdAt.toISOString()} title={when}>
+              {formatDay(comment.createdAt)}
+            </time>
+            {isEdited && <span>Edited</span>}
+            {pending && <span>Sending</span>}
+            {menu}
+          </p>
+        </>
+      )}
       {deleted && <p className="comment-body deleted">This comment was deleted.</p>}
       {!deleted && editing && (
-        <form
-          className="reply"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void save()
-          }}
-        >
-          <label htmlFor={editId} className="visually-hidden">
-            Edit your comment
-          </label>
-          <MentionTextarea
-            id={editId}
-            target={{ threadId }}
-            mentions={viewer !== null}
-            rows={2}
-            maxLength={10_000}
-            required
-            draft={editing}
-            onDraftChange={setEditing}
-            onSubmitShortcut={() => void save()}
-            onCancel={cancelEdit}
-          />
-          <div className="reply-actions">
-            <Button type="button" variant="ghost" size="sm" onClick={cancelEdit}>
-              Cancel
-            </Button>
-            <Button type="submit" size="sm" aria-disabled={edit.status === "pending"}>
-              Save
-            </Button>
-          </div>
-        </form>
+        <EditBox
+          id={`comment-${comment.id}-edit`}
+          body={editing}
+          nameOf={nameOf}
+          threadId={threadId}
+          onSave={(body) => void save(body)}
+          onCancel={cancelEdit}
+        />
       )}
-      {!deleted && !editing && (
-        <p className="comment-body">
-          {comment.body === null ? comment.bodyText : <CommentText body={comment.body as string} nameOf={nameOf} />}
+      {!deleted && !editing && <CommentBody comment={comment} nameOf={nameOf} />}
+      {opening && (isEdited || pending) && (
+        <p className="comment-meta">
+          {isEdited && <span>Edited</span>}
+          {pending && <span>Sending</span>}
         </p>
       )}
       {!deleted && !pending && <CommentFileList commentId={comment.id} />}
       {!deleted && !pending && !editing && <CommentReactions commentId={comment.id} readOnly={viewer === null} />}
     </div>
-  )
-}
-
-/** Pins on the details that have open threads, each with how many. Each shows its first thread in the panel. */
-export function AnchorPins() {
-  const { subject } = useInvoiceComments()
-  const { threads } = useThreads<CommentTypes>(subject)
-  const byField = new Map<string, Thread[]>()
-  for (const thread of threads) {
-    const field = thread.status === "open" ? pinnedField(thread) : null
-    if (field) {
-      byField.set(field, [...(byField.get(field) ?? []), thread])
-    }
-  }
-  return (
-    <>
-      {[...byField].map(([field, pinned]) => (
-        <Pin key={field} field={field} threads={pinned} />
-      ))}
-    </>
-  )
-}
-
-function Pin({ field, threads }: { field: string; threads: Thread[] }) {
-  const { root, labelOf, highlight, setHighlight, showThread } = useInvoiceComments()
-  const [first] = threads as [Thread]
-  // Measured in the browser after layout, so the server render has no pins.
-  const position = useAnchorPosition(first, root)
-  if (!position || position.status === "detached") {
-    return null
-  }
-  return (
-    <button
-      type="button"
-      className="pin"
-      style={{ left: position.x, top: position.y }}
-      data-highlighted={highlight.field === field ? "" : undefined}
-      onClick={() => showThread(first)}
-      onMouseEnter={() => setHighlight({ field, threadId: first.id })}
-      onMouseLeave={() => setHighlight({ field: null, threadId: null })}
-      aria-label={`${plural(threads.length, "open thread", "open threads")} on ${labelOf(field)}`}
-    >
-      {threads.length}
-    </button>
   )
 }

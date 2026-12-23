@@ -1,5 +1,4 @@
-import { elementAnchor } from "@better-apps/anchors"
-import { workflows, WorkflowsError } from "@better-apps/approval-workflows"
+import { workflows, WorkflowsError, type WorkflowsEventData } from "@better-apps/approval-workflows"
 import { attachments } from "@better-apps/attachments"
 import { comments, commentSubjectTypes } from "@better-apps/comments"
 import {
@@ -15,7 +14,8 @@ import { reactions } from "@better-apps/reactions"
 import { shortLinks } from "@better-apps/short-links"
 import { BetterAppsError, defineAction, defineFeature, type SubjectDefinition } from "better-apps"
 import { z } from "zod"
-// With its extension, because generating the schema loads this file in Node without a bundler.
+// With their extensions, because generating the schema loads this file in Node without a bundler.
+import { richText } from "./comment-format.ts"
 import { folderStorage } from "./folder-storage.server.ts"
 
 /** A note as the home page shows it. */
@@ -97,8 +97,9 @@ export const subjects = {
 } satisfies Record<string, SubjectDefinition>
 
 /**
- * Comment threads on invoices, optionally pinned to one of an invoice's details. Anyone signed in who can see one can
- * discuss it, and so can whoever opened a link that was shared for commenting. The workspace owner moderates.
+ * Comment threads on invoices. Anyone signed in who can see one can discuss it, and so can whoever opened a link that
+ * was shared for commenting. The workspace owner moderates. Threads can be for the team only, like the ones that say why
+ * someone asked for changes to an invoice or rejected it.
  */
 const invoiceComments = comments({
   subjects: {
@@ -106,10 +107,12 @@ const invoiceComments = comments({
       canComment: ({ subjectId }) => invoiceExists(subjectId),
       // `metadata` is what the Share dialog stored on the link. Short links and comments never read it themselves.
       canCommentWhenShared: ({ share }) => share.metadata?.canComment === true,
-      canModerate: ({ actor }) => isOwner(actor.userId)
+      canModerate: ({ actor }) => isOwner(actor.userId),
+      // Everyone with an account here is on the team. A link never lets anyone see these.
+      visibility: { team: () => true }
     }
   },
-  anchors: [elementAnchor()]
+  formats: [richText]
 })
 
 /**
@@ -122,10 +125,10 @@ const commentReactions = reactions({
   maxPerUser: 1
 })
 
-/** Refuses to send an invoice back, or turn it down, without saying why. */
-function requireNote<Input extends { note?: string | undefined }>({ input }: { input: Input }) {
+/** Refuses to ask for changes to an invoice, or reject it, without a reason. */
+function requireReason<Input extends { note?: string | undefined }>({ input }: { input: Input }) {
   if (!input.note?.trim()) {
-    throw new WorkflowsError("INVALID_INPUT", "Add a note that says why.")
+    throw new WorkflowsError("INVALID_INPUT", "Add a reason.")
   }
   return input
 }
@@ -158,7 +161,24 @@ const invoiceApprovals = workflows({
     }
   },
   canManage: ({ actor }) => isOwner(actor.userId),
-  hooks: { before: { reject: requireNote, requestChanges: requireNote } }
+  hooks: { before: { reject: requireReason, requestChanges: requireReason } }
+})
+
+/**
+ * Posts why someone asked for changes to an invoice, or rejected it, as a comment for the team. It reacts to the
+ * answer's own event, so the answer always counts, and a comment that fails is tried again.
+ */
+const approvalReasons = defineFeature({
+  id: "approval-reasons",
+  on: {
+    workflows: {
+      "response.recorded": async (event) =>
+        (await import("./approval-reason.server")).postReason(
+          event.data as WorkflowsEventData["response.recorded"],
+          event.createdAt
+        )
+    }
+  }
 })
 
 /** Where the app answers: `BETTER_AUTH_URL`, or the dev server's or preview's address on your machine. */
@@ -272,6 +292,7 @@ export const features = [
   invoiceComments,
   commentReactions,
   invoiceApprovals,
+  approvalReasons,
   invoiceLinks,
   workspaceDomains,
   demoCustomer,

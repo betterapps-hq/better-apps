@@ -67,9 +67,9 @@ export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number:
 
   return (
     <Dialog>
-      <DialogTrigger render={<Button variant="outline" />}>
+      <DialogTrigger render={<Button variant="outline" className="share-button" />}>
         <Share2Icon />
-        Share
+        <span>Share</span>
       </DialogTrigger>
       <DialogContent className="share-dialog">
         <DialogHeader>

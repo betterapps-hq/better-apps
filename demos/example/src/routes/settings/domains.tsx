@@ -1,18 +1,21 @@
-import { Card, CardContent } from "@buildkitgg/shadcn"
 import { AlertRegion } from "@buildkitgg/shadcn-alerts-manager"
 import { createFileRoute } from "@tanstack/react-router"
-import { SignInPrompt } from "../../app-shell"
 import { DomainSettings } from "../../domain-settings"
+import { toSignIn } from "../../sign-in-redirect"
 import { alerts } from "../../ui"
-import { useViewer } from "../../viewer"
 
 export const Route = createFileRoute("/settings/domains")({
+  loader: async ({ parentMatchPromise, location }) => {
+    const { loaderData: viewer } = await parentMatchPromise
+    if (!viewer) {
+      throw toSignIn(location)
+    }
+  },
   head: () => ({ meta: [{ title: "Domains – Better Invoices" }] }),
   component: Domains
 })
 
 function Domains() {
-  const viewer = useViewer()
   return (
     <div className="narrow">
       <div className="page-head">
@@ -22,16 +25,8 @@ function Domains() {
         </div>
       </div>
       <AlertRegion manager={alerts} region="domains" label="Domain alerts" />
-      {viewer ? (
-        // A signed-in person's domains load in the browser, so the server render never holds them.
-        <DomainSettings />
-      ) : (
-        <Card>
-          <CardContent>
-            <SignInPrompt>to see the workspace’s domains.</SignInPrompt>
-          </CardContent>
-        </Card>
-      )}
+      {/* The domains load in the browser, so the server render never holds them. */}
+      <DomainSettings />
     </div>
   )
 }

@@ -3,19 +3,54 @@ import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import type { App } from "./app-types"
 import { approvalOf } from "./approval"
-import { client } from "./better-apps.server"
+import { app, client } from "./better-apps.server"
 
-/** Loads an invoice's approval as the request's user, with who would be asked when they can ask for it. */
+/** The steps an open request goes through, and who each one asks. */
+export interface ApprovalPlan {
+  runId: string
+  steps: { key: string; name: string; people: { userId: string | null; name: string | null }[] }[]
+}
+
+/**
+ * Every step a request goes through, planned as whoever made it, whoever's reading, since who asked decides who else
+ * approves it.
+ */
+async function planOf(invoiceId: string, runId: string, starterId: string): Promise<ApprovalPlan> {
+  const { steps } = await app.api.workflows.preview(approvalOf(invoiceId), {
+    actor: { userId: starterId, orgId: null, roles: [] }
+  })
+  return {
+    runId,
+    steps: steps
+      .filter((step) => !step.isPassedOver)
+      .map(({ key, name, people }) => ({
+        key,
+        name,
+        people: people.map((person) => ({ userId: person.userId, name: person.name }))
+      }))
+  }
+}
+
+/**
+ * Loads an invoice's approval as the request's user, with every step of an open request, or who would be asked when
+ * they can ask for it.
+ */
 export const loadInvoiceApproval = createServerFn({ method: "GET" })
   .validator(z.object({ invoiceId: z.string() }))
   .handler(async ({ data }) => {
     const workflows = createWorkflowsClient<App>(client())
     const approval = approvalOf(data.invoiceId)
     await workflows.load("get", approval)
-    if (workflows.find("get", approval)?.data?.viewer.canStart) {
+    // Nothing for someone who can't see the approval, such as a visitor with a link.
+    const found = workflows.find("get", approval)?.data
+    if (found?.viewer.canStart) {
       await workflows.load("preview", approval)
     }
-    return workflows.dehydrate()
+    const run = found?.run
+    const starterId = run?.state === "running" ? run.starter?.userId : null
+    // Without a plan, the page only shows the steps it knows.
+    const plan = run && starterId ? await planOf(data.invoiceId, run.id, starterId).catch(() => null) : null
+    return { store: workflows.dehydrate(), plan }
   })
 
 /** Loads what's waiting on the request's user, and how the approval of each draft in a list stands. */
@@ -26,7 +61,7 @@ export const loadApprovals = createServerFn({ method: "GET" })
     await Promise.all([
       workflows.load("inbox", undefined),
       workflows.load("inboxCount", undefined),
-      ...data.draftIds.map(async (id) => workflows.load("status", approvalOf(id)))
+      ...data.draftIds.map(async (id) => workflows.load("get", approvalOf(id)))
     ])
     return workflows.dehydrate()
   })

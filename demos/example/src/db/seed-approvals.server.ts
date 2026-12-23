@@ -10,12 +10,13 @@ interface SeedApproval {
   invoiceId: string
   /** What Grace says once Alan has asked. */
   answer: "approve" | "requestChanges"
-  note: string
+  /** Why, which becomes a comment for the team. */
+  note?: string
 }
 
 const approvals: SeedApproval[] = [
   // Over the owner's limit, so it now waits on Ada.
-  { invoiceId: "inv-1014", answer: "approve", note: "Matches the quote we sent them." },
+  { invoiceId: "inv-1014", answer: "approve" },
   // Back with Alan.
   {
     invoiceId: "inv-1005",
@@ -42,7 +43,11 @@ export async function seedApprovals(app: typeof App) {
     }
     const { run } = await app.api.workflows.start(approvalOf(invoiceId), as("alan"))
     if (run?.step) {
-      await app.api.workflows[answer]({ stepId: run.step.id, note }, as("grace"))
+      await app.api.workflows[answer](
+        { stepId: run.step.id, note },
+        // Her reason is posted by code that waits for the app to start, so starting can't wait for it.
+        { ...as("grace"), waitUntil: () => undefined }
+      )
     }
   }
 }

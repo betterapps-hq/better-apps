@@ -16,13 +16,18 @@ import {
 } from "@buildkitgg/shadcn"
 import { createFileRoute, useRouter } from "@tanstack/react-router"
 import { useState, type FormEvent } from "react"
-import { SignInPrompt } from "../app-shell"
 import { formatTime } from "../format"
 import { listNotes } from "../notes.functions"
-import { useViewer } from "../viewer"
+import { toSignIn } from "../sign-in-redirect"
 
 export const Route = createFileRoute("/notes")({
-  loader: () => listNotes(),
+  loader: async ({ location }) => {
+    const notes = await listNotes()
+    if (!notes) {
+      throw toSignIn(location)
+    }
+    return notes
+  },
   head: () => ({ meta: [{ title: "Notes – Better Invoices" }] }),
   component: Notes
 })
@@ -50,7 +55,6 @@ async function addNote(text: string): Promise<string | null> {
 
 function Notes() {
   const notes = Route.useLoaderData()
-  const viewer = useViewer()
   const router = useRouter()
   const [text, setText] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -87,66 +91,60 @@ function Notes() {
       <div className="stack">
         <Card>
           <CardContent>
-            {viewer ? (
-              <form className="stack" onSubmit={handleSubmit}>
-                <Field data-invalid={error ? true : undefined}>
-                  <FieldLabel htmlFor="note-text">New note</FieldLabel>
-                  <Textarea
-                    id="note-text"
-                    name="text"
-                    rows={3}
-                    maxLength={500}
-                    required
-                    value={text}
-                    onChange={(event) => setText(event.target.value)}
-                    aria-invalid={error ? true : undefined}
-                    aria-describedby={error ? "note-error" : undefined}
-                  />
-                  {error && <FieldError id="note-error">{error}</FieldError>}
-                </Field>
-                <div>
-                  {/* aria-disabled rather than disabled, so the button keeps focus while the note saves. */}
-                  <Button type="submit" aria-disabled={saving}>
-                    {saving ? "Adding note" : "Add note"}
-                  </Button>
-                </div>
-              </form>
+            <form className="stack" onSubmit={handleSubmit}>
+              <Field data-invalid={error ? true : undefined}>
+                <FieldLabel htmlFor="note-text">New note</FieldLabel>
+                <Textarea
+                  id="note-text"
+                  name="text"
+                  rows={3}
+                  maxLength={500}
+                  required
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? "note-error" : undefined}
+                />
+                {error && <FieldError id="note-error">{error}</FieldError>}
+              </Field>
+              <div>
+                {/* aria-disabled rather than disabled, so the button keeps focus while the note saves. */}
+                <Button type="submit" aria-disabled={saving}>
+                  {saving ? "Adding note" : "Add note"}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2>Recent notes</h2>
+            </CardTitle>
+            <CardDescription>The 20 newest, from everyone.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {notes.length === 0 ? (
+              <p className="muted">No notes yet. Add the first one above.</p>
             ) : (
-              <SignInPrompt>to read and add notes.</SignInPrompt>
+              <ul className="notes">
+                {notes.map((note) => (
+                  <li key={note.id}>
+                    <Item variant="outline">
+                      <ItemContent>
+                        <ItemTitle>{note.authorName ?? "Unknown author"}</ItemTitle>
+                        <p className="comment-body">{note.text}</p>
+                        <ItemDescription>
+                          <time dateTime={note.createdAt.toISOString()}>{formatTime(note.createdAt)}</time>
+                        </ItemDescription>
+                      </ItemContent>
+                    </Item>
+                  </li>
+                ))}
+              </ul>
             )}
           </CardContent>
         </Card>
-        {notes && (
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <h2>Recent notes</h2>
-              </CardTitle>
-              <CardDescription>The 20 newest, from everyone.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {notes.length === 0 ? (
-                <p className="muted">No notes yet. Add the first one above.</p>
-              ) : (
-                <ul className="notes">
-                  {notes.map((note) => (
-                    <li key={note.id}>
-                      <Item variant="outline">
-                        <ItemContent>
-                          <ItemTitle>{note.authorName ?? "Unknown author"}</ItemTitle>
-                          <p className="comment-body">{note.text}</p>
-                          <ItemDescription>
-                            <time dateTime={note.createdAt.toISOString()}>{formatTime(note.createdAt)}</time>
-                          </ItemDescription>
-                        </ItemContent>
-                      </Item>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-        )}
       </div>
     </div>
   )

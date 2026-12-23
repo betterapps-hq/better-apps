@@ -15,7 +15,7 @@ import {
 } from "@buildkitgg/shadcn"
 import { createStore } from "better-apps/client"
 import { SmileIcon, SmilePlusIcon } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { App, ReactionTypes } from "./app-types"
 import { plural } from "./format"
 import { modals } from "./ui"
@@ -43,23 +43,41 @@ const usedEmojis = (reactions: readonly ReactionSummary[]) =>
   })
 
 /**
- * A comment's reactions: a chip for each emoji someone used, pressed when the viewer used it, and a picker for the
- * rest. Each person reacts with one emoji, so picking another replaces theirs. Read-only, such as for a visitor with a
- * share link, it shows the chips alone.
+ * A comment's reactions: a chip for each emoji someone used, pressed when the viewer used it, and a picker to add one.
+ * Each person reacts once. Until they take theirs back, the picker is gone and the other chips only say who used them.
+ * Read-only, such as for a visitor with a share link, it shows the chips alone.
  */
 export function CommentReactions({ commentId, readOnly = false }: { commentId: string; readOnly?: boolean }) {
   const { reactions, state, toggle, writeError, isPending } = useSubjectReactions<ReactionTypes>(
     commentSubject(commentId)
   )
   const [picking, setPicking] = useState(false)
+  const group = useRef<HTMLFieldSetElement>(null)
+  const hasActed = useRef(false)
+  const used = usedEmojis(reactions)
+  const mine = used.find((reaction) => reaction.reacted)?.emoji
+
+  // Reacting takes away the button that was used, and so can taking it back, so focus moves to the one that undoes it.
+  useEffect(() => {
+    if (hasActed.current) {
+      hasActed.current = false
+      group.current?.querySelector<HTMLElement>(mine ? '[aria-pressed="true"]' : ".add-reaction")?.focus()
+    }
+  }, [mine])
+
   if (state === "error") {
     return <p className="form-error">Reactions couldn’t load.</p>
   }
   if (state !== "ready") {
     return null
   }
-  const used = usedEmojis(reactions)
-  const mine = used.find((reaction) => reaction.reacted)?.emoji
+
+  function react(emoji: Emoji) {
+    if (!isPending(emoji)) {
+      hasActed.current = true
+      void toggle(emoji)
+    }
+  }
 
   if (readOnly) {
     return used.length === 0 ? null : (
@@ -78,61 +96,58 @@ export function CommentReactions({ commentId, readOnly = false }: { commentId: s
   }
 
   return (
-    <fieldset className="reactions" aria-label="Reactions">
-      {used.map((reaction) => (
-        <Tooltip key={reaction.emoji}>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                className="reaction"
-                aria-pressed={reaction.reacted}
-                aria-label={`${reaction.name}, ${plural(reaction.count, "reaction", "reactions")}`}
-                aria-disabled={isPending(reaction.emoji)}
-                onClick={() => !isPending(reaction.emoji) && void toggle(reaction.emoji)}
-              />
-            }
-          >
-            <span aria-hidden="true">{reaction.emoji}</span>
-            <span aria-hidden="true">{reaction.count}</span>
-          </TooltipTrigger>
-          <TooltipContent>
-            <Reactors commentId={commentId} emoji={reaction.emoji} />
-          </TooltipContent>
-        </Tooltip>
-      ))}
-      <Popover open={picking} onOpenChange={setPicking}>
-        <PopoverTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={mine ? `Change your reaction, now ${nameOf(mine)}` : "Add a reaction"}
-            />
-          }
-        >
-          <SmilePlusIcon />
-        </PopoverTrigger>
-        <PopoverContent side="top" align="start" className="reaction-picker" style={{ width: "auto", padding: 4 }}>
-          {emojis.map(({ emoji, name }) => (
-            <button
-              key={emoji}
-              type="button"
-              aria-pressed={mine === emoji}
-              aria-label={name}
-              title={name}
-              onClick={() => {
-                setPicking(false)
-                if (!isPending(emoji)) {
-                  void toggle(emoji)
-                }
-              }}
+    <fieldset ref={group} className="reactions" aria-label="Reactions">
+      {used.map((reaction) => {
+        const isTaken = mine !== undefined && !reaction.reacted
+        return (
+          <Tooltip key={reaction.emoji}>
+            <TooltipTrigger
+              render={
+                // Still a button when it does nothing, so the keyboard gets to who used it.
+                <button
+                  type="button"
+                  className="reaction"
+                  aria-pressed={reaction.reacted}
+                  aria-label={`${reaction.name}, ${plural(reaction.count, "reaction", "reactions")}`}
+                  aria-disabled={isTaken || isPending(reaction.emoji)}
+                  onClick={() => !isTaken && react(reaction.emoji)}
+                />
+              }
             >
-              {emoji}
-            </button>
-          ))}
-        </PopoverContent>
-      </Popover>
+              <span aria-hidden="true">{reaction.emoji}</span>
+              <span aria-hidden="true">{reaction.count}</span>
+            </TooltipTrigger>
+            <TooltipContent>
+              <Reactors commentId={commentId} emoji={reaction.emoji} />
+            </TooltipContent>
+          </Tooltip>
+        )
+      })}
+      {!mine && (
+        <Popover open={picking} onOpenChange={setPicking}>
+          <PopoverTrigger
+            render={<Button variant="ghost" size="icon-xs" className="add-reaction" aria-label="Add a reaction" />}
+          >
+            <SmilePlusIcon />
+          </PopoverTrigger>
+          <PopoverContent side="top" align="start" className="reaction-picker" style={{ width: "auto", padding: 4 }}>
+            {emojis.map(({ emoji, name }) => (
+              <button
+                key={emoji}
+                type="button"
+                aria-label={name}
+                title={name}
+                onClick={() => {
+                  setPicking(false)
+                  react(emoji)
+                }}
+              >
+                {emoji}
+              </button>
+            ))}
+          </PopoverContent>
+        </Popover>
+      )}
       {writeError && (
         <p className="form-error" role="alert">
           {writeError.message}

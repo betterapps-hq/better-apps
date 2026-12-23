@@ -1,14 +1,11 @@
 import type { RunInfo } from "@better-apps/approval-workflows"
 import { eq, inArray } from "drizzle-orm"
+import { ownerLimit } from "./approval"
 import { user } from "./db/auth-schema"
 import { db } from "./db/database.server"
 import { invoice } from "./db/schema"
-import { demoUsers } from "./demo-users"
-
-/** The owner approves an invoice for this much or more too: 1,000.00, in cents. */
-const ownerLimit = 100_000
-
-type Role = (typeof demoUsers)[number]["role"]
+import { demoUsers, type Role } from "./demo-users"
+import { roleOf } from "./people.server"
 
 /** The people with a role in the workspace. */
 async function peopleWith(role: Role) {
@@ -18,11 +15,7 @@ async function peopleWith(role: Role) {
 
 /** The role of whoever asked for an approval. */
 async function roleOfStarter({ starter }: RunInfo): Promise<Role | null> {
-  if (!starter || !("userId" in starter)) {
-    return null
-  }
-  const [found] = await db.select({ email: user.email }).from(user).where(eq(user.id, starter.userId)).limit(1)
-  return demoUsers.find((person) => person.email === found?.email)?.role ?? null
+  return starter && "userId" in starter ? roleOf(starter.userId) : null
 }
 
 /** Who checks an invoice: the accountant, or the owner when the accountant asked. */

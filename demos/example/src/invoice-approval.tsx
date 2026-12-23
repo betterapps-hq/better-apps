@@ -1,44 +1,49 @@
-import type { RunPerson, RunStatus } from "@better-apps/approval-workflows"
+import type { RunPerson } from "@better-apps/approval-workflows"
 import { createWorkflowHooks } from "@better-apps/approval-workflows/react"
+import { useThreads } from "@better-apps/comments/react"
 import {
-  Avatar,
-  AvatarFallback,
   Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Field,
-  FieldDescription,
+  FieldError,
   FieldLabel,
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
   Spinner,
   Textarea,
   toast
 } from "@buildkitgg/shadcn"
-import { Link } from "@tanstack/react-router"
-import { CheckIcon, SendIcon, Undo2Icon, XIcon } from "lucide-react"
-import { useId, useRef, useState } from "react"
-import { initials } from "./app-shell"
-import type { App } from "./app-types"
+import { useRouter } from "@tanstack/react-router"
+import { useId, useRef, useState, type FormEvent, type RefObject } from "react"
+import { activityOfRun, isStarterStep, type Activity } from "./activity"
+import type { App, CommentTypes } from "./app-types"
 import { approvalOf } from "./approval"
+import { reasonIdOf } from "./approval-reason"
+import type { ApprovalPlan } from "./approvals.functions"
+import { StatusLabel } from "./components"
 import type { Invoice } from "./db/schema"
-import { formatMoney, formatTime } from "./format"
+import { CommentQuote } from "./invoice-comments"
 import { modals } from "./ui"
 import { useViewer } from "./viewer"
 
-const { useInvoiceApproval, useFlowPreview, useRunStatuses, useWorkflowInbox } = createWorkflowHooks<App>()
+const { useInvoiceApproval, useFlowPreview, useWorkflowInbox } = createWorkflowHooks<App>()
 
 export { useInvoiceApproval }
 
 type Approval = ReturnType<typeof useInvoiceApproval>
 type Run = NonNullable<Approval["run"]>
-type Response = Run["steps"][number]["responses"][number]
+type Step = Run["steps"][number]
+type Response = Step["responses"][number]
+type Named = Pick<RunPerson, "name">
 
-/** Where an invoice's approval stands, for its label. */
+/** Where an invoice's approval stands. */
 type Standing = "needed" | "review" | "changes" | "approved" | "rejected"
 
-const standingLabels: Record<Standing, string> = {
+const standings: Record<Standing, string> = {
   needed: "Needs approval",
   review: "In review",
   changes: "Changes requested",
@@ -46,240 +51,356 @@ const standingLabels: Record<Standing, string> = {
   rejected: "Rejected"
 }
 
-/** The step a run goes back to when someone asks for changes, which waits on whoever asked for approval. */
-const isBackWithStarter = (run: Run) => run.step?.key === "starter"
-
-const whoAskedForChanges = (run: Run) =>
-  run.steps.flatMap((step) => step.responses).findLast(({ decision }) => decision === "changes")?.person ?? null
-
-function standingOf(state: Run["state"] | undefined): Standing {
-  switch (state) {
+function standingOf(run: Pick<Run, "state"> & { step?: Pick<Step, "key"> | null }): Standing {
+  switch (run.state) {
     case "running":
-      return "review"
+      return isStarterStep(run.step ?? null) ? "changes" : "review"
     case "approved":
     case "rejected":
-      return state
+      return run.state
     default:
       return "needed"
   }
 }
 
-/** An approval's standing in words, with a color that only reinforces them. */
-function StandingLabel({ standing }: { standing: Standing }) {
-  return <span className={`status approval-${standing}`}>{standingLabels[standing]}</span>
-}
-
-/** How each draft's approval stands, by the invoice's id, once it's loaded. */
-export function useDraftStatuses(invoices: readonly Invoice[]) {
-  const drafts = invoices.filter((invoice) => invoice.status === "draft")
-  const { statuses } = useRunStatuses(drafts.map((invoice) => approvalOf(invoice.id)))
-  return new Map(drafts.map((invoice, index) => [invoice.id, statuses[index] ?? null]))
-}
-
-/** How a draft's approval stands, under its status in the list. */
-export function DraftStanding({ status }: { status: RunStatus | null }) {
-  return status && <span className="draft-standing">{standingLabels[standingOf(status.latest?.state)]}</span>
-}
-
-const nameOf = (person: RunPerson | null) => person?.name ?? "Someone"
-
-/** Names in a list, such as "Grace Hopper or Ada Lovelace". British English, as the app's copy lists things. */
-const anyOf = (people: readonly RunPerson[]) =>
-  new Intl.ListFormat("en-GB", { type: "disjunction" }).format(people.map(nameOf))
-
-const decisionWords: Record<Response["decision"], string> = {
-  approve: "approved it",
-  reject: "rejected it",
-  changes: "asked for changes",
-  abstain: "stepped aside"
-}
-
-interface Moment {
-  id: string
-  person: RunPerson | null
-  did: string
-  note: string | null
-  at: Date
-}
-
-/** What has happened so far: who asked for approval, then what each person said, in order. */
-function momentsOf(run: Run): Moment[] {
-  const asked = { id: run.id, person: run.starter, did: "asked for approval", note: null, at: run.startedAt }
-  const said = run.steps.flatMap((step) =>
-    step.responses.map((response) => ({
-      id: response.id,
-      person: response.person,
-      did: step.key === "starter" ? "asked again" : decisionWords[response.decision],
-      note: response.note,
-      at: response.createdAt
-    }))
-  )
-  return [asked, ...said]
-}
-
-function Moments({ run }: { run: Run }) {
-  return (
-    <ol className="approval-moments" aria-label="What has happened">
-      {momentsOf(run).map(({ id, person, did, note, at }) => (
-        <li key={id} className="comment">
-          <Avatar size="sm">
-            <AvatarFallback>{initials(person?.name)}</AvatarFallback>
-          </Avatar>
-          <p className="comment-meta">
-            <span>
-              <span className="author">{nameOf(person)}</span> {did}
-            </span>
-            <time dateTime={at.toISOString()}>{formatTime(at)}</time>
-          </p>
-          {note && <p className="comment-body">{note}</p>}
-        </li>
-      ))}
-    </ol>
-  )
-}
-
-/** Who the approval waits on now, or how it ended when nobody's answer says so. */
-function WhatNext({ run, isYours }: { run: Run; isYours: boolean }) {
-  if (run.state === "cancelled") {
-    return <p className="muted">The request was withdrawn.</p>
+/** How a draft's approval stands, in a list of invoices. It's only a draft until that loads. */
+export function DraftStanding({ invoiceId }: { invoiceId: string }) {
+  const { run, state } = useInvoiceApproval(approvalOf(invoiceId))
+  if (!run && state !== "ready") {
+    return <StatusLabel status="draft" />
   }
-  if (run.state !== "running" || !run.step) {
+  const standing = run ? standingOf(run) : "needed"
+  return <span className={`status standing-${standing}`}>{standings[standing]}</span>
+}
+
+const nameOf = (person: Named | null) => person?.name ?? "Someone"
+
+/** Names to pick one from, such as "Grace Hopper or Ada Lovelace". British English, as the app's copy lists things. */
+export const anyOf = (people: readonly (Named | null)[]) =>
+  new Intl.ListFormat("en-GB", { type: "disjunction" }).format(new Set(people.map(nameOf)))
+
+/** The same for all of them, such as "Grace Hopper and Ada Lovelace". */
+export const allOf = (people: readonly (Named | null)[]) =>
+  new Intl.ListFormat("en-GB", { type: "conjunction" }).format(new Set(people.map(nameOf)))
+
+/** What the page loaded with, and any answers given since, without waiting for the page to load again. */
+export function useActivity(invoiceId: string, loaded: readonly Activity[]): Activity[] {
+  const { run } = useInvoiceApproval(approvalOf(invoiceId))
+  const known = new Set(loaded.map(({ id }) => id))
+  const since = run ? activityOfRun(run).filter(({ id }) => !known.has(id)) : []
+  return [...loaded, ...since].toSorted((a, b) => a.at.getTime() - b.at.getTime())
+}
+
+/** The last time someone gave an answer, or `null` when nobody has. */
+const lastAnswer = (run: Run, decision: Response["decision"]) =>
+  run.steps.flatMap((step) => step.responses).findLast((response) => response.decision === decision) ?? null
+
+/** Someone an invoice waits on: now, or after everyone before them. */
+export interface Approver {
+  key: string
+  people: readonly Pick<RunPerson, "userId" | "name">[]
+  /** What they're there for, such as the step's name. */
+  detail: string
+  isNow: boolean
+  tone: `standing-${Standing}`
+}
+
+type PlannedSteps = ApprovalPlan["steps"]
+
+/** The steps a request goes through: the open one's, or those it would have if the viewer asked for approval now. */
+function useSteps(invoiceId: string, plan: ApprovalPlan | null): PlannedSteps {
+  const signedIn = useViewer()
+  const { run, viewer } = useInvoiceApproval(approvalOf(invoiceId))
+  const known = plan && plan.runId === run?.id ? plan.steps : null
+  const canAsk = viewer.canStart && run?.state !== "approved"
+  // One the viewer just made goes the same way as the one they were about to.
+  const isTheirs = run?.state === "running" && signedIn !== null && run.starter?.userId === signedIn.id
+  const { preview } = useFlowPreview(canAsk || (isTheirs && !known) ? approvalOf(invoiceId) : null)
+  return known ?? preview?.steps.filter((step) => !step.isPassedOver) ?? []
+}
+
+/** Who still has to approve a draft, in order. Nobody while it's rejected, until someone asks again. */
+export function useApprovers(invoice: Invoice, plan: ApprovalPlan | null): Approver[] {
+  const { run } = useInvoiceApproval(approvalOf(invoice.id))
+  const steps = useSteps(invoice.id, plan)
+  const standing = run ? standingOf(run) : "needed"
+  if (invoice.status !== "draft" || standing === "approved" || standing === "rejected") {
+    return []
+  }
+  const step = run?.state === "running" ? run.step : null
+  if (step && standing === "changes") {
+    const people = run?.starter ? [run.starter] : []
+    return [{ key: step.key, people, detail: "To make changes", isNow: true, tone: "standing-changes" }]
+  }
+  const ahead = steps.slice(step ? steps.findIndex(({ key }) => key === step.key) + 1 : 0)
+  return [
+    ...(step
+      ? [
+          {
+            key: step.key,
+            people: step.waitingOn?.people ?? [],
+            detail: step.name,
+            isNow: true,
+            tone: "standing-review"
+          } as const
+        ]
+      : []),
+    ...ahead.map(
+      ({ key, name, people }) => ({ key, people, detail: name, isNow: false, tone: "standing-needed" }) as const
+    )
+  ]
+}
+
+/** Where the approval stands in a sentence, from the viewer's side. */
+function headlineOf(run: Run | null, viewerId: string | undefined, canRespond: boolean) {
+  switch (run?.state) {
+    case "running": {
+      if (isStarterStep(run.step)) {
+        return run.starter?.userId === viewerId
+          ? `${nameOf(lastAnswer(run, "changes")?.person ?? null)} asked you for changes`
+          : `Waiting for ${nameOf(run.starter)} to make changes`
+      }
+      if (canRespond) {
+        return `${nameOf(run.starter)} needs your approval`
+      }
+      const people = run.step?.waitingOn?.people ?? []
+      return people.length > 0 ? `Waiting for ${anyOf(people)}` : "There’s nobody to approve this"
+    }
+    case "approved":
+      return "Approved, ready to send"
+    case "rejected": {
+      const person = lastAnswer(run, "reject")?.person ?? null
+      return `Rejected by ${person?.userId === viewerId ? "you" : nameOf(person)}`
+    }
+    default:
+      return "Needs approval"
+  }
+}
+
+/** The answer that keeps an invoice from being sent now: a rejection, or changes someone asked for. */
+function blockingAnswer(run: Run | null) {
+  if (!run) {
     return null
   }
-  const people = run.step.waitingOn?.people ?? []
-  if (isYours) {
-    return <p>{isBackWithStarter(run) ? "It’s back with you. Ask again when it’s ready." : "Waiting for you."}</p>
-  }
-  return (
-    <p className="muted">{people.length > 0 ? `Waiting for ${anyOf(people)}.` : "There’s nobody to approve it."}</p>
-  )
+  const decisions = { changes: "changes", rejected: "reject" } as const
+  const standing = standingOf(run)
+  return standing === "changes" || standing === "rejected" ? lastAnswer(run, decisions[standing]) : null
 }
 
-interface AskProps {
-  approval: Approval
-  invoiceId: string
-  busy: boolean
-  onAsk(): void
+type ReasonedAnswer = "requestChanges" | "reject"
+
+interface ReasonDialogProps {
+  answer: ReasonedAnswer
+  open: boolean
+  onOpenChange(open: boolean): void
+  invoice: Invoice
+  /** Who asked for approval. */
+  starter: Named | null
+  /** Gives the answer, and says whether it went through. */
+  onAnswer(reason: string): Promise<boolean>
+  /** Why the last answer didn't go through. */
+  error: string | null
+  /** What gets focus after an answer, since the button that opened this goes with it. */
+  headingRef: RefObject<HTMLHeadingElement | null>
 }
 
-/** Asks for approval, and says who it goes to before anyone's asked. */
-function Ask({ approval, invoiceId, busy, onAsk }: AskProps) {
-  const { preview } = useFlowPreview(approvalOf(invoiceId))
-  const steps = preview?.steps.filter((step) => !step.isPassedOver) ?? []
-  return (
-    <>
-      <p>
-        This invoice needs approval before it can be sent.
-        {steps.length > 0 && ` It goes to ${steps.map((step) => anyOf(step.people)).join(", then ")}.`}
-      </p>
-      <div className="approval-actions">
-        <Button aria-disabled={busy} onClick={onAsk}>
-          <SendIcon />
-          {approval.run ? "Ask again" : "Ask for approval"}
-        </Button>
-      </div>
-    </>
-  )
-}
-
-interface RespondProps {
-  busy: boolean
-  /** Whether it's back with whoever asked for approval, who can only ask again. */
-  askingAgain: boolean
-  onRespond(name: "approve" | "requestChanges" | "reject", note: string): void
-}
-
-/** A note, and the answers someone can give. */
-function Respond({ busy, askingAgain, onRespond }: RespondProps) {
+/** Asks why, before asking for changes to an invoice or rejecting it. */
+function ReasonDialog(props: ReasonDialogProps) {
+  const { answer, open, onOpenChange, invoice, starter, onAnswer, error, headingRef } = props
   const id = useId()
-  const noteRef = useRef<HTMLTextAreaElement>(null)
-  const [note, setNote] = useState("")
-  const [isMissing, setIsMissing] = useState(false)
+  const reasonRef = useRef<HTMLTextAreaElement>(null)
+  const openerRef = useRef<Element | null>(null)
+  const [reason, setReason] = useState("")
+  const [isMissing, setMissing] = useState(false)
+  const [status, setStatus] = useState<"idle" | "sending" | "failed">("idle")
+  const words =
+    answer === "reject"
+      ? {
+          title: `Reject ${invoice.number}`,
+          question: "Why are you rejecting it?",
+          missing: "Say why you’re rejecting it.",
+          submit: "Reject"
+        }
+      : {
+          title: `Ask ${nameOf(starter)} for changes`,
+          question: "What needs to change?",
+          missing: "Say what needs to change.",
+          submit: "Ask for changes"
+        }
+  const problem = isMissing ? words.missing : status === "failed" && error
 
-  function respond(name: "approve" | "requestChanges" | "reject") {
-    if (busy) {
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (status === "sending") {
       return
     }
-    if (name !== "approve" && !note.trim()) {
-      setIsMissing(true)
-      noteRef.current?.focus()
+    if (!reason.trim()) {
+      setMissing(true)
+      reasonRef.current?.focus()
       return
     }
-    onRespond(name, note)
+    setStatus("sending")
+    if (await onAnswer(reason)) {
+      openerRef.current = null
+      onOpenChange(false)
+    } else {
+      setStatus("failed")
+    }
   }
 
   return (
-    <>
-      <Field data-invalid={isMissing || undefined}>
-        <FieldLabel htmlFor={id}>Note</FieldLabel>
-        <Textarea
-          id={id}
-          ref={noteRef}
-          maxLength={2000}
-          value={note}
-          aria-invalid={isMissing || undefined}
-          aria-describedby={`${id}-hint`}
-          onChange={(event) => {
-            setNote(event.target.value)
-            setIsMissing(false)
-          }}
-        />
-        <FieldDescription id={`${id}-hint`} className={isMissing ? "form-error" : undefined}>
-          {isMissing && "Add a note that says why."}
-          {!isMissing && (askingAgain ? "Optional." : "Optional, unless you ask for changes or reject it.")}
-        </FieldDescription>
-      </Field>
-      <div className="approval-actions">
-        <Button aria-disabled={busy} onClick={() => respond("approve")}>
-          {askingAgain ? <SendIcon /> : <CheckIcon />}
-          {askingAgain ? "Ask again" : "Approve"}
-        </Button>
-        {!askingAgain && (
-          <>
-            <Button variant="outline" aria-disabled={busy} onClick={() => respond("requestChanges")}>
-              <Undo2Icon />
-              Ask for changes
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={(isOpen: boolean) => {
+        if (!isOpen) {
+          setReason("")
+          setMissing(false)
+          setStatus("idle")
+        }
+      }}
+    >
+      <DialogContent
+        className="reason-dialog"
+        initialFocus={() => {
+          openerRef.current = document.activeElement
+          return reasonRef.current
+        }}
+        finalFocus={() => (openerRef.current?.isConnected ? (openerRef.current as HTMLElement) : headingRef.current)}
+      >
+        <form className="stack" onSubmit={(event) => void submit(event)} noValidate>
+          <DialogHeader>
+            <DialogTitle>{words.title}</DialogTitle>
+            <DialogDescription>Your team can read this on the timeline. Customers can’t.</DialogDescription>
+          </DialogHeader>
+          <Field data-invalid={isMissing || undefined}>
+            <FieldLabel htmlFor={id}>{words.question}</FieldLabel>
+            <Textarea
+              id={id}
+              ref={reasonRef}
+              rows={3}
+              maxLength={2000}
+              required
+              value={reason}
+              aria-invalid={isMissing || undefined}
+              aria-describedby={problem ? `${id}-problem` : undefined}
+              onChange={(event) => {
+                setReason(event.target.value)
+                setMissing(false)
+              }}
+            />
+            {problem && <FieldError id={`${id}-problem`}>{problem}</FieldError>}
+          </Field>
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+            <Button
+              type="submit"
+              variant={answer === "reject" ? "destructive" : "default"}
+              aria-disabled={status === "sending"}
+            >
+              {words.submit}
             </Button>
-            <Button variant="outline" aria-disabled={busy} onClick={() => respond("reject")}>
-              <XIcon />
-              Reject
-            </Button>
-          </>
-        )}
-      </div>
-    </>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 
-/**
- * An invoice's approval: who it waits on, what each person said, and what the viewer can do about it. A draft always
- * shows it, since it can't be sent without one. Any other invoice shows it when it had one.
- */
-export function ApprovalPanel({ invoice }: { invoice: Invoice }) {
+interface ApprovalPanelProps {
+  invoice: Invoice
+  isSending: boolean
+  /** Marks the invoice as sent. */
+  onSend(): Promise<void>
+}
+
+/** What a draft needs before it's sent: where its approval stands in one sentence, and what the viewer can do about it. */
+export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps) {
+  const router = useRouter()
   const signedIn = useViewer()
   const approval = useInvoiceApproval(approvalOf(invoice.id))
   const { run, viewer, state, error, writeError } = approval
+  const comments = useThreads<CommentTypes>({ subjectType: "invoice", subjectId: invoice.id })
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [busy, setBusy] = useState(false)
-  const isDraft = invoice.status === "draft"
+  const [asking, setAsking] = useState<{ answer: ReasonedAnswer; open: boolean }>({ answer: "reject", open: false })
   const isOpen = run?.state === "running"
+  const isMine = signedIn !== null && run?.starter?.userId === signedIn.id
+  const canAsk = viewer.canStart && run?.state !== "approved"
 
-  if (!isDraft && !run) {
-    return null
+  if (!run && state !== "ready") {
+    return (
+      <section className="next" aria-label="Approval">
+        {state === "error" ? (
+          <div className="stack" role="alert">
+            <p className="form-error">The approval couldn’t load. {error?.message}</p>
+            <div>
+              <Button variant="outline" size="sm" onClick={() => void approval.refresh()}>
+                Try again
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <p className="muted">
+            <Spinner /> Loading the approval
+          </p>
+        )}
+      </section>
+    )
   }
 
-  /** Makes a change, then says so and moves focus to the heading, since the buttons may be gone. */
-  async function send(write: () => Promise<Run | null>, done: string) {
+  /** Makes a change, then says so. Whether it went through. */
+  async function send(write: () => Promise<Run | null>, wordsFor: (written: Run) => string) {
     if (busy) {
-      return
+      return false
     }
     setBusy(true)
     const written = await write()
     setBusy(false)
+    // The timeline may have more to it now, even when someone else got there first.
+    void router.invalidate()
     if (written) {
-      toast.add({ title: done, timeout: 4000 })
+      toast.add({ title: wordsFor(written), timeout: 4000 })
+    }
+    return written !== null
+  }
+
+  /** The same, from a button on the panel. Focus moves to the heading, since the button may be gone. */
+  async function sendFromPanel(...change: Parameters<typeof send>) {
+    if (await send(...change)) {
       headingRef.current?.focus()
     }
+  }
+
+  const start = async () =>
+    sendFromPanel(
+      async () => approval.start(),
+      () => "Asked for approval"
+    )
+
+  const approve = async () =>
+    sendFromPanel(
+      async () => approval.approve(),
+      (written) => {
+        if (run && isStarterStep(run.step)) {
+          return "Asked for approval again"
+        }
+        return written.state === "approved"
+          ? `${invoice.number} approved`
+          : `Approved. ${headlineOf(written, signedIn?.id, false)}.`
+      }
+    )
+
+  async function answerWithReason(answer: ReasonedAnswer, reason: string) {
+    const isSent = await send(
+      async () => approval[answer]({ note: reason }),
+      () => (answer === "reject" ? `${invoice.number} rejected` : "Asked for changes")
+    )
+    if (isSent) {
+      // The server has posted the reason as a comment by now.
+      void comments.refresh().catch(() => undefined)
+    }
+    return isSent
   }
 
   async function withdraw() {
@@ -289,113 +410,111 @@ export function ApprovalPanel({ invoice }: { invoice: Invoice }) {
       confirmLabel: "Withdraw request"
     })
     if (confirmed) {
-      await send(async () => approval.cancel(), "Request withdrawn")
+      await sendFromPanel(
+        async () => approval.cancel(),
+        () => "Request withdrawn"
+      )
     }
   }
 
-  // The owner can too, such as when nobody answers. When it's waiting on them, they answer it instead.
-  const isMine = signedIn !== null && run?.starter?.userId === signedIn.id
-  const canWithdraw = isOpen && (isMine || (viewer.canManage && !viewer.canRespond))
-  const doneWords = {
-    approve: run && isBackWithStarter(run) ? "Asked for approval again" : `${invoice.number} approved`,
-    requestChanges: "Asked for changes",
-    reject: `${invoice.number} rejected`
-  }
+  const standing = run ? standingOf(run) : "needed"
+  const canDecide = isOpen && viewer.canRespond && standing === "review"
+  const canAskAgain = isOpen && viewer.canRespond && standing === "changes"
+  // The owner can withdraw it too, such as when nobody answers. Whoever it's waiting on answers it instead.
+  const canWithdraw = isOpen && !viewer.canRespond && (isMine || viewer.canManage)
+  const answer = blockingAnswer(run)
 
   return (
-    <section className="approval" aria-labelledby="approval-title">
-      <div className="panel-head">
-        <h2 id="approval-title" ref={headingRef} tabIndex={-1}>
-          Approval
-        </h2>
-        {state === "ready" && (
-          <StandingLabel standing={run && isOpen && isBackWithStarter(run) ? "changes" : standingOf(run?.state)} />
-        )}
-      </div>
-      {state === "loading" && !run && (
-        <p className="muted">
-          <Spinner /> Loading the approval
-        </p>
-      )}
-      {state === "error" && (
-        <div className="stack" role="alert">
-          <p className="form-error">The approval couldn’t load. {error?.message}</p>
-          <div>
-            <Button variant="outline" size="sm" onClick={() => void approval.refresh()}>
-              Try again
+    <section className="next" aria-label="Approval">
+      <h2 ref={headingRef} tabIndex={-1} className="next-title">
+        {headlineOf(run, signedIn?.id, viewer.canRespond)}
+      </h2>
+      {answer && <CommentQuote threadId={reasonIdOf(answer.id)} />}
+      {(canDecide || canAskAgain || canAsk || standing === "approved") && (
+        <div className="next-actions">
+          {canDecide && (
+            <>
+              <Button className="next-main" aria-disabled={busy} onClick={() => void approve()}>
+                Approve
+              </Button>
+              <Button
+                variant="outline"
+                aria-disabled={busy}
+                onClick={() => setAsking({ answer: "requestChanges", open: true })}
+              >
+                Ask for changes
+              </Button>
+              <Button
+                variant="outline"
+                aria-disabled={busy}
+                onClick={() => setAsking({ answer: "reject", open: true })}
+              >
+                Reject
+              </Button>
+            </>
+          )}
+          {canAskAgain && (
+            <Button className="next-main" aria-disabled={busy} onClick={() => void approve()}>
+              Ask for approval again
             </Button>
-          </div>
+          )}
+          {canAsk && (
+            // Nothing presses anyone to ask again after a rejection.
+            <Button
+              className="next-main"
+              variant={standing === "rejected" ? "outline" : "default"}
+              aria-disabled={busy}
+              onClick={() => void start()}
+            >
+              {standing === "rejected" && isMine ? "Ask for approval again" : "Ask for approval"}
+            </Button>
+          )}
+          {standing === "approved" && (
+            <Button className="next-main" aria-disabled={isSending} onClick={() => void onSend()}>
+              Mark as sent
+            </Button>
+          )}
         </div>
       )}
-      {run && <Moments run={run} />}
-      {run && <WhatNext run={run} isYours={viewer.canRespond} />}
-      {isOpen && viewer.canRespond && (
-        <Respond
-          // A note is for one step, so the next one starts empty.
-          key={run.step?.id}
-          busy={busy}
-          askingAgain={isBackWithStarter(run)}
-          onRespond={(name, note) => void send(async () => approval[name]({ note }), doneWords[name])}
-        />
-      )}
-      {isDraft && viewer.canStart && run?.state !== "approved" && (
-        <Ask
-          approval={approval}
-          invoiceId={invoice.id}
-          busy={busy}
-          onAsk={() => void send(async () => approval.start(), "Asked for approval")}
-        />
-      )}
-      {writeError && (
+      {writeError && !asking.open && (
         <p className="form-error" role="alert">
           {writeError.message}
         </p>
       )}
       {canWithdraw && (
-        <div className="approval-actions">
-          <Button variant="outline" aria-disabled={busy} onClick={() => void withdraw()}>
-            Withdraw request
-          </Button>
-        </div>
+        <Button variant="link" size="sm" className="next-quiet" aria-disabled={busy} onClick={() => void withdraw()}>
+          Withdraw request
+        </Button>
       )}
+      <ReasonDialog
+        answer={asking.answer}
+        open={asking.open}
+        onOpenChange={(open) => setAsking((last) => ({ ...last, open }))}
+        invoice={invoice}
+        starter={run?.starter ?? null}
+        onAnswer={async (reason) => answerWithReason(asking.answer, reason)}
+        error={writeError?.message ?? null}
+        headingRef={headingRef}
+      />
     </section>
   )
 }
 
-/** The invoices waiting on the viewer, each linking to where they can answer. Nothing when there are none. */
-export function ApprovalInbox({ invoices }: { invoices: readonly Invoice[] }) {
+/** What someone asked the viewer for. */
+export interface WaitingRequest {
+  title: string
+  askedBy: string
+}
+
+/** What waits on the viewer, by the invoice's id. */
+export function useWaitingForYou(): ReadonlyMap<string, WaitingRequest> {
   const { items } = useWorkflowInbox()
-  const waiting = items.flatMap(({ run }) => {
-    const invoice = invoices.find(({ id }) => id === run.subjectId)
-    return invoice ? [{ run, invoice }] : []
-  })
-  if (waiting.length === 0) {
-    return null
-  }
-  return (
-    <section className="approval-inbox" aria-labelledby="inbox-title">
-      <h2 id="inbox-title">Waiting for you</h2>
-      <ItemGroup>
-        {waiting.map(({ run, invoice }) => (
-          <Item
-            key={run.id}
-            variant="outline"
-            size="sm"
-            render={<Link to="/invoices/$invoiceId" params={{ invoiceId: invoice.id }} />}
-          >
-            <ItemContent>
-              <ItemTitle>
-                {invoice.number}, {invoice.customer}, {formatMoney(invoice.amount, invoice.currency)}
-              </ItemTitle>
-              <ItemDescription>
-                {isBackWithStarter(run)
-                  ? `${nameOf(whoAskedForChanges(run))} asked you for changes.`
-                  : `${nameOf(run.starter)} asked for your approval.`}
-              </ItemDescription>
-            </ItemContent>
-          </Item>
-        ))}
-      </ItemGroup>
-    </section>
+  return new Map(
+    items.map(({ run }) => [
+      run.subjectId,
+      standingOf(run) === "changes"
+        ? { title: "Needs your changes", askedBy: nameOf(lastAnswer(run, "changes")?.person ?? null) }
+        : { title: "Needs your approval", askedBy: nameOf(run.starter) }
+    ])
   )
 }

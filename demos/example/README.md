@@ -5,8 +5,8 @@ Better Invoices, a small invoicing app built with [TanStack Start](https://tanst
 [`@better-apps/tanstack-start`](../../packages/integrations/tanstack-start/README.md). People sign in with
 [Better Auth](https://www.better-auth.com), and
 [`@better-apps/identity-better-auth`](../../packages/adapters/identity-better-auth/README.md) tells features who they
-are. Teammates approve invoices before they're sent, discuss them in comment threads pinned to their details, mention
-each other, react to comments, share invoices through short links and attach files to invoices and comments.
+are. Teammates approve invoices before they're sent, discuss them in formatted comments, mention each other, react to
+comments, share invoices through short links and attach files to invoices and comments.
 
 Build the packages it uses once, then start it:
 
@@ -19,42 +19,60 @@ Then open <http://127.0.0.1:4190>. `build` and `preview` run the production buil
 
 ## What's in it
 
-- **Invoices** are the app's own tables, `invoice` and `invoice_line` in `src/db/schema.ts`. The list page totals what's
-  outstanding, overdue, paid and in drafts. Its table runs on [TanStack Table](https://tanstack.com/table): a search of
-  numbers, customers and emails, a filter by one or more statuses with how many invoices have each, sortable columns and
-  pages. The search and the status filter are kept in the URL. The detail page shows the invoice as the customer gets
-  it: who it bills, its dates and status, line items, tax and totals. Signed-in people can mark an approved draft as
-  sent, record a payment, or move an invoice back, through the server functions in `src/invoices.functions.ts`. The app
-  adds 15 sample invoices from `src/db/seed.ts` on start.
+- **Invoices** are the app's own tables, `invoice` and `invoice_line` in `src/db/schema.ts`. The list has a tab for open
+  invoices and one for paid ones. Open invoices come in groups: what's waiting for you, what's overdue, what's sent, and
+  drafts, each with its total. Paid ones come by month. Beside them is what customers owe in each currency, and how much
+  of it is overdue. People can search numbers, customers and emails, and sort each group by date, amount or customer.
+  The tab, the search and the order are kept in the URL. The list is in `src/invoice-list.tsx`. An invoice's own page
+  shows it as the customer gets it: who it bills, its dates, line items, tax and totals. Beside it are the amount, the
+  button for what's next and the invoice's files. On a phone the amount comes first, and the button stays at the bottom
+  of the screen. The timeline runs below. Signed-in people can mark an approved draft as sent, record a payment, or move
+  an invoice back, through the server functions in `src/invoices.functions.ts`. The app adds 15 sample invoices from
+  `src/db/seed.ts` on its first start, dated around that day.
+- **The timeline** shows everything that happened to an invoice in order: when it was created, sent and paid, each
+  request for approval and its answers, and the comments in between. What's still to come ends it, such as who approves
+  it next or when payment is due. `src/activity.functions.ts` puts it together from the app's own `invoice_event` table
+  and the invoice's approval requests, and the page adds the comments. `setInvoiceStatus` saves each event together with
+  the change it's about. Visitors with a link only see when the invoice was sent and paid, without names. The UI is in
+  `src/invoice-timeline.tsx`.
 - **Approvals** from [`@better-apps/approval-workflows`](../../packages/features/approval-workflows/README.md) decide
   when a draft can be sent. Anyone signed in can ask for approval. Grace, the accountant, checks the invoice, then Ada,
   the owner, approves it too when it's for 1,000.00 or more in its currency. When Grace asks, Ada checks it instead, and
   Ada isn't asked again about one she checked or asked for. Either can approve it, reject it, or ask for changes, which
-  sends it back to whoever asked. Rejecting it and asking for changes need a note. Whoever asked can withdraw the
-  request, and so can Ada. The flow is in `src/features.ts`, and who's asked in `src/invoice-approval.server.ts`, which
-  reads the amount from the invoice, so nothing a browser sends can get around Ada. `setInvoiceStatus` calls
-  `requireApproval` before a draft leaves drafts, so the server refuses an unapproved one whatever the page shows.
-  Nothing in the app edits an invoice, so an approval has no `version` and still counts when a sent invoice goes back to
-  drafts. The invoice page has the approval above the invoice, with who said what, and who it would go to before
-  anyone's asked. The invoice list says how each draft's approval stands and starts with what's waiting for you. The UI
-  is in `src/invoice-approval.tsx`.
-- **Comments** from [`@better-apps/comments`](../../packages/features/comments/README.md) attach to invoices, in a panel
-  beside the invoice. Hovering or focusing a detail, such as the customer, a line item or the totals, shows a button
-  that starts a thread pinned to it, with an [`@better-apps/anchors`](../../packages/features/anchors/README.md) element
-  anchor. Pins on the invoice count each detail's open threads and open the first one. Hovering a thread points out its
-  detail. Threads can be replied to, resolved and reopened, and moved to another detail or the whole invoice. Their
-  authors can edit and delete their own comments. Someone without an account can comment when their link was shared for
-  it. They can give a name, and a badge beside it says they're a guest. The page asks `viewer` what whoever's reading
-  can do, and `mine` which comments are theirs. The UI is in `src/invoice-comments.tsx`; the hooks and the store come
-  from `@better-apps/comments/react`.
+  sends it back to whoever asked. Approving takes one click. Rejecting it and asking for changes need a reason, which is
+  posted as that person's comment for the team only, so people can reply to it. The app posts it when it hears the
+  answer's `response.recorded` event, so the answer counts even if the comment fails, and a failed one is tried again.
+  The comment's id comes from the answer's, so an event that arrives twice still posts one comment
+  (`src/approval-reason.server.ts`). While it waits on someone else, whoever asked can withdraw the request, and so can
+  Ada. The flow is in `src/features.ts`, and who's asked in `src/invoice-approval.server.ts`, which reads the amount
+  from the invoice, so nothing a browser sends can get around Ada. `setInvoiceStatus` calls `requireApproval` before a
+  draft leaves drafts, so the server refuses an unapproved one whatever the page shows. Nothing in the app edits an
+  invoice, so an approval has no `version` and still counts when a sent invoice goes back to drafts. On a draft, the
+  page says whose turn it is and holds the buttons for whoever's reading. When the invoice was rejected or needs
+  changes, the reason is quoted there too, and choosing the quote jumps to the comment on the timeline, where people can
+  reply. The timeline ends with who's still to approve it, from a preview made as whoever asked, since that decides who
+  approves it (`src/approvals.functions.ts`). The list says how each draft's approval stands, and the sidebar counts
+  what's waiting for you. The UI is in `src/invoice-approval.tsx`.
+- **Comments** from [`@better-apps/comments`](../../packages/features/comments/README.md) attach to invoices and show on
+  the timeline, each thread where it started. People write them in a [Tiptap](https://tiptap.dev) editor with bold,
+  italic, strikethrough, links, lists, quotes and emoji. Comments are saved in the app's own `rich` format, which
+  `src/comment-format.ts` checks on the server, and `src/comment-body.tsx` shows them. Before posting, people choose who
+  can read a thread: everyone who can see the invoice, or the team only. A team thread has the `team` visibility, says
+  "Team only", and never shows to someone with a link. The reasons people give in approvals are team threads too.
+  Threads can be replied to, resolved and reopened, and their authors can edit and delete their own comments. Someone
+  without an account can comment when their link was shared for it. They can give a name, and a badge beside it says
+  they're a guest. They read others' comments without the formatting. The page asks `viewer` what whoever's reading can
+  do, and `mine` which comments are theirs. The UI is in `src/invoice-comments.tsx`; the hooks and the store come from
+  `@better-apps/comments/react`.
 - **Mentions** use `useSuggestMentions`. Typing `@` in any comment box suggests people who can see the invoice, and
-  picking one writes an [`@better-apps/mentions`](../../packages/features/mentions/README.md) token into the comment,
-  which shows as the person's name. Guests get no suggestions. The composer is `src/mention-textarea.tsx`.
+  picking one puts them in the comment by id, so it always shows their current name. The format tells
+  [`@better-apps/mentions`](../../packages/features/mentions/README.md) who each comment mentions. Guests get no
+  suggestions. The editor is `src/comment-editor.tsx`.
 - **Reactions** from [`@better-apps/reactions`](../../packages/features/reactions/README.md) attach to comments. Each
-  person picks one of four emoji, and picking another replaces it (`maxPerUser: 1` in `src/features.ts`). Hovering or
-  focusing a reaction shows who reacted with it. The workspace owner can remove a comment's reactions, all of them or
-  one emoji's, from the comment's menu. The UI is in `src/comment-reactions.tsx`; a thread's comments load their
-  reactions in one call.
+  person reacts once (`maxPerUser: 1` in `src/features.ts`), with one of four emoji. After that, the button to add one
+  is gone until they take theirs back. Hovering or focusing a reaction shows who reacted with it. The workspace owner
+  can remove a comment's reactions, all of them or one emoji's, from the comment's menu. The UI is in
+  `src/comment-reactions.tsx`; a thread's comments load their reactions in one call.
 - **Short links** from [`@better-apps/short-links`](../../packages/features/short-links/README.md) share invoices. The
   invoice's **Share** button opens a dialog that creates a link at `/s/{code}` and lists the invoice's links with how
   often each was opened. Two switches say whether anyone with the link can view the invoice, and whether they can also
@@ -72,9 +90,10 @@ Then open <http://127.0.0.1:4190>. `build` and `preview` run the production buil
   such as `go.acme.com` on your machine, so it opens at `go.acme.com.better-invoices.localhost:4190`, where its links
   are shared too. Invoices are for signed-in people, so the invoice page checks
   `app.subjects.canView(null, ref, { request })` for signed-out visitors, which a link for anyone allows. Such a visitor
-  also reads the invoice's comments, with their reactions and files. Someone who opened a link that waits for sign-in is
-  told the invoice was shared with them, through `useNeedsSignIn`. The dialog is `src/invoice-share.tsx`, its activity
-  `src/link-activity.tsx`, the links are set up in `src/features.ts`, and `src/routes/s/$.ts` serves them.
+  also reads the invoice's comments, with their reactions and files, and sees no sidebar. Someone who opened a link that
+  waits for sign-in goes to the sign-in page, which says that an invoice was shared with them, through `useNeedsSignIn`.
+  The dialog is `src/invoice-share.tsx`, its activity `src/link-activity.tsx`, the links are set up in
+  `src/features.ts`, and `src/routes/s/$.ts` serves them.
 - **Files** from [`@better-apps/attachments`](../../packages/features/attachments/README.md) go on invoices and on
   comments. The invoice page has a Files panel: add files with the button or by dropping them on the panel, watch each
   upload's progress, try a failed one again, open or download a file, move it up or down, and delete it. Whoever added a
@@ -106,16 +125,17 @@ Then open <http://127.0.0.1:4190>. `build` and `preview` run the production buil
   return its snapshot, and the router in `src/router.tsx` carries the stores to the browser, so the first paint has the
   threads and approvals and the browser doesn't fetch them again.
 - `src/better-apps.server.ts` creates the app and its Start bindings. `src/routes/api/apps/$.ts` serves the actions.
-- **Sign-in** is Better Auth's email and password sign-in, in `src/auth.server.ts`, served at `/api/auth`. On its first
-  start the app signs up three demo people, Ada, Grace and Alan, with the password `better-apps-example`, and the
-  sign-in page has a button for each. Ada owns the workspace, so she moderates comments: she can delete any comment or
-  thread, move any pin and remove reactions (`src/people.server.ts`). On the first start the app also writes a few
-  conversations on the sample invoices as the demo people, with mentions and reactions, from
-  `src/db/seed-comments.server.ts`. It also has Alan ask for approval of two drafts, from
-  `src/db/seed-approvals.server.ts`: one waits on Ada, and Grace asked for changes to the other. Signing in or out
-  reloads the page, so nothing loaded for one person stays in the browser. When that happens in another tab, comments
-  notice on their next read and empty themselves, and `src/router.tsx` then empties the approvals and loads the rest of
-  the page again.
+- **Sign-in** is Better Auth's email and password sign-in, in `src/auth.server.ts`, served at `/api/auth`. Without a
+  session, every page but a shared invoice leads to `/sign-in`, which has the screen to itself and brings people back to
+  where they were going. Each page's loader sends them there, with `src/sign-in-redirect.ts`. On its first start the app
+  signs up three demo people, Ada, Grace and Alan, with the password `better-apps-example`, and the sign-in page has a
+  button for each. Ada owns the workspace, so she moderates comments: she can delete any comment or thread and remove
+  reactions (`src/people.server.ts`). On the first start the app also writes a few conversations on the sample invoices
+  as the demo people, with mentions and reactions, from `src/db/seed-comments.server.ts`. It also has Alan ask for
+  approval of two drafts, from `src/db/seed-approvals.server.ts`: one waits on Ada, and Grace asked for changes to the
+  other in a comment for the team. Signing in or out reloads the page, so nothing loaded for one person stays in the
+  browser. When that happens in another tab, comments notice on their next read and empty themselves, and
+  `src/router.tsx` then empties the approvals and loads the rest of the page again.
 - `src/start.ts` only lets same-origin requests call server functions.
 
 ## Interface
@@ -125,10 +145,10 @@ The UI is stock shadcn on Base UI in the Nova style. On install,
 `@buildkitgg/shadcn`, a package inside the app's `node_modules`, from the snapshot in `shadcn-registry.json`. Commit
 that file when it changes, so every install builds the same components. Each component brings its own styles.
 `src/styles.css` imports the shadcn theme tokens and a reset for the app's own pages, lays those pages out with the
-tokens, and adds colors for invoice and approval statuses and comment pins.
+tokens, and adds colors for invoice and approval statuses, mentions, reactions and places to drop files.
 
-- `src/app-shell.tsx` is the frame: the shadcn sidebar, a header with where the page sits, and the account menu with the
-  appearance and sign-out.
+- `src/app-shell.tsx` is the frame. Signed-in people get the shadcn sidebar, a header with the way back to the list, and
+  the account menu with the appearance and sign-out. Visitors with a link get a header with a button to sign in.
 - `src/ui.ts` creates the light and dark theme with
   [`@buildkitgg/shadcn-theme`](https://www.npmjs.com/package/@buildkitgg/shadcn-theme), saved in the browser and applied
   before the first paint by a script in the page's head, the confirmations with
@@ -136,10 +156,6 @@ tokens, and adds colors for invoice and approval statuses and comment pins.
   that stay until dismissed with
   [`@buildkitgg/shadcn-alerts-manager`](https://www.npmjs.com/package/@buildkitgg/shadcn-alerts-manager). Short
   confirmations, such as a resolved thread, use shadcn's toasts.
-- `src/data-table.tsx` has table parts in the style of [tablecn](https://tablecn.com), built from the shadcn components:
-  sortable column headers, a filter by several values with their counts, and pages. Its `useDataTable` creates the table
-  the way `useReactTable` does. TanStack Table changes one table object in place, so the hook and the parts that read
-  the table opt out of the React Compiler with `"use no memo"`.
 - Icons are [Lucide](https://lucide.dev), which the components use too.
 
 ## Database
