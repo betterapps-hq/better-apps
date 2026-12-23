@@ -89,14 +89,15 @@ describe("create", () => {
     await expectCode(api.create({ target: docs, owner: "org" }, as("solo")), "INVALID_INPUT")
   })
 
-  it("needs someone signed in, even from server code", async () => {
+  it("needs someone signed in, unless trusted server code makes the link for itself", async () => {
     const { api, post } = setup()
-    await expectCode(api.create({ target: docs }), "UNAUTHENTICATED")
+    await expectCode(api.create({ target: docs }, { actor: null }), "UNAUTHENTICATED")
     expect((await post("create", { target: docs })).status).toBe(401)
+    expect(await api.create({ target: docs })).toMatchObject({ owner: { type: "app", id: null }, createdBy: null })
   })
 
   it("lets only managers make an organization's URL links, and members who may share make its record links", async () => {
-    const invoice: LinkRules = { ...options.subjects.invoice, grantView: true }
+    const invoice: LinkRules = { ...options.subjects.invoice, canShare: () => true }
     const { api, as, identity } = setup({ subjects: { ...options.subjects, invoice } })
     // Cy doesn't manage Acme's links, so a link is Cy's own by default, and a URL link can't be Acme's.
     expect((await api.create({ target: docs }, as("cy"))).owner).toEqual({ type: "user", id: "cy" })
@@ -373,7 +374,7 @@ describe("access through a link", () => {
     expect(await app.subjects.canView(null, inv1, { request: holder })).toBe(false)
   })
 
-  it("reads every request's links in one query, and none for subject types links can't grant", async () => {
+  it("reads every request's links in one query, and none for requests without the cookie", async () => {
     const { app, api, as } = setup()
     const first = await api.create({ target: inv1, grantsView: true }, as("ada"))
     const second = await api.create(
@@ -390,8 +391,7 @@ describe("access through a link", () => {
     expect(allowed).toEqual([true, true, false])
     expect(reads.mock.calls.filter(([query]) => query.model === "shortLink")).toHaveLength(1)
     reads.mockClear()
-    const page = { subjectType: "page", subjectId: "home" }
-    expect(await app.subjects.canView(null, page, { request: holder(first.code) })).toBe(false)
+    expect(await app.subjects.canView(null, inv1, { request: request("theme=dark") })).toBe(false)
     expect(reads.mock.calls.filter(([query]) => query.model === "shortLink")).toHaveLength(0)
     reads.mockRestore()
   })
@@ -449,7 +449,7 @@ describe("access through a link", () => {
       app.subjects.canView(null, document, { request: request(`better-apps-links=${link.code}`) })
     expect(await held()).toBe(true)
     try {
-      // The document's grantView no longer allows it.
+      // `canShare` no longer allows a link that lets people in.
       documents.set("doc-1", { viewers: ["solo"], shareable: false })
       expect(await held()).toBe(false)
       // Its maker can't share it any more.
@@ -494,20 +494,13 @@ describe("access through a link", () => {
     }
   })
 
-  it("is off when no subject type lets links grant access", async () => {
-    const feature = shortLinks({ subjects: { page: { url: () => "/" } } })
-    expect(feature.grants).toBeUndefined()
-  })
-
-  it("ends at once for a subject type whose grantView is turned off, while others still grant", async () => {
+  it("ends at once for a subject type that no longer says who can share", async () => {
     const invoice: LinkRules = { ...options.subjects.invoice }
-    const { app, api, as, open } = setup({
-      subjects: { invoice, page: { ...options.subjects.page, grantView: true } }
-    })
+    const { app, api, as, open } = setup({ subjects: { invoice } })
     const link = await api.create({ target: inv1, grantsView: true }, as("ada"))
     const cookie = cookieOf(await open(link.code).response)
     expect(await app.subjects.canView(null, inv1, { request: request(cookie) })).toBe(true)
-    invoice.grantView = false
+    delete invoice.canShare
     expect(await app.subjects.canView(null, inv1, { request: request(cookie) })).toBe(false)
   })
 

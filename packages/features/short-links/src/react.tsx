@@ -6,10 +6,13 @@ import { useEffect } from "react"
 import {
   createShortLinksClient,
   listKey,
+  subjectKey,
   type LinkFilter,
   type LinkList,
+  type LinkSubject,
   type ShortLinksClient,
-  type ShortLinksState
+  type ShortLinksState,
+  type SignInCheck
 } from "./client.js"
 
 export * from "./client.js"
@@ -50,4 +53,25 @@ export function useLinks<SubjectType extends string = string>(
     }
   }, [client, subjectType, subjectId, owner, loaded])
   return { ...list, loadMore: () => client.loadMore({ subjectType, subjectId, owner }), client }
+}
+
+const unasked: SignInCheck = { needsSignIn: false, state: "idle", error: null }
+
+/**
+ * Whether a link this browser opened to a record is waiting for its visitor to sign in, so a page they can't see can ask
+ * them to. When it's still `true` once they're signed in, their provider hasn't checked that the link's email address
+ * is theirs.
+ */
+export function useNeedsSignIn<SubjectType extends string = string>(subject: LinkSubject<SubjectType>): SignInCheck {
+  const client = useShortLinks() as unknown as ShortLinksClient<SubjectType>
+  const { subjectType, subjectId } = subject
+  const key = subjectKey(subject)
+  const check = useStore(client.store, (state: ShortLinksState) => state.signInChecks[key]) ?? unasked
+  const { state } = check
+  useEffect(() => {
+    if (state === "idle") {
+      client.checkSignIn({ subjectType, subjectId }).catch(() => undefined)
+    }
+  }, [client, subjectType, subjectId, state])
+  return check
 }

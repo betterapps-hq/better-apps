@@ -1,4 +1,4 @@
-import type { Actor, SubjectArgs } from "better-apps"
+import type { Actor, StandardSchemaV1, SubjectArgs } from "better-apps"
 
 /** What a subject type's `url` receives: the record a link points to. */
 export interface LinkTargetArgs {
@@ -8,6 +8,31 @@ export interface LinkTargetArgs {
   orgId: string | null
 }
 
+/** The person a link was made for. */
+export interface LinkPerson {
+  /** Their email address, which links keep in lowercase. */
+  email: string
+  /** What features call them, up to 100 characters. */
+  name: string
+}
+
+/** A link as `canShare` sees it: what it would let people do, before it's made or changed. */
+export interface SharedLink {
+  /** Whether opening it lets people see the record. */
+  grantsView: boolean
+  /** The app's own data on it, or `null`. */
+  metadata: Readonly<Record<string, unknown>> | null
+  /** The one person it's for, or `null` for anyone who has it. */
+  for: LinkPerson | null
+  /** Whether it gives nothing until the visitor signs in. */
+  signIn: boolean
+}
+
+/** What `canShare` receives: who's sharing, the record, and the link they're making or changing. */
+export interface ShareArgs extends SubjectArgs {
+  link: SharedLink
+}
+
 /** How links work on one subject type, such as `invoice`. */
 export interface LinkRules {
   /**
@@ -15,14 +40,20 @@ export interface LinkRules {
    * each time a link opens, so links follow the app's routes as they change.
    */
   url: (args: LinkTargetArgs) => string | Promise<string>
-  /** Whether the actor can make links to the record. Everyone who can see it, by default. */
-  canShare?: ((args: SubjectArgs) => boolean | Promise<boolean>) | undefined
   /**
-   * Whether links to the record may let anyone who has them see it: `true`, a check per actor and record, or `false`,
-   * the default. Setting it back to `false` ends the access existing links give. A check per record runs again on each
-   * request only for links made outside any organization; an organization's links keep the access they were made with.
+   * Whether the actor can make this `link` to the record. It's asked again when the link's metadata changes, and when a
+   * link that lets people in is turned back on or given longer. For such a link made outside any organization, it's also
+   * asked on each request, about its maker.
+   *
+   * Without it, everyone who can see the record can make plain links to it, nobody but trusted server code can make one
+   * that lets people in, and the ones people made before let nobody in.
    */
-  grantView?: boolean | ((args: SubjectArgs) => boolean | Promise<boolean>) | undefined
+  canShare?: ((args: ShareArgs) => boolean | Promise<boolean>) | undefined
+  /**
+   * A schema that lets browsers write the `metadata` of links to the record, when `canShare` allows the link. Without
+   * one, only server code writes it.
+   */
+  metadata?: StandardSchemaV1<unknown, Record<string, unknown>> | undefined
 }
 
 /** What `validateUrl` receives. */
@@ -141,7 +172,8 @@ export interface LinkSource {
   urls?: boolean | ((args: SourceUrlArgs) => boolean | Promise<boolean>) | undefined
   /**
    * Whether links that let people see a record carry it too. Their code is all it takes to see the record, so it would
-   * show in the page's address, its history, its logs and any analytics on the page. `false` by default.
+   * show in the page's address, its history, its logs and any analytics on the page. `false` by default. A link for a
+   * person who doesn't sign in never carries it, since its code is all it takes to be them.
    */
   grants?: boolean | undefined
 }
@@ -188,7 +220,7 @@ export interface ShortLinksOptions {
   source?: LinkSource | undefined
 }
 
-/** Who owns a link: a user, or an organization. */
+/** Who someone can make a link for: themselves, or their organization. */
 export type OwnerType = "user" | "org"
 
 /** Where a link goes: any URL, or one of the app's records. */
@@ -214,10 +246,25 @@ export interface CreateLinkInput<SubjectType extends string = string> {
    */
   owner?: OwnerType | undefined
   /**
-   * Whether opening the link lets anyone who has it see the record. `false` by default. A link to an organization's
-   * record that does is the organization's.
+   * Whether opening the link lets people see the record: anyone who has it, unless `for` or `signIn` says otherwise.
+   * `false` by default. A link to an organization's record that does is the organization's.
    */
   grantsView?: boolean | undefined
+  /**
+   * The app's own data, up to 4 KB as JSON, such as whether the link lets people comment. Short links never act on it.
+   * The app's rules read it from the link's share. A browser can only write it to a record type with a `metadata` schema.
+   */
+  metadata?: Record<string, unknown> | null | undefined
+  /**
+   * The one person the link is for. It needs `grantsView`. Without `signIn`, having the link is all it takes to be that
+   * person, so only server code can make one, and nobody but that code sees its address.
+   */
+  for?: LinkPerson | undefined
+  /**
+   * Whether the link gives nothing, not even a look at the record, until the visitor signs in, and for a link made `for`
+   * someone, until they sign in with that verified address. `false` by default. It needs `grantsView`.
+   */
+  signIn?: boolean | undefined
   /** When it stops opening. Never, by default. */
   expiresAt?: Date | string | undefined
 }
@@ -229,9 +276,19 @@ export interface UpdateLinkInput {
   url?: string | undefined
   /** `false` stops the link letting people see the record. To let people see one, make a new link. */
   grantsView?: false | undefined
+  /** Replaces the app's data for everyone who has the link. `null` clears it. */
+  metadata?: Record<string, unknown> | null | undefined
   enabled?: boolean | undefined
   /** `null` to never expire. */
   expiresAt?: Date | string | null | undefined
+}
+
+/** The input of `removePerson`. */
+export interface RemovePersonInput {
+  /** The person's email address, which is the `person.id` of what was shared with them. */
+  id: string
+  /** Only the links in this organization, or outside any for `null`. Every link made for them, by default. */
+  orgId?: string | null | undefined
 }
 
 /** The input of `list`. */
@@ -241,7 +298,8 @@ export interface ListLinksInput<SubjectType extends string = string> {
   subjectId?: string | undefined
   /**
    * Only the caller's own links, `user`, or their organization's, `org`. By default, every link the caller manages: the
-   * ones made in their current organization, and their own made outside any.
+   * ones made in their current organization, and their own made outside any. One record's also include the ones the server
+   * made for itself outside any organization, when `canShare` allows them.
    */
   owner?: OwnerType | undefined
   /**

@@ -16,11 +16,11 @@ export type LinkRow = {
    * on its domains, which they open. It never changes.
    */
   scope: string
-  /** `user:{userId}` or `org:{orgId}`, so a person's and their organization's links list in one query. */
+  /** `user:{userId}`, `org:{orgId}`, or `app` for one the server made for itself outside any organization. */
   owner: string
   /** The organization the link was made in, or `""` outside any. */
   orgId: string
-  /** The user who made it. */
+  /** The user who made it, or `""` for one the server made for itself. */
   createdBy: string
   /** The target of a URL link. */
   url: string | null
@@ -28,6 +28,14 @@ export type LinkRow = {
   subjectType: string | null
   subjectId: string | null
   grantsView: boolean
+  /** The app's own data. */
+  metadata: Record<string, unknown> | null
+  /** The email address of the one person it's for, in lowercase, or `null` for anyone. */
+  forEmail: string | null
+  /** That person's name. */
+  forName: string | null
+  /** Whether it gives nothing until the visitor signs in. */
+  signIn: boolean
   enabled: boolean
   expiresAt: Date | null
   /**
@@ -82,6 +90,10 @@ export const shortLinksSchema: FeatureSchema = {
       subjectType: { type: "string", required: false },
       subjectId: { type: "string", required: false },
       grantsView: { type: "boolean", defaultValue: false },
+      metadata: { type: "json", required: false },
+      forEmail: { type: "string", required: false },
+      forName: { type: "string", required: false },
+      signIn: { type: "boolean", defaultValue: false },
       enabled: { type: "boolean", defaultValue: true },
       expiresAt: { type: "date", required: false },
       expiryToken: { type: "string", required: false },
@@ -97,7 +109,9 @@ export const shortLinksSchema: FeatureSchema = {
       { fields: ["owner", "orgId", "createdAt"], name: "short_link_by_owner" },
       { fields: ["createdBy", "orgId", "createdAt"], name: "short_link_by_maker" },
       { fields: ["orgId", "createdAt"], name: "short_link_by_org" },
-      { fields: ["subjectType", "subjectId", "createdAt"], name: "short_link_by_subject" }
+      { fields: ["subjectType", "subjectId", "createdAt"], name: "short_link_by_subject" },
+      // For removing the links made for someone.
+      { fields: ["forEmail", "orgId"], name: "short_link_by_person" }
     ]
   },
   [clickModel]: {

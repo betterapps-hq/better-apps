@@ -2,7 +2,7 @@
   "name": "@better-apps/short-links",
   "version": "0.0.0",
   "private": true,
-  "description": "Short links to an app's records or any URL, owned by a user or an organization, with click counts and optional access for anyone who has the link.",
+  "description": "Short links to an app's records or any URL, owned by a user or an organization, with click counts and optional access to the record.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

@@ -1,9 +1,10 @@
 # Short links spec
 
 `@better-apps/short-links` gives an app short URLs, such as `https://app.example/s/k3Jd9xQa`, that redirect to one of
-the app's records or to any URL. A user or an organization owns each link. A link can also let anyone who has it see the
-record it points to. Opening a link counts a click, keeps it as its own event for clicks over time, and can tell the
-page it opens which link that was.
+the app's records or to any URL. A user, an organization or the app owns each link. A link can also let people see the
+record it points to: anyone who has it, people who sign in, or the one person it was made for. It can hold the app's own
+data, for the app's rules to read. Opening a link counts a click, keeps it as its own event for clicks over time, and
+can tell the page it opens which link that was.
 
 It needs two things from core `better-apps`, described in [Core support](#core-support): public routes that
 `app.handler` serves outside the action URLs, and access grants that a request carries.
@@ -16,13 +17,17 @@ Two tables. `shortLink` holds the links:
 | --------------- | ------------ | ------------------------------------------------------------------------------------------------------ |
 | `code`          | string       | The code in the short URL, in lowercase, since codes aren't case-sensitive. Unique within its `scope`. |
 | `scope`         | string       | Whose codes it's among: `""` for the app's, or an organization's id for one made on its domains.       |
-| `owner`         | string       | `user:{userId}` or `org:{orgId}`.                                                                      |
+| `owner`         | string       | `user:{userId}`, `org:{orgId}`, or `app` for one the server made for itself outside any organization.  |
 | `orgId`         | string       | The organization the link was made in, or `""` outside any.                                            |
-| `createdBy`     | string       | The user who made it.                                                                                  |
+| `createdBy`     | string       | The user who made it, or `""` for one the server made for itself.                                      |
 | `url`           | string, null | The target of a URL link.                                                                              |
 | `subjectType`   | string, null | The target of a record link: its subject type.                                                         |
 | `subjectId`     | string, null | The target of a record link: its id.                                                                   |
-| `grantsView`    | boolean      | Whether opening the link lets anyone who has it see the record.                                        |
+| `grantsView`    | boolean      | Whether opening the link lets people see the record.                                                   |
+| `metadata`      | json, null   | The app's own data.                                                                                    |
+| `forEmail`      | string, null | The address of the one person it's for, in lowercase, or `null` for anyone.                            |
+| `forName`       | string, null | Their name, up to 100 characters.                                                                      |
+| `signIn`        | boolean      | Whether it gives nothing until the visitor signs in.                                                   |
 | `enabled`       | boolean      | Whether the link opens. Turning it off keeps its code and counts.                                      |
 | `expiresAt`     | date, null   | When it stops opening, or never.                                                                       |
 | `expiryToken`   | string, null | Matches the scheduled `link.expired` of the current `expiresAt`, as [Events](#events) describes.       |
@@ -41,6 +46,7 @@ Indexes:
 - `(createdBy, orgId, createdAt)` serves the links a member made in their organization, whoever owns them.
 - `(orgId, createdAt)` serves a manager's list of every link made in their organization.
 - `(subjectType, subjectId, createdAt)` serves a record's links and removing them when the record goes.
+- `(forEmail, orgId)` serves removing the links made for someone.
 
 A link targets either a URL or a record, never both.
 
@@ -66,8 +72,9 @@ shortLinks({
   subjects: {
     invoice: {
       url: ({ subjectId }) => `/invoices/${subjectId}`,
-      canShare: ({ actor, subjectId }) => invoices.canEdit(actor, subjectId),
-      grantView: true
+      canShare: ({ actor, subjectId, link }) =>
+        invoices.canEdit(actor, subjectId) && (!link.grantsView || actor.roles.includes("admin")),
+      metadata: z.object({ canComment: z.boolean() })
     }
   },
   validateUrl: ({ url }) => url.protocol === "https:" || "Links must use https.",
@@ -86,9 +93,12 @@ shortLinks({
   - `url({ subjectType, subjectId, orgId })` returns where the record lives in the app: a path, resolved against the
     link's own address, or an absolute URL. It runs each time the link opens, so a link follows the app's routes as they
     change.
-  - `canShare(args)` says who can make links to a record. Everyone who can see it, by default.
-  - `grantView` says whether links to this subject type may let anyone who has them see the record: `true`, a check per
-    actor and record, or `false`, the default. Setting it back to `false` ends the access existing links give.
+  - `canShare({ actor, subjectType, subjectId, link })` says who can make a link to a record, given what the link would
+    let people do: its `grantsView`, `metadata`, `for` and `signIn`. Without it, everyone who can see a record can make
+    plain links to it, and nobody but trusted server code can make one that grants access. Taking it away ends the
+    access people's links give.
+  - `metadata` is a schema that lets browsers write the app's own data on links, when `canShare` allows the link.
+    Without one, or without `canShare`, only server code writes it.
 - `validateUrl({ url, actor, orgId })` checks URL targets, with `actor` `null` for trusted server code. It returns
   `true` to allow one, or `false` or a message to refuse it. Without it, any URL is allowed, as described in
   [URL targets](#url-targets).
@@ -121,6 +131,8 @@ shortLinks({
 - A link is owned by a user or an organization. `create` takes `owner: "user" | "org"`. Without one, inside an
   organization, a link belongs to the organization when its maker manages the organization's links or the link grants
   access, and to its maker otherwise. Outside any organization, it belongs to its creator.
+- A link the server makes for itself belongs to the record's organization. When the record has none, or it's a link to a
+  URL, it belongs to the app, `{ type: "app", id: null }`. It takes no `owner`, and its `createdBy` is `null`.
 - An organization's link stays when the person who made it leaves. A link a member made for themselves inside an
   organization is theirs, and the organization's managers manage it too, so they can turn it off after the member
   leaves.
@@ -129,7 +141,8 @@ shortLinks({
 
 ## Permissions
 
-- **Making a link** needs someone signed in. Server code passes an `actor`, since a link is always someone's.
+- **Making a link** needs someone signed in. Server code makes one for a member by passing their `actor`, or the
+  `request` they made, and the same rules apply. The link remembers who made it.
   - A record link needs a person who can see the record, by the app's subject rules, and whom `canShare` allows.
   - An organization's link to a record needs a member of it who may share the record, as above. An organization's URL
     link needs a member whom `canManage` allows. So `canShare` decides who shares records, and `canManage` who looks
@@ -138,10 +151,12 @@ shortLinks({
 - **Reading and managing a link**, through `get`, `list`, `update` and `remove`, is for whoever manages it. For a link
   made outside any organization, that's its owner. For a link made in one, it's the member who owns or made it, while
   they're still a member, and the members `canManage` allows. Someone who leaves can't change or remove what they left
-  behind; the organization's managers can. A link someone can't manage answers `NOT_FOUND`, as if it didn't exist.
+  behind; the organization's managers can. The app's links to a record are managed by whoever can see the record and
+  could have made them, by `canShare`. A link someone can't manage answers `NOT_FOUND`, as if it didn't exist.
 - **Server code** that passes neither an actor nor a request is
-  [trusted](../../../core/better-apps/README.md#trusted-calls): it can read, change and remove any link, and list a
-  record's links. It can't make links. With `actor: null`, it's a signed-out visitor and manages none.
+  [trusted](../../../core/better-apps/README.md#trusted-calls): it can read, change and remove any link, list a record's
+  links, and make links for itself, without asking `canShare`. With `actor: null`, it's a signed-out visitor and manages
+  none.
 - **Opening a link** needs nothing. Anyone with the short URL is redirected. Whether they can then see the record is up
   to the app's subject rules, unless the link grants access.
 
@@ -174,42 +189,46 @@ shortLinks({
 
 ## Access through a link
 
-A link to a record can let anyone who has it see the record: `grantsView: true`, which the subject type's `grantView`
-rule must allow for the person making the link. Access can't be turned on for an existing link, only off, since its code
-may not have the random part such a link needs.
+A link to a record can let people see it: `grantsView: true`, which `canShare` must allow for the person making the
+link. Access can't be turned on for an existing link, only off, since its code may not have the random part such a link
+needs. [Who a link is for](#who-a-link-is-for) says whom it lets in.
 
 1. Opening such a link sets an HTTP-only cookie, `Secure` over HTTPS, with `SameSite=Lax`. It holds the link's code and,
    for a link in an organization's scope, the scope, as `code~scope` with the scope in base64url. The cookie keeps the
-   last 20 such links opened, or fewer when 20 would make it longer than 3,800 characters.
+   last 20 such links opened, or fewer when 20 would make it longer than 3,800 characters. A link for anyone, without
+   `signIn`, also sets core's cookie for a guest, which keeps the secret the browser already has.
 2. The feature declares a core access grant (see [Access grants](../../../core/better-apps/README.md#access-grants)).
    Core asks it once per check about every request in the check, such as one per live viewer. It reads their links by
    code, 90 codes to a query, or by record when the check names fewer records than that takes, and reads nothing when no
-   checked subject type has `grantView` on. A link counts only for a cookie entry with both its code and its scope, so
+   request has the cookie. A link counts only for a cookie entry with both its code and its scope, so
    `pricing-k3j9x0a1bz7q` in one organization's scope never matches the same code in another's. It grants viewing a
-   record to a request when a link in that request's cookie points to it, is turned on, hasn't expired, its subject
-   type's `grantView` isn't `false`, and the record's organization, looked up once per record, is still the link's and
-   owns it. Each such link is one share for anyone, without metadata, and the one opened last comes last.
+   record to a request when a link in that request's cookie points to it, is turned on, hasn't expired, its subject type
+   has `canShare` or the server made it for itself, and the record's organization, looked up once per record, is still
+   the link's and owns it. A link with `signIn` also needs the right person signed in. Each such link is one share, with
+   its `metadata` and the `person` it's for, and the one opened last comes last.
 3. Read checks that pass the request, such as `app.subjects.canView(actor, ref, { request })`, then allow the record,
    for signed-in people and signed-out visitors alike.
 
 The grant is for seeing the record only. Writes, such as commenting, keep the app's and each feature's own rules, which
 don't count grants. Turning a link off, letting it expire or removing it ends its grant at once, since each request
 reads the link again. A record that moves to another organization stops being granted by its old organization's links.
-Turning a link that grants access back on, or giving it a later expiry, checks again, as `create` does, that the caller
-can see and share the record, so someone who has since lost access can't reopen it.
+Turning a link that grants access back on, giving it a later expiry, or changing its metadata checks again, as `create`
+does, that the caller can see and share the record, so someone who has since lost access can't reopen it.
 
 Whose access a link stands for depends on where it was made:
 
-- A link made outside any organization stands for its maker. Once per check, the maker is rebuilt with
+- A link someone made outside any organization stands for its maker. Once per check, the maker is rebuilt with
   `identity.getActorsFor`, and the link grants access only while they can still see the record, by a check that doesn't
-  pass the request, and `canShare` and `grantView` still allow them. Someone who loses access to a record, or loses the
-  right to share it, takes their links' access with them. A maker the identity adapter no longer finds grants nothing,
-  and when the lookup or a check fails, such as while the identity service is down, these links grant nothing to any
-  request in that check while other links still count, and the error goes to the app's `onError`.
-- An organization's link stands for the organization and outlives the member who made it. A `canShare` or `grantView`
-  check per record, such as an invoice's own "shareable" setting, runs when the link is made or turned back on, not on
-  each request, so unsetting it doesn't end the access existing links give. The app ends it with
-  `update({ id, grantsView: false })` on those links, or `removeSubject`.
+  pass the request, and `canShare` still allows them the link. Someone who loses access to a record, or loses the right
+  to share it, takes their links' access with them. A maker the identity adapter no longer finds grants nothing, and
+  when the lookup or a check fails, such as while the identity service is down, these links grant nothing to any request
+  in that check while other links still count, and the error goes to the app's `onError`.
+- An organization's link stands for the organization and outlives the member who made it. A `canShare` check per record,
+  such as an invoice's own "shareable" setting, runs when the link is made or changed, not on each request, so unsetting
+  it doesn't end the access existing links give. The app ends it with `update({ id, grantsView: false })` on those
+  links, or `removeSubject`.
+- A link the server made for itself stands for nobody, so it grants access until it's turned off, expires or is removed,
+  or its record changes organization.
 
 The cookie only reaches the link's host, or every host under `cookie.domain`. Making a link that grants access fails
 with `INVALID_INPUT` when the record's page is on a host the cookie wouldn't reach from the host the link is shared on,
@@ -218,6 +237,54 @@ reaches the record from there, and the app's own host otherwise, as [Links that 
 describes. Read checks only count the grant where they pass the request. The app's own pages do, and so do the reads in
 comments, reactions and mentions, each deciding what a visitor with only a link sees: comments come as a signed-out
 reader gets them, with names and no user ids, and who reacted shows only where it's public.
+
+### Who a link is for
+
+Two fields say whom a link that grants access lets in. Both are set when it's made and never change, since whoever made
+the link may have seen its code. A different answer takes a new link.
+
+- `for: { email, name }` makes it for one person. The address is trimmed and stored in lowercase, and it's the
+  `person.id` of the link's share, so they're the same person with their next link. Without it, the link is for anyone
+  who has it.
+- `signIn: true` makes the whole link wait until its visitor signs in: until then it shares nothing, not even a look at
+  the record. An anonymous sign-in, whose actor has `anonymous: true`, doesn't count. With `for`, it takes a user whose
+  `emailVerified` address is the person's. Those users are looked up once per check with `identity.getUsers`, only when
+  such a link was opened and someone's signed in. When the lookup fails, such links share nothing, other links still
+  count, and the error goes to `onError`. `create` refuses one when the identity adapter has no `getUsers`.
+
+`needsSignIn({ subjectType, subjectId })` answers whether a link this browser opened counts on the record and is waiting
+for its visitor to sign in, so a page that can't show the record can ask them to. It's `true` for someone signed in
+whose address isn't the link's or isn't verified. A failed lookup fails the call.
+
+A link with `for` and without `signIn` is a key: its code is all it takes to be that person. So its code stays between
+the server and the person:
+
+- Only server code can make one, with an actor or a request, which asks `canShare`, or for itself. It can write to the
+  person without its answer reaching a browser.
+- `create` returns the code. After that, only trusted calls read it. `get`, `list`, `update` and every event give `code`
+  and `shortUrl` as `null`, even once the link grants no access. Who it's `for` shows, with its clicks.
+- From a browser, `update` takes only `enabled` for it, and `remove` works.
+- It's in the app's scope and shared on `baseUrl`, which it needs. When the cookie from there wouldn't reach the
+  record's page, `create` takes it only if the page's own host opens it: one of the app's, or a domain of the
+  organization that owns the link. The app's host then sends the person on, as
+  [Links that grant access](#links-that-grant-access) describes.
+- `source` never adds its code to the page's address.
+- Its clicks are one person's, so an app that shows them should say so in its privacy notice.
+
+Opening a link never answers anything for its visitor. Mail scanners and chat previews open links too, so approving or
+commenting takes a request of its own.
+
+### The app's own data
+
+`metadata` is a JSON object of up to 4 KB. Short links store it, return it to the link's managers and in events, and
+hand it to the app's rules with the link's share. They never act on it, and never send it to visitors.
+
+- Server code writes any, on any link. A browser writes it only on a link to a record type with both a `metadata`
+  schema, whose output is what's stored, and `canShare`.
+- `update({ id, metadata })` replaces it, after asking `canShare` about the link with the new value. Shares are read for
+  each check, so it counts from the next request on.
+- A link without `grantsView` shares nothing, so its metadata reaches only the app's own code, such as a campaign's name
+  in `link.clicked`.
 
 ## Clicks
 
@@ -318,7 +385,7 @@ link's host wouldn't, such as when the page is on an organization's domain and t
 - A link that grants access carries it only with `grants: true`. Its code is all it takes to see the record, so the code
   would show in the page's address, the browser's history, the page's server logs and any analytics or error reporting
   on the page. An app that turns it on can keep the code, such as in a cookie of its own, and redirect to the address
-  without it.
+  without it. A link for a person who doesn't sign in never carries it.
 - When a link sends the visitor on to another host, as a link that grants access can, that hop carries no code. The link
   on the next host adds it.
 - With `hosts`, a code is unique only within its scope, as
@@ -340,9 +407,9 @@ link's host wouldn't, such as when the page is on an organization's domain and t
    URL.
 5. Answers `302 Found` with the target as `Location`, with the code added when `source` says so, and
    `Cache-Control: private, no-store`, so turning a link off or changing it takes effect at once. A link that grants
-   access also sets the cookie. With `hosts`, when that cookie couldn't reach the record from this host, it can answer
-   `302 Found` to the same link where the cookie does reach it instead, without the cookie or a click, as
-   [Links that grant access](#links-that-grant-access) describes.
+   access also sets the cookie, and one for anyone without `signIn` the guest's. With `hosts`, when that cookie couldn't
+   reach the record from this host, it can answer `302 Found` to the same link where the cookie does reach it instead,
+   without the cookie or a click, as [Links that grant access](#links-that-grant-access) describes.
 6. Records the click and writes the open's events after the response.
 
 ## Expiry and turning a link off
@@ -357,8 +424,9 @@ link's host wouldn't, such as when the page is on an organization's domain and t
 
 ## Actions
 
-- `create({ target, code?, owner?, grantsView?, expiresAt? })`, where `target` is `{ url }` or
-  `{ subjectType, subjectId }`, returns the new link.
+- `create({ target, code?, owner?, grantsView?, metadata?, for?, signIn?, expiresAt? })`, where `target` is `{ url }` or
+  `{ subjectType, subjectId }` and `for` is `{ email, name }`, returns the new link. `for` and `signIn` need
+  `grantsView`.
 - `get({ id })` returns one link. The actions that manage a link take its `id`, since a code is only unique within its
   scope, so one person can manage two links with the same code.
 - `list({ subjectType?, subjectId?, owner?, sort?, cursor?, limit? })` pages through links newest first, 20 by default,
@@ -369,13 +437,18 @@ link's host wouldn't, such as when the page is on an organization's domain and t
   works only with the order it came from. No index covers this order, so the database sorts the caller's links for each
   page, which suits the hundreds of links an organization has, not millions. [How a list is read](#how-a-list-is-read)
   has the queries.
-- `update({ id, url?, grantsView?, enabled?, expiresAt? })` changes a link and returns it. `grantsView` only takes
-  `false`.
+- `update({ id, url?, grantsView?, metadata?, enabled?, expiresAt? })` changes a link and returns it. `grantsView` only
+  takes `false`.
 - `remove({ id })` removes a link and returns `{ removed }`.
+- `needsSignIn({ subjectType, subjectId })` returns whether a link this browser opened is waiting for sign-in, as
+  [Who a link is for](#who-a-link-is-for) describes. Without a request, it's `false`.
 - `removeSubject({ subjectType, subjectId })`, server only, removes a record's links in one statement and returns
   `{ removed }`.
 - `removeOwner({ owner: { type, id } })`, server only, removes a person's or an organization's links in one statement
   and returns `{ removed }`.
+- `removePerson({ id, orgId? })`, server only, removes the links made for someone, by their email address, in one
+  statement and returns `{ removed }`. `orgId` keeps it to one organization's links, or with `null` to those made
+  outside any.
 - `clicksByDay({ id, from, to, timeZone? })` returns `{ days, total }`, and `clickTotals({ ids, from, to, timeZone? })`
   returns `{ links, total }`, as [Clicks over time](#clicks-over-time) describes.
 - `clicksBy({ ids, by, from, to, timeZone?, limit? })` returns `{ values, total }`, as
@@ -384,11 +457,12 @@ link's host wouldn't, such as when the page is on an organization's domain and t
   [Recorded clicks](#recorded-clicks) describes.
 
 Each link comes back as a `ShortLink`: its `id`, `code`, `shortUrl`, its `owner` as `{ type, id }`, `orgId`,
-`createdBy`, its `target`, `grantsView`, `enabled`, `expiresAt`, `clicks`, `lastClickedAt`, `createdAt` and `updatedAt`.
-`shortUrl` is `baseUrl`, or the request's origin, followed by the path and code. For server code with neither, it's the
-path alone. With `hosts`, it's on a host that opens the link, as [Short URLs](#short-urls) describes, and `null` for a
-link in an organization's scope while `hosts.origin` returns `null` for the organization, or while the cookie wouldn't
-reach the record the link grants access to from the host `origin` gives.
+`createdBy`, its `target`, `grantsView`, `metadata`, `for`, `signIn`, `enabled`, `expiresAt`, `clicks`, `lastClickedAt`,
+`createdAt` and `updatedAt`. `code` and `shortUrl` are `null` for a person who doesn't sign in, except from `create` and
+to trusted calls. `shortUrl` is `baseUrl`, or the request's origin, followed by the path and code. For server code with
+neither, it's the path alone. With `hosts`, it's on a host that opens the link, as [Short URLs](#short-urls) describes,
+and `null` for a link in an organization's scope while `hosts.origin` returns `null` for the organization, or while the
+cookie wouldn't reach the record the link grants access to from the host `origin` gives.
 
 Errors are `ShortLinksError`s: `UNAUTHENTICATED`, `FORBIDDEN` when a rule refuses, `NOT_FOUND` for links and records the
 caller can't see or manage, `INVALID_INPUT` for a code, URL, target, owner or expiry that isn't allowed, and `CONFLICT`
@@ -405,12 +479,16 @@ for a code that's taken in the link's scope.
 | Manager of its links      | Every link made in it, and the links they own that were made outside any.                                      |
 | Any, with `owner: "user"` | The links they own in their organization, if they have one, and the links they own that were made outside any. |
 | Any, with `owner: "org"`  | The links their organization owns, or, for a member who isn't a manager, the ones of those they made.          |
+| Any, for one record       | Each of the above for that record and, without `owner`, the app's own links to it.                             |
 
 - One query for all of them would join them with `OR`, which no index serves. SQLite then reads every link made outside
   any organization, by anyone. Each query here follows an index that starts with the owner, the maker or the caller's
   organization, so it reads none of those but the caller's own.
 - `orgId` is part of the owner and maker indexes for the same reason. With `(owner, createdAt)`, SQLite without
   statistics rates that index and `(orgId, createdAt)` equal, and can take the second.
+- The app's own links are read only for someone who can see the record, when its type has `canShare`. That's then asked
+  about each one on the page, and those it refuses are left out, so a page can hold fewer than `limit` and still have a
+  next one.
 - Each query has the page's order, cursor and size, so the first links of their answers together are the page. A link in
   two answers, such as one a member both owns and made, is listed once.
 - Links that tie on every key but `id` are put in order by one more query for those ids. Databases compare strings in
@@ -420,9 +498,11 @@ for a code that's taken in the link's scope.
 
 ## Events
 
-- `link.created`, `link.updated` and `link.removed` carry the link.
+- `link.created`, `link.updated` and `link.removed` carry the link. As in every event with a link, `code` and `shortUrl`
+  are `null` for a person who doesn't sign in.
 - `subject.removed` carries the record whose links went.
 - `owner.removed` carries the owner whose links went.
+- `person.removed` carries the `id` of the person whose links went, and the `orgId` it was kept to, if any.
 - `link.expired` carries the link once its `expiresAt` passes, whether or not anyone opens it, and whether or not it's
   on.
 - `link.milestone` carries the link and `clicks`, the milestone its click count reached, one of `events.milestones`.
@@ -430,9 +510,9 @@ for a code that's taken in the link's scope.
 Opening a link emits these, only for `GET`, never `HEAD`, and writes them after the response. They have no actor, since
 reading the visitor would cost a lookup on every open.
 
-- `link.clicked` is one open. It carries the link's `linkId`, `owner`, `orgId` and `subject`, which is `null` for a URL
-  link, the `host` it opened on, its `outcome`, `forwardedTo`, `country`, `referrer`, `clickedAt` and `sampleRate`. It
-  holds no IP address or user agent.
+- `link.clicked` is one open. It carries the link's `linkId`, `owner`, `orgId`, `metadata` and `subject`, which is
+  `null` for a URL link, the `host` it opened on, its `outcome`, `forwardedTo`, `country`, `referrer`, `clickedAt` and
+  `sampleRate`. It holds no IP address or user agent.
   - `outcome` is `opened` for a redirect to the target, and `granted` when it also set the access cookie. A link that
     grants access, opened on a host whose cookie can't reach the record, sends the visitor on to the same link on a host
     where it does: its `outcome` is `hopped`, `forwardedTo` names that host, and it counts no click. The open on the
@@ -444,10 +524,11 @@ reading the visitor would cost a lookup on every open.
   the same link fields as `link.clicked`, with the `host` and `grantedAt`. A visitor who opens the link again with the
   cookie emits only `link.clicked`.
 - `link.notFound` is a code that didn't open on a host that opens links. It carries the `host`, `orgId`, the
-  organization whose domain the host is, or `null` for the app's own host, the `code` as the visitor gave it, up to 64
-  characters, and `requestedAt`. It's the same whether the code is unknown, turned off, expired, in another scope, or a
-  record link of a subject type the feature no longer has, so it says nothing about whose code it is or whether it's a
-  link on another host. A host that opens no links emits nothing.
+  organization whose domain the host is, or `null` for the app's own host, the `code` as the visitor gave it, and
+  `requestedAt`. A code over eight characters may be most of one that lets someone in, such as a link that's off or
+  missing its last letter, so only its first four are there. It's the same whether the code is unknown, turned off,
+  expired, in another scope, or a record link of a subject type the feature no longer has, so it says nothing about
+  whose code it is or whether it's a link on another host. A host that opens no links emits nothing.
 
 `expiry.scheduled` is short links' own event, which they subscribe to. Subscribers to `link.expired` don't need it.
 
@@ -487,11 +568,12 @@ Events nobody subscribes to aren't written, as with every feature.
 ## Cleanup
 
 Removing a record doesn't remove its links by itself. When a record is deleted, server code calls
-`app.api.shortLinks.removeSubject({ subjectType, subjectId })`, and when a person or an organization leaves the app,
-`removeOwner`. Each removes every matching link with one `deleteMany`, without a page per call, since links emit one
-event for the whole removal rather than one per link. The links' clicks go with them, through the foreign key. The
-delete and its event are written in one batch, so neither happens without the other. A record link whose record is gone,
-before the cleanup runs, still redirects; the app's own page answers for the missing record.
+`app.api.shortLinks.removeSubject({ subjectType, subjectId })`, when a user or an organization leaves the app,
+`removeOwner`, and when someone links were made for leaves, such as a client, `removePerson`. Each removes every
+matching link with one `deleteMany`, without a page per call, since links emit one event for the whole removal rather
+than one per link. The links' clicks go with them, through the foreign key. The delete and its event are written in one
+batch, so neither happens without the other. A record link whose record is gone, before the cleanup runs, still
+redirects; the app's own page answers for the missing record.
 
 ## Organizations' domains
 

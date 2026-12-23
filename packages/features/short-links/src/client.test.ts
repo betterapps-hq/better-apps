@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
+import { cookieOf } from "../test/app.js"
 import { browser } from "../test/browser.js"
-import { listKey } from "./client.js"
+import { listKey, subjectKey } from "./client.js"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const docs = { url: "https://docs.test/start" }
@@ -104,5 +105,33 @@ describe("short links client", () => {
     release()
     await expect(loading).rejects.toMatchObject({ code: "ABORTED" })
     expect(links.store.getSnapshot().lists).toEqual({})
+  })
+
+  it("asks once whether a link is waiting for sign-in, and again after a reset", async () => {
+    const { api, as, links, open, requests, cookies, hold } = browser(null)
+    const link = await api.create({ target: inv1, grantsView: true, signIn: true }, as("ada"))
+    cookies.push(cookieOf(await open(link.code).response))
+    const check = () => links.store.getSnapshot().signInChecks[subjectKey(inv1)]
+    await Promise.all([links.checkSignIn(inv1), links.checkSignIn(inv1)])
+    expect(check()).toEqual({ needsSignIn: true, state: "ready", error: null })
+    expect(requests).toEqual(["needsSignIn"])
+
+    // An answer for the person signed in before doesn't count after a reset.
+    const release = hold("needsSignIn")
+    const late = links.checkSignIn(inv1).catch(() => undefined)
+    links.reset()
+    release()
+    await late
+    expect(check()).toBeUndefined()
+  })
+
+  it("keeps the error when it can't tell whether a link is waiting", async () => {
+    const { links } = browser(null)
+    const missing = { subjectType: "order" as "invoice", subjectId: "o-1" }
+    await expect(links.checkSignIn(missing)).rejects.toThrow("order")
+    expect(links.store.getSnapshot().signInChecks[subjectKey(missing)]).toMatchObject({
+      needsSignIn: false,
+      state: "error"
+    })
   })
 })

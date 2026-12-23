@@ -994,11 +994,11 @@ only that file.
   pages without the key, after a slug or handle change, and after the page is deleted. Booking documents download
   through booking `canView`.
 - **Short links**: `subjects.bookingPage` with `url` returning the page's address (on its primary domain when ready),
-  the default `canShare` (whoever can see the page), and `grantView` allowing only the page's host and owners and admins
-  for private pages. `canManage` is the default, so every member sees and manages all of the organization's links.
-  `validateUrl` allows `http` and `https`. `baseUrl` is the app's address, and `hosts` is `domainHosts`' (below).
-  `notFound` renders the not-found page. Lists call `list({ owner: "org" })` in an organization and
-  `list({ owner: "user" })` in Personal. The dashboard's totals, top links and sources query the tables directly,
+  and a `canShare` that lets whoever can see the page make links to it, and only the page's host and owners and admins
+  make ones that let people see a private page. `canManage` is the default, so every member sees and manages all of the
+  organization's links. `validateUrl` allows `http` and `https`. `baseUrl` is the app's address, and `hosts` is
+  `domainHosts`' (below). `notFound` renders the not-found page. Lists call `list({ owner: "org" })` in an organization
+  and `list({ owner: "user" })` in Personal. The dashboard's totals, top links and sources query the tables directly,
   filtered to the workspace, since `list` doesn't sort by clicks.
 - **Click events and sources** come from the short-links change that records each click and passes the link's code to
   the destination. The booking page reads the code, keeps it in a 7-day cookie on that host, and the booking action

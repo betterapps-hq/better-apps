@@ -63,16 +63,18 @@ if (!mayEdit) throw new Response("You can't edit this list.", { status: 403 })
 - The `better-apps-guest` cookie holds a random secret. The id features see is a hash of the secret and the record, so
   showing it to other people never lets them act as that guest, and nobody can follow a guest from one record to
   another. There's no table.
-- The app sends the cookie, with `guestCookie`, when someone opens something shared with anyone. Without it, the guest
-  can still see the record, and their `author` is `null`.
+- Opening a short link for anyone sends the cookie. An app that shares records its own way sends it with `guestCookie`.
+  Without it, the guest can still see the record, and their `author` is `null`.
 - Clearing cookies, or another browser, makes a new guest. So nothing that counts people, such as a vote, can rely on a
   guest's id.
 
 ## What each feature shares and allows
 
 - **Short links** share the record of each link that
-  [grants access](../../../features/short-links/README.md#access-through-a-link) and that the browser opened: for
-  anyone, and without metadata. Opening one doesn't send the guest's cookie.
+  [grants access](../../../features/short-links/README.md#access-through-a-link) and that the browser opened, with the
+  `metadata` the app stored on the link. A link made for someone has them as its `person`, with their email address in
+  lowercase as the `id`. One that waits for sign-in shares nothing until the right person signs in. Opening a link for
+  anyone sends the guest's cookie.
 - **Comments** pass on what's shared of a record to its default threads and their comments, so a named person is the
   same person there.
 - **Reading** comments, reactions, mentions and attachments counts shares when the call carries the request.
@@ -83,8 +85,10 @@ if (!mayEdit) throw new Response("You can't edit this list.", { status: 403 })
 ## Keeping it safe
 
 - **A share only ever lets people see.** Anything more takes a rule the app wrote.
-- **A share made for a person is as good as a key.** Whoever its link or pass is forwarded to can act as that person. An
-  app that needs more checks that `actor` is signed in, and that their `emailVerified` address is the person's.
+- **A share made for a person is as good as a key.** Whoever its link or pass is forwarded to can act as that person.
+  For anything sensitive, make the short link with `signIn: true`, which takes an account with their verified address.
+  An app with its own guest system checks that `actor` is signed in, and that their `emailVerified` address is the
+  person's.
 - **Anyone can mean anyone.** An app whose rules let guests write should expect spam, and limit how fast they can.
 - **`anonymous` users have an account without a person behind it**, from Better Auth's anonymous sign-in. A rule that
   needs to know who someone is checks for it.

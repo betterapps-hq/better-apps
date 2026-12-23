@@ -11,8 +11,8 @@ const sorts = ["newest", "clicks"] as const satisfies readonly LinkSort[]
 /** Adds links to a URL to the table. */
 function insert({ database }: App, links: readonly Seed[]): void {
   const statement = database.sqlite.prepare(
-    `INSERT INTO shortLink (id, code, scope, owner, orgId, createdBy, url, grantsView, enabled, clicks, createdAt, updatedAt)
-     VALUES (?, ?, '', ?, ?, ?, 'https://docs.test/', 0, 1, ?, ?, 0)`
+    `INSERT INTO shortLink (id, code, scope, owner, orgId, createdBy, url, grantsView, signIn, enabled, clicks, createdAt, updatedAt)
+     VALUES (?, ?, '', ?, ?, ?, 'https://docs.test/', 0, 0, 1, ?, ?, 0)`
   )
   for (const [index, { id, owner, orgId, createdBy, clicks = 0, minute = 0 }] of links.entries()) {
     statement.run(id, `code-${index}`, owner, orgId, createdBy, clicks, Date.UTC(2026, 10, 9, 9, minute))

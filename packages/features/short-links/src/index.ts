@@ -18,7 +18,7 @@ export {
   type LinkPage,
   type ShortLinksFeature
 } from "./feature.js"
-export type { ShortLink, ShortLinkTarget } from "./link.js"
+export type { LinkOwner, NewShortLink, ShortLink, ShortLinkTarget } from "./link.js"
 export type {
   ClickDimension,
   ClicksByDayInput,
@@ -31,6 +31,7 @@ export type {
   LinkHost,
   LinkHosts,
   LinkOriginArgs,
+  LinkPerson,
   LinkRules,
   LinkSort,
   LinkSource,
@@ -43,7 +44,10 @@ export type {
   OwnerType,
   RecordClicksInput,
   RecordedClick,
+  RemovePersonInput,
   ResolveHostArgs,
+  ShareArgs,
+  SharedLink,
   ShortLinksOptions,
   SourceUrlArgs,
   SubjectTypeOf,

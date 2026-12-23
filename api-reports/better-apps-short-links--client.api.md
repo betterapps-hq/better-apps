@@ -8,6 +8,7 @@ import type { Actor } from 'better-apps';
 import type { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { CallOptions } from 'better-apps/client';
+import type { StandardSchemaV1 } from 'better-apps';
 import { Store } from 'better-apps/client';
 import type { SubjectArgs } from 'better-apps';
 
@@ -17,6 +18,15 @@ import type { SubjectArgs } from 'better-apps';
 export type AppLinkSubjectType<App> = ShortLinksFeatureOf<App> extends {
     options: infer Options extends ShortLinksOptions;
 } ? SubjectTypeOf<Options> : string;
+
+// @public
+export type BrowserLinkInput<SubjectType extends string = string> = Omit<CreateLinkInput<SubjectType>, "for" | "signIn"> & ({
+    for?: undefined;
+    signIn?: boolean | undefined;
+} | {
+    for: LinkPerson;
+    signIn: true;
+});
 
 // @public
 export type ClickDimension = "host" | "country" | "referrer" | "outcome";
@@ -71,8 +81,11 @@ export interface ClickTotalsInput extends DayRangeInput {
 export interface CreateLinkInput<SubjectType extends string = string> {
     code?: string | undefined;
     expiresAt?: Date | string | undefined;
+    for?: LinkPerson | undefined;
     grantsView?: boolean | undefined;
+    metadata?: Record<string, unknown> | null | undefined;
     owner?: OwnerType | undefined;
+    signIn?: boolean | undefined;
     // (undocumented)
     target: LinkTarget<SubjectType>;
 }
@@ -109,10 +122,25 @@ export interface LinkList {
 }
 
 // @public
+export type LinkOwner = {
+    type: OwnerType;
+    id: string;
+} | {
+    type: "app";
+    id: null;
+};
+
+// @public
 export interface LinkPage {
     cursor: string | null;
     // (undocumented)
     links: ShortLink[];
+}
+
+// @public
+export interface LinkPerson {
+    email: string;
+    name: string;
 }
 
 // @public
@@ -138,31 +166,35 @@ export function listKey(filter?: LinkFilter): string;
 export type LoadState = "idle" | "loading" | "ready" | "error";
 
 // @public
+export type NewShortLink = ShortLink & {
+    code: string;
+};
+
+// @public
 export type OwnerType = "user" | "org";
 
 // @public
 export interface ShortLink {
     clicks: number;
-    // (undocumented)
-    code: string;
+    code: string | null;
     // (undocumented)
     createdAt: Date;
-    createdBy: string;
+    createdBy: string | null;
     enabled: boolean;
     // (undocumented)
     expiresAt: Date | null;
+    for: LinkPerson | null;
     grantsView: boolean;
     // (undocumented)
     id: string;
     // (undocumented)
     lastClickedAt: Date | null;
+    metadata: Record<string, unknown> | null;
     orgId: string | null;
     // (undocumented)
-    owner: {
-        type: OwnerType;
-        id: string;
-    };
+    owner: LinkOwner;
     shortUrl: string | null;
+    signIn: boolean;
     // (undocumented)
     target: ShortLinkTarget;
     // (undocumented)
@@ -201,6 +233,8 @@ export interface ShortLinksOptions {
 export interface ShortLinksState {
     // (undocumented)
     lists: Readonly<Record<string, LinkList>>;
+    // (undocumented)
+    signInChecks: Readonly<Record<string, SignInCheck>>;
 }
 
 // @public
@@ -214,6 +248,18 @@ export type ShortLinkTarget = {
 };
 
 // @public
+export interface SignInCheck {
+    // (undocumented)
+    error: Error | null;
+    needsSignIn: boolean;
+    // (undocumented)
+    state: LoadState;
+}
+
+// @public
+export function subjectKey(input: LinkSubject): string;
+
+// @public
 export type SubjectTypeOf<Options extends ShortLinksOptions> = Options["subjects"] extends Readonly<Record<string, LinkRules>> ? keyof Options["subjects"] & string : never;
 
 // @public
@@ -224,6 +270,7 @@ export interface UpdateLinkInput {
     grantsView?: false | undefined;
     // (undocumented)
     id: string;
+    metadata?: Record<string, unknown> | null | undefined;
     url?: string | undefined;
 }
 
