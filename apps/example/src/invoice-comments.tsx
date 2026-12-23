@@ -11,7 +11,8 @@ import {
   useThread,
   useThreads,
   useUpdateAnchor,
-  type Subject
+  type Subject,
+  type Viewer
 } from "@better-apps/comments/react"
 import type { DraftHandoff } from "@better-apps/uploadcn/react"
 import {
@@ -34,6 +35,9 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  Field,
+  FieldLabel,
+  Input,
   Spinner,
   toast,
   ToggleGroup,
@@ -43,6 +47,8 @@ import {
   TooltipTrigger
 } from "@buildkitgg/shadcn"
 import { AlertRegion } from "@buildkitgg/shadcn-alerts-manager"
+import { Link, useLocation } from "@tanstack/react-router"
+import { BetterAppsClientError } from "better-apps/client"
 import {
   CheckIcon,
   EllipsisIcon,
@@ -54,7 +60,17 @@ import {
   Trash2Icon,
   XIcon
 } from "lucide-react"
-import { createContext, use, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react"
+import {
+  createContext,
+  use,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+  type RefObject
+} from "react"
 import { initials, SignInPrompt } from "./app-shell"
 import type { CommentTypes } from "./app-types"
 import { CommentReactions, RemoveReactionsMenu } from "./comment-reactions"
@@ -89,6 +105,9 @@ function anchorOn(field: string, root: HTMLElement) {
   return { kind: "element", value: elementAnchorFor(element, root, { clientX: box.right, clientY: box.top }) }
 }
 
+/** The id of the panel's heading. */
+const headingId = "comments-title"
+
 /** The id of the textarea that starts a thread. */
 const composerId = "new-comment"
 
@@ -121,6 +140,8 @@ type Filter = "open" | "resolved"
 
 interface InvoiceComments {
   subject: Subject<CommentTypes["subjectType"]>
+  /** Who's reading the comments, and what they can do with them. `null` until the comments load. */
+  commenter: Viewer | null
   /** The element that holds the invoice's details, which pins are placed in. */
   root: RefObject<HTMLElement | null>
   details: readonly Detail[]
@@ -162,6 +183,7 @@ export function InvoiceCommentsProvider({ subject, root, details, children }: Pr
   const [filter, setFilter] = useState<Filter>("open")
   const [highlight, setHighlight] = useState<InvoiceComments["highlight"]>({ field: null, threadId: null })
   const labels = new Map(details.map((detail) => [detail.field, detail.label]))
+  const { viewer: commenter } = useThreads<CommentTypes>(subject)
 
   // Points out the highlighted detail on the sheet, which the page renders without knowing about comments.
   useEffect(() => {
@@ -172,6 +194,7 @@ export function InvoiceCommentsProvider({ subject, root, details, children }: Pr
 
   const value: InvoiceComments = {
     subject,
+    commenter,
     root,
     details,
     labelOf: (field) => (field ? (labels.get(field) ?? "a detail") : "the invoice"),
@@ -223,12 +246,10 @@ export function CommentHere({ field, label }: Detail) {
 
 /**
  * The invoice's threads, newest activity first, with a form to start one. Someone signed out sees them only through a
- * share link, so for them it's read-only.
+ * share link, and can add to them when it was shared for commenting.
  */
 export function CommentsPanel() {
-  const readOnly = useViewer() === null
-  const context = useInvoiceComments()
-  const { subject, filter, setFilter } = context
+  const { subject, commenter, filter, setFilter } = useInvoiceComments()
   const { threads, state, error, hasMore, loadMore, refresh } = useThreads<CommentTypes>(subject)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const open = threads.filter((thread) => thread.status === "open")
@@ -236,9 +257,9 @@ export function CommentsPanel() {
   const shown = filter === "open" ? open : resolved
 
   return (
-    <section className="comments-panel" aria-labelledby="comments-title">
+    <section className="comments-panel" aria-labelledby={headingId}>
       <div className="comments-panel-head">
-        <h2 id="comments-title" ref={headingRef} tabIndex={-1}>
+        <h2 id={headingId} ref={headingRef} tabIndex={-1}>
           Comments
         </h2>
         <ToggleGroup
@@ -258,7 +279,8 @@ export function CommentsPanel() {
           <ToggleGroupItem value="resolved">Resolved {resolved.length}</ToggleGroupItem>
         </ToggleGroup>
       </div>
-      {readOnly ? <SignInPrompt>to comment on this invoice.</SignInPrompt> : <Composer />}
+      {/* Without a composer until it's known who's reading, so what one person typed never waits for the next. */}
+      {commenter && (commenter.canComment ? <Composer /> : <SignInPrompt>to comment on this invoice.</SignInPrompt>)}
       <AlertRegion manager={alerts} region={alertRegion} label="Comment alerts" />
       {state === "error" && (
         <Empty role="alert">
@@ -283,7 +305,7 @@ export function CommentsPanel() {
               <MessagesSquareIcon />
             </EmptyMedia>
             <EmptyTitle>{filter === "open" ? "No open threads" : "No resolved threads"}</EmptyTitle>
-            {!readOnly && (
+            {commenter?.canComment && (
               <EmptyDescription>
                 {filter === "open"
                   ? "Start a thread above, or hover a detail on the invoice to comment on it."
@@ -309,10 +331,85 @@ export function CommentsPanel() {
   )
 }
 
+/**
+ * A guest's name for their next comment: the one they gave last, until they type another. `null` for anyone else, whose
+ * name is known.
+ */
+function useGuestName() {
+  const author = useInvoiceComments().commenter?.author
+  const [typed, setTyped] = useState<string | null>(null)
+  return author?.type === "guest" ? { name: typed ?? author.name, setTyped } : null
+}
+
+interface GuestNameFieldProps {
+  guest: NonNullable<ReturnType<typeof useGuestName>>
+}
+
+/** Asks a guest for a name, which they can leave out. */
+function GuestNameField({ guest }: GuestNameFieldProps) {
+  const id = useId()
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>Your name (optional)</FieldLabel>
+      <Input
+        id={id}
+        autoComplete="name"
+        maxLength={100}
+        value={guest.name}
+        onChange={(event) => guest.setTyped(event.target.value)}
+      />
+    </Field>
+  )
+}
+
+/**
+ * Why a comment wasn't posted, with what to do about it: sign in again when the session ended, or load the comments
+ * again when they'd now be someone else's. What was typed stays until then.
+ */
+function WriteError({ id, error }: { id?: string | undefined; error: Error }) {
+  const { subject } = useInvoiceComments()
+  const { refresh } = useThreads<CommentTypes>(subject)
+  const { href } = useLocation()
+  const code = error instanceof BetterAppsClientError ? error.code : null
+  return (
+    <div className="write-error" role="alert">
+      <p id={id} className="form-error">
+        {error.message}
+      </p>
+      {code === "UNAUTHENTICATED" && (
+        <Button
+          render={<Link to="/sign-in" search={{ redirect: href }} target="_blank" />}
+          nativeButton={false}
+          variant="outline"
+          size="sm"
+        >
+          Open a new tab to sign in
+        </Button>
+      )}
+      {code === "CONFLICT" && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            // The form goes with whoever was typing, so focus moves to what stays.
+            document.getElementById(headingId)?.focus()
+            void refresh().catch(() => undefined)
+          }}
+        >
+          Load comments again
+        </Button>
+      )}
+    </div>
+  )
+}
+
 /** Starts a thread on the whole invoice, or on the detail picked on the sheet. */
 function Composer() {
+  const signedIn = useViewer() !== null
   const { subject, root, target, setTarget } = useInvoiceComments()
   const create = useCreateThread()
+  const guest = useGuestName()
   const [draft, setDraft] = useState<Draft>(emptyDraft)
   const files = useCommentFiles()
   const attachRef = useRef<HTMLButtonElement>(null)
@@ -330,12 +427,13 @@ function Composer() {
     setDraft(emptyDraft)
     let posted: Awaited<ReturnType<typeof create.mutate>>
     try {
-      posted = await create.mutate({ ...subject, body, anchor })
+      posted = await create.mutate({ ...subject, body, anchor, guestName: guest?.name })
     } catch {
       setDraft(sent)
       return
     }
     setTarget(null)
+    guest?.setTyped(null)
     await attachTo(picked, posted.comment.id)
   }
 
@@ -366,13 +464,15 @@ function Composer() {
           </Button>
         </p>
       )}
+      {guest && <GuestNameField guest={guest} />}
       <MentionTextarea
         id={composerId}
         target={subject}
+        mentions={signedIn}
         rows={3}
         maxLength={10_000}
         required
-        placeholder={target ? `Comment on ${target.label}` : "Comment on this invoice. Type @ to mention someone."}
+        placeholder={composerPlaceholder(target, signedIn)}
         draft={draft}
         onDraftChange={setDraft}
         onSubmitShortcut={() => void submit()}
@@ -380,17 +480,13 @@ function Composer() {
         aria-describedby={create.error ? "new-comment-error" : "new-comment-hint"}
       />
       <DraftFiles files={files} returnFocus={attachRef} />
-      {create.error && (
-        <p id="new-comment-error" className="form-error" role="alert">
-          {create.error.message}
-        </p>
-      )}
+      {create.error && <WriteError id="new-comment-error" error={create.error} />}
       <div className="composer-actions">
         <span id="new-comment-hint" className="composer-hint">
           {files.busy ? "Files are still uploading" : "Ctrl+Enter to send"}
         </span>
         <span className="composer-buttons">
-          <AttachButton files={files} buttonRef={attachRef} />
+          {signedIn && <AttachButton files={files} buttonRef={attachRef} />}
           <Button
             type="submit"
             size="sm"
@@ -405,18 +501,29 @@ function Composer() {
   )
 }
 
+/** What the composer suggests writing. Only someone with an account can mention people. */
+function composerPlaceholder(target: Detail | null, canMention: boolean) {
+  if (target) {
+    return `Comment on ${target.label}`
+  }
+  return canMention ? "Comment on this invoice. Type @ to mention someone." : "Comment on this invoice"
+}
+
 interface ThreadCardProps {
   thread: Thread
   /** Moves focus somewhere that stays, once this thread leaves the list. */
   onGone(): void
 }
 
-/** A thread with its comments, a reply form, and what can be done with it. Signed out, it only shows the comments. */
+/**
+ * A thread with its comments, and a reply form and what can be done with it for whoever can comment.
+ */
 function ThreadCard({ thread, onGone }: ThreadCardProps) {
   const viewer = useViewer()
-  const { root, details, labelOf, highlight, setHighlight } = useInvoiceComments()
+  const { root, commenter, details, labelOf, highlight, setHighlight } = useInvoiceComments()
   const { comments, users, state, isPending } = useThread<CommentTypes>(thread.id)
   const reply = useReply()
+  const guest = useGuestName()
   const resolve = useResolveThread()
   const reopen = useReopenThread()
   const remove = useDeleteComment()
@@ -430,7 +537,10 @@ function ThreadCard({ thread, onGone }: ThreadCardProps) {
   const place = labelOf(field)
   const titleId = `thread-${thread.id}-title`
   const replyId = `thread-${thread.id}-reply`
-  const canMove = viewer !== null && (viewer.isOwner || thread.createdBy === viewer.id)
+  const canComment = commenter?.canComment ?? false
+  const canModerate = commenter?.canModerate ?? false
+  // Whoever wrote the first comment started the thread.
+  const canMove = canModerate || (canComment && comments[0]?.mine === true)
   const nameOf = (userId: string) =>
     (userId === viewer?.id ? viewer.name : users[userId]?.name) ?? pickedName(userId) ?? undefined
 
@@ -444,11 +554,12 @@ function ThreadCard({ thread, onGone }: ThreadCardProps) {
     setDraft(emptyDraft)
     let posted: Awaited<ReturnType<typeof reply.mutate>>
     try {
-      posted = await reply.mutate({ threadId: thread.id, body })
+      posted = await reply.mutate({ threadId: thread.id, body, guestName: guest?.name })
     } catch {
       setDraft(sent)
       return
     }
+    guest?.setTyped(null)
     await attachTo(picked, posted.comment.id)
   }
 
@@ -521,13 +632,14 @@ function ThreadCard({ thread, onGone }: ThreadCardProps) {
     }
   }
 
-  // Writes don't return their author's name, so the viewer's own comments use the viewer's.
   const authorName = (comment: (typeof comments)[number]) => {
-    if (isPending(comment.id) || (comment.authorType === "user" && comment.authorId === viewer?.id)) {
-      return viewer?.name ?? "You"
-    }
     if (comment.authorType !== "user") {
-      return comment.authorName ?? "Unknown author"
+      // A guest needn't give a name.
+      return comment.authorName || (comment.authorType === "guest" ? "Guest" : "Unknown author")
+    }
+    // Writes don't return their author's name, so the viewer's own comments use the viewer's.
+    if (comment.mine) {
+      return viewer?.name ?? "You"
     }
     // A visitor with a share link gets the author's name on the comment, without their user id.
     return users[comment.authorId]?.name ?? comment.authorName ?? "Former user"
@@ -576,7 +688,7 @@ function ThreadCard({ thread, onGone }: ThreadCardProps) {
         {field && <MapPinIcon size={14} aria-hidden="true" style={{ color: "var(--pin)" }} />}
         <h3 id={titleId}>On {place}</h3>
         {thread.status === "resolved" && <Badge variant="secondary">Resolved</Badge>}
-        {viewer && (
+        {canComment && (
           <Tooltip>
             <TooltipTrigger
               render={
@@ -595,7 +707,7 @@ function ThreadCard({ thread, onGone }: ThreadCardProps) {
             <TooltipContent>{thread.status === "open" ? "Resolve" : "Reopen"}</TooltipContent>
           </Tooltip>
         )}
-        {(canMove || viewer?.isOwner) && (
+        {canMove && (
           <DropdownMenu>
             <DropdownMenuTrigger
               render={<Button variant="ghost" size="icon-xs" aria-label={`More for the thread on ${place}`} />}
@@ -603,34 +715,32 @@ function ThreadCard({ thread, onGone }: ThreadCardProps) {
               <EllipsisIcon />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {canMove && (
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <MapPinIcon />
-                    Move pin
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    <DropdownMenuRadioGroup
-                      value={field ?? ""}
-                      onValueChange={(value: string) =>
-                        void moveTo(details.find((detail) => detail.field === value) ?? null)
-                      }
-                    >
-                      <DropdownMenuRadioItem value="" closeOnClick>
-                        The whole invoice
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <MapPinIcon />
+                  Move pin
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup
+                    value={field ?? ""}
+                    onValueChange={(value: string) =>
+                      void moveTo(details.find((detail) => detail.field === value) ?? null)
+                    }
+                  >
+                    <DropdownMenuRadioItem value="" closeOnClick>
+                      The whole invoice
+                    </DropdownMenuRadioItem>
+                    {details.map((detail) => (
+                      <DropdownMenuRadioItem key={detail.field} value={detail.field} closeOnClick>
+                        {detail.label}
                       </DropdownMenuRadioItem>
-                      {details.map((detail) => (
-                        <DropdownMenuRadioItem key={detail.field} value={detail.field} closeOnClick>
-                          {detail.label}
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              )}
-              {viewer?.isOwner && (
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              {canModerate && (
                 <>
-                  {canMove && <DropdownMenuSeparator />}
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem variant="destructive" onClick={() => void deleteThread()}>
                     <Trash2Icon />
                     Delete thread
@@ -650,7 +760,7 @@ function ThreadCard({ thread, onGone }: ThreadCardProps) {
               comment={comment}
               author={authorName(comment)}
               pending={isPending(comment.id)}
-              own={comment.authorType === "user" && viewer !== null && comment.authorId === viewer.id}
+              canEdit={canComment && comment.mine}
               threadId={thread.id}
               nameOf={nameOf}
               onDelete={() => void deleteComment(comment.id)}
@@ -658,12 +768,8 @@ function ThreadCard({ thread, onGone }: ThreadCardProps) {
           </li>
         ))}
       </ol>
-      {reply.error && (
-        <p className="form-error" role="alert">
-          {reply.error.message}
-        </p>
-      )}
-      {viewer && (
+      {reply.error && <WriteError error={reply.error} />}
+      {canComment && (
         <CommentForm
           files={files}
           className="reply"
@@ -678,6 +784,7 @@ function ThreadCard({ thread, onGone }: ThreadCardProps) {
           <MentionTextarea
             id={replyId}
             target={{ threadId: thread.id }}
+            mentions={viewer !== null}
             rows={1}
             maxLength={10_000}
             required
@@ -687,9 +794,10 @@ function ThreadCard({ thread, onGone }: ThreadCardProps) {
             onSubmitShortcut={() => void submitReply()}
           />
           <DraftFiles files={files} returnFocus={attachRef} fallbackFocusId={replyId} />
+          {guest && draft.text.trim() !== "" && <GuestNameField guest={guest} />}
           {(draft.text.trim() !== "" || files.count > 0) && (
             <div className="reply-actions">
-              <AttachButton files={files} buttonRef={attachRef} />
+              {viewer && <AttachButton files={files} buttonRef={attachRef} />}
               {files.busy && <span className="composer-hint">Files are still uploading</span>}
               <Button
                 type="button"
@@ -719,21 +827,23 @@ interface CommentItemProps {
   comment: CommentRecord
   author: string
   pending: boolean
-  own: boolean
+  /** Whether it's the reader's own, which they can change. */
+  canEdit: boolean
   threadId: string
   nameOf(userId: string): string | undefined
   onDelete(): void
 }
 
-/** One comment, which its author can edit or delete, and anyone can react to. */
-function CommentItem({ comment, author, pending, own, threadId, nameOf, onDelete }: CommentItemProps) {
+/** One comment, which its author can edit or delete, and anyone signed in can react to. */
+function CommentItem({ comment, author, pending, canEdit, threadId, nameOf, onDelete }: CommentItemProps) {
   const viewer = useViewer()
+  const canModerate = useInvoiceComments().commenter?.canModerate ?? false
   const edit = useEditComment()
   const [editing, setEditing] = useState<Draft | null>(null)
   const menuRef = useRef<HTMLButtonElement>(null)
-  // A visitor with a share link gets each comment as text, with no body to edit.
+  // A visitor with a share link gets others' comments as text, without a body.
   const deleted = comment.deletedAt !== null || (comment.body === null && !comment.bodyText)
-  const canDelete = !deleted && !pending && (own || viewer?.isOwner === true)
+  const canDelete = canEdit || canModerate
   const editId = `comment-${comment.id}-edit`
   const when = formatTime(comment.createdAt)
 
@@ -752,13 +862,20 @@ function CommentItem({ comment, author, pending, own, threadId, nameOf, onDelete
     }
     const previous = editing
     setEditing(null)
-    requestAnimationFrame(() => menuRef.current?.focus())
     try {
       await edit.mutate({ commentId: comment.id, body })
     } catch (error) {
       setEditing(previous)
       reportError("The comment couldn’t be saved", error)
+      requestAnimationFrame(() => document.getElementById(editId)?.focus())
+      return
     }
+    // The menu is gone while the edit saves, so focus returns to it afterwards, unless it has moved on.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        menuRef.current?.focus()
+      }
+    })
   }
 
   return (
@@ -768,10 +885,12 @@ function CommentItem({ comment, author, pending, own, threadId, nameOf, onDelete
       </Avatar>
       <p className="comment-meta">
         <span className="author">{author}</span>
+        {/* Anyone can type any name, so a guest's says that's all it is. */}
+        {comment.authorType === "guest" && comment.authorName && <Badge variant="secondary">Guest</Badge>}
         <time dateTime={comment.createdAt.toISOString()}>{when}</time>
         {comment.editedAt && !deleted && <span>Edited</span>}
         {pending && <span>Sending</span>}
-        {(own || canDelete) && !deleted && !pending && (
+        {canDelete && !deleted && !pending && (
           <span className="comment-menu">
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -780,14 +899,14 @@ function CommentItem({ comment, author, pending, own, threadId, nameOf, onDelete
                     ref={menuRef}
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={`More for ${own ? "your" : `${author}’s`} comment from ${when}`}
+                    aria-label={`More for ${canEdit ? "your" : `${author}’s`} comment from ${when}`}
                   />
                 }
               >
                 <EllipsisIcon />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" style={{ width: "auto" }}>
-                {own && (
+                {canEdit && (
                   <DropdownMenuItem
                     onClick={() => {
                       setEditing(toDraft(comment.body as string, nameOf))
@@ -798,15 +917,11 @@ function CommentItem({ comment, author, pending, own, threadId, nameOf, onDelete
                     Edit
                   </DropdownMenuItem>
                 )}
-                {viewer?.isOwner && (
-                  <RemoveReactionsMenu commentId={comment.id} onRemoved={done} onError={reportError} />
-                )}
-                {canDelete && (
-                  <DropdownMenuItem variant="destructive" onClick={onDelete}>
-                    <Trash2Icon />
-                    Delete
-                  </DropdownMenuItem>
-                )}
+                {canModerate && <RemoveReactionsMenu commentId={comment.id} onRemoved={done} onError={reportError} />}
+                <DropdownMenuItem variant="destructive" onClick={onDelete}>
+                  <Trash2Icon />
+                  Delete
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </span>
@@ -827,6 +942,7 @@ function CommentItem({ comment, author, pending, own, threadId, nameOf, onDelete
           <MentionTextarea
             id={editId}
             target={{ threadId }}
+            mentions={viewer !== null}
             rows={2}
             maxLength={10_000}
             required

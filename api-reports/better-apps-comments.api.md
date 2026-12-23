@@ -15,11 +15,13 @@ import { FeatureSchema } from 'better-apps';
 import type { FieldAttribute } from 'better-apps';
 import { IdentityUser } from 'better-apps';
 import { MentionSource } from '@better-apps/mentions';
+import type { Share } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
 import type { SubjectArgs } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
+import type { SubjectRef } from 'better-apps';
 
 // @public
 export interface AdditionalFields {
@@ -67,7 +69,7 @@ export type ClientEvent = {
     id: string;
     type: "thread.created" | "comment.created" | "comment.edited" | "comment.deleted" | "comment.mentioned";
     thread: CommentThread;
-    comment: Comment_2;
+    comment: ShownComment;
 } | {
     id: string;
     type: "thread.updated" | "thread.resolved" | "thread.reopened" | "thread.anchorUpdated" | "thread.deleted";
@@ -79,7 +81,7 @@ type Comment_2 = {
     id: string;
     threadId: string;
     orgId: string;
-    authorType: "user" | "external" | "system";
+    authorType: Author["type"];
     authorId: string;
     authorName: string | null;
     format: string;
@@ -135,6 +137,7 @@ export const commentEvents: {
     "user.removed": EventDefinition<    {
     userId: string;
     }>;
+    "person.removed": EventDefinition<PersonRemovedData>;
 };
 
 // @public
@@ -147,6 +150,7 @@ export const commentModel = "comment";
 export interface CommentRules {
     // Warning: (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
     canComment: Check<SubjectArgs>;
+    canCommentWhenShared?: Check<SharedArgs> | undefined;
     canMention?: Check<{
         actor: Actor;
         thread: CommentThread;
@@ -196,6 +200,7 @@ export function comments<const Options extends CommentsOptions>(options: Options
         "user.removed": EventDefinition<    {
         userId: string;
         }>;
+        "person.removed": EventDefinition<PersonRemovedData>;
     };
     readonly subjects: Record<string, SubjectDefinition>;
     readonly grants: SubjectGrants;
@@ -225,57 +230,57 @@ export function comments<const Options extends CommentsOptions>(options: Options
         countThreads: ActionDefinition<StandardSchemaV1<CountThreadsInput<keyof Options["subjects"] & string>, CountThreadsInput<keyof Options["subjects"] & string>>, Record<string, ThreadCounts>> & {
             serverOnly?: false | undefined;
         };
-        createThread: ActionDefinition<StandardSchemaV1<CreateThreadInput<TypesOf<Options>>, CreateThreadInput<TypesOf<Options>>>, WriteResult<CommentThread & (Options["additionalFields"] extends {
+        createThread: ActionDefinition<StandardSchemaV1<CreateThreadInput<TypesOf<Options>> & ShownAuthor, CreateThreadInput<TypesOf<Options>> & ShownAuthor>, WriteResult<CommentThread & (Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>), Comment_2 & (Options["additionalFields"] extends {
         comment: infer Fields_1;
         } ? InferFields<Fields_1> : Record<never, never>)>> & {
             serverOnly?: false | undefined;
         };
-        reply: ActionDefinition<StandardSchemaV1<ReplyInput<TypesOf<Options>>, ReplyInput<TypesOf<Options>>>, WriteResult<CommentThread & (Options["additionalFields"] extends {
+        reply: ActionDefinition<StandardSchemaV1<ReplyInput<TypesOf<Options>> & ShownAuthor, ReplyInput<TypesOf<Options>> & ShownAuthor>, WriteResult<CommentThread & (Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>), Comment_2 & (Options["additionalFields"] extends {
         comment: infer Fields_1;
         } ? InferFields<Fields_1> : Record<never, never>)>> & {
             serverOnly?: false | undefined;
         };
-        editComment: ActionDefinition<StandardSchemaV1<EditCommentInput<TypesOf<Options>>, EditCommentInput<TypesOf<Options>>>, {
-        comment: Comment_2 & (Options["additionalFields"] extends {
+        editComment: ActionDefinition<StandardSchemaV1<EditCommentInput<TypesOf<Options>> & ShownAuthor, EditCommentInput<TypesOf<Options>> & ShownAuthor>, {
+        comment: ShownComment<Comment_2 & (Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>);
+        } ? InferFields<Fields_1> : Record<never, never>)>;
         droppedMentions: string[];
         }> & {
             serverOnly?: false | undefined;
         };
-        deleteComment: ActionDefinition<StandardSchemaV1<CommentTarget, CommentTarget>, {
-        comment: Comment_2 & (Options["additionalFields"] extends {
+        deleteComment: ActionDefinition<StandardSchemaV1<CommentTarget & ShownAuthor, CommentTarget & ShownAuthor>, {
+        comment: ShownComment<Comment_2 & (Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>);
+        } ? InferFields<Fields_1> : Record<never, never>)>;
         threadDeleted: boolean;
         }> & {
             serverOnly?: false | undefined;
         };
-        resolveThread: ActionDefinition<StandardSchemaV1<ThreadTarget, ThreadTarget>, CommentThread & (Options["additionalFields"] extends {
+        resolveThread: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, CommentThread & (Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>)> & {
             serverOnly?: false | undefined;
         };
-        reopenThread: ActionDefinition<StandardSchemaV1<ThreadTarget, ThreadTarget>, CommentThread & (Options["additionalFields"] extends {
+        reopenThread: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, CommentThread & (Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>)> & {
             serverOnly?: false | undefined;
         };
-        updateThread: ActionDefinition<StandardSchemaV1<UpdateThreadInput<TypesOf<Options>>, UpdateThreadInput<TypesOf<Options>>>, CommentThread & (Options["additionalFields"] extends {
+        updateThread: ActionDefinition<StandardSchemaV1<UpdateThreadInput<TypesOf<Options>> & ShownAuthor, UpdateThreadInput<TypesOf<Options>> & ShownAuthor>, CommentThread & (Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>)> & {
             serverOnly?: false | undefined;
         };
-        updateAnchor: ActionDefinition<StandardSchemaV1<UpdateAnchorInput<TypesOf<Options>>, UpdateAnchorInput<TypesOf<Options>>>, CommentThread & (Options["additionalFields"] extends {
+        updateAnchor: ActionDefinition<StandardSchemaV1<UpdateAnchorInput<TypesOf<Options>> & ShownAuthor, UpdateAnchorInput<TypesOf<Options>> & ShownAuthor>, CommentThread & (Options["additionalFields"] extends {
         thread: infer Fields;
         } ? InferFields<Fields> : Record<never, never>)> & {
             serverOnly?: false | undefined;
         };
-        deleteThread: ActionDefinition<StandardSchemaV1<ThreadTarget, ThreadTarget>, {
+        deleteThread: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, {
         threadId: string;
         }> & {
             serverOnly?: false | undefined;
@@ -307,6 +312,15 @@ export function comments<const Options extends CommentsOptions>(options: Options
         userId: string;
         }, {
         userId: string;
+        }>, UpkeepStep> & {
+            serverOnly?: true | undefined;
+        };
+        removePerson: ActionDefinition<StandardSchemaV1<{
+        id: string;
+        orgId?: string | null | undefined;
+        }, {
+        id: string;
+        orgId?: string | null | undefined;
         }>, UpkeepStep> & {
             serverOnly?: true | undefined;
         };
@@ -452,7 +466,9 @@ export type CommentThread = {
     status: "open" | "resolved";
     resolvedAt: Date | null;
     resolvedBy: string | null;
+    resolvedByType: Author["type"] | null;
     createdBy: string;
+    createdByType: Author["type"];
     createdAt: Date;
     lastActivityAt: Date;
     commentCount: number;
@@ -501,10 +517,10 @@ export interface GetThreadInput {
 // @public
 export interface HookArgs<Input> {
     actor: Actor | null;
-    // (undocumented)
     author: Author;
     // (undocumented)
     input: Input;
+    request: Request | null;
     thread: CommentThread | null;
 }
 
@@ -530,6 +546,7 @@ export const limits: {
     readonly maxCommentsPerPage: 100;
     readonly subjectsPerCount: 50;
     readonly suggestions: 10;
+    readonly guestName: 100;
 };
 
 // @public
@@ -555,10 +572,35 @@ export interface LiveViewer {
 }
 
 // @public
+export interface PersonRemovedData {
+    // (undocumented)
+    commentIds: string[];
+    id: string;
+    orgId?: string | null | undefined;
+}
+
+// @public
 export type ReplyInput<Types extends CommentsTypes = CommentsTypes> = Types["content"] & {
     id?: string | undefined;
     threadId: string;
     fields?: Partial<Types["commentFields"]> | undefined;
+};
+
+// @public
+export interface SharedArgs extends SubjectRef {
+    actor: Actor | null;
+    share: Share;
+}
+
+// @public
+export interface ShownAuthor {
+    // (undocumented)
+    author?: Author | null | undefined;
+}
+
+// @public
+export type ShownComment<Message = Comment_2> = Message & {
+    mine: boolean;
 };
 
 // @public
@@ -624,6 +666,7 @@ export interface ThreadPage<Thread = CommentThread> {
     // (undocumented)
     threads: Thread[];
     users: Record<string, IdentityUser>;
+    viewer: Viewer;
 }
 
 // @public
@@ -635,13 +678,14 @@ export interface ThreadTarget {
 // @public
 export interface ThreadWithComments<Thread = CommentThread, Message = Comment_2> {
     // (undocumented)
-    comments: Message[];
+    comments: ShownComment<Message>[];
     // (undocumented)
     cursor: string | null;
     // (undocumented)
     thread: Thread;
     // (undocumented)
     users: Record<string, IdentityUser>;
+    viewer: Viewer;
 }
 
 // @public
@@ -700,9 +744,17 @@ export interface UpkeepStep {
 }
 
 // @public
+export interface Viewer {
+    author: Author | null;
+    canComment: boolean;
+    // (undocumented)
+    canModerate: boolean;
+}
+
+// @public
 export interface WriteResult<Thread, Message> {
     // (undocumented)
-    comment: Message;
+    comment: ShownComment<Message>;
     droppedMentions: string[];
     // (undocumented)
     thread: Thread;

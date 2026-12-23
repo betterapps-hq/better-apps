@@ -185,7 +185,7 @@ const themeChoices: { value: Theme; label: string; icon: ReactNode }[] = [
 
 function roleOf(viewer: { isOwner: boolean } | null) {
   if (!viewer) {
-    return "Sign in to comment"
+    return "Sign in to manage invoices"
   }
   return viewer.isOwner ? "Workspace owner" : "Member"
 }

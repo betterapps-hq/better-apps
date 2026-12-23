@@ -32,22 +32,28 @@ import { modals } from "./ui"
 /** What a failed call says, for a toast. */
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Try again in a moment.")
 
+/** What a new link lets people do: see the invoice once they sign in, or at once, or comment on it too. */
+type Access = "sign-in" | "view" | "comment"
+
 /**
- * The invoice's short links, in a dialog: make one, optionally for anyone who has it, copy it, turn it off or on, and
- * delete it. Each shows how often it was opened, and the links' activity shows where they were opened.
+ * The invoice's short links, in a dialog: make one, optionally for anyone who has it to see the invoice or comment on
+ * it, copy it, turn it off or on, and delete it. Each shows how often it was opened, and the links' activity shows where
+ * they were opened.
  */
 export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number: string }) {
   const subject = { subjectType: "invoice", subjectId: invoiceId } as const
   const { links, state, error, cursor, loadMore, client } = useLinks(subject)
-  const [anyone, setAnyone] = useState(false)
+  const [access, setAccess] = useState<Access>("sign-in")
   const [busy, setBusy] = useState(false)
-  // The switch is a span, which a label's `for` can't name, so it points at its label and description.
-  const anyoneId = useId()
-
   async function create() {
     setBusy(true)
     try {
-      const link = await client.create({ target: subject, grantsView: anyone })
+      const link = await client.create({
+        target: subject,
+        grantsView: true,
+        signIn: access === "sign-in",
+        metadata: { canComment: access === "comment" }
+      })
       // A new link always has an address, since it's made where a host opens it.
       if (link.shortUrl !== null) {
         await copy(link.shortUrl)
@@ -71,22 +77,20 @@ export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number:
           <DialogDescription>Short links open this invoice. Turn one off or delete it at any time.</DialogDescription>
         </DialogHeader>
         <div className="share-create">
-          <Field orientation="horizontal">
-            <Switch
-              checked={anyone}
-              onCheckedChange={setAnyone}
-              aria-labelledby={`${anyoneId}-label`}
-              aria-describedby={`${anyoneId}-description`}
+          <div className="share-access">
+            <AccessSwitch
+              label="Anyone with the link can view"
+              description="Otherwise, people sign in to see the invoice."
+              checked={access !== "sign-in"}
+              onChange={(checked) => setAccess(checked ? "view" : "sign-in")}
             />
-            <FieldContent>
-              <FieldLabel id={`${anyoneId}-label`} onClick={() => setAnyone(!anyone)}>
-                Anyone with the link can view
-              </FieldLabel>
-              <FieldDescription id={`${anyoneId}-description`}>
-                Otherwise, people sign in to see the invoice.
-              </FieldDescription>
-            </FieldContent>
-          </Field>
+            <AccessSwitch
+              label="Anyone with the link can comment"
+              description="People don’t need an account, but they can add their name."
+              checked={access === "comment"}
+              onChange={(checked) => setAccess(checked ? "comment" : "view")}
+            />
+          </div>
           <Button aria-disabled={busy} onClick={() => !busy && void create()}>
             Create link
           </Button>
@@ -108,6 +112,35 @@ export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number:
         <LinkActivity links={links} />
       </DialogContent>
     </Dialog>
+  )
+}
+
+interface AccessSwitchProps {
+  label: string
+  description: string
+  checked: boolean
+  onChange(checked: boolean): void
+}
+
+/** One thing a new link can let people do. */
+function AccessSwitch({ label, description, checked, onChange }: AccessSwitchProps) {
+  // The switch is a span, which a label's `for` can't name, so it points at its label and description.
+  const id = useId()
+  return (
+    <Field orientation="horizontal">
+      <Switch
+        checked={checked}
+        onCheckedChange={onChange}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-description`}
+      />
+      <FieldContent>
+        <FieldLabel id={`${id}-label`} onClick={() => onChange(!checked)}>
+          {label}
+        </FieldLabel>
+        <FieldDescription id={`${id}-description`}>{description}</FieldDescription>
+      </FieldContent>
+    </Field>
   )
 }
 
@@ -137,8 +170,8 @@ function describe(link: ShortLink) {
     access = "Doesn’t open until the workspace domain is ready"
   } else if (!link.enabled) {
     access = "Off, so it doesn’t open"
-  } else if (link.grantsView) {
-    access = "Anyone with the link can view"
+  } else if (link.grantsView && !link.signIn) {
+    access = `Anyone with the link can ${link.metadata?.canComment === true ? "view and comment" : "view"}`
   }
   const opened =
     link.clicks === 0

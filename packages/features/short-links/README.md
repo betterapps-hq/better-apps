@@ -131,10 +131,10 @@ const allowed = await app.subjects.canView(actor, { subjectType: "invoice", subj
 ```
 
 The grant is for seeing the record only, for signed-in people and signed-out visitors alike. Writes keep the app's and
-each feature's own rules. A link that's turned off, has expired or was removed grants nothing from the next request on,
-and nor does one whose record moved to another organization. Only read checks that pass the request count the grant: the
-app's own, and reads in comments, reactions and mentions, which show the record's comments and reactions without letting
-the visitor add any.
+each feature's own rules, such as comments' [`canCommentWhenShared`](../comments/README.md#visitors-without-an-account),
+which can let a link's visitors comment. A link that's turned off, has expired or was removed grants nothing from the
+next request on, and nor does one whose record moved to another organization. Only checks that pass the request count
+the grant: the app's own, and those in comments, reactions, mentions and attachments.
 
 A link to an organization's record that grants access must be the organization's, so it doesn't depend on one member. A
 link someone made outside any organization stands for them instead: each time it's asked, it grants access only while
@@ -155,9 +155,12 @@ link's share in [`getVisitor`](../../core/better-apps/README.md#visitors), for t
 const target = { subjectType: "design", subjectId: "des_123" }
 await client.shortLinks.create({ target, grantsView: true, metadata: { canComment: true } })
 
-// On the server, in the app's own rule for commenting.
+// On the server, in the app's own rules. This one is comments', which hands it each share.
+canCommentWhenShared: ({ share }) => share.metadata?.canComment === true
+
+// Anywhere else, ask who's visiting.
 const { shares } = await app.subjects.getVisitor(target, { actor, request })
-const mayComment = shares.some((share) => share.metadata?.canComment === true)
+const mayRename = shares.some((share) => share.metadata?.canRename === true)
 ```
 
 - A browser can write it only to a record type with a `metadata` schema, which checks its shape, and with `canShare`,

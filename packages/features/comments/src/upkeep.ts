@@ -146,6 +146,58 @@ export async function removeUser(_config: Config, context: Context): Promise<Upk
 }
 
 /**
+ * Erases someone who never had an account, such as a client who left: the words, name and id on up to 90 of their
+ * comments, deleted ones included. The comments stay, so threads keep their shape. Each step emits `person.removed` with
+ * the comments it erased, and the last one also clears their id from the threads they started or resolved.
+ */
+export async function removePerson(_config: Config, context: Context): Promise<UpkeepStep> {
+  const { id, orgId } = context.input as { id: string; orgId?: string | null | undefined }
+  const inOrg = orgId === undefined ? [] : [{ field: "orgId", value: orgId ?? "" }]
+  const isPerson = (field: "authorType" | "createdByType" | "resolvedByType") => ({
+    field,
+    operator: "in" as const,
+    value: ["external", "guest"]
+  })
+  const comments = await context.db.findMany<Comment>({
+    model: commentModel,
+    where: [isPerson("authorType"), { field: "authorId", value: id }, ...inOrg],
+    sortBy: { field: "id", direction: "asc" },
+    limit: usersStep,
+    select: ["id"]
+  })
+  const commentIds = comments.map((comment) => comment.id)
+  const done = commentIds.length < usersStep
+  context.emit("person.removed", { id, ...(orgId === undefined ? {} : { orgId }), commentIds })
+  const operations: WriteOperation[] = []
+  if (commentIds.length > 0) {
+    operations.push({
+      type: "updateMany",
+      model: commentModel,
+      where: [{ field: "id", operator: "in", value: commentIds }],
+      update: { body: null, bodyText: "", authorName: null, authorId: "" }
+    })
+  }
+  if (done) {
+    operations.push(
+      {
+        type: "updateMany",
+        model: threadModel,
+        where: [isPerson("createdByType"), { field: "createdBy", value: id }, ...inOrg],
+        update: { createdBy: "" }
+      },
+      {
+        type: "updateMany",
+        model: threadModel,
+        where: [isPerson("resolvedByType"), { field: "resolvedBy", value: id }, ...inOrg],
+        update: { resolvedBy: null }
+      }
+    )
+  }
+  await context.db.batch(operations)
+  return { done }
+}
+
+/**
  * Recomputes `commentCount` and `lastActivityAt` for up to 50 threads, to repair data changed outside comments, such
  * as by a hand-written migration. Pass thread ids, or a subject and the cursor from the previous step.
  */

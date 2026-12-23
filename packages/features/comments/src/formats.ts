@@ -25,6 +25,11 @@ export function defineFormat<const Name extends string, Body>(format: BodyFormat
   return format
 }
 
+/** Text with each `@[` written as the literal `\@[`, so nothing in it reads as a mention. */
+export function escapeMentions(text: string): string {
+  return text.replace(/\\?@\[/g, "\\@[")
+}
+
 const textSchema: StandardSchemaV1<unknown, string> = {
   "~standard": {
     version: 1,

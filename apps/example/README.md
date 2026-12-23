@@ -31,22 +31,26 @@ Then open <http://127.0.0.1:4190>. `build` and `preview` run the production buil
   that starts a thread pinned to it, with an [`@better-apps/anchors`](../../packages/features/anchors/README.md) element
   anchor. Pins on the invoice count each detail's open threads and open the first one. Hovering a thread points out its
   detail. Threads can be replied to, resolved and reopened, and moved to another detail or the whole invoice. Their
-  authors can edit and delete their own comments. The UI is in `src/invoice-comments.tsx`; the hooks and the store come
+  authors can edit and delete their own comments. Someone without an account can comment when their link was shared for
+  it. They can give a name, and a badge beside it says they're a guest. The page asks `viewer` what whoever's reading
+  can do, and `mine` which comments are theirs. The UI is in `src/invoice-comments.tsx`; the hooks and the store come
   from `@better-apps/comments/react`.
 - **Mentions** use `useSuggestMentions`. Typing `@` in any comment box suggests people who can see the invoice, and
   picking one writes an [`@better-apps/mentions`](../../packages/features/mentions/README.md) token into the comment,
-  which shows as the person's name. The composer is `src/mention-textarea.tsx`.
+  which shows as the person's name. Guests get no suggestions. The composer is `src/mention-textarea.tsx`.
 - **Reactions** from [`@better-apps/reactions`](../../packages/features/reactions/README.md) attach to comments. Each
   person picks one of four emoji, and picking another replaces it (`maxPerUser: 1` in `src/features.ts`). Hovering or
   focusing a reaction shows who reacted with it. The workspace owner can remove a comment's reactions, all of them or
   one emoji's, from the comment's menu. The UI is in `src/comment-reactions.tsx`; a thread's comments load their
   reactions in one call.
 - **Short links** from [`@better-apps/short-links`](../../packages/features/short-links/README.md) share invoices. The
-  invoice's **Share** button opens a dialog that creates a link at `/s/{code}`, optionally one that lets anyone with it
-  view the invoice without signing in, and lists the invoice's links with how often each was opened. Each can be copied,
-  turned off and on, or deleted. Under them, the last 30 days show on which domain the links were opened, from which
-  country and referring site, and whether they gave access, through `clicksBy`. Countries come from Cloudflare, so they
-  show as unknown on your machine. Links are shared on the workspace's primary domain once it's ready, such as
+  invoice's **Share** button opens a dialog that creates a link at `/s/{code}` and lists the invoice's links with how
+  often each was opened. Two switches say whether anyone with the link can view the invoice, and whether they can also
+  comment. With both off, people sign in to see it. The dialog stores the second as the link's `metadata`,
+  `{ canComment }`, which comments' `canCommentWhenShared` reads in `src/features.ts`. Each link can be copied, turned
+  off and on, or deleted. Under them, the last 30 days show on which domain the links were opened, from which country
+  and referring site, and whether they gave access, through `clicksBy`. Countries come from Cloudflare, so they show as
+  unknown on your machine. Links are shared on the workspace's primary domain once it's ready, such as
   `acme.better-invoices.localhost:4190/s/{code}`, or else on its first ready domain, and on the app's own address while
   none is ready. A ready domain opens the workspace's links, and any other host, such as a pending domain, opens none.
   The example has no organizations, so a code is unique across the app on every host. Invoices open on the app's own
@@ -55,10 +59,10 @@ Then open <http://127.0.0.1:4190>. `build` and `preview` run the production buil
   `domainHosts`, and `src/better-apps.server.ts` connects them once the app exists. Browsers can't reach a custom domain
   such as `go.acme.com` on your machine, so it opens at `go.acme.com.better-invoices.localhost:4190`, where its links
   are shared too. Invoices are for signed-in people, so the invoice page checks
-  `app.subjects.canView(null, ref, { request })` for signed-out visitors, which a link that grants access allows. Such a
-  visitor also reads the invoice's comments, with their reactions and files, without a way to add any. The dialog is
-  `src/invoice-share.tsx`, its activity `src/link-activity.tsx`, the links are set up in `src/features.ts`, and
-  `src/routes/s/$.ts` serves them.
+  `app.subjects.canView(null, ref, { request })` for signed-out visitors, which a link for anyone allows. Such a visitor
+  also reads the invoice's comments, with their reactions and files. Someone who opened a link that waits for sign-in is
+  told the invoice was shared with them, through `useNeedsSignIn`. The dialog is `src/invoice-share.tsx`, its activity
+  `src/link-activity.tsx`, the links are set up in `src/features.ts`, and `src/routes/s/$.ts` serves them.
 - **Files** from [`@better-apps/attachments`](../../packages/features/attachments/README.md) go on invoices and on
   comments. The invoice page has a Files panel: add files with the button or by dropping them on the panel, watch each
   upload's progress, try a failed one again, open or download a file, move it up or down, and delete it. Whoever added a
@@ -94,8 +98,9 @@ Then open <http://127.0.0.1:4190>. `build` and `preview` run the production buil
   sign-in page has a button for each. Ada owns the workspace, so she moderates comments: she can delete any comment or
   thread, move any pin and remove reactions (`src/people.server.ts`). On the first start the app also writes a few
   conversations on the sample invoices as the demo people, with mentions and reactions, from
-  `src/db/seed-comments.server.ts`. Comments are for signed-in people, and visitors with a share link can read them.
-  Signing in or out reloads the page, so nothing loaded for one person stays in the browser.
+  `src/db/seed-comments.server.ts`. Signing in or out reloads the page, so nothing loaded for one person stays in the
+  browser. When that happens in another tab, comments notice on their next read and empty themselves, and
+  `src/router.tsx` then loads the rest of the page again.
 - `src/start.ts` only lets same-origin requests call server functions.
 
 ## Interface

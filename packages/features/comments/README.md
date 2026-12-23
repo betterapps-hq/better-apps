@@ -2,7 +2,7 @@
 
 Comment threads on any record an app owns, such as an invoice, a ticket or a preview deploy, optionally pinned to a spot
 inside it. Comments store only the record's type and id; the app's subject types say who can see it, and the rules here
-who can comment. Every write is one atomic batch through
+who can comment, with or without an account. Every write is one atomic batch through
 [`@better-apps/database-drizzle`](../../adapters/database-drizzle/README.md), on Cloudflare D1 as on any other SQL
 database.
 
@@ -61,17 +61,22 @@ to add the `commentThread` and `comment` tables to your schema.
   `countThreads` (open and total for up to 50 records in one grouped query) and `suggestMentions`.
 - Writes: `createThread`, `reply`, `editComment`, `deleteComment`, `resolveThread`, `reopenThread`, `updateThread`,
   `updateAnchor` and `deleteThread`.
-- Server only, through `app.api.comments`: `removeSubject`, `moveSubject`, `removeUser` and `recountThreads` for upkeep,
-  `canViewThread` for other features' recipient checks, and `toClientEvent` and `toClientEvents` for live updates.
+- Server only, through `app.api.comments`: `removeSubject`, `moveSubject`, `removeUser`, `removePerson` and
+  `recountThreads` for upkeep, `canViewThread` for other features' recipient checks, and `toClientEvent` and
+  `toClientEvents` for live updates.
 
 Reads return the users they name, from the identity adapter's `getUsers`. Users it can't find are left out, so show them
 as "Former user".
+
+`listThreads` and `getThread` also return a `viewer`: the `author` the caller's comments would have, and whether they
+`canComment` and `canModerate`. Each comment says whether it's `mine`, for whoever asked. So a page shows the right
+buttons without repeating the app's rules.
 
 ## Access
 
 - The app declares each subject type in `createBetterApps`, with `canView`, `getOrgId` and `publicRead` (see
   [Subjects](../../core/better-apps/README.md#subjects)). Comments add `canComment` for each, and optionally
-  `canModerate`, extra visibilities such as `staff`, a `metadata` schema and `canMention`.
+  `canCommentWhenShared`, `canModerate`, extra visibilities such as `staff`, a `metadata` schema and `canMention`.
 - One rule decides whether someone can see a thread: its organization must be its subject's, the subject's `canView`
   must pass, and the actor must pass the thread's visibility check. Reads, mentions and live updates all use it.
 - Threads and comments are subject types too, `comments.thread` and `comments.comment` (`commentSubjectTypes`), so other
@@ -79,16 +84,105 @@ as "Former user".
   nobody can see as records any more.
 - `NOT_FOUND` means the caller can't see it, and `FORBIDDEN` that they can see it but can't do this. Signed-out callers
   get `UNAUTHENTICATED`, except signed-out readers of public subjects, who get text with names and no user ids.
-- Reads count the [access grants](../../core/better-apps/README.md#access-grants) the request carries, such as a share
-  link to the subject: `listThreads`, `getThread` and `countThreads`. Someone the app's rules refuse then reads the
-  subject's default threads as a signed-out reader does, with names and no user ids. Writes never count a grant, so a
-  link never lets anyone comment, reply, resolve or delete. What's shared of the subject is shared of its default
-  threads and their comments too, as `comments.thread` and `comments.comment` subjects, so their reactions show.
+- Every action counts what the request says is [shared](../../core/better-apps/README.md#access-grants) with its
+  visitor, such as a link they opened. Someone the app's rules refuse then reads the subject's default threads as a
+  signed-out reader does, with names and no user ids. They can write only where the app says so, as
+  [Visitors without an account](#visitors-without-an-account) describes. What's shared of the subject is shared of its
+  default threads and their comments too, as `comments.thread` and `comments.comment` subjects, so their reactions show.
 - Server code that passes neither an actor nor a request is [trusted](../../core/better-apps/README.md#trusted-calls),
-  so it skips access checks. With `actor: null`, it's a signed-out caller. A trusted call still needs an author to
-  write: a user, or an external or system author with a name and an optional id. A guest can't be an author.
-- Before hooks run after the access check, keyed by action. They may change the input, but not the subject or thread. A
-  hook that throws a `CommentsError` returns its code; any other error returns `REJECTED_BY_HOOK`.
+  so it skips access checks. With `actor: null`, it's a signed-out caller. A trusted call still needs an `author` to
+  write: a user, a guest, or an external or system author with a name and an optional id.
+
+## Visitors without an account
+
+Sharing a record, such as with a [short link](../short-links/README.md#access-through-a-link), lets people read its
+comments. `canCommentWhenShared` says whether it also lets them comment:
+
+```ts
+comments({
+  subjects: {
+    invoice: {
+      canComment: ({ actor, subjectId }) => invoices.canEdit(actor, subjectId),
+      // `metadata` is what this app stored on the link.
+      canCommentWhenShared: ({ share }) => share.metadata?.canComment === true
+    }
+  }
+})
+```
+
+- It means what `canComment` means for a member: starting threads, replying, resolving and reopening them, and changing
+  their own. Nobody can, without it. It's asked when `canComment` doesn't already allow it, once for each `share`, and
+  one yes is enough. It counts on every request, so turning a link off, or changing its metadata, stops the next
+  comment.
+- It also gets the `actor`, or `null` for someone who isn't signed in, and the record. An app where people sign in to
+  comment adds `Boolean(actor) &&`.
+- `canComment` only ever runs for signed-in users who can see the record by the app's own rules, so one that always
+  returns `true` doesn't let in anyone with a link.
+- Sharing reaches a record's default threads, never extra visibilities such as `staff`, and never lets anyone moderate.
+
+### Who they comment as
+
+| Visitor                       | `authorType` | `authorName`                                |
+| ----------------------------- | ------------ | ------------------------------------------- |
+| Signed in                     | `user`       | `null`: look their name up with their id    |
+| A person a share was made for | `external`   | The name on the share                       |
+| A guest                       | `guest`      | The name they typed, or `""` if they didn't |
+
+- A guest is told from the next one by [a cookie](../../core/better-apps/docs/visitors.md#the-guests-id), so they can
+  change their own comments and nobody else's. Anyone can type any name, so say "Guest" beside it.
+- **A write from someone without an account says whose it is.** It sends back the `author` a read showed in its
+  `viewer`, with the name a guest typed. When that's no longer who the visitor is, the write is refused: with
+  `UNAUTHENTICATED` when a user's session ended, and `CONFLICT` when it's now someone else. So what a member types in a
+  page left open never goes out as a guest's, and what Ann types never as Sam's. The [client](#in-the-browser) does this
+  by itself. A signed-in user can leave the `author` out.
+- For a person a share was made for, the `id` in `viewer` is a hash, so a forwarded link doesn't show their address.
+- Threads hold `createdByType` and `resolvedByType` beside `createdBy` and `resolvedBy`, so only users are looked up at
+  the identity provider.
+
+### What they see
+
+Names, but no user ids, no metadata and no staff threads, in reads, writes and live events alike. Others' comments come
+as `bodyText`, without a `body`. Their own keep theirs, so they can edit them. A mention they type stays plain text, and
+`suggestMentions` refuses them with `FORBIDDEN`, since it would list an organization's members.
+
+### Erasing someone
+
+`removePerson({ id, orgId? })` erases someone who never had an account, such as a client who leaves: their words, their
+name and their id, on deleted comments too. The comments stay, empty, so threads keep their shape. The `id` is the
+share's `person.id`, which for a short link is the email address in lowercase, so the same one goes to
+`shortLinks.removePerson`. It takes a guest's id too. Without `orgId`, it covers every organization, and with `null`,
+only records of none. It works in steps, so call it until it's `done`:
+
+```ts
+while (!(await app.api.comments.removePerson({ id: "sam@client.example", orgId })).done);
+```
+
+## Before hooks
+
+Before hooks run after the access check, keyed by action. They get the `actor`, or `null` for a visitor without an
+account; the `author` the write belongs to, with the name a guest typed; the `request`, or `null` for server code
+without one; the `thread`, or `null` for `createThread`; and the `input`. They return the input, changed or not, or
+throw. They can't change the subject or thread. So an app can ask guests for a name, and limit how fast an address
+writes:
+
+```ts
+hooks: {
+  before: {
+    reply: async ({ author, request, input }) => {
+      if (author.type === "guest" && author.name === "") {
+        throw new CommentsError("INVALID_INPUT", "Add your name to reply.")
+      }
+      if (author.type !== "user") {
+        await limits.check(request?.headers.get("cf-connecting-ip"))
+      }
+      return input
+    }
+  }
+}
+```
+
+A hook that throws a `CommentsError` returns its code; any other error returns `REJECTED_BY_HOOK`. A link for anyone can
+attract spam, so an app that lets guests comment should limit them here.
 
 ## Writes
 
@@ -139,14 +233,24 @@ styles.
 
 ```tsx
 import { useCreateThread, useThreads } from "@better-apps/comments/react"
-import { BetterAppsProvider } from "@better-apps/react"
 
 function InvoiceComments({ invoiceId }: { invoiceId: string }) {
-  const { threads, state } = useThreads({ subjectType: "invoice", subjectId: invoiceId })
+  const invoice = { subjectType: "invoice", subjectId: invoiceId }
+  const { threads, viewer } = useThreads(invoice)
   const createThread = useCreateThread()
-  // Render the threads, and call createThread.mutate({ subjectType, subjectId, body }) from a form.
+  const post = (body: string, guestName?: string) => createThread.mutate({ ...invoice, body, guestName })
+  return (
+    <>
+      {viewer?.canComment && <Composer askName={viewer.author?.type === "guest"} onPost={post} />}
+      {threads.map((thread) => (
+        <Thread key={thread.id} id={thread.id} />
+      ))}
+    </>
+  )
 }
 ```
+
+Hooks need a `BetterAppsProvider` from [`@better-apps/react`](../../integrations/react/README.md) around them.
 
 - Writes are optimistic: the client makes each new thread's and comment's ULID, so a change shows at once under its
   final id, and a retry can't duplicate it. A refused write is rolled back and rethrown with the server's code.
@@ -156,27 +260,87 @@ function InvoiceComments({ invoiceId }: { invoiceId: string }) {
 - `dehydrate()` and `hydrate(snapshot)` carry a server render's loads to the browser, so the first paint has threads.
   Each Better Apps client has one store, so a router that hydrates `createCommentsClient(client)` and hooks under a
   `BetterAppsProvider` with that client share it.
-- The store holds what the signed-in person could see. If someone else signs in without a page load, call `reset()` or
-  create a new Better Apps client, so they never see the previous person's threads. `reset()` also cancels calls still
-  under way, which reject with `ABORTED`; a mutation hook whose write was cancelled goes back to `idle`.
-- Hooks: `useThreads(subject, { status, order })`, `useThread(id)`, `useThreadCounts(subjectType, subjectIds)`, which
-  splits lists over 50, `useSuggestMentions`, and a mutation hook per write, from `useCreateThread()` to
-  `useDeleteThread()`, each with `mutate`, `status`, `error` and `reset`.
+- The store holds what one person could see. If someone else signs in without a page load, call `reset()` or create a
+  new Better Apps client, so they never see the previous person's threads. `reset()` also cancels calls still under way,
+  which reject with `ABORTED`; a mutation hook whose write was cancelled goes back to `idle`.
+- The store resets itself when a read turns out to be for someone else, such as after a session ended in another tab,
+  and what's on screen loads again for them. `viewer` is `null` until it has, so a composer shown only while
+  `viewer.canComment` goes with whatever the previous person was typing. `onReset(listener)` hears each reset, to clear
+  what the app keeps elsewhere, such as drafts, or to load the rest of the page again.
+- Every write sends the `author` its page last showed. Handle `UNAUTHENTICATED` by asking for a sign-in, and `CONFLICT`
+  by loading the comments again.
+- `guestName` on `createThread` and `reply` is a guest's name for that comment. The store keeps it for their next ones,
+  as `viewer.author.name`, until the page reloads. It does nothing for anyone else.
 - To place a pin, pass a thread to `useAnchorPosition` from `@better-apps/anchors/react`, or `resolveAnchor` from
   `@better-apps/anchors/dom`.
 - Dates in core fields are `Date`s again in the store. Dates in additional fields stay ISO strings.
+
+### Hooks
+
+Each write hook returns `mutate`, `status`, `error` and `reset`. They work for whoever can comment, with or without an
+account.
+
+```tsx
+// A record's threads, the first 20 to start with.
+const { threads, viewer, users, state, error, hasMore, loadMore, refresh } = useThreads(invoice, { status: "open" })
+
+// A thread and its comments, oldest first. `isPending(id)` is true for one the server hasn't answered about yet.
+const { thread, comments, viewer, isPending } = useThread(threadId)
+comments.map((comment) => (comment.mine ? <OwnComment comment={comment} /> : <Comment comment={comment} />))
+
+// Open and total threads for a list of records, such as badges in a table. Lists over 50 take several calls.
+const counts = useThreadCounts("invoice", invoiceIds)
+counts["inv_42"]?.open
+
+// People to mention, for a thread or for a record without one yet. There are none for people a share let in.
+const { suggestions, search } = useSuggestMentions({ threadId })
+await search("ada")
+
+const createThread = useCreateThread()
+await createThread.mutate({ ...invoice, body: "Is this total right?", guestName: "Kim" })
+
+const reply = useReply()
+await reply.mutate({ threadId, body: "Yes, it includes tax." })
+
+const editComment = useEditComment()
+await editComment.mutate({ commentId, body: "Yes, tax is in it." })
+
+const deleteComment = useDeleteComment()
+await deleteComment.mutate({ commentId })
+
+const resolveThread = useResolveThread()
+await resolveThread.mutate({ threadId })
+
+const reopenThread = useReopenThread()
+await reopenThread.mutate({ threadId })
+
+const updateThread = useUpdateThread()
+await updateThread.mutate({ threadId, visibility: "staff" })
+
+const updateAnchor = useUpdateAnchor()
+await updateAnchor.mutate({ threadId, anchor: null })
+
+const deleteThread = useDeleteThread()
+await deleteThread.mutate({ threadId })
+
+// The store itself, for everything else.
+const comments = useComments<typeof app>()
+useEffect(() => comments.onReset(() => router.invalidate()), [comments])
+```
 
 ## Events
 
 `thread.created`, `thread.updated`, `comment.created`, `comment.edited` and `comment.deleted` (both with the previous
 body), `comment.mentioned` (one per mention), `thread.resolved`, `thread.reopened`, `thread.anchorUpdated` (with the
-previous anchor), `thread.deleted`, `thread.moved`, `subject.moved`, `subject.removed` and `user.removed`. They're
-written to the core's outbox in the same batch as the change and delivered at least once. They stay on the server;
-`toClientEvent({ event, viewer, request? })` turns one into what a viewer's browser may see. With the viewer's request,
-grants it carries count as they do for reads. `toClientEvents({ event, viewers })` does the same for many viewers, each
-`{ actor, request? }`, in order, with their access checked together, so each granting feature answers for all of them in
-one call.
+previous anchor), `thread.deleted`, `thread.moved`, `subject.moved`, `subject.removed`, `user.removed` and
+`person.removed`. They're written to the core's outbox in the same batch as the change and delivered at least once, with
+the `author` whose write it was. They stay on the server; `toClientEvent({ event, viewer, request? })` turns one into
+what a viewer's browser may see, with whether the comment is theirs. With the viewer's request, what's shared with them
+counts as it does for reads. `toClientEvents({ event, viewers })` does the same for many viewers, each
+`{ actor, request? }`, in order, with their access checked together, so each feature that shares records answers for all
+of them in one call. Pass each connection's request, since two guests see the same comment differently.
 
 `thread.deleted` and `thread.moved` list the thread's `commentIds`, so features attached to its comments, such as
 reactions, can clean up or move along. `removeSubject` emits `thread.deleted` for each thread it deletes, and
-`moveSubject` emits `thread.moved`, with `fromOrgId`, for each thread it moves.
+`moveSubject` emits `thread.moved`, with `fromOrgId`, for each thread it moves. `person.removed` carries the person's
+`id`, any `orgId`, and the `commentIds` erased in that step, so a feature that copied their words can erase them too.

@@ -1,12 +1,14 @@
 import { suggestMentions as suggestUsers } from "@better-apps/mentions"
 import type { Actor, BetterAppsEvent, IdentityUser, Where } from "better-apps"
 import { accessTo, canViewThread as canView, orgOf, requireView, subjectOf, viewThreads, visibleTo } from "./access.js"
+import { viewerOf, type Viewer } from "./authors.js"
 import { limits } from "./content.js"
 import { decodeCursor, encodeCursor } from "./cursor.js"
 import { CommentsError } from "./errors.js"
 import type { CommentEventData, ThreadEventData } from "./events.js"
 import { forbid, loadThread, lookupUsers, mentionScope, threadAccess, type Config, type Context } from "./runtime.js"
 import { commentModel, threadModel, type Comment, type CommentThread } from "./schema.js"
+import { commentUsers, showComment, showThread, threadUsers, type ShownComment } from "./shown.js"
 
 /** A page of threads, with the users they name. */
 export interface ThreadPage<Thread = CommentThread> {
@@ -15,37 +17,18 @@ export interface ThreadPage<Thread = CommentThread> {
   cursor: string | null
   /** Names and avatars by user id. Users the identity adapter can't find are missing; show them as "Former user". */
   users: Record<string, IdentityUser>
+  /** Who's reading, and what they may do with the record's default threads. */
+  viewer: Viewer
 }
 
 /** A thread with a page of its comments, oldest first. */
 export interface ThreadWithComments<Thread = CommentThread, Message = Comment> {
   thread: Thread
-  comments: Message[]
+  comments: ShownComment<Message>[]
   cursor: string | null
   users: Record<string, IdentityUser>
-}
-
-/** Signed-out readers get no user ids or metadata. */
-function publicThread(thread: CommentThread): CommentThread {
-  return { ...thread, createdBy: "", resolvedBy: null, metadata: null }
-}
-
-/** Signed-out readers get each comment as text with names filled in, and no user ids. */
-function publicComment(config: Config, comment: Comment, users: Record<string, IdentityUser>): Comment {
-  const format = config.formats.get(comment.format)
-  const names = (userId: string) => users[userId]?.name ?? undefined
-  const bodyText = comment.body === null || !format ? comment.bodyText : format.toText(comment.body, names)
-  const authorName = comment.authorType === "user" ? (users[comment.authorId]?.name ?? null) : comment.authorName
-  return { ...comment, authorId: "", authorName, body: null, bodyText, metadata: null }
-}
-
-/** The users a page of comments names: user authors, and everyone mentioned. */
-function namedUsers(config: Config, comments: readonly Comment[]): string[] {
-  return comments.flatMap((comment) => {
-    const format = config.formats.get(comment.format)
-    const mentioned = comment.body === null || !format ? [] : format.mentions(comment.body)
-    return comment.authorType === "user" ? [comment.authorId, ...mentioned] : mentioned
-  })
+  /** Who's reading, and what they may do with the thread. */
+  viewer: Viewer
 }
 
 function pageSize(requested: number | undefined, fallback: number): number {
@@ -66,11 +49,11 @@ export async function listThreads(config: Config, context: Context): Promise<Thr
   const { subjectType, subjectId } = input
   const rules = subjectOf(config.subjects, subjectType)
   const ref = { subjectType, subjectId }
-  const access = await accessTo(rules, context.subjects, context, ref, "default", context.request)
+  const access = await accessTo(rules, context.subjects, context, ref, "default")
   let visibilities: string[] = ["default"]
   if (context.trusted) {
     visibilities = ["default", ...Object.keys(rules.visibility ?? {})]
-  } else if (context.actor && access.view && !access.granted) {
+  } else if (context.actor && access.view && !access.asPublic) {
     visibilities = await visibleTo(rules, { actor: context.actor, subjectType, subjectId })
   }
   requireView(access)
@@ -112,21 +95,18 @@ export async function listThreads(config: Config, context: Context): Promise<Thr
   const threads = rows.slice(0, limit)
   const last = threads.at(-1)
   const cursor = rows.length > limit && last ? encodeCursor(last[orderField], last.id) : null
-  // Someone who sees the threads only through a grant, such as a share link, sees them as a signed-out reader does.
-  if ((!context.actor && !context.trusted) || access.granted) {
-    return { threads: threads.map(publicThread), cursor, users: {} }
+  return {
+    threads: threads.map((thread) => showThread(access, thread)),
+    cursor,
+    users: access.asPublic ? {} : await lookupUsers(context, threads.flatMap(threadUsers)),
+    viewer: await viewerOf(context, access, ref)
   }
-  const users = await lookupUsers(
-    context,
-    threads.flatMap((thread) => [thread.createdBy, thread.resolvedBy ?? ""])
-  )
-  return { threads, cursor, users }
 }
 
 export async function getThread(config: Config, context: Context): Promise<ThreadWithComments> {
   const input = context.input as { threadId: string; cursor?: string | undefined; limit?: number | undefined }
   const thread = await loadThread(context, input.threadId)
-  const { access } = await threadAccess(config, context, thread, context.request)
+  const { access } = await threadAccess(config, context, thread)
   requireView(access)
   const limit = pageSize(input.limit, limits.commentsPerPage)
   const after = input.cursor === undefined ? undefined : decodeCursor(input.cursor)
@@ -143,16 +123,15 @@ export async function getThread(config: Config, context: Context): Promise<Threa
   const comments = rows.slice(0, limit)
   const last = comments.at(-1)
   const cursor = rows.length > limit && last ? encodeCursor(last.createdAt, last.id) : null
-  const users = await lookupUsers(context, [thread.createdBy, thread.resolvedBy ?? "", ...namedUsers(config, comments)])
-  if ((!context.actor && !context.trusted) || access.granted) {
-    return {
-      thread: publicThread(thread),
-      comments: comments.map((comment) => publicComment(config, comment, users)),
-      cursor,
-      users: {}
-    }
+  const named = commentUsers(config, comments)
+  const users = await lookupUsers(context, access.asPublic ? named : [...threadUsers(thread), ...named])
+  return {
+    thread: showThread(access, thread),
+    comments: comments.map((comment) => showComment(config, access, comment, users)),
+    cursor,
+    users: access.asPublic ? {} : users,
+    viewer: await viewerOf(context, access, thread)
   }
-  return { thread, comments, cursor, users }
 }
 
 export async function countThreads(
@@ -255,7 +234,9 @@ export async function suggestMentions(config: Config, context: Context): Promise
       status: "open",
       resolvedAt: null,
       resolvedBy: null,
+      resolvedByType: null,
       createdBy: "",
+      createdByType: "user",
       createdAt: now,
       lastActivityAt: now,
       commentCount: 0,
@@ -264,6 +245,8 @@ export async function suggestMentions(config: Config, context: Context): Promise
   }
   const { access } = await threadAccess(config, context, thread)
   requireView(access)
+  // Suggestions list an organization's members, which is more than people outside it may see.
+  forbid(!access.asPublic, "You can't mention people here.")
   forbid(access.comment, "You can't comment here.")
   return suggestUsers(mentionScope(config, context, thread), input.query, limits.suggestions)
 }
@@ -286,7 +269,7 @@ export type ClientEvent =
       id: string
       type: "thread.created" | "comment.created" | "comment.edited" | "comment.deleted" | "comment.mentioned"
       thread: CommentThread
-      comment: Comment
+      comment: ShownComment
     }
   | {
       id: string
@@ -313,15 +296,16 @@ const threadEventTypes = new Set([
 export interface LiveViewer {
   /** Who's connected: a signed-in user, or `null` for a signed-out visitor. */
   actor: Actor | null
-  /** Their request, so a grant it carries, such as a share link, counts as it does for reads. */
+  /** Their request, so what's shared with it, such as a link they opened, counts as it does for reads. */
   request?: Request | null | undefined
 }
 
 /**
  * Turns a server event into one a viewer's browser may see, for a live updates feature. It returns `null` when the
  * viewer can't see the thread, and leaves out previous bodies and anchors. Threads and comments keep the fields reads
- * return, so applying an event never blanks what a read showed. `comment.mentioned` only reaches the user it mentions.
- * With the viewer's `request`, a grant it carries, such as a share link, counts as it does for reads.
+ * return to that viewer, whether a comment is theirs included, so applying an event never blanks what a read showed.
+ * `comment.mentioned` only reaches the user it mentions. With the viewer's `request`, what's shared with it, such as a
+ * link they opened, counts as it does for reads.
  */
 export async function toClientEvent(config: Config, context: Context): Promise<ClientEvent | null> {
   const { event, viewer, request } = context.input as {
@@ -333,7 +317,7 @@ export async function toClientEvent(config: Config, context: Context): Promise<C
   return shown ?? null
 }
 
-/** `toClientEvent` for many viewers, in order, with their access checked together, such as by one grant call. */
+/** `toClientEvent` for many viewers, in order, with their access checked together and what's shared read once. */
 export async function toClientEvents(config: Config, context: Context): Promise<(ClientEvent | null)[]> {
   const { event, viewers } = context.input as { event: BetterAppsEvent; viewers: readonly LiveViewer[] }
   return clientEvents(config, context, event, viewers)
@@ -364,22 +348,20 @@ async function clientEvents(
     }))
   )
   const viewOf = new Map(asked.map((index, position) => [index, views[position] ?? null]))
-  // Someone who sees the thread only through a grant sees it as a signed-out reader does.
-  const hiddenFor = (index: number) => viewers[index]?.actor === null || viewOf.get(index) === "granted"
-  let hiddenComment = data.comment
-  if (data.comment && asked.some((index) => viewOf.get(index) && hiddenFor(index))) {
-    const users = await lookupUsers(context, namedUsers(config, [data.comment]))
-    hiddenComment = publicComment(config, data.comment, users)
-  }
+  // Names are looked up once, for viewers who get them in place of user ids.
+  const users =
+    data.comment && views.some((view) => view?.asPublic)
+      ? await lookupUsers(context, commentUsers(config, [data.comment]))
+      : {}
   return viewers.map((_, index) => {
-    if (!viewOf.get(index)) {
+    const view = viewOf.get(index)
+    if (!view) {
       return null
     }
-    const hidden = hiddenFor(index)
-    const thread = hidden ? publicThread(data.thread) : data.thread
-    const comment = hidden ? hiddenComment : data.comment
-    return comment && commentEventTypes.has(event.type)
-      ? ({ id: event.id, type: event.type, thread, comment } as ClientEvent)
-      : ({ id: event.id, type: event.type, thread } as ClientEvent)
+    const { id, type } = event
+    const thread = showThread(view, data.thread)
+    return data.comment && commentEventTypes.has(type)
+      ? ({ id, type, thread, comment: showComment(config, view, data.comment, users) } as ClientEvent)
+      : ({ id, type, thread } as ClientEvent)
   })
 }

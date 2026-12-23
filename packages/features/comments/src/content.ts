@@ -1,7 +1,7 @@
 import type { AnchorKind } from "@better-apps/anchors"
 import type { FieldAttribute, StandardSchemaV1 } from "better-apps"
 import { CommentsError } from "./errors.js"
-import type { BodyFormat } from "./formats.js"
+import { escapeMentions, textFormat, type BodyFormat } from "./formats.js"
 
 /** Size and count limits. Queries that pass lists of ids stay under D1's 100 bound parameters. */
 export const limits = {
@@ -14,7 +14,9 @@ export const limits = {
   commentsPerPage: 50,
   maxCommentsPerPage: 100,
   subjectsPerCount: 50,
-  suggestions: 10
+  suggestions: 10,
+  /** The longest name a guest can type, in characters. */
+  guestName: 100
 } as const
 
 const encoder = new TextEncoder()
@@ -74,6 +76,23 @@ export async function checkContent(
     throw new CommentsError("LIMIT_EXCEEDED", `A comment can mention at most ${limits.mentions} people.`)
   }
   return { format: name, body: sanitized, bodyText: format.toText(sanitized), mentions }
+}
+
+/**
+ * A checked body from someone who can't mention anyone, such as a guest. In text, their mentions stay as they typed
+ * them. A body in another format can't have any, since a reader would see the user's name.
+ */
+export async function withoutMentions(
+  formats: ReadonlyMap<string, BodyFormat>,
+  content: CheckedContent
+): Promise<CheckedContent> {
+  if (content.mentions.length === 0) {
+    return content
+  }
+  if (content.format !== textFormat.name) {
+    throw new CommentsError("FORBIDDEN", "You can't mention people here.")
+  }
+  return checkContent(formats, content.format, escapeMentions(content.body as string))
 }
 
 /** A thread's anchor as stored. */

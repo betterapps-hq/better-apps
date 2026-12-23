@@ -52,9 +52,12 @@ if (!mayEdit) throw new Response("You can't edit this list.", { status: 403 })
 - **A named person is `external`**, with the share's `person.id`. That id must differ from the id of anyone else the app
   names as an `external` author, such as `pass:42`, since features tell people apart by it.
 - **A guest has their own type**, so readers can be shown that nobody checked who they are. Their empty name leaves the
-  label, such as "Guest", to the interface and its language.
+  label, such as "Guest", to the interface and its language. A name they type proves nothing.
 - An action's own `actor` and `author` stay `null` for both, so nothing opens up by accident: a feature that never calls
   `getVisitor` treats them as signed out.
+- **A page can outlive its visitor.** A session ends in another tab, or another person's link is opened there. So
+  comments ask each write from someone without an account to say which author its page showed, and refuse it once that's
+  someone else.
 - To act for a visitor, server code passes features the `request`. An `author` alone makes a
   [trusted call](../README.md#trusted-calls), which skips every check.
 
@@ -75,10 +78,16 @@ if (!mayEdit) throw new Response("You can't edit this list.", { status: 403 })
   `metadata` the app stored on the link. A link made for someone has them as its `person`, with their email address in
   lowercase as the `id`. One that waits for sign-in shares nothing until the right person signs in. Opening a link for
   anyone sends the guest's cookie.
-- **Comments** pass on what's shared of a record to its default threads and their comments, so a named person is the
-  same person there.
+- **Comments** let someone comment when the app's
+  [`canCommentWhenShared`](../../../features/comments/README.md#visitors-without-an-account) says a share does. Their
+  comments belong to the visitor's `author`, with a name if a guest typed one, so they can change their own. What's
+  shared of a record is shared of its default threads and their comments too, so a named person is the same person
+  there.
 - **Reading** comments, reactions, mentions and attachments counts shares when the call carries the request.
-- **Writing** with a visitor's request takes a signed-in user, whatever was shared.
+- **Writing** anything else with a visitor's request, such as a reaction or a file, takes a signed-in user, whatever was
+  shared.
+- **When someone leaves**, call `removePerson({ id, orgId? })` with the `id` of their share's `person`. Comments' erases
+  what they wrote, and short links' removes the links made for them.
 - An app with its own guest system can share records through [a small feature of its own](../README.md#access-grants).
   When several features share, the last person comes from the feature listed last.
 
@@ -89,6 +98,7 @@ if (!mayEdit) throw new Response("You can't edit this list.", { status: 403 })
   For anything sensitive, make the short link with `signIn: true`, which takes an account with their verified address.
   An app with its own guest system checks that `actor` is signed in, and that their `emailVerified` address is the
   person's.
-- **Anyone can mean anyone.** An app whose rules let guests write should expect spam, and limit how fast they can.
+- **Anyone can mean anyone.** An app whose rules let guests write should expect spam, and limit how fast they can, such
+  as in comments' [before hooks](../../../features/comments/README.md#before-hooks), which get the `request`.
 - **`anonymous` users have an account without a person behind it**, from Better Auth's anonymous sign-in. A rule that
   needs to know who someone is checks for it.

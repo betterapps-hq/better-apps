@@ -13,9 +13,11 @@ import { CallOptions } from 'better-apps/client';
 import type { FieldAttribute } from 'better-apps';
 import type { IdentityUser } from 'better-apps';
 import { Serialized } from 'better-apps/client';
+import type { Share } from 'better-apps';
 import type { StandardSchemaV1 } from 'better-apps';
 import { Store } from 'better-apps/client';
 import type { SubjectArgs } from 'better-apps';
+import type { SubjectRef } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "CommentsFeatureOf" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "TypesOf" needs to be exported by the entry point client.d.ts
@@ -37,7 +39,7 @@ export type CommentsClient<Types extends CommentsTypes = CommentsTypes> = Return
 // @public
 export interface CommentsState<Thread = CommentThread, Message = Comment_2> {
     // (undocumented)
-    comments: Readonly<Record<string, Message>>;
+    comments: Readonly<Record<string, ShownComment<Message>>>;
     // Warning: (ae-forgotten-export) The symbol "ThreadCounts" needs to be exported by the entry point client.d.ts
     //
     // (undocumented)
@@ -64,6 +66,11 @@ export function createCommentsClient<App = BetterApp>(client: BetterAppsClient<A
 export type DehydratedComments = Serialized<CommentsState>;
 
 // @public
+export interface GuestName {
+    guestName?: string | undefined;
+}
+
+// @public
 export function isUlid(value: unknown): value is string;
 
 // @public
@@ -79,6 +86,11 @@ export interface ListOptions {
 
 // @public
 export type LoadState = "idle" | "loading" | "ready" | "error";
+
+// @public
+export type ShownComment<Message = Comment_2> = Message & {
+    mine: boolean;
+};
 
 // @public
 export interface Subject<SubjectType extends string = string> {
@@ -103,6 +115,7 @@ export interface ThreadComments {
     ids: string[];
     // (undocumented)
     state: LoadState;
+    viewer: Viewer | null;
 }
 
 // @public
@@ -123,14 +136,23 @@ export interface ThreadList {
     subjectId: string;
     // (undocumented)
     subjectType: string;
+    viewer: Viewer | null;
 }
 
 // @public
 export function ulid(time?: number): string;
 
+// @public
+export interface Viewer {
+    author: Author | null;
+    canComment: boolean;
+    // (undocumented)
+    canModerate: boolean;
+}
+
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:14:5 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:18:5 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -1,4 +1,4 @@
-import type { ActionContext, Actor, Share, SubjectArgs, SubjectCheck, SubjectRef, Subjects } from "better-apps"
+import type { ActionContext, Actor, Author, Share, SubjectArgs, SubjectCheck, SubjectRef, Subjects } from "better-apps"
 import { CommentsError } from "./errors.js"
 import type { CommentRules } from "./options.js"
 import type { CommentThread } from "./schema.js"
@@ -11,22 +11,26 @@ export interface Access {
   /** Whether the caller is signed out and the subject isn't public, so signing in might help. */
   signInMayHelp: boolean
   /**
-   * Whether only a grant the request carries, such as a share link, lets the caller see the threads. Such a caller sees
-   * them as a signed-out reader does, and can't comment.
+   * Whether the caller sees threads as the public does: names in place of user ids, and no metadata. It's so for anyone
+   * signed out, and for anyone only a share lets in, signed in or not.
    */
-  granted: boolean
+  asPublic: boolean
+  /** Who the caller's comments belong to, or `null` for someone unknown. */
+  author: Author | null
 }
 
 /** Who a call acts as, which its context says. Access checks pass for a trusted call. */
-export type Caller = Pick<ActionContext<unknown>, "actor" | "trusted">
-
-const everything: Access = { view: true, comment: true, moderate: true, signInMayHelp: false, granted: false }
+export type Caller = Pick<ActionContext<unknown>, "actor" | "author" | "request" | "trusted">
 
 /** Access that allows nothing. */
-export const nothing: Access = { view: false, comment: false, moderate: false, signInMayHelp: false, granted: false }
-
-/** Access that lets the caller read a subject's default threads through a grant, and nothing more. */
-const grantedView: Access = { ...nothing, view: true, granted: true }
+export const nothing: Access = {
+  view: false,
+  comment: false,
+  moderate: false,
+  signInMayHelp: false,
+  asPublic: true,
+  author: null
+}
 
 /** The comment rules registered for a subject type, or `INVALID_INPUT`. */
 export function subjectOf(rules: Readonly<Record<string, CommentRules>>, subjectType: string): CommentRules {
@@ -54,22 +58,38 @@ export async function visibleTo(rules: CommentRules, args: SubjectArgs): Promise
 }
 
 /**
- * What a caller may do with the threads of a subject in one visibility. Reads pass the request, so a grant it carries,
- * such as a share link, lets the caller read the subject's default threads; writes leave it out.
+ * What a caller may do with the threads of a subject in one visibility, and who their comments belong to. The app's
+ * rules for its users come first. Where they don't already allow everything, whatever was shared through the request,
+ * such as a link its sender opened, lets them read the subject's default threads, and comment on them when the app's
+ * `canCommentWhenShared` says so. A share never lets anyone moderate.
  */
 export async function accessTo(
   rules: CommentRules,
   subjects: Subjects,
   caller: Caller,
   ref: SubjectRef,
-  visibility: string,
-  request?: Request | null
+  visibility: string
 ): Promise<Access> {
-  const access = await accessByRules(rules, subjects, caller, ref, visibility)
-  if (access.view || !request || visibility !== "default") {
+  const { actor, author, request } = caller
+  const access = { ...(await accessByRules(rules, subjects, caller, ref, visibility)), author }
+  const { canCommentWhenShared } = rules
+  const isSettled = access.view && !access.asPublic && (access.comment || !canCommentWhenShared)
+  if (isSettled || !request || visibility !== "default") {
     return access
   }
-  return (await subjects.canView(caller.actor, ref, { request })) ? grantedView : access
+  const visitor = await subjects.getVisitor(ref, { actor, request })
+  if (visitor.shares.length === 0) {
+    return access
+  }
+  const answers = canCommentWhenShared
+    ? await Promise.all(visitor.shares.map(async (share) => canCommentWhenShared({ share, actor, ...ref })))
+    : []
+  return {
+    ...access,
+    view: true,
+    comment: access.comment || answers.includes(true),
+    author: author ?? visitor.author
+  }
 }
 
 async function accessByRules(
@@ -80,7 +100,7 @@ async function accessByRules(
   visibility: string
 ): Promise<Access> {
   if (caller.trusted) {
-    return everything
+    return { ...nothing, view: true, comment: true, moderate: true, asPublic: false }
   }
   const { actor } = caller
   if (!actor) {
@@ -97,7 +117,7 @@ async function accessByRules(
     return nothing
   }
   const [comment, moderate] = await Promise.all([rules.canComment(args), rules.canModerate?.(args) ?? false])
-  return { view: true, comment, moderate, signInMayHelp: false, granted: false }
+  return { ...nothing, view: true, comment, moderate, asPublic: false }
 }
 
 /** Refuses a read the caller can't make: `UNAUTHENTICATED` when signing in might help, else `NOT_FOUND`. */
@@ -109,8 +129,8 @@ export function requireView(access: Access): void {
   }
 }
 
-/** How someone sees a thread: by the app's rules, only through a grant their request carries, or not at all. */
-export type ThreadView = "rules" | "granted" | null
+/** How someone who can see a thread sees it, and which comments in it are theirs. */
+export type ThreadView = Pick<Access, "asPublic" | "author">
 
 /**
  * The one rule for whether people can see threads: a thread's organization must be its subject's current one, the
@@ -122,38 +142,41 @@ export async function canViewThreads(
   subjects: Subjects,
   pairs: readonly { actor: Actor | null; thread: CommentThread }[]
 ): Promise<boolean[]> {
-  return (await viewThreads(rules, subjects, pairs)).map((view) => view !== null)
+  return viewThreadsByRules(rules, subjects, pairs, await inPlace(rules, subjects, pairs))
 }
 
 /**
- * How each viewer sees a thread, by the rule `canViewThreads` applies. A pair with the viewer's request may also see a
- * default thread through a grant it carries, such as a share link to its subject, asked once for the threads the
- * app's rules refuse. Only reads about the person who made the request pass it.
+ * How each viewer sees a thread, or `null` when they can't, by the rule `canViewThreads` applies. A pair with the
+ * viewer's request may also see a default thread through what's shared with it, such as a link to its subject. That's
+ * asked once, for the threads the app's rules refuse and for signed-out viewers, whose own comments it tells apart.
  */
 export async function viewThreads(
   rules: Readonly<Record<string, CommentRules>>,
   subjects: Subjects,
   pairs: readonly { actor: Actor | null; thread: CommentThread; request?: Request | null | undefined }[]
-): Promise<ThreadView[]> {
+): Promise<(ThreadView | null)[]> {
   const placed = await inPlace(rules, subjects, pairs)
   const allowed = await viewThreadsByRules(rules, subjects, pairs, placed)
-  const views: ThreadView[] = allowed.map((seen) => (seen ? "rules" : null))
-  const candidates = pairs.flatMap(({ thread, request }, index) =>
-    !allowed[index] && request && placed[index] && thread.visibility === "default" ? [index] : []
+  const asked = pairs.flatMap(({ actor, thread, request }, index) =>
+    (!allowed[index] || actor === null) && request && placed[index] && thread.visibility === "default" ? [index] : []
   )
-  const granted = await canViewDistinct(
-    subjects,
-    candidates.map((index) => {
+  const visitors = await subjects.getVisitors(
+    asked.map((index) => {
       const { actor, thread, request } = pairs[index] as (typeof pairs)[number]
       return { actor, subjectType: thread.subjectType, subjectId: thread.subjectId, request }
     })
   )
-  for (const [position, index] of candidates.entries()) {
-    if (granted[position]) {
-      views[index] = "granted"
+  const visitorOf = new Map(asked.map((index, position) => [index, visitors[position]]))
+  return pairs.map(({ actor }, index) => {
+    const visitor = visitorOf.get(index)
+    if (!allowed[index] && (visitor?.shares ?? []).length === 0) {
+      return null
     }
-  }
-  return views
+    return {
+      asPublic: !allowed[index] || actor === null,
+      author: actor ? { type: "user", userId: actor.userId } : (visitor?.author ?? null)
+    }
+  })
 }
 
 /**
@@ -215,25 +238,25 @@ async function inPlace(
 
 /**
  * `canViewMany` for checks that may repeat, such as one per comment on the same record, asking about each distinct
- * actor, subject and request once.
+ * actor and subject once.
  */
 async function canViewDistinct(subjects: Subjects, checks: readonly SubjectCheck[]): Promise<boolean[]> {
   if (checks.length === 0) {
     return []
   }
-  const ids = new Map<object, number>()
-  const idOf = (value: object | null | undefined) => {
-    if (!value) {
+  const ids = new Map<Actor, number>()
+  const idOf = (actor: Actor | null) => {
+    if (!actor) {
       return null
     }
-    if (!ids.has(value)) {
-      ids.set(value, ids.size)
+    if (!ids.has(actor)) {
+      ids.set(actor, ids.size)
     }
-    return ids.get(value) ?? null
+    return ids.get(actor) ?? null
   }
   const distinct = new Map<string, SubjectCheck>()
   const keys = checks.map((check) => {
-    const key = JSON.stringify([idOf(check.actor), idOf(check.request), check.subjectType, check.subjectId])
+    const key = JSON.stringify([idOf(check.actor), check.subjectType, check.subjectId])
     distinct.set(key, check)
     return key
   })

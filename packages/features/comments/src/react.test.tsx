@@ -4,8 +4,9 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import { createBetterAppsClient } from "better-apps/client"
 import type { ReactNode } from "react"
 import { describe, expect, it } from "vite-plus/test"
-import { setup } from "../test/app.js"
+import { setup, whenShared } from "../test/app.js"
 import { browser } from "../test/browser.js"
+import type { CommentsOptions } from "./index.js"
 import {
   countKey,
   useComments,
@@ -21,8 +22,8 @@ import {
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 
-function rendered(userId: "ada" | "bob" | "gus" = "bob") {
-  const view = browser(userId)
+function rendered(userId: "ada" | "bob" | "gus" = "bob", extra: Partial<CommentsOptions> = {}) {
+  const view = browser(userId, extra)
   const wrapper = ({ children }: { children: ReactNode }) => (
     <BetterAppsProvider client={view.client}>{children}</BetterAppsProvider>
   )
@@ -189,6 +190,44 @@ describe("comments hooks", () => {
       await result.current.create.mutate({ subjectType: "invoice", subjectId: "inv-2", body: "More" })
     })
     expect(result.current.counts["inv-2"]).toEqual({ open: 1, total: 1 })
+  })
+
+  it("say who's reading and whose each comment is, and ask again once someone else is there", async () => {
+    const { api, as, become, wrapper } = rendered("bob", whenShared)
+    const { thread } = await api.createThread({ ...onInvoice, body: "First" }, as("bob"))
+    await api.reply({ threadId: thread.id, body: "Second" }, as("ada"))
+    const viewers: (string | null)[] = []
+    const { result } = renderHook(
+      () => {
+        const list = useThreads(onInvoice)
+        const author = list.viewer?.author ?? null
+        viewers.push(author && (author.type === "user" ? author.userId : author.name))
+        return { list, view: useThread(thread.id), reply: useReply() }
+      },
+      { wrapper }
+    )
+    expect(result.current.list.viewer).toBeNull()
+    expect(result.current.view.viewer).toBeNull()
+    await waitFor(() => expect(result.current.view.state).toBe("ready"))
+    await waitFor(() => expect(result.current.list.state).toBe("ready"))
+    const bob = { author: { type: "user", userId: "bob" }, canComment: true, canModerate: false }
+    expect(result.current.list.viewer).toEqual(bob)
+    expect(result.current.view.viewer).toEqual(bob)
+    expect(result.current.view.comments.map((comment) => comment.mine)).toEqual([true, false])
+
+    // Bob signed out in another tab, where a link had let a client in.
+    become({ shares: [{ subjectId: "inv-1", metadata: { canComment: true }, person: { id: "sam", name: "Sam" } }] })
+    viewers.length = 0
+    void result.current.list.refresh()
+    await waitFor(() => expect(result.current.view.viewer?.author).toMatchObject({ type: "external", name: "Sam" }))
+    await waitFor(() => expect(result.current.list.viewer?.author).toMatchObject({ type: "external", name: "Sam" }))
+    // The page had nobody in between, so what Bob was typing went with his composer.
+    expect(viewers.filter((viewer, index) => viewer !== viewers[index - 1])).toEqual(["bob", null, "Sam"])
+    expect(result.current.view.comments.map((comment) => comment.mine)).toEqual([false, false])
+    await act(async () => {
+      await result.current.reply.mutate({ threadId: thread.id, body: "Third" })
+    })
+    expect(result.current.view.comments[2]).toMatchObject({ mine: true, authorName: "Sam" })
   })
 
   it("load counts again when a reset overtakes them", async () => {

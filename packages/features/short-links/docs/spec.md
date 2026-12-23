@@ -209,11 +209,12 @@ needs. [Who a link is for](#who-a-link-is-for) says whom it lets in.
 3. Read checks that pass the request, such as `app.subjects.canView(actor, ref, { request })`, then allow the record,
    for signed-in people and signed-out visitors alike.
 
-The grant is for seeing the record only. Writes, such as commenting, keep the app's and each feature's own rules, which
-don't count grants. Turning a link off, letting it expire or removing it ends its grant at once, since each request
-reads the link again. A record that moves to another organization stops being granted by its old organization's links.
-Turning a link that grants access back on, giving it a later expiry, or changing its metadata checks again, as `create`
-does, that the caller can see and share the record, so someone who has since lost access can't reopen it.
+The grant is for seeing the record only. Writes keep the app's and each feature's own rules, such as comments'
+`canCommentWhenShared`, which reads the link's `metadata` to say whether its visitors can comment. Turning a link off,
+letting it expire or removing it ends its grant at once, since each request reads the link again. A record that moves to
+another organization stops being granted by its old organization's links. Turning a link that grants access back on,
+giving it a later expiry, or changing its metadata checks again, as `create` does, that the caller can see and share the
+record, so someone who has since lost access can't reopen it.
 
 Whose access a link stands for depends on where it was made:
 
@@ -234,8 +235,8 @@ The cookie only reaches the link's host, or every host under `cookie.domain`. Ma
 with `INVALID_INPUT` when the record's page is on a host the cookie wouldn't reach from the host the link is shared on,
 rather than letting the grant fail without a word. With `hosts`, that's the organization's domain when the cookie
 reaches the record from there, and the app's own host otherwise, as [Links that grant access](#links-that-grant-access)
-describes. Read checks only count the grant where they pass the request. The app's own pages do, and so do the reads in
-comments, reactions and mentions, each deciding what a visitor with only a link sees: comments come as a signed-out
+describes. Checks only count the grant where they pass the request. The app's own pages do, and so do comments,
+reactions, mentions and attachments, each deciding what a visitor with only a link sees: comments come as a signed-out
 reader gets them, with names and no user ids, and who reacted shows only where it's public.
 
 ### Who a link is for
