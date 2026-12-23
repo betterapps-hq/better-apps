@@ -263,7 +263,19 @@ function createCommentsClientFor<Types extends CommentsTypes>(
   const withName = <Shown extends Author | null | undefined>(author: Shown, name = guestName): Shown =>
     author?.type === "guest" ? { ...author, name } : author
 
-  const namedViewer = (viewer: Viewer): Viewer => ({ ...viewer, author: withName(viewer.author) })
+  const namedViewer = (viewer: Viewer): Viewer =>
+    viewer.author?.type === "guest" && viewer.author.name !== guestName
+      ? { ...viewer, author: withName(viewer.author) }
+      : viewer
+
+  /** Shows a guest by the name they typed last in everything loaded, whatever a read or an earlier state had. */
+  const named = (state: State): State => {
+    const renamed = <Read extends { viewer: Viewer | null }>(reads: Readonly<Record<string, Read>>) =>
+      Object.fromEntries(
+        Object.entries(reads).map(([key, read]) => [key, { ...read, viewer: read.viewer && namedViewer(read.viewer) }])
+      )
+    return { ...state, lists: renamed(state.lists), threadComments: renamed(state.threadComments) }
+  }
 
   /** Who a write belongs to, as its page last showed: by its thread, or else by the thread's record. */
   const writerOf = (input: ShownAuthor, threadId: string | undefined, subject?: Subject): Author | null | undefined => {
@@ -282,11 +294,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       return
     }
     guestName = typed.trim()
-    const renamed = <Read extends { viewer: Viewer | null }>(reads: Readonly<Record<string, Read>>) =>
-      Object.fromEntries(
-        Object.entries(reads).map(([key, read]) => [key, { ...read, viewer: read.viewer && namedViewer(read.viewer) }])
-      )
-    update((state) => ({ ...state, lists: renamed(state.lists), threadComments: renamed(state.threadComments) }))
+    update(named)
   }
 
   const mergeUsers = (state: State, users: Record<string, IdentityUser> | undefined): State =>
@@ -373,12 +381,14 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     })
     const settle = () => apply((state) => ({ ...state, pending: without(state.pending, ...ids) }))
     const undo = () =>
-      apply((state) => ({
-        ...before,
-        // Keep what was loaded meanwhile; only the optimistic change is rolled back.
-        users: state.users,
-        pending: without(state.pending, ...ids)
-      }))
+      apply((state) =>
+        named({
+          ...before,
+          // Keep what was loaded meanwhile; only the optimistic change is rolled back.
+          users: state.users,
+          pending: without(state.pending, ...ids)
+        })
+      )
     return { settle, undo }
   }
 
@@ -762,7 +772,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       for (const { subject, viewer, keys } of reads) {
         showedTo(subject, viewer, [countKey(subject.subjectType, subject.subjectId), ...keys])
       }
-      update((state) => ({
+      const merged = (state: State): State => ({
         threads: {
           ...state.threads,
           ...Object.fromEntries(
@@ -783,7 +793,9 @@ function createCommentsClientFor<Types extends CommentsTypes>(
         },
         users: { ...state.users, ...(snapshot.users as Record<string, IdentityUser>) },
         pending: state.pending
-      }))
+      })
+      // A server render never knows the name a guest typed.
+      update((state) => named(merged(state)))
     }
   }
 

@@ -84,6 +84,49 @@ describe("a guest", () => {
     await comments.reply({ threadId: elsewhere.thread.id, body: "And there" })
   })
 
+  it("keeps their name when a server render brings the next record, which can't know it", async () => {
+    const { comments, become, heard, first, api, as, render } = await opened()
+    const elsewhere = await api.createThread({ ...other, body: "Elsewhere" }, as("ada"))
+    become(guest)
+    await comments.loadThreads(invoice)
+    await comments.loadThread(first)
+    await comments.reply({ threadId: first, body: "Hi", guestName: "Kim" })
+
+    const rendered = render()
+    await rendered.loadThreads(other)
+    await rendered.loadThread(elsewhere.thread.id)
+    await rendered.loadThreads(invoice)
+    const snapshot = rendered.dehydrate()
+    expect(snapshot.lists[listKey(other)]?.viewer?.author).toMatchObject({ type: "guest", name: "" })
+    comments.hydrate(snapshot)
+
+    const state = comments.store.getSnapshot()
+    expect(heard).toEqual([])
+    expect(state.lists[listKey(invoice)]?.viewer?.author).toMatchObject({ name: "Kim" })
+    expect(state.lists[listKey(other)]?.viewer?.author).toMatchObject({ name: "Kim" })
+    expect(state.threadComments[elsewhere.thread.id]?.viewer?.author).toMatchObject({ name: "Kim" })
+    const { comment } = await comments.reply({ threadId: elsewhere.thread.id, body: "And there" })
+    expect(comment.authorName).toBe("Kim")
+  })
+
+  it("keeps a name the server took while another comment was being refused", async () => {
+    let refuse: (reason: Error) => void = () => undefined
+    const refusal = new Promise<never>((_, reject) => (refuse = reject))
+    const { api, as, comments, become } = browser(null, {
+      ...whenShared,
+      hooks: { before: { reply: ({ input }) => (input.body === "Refuse this" ? refusal : input) } }
+    })
+    const { thread } = await api.createThread({ ...invoice, body: "First" }, as("ada"))
+    become(guest)
+    await comments.loadThread(thread.id)
+    const refused = comments.reply({ threadId: thread.id, body: "Refuse this" })
+    await comments.reply({ threadId: thread.id, body: "Hi", guestName: "Kim" })
+    refuse(new Error("No."))
+    await expect(refused).rejects.toMatchObject({ code: "REJECTED_BY_HOOK" })
+    const { threadComments } = comments.store.getSnapshot()
+    expect(threadComments[thread.id]?.viewer?.author).toMatchObject({ name: "Kim" })
+  })
+
   it("can still change their comment and thread after its live events arrive", async () => {
     const { comments, become, events, api, first } = await opened()
     become(guest)

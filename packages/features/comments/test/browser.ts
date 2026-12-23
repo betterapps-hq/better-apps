@@ -1,6 +1,6 @@
 // A browser's view of the test app: a Better Apps client whose fetch goes straight to `app.handler`, signed in as one of
 // the test users or visiting through a share, and the comments client on top of it.
-import { createBetterAppsClient } from "better-apps/client"
+import { createBetterAppsClient, type ClientOptions } from "better-apps/client"
 import { createCommentsClient } from "../src/client.js"
 import type { CommentsOptions } from "../src/index.js"
 import { setup, visitorHeaders, type TestShare, type UserId } from "./app.js"
@@ -19,7 +19,7 @@ export function browser(userId: UserId | null = "bob", extra: Partial<CommentsOp
   let person: Person = userId ? { userId } : {}
   /** Changes who's there without the page knowing, as signing out or opening a link in another tab does. */
   const become = (next: Person) => void (person = next)
-  const client = createBetterAppsClient<typeof app>({
+  const options: ClientOptions = {
     baseURL: "https://app.test",
     fetch: (url, init) => {
       requests.push(url.slice(url.lastIndexOf("/") + 1))
@@ -33,6 +33,9 @@ export function browser(userId: UserId | null = "bob", extra: Partial<CommentsOp
       }
       return app.handler(new Request(url, { ...init, headers }))
     }
-  })
-  return { ...server, client, comments: createCommentsClient(client), requests, become }
+  }
+  const client = createBetterAppsClient<typeof app>(options)
+  /** A store of its own for the same person, as a server render of the page has. */
+  const render = () => createCommentsClient(createBetterAppsClient<typeof app>(options))
+  return { ...server, client, comments: createCommentsClient(client), requests, become, render }
 }
