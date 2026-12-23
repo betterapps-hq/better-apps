@@ -396,6 +396,12 @@ importers:
 
   apps/presence:
     dependencies:
+      '@better-apps/presence':
+        specifier: workspace:*
+        version: link:../../packages/features/presence
+      '@better-apps/presence-cloudflare':
+        specifier: workspace:*
+        version: link:../../packages/adapters/presence-cloudflare
       '@better-apps/react':
         specifier: workspace:*
         version: link:../../packages/integrations/react
@@ -451,6 +457,12 @@ importers:
 
   apps/presence-rooms:
     dependencies:
+      '@better-apps/presence':
+        specifier: workspace:*
+        version: link:../../packages/features/presence
+      '@better-apps/presence-cloudflare':
+        specifier: workspace:*
+        version: link:../../packages/adapters/presence-cloudflare
       zod:
         specifier: 4.6.7
         version: 4.6.7

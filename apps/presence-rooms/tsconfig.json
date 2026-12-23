@@ -1,0 +1,5 @@
+{
+  "extends": "@repo/typescript-config/vite.json",
+  "compilerOptions": { "types": ["vite/client", "node"], "allowImportingTsExtensions": true },
+  "include": ["durable-objects", "routes", "env.ts", "vite.config.ts", "void.config.ts", ".void/*.d.ts"]
+}

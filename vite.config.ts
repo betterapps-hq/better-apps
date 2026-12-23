@@ -37,7 +37,7 @@ export default defineConfig({
       ".agents/skills/**",
       ".claude/skills/**",
       "**/src/vendor/**",
-      "apps/example/src/routeTree.gen.ts",
+      "**/routeTree.gen.ts",
       "apps/example/src/db/better-apps-schema.ts"
     ],
     options: { typeAware: true, typeCheck: true },

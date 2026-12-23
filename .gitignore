@@ -13,6 +13,12 @@ storybook-static/
 .generated/
 .vitepress/.temp/
 .vitepress/cache/
+.tanstack/
+
+# What Void generates when it runs, builds or deploys an app.
+.void/
+.void-wrangler.jsonc
+.cloudflare/
 
 # Local skills CLI links; restore with pnpm skills:sync.
 /.claude/skills/
