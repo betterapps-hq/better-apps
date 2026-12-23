@@ -56,7 +56,7 @@ describe("a flow's own hook", () => {
       expect(run?.step?.key).toBe("designer")
     })
     expect(result.current).toMatchObject({ run: { version: "v1" }, viewer: { canStart: false, canRespond: true } })
-    await act(async () => void (await result.current.approve({ note: "Ready." })))
+    await act(() => result.current.approve({ note: "Ready." }))
     expect(result.current).toMatchObject({
       state: "ready",
       run: { step: { key: "legal" }, steps: [{ responses: [{ note: "Ready." }] }, {}] },
@@ -69,29 +69,29 @@ describe("a flow's own hook", () => {
     const { api, as, hooks, show } = page("lea")
     await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
     const { result } = await show(() => hooks.useClientSignOff(design))
-    await act(async () => void (await result.current.abstain()))
+    await act(() => result.current.abstain())
     expect(result.current.viewer.response?.decision).toBe("abstain")
-    await act(async () => void (await result.current.retract()))
+    await act(() => result.current.retract())
     expect(result.current.viewer).toMatchObject({ response: null, canRespond: true })
-    await act(async () => void (await result.current.requestChanges({ note: "Shorten it." })))
+    await act(() => result.current.requestChanges({ note: "Shorten it." }))
     expect(result.current.run?.steps[0]).toMatchObject({ state: "changesRequested" })
-    await act(async () => void (await result.current.reject()))
+    await act(() => result.current.reject())
     expect(result.current).toMatchObject({ run: { step: { key: "starter" } }, writeError: { code: "FORBIDDEN" } })
   })
 
   it("cancels, starts again, and renews what was approved", async () => {
     const { api, as, hooks, show } = page("dana")
     const { result } = await show(() => hooks.useQuickCheck(design))
-    await act(async () => void (await result.current.start({ data: { pages: 3 } })))
-    await act(async () => void (await result.current.cancel({ note: "Wrong pages." })))
+    await act(() => result.current.start({ data: { pages: 3 } }))
+    await act(() => result.current.cancel({ note: "Wrong pages." }))
     expect(result.current).toMatchObject({ run: { state: "cancelled" }, viewer: { canStart: true } })
-    await act(async () => void (await result.current.start({ data: { pages: 4 } })))
-    await act(async () => void (await result.current.approve()))
+    await act(() => result.current.start({ data: { pages: 4 } }))
+    await act(() => result.current.approve())
     await api.approve({ stepId: stepOf(result.current) }, as("lea"))
     await act(async () => result.current.refresh())
     expect(result.current.run?.state).toBe("approved")
     const first = result.current.run?.id
-    await act(async () => void (await result.current.renew()))
+    await act(() => result.current.renew())
     expect(result.current.run).toMatchObject({ state: "running", data: { pages: 4 } })
     expect(result.current.run?.id).not.toBe(first)
   })
@@ -112,10 +112,10 @@ describe("a flow's own hook", () => {
     await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
     const { result } = await show(() => hooks.useClientSignOff(design))
     session.userId = "lou"
-    await act(async () => void (await result.current.approve()))
+    await act(() => result.current.approve())
     expect(result.current.writeError).toMatchObject({ code: "CONFLICT" })
     await waitFor(() => expect(result.current.viewer.author).toMatchObject({ userId: "lou" }))
-    await act(async () => void (await result.current.approve()))
+    await act(() => result.current.approve())
     expect(result.current).toMatchObject({ run: { step: { key: "client" } }, writeError: null })
   })
 
@@ -128,7 +128,7 @@ describe("a flow's own hook", () => {
     const kept = JSON.stringify(workflows.dehydrate())
     expect(kept).not.toContain("trademark")
     expect(kept).not.toContain(sam.email)
-    await act(async () => void (await result.current.approve({ note: "Love it." })))
+    await act(() => result.current.approve({ note: "Love it." }))
     expect(result.current).toMatchObject({ run: { state: "approved" }, writeError: null })
   })
 
@@ -149,7 +149,7 @@ describe("a flow's own hook", () => {
     const { result } = await show(() => hooks.useClientSignOff(design))
     // What a click handler passes, which can't be sent as JSON.
     const click = { target: window }
-    await act(async () => void (await result.current.approve(click as object)))
+    await act(() => result.current.approve(click as object))
     expect(result.current).toMatchObject({ run: { step: { key: "client" } }, writeError: null })
   })
 
@@ -159,11 +159,11 @@ describe("a flow's own hook", () => {
       wrapper,
       initialProps: { ...design, subjectId: "acme-site" }
     })
-    await act(async () => void (await result.current.approve()))
+    await act(() => result.current.approve())
     expect(result.current.writeError).not.toBeNull()
     rerender({ ...design, subjectId: "acme-shop" })
     expect(result.current.writeError).toBeNull()
-    await act(async () => void (await result.current.approve()))
+    await act(() => result.current.approve())
     act(() => workflows.reset())
     expect(result.current.writeError).toBeNull()
     await waitFor(() => expect(result.current.state).toBe("ready"))
@@ -244,7 +244,7 @@ describe("useRuns", () => {
       ["ready", "hero"]
     ])
     expect(asked()).toEqual([])
-    await act(async () => void (await rows.result.current[0]?.cancel()))
+    await act(() => rows.result.current[0]?.cancel())
     await waitFor(() =>
       expect(result.current.runs.map(({ run }) => run.state).sort()).toEqual(["cancelled", "running"])
     )
@@ -253,7 +253,7 @@ describe("useRuns", () => {
   it("is about one spot when it names one", async () => {
     const { hooks, show } = page("dana")
     const { result } = await show(() => hooks.useRuns({ ...design, spot: "hero" }))
-    await act(async () => void (await result.current.startMany([{ flow: "quick-check", data: { pages: 1 } }])))
+    await act(() => result.current.startMany([{ flow: "quick-check", data: { pages: 1 } }]))
     await waitFor(() => expect(result.current.runs).toMatchObject([{ run: { spot: "hero", flow: "quick-check" } }]))
   })
 })
