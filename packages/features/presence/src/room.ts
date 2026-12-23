@@ -335,9 +335,11 @@ export function createRoom<Socket extends object>(
 
   /** Whether a message is within what a connection may send. One that keeps going over is closed. */
   const mayGoOn = (connection: Connection<Socket>, now: number): boolean => {
-    const most = share * limits.overShare
+    const perSecond = share * limits.overShare
+    // In a full room with a low `maxRate`, a page's share can be less than one a second. It still has to fit a message.
+    const most = Math.max(perSecond, limits.overShare)
     const { budget } = connection
-    budget.messages = Math.min(most, budget.messages + ((now - budget.at) / 1000) * most)
+    budget.messages = Math.min(most, budget.messages + ((now - budget.at) / 1000) * perSecond)
     budget.at = now
     if (budget.messages >= 1) {
       budget.messages -= 1

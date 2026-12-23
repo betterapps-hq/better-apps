@@ -430,6 +430,33 @@ describe("a room's limits", () => {
     expect(ada.messages.at(-1)).toEqual({ closing: "RATE_LIMITED" })
   })
 
+  it("hear every page that keeps to its share, even one below a message a second", async () => {
+    const { enter } = setup({ maxConnections: 60, maxRate: { room: 10 } })
+    const members = ["bob", "ada", "ann"] as const
+    const [bob] = await Promise.all(members.map((userId) => enter({ userId })))
+    const guests: Page[] = []
+    for (const guest of "0123456789") {
+      guests.push(await enter({ shares: [teamShare], guest }))
+    }
+    for (const userId of members) {
+      for (let count = 1; count < limits.connectionsPerPerson; count += 1) {
+        await enter({ userId })
+      }
+    }
+    expect(pageShare({ page: 60, room: 10 }, 40)).toBe(0.25)
+    for (const selector of ["#one", "#two", "#three", "#four"]) {
+      await tick(4000)
+      for (const guest of guests) {
+        guest.send({ cursor: spot(selector) })
+      }
+      await tick()
+      const seen = bob?.others().filter(({ cursor }) => cursor?.value.selector === selector)
+      expect(seen).toHaveLength(guests.length)
+    }
+    expect(guests.flatMap(({ messages }) => messages.filter(({ resend }) => resend))).toEqual([])
+    expect(guests.map((guest) => guest.closedWith())).toEqual(guests.map(() => null))
+  })
+
   it("share out how often pages send as the room fills", async () => {
     expect([0, 1, 8, 25, 50, 100].map((count) => pageShare(limits.defaultRate, count))).toEqual([60, 60, 60, 20, 10, 5])
     const { enter } = setup({ maxConnections: 60 })

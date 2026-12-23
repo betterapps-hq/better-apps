@@ -479,8 +479,9 @@ pass the one it had.
 - A connection that replaces one of the same person's, as when access is checked again, takes its place, so a full room
   never refuses someone already in it.
 - The room drops what a connection sends past three times a page's current share, which by default is 180 messages a
-  second up to 8 connections, 60 at 25 and 15 at 100. Once the page slows down, the room asks it to send everything
-  again, since what it dropped may have been the latest. It closes a connection that keeps going.
+  second up to 8 connections, 60 at 25 and 15 at 100. It always takes three at once, so a page whose share is less than
+  one a second is still heard. Once the page slows down, the room asks it to send everything again, since what it
+  dropped may have been the latest. It closes a connection that keeps going.
 - Sizes count UTF-8 bytes, and the room saves each person's state as UTF-8 JSON, so text in any script fits.
 - `maxConnections` and `maxRate` are settings. The other limits protect the room, so they're the same for every app.
 
