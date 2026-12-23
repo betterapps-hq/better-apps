@@ -190,7 +190,18 @@ function open() {
 let miniflare: Miniflare | undefined
 
 async function openD1() {
-  miniflare ??= new Miniflare({ modules: true, script: "export default {}", d1Databases: ["DB"] })
+  miniflare ??= new Miniflare({
+    workers: [
+      {
+        config: {
+          name: "databases",
+          compatibilityDate: "2026-12-01",
+          manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {}" } } },
+          env: { DB: { type: "d1", id: "databases" } }
+        }
+      }
+    ]
+  })
   const d1 = await miniflare.getD1Database("DB")
   const drop = ["DROP TABLE IF EXISTS reaction", "DROP TABLE IF EXISTS comment"]
   await d1.batch([...drop, ...sqliteTables].map((sql) => d1.prepare(sql)))

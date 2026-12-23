@@ -18,9 +18,16 @@ export function defineAnchor<const Kind extends string, Value>(
   return anchor
 }
 
+/** The selector of the root element itself, the one that holds the subject's content. */
+export const rootSelector = ":scope"
+
 /** A spot on a page: an element, an optional point inside it, and the viewport it was made in. */
 export interface ElementAnchor {
-  /** Finds the element. It may use only ids, data attributes and structural positions. */
+  /**
+   * Finds the element inside the root, the element that holds the subject's content. It may use only ids, data
+   * attributes and structural positions. `:scope` is the root itself, and may start a selector, as in
+   * `:scope > p:nth-of-type(2)`.
+   */
   selector: string
   /** A point inside the element, as fractions of its width and height. */
   offset?: { x: number; y: number } | undefined
@@ -46,15 +53,38 @@ function matchAt(pattern: RegExp, text: string, index: number): string | null {
   return pattern.exec(text)?.[0] ?? null
 }
 
+/** Words on a page: the element that holds them, where they start and end in its text, and a hash of them. */
+export interface TextAnchor {
+  /** Finds the element that holds the words, as in an element anchor. */
+  selector: string
+  /** Where the words start in the element's text, counted in UTF-16 code units like a string's index. */
+  start: number
+  /** Where they end, after the last one. */
+  end: number
+  /** A hash of the words, so a page can tell whether it has the same ones there. */
+  hash: string
+}
+
 /**
  * Whether a selector uses only ids, data attributes, tag names and structural positions, joined by descendant or child
- * combinators. Matching other attribute values could probe a page's content, so it's refused.
+ * combinators, with `:scope` allowed at the start. Matching other attribute values could probe a page's content, so it's
+ * refused.
  */
 export function isSafeSelector(selector: string): boolean {
   if (selector.length === 0 || selector.length > 1024 || selector !== selector.trim()) {
     return false
   }
+  if (selector === rootSelector) {
+    return true
+  }
   let index = 0
+  if (selector.startsWith(rootSelector)) {
+    const joined = matchAt(combinator, selector, rootSelector.length)
+    if (!joined) {
+      return false
+    }
+    index = rootSelector.length + joined.length
+  }
   for (;;) {
     const start = index
     index += matchAt(tagName, selector, index)?.length ?? 0
@@ -78,6 +108,8 @@ export function isSafeSelector(selector: string): boolean {
 const isFraction = (value: unknown) => typeof value === "number" && value >= 0 && value <= 1
 const isSize = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 100_000
 
+const selectorRule = "The selector may use only ids, data attributes and structural positions."
+
 function readElementAnchor(value: unknown): ElementAnchor | string {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return "An element anchor is an object."
@@ -87,7 +119,7 @@ function readElementAnchor(value: unknown): ElementAnchor | string {
     return `An element anchor has no ${Object.keys(rest).join(", ")} field.`
   }
   if (typeof selector !== "string" || !isSafeSelector(selector)) {
-    return "The selector may use only ids, data attributes and structural positions."
+    return selectorRule
   }
   const anchor: ElementAnchor = { selector }
   if (offset !== undefined) {
@@ -107,19 +139,53 @@ function readElementAnchor(value: unknown): ElementAnchor | string {
   return anchor
 }
 
-/** Pins to an element on a page, such as a preview deploy. Each browser finds the element with `querySelector`. */
-export function elementAnchor(): AnchorKind<"element", ElementAnchor> {
-  return defineAnchor<"element", ElementAnchor>({
-    kind: "element",
-    schema: {
-      "~standard": {
-        version: 1,
-        vendor: "better-apps",
-        validate: (value) => {
-          const anchor = readElementAnchor(value)
-          return typeof anchor === "string" ? { issues: [{ message: anchor }] } : { value: anchor }
-        }
+const isPosition = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0
+
+function readTextAnchor(value: unknown): TextAnchor | string {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return "A text anchor is an object."
+  }
+  const { selector, start, end, hash, ...rest } = value as Record<string, unknown>
+  if (Object.keys(rest).length > 0) {
+    return `A text anchor has no ${Object.keys(rest).join(", ")} field.`
+  }
+  if (typeof selector !== "string" || !isSafeSelector(selector)) {
+    return selectorRule
+  }
+  if (!isPosition(start) || !isPosition(end) || (end as number) <= (start as number)) {
+    return "The start and end are positions in the element's text, and the end comes after the start."
+  }
+  if (typeof hash !== "string" || !/^[0-9a-f]{14}$/.test(hash)) {
+    return "The hash is the one textAnchorFor makes from the words."
+  }
+  return { selector, start: start as number, end: end as number, hash }
+}
+
+/** A Standard Schema for anchors, from a function that returns the anchor or what's wrong with it. */
+function anchorSchema<Value extends object>(
+  read: (value: unknown) => Value | string
+): StandardSchemaV1<unknown, Value> {
+  return {
+    "~standard": {
+      version: 1,
+      vendor: "better-apps",
+      validate: (value) => {
+        const anchor = read(value)
+        return typeof anchor === "string" ? { issues: [{ message: anchor }] } : { value: anchor }
       }
     }
-  })
+  }
+}
+
+/** Pins to an element on a page, such as a preview deploy. Each browser finds the element with `querySelector`. */
+export function elementAnchor(): AnchorKind<"element", ElementAnchor> {
+  return defineAnchor<"element", ElementAnchor>({ kind: "element", schema: anchorSchema(readElementAnchor) })
+}
+
+/**
+ * Pins to words on a page, such as a sentence someone selected. Each browser finds the element that holds them, and
+ * shows the pin only when it has the same words there.
+ */
+export function textAnchor(): AnchorKind<"text", TextAnchor> {
+  return defineAnchor<"text", TextAnchor>({ kind: "text", schema: anchorSchema(readTextAnchor) })
 }
