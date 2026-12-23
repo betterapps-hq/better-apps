@@ -207,9 +207,14 @@ export async function save(draft: Draft): Promise<void> {
   run.lastNumber += history.length
   const {
     id,
-    // What a run keeps from when it started, and what's changed on its own.
+    // What a run keeps from when it started, and what's changed on its own, so that a slower change can't undo it.
     definition: _definition,
     approvers: _approvers,
+    starterUserId: _starterUserId,
+    starterPersonId: _starterPersonId,
+    starterName: _starterName,
+    starterEmail: _starterEmail,
+    starterLeft: _starterLeft,
     latestKey: _latestKey,
     anchorKind: _anchorKind,
     anchor: _anchor,

@@ -3,6 +3,7 @@ import { identifyCaller, shownIdOf } from "./caller.js"
 import { rulesFor, type Config } from "./config.js"
 import { decodeCursor, encodeCursor } from "./cursor.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
+import { canUseFlows } from "./findFlow.js"
 import { limits } from "./limits.js"
 import { findIn, findRun, isAbout, isDecided, type Context } from "./loadRun.js"
 import type { RecordInput } from "./options.js"
@@ -35,13 +36,14 @@ async function viewerWithoutRun(
   const caller = await identifyCaller(context, ref)
   const { subjectType, subjectId } = ref
   const { author, party } = caller
-  const isStartable = rulesFor(config, subjectType).flows?.includes(flow) ?? false
+  const [isStartable] = await canUseFlows(config, context, [{ orgId, subjectType, flow }])
   return {
     author:
       author?.type === "external" && party.personId !== null
         ? { type: "external", name: author.name, id: await shownIdOf(ref, party.personId) }
         : author,
-    canStart: isStartable && !hasOpenRun && (await canStart(config, context, { subjectType, subjectId, spot, flow })),
+    canStart:
+      isStartable === true && !hasOpenRun && (await canStart(config, context, { subjectType, subjectId, spot, flow })),
     canRespond: false,
     canManage: context.trusted || (await canManage(config, context.actor, orgId)),
     response: null

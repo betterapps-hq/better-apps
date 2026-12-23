@@ -31,7 +31,8 @@ import { eventResponse, eventStep, eventWaiting, note, plan as planEvent, tell, 
 /** What an assignment without a deadline sorts by, so an inbox puts it last. MySQL's timestamps end in January 2038. */
 export const noDeadline = new Date("2037-12-31T00:00:00.000Z")
 
-const endedStates: Record<Outcome, StepState> = {
+/** The state a step ends in, by its outcome. */
+export const endedStates: Record<Outcome, StepState> = {
   approve: "approved",
   reject: "rejected",
   changes: "changesRequested",
@@ -120,7 +121,10 @@ async function peopleFor(
   if ("chosen" in requirement) {
     return (draft.run.approvers[requirement.chosen] ?? []).map(toParty)
   }
-  return "people" in requirement ? requirement.people.map(toParty) : [starterOf(draft.run)].filter(isSomeone)
+  if ("people" in requirement) {
+    return requirement.people.map(toParty)
+  }
+  return draft.run.starterLeft ? [] : [starterOf(draft.run)].filter(isSomeone)
 }
 
 /** Who responded at a run's steps so far, with the one it's leaving. */

@@ -87,7 +87,7 @@ async function requireAsked(
       .filter((requirement) => keys.has(keyOf(requirement)))
       .every((requirement) => "vote" in requirement && Boolean(requirement.vote))
     if (isOnlyVoting) {
-      throw new WorkflowsError("FORBIDDEN", "You can vote for or against this, and can't ask for changes.")
+      throw new WorkflowsError("FORBIDDEN", "You can vote for or against this, but you can't ask for changes.")
     }
   }
   return rows
@@ -170,7 +170,7 @@ function setOpen(draft: Draft, rows: readonly AssignmentRow[], open: boolean): v
 }
 
 /** Finds a step with its run, or refuses. */
-async function loadStep(context: Context, stepId: string): Promise<OpenRun> {
+export async function loadStep(context: Context, stepId: string): Promise<OpenRun> {
   const step = (await findStep(context.db, stepId)) ?? notFound("step")
   const run = (await findRun(context.db, step.runId)) ?? notFound("step")
   const loaded = await loadAround(context.db, run)

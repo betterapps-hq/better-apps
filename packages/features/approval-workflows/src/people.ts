@@ -55,10 +55,11 @@ export function toPerson({ userId, personId, name, email }: Party): Person | nul
   if (userId !== null) {
     return { userId }
   }
-  if (personId === null) {
+  // Someone who has been erased has no name.
+  if (personId === null || name === null) {
     return null
   }
-  return email === null ? { name: name ?? "", id: personId } : { name: name ?? "", email }
+  return email === null ? { name, id: personId } : { name, email }
 }
 
 export function toEventPerson({ userId, personId, name, email }: Party): EventPerson {

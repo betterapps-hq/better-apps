@@ -228,7 +228,7 @@ describe("an agency's design", () => {
   })
 
   // Over a hundred calls, which can take longer than the usual limit on a busy computer.
-  it("sends only the frame the client wants changed back to its designer", { timeout: 30_000 }, async () => {
+  it("sends only the frame the client wants changed back to its designer", async () => {
     const { api, as, signOff } = agency()
     const numbers = Array.from({ length: 25 }, (_, index) => index + 1)
     const { batch, results } = await api.startMany(

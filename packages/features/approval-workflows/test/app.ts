@@ -11,7 +11,14 @@ import {
 } from "better-apps"
 import { afterEach, beforeEach, vi } from "vite-plus/test"
 import { z } from "zod"
-import { workflows, workflowsEvents, type Flow, type Person, type WorkflowsOptions } from "../src/index.js"
+import {
+  workflows,
+  workflowsEvents,
+  type Flow,
+  type Person,
+  type SubjectRules,
+  type WorkflowsOptions
+} from "../src/index.js"
 import { designApproval, hostApproval, invoicePayment, structureApplication } from "./flows.js"
 
 const committee = ["cal", "cam", "cat", "chi", "cody", "cora", "cy"] as const
@@ -41,18 +48,22 @@ export type UserId = (typeof users)[number]["id"]
 
 export const sam = { name: "Sam Client", email: "sam@client.test" } as const
 
-/** The organization each record belongs to, from the start of its id. */
-const orgOf = (subjectId: string) => (subjectId.startsWith("solo-") ? null : (subjectId.split("-")[0] ?? null))
-
-const inOrg = { getOrgId: ({ subjectId }) => orgOf(subjectId) } satisfies Partial<SubjectDefinition>
-
-const subjects = {
-  design: { ...inOrg, canView: ({ actor, subjectId }) => actor.orgId === orgOf(subjectId) },
-  application: { ...inOrg, canView: ({ actor, subjectId }) => actor.orgId === orgOf(subjectId) },
-  booking: { getOrgId: () => null, canView: ({ actor }) => actor.userId === "hal" },
-  invoice: { ...inOrg, canView: ({ actor, subjectId }) => actor.orgId === orgOf(subjectId) },
-  page: { ...inOrg, publicRead: true, canView: () => true }
-} satisfies Record<string, SubjectDefinition>
+/** The app's records. Each belongs to the organization its id starts with, until it's in `moved`. */
+function recordTypes(moved: ReadonlyMap<string, string>) {
+  const orgOf = (subjectId: string) =>
+    moved.get(subjectId) ?? (subjectId.startsWith("solo-") ? null : (subjectId.split("-")[0] ?? null))
+  const inOrg: SubjectDefinition = {
+    getOrgId: ({ subjectId }) => orgOf(subjectId),
+    canView: ({ actor, subjectId }) => actor.orgId === orgOf(subjectId)
+  }
+  return {
+    design: inOrg,
+    application: inOrg,
+    booking: { getOrgId: () => null, canView: ({ actor }) => actor.userId === "hal" },
+    invoice: inOrg,
+    page: { ...inOrg, publicRead: true, canView: () => true }
+  } satisfies Record<string, SubjectDefinition>
+}
 
 const user = (userId: UserId): Person => ({ userId })
 
@@ -137,12 +148,19 @@ export function stopTheClock(): void {
   afterEach(() => void vi.useRealTimers())
 }
 
+/** The kinds of records the app has, which all have the same rules by default. */
+export type DefaultRules = Record<keyof ReturnType<typeof recordTypes>, SubjectRules>
+
+/** The options a test can change. Its own `subjects` replace the usual rules. */
+export type ExtraOptions<Rules> = Partial<Omit<WorkflowsOptions, "flows" | "subjects">> & { subjects?: Rules }
+
 /** Creates the app with some flows, which every kind of record can use. `extra` changes the other options. */
-export function setup<const Flows extends Record<string, Flow>>(
-  appFlows: Flows,
-  extra: Partial<Omit<WorkflowsOptions, "flows">> = {}
-) {
+export function setup<
+  const Flows extends Record<string, Flow>,
+  const Rules extends WorkflowsOptions["subjects"] = DefaultRules
+>(appFlows: Flows, { subjects: ownRules, ...extra }: ExtraOptions<Rules> = {}) {
   const given = answers()
+  const moved = new Map<string, string>()
   const delivered: BetterAppsEvent[] = []
   const errors: unknown[] = []
   const record: EventHandler = (event) => void delivered.push(event)
@@ -163,12 +181,13 @@ export function setup<const Flows extends Record<string, Flow>>(
       Object.keys(given.conditions).map((name) => [name, () => answer(given.conditions[name])])
     ),
     checks: { brand: { name: "Brand check" }, payment: { name: "Payment" } },
-    subjects: { design: rules, application: rules, booking: rules, invoice: rules, page: rules },
+    // Each kind of record has the same rules, unless a test gives its own.
+    subjects: (ownRules ?? { design: rules, application: rules, booking: rules, invoice: rules, page: rules }) as Rules,
     canManage: ({ actor }) => actor.roles.includes("admin"),
     ...extra
   })
   const { app, database, identity } = createTestApp({
-    subjects,
+    subjects: recordTypes(moved),
     features: [feature, audit, links],
     users,
     onError: (error) => void errors.push(error)
@@ -189,7 +208,21 @@ export function setup<const Flows extends Record<string, Flow>>(
     vi.setSystemTime(Date.now() + seconds * 1000)
     return app.deliverEvents()
   }
-  return { app, api: app.api.workflows, database, identity, given, events, errors, delivered, as, from, post, after }
+  return {
+    app,
+    api: app.api.workflows,
+    database,
+    identity,
+    given,
+    moved,
+    events,
+    errors,
+    delivered,
+    as,
+    from,
+    post,
+    after
+  }
 }
 
 /** The author server code names for someone. */

@@ -1,7 +1,7 @@
 import type { AnchorKind } from "@better-apps/anchors"
 import type { Actor, Author, InferSchemaInput, Share, StandardSchemaV1, SubjectArgs } from "better-apps"
 import type { Flow, Outcome, Person } from "./flow.js"
-import type { Decision } from "./schema.js"
+import type { Decision, Definition } from "./schema.js"
 
 type Check<Args> = (args: Args) => boolean | Promise<boolean>
 
@@ -69,6 +69,8 @@ export type CheckOptions = {
 export type SubjectRules = {
   /** The flows in code that this kind of record can use. */
   flows?: readonly string[] | undefined
+  /** Whether an organization's admins can make flows of their own for it. */
+  orgFlows?: boolean | undefined
   /** Whether asking someone signed in to approve a record lets them see it. `true` by default. */
   approversCanView?: boolean | undefined
   /** Whether someone who can see the record can start or renew a run on it. */
@@ -120,6 +122,50 @@ export type ExtendInput = { id: string; validUntil: Date }
 /** The input of `cancel`. */
 export type CancelInput = { id: string; note?: string | undefined }
 
+/** The input of `reassign`: who to add at an open step, and who they take the place of, if anyone. */
+export type ReassignInput = {
+  stepId: string
+  /** The key of the requirement, such as `legal`. Needed when the step asks for more than one thing. */
+  requirement?: string | undefined
+  /** Someone the step is waiting on by name, who no longer has to respond. */
+  from?: Person | undefined
+  to: Person
+}
+
+/** The input of `override`. */
+export type OverrideInput = {
+  stepId: string
+  /** What an open step is decided as, whatever its count. A step that's decided stays as it is, so it needs none. */
+  decision?: Exclude<Decision, "abstain"> | undefined
+  /** The step to send the run to, or `approved` or `rejected` to end it. No condition is asked. The usual place, without it. */
+  to?: string | undefined
+  note?: string | undefined
+}
+
+/** An organization's flow, by key. */
+export type FlowRef = {
+  key: string
+  /** The organization, for server code: `null` for an app without any. */
+  orgId?: string | null | undefined
+}
+
+/** The input of `createFlow`. */
+export type CreateFlowInput = FlowRef & {
+  /** The kinds of records that can use it, each with `orgFlows`. */
+  subjectTypes: readonly string[]
+  /** The flow, written as one in code is, without a `data` schema. */
+  definition: Definition
+  /** Whether runs can start with it. `true` by default. */
+  enabled?: boolean | undefined
+}
+
+/** The input of `updateFlow`. What it leaves out stays as it is. */
+export type UpdateFlowInput = FlowRef &
+  Partial<Pick<CreateFlowInput, "subjectTypes" | "definition" | "enabled">> & {
+    /** The version that was changed, so a change made since isn't lost. */
+    ifVersion?: number | undefined
+  }
+
 /**
  * Checks and changes before writes, keyed by action. A hook runs after the access check, so it only sees callers who
  * may act. It returns the input, changed or not, or throws. It can't change which run or step the call is about.
@@ -136,6 +182,12 @@ export type BeforeHooks = {
   renew?: Hook<{ id: string }> | undefined
   cancel?: Hook<CancelInput> | undefined
   extend?: Hook<ExtendInput> | undefined
+  reassign?: Hook<ReassignInput> | undefined
+  override?: Hook<OverrideInput> | undefined
+  remind?: Hook<{ stepId: string }> | undefined
+  createFlow?: Hook<CreateFlowInput> | undefined
+  updateFlow?: Hook<UpdateFlowInput> | undefined
+  removeFlow?: Hook<FlowRef & { ifVersion?: number | undefined }> | undefined
 }
 
 /** How workflows are set up in an app. */
@@ -255,13 +307,44 @@ type AnchorOf<Anchors> = Anchors extends readonly (infer Anchor)[]
     : never
   : never
 
-/** The input of `start` for an app's own flows, or for some of them. */
-export type StartInputOf<Options extends WorkflowsOptions, Keys extends FlowKeyOf<Options> = FlowKeyOf<Options>> = {
+/** The kinds of records whose organizations can make flows of their own. Any, when the options don't say which exist. */
+export type OrgSubjectTypeOf<Options extends WorkflowsOptions> =
+  string extends SubjectTypeOf<Options>
+    ? string
+    : {
+        [Type in SubjectTypeOf<Options>]: Options["subjects"][Type] extends { orgFlows: false }
+          ? never
+          : Options["subjects"][Type] extends { orgFlows: boolean }
+            ? Type
+            : never
+      }[SubjectTypeOf<Options>]
+
+/** The keys a run's flow can have: the app's own, and any other once organizations can make flows. */
+export type RunFlowKeyOf<Options extends WorkflowsOptions> =
+  | FlowKeyOf<Options>
+  // Any key at all, written so that an editor still suggests the app's own.
+  | ([OrgSubjectTypeOf<Options>] extends [never] ? never : string & Record<never, never>)
+
+/** A record and an organization's flow, whose words and facts are only known when a call is made. */
+type OrgFlowRecord<Options extends WorkflowsOptions> = [OrgSubjectTypeOf<Options>] extends [never]
+  ? never
+  : RecordInput<OrgSubjectTypeOf<Options>> & { flow: string }
+
+/** The input of `start` for some of an app's own flows. */
+export type OwnStartInputOf<Options extends WorkflowsOptions, Keys extends FlowKeyOf<Options>> = {
   [Key in Keys]: RecordInput<SubjectTypeOf<Options>> & {
     flow: Key
     anchor?: AnchorOf<Options["anchors"]> | undefined
   } & FlowStart<Options["flows"][Key]>
 }[Keys]
+
+/** The input of `start` for an app's own flows, and any flow where organizations make them. */
+export type StartInputOf<Options extends WorkflowsOptions> =
+  | OwnStartInputOf<Options, FlowKeyOf<Options>>
+  | (OrgFlowRecord<Options> & { anchor?: AnchorOf<Options["anchors"]> | undefined } & Omit<
+        StartInput,
+        keyof RecordInput | "flow" | "anchor"
+      >)
 
 /** The input of `moveSpot`. `anchor: null` takes the pin away, and `anchorVersion` alone keeps it where it is. */
 export type MoveSpotInput<Anchor extends AnchorInput = AnchorInput> = {
@@ -283,7 +366,7 @@ export type RespondInputOf<Options extends WorkflowsOptions> = CheckAnswer<Check
   (
     | { stepId: string }
     | (RecordInput<SubjectTypeOf<Options>> & {
-        flow: FlowKeyOf<Options>
+        flow: RunFlowKeyOf<Options>
         /** What the check looked at. Needed when the run has a version. */
         version?: string | undefined
       })
@@ -319,6 +402,7 @@ export type ChangedInputOf<Options extends WorkflowsOptions> =
         title?: string | undefined
       } & Partial<DataInput<Options["flows"][Key]>>
     }[FlowKeyOf<Options>]
+  | (OrgFlowRecord<Options> & Pick<ChangedInput, "version" | "title" | "data">)
 
 /** The keys of an app's flows. */
 export type FlowKeyOf<Options extends WorkflowsOptions> = keyof Options["flows"] & string
@@ -342,10 +426,32 @@ export type PreviewInput = Omit<StartInput, "anchor" | "starter" | "validUntil">
   responses?: readonly PreviewResponse[] | undefined
 }
 
-/** The input of `preview` for an app's own flows. */
-export type PreviewInputOf<Options extends WorkflowsOptions> = {
-  [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
-    flow: Key
-    responses?: readonly PreviewResponse<StepKeyOf<Options["flows"][Key]>>[] | undefined
-  } & Omit<FlowStart<Options["flows"][Key]>, "starter" | "validUntil">
-}[FlowKeyOf<Options>]
+/** The input of `preview` for an app's own flows, and any flow where organizations make them. */
+export type PreviewInputOf<Options extends WorkflowsOptions> =
+  | {
+      [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
+        flow: Key
+        responses?: readonly PreviewResponse<StepKeyOf<Options["flows"][Key]>>[] | undefined
+      } & Omit<FlowStart<Options["flows"][Key]>, "starter" | "validUntil">
+    }[FlowKeyOf<Options>]
+  | (OrgFlowRecord<Options> & Omit<PreviewInput, keyof RecordInput | "flow">)
+
+/** The input of `override` for an app's own flows, whose steps are known, and any step where organizations make them. */
+export type OverrideInputOf<Options extends WorkflowsOptions> = Omit<OverrideInput, "to"> & {
+  to?:
+    | "approved"
+    | "rejected"
+    | { [Key in FlowKeyOf<Options>]: StepKeyOf<Options["flows"][Key]> }[FlowKeyOf<Options>]
+    | ([OrgSubjectTypeOf<Options>] extends [never] ? never : string & Record<never, never>)
+    | undefined
+}
+
+/** The input of `createFlow` for the kinds of records an app lets organizations make flows for. */
+export type CreateFlowInputOf<Options extends WorkflowsOptions> = Omit<CreateFlowInput, "subjectTypes"> & {
+  /** The kinds of records that can use it, each with `orgFlows`. */
+  subjectTypes: readonly OrgSubjectTypeOf<Options>[]
+}
+
+/** The input of `updateFlow` for the kinds of records an app lets organizations make flows for. */
+export type UpdateFlowInputOf<Options extends WorkflowsOptions> = Omit<UpdateFlowInput, "subjectTypes"> &
+  Partial<Pick<CreateFlowInputOf<Options>, "subjectTypes">>

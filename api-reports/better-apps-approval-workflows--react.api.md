@@ -26,8 +26,12 @@ import type { SubjectArgs } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
 
-// Warning: (ae-forgotten-export) The symbol "WorkflowsOf" needs to be exported by the entry point react.d.ts
 // Warning: (ae-forgotten-export) The symbol "WorkflowsOptions" needs to be exported by the entry point react.d.ts
+//
+// @public
+export type AnyRun<Options extends WorkflowsOptions> = FlowRun<Options> | OrganizationFlowRun<Options>;
+
+// Warning: (ae-forgotten-export) The symbol "WorkflowsOf" needs to be exported by the entry point react.d.ts
 //
 // @public
 export type AppWorkflowsOptions<App> = WorkflowsOf<App> extends {
@@ -63,14 +67,14 @@ export type FlowRun<Options extends WorkflowsOptions, Key extends FlowKeyOf<Opti
 //
 // @public
 export type FlowRunAndViewer<Options extends WorkflowsOptions> = Omit<RunAndViewer, "run"> & {
-    run: FlowRun<Options>;
+    run: AnyRun<Options>;
 };
 
-// Warning: (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point react.d.ts
+// Warning: (ae-forgotten-export) The symbol "OwnStartInputOf" needs to be exported by the entry point react.d.ts
 // Warning: (ae-forgotten-export) The symbol "ServerOnly" needs to be exported by the entry point react.d.ts
 //
 // @public
-export type FlowStartInput<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options>> = StartInputOf<Options, Key> extends infer Start ? Start extends unknown ? Omit<Start, "subjectType" | "subjectId" | "spot" | "flow" | ServerOnly> : never : never;
+export type FlowStartInput<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options>> = OwnStartInputOf<Options, Key> extends infer Start ? Start extends unknown ? Omit<Start, "subjectType" | "subjectId" | "spot" | "flow" | ServerOnly> : never : never;
 
 // Warning: (ae-forgotten-export) The symbol "Flow" needs to be exported by the entry point react.d.ts
 // Warning: (ae-forgotten-export) The symbol "RunStep" needs to be exported by the entry point react.d.ts
@@ -104,7 +108,7 @@ export type Loaded<Item> = {
 export type ManagedRunsFilter<Options extends WorkflowsOptions> = {
     open?: boolean | undefined;
     blocked?: boolean | undefined;
-    flow?: FlowKeyOf<Options> | undefined;
+    flow?: RunFlowKeyOf<Options> | undefined;
     check?: undefined;
 } | {
     check: CheckKeyOf<Options>;
@@ -116,12 +120,44 @@ export type ManagedRunsFilter<Options extends WorkflowsOptions> = {
 // @public (undocumented)
 export type ManagedRunsResult<Options extends WorkflowsOptions> = PagedResult & WriteResult & {
     runs: readonly FlowRunAndViewer<Options>[];
-    cancel(input: CancelInput): Promise<FlowRun<Options> | null>;
-    extend(input: ExtendInput): Promise<FlowRun<Options> | null>;
+    reassign(input: ReassignInput): Promise<AnyRun<Options> | null>;
+    override(input: OverrideInputOf<Options>): Promise<AnyRun<Options> | null>;
+    remind(input: {
+        stepId: string;
+    }): Promise<AnyRun<Options> | null>;
+    extend(input: ExtendInput): Promise<AnyRun<Options> | null>;
+    cancel(input: CancelInput): Promise<AnyRun<Options> | null>;
+};
+
+// Warning: (ae-forgotten-export) The symbol "OrgSubjectTypeOf" needs to be exported by the entry point react.d.ts
+//
+// @public
+export type OrganizationFlowRun<Options extends WorkflowsOptions> = [OrgSubjectTypeOf<Options>] extends [never] ? never : Omit<WorkflowRun, "subjectType"> & {
+    subjectType: OrgSubjectTypeOf<Options>;
 };
 
 // @public
-export type PagedName = "list" | "inbox" | "history";
+export type OrganizationFlowsResult<Options extends WorkflowsOptions> = ReadResult & {
+    flows: readonly OrganizationFlowSummary[];
+    get(key: string): Promise<OrganizationFlow | null>;
+    create(input: Omit<CreateFlowInputOf<Options>, "orgId">): Promise<OrganizationFlow | null>;
+    update(input: Omit<UpdateFlowInputOf<Options>, "orgId">): Promise<OrganizationFlow | null>;
+    remove(input: Omit<FlowRef, "orgId"> & {
+        ifVersion?: number | undefined;
+    }): Promise<OrganizationFlow | null>;
+    writeError: Error | null;
+};
+
+// Warning: (ae-forgotten-export) The symbol "LatestRunResult" needs to be exported by the entry point react.d.ts
+// Warning: (ae-forgotten-export) The symbol "StartInput" needs to be exported by the entry point react.d.ts
+//
+// @public
+export type OrganizationWorkflowResult<Options extends WorkflowsOptions> = LatestRunResult<OrganizationFlowRun<Options>, [
+input?: Pick<StartInput, "anchor" | "version" | "title" | "data" | "approvers">
+]>;
+
+// @public
+export type PagedName = "list" | "inbox" | "history" | "organizationHistory";
 
 // @public
 export type PagedResult = ReadResult & {
@@ -140,7 +176,7 @@ export type Read<Data = unknown> = {
 // Warning: (ae-forgotten-export) The symbol "InputOf" needs to be exported by the entry point react.d.ts
 //
 // @public
-export type ReadInput<App, Name extends ReadName> = Name extends "inbox" | "inboxCount" ? undefined : Name extends PagedName ? Omit<InputOf<App, Name>, "cursor" | "limit"> : InputOf<App, Name>;
+export type ReadInput<App, Name extends ReadName> = Name extends "inbox" | "inboxCount" | "listFlows" ? undefined : Name extends PagedName ? Omit<NonNullable<InputOf<App, Name>>, "cursor" | "limit" | "orgId"> : InputOf<App, Name>;
 
 // @public (undocumented)
 export type ReadName = keyof Reads;
@@ -184,6 +220,20 @@ export type Reads = {
         input: PreviewInput;
         data: FlowPreview;
     };
+    listFlows: {
+        input: undefined;
+        data: OrganizationFlowSummary[];
+    };
+    getFlow: {
+        input: {
+            key: string;
+        };
+        data: OrganizationFlow;
+    };
+    organizationHistory: {
+        input: Pick<OrganizationHistoryInput, "from" | "to">;
+        data: Loaded<OrganizationEntry>;
+    };
 };
 
 // @public
@@ -208,12 +258,14 @@ export type Said = {
     data?: Record<string, unknown> | undefined;
 };
 
+// Warning: (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point react.d.ts
+//
 // @public
 export type SpotStartInput<Options extends WorkflowsOptions> = StartInputOf<Options> extends infer Start ? Start extends unknown ? Omit<Start, "subjectType" | "subjectId" | ServerOnly> : never : never;
 
 // @public
 export type StatusTarget<Options extends WorkflowsOptions> = RecordTarget<SubjectTypeOf<Options>> & {
-    flow: FlowKeyOf<Options>;
+    flow: RunFlowKeyOf<Options>;
     version?: string | null | undefined;
 };
 
@@ -223,21 +275,10 @@ export type StatusTarget<Options extends WorkflowsOptions> = RecordTarget<Subjec
 // @public
 export type WorkflowHooks<App = BetterApp> = SharedHooks<AppWorkflowsOptions<App>> & FlowHooks<AppWorkflowsOptions<App>>;
 
+// Warning: (ae-forgotten-export) The symbol "StartArgs" needs to be exported by the entry point react.d.ts
+//
 // @public
-export type WorkflowResult<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options>> = ReadResult & WriteResult & {
-    run: FlowRun<Options, Key> | null;
-    viewer: RunViewer;
-    start(...input: StartArgs<FlowStartInput<Options, Key>>): Promise<FlowRun<Options, Key> | null>;
-    approve(said?: Said): Promise<FlowRun<Options, Key> | null>;
-    reject(said?: Said): Promise<FlowRun<Options, Key> | null>;
-    requestChanges(said?: Said): Promise<FlowRun<Options, Key> | null>;
-    abstain(said?: Said): Promise<FlowRun<Options, Key> | null>;
-    retract(): Promise<FlowRun<Options, Key> | null>;
-    renew(): Promise<FlowRun<Options, Key> | null>;
-    cancel(input?: {
-        note?: string | undefined;
-    }): Promise<FlowRun<Options, Key> | null>;
-};
+export type WorkflowResult<Options extends WorkflowsOptions, Key extends FlowKeyOf<Options>> = LatestRunResult<FlowRun<Options, Key>, StartArgs<FlowStartInput<Options, Key>>>;
 
 // @public
 export type WorkflowsClient<App = BetterApp> = {
@@ -289,6 +330,12 @@ export type Writes = {
     renew: RunAndViewer;
     cancel: RunAndViewer;
     extend: RunAndViewer;
+    reassign: RunAndViewer;
+    override: RunAndViewer;
+    remind: RunAndViewer;
+    createFlow: OrganizationFlow;
+    updateFlow: OrganizationFlow;
+    removeFlow: OrganizationFlow;
 };
 
 // Warnings were encountered during analysis:
@@ -296,19 +343,27 @@ export type Writes = {
 // dist/appTypes.d.ts:18:5 - (ae-forgotten-export) The symbol "StepKeyOf" needs to be exported by the entry point react.d.ts
 // dist/appTypes.d.ts:23:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point react.d.ts
 // dist/appTypes.d.ts:25:9 - (ae-forgotten-export) The symbol "DataOf" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:54:5 - (ae-forgotten-export) The symbol "RunViewer" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:55:5 - (ae-forgotten-export) The symbol "StartArgs" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:87:9 - (ae-forgotten-export) The symbol "OneOfMany" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:94:5 - (ae-forgotten-export) The symbol "CancelInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:96:5 - (ae-forgotten-export) The symbol "ExtendInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:105:5 - (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:17:9 - (ae-forgotten-export) The symbol "GetInput" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:21:9 - (ae-forgotten-export) The symbol "ListInput" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:36:9 - (ae-forgotten-export) The symbol "HistoryEntry" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:40:9 - (ae-forgotten-export) The symbol "StatusInput" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:41:9 - (ae-forgotten-export) The symbol "RunStatus" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:44:9 - (ae-forgotten-export) The symbol "PreviewInput" needs to be exported by the entry point react.d.ts
-// dist/reads.d.ts:45:9 - (ae-forgotten-export) The symbol "FlowPreview" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:95:9 - (ae-forgotten-export) The symbol "OneOfMany" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:103:5 - (ae-forgotten-export) The symbol "ReassignInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:105:5 - (ae-forgotten-export) The symbol "OverrideInputOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:111:5 - (ae-forgotten-export) The symbol "ExtendInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:112:5 - (ae-forgotten-export) The symbol "CancelInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:116:5 - (ae-forgotten-export) The symbol "OrganizationFlowSummary" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:118:5 - (ae-forgotten-export) The symbol "OrganizationFlow" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:119:5 - (ae-forgotten-export) The symbol "CreateFlowInputOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:120:5 - (ae-forgotten-export) The symbol "UpdateFlowInputOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:121:5 - (ae-forgotten-export) The symbol "FlowRef" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:131:5 - (ae-forgotten-export) The symbol "RunFlowKeyOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:134:5 - (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point react.d.ts
+// dist/reads.d.ts:19:9 - (ae-forgotten-export) The symbol "GetInput" needs to be exported by the entry point react.d.ts
+// dist/reads.d.ts:23:9 - (ae-forgotten-export) The symbol "ListInput" needs to be exported by the entry point react.d.ts
+// dist/reads.d.ts:38:9 - (ae-forgotten-export) The symbol "HistoryEntry" needs to be exported by the entry point react.d.ts
+// dist/reads.d.ts:42:9 - (ae-forgotten-export) The symbol "StatusInput" needs to be exported by the entry point react.d.ts
+// dist/reads.d.ts:43:9 - (ae-forgotten-export) The symbol "RunStatus" needs to be exported by the entry point react.d.ts
+// dist/reads.d.ts:46:9 - (ae-forgotten-export) The symbol "PreviewInput" needs to be exported by the entry point react.d.ts
+// dist/reads.d.ts:47:9 - (ae-forgotten-export) The symbol "FlowPreview" needs to be exported by the entry point react.d.ts
+// dist/reads.d.ts:60:9 - (ae-forgotten-export) The symbol "OrganizationHistoryInput" needs to be exported by the entry point react.d.ts
+// dist/reads.d.ts:61:9 - (ae-forgotten-export) The symbol "OrganizationEntry" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 

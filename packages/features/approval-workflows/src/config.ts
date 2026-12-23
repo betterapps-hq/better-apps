@@ -32,6 +32,10 @@ export type Config = {
 // Each word starts with a letter, so a hook's name says which flow it's for.
 const flowKeyPattern = /^[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*$/
 
+export function isFlowKey(key: string): boolean {
+  return flowKeyPattern.test(key)
+}
+
 /** A flow's problems, one to a line, each with the step it's about. */
 export function describeProblems(problems: readonly FlowProblem[]): string {
   return problems.map(({ step, message }) => `- ${step === null ? "" : `"${step}": `}${message}`).join("\n")
@@ -83,7 +87,7 @@ export function resolveConfig(options: WorkflowsOptions): Config {
   }
   const flows = new Map<string, StartableFlow>()
   for (const [key, flow] of Object.entries(options.flows)) {
-    if (!flowKeyPattern.test(key)) {
+    if (!isFlowKey(key)) {
       throw new Error(
         `The flow "${key}" must have a key of lowercase words joined by hyphens, each starting with a letter, such as ` +
           "design-approval."

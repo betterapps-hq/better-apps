@@ -287,59 +287,55 @@ describe("random flows that pass every check", () => {
     expect(reviews).toBeGreaterThan(1_000)
   })
 
-  it(
-    "never take an answer for a repeat when its check is asked again with nobody sending the run back",
-    { timeout: 30_000 },
-    async () => {
-      const random = createRandom(41)
-      const states = {
-        approve: "approved",
-        reject: "rejected",
-        changes: "changesRequested",
-        overdue: "overdue"
-      } as const
-      const mistakes: unknown[] = []
-      let repeats = 0
-      const checked = safeFlows(random, 3_000).filter((one) => JSON.stringify(one).includes("brand"))
-      for (const flow of checked) {
-        const plan = planFlow(flow)
-        const ask: AskCondition = async () => random.chance(2)
-        for (let run = 0; run < 30; run++) {
-          const path: { key: string; state: StepState; asksCheck: boolean }[] = []
-          let move: Move = await startRun(plan, ask)
-          while (move.at === "step" && path.length < 40) {
-            const { step: key, progress, passedOver } = move
-            path.push(...passedOver.map((over) => ({ key: over, state: "passedOver" as const, asksCheck: false })))
-            const asked = progress.asked[key] ?? []
-            const asksCheck = getStep(plan, key).requires.some((one) => "check" in one && asked.includes(keyOf(one)))
-            const ending = playStep(random, getStep(plan, key), asked, true)
-            path.push({ key, state: ending ? states[ending.outcome] : "open", asksCheck })
-            const next = ending && (await moveRun(plan, { step: key, outcome: ending.outcome, progress }, ask))
-            if (!next) {
+  it("never take an answer for a repeat when its check is asked again with nobody sending the run back", async () => {
+    const random = createRandom(41)
+    const states = {
+      approve: "approved",
+      reject: "rejected",
+      changes: "changesRequested",
+      overdue: "overdue"
+    } as const
+    const mistakes: unknown[] = []
+    let repeats = 0
+    const checked = safeFlows(random, 3_000).filter((one) => JSON.stringify(one).includes("brand"))
+    for (const flow of checked) {
+      const plan = planFlow(flow)
+      const ask: AskCondition = async () => random.chance(2)
+      for (let run = 0; run < 30; run++) {
+        const path: { key: string; state: StepState; asksCheck: boolean }[] = []
+        let move: Move = await startRun(plan, ask)
+        while (move.at === "step" && path.length < 40) {
+          const { step: key, progress, passedOver } = move
+          path.push(...passedOver.map((over) => ({ key: over, state: "passedOver" as const, asksCheck: false })))
+          const asked = progress.asked[key] ?? []
+          const asksCheck = getStep(plan, key).requires.some((one) => "check" in one && asked.includes(keyOf(one)))
+          const ending = playStep(random, getStep(plan, key), asked, true)
+          path.push({ key, state: ending ? states[ending.outcome] : "open", asksCheck })
+          const next = ending && (await moveRun(plan, { step: key, outcome: ending.outcome, progress }, ask))
+          if (!next) {
+            break
+          }
+          move = next
+        }
+        for (const [start, { key: own, asksCheck }] of path.entries()) {
+          if (!asksCheck || canAskAgain(plan, own, "brand")) {
+            continue
+          }
+          // The answer was given at `own`. Follow the run from there until someone sends it back.
+          for (let now = start + 1; now < path.length; now++) {
+            if (wasSentBack(plan, own, path.slice(start, now + 1))) {
               break
             }
-            move = next
-          }
-          for (const [start, { key: own, asksCheck }] of path.entries()) {
-            if (!asksCheck || canAskAgain(plan, own, "brand")) {
-              continue
+            if (path[now]?.asksCheck) {
+              mistakes.push({ flow, path, own })
+              break
             }
-            // The answer was given at `own`. Follow the run from there until someone sends it back.
-            for (let now = start + 1; now < path.length; now++) {
-              if (wasSentBack(plan, own, path.slice(start, now + 1))) {
-                break
-              }
-              if (path[now]?.asksCheck) {
-                mistakes.push({ flow, path, own })
-                break
-              }
-              repeats++
-            }
+            repeats++
           }
         }
       }
-      expect(mistakes).toEqual([])
-      expect(repeats).toBeGreaterThan(1_000)
     }
-  )
+    expect(mistakes).toEqual([])
+    expect(repeats).toBeGreaterThan(1_000)
+  })
 })

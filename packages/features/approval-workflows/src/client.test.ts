@@ -446,6 +446,69 @@ describe("a server render", () => {
   })
 })
 
+describe("an organization's flows", () => {
+  const definition = { name: "Own", steps: [{ key: "legal", requires: [{ group: "legal" }] }] }
+  const input = { key: "own", subjectTypes: ["design"], definition } as const
+  const admin = () =>
+    browser(
+      { review },
+      { userId: "ada" },
+      { subjects: { design: { flows: ["review"], orgFlows: true, canStart: () => true } } }
+    )
+
+  it("are read with their steps, and a change to one shows wherever it's read", async () => {
+    const { workflows } = admin()
+    const created = await workflows.write("createFlow", input)
+    await Promise.all([
+      workflows.load("listFlows", undefined),
+      workflows.load("getFlow", { key: "own" }),
+      workflows.load("get", { ...design, flow: "own" })
+    ])
+    expect(workflows.find("listFlows", undefined)?.data).toMatchObject([{ key: "own", name: "Own", problems: [] }])
+    expect(workflows.find("getFlow", { key: "own" })?.data).toEqual(created)
+    const off = await workflows.write("updateFlow", { key: "own", enabled: false })
+    expect(workflows.find("getFlow", { key: "own" })).toMatchObject({ stale: false, data: off })
+    // Whether a record can start it has changed too.
+    expect(workflows.find("get", { ...design, flow: "own" })?.stale).toBe(true)
+    expect(workflows.find("listFlows", undefined)?.stale).toBe(true)
+  })
+
+  it("aren't put back by the late answer to an earlier change", async () => {
+    const { api, as, workflows, answered, hold } = admin()
+    await workflows.write("createFlow", input)
+    const release = hold("updateFlow")
+    const changing = workflows.write("updateFlow", { key: "own", enabled: false })
+    await expect.poll(() => answered).toContain("updateFlow")
+    const newest = await api.updateFlow({ key: "own", enabled: true }, as("ada"))
+    await workflows.load("getFlow", { key: "own" })
+    release()
+    expect((await changing).version).toBeLessThan(newest.version)
+    expect(workflows.find("getFlow", { key: "own" })).toMatchObject({ stale: true, data: newest })
+  })
+
+  it("aren't shown as they were once they're removed", async () => {
+    const { workflows } = admin()
+    await workflows.write("createFlow", input)
+    await workflows.load("getFlow", { key: "own" })
+    expect(await workflows.write("removeFlow", { key: "own" })).toMatchObject({ key: "own", version: 1 })
+    expect(workflows.find("getFlow", { key: "own" })?.stale).toBe(true)
+    await expect(workflows.load("getFlow", { key: "own" })).rejects.toMatchObject({ code: "NOT_FOUND" })
+  })
+})
+
+describe("an organization's history", () => {
+  it("has its dates again, and is out of date after any change to a run", async () => {
+    const { api, as, workflows } = open("ada")
+    const { run } = await api.start(record, as("dana"))
+    const today = { from: new Date() }
+    await workflows.load("organizationHistory", today)
+    const read = () => workflows.find("organizationHistory", today)
+    expect(read()?.data?.items).toEqual((await api.organizationHistory(today, as("ada"))).entries)
+    await workflows.write("override", { stepId: stepOf({ run }), decision: "approve" })
+    expect(read()?.stale).toBe(true)
+  })
+})
+
 describe("the app's own types", () => {
   it("say what each call takes", () => {
     const { workflows } = browser(flows, { userId: null })
@@ -464,6 +527,9 @@ describe("the app's own types", () => {
     expectTypeOf(workflows.load<"list">).toBeCallableWith("list", { ...design, latest: true })
     expectTypeOf(workflows.write<"approve">).toBeCallableWith("approve", { stepId: "step" })
     expectTypeOf(workflows.write<"start">).toBeCallableWith("start", { ...any, data: { pages: 3 } })
+    const definition = { name: "Own", steps: [{ key: "legal", requires: [{ group: "legal" }] }] }
+    const flow = { key: "own", subjectTypes: ["design"], definition }
+    expectTypeOf(workflows.write<"createFlow">).toBeCallableWith("createFlow", flow)
   })
 
   it("know the checks an app has, and that it has none", () => {

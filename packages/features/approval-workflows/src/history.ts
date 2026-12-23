@@ -56,7 +56,7 @@ function peopleOf(row: LogRow): { by: Party; about: Party } {
 }
 
 /** Which of a run's history rows the caller can see. */
-async function findVisible(config: Config, context: Context, seen: SeenRun): Promise<(row: LogRow) => boolean> {
+export async function findVisible(config: Config, context: Context, seen: SeenRun): Promise<(row: LogRow) => boolean> {
   const steps = new Map(seen.steps.map((step) => [step.id, step]))
   const votes = new Map(
     await Promise.all(seen.steps.map(async (step) => [step.id, await seesVotes(config, context, seen, step)] as const))
@@ -169,7 +169,7 @@ export async function history(
     return notFound("run")
   }
   if (seen.level !== "manage" && seen.level !== "all") {
-    throw new WorkflowsError("FORBIDDEN", "You can see the steps that asked you, and not the whole history.")
+    throw new WorkflowsError("FORBIDDEN", "You can see the steps that asked you, but not the whole history.")
   }
   let before: number | null = null
   if (cursor !== undefined) {

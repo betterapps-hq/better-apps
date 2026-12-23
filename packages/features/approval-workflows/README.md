@@ -4,8 +4,6 @@ Takes any record an app owns through the steps it needs before it's approved: a 
 application a committee votes on, an invoice finance checks. It keeps who was asked, what each of them said and what
 happens next. The app decides what needs approval, who's in each group, and what an unapproved record can't do.
 
-**It isn't ready for an app yet.** Nothing removes a record's runs, or a person who has left.
-
 ## Usage
 
 The feature's id is `workflows`. A **flow** is the template, and a **run** is one use of it on one record:
@@ -79,8 +77,10 @@ Read from the top, the flow says that the designer who started it signs off firs
 the same time, and legal only when the design makes claims. If either asks for changes, it goes back to the designer. An
 account manager approves last. [Flows](docs/flows.md) has everything a flow can say.
 
-Run `better-apps generate` to add the `workflowRun`, `workflowStep`, `workflowAssignment`, `workflowResponse` and
-`workflowLog` tables to your schema.
+An organization's admins can make [flows of their own](docs/organization-flows.md) too.
+
+Run `better-apps generate` to add the `workflow`, `workflowRun`, `workflowStep`, `workflowAssignment`,
+`workflowResponse` and `workflowLog` tables to your schema.
 
 Deadlines, reminders and approvals that run out need `app.deliverEvents()`
 [on a schedule](../../core/better-apps/README.md#events), such as every minute.
@@ -213,6 +213,22 @@ moment, even before `run.lapsed` is delivered.
   same version, as a renewal is. A renewal can also be approved while `run.lapsed` is on its way, so ask `status` before
   undoing anything.
 
+## Putting a run right
+
+These are for the people `canManage` allows, and `list({ blocked: true })` has the runs that need them:
+
+- **`reassign({ stepId, requirement?, from?, to })`** asks someone else at an open step, in place of `from` or as well
+  as everyone else. A step that asks for several things needs the `requirement`, by its key, such as `legal`. Someone
+  who has responded can't be replaced, and nobody can be added whose response wouldn't count.
+- **`override({ stepId, decision?, to?, note? })`** decides an open step, whatever its count. The run then goes where
+  that `decision` leads, or to the step or end named in `to`. No condition is asked about a step in `to`, so it asks for
+  everything it can. At a decided step that the run is stuck after, `to` sends it on, and leaving `to` out tries the
+  usual way again. What was decided there stays.
+- **`remind({ stepId })`** emits `assignment.reminded` with whoever hasn't responded, at most once an hour.
+- **`cancel({ id, note? })`** ends a run with nothing decided.
+
+The history says which admin did each of them.
+
 ## Using the result
 
 Nothing is locked. The app asks before it does what needs approval:
@@ -238,6 +254,8 @@ changes nothing, so asking again doesn't take an approval away, and a rejection 
 - `inbox` has what's waiting on the caller, the soonest deadline first, and `inboxCount` how much, up to 100. Server
   code that names a user as the `author` also passes `orgId`, the organization whose roles count, or `null` for none.
 - `history({ id })` pages through everything that happened to a run, the latest first.
+- `organizationHistory({ from?, to? })` does the same for all of an organization's runs, for admins, such as for an
+  export. `from` is the first moment it includes, and `to` the first it leaves out.
 
 Over HTTP, dates are ISO strings. The hooks turn them back into dates.
 
@@ -299,7 +317,9 @@ They need a `BetterAppsProvider` above them, from `@better-apps/react`.
 | `useRunStatus({ ...record, flow, version? })`        | `approved` and `latest`. A record the viewer can't see isn't approved                                                                                |
 | `useRunStatuses(targets)`                            | `statuses` for a list, in order, with `null` for a record the viewer can't see                                                                       |
 | `useFlowPreview(input)`                              | `preview`, the steps a run would go through                                                                                                          |
-| `useManagedRuns({ open?, blocked?, flow?, check? })` | `runs` of the viewer's organization, for admins, with `extend` and `cancel`                                                                          |
+| `useManagedRuns({ open?, blocked?, flow?, check? })` | `runs` of the viewer's organization, for admins, with `reassign`, `override`, `remind`, `extend` and `cancel`                                        |
+| `useOrganizationFlows()`                             | The `flows` that organization made, for admins, with `get`, `create`, `update` and `remove`                                                          |
+| `useOrganizationHistory({ from?, to? })`             | `entries` for all that organization's runs, for admins, the latest first                                                                             |
 
 **Each flow has its own hook**, named after its key. It checks `data`, the words in `approvers` and the steps' keys as
 the app compiles. A flow's key is lowercase words joined by hyphens, each starting with a letter, and its hook can't
@@ -330,8 +350,19 @@ const { approved } = useRunStatus({ subjectType: "design", subjectId, flow, vers
 const { preview } = useFlowPreview(client ? { ...design, flow: "design-approval", approvers: { client } } : null)
 
 // An admin's list of what needs them.
-const { runs: stuck, cancel, extend } = useManagedRuns({ blocked: true })
+const { runs: stuck, reassign, override, remind, cancel } = useManagedRuns({ blocked: true })
+await reassign({ stepId: run.step.id, from: { userId: "user_7" }, to: { userId: "user_9" } })
 await cancel({ id: run.id, note: "Started twice." })
+
+// A page where admins make flows. `writeError.issues` says what's wrong with one that's refused.
+const { flows, get, create, update, writeError } = useOrganizationFlows()
+const flow = await get("two-lawyers")
+if (flow) {
+  await update({ key: flow.key, ifVersion: flow.version, definition: { ...flow.definition, name: "Legal" } })
+}
+
+// Everything since a date. Keep the date the same between renders, or it never stops loading.
+const { entries: thisYear } = useOrganizationHistory({ from: startOfYear })
 ```
 
 - **Each has a `state`**: `loading`, `ready` or `error`, or `idle` when it's given `null` or an empty list. It stays
@@ -344,7 +375,7 @@ await cancel({ id: run.id, note: "Started twice." })
 - **After a write, whatever it changed is read again**, and so is anything that comes back on screen. For everyone
   else's changes, call `refresh()`, or `createWorkflowsClient(client).refresh()` for all of it, such as from a live
   update. When a list is read again, the `useWorkflow` of each run in it is brought up to date too.
-- `hasMore` and `loadMore()` page through the inbox, the history and an admin's list. A list keeps as much as it had
+- `hasMore` and `loadMore()` page through the inbox, both histories and an admin's list. A list keeps as much as it had
   when it's read again.
 - When someone else signs in without a page load, call `createWorkflowsClient(client).reset()`.
 - To place a pin, pass a run to `useAnchorPosition` from [`@better-apps/anchors/react`](../anchors/README.md).
@@ -370,14 +401,15 @@ hooks render.
 
 ## The app's rules
 
-| Rule                    | On            | Receives                                             | Decides                                              | By default      |
-| ----------------------- | ------------- | ---------------------------------------------------- | ---------------------------------------------------- | --------------- |
-| `canStart`              | a record type | `actor`, the record, `spot`, `flow`                  | Who can start or renew a run                         | Only the server |
-| `canApproveWhenShared`  | a record type | `share`, `run`, `step`                               | Whether a share lets its named person respond        | Nobody          |
-| `canManage`             | the feature   | `actor`, `orgId`                                     | Who sees, extends and cancels an organization's runs | Only the server |
-| `canSeeVotes`           | the feature   | `actor`, `run`, `step`                               | Who sees each vote in a closed vote                  | Nobody          |
-| `canSeeStep`            | the feature   | `actor`, `author`, `run`, `step`                     | Who sees a step. `undefined` gives the usual answer  | As above        |
-| `hooks.before.{action}` | the feature   | `input`, `run`, `step`, `actor`, `author`, `request` | Anything else, by changing the input or throwing     | Nothing         |
+| Rule                    | On            | Receives                                             | Decides                                                                         | By default      |
+| ----------------------- | ------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------- | --------------- |
+| `canStart`              | a record type | `actor`, the record, `spot`, `flow`                  | Who can start or renew a run                                                    | Only the server |
+| `canApproveWhenShared`  | a record type | `share`, `run`, `step`                               | Whether a share lets its named person respond                                   | Nobody          |
+| `orgFlows`              | a record type | nothing, since it's `true` or `false`                | Whether admins can make [flows of their own](docs/organization-flows.md) for it | They can't      |
+| `canManage`             | the feature   | `actor`, `orgId`                                     | Who sees all of an organization's runs, puts them right and makes its flows     | Only the server |
+| `canSeeVotes`           | the feature   | `actor`, `run`, `step`                               | Who sees each vote in a closed vote                                             | Nobody          |
+| `canSeeStep`            | the feature   | `actor`, `author`, `run`, `step`                     | Who sees a step. `undefined` gives the usual answer                             | As above        |
+| `hooks.before.{action}` | the feature   | `input`, `run`, `step`, `actor`, `author`, `request` | Anything else, by changing the input or throwing                                | Nothing         |
 
 ```ts
 hooks: {
@@ -401,32 +433,66 @@ A hook runs once for each call, after the access check. It can't change which re
 ## When something goes wrong
 
 - **A step with nobody left to ask is never approved or passed over.** The run is `blocked`, and `run.blocked` says
-  which requirement needs someone.
+  which requirement needs someone. An admin can [add them](#putting-a-run-right).
 - **When a group or condition throws in `start`**, the caller gets the app's error and nothing is saved.
 - **When one throws after a response decides a step**, the decision is saved and the run waits there. The outbox tries
   again until the app's code works, reporting each failure to `onError`. After two minutes the run is `blocked` too,
   with the name of what failed and never its error. This needs `app.deliverEvents()` on a schedule.
 - **Two changes at once** can't both move a run. The second is worked out again from how things are.
 
+## Removing things
+
+Nothing here is removed by itself, so the app's server says when a record, a person or an organization goes:
+
+```ts
+while (!(await app.api.workflows.removeSubject({ subjectType: "design", subjectId })).done);
+```
+
+Each call does a part and returns `{ done }`. Call it until that's `true`.
+
+- **`removeSubject({ subjectType, subjectId })`** removes a record's runs, with everything under them.
+- **`moveSubject({ subjectType, subjectId, toOrgId })`** moves them to another organization, and cancels the open ones.
+  Move the record first.
+- **`removeUser({ userId, orgId?, erase? })`** takes someone who has left off whatever is waiting on them, from every
+  step that hasn't opened and from the flows organizations made. Each open step is counted again, and one with nobody
+  left to ask is `blocked`. With an `orgId`, it's only for that organization.
+- **`removePerson({ id, orgId?, erase? })`** does the same for a person without an account, by their `id` or address.
+- **`removeOrganization({ orgId })`** removes an organization's flows and runs.
+
+What someone decided stays, with their name, since it's the record of who approved. **Call `removeUser` before you
+delete their account**, so their name can still be looked up. `erase: true` replaces their name and id wherever
+workflows keep them, and clears their notes. The `title` and `data` of a run, and the `data` sent with a response, are
+the app's and stay as they are, so keep personal details out of them.
+
+The last call to `removeUser` or `removePerson` leaves the rest to an event, and `user.removed` or `person.removed` says
+when that's done. Take them out of the app's own groups and the flows in its code too, or a new run asks them again.
+
+When comments' threads or comments have runs, those follow their thread or comment by themselves.
+
 ## Events
 
-Each carries a summary of its `run`: its id, flow, state, version, `batch`, record and spot. `WorkflowsEventData` types
-them.
+Those about a run carry a summary of it: its id, flow, state, version, `batch`, record and spot. `WorkflowsEventData`
+types them.
 
-| Event                                           | Also carries                                                           |
-| ----------------------------------------------- | ---------------------------------------------------------------------- |
-| `run.started`                                   | The `starter`, and the id of the run it `renews`                       |
-| `run.updated`                                   | What `changed`, the `title` and `data`, and whether the run `wentBack` |
-| `run.approved`, `run.rejected`, `run.cancelled` | The `step`, the `response` and `votes` that led there                  |
-| `run.lapsing`, `run.lapsed`, `run.extended`     | `validUntil`, when the approval ends                                   |
-| `run.blocked`                                   | The `step`, and what it's `blockedBy`                                  |
-| `step.opened`                                   | The `step`, with the `people`, `roles` and `checks` it's waiting on    |
-| `step.dueSoon`, `step.overdue`                  | The `step`, with who and what it's still waiting on                    |
-| `step.ended`                                    | How the `step` ended, where it led and its `votes`                     |
-| `response.recorded`, `response.retracted`       | The `step` and the `response`                                          |
+| Event                                                                       | Also carries                                                                        |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `run.started`                                                               | The `starter`, and the id of the run it `renews`                                    |
+| `run.updated`                                                               | What `changed`, the `title` and `data`, and whether the run `wentBack`              |
+| `run.approved`, `run.rejected`, `run.cancelled`                             | The `step`, the `response` and `votes` that led there                               |
+| `run.lapsing`, `run.lapsed`, `run.extended`                                 | `validUntil`, when the approval ends                                                |
+| `run.blocked`                                                               | The `step`, and what it's `blockedBy`                                               |
+| `step.opened`                                                               | The `step`, with the `people`, `roles` and `checks` it's waiting on                 |
+| `step.dueSoon`, `step.overdue`                                              | The `step`, with who and what it's still waiting on                                 |
+| `step.ended`                                                                | How the `step` ended, where it led and its `votes`                                  |
+| `response.recorded`, `response.retracted`                                   | The `step` and the `response`                                                       |
+| `assignment.added`, `assignment.removed`                                    | The `step`, the `requirement`, the `person`, and a `reason`: `reassigned` or `left` |
+| `assignment.reminded`                                                       | The `step`, with who and what it's still waiting on                                 |
+| `run.removed`                                                               | Nothing more. It's sent for each run that goes with its record or organization      |
+| `flow.created`, `flow.updated`, `flow.removed`                              | The organization's `flow`, without its steps, and no run                            |
+| `subject.removed`, `user.removed`, `person.removed`, `organization.removed` | What was removed, and no run                                                        |
 
-Workflows send no notifications. The app sends them from `step.opened` and `step.dueSoon`, such as a link for each
-person without an account.
+Workflows send no notifications. The app sends them from `step.opened`, `step.dueSoon`, `assignment.added` and
+`assignment.reminded`, such as a link for each person without an account.
 
 **In a [closed vote](docs/flows.md#votes), no event names who voted.** There's no event for a vote, and the events that
 follow from one have no actor or author. A reminder still names whoever hasn't voted, so the app can ask them again.

@@ -3,7 +3,7 @@ import { closeStep, firstPlaceOf, goToPlace, preparePlace } from "./advanceRun.j
 import { appCodeFor, runInfo } from "./appCode.js"
 import { rulesFor, type Config } from "./config.js"
 import { refuseInput } from "./errors.js"
-import { checkFacts, findFlow } from "./findFlow.js"
+import { checkFacts, findFlowInCode } from "./findFlow.js"
 import { sortedJson } from "./json.js"
 import { engineOf, findIn, type Context } from "./loadRun.js"
 import { changeRun } from "./moveRun.js"
@@ -79,7 +79,7 @@ export async function changed(
   const facts =
     flow === undefined || data === undefined
       ? undefined
-      : await checkFacts(findFlow(config, { subjectType, flow }), data)
+      : await checkFacts(findFlowInCode(config, { subjectType, flow }), data)
   const where: Where[] = [
     { field: "subjectType", value: subjectType },
     { field: "subjectId", value: subjectId },

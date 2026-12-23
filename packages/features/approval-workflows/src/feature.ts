@@ -12,25 +12,34 @@ import { inputs } from "./inputs.js"
 import { engineFor, type Context } from "./loadRun.js"
 import type {
   CancelInput,
-  ChangedInput,
   ChangedInputOf,
   CheckKeyOf,
+  CreateFlowInputOf,
   ExtendInput,
-  FlowKeyOf,
-  MoveSpotInput,
+  FlowRef,
   MoveSpotInputOf,
+  OverrideInputOf,
   PreviewInputOf,
+  ReassignInput,
   RecordInput,
-  RespondInput,
   RespondInputOf,
   ResponseInput,
+  RunFlowKeyOf,
   StartInputOf,
   SubjectTypeOf,
+  UpdateFlowInputOf,
   WorkflowsOptions
 } from "./options.js"
+import { organizationHistory, type OrganizationHistoryInput } from "./organizationHistory.js"
+import { createFlow, getFlow, listFlows, removeFlow, updateFlow } from "./orgFlows.js"
+import { override } from "./override.js"
 import { passDeadline } from "./passDeadline.js"
 import { preview } from "./preview.js"
 import { get, list, requireApproval, status, statusMany, type ListInput } from "./readRuns.js"
+import { reassign } from "./reassign.js"
+import { remind } from "./remind.js"
+import { forget, removePerson, removeUser, type RemovePersonInput, type RemoveUserInput } from "./removePeople.js"
+import { commentHandlers, moveSubject, removeOrganization, removeSubject } from "./removeRecords.js"
 import { renew } from "./renewRun.js"
 import { approveMany, respondAs, retractAs } from "./respond.js"
 import { checkRoutes } from "./routes.js"
@@ -39,7 +48,6 @@ import { moveSpot } from "./spots.js"
 import { startMany, startOne } from "./startRun.js"
 import { workflowGrants, workflowSubjects } from "./subjects.js"
 import { extend, lapse } from "./validity.js"
-import type { WorkflowRun } from "./viewRuns.js"
 
 /** Who a page showed someone they'd respond as. The hooks send it with every write. */
 type Shown = { author?: ShownAuthor | undefined }
@@ -58,7 +66,7 @@ export type PageInput = {
  */
 export function workflows<const Options extends WorkflowsOptions>(options: Options) {
   type SubjectType = SubjectTypeOf<Options>
-  type FlowKey = FlowKeyOf<Options>
+  type FlowKey = RunFlowKeyOf<Options>
   type CheckKey = CheckKeyOf<Options>
   type FlowRecord = RecordInput<SubjectType> & { flow: FlowKey }
   type VersionedRecord = FlowRecord & {
@@ -78,10 +86,24 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         input: schema as StandardSchemaV1<Input, Parsed>,
         handler: async (context) => run(config, context, context.input)
       })
+  /** Declares an action that only the app's own server can call. */
+  const serverAction =
+    <Input>() =>
+    <Parsed, Output>(
+      schema: StandardSchemaV1<unknown, Parsed>,
+      run: (config: Config, context: Context, input: Parsed) => Promise<Output>
+    ) =>
+      defineAction<StandardSchemaV1<Input, Parsed>, Output, true>({
+        input: schema as StandardSchemaV1<Input, Parsed>,
+        serverOnly: true,
+        handler: async (context) => run(config, context, context.input)
+      })
   const respond = (decision: Decision) =>
     action<ResponseInput & Shown>()(inputs.respond, async (given, context, input) =>
       respondAs(given, context, decision, input)
     )
+
+  const comments = commentHandlers(config)
 
   return defineFeature({
     id: "workflows",
@@ -102,8 +124,12 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         },
         "run.lapse": async (event, context) => {
           await lapse(engineFor(config, event, context), event.data as WorkflowsEventData["run.lapse"])
+        },
+        "person.forget": async (event, context) => {
+          await forget(engineFor(config, event, context), event.data as WorkflowsEventData["person.forget"])
         }
-      }
+      },
+      ...(comments ? { comments } : {})
     },
     actions: {
       start: action<StartInputOf<Options>>()(inputs.start, startOne),
@@ -134,38 +160,31 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
       history: action<PageInput & { id: string }>()(inputs.history, history),
       inbox: action<(PageInput & InboxOrg) | undefined>()(inputs.inbox, inbox),
       inboxCount: action<InboxOrg | undefined>()(inputs.inboxCount, inboxCount),
-      requireApproval: defineAction<StandardSchemaV1<VersionedRecord, VersionedRecord>, WorkflowRun, true>({
-        input: inputs.target as StandardSchemaV1<VersionedRecord, VersionedRecord>,
-        serverOnly: true,
-        handler: async (context) => requireApproval(config, context, context.input)
-      }),
-      changed: defineAction<StandardSchemaV1<ChangedInputOf<Options>, ChangedInput>, { runs: WorkflowRun[] }, true>({
-        input: inputs.changed as StandardSchemaV1<ChangedInputOf<Options>, ChangedInput>,
-        serverOnly: true,
-        handler: async (context) => changed(config, context, context.input)
-      }),
-      respond: defineAction<StandardSchemaV1<RespondInputOf<Options>, RespondInput>, WorkflowRun | null, true>({
-        input: inputs.respondForCheck as StandardSchemaV1<RespondInputOf<Options>, RespondInput>,
-        serverOnly: true,
-        handler: async (context) => respondForCheck(config, context, context.input)
-      }),
-      respondUrl: defineAction<
-        StandardSchemaV1<{ stepId: string; check: CheckKey }, { stepId: string; check: string }>,
-        string,
-        true
-      >({
-        input: inputs.stepCheck as StandardSchemaV1<
-          { stepId: string; check: CheckKey },
-          { stepId: string; check: string }
-        >,
-        serverOnly: true,
-        handler: async (context) => respondUrl(config, context, context.input)
-      }),
-      moveSpot: defineAction<StandardSchemaV1<MoveSpotInputOf<Options>, MoveSpotInput>, WorkflowRun, true>({
-        input: inputs.moveSpot as StandardSchemaV1<MoveSpotInputOf<Options>, MoveSpotInput>,
-        serverOnly: true,
-        handler: async (context) => moveSpot(config, context, context.input)
-      })
+      reassign: action<ReassignInput>()(inputs.reassign, reassign),
+      override: action<OverrideInputOf<Options>>()(inputs.override, override),
+      remind: action<{ stepId: string }>()(inputs.remind, remind),
+      organizationHistory: action<OrganizationHistoryInput | undefined>()(
+        inputs.organizationHistory,
+        organizationHistory
+      ),
+      createFlow: action<CreateFlowInputOf<Options>>()(inputs.createFlow, createFlow),
+      updateFlow: action<UpdateFlowInputOf<Options>>()(inputs.updateFlow, updateFlow),
+      removeFlow: action<FlowRef & { ifVersion?: number | undefined }>()(inputs.removeFlow, removeFlow),
+      getFlow: action<FlowRef>()(inputs.getFlow, getFlow),
+      listFlows: action<Pick<FlowRef, "orgId"> | undefined>()(inputs.listFlows, listFlows),
+      requireApproval: serverAction<VersionedRecord>()(inputs.target, requireApproval),
+      changed: serverAction<ChangedInputOf<Options>>()(inputs.changed, changed),
+      respond: serverAction<RespondInputOf<Options>>()(inputs.respondForCheck, respondForCheck),
+      respondUrl: serverAction<{ stepId: string; check: CheckKey }>()(inputs.stepCheck, respondUrl),
+      moveSpot: serverAction<MoveSpotInputOf<Options>>()(inputs.moveSpot, moveSpot),
+      removeSubject: serverAction<{ subjectType: SubjectType; subjectId: string }>()(inputs.subject, removeSubject),
+      moveSubject: serverAction<{ subjectType: SubjectType; subjectId: string; toOrgId: string | null }>()(
+        inputs.moveSubject,
+        moveSubject
+      ),
+      removeUser: serverAction<RemoveUserInput>()(inputs.removeUser, removeUser),
+      removePerson: serverAction<RemovePersonInput>()(inputs.removePerson, removePerson),
+      removeOrganization: serverAction<{ orgId: string }>()(inputs.removeOrganization, removeOrganization)
     }
   })
 }

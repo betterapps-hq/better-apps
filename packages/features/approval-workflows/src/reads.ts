@@ -4,6 +4,8 @@ import type { HistoryEntry } from "./history.js"
 import { sortedJson } from "./json.js"
 import type { OneOfMany } from "./oneOfMany.js"
 import type { PreviewInput, RecordInput } from "./options.js"
+import type { OrganizationEntry, OrganizationHistoryInput } from "./organizationHistory.js"
+import type { OrganizationFlow, OrganizationFlowSummary } from "./orgFlows.js"
 import type { FlowPreview } from "./preview.js"
 import type { GetInput, ListInput, RunStatus, StatusInput } from "./readRuns.js"
 import type { RunAndViewer, RunResponse, RunStep, WorkflowRun } from "./viewRuns.js"
@@ -25,12 +27,15 @@ export type Reads = {
   /** `null` for a record the caller can't see. */
   status: { input: StatusInput; data: RunStatus | null }
   preview: { input: PreviewInput; data: FlowPreview }
+  listFlows: { input: undefined; data: OrganizationFlowSummary[] }
+  getFlow: { input: { key: string }; data: OrganizationFlow }
+  organizationHistory: { input: Pick<OrganizationHistoryInput, "from" | "to">; data: Loaded<OrganizationEntry> }
 }
 
 export type ReadName = keyof Reads
 
 /** The reads that come a page at a time. */
-export type PagedName = "list" | "inbox" | "history"
+export type PagedName = "list" | "inbox" | "history" | "organizationHistory"
 
 /** A read by name, with its input. */
 export type ReadRef<Name extends ReadName = ReadName> = {
@@ -96,6 +101,11 @@ function reviveEntry(entry: Serialized<HistoryEntry>): HistoryEntry {
   }
 }
 
+/** An organization's flow that came as JSON, which has nothing in it that JSON can't carry. */
+export function reviveFlow(flow: Serialized<OrganizationFlow>): OrganizationFlow {
+  return flow as OrganizationFlow
+}
+
 /** Turns what came as JSON back into what the store holds. */
 export const revive: { [Name in ReadName]: (data: Serialized<Reads[Name]["data"]>) => Reads[Name]["data"] } = {
   get: ({ run, viewer }) => ({ run: run && reviveRun(run), viewer: reviveViewer(viewer) }),
@@ -104,7 +114,13 @@ export const revive: { [Name in ReadName]: (data: Serialized<Reads[Name]["data"]
   inboxCount: (count) => count,
   history: ({ items, cursor }) => ({ items: items.map(reviveEntry), cursor }),
   status: (status) => status,
-  preview: ({ steps, state }) => ({ steps: steps.map((step) => ({ ...step, dueAt: toDate(step.dueAt) })), state })
+  preview: ({ steps, state }) => ({ steps: steps.map((step) => ({ ...step, dueAt: toDate(step.dueAt) })), state }),
+  listFlows: (flows) => flows,
+  getFlow: reviveFlow,
+  organizationHistory: ({ items, cursor }) => ({
+    items: items.map((entry) => ({ ...reviveEntry(entry), run: entry.run })),
+    cursor
+  })
 }
 
 type Subject = Pick<RecordInput, "subjectType" | "subjectId">
@@ -179,5 +195,8 @@ export const effectOf: {
   inboxCount: ({ data }) => ({ data, stale: true }),
   history: ({ input, data }, { run }) => (input.id === run.id ? { data, stale: true } : null),
   status: ({ input, data }, { run }) => (isRunOf(run, input) ? { data, stale: true } : null),
-  preview: () => null
+  preview: () => null,
+  listFlows: () => null,
+  getFlow: () => null,
+  organizationHistory: ({ data }) => ({ data, stale: true })
 }

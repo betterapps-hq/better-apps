@@ -107,7 +107,7 @@ export async function requireShownAuthor(
   if (!isSame) {
     throw shown.type === "user" && party.userId === null
       ? new WorkflowsError("UNAUTHENTICATED", "You've been signed out. Sign in to respond.")
-      : new WorkflowsError("CONFLICT", "You're now someone else here. Reload the page and try again.")
+      : new WorkflowsError("CONFLICT", "Who you're responding as has changed. Reload the page and try again.")
   }
 }
 

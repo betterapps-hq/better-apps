@@ -3,7 +3,7 @@ import { goToPlace, preparePlace } from "./advanceRun.js"
 import { appCodeFor, runInfo, withAppErrors } from "./appCode.js"
 import type { Config, StartableFlow } from "./config.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
-import { checkApprovers, checkFacts, findFlow, requireRoles } from "./findFlow.js"
+import { checkApprovers, checkFacts, findFlow, findFlowInCode } from "./findFlow.js"
 import { planFlow } from "./flow.js"
 import { hashOf } from "./ids.js"
 import { inputs } from "./inputs.js"
@@ -80,6 +80,7 @@ export function newRun(
     starterPersonId: starter.personId,
     starterName: starter.name,
     starterEmail: starter.email,
+    starterLeft: false,
     activeKey: key,
     latestKey: key,
     number: 1,
@@ -166,16 +167,16 @@ export async function prepareStart(
   input: StartInput,
   { batch = null, renews = null }: Beginning = {}
 ) {
-  const { subjects, identity, actor, trusted, now } = context
-  const flow = findFlow(config, input)
-  requireRoles(identity, flow)
+  const { subjects, actor, trusted, now } = context
+  const { subjectType, subjectId, anchor, version = null } = input
+  const orgId = (await subjects.getOrgId({ subjectType, subjectId }, actor)) ?? ""
+  const flow = await findFlow(config, context, { orgId, subjectType, flow: input.flow })
   if (input.validUntil && !trusted) {
     refuseInput("Only the app's server can say when an approval runs out.")
   }
   if (input.validUntil && input.validUntil.getTime() <= now.getTime()) {
     refuseInput("The end date must be in the future.")
   }
-  const { subjectType, subjectId, anchor, version = null } = input
   return {
     input,
     flow,
@@ -184,8 +185,8 @@ export async function prepareStart(
     renews,
     starter: starterFor(context, input),
     approvers: checkApprovers(flow, input.approvers),
-    ...(await checkFacts(flow, input.data)),
-    orgId: (await subjects.getOrgId({ subjectType, subjectId }, actor)) ?? ""
+    ...(await checkFacts(flow.version === null ? flow : null, input.data)),
+    orgId
   }
 }
 
@@ -196,8 +197,8 @@ export async function startOne(
   beginning: Beginning = {}
 ): Promise<RunAndViewer> {
   const { subjectType, subjectId, spot = "", flow } = input
-  // A flow that isn't there is a mistake in the call, whoever makes it.
-  findFlow(config, input)
+  // A flow the app can't have is a mistake in the call, whoever makes it. Which ones an organization has is its own.
+  findFlowInCode(config, input)
   await requireStarter(config, context, { subjectType, subjectId, spot, flow })
   const changed = await runHook(
     config.options.hooks?.before?.start,

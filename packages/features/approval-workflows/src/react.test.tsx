@@ -513,6 +513,126 @@ describe("useManagedRuns", () => {
   })
 })
 
+describe("useManagedRuns, for a run that needs an admin", () => {
+  it("asks someone else, reminds them, and decides for them", async () => {
+    const { api, as, events, hooks, show } = page("ada")
+    const { run } = await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
+    const stepId = stepOf({ run })
+    const { result } = await show(() => hooks.useManagedRuns())
+    await act(async () => {
+      const asked = await result.current.reassign({ stepId, from: { userId: "lea" }, to: { userId: "mia" } })
+      expect(asked?.step?.waitingOn?.people).toMatchObject([{ userId: "lou" }, { userId: "mia" }])
+      expect((await result.current.remind({ stepId }))?.id).toBe(run.id)
+      expect(await result.current.remind({ stepId })).toBeNull()
+    })
+    expect(result.current.writeError).toMatchObject({ code: "CONFLICT" })
+    expect(events("assignment.reminded")).toHaveLength(1)
+    await act(async () => {
+      const decided = await result.current.override({ stepId, decision: "approve", to: "approved", note: "Urgent." })
+      expect(decided?.state).toBe("approved")
+    })
+    expect(result.current.writeError).toBeNull()
+  })
+})
+
+describe("useOrganizationHistory", () => {
+  it("pages through what happened to an organization's runs", async () => {
+    const { api, as, hooks, show } = page("ada")
+    await api.startMany(
+      {
+        runs: Array.from({ length: 12 }, (_, index) => ({
+          ...design,
+          flow: "client-sign-off" as const,
+          spot: `spot-${index}`,
+          approvers
+        }))
+      },
+      as("dana")
+    )
+    const { result } = await show(() => hooks.useOrganizationHistory())
+    expect(result.current).toMatchObject({ state: "ready", hasMore: true })
+    expect(result.current.entries).toHaveLength(20)
+    await act(async () => result.current.loadMore())
+    expect(result.current.entries).toHaveLength(24)
+    expect(result.current.hasMore).toBe(false)
+    expect(result.current.entries[23]).toMatchObject({ type: "run.started", run: { name: "Client sign-off" } })
+    const none = await show(() => hooks.useOrganizationHistory({ to: new Date(0) }))
+    expect(none.result.current).toMatchObject({ state: "ready", entries: [], hasMore: false })
+  })
+})
+
+describe("an organization's flows", () => {
+  const definition = { name: "Own", steps: [{ key: "legal", requires: [{ group: "legal" }] }] }
+  function orgPage(userId: UserId) {
+    const server = browser(
+      appFlows,
+      { userId },
+      {
+        subjects: {
+          design: { flows: ["client-sign-off"], orgFlows: true, canStart: () => true },
+          invoice: { flows: ["quick-check"] }
+        }
+      }
+    )
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <BetterAppsProvider client={server.client}>{children}</BetterAppsProvider>
+    )
+    return { ...server, wrapper, hooks: createWorkflowHooks<typeof server.app>() }
+  }
+
+  it("are made, changed and removed, and say what's wrong with one", async () => {
+    const { hooks, wrapper } = orgPage("ada")
+    const { result } = renderHook(() => hooks.useOrganizationFlows(), { wrapper })
+    await waitFor(() => expect(result.current).toMatchObject({ state: "ready", flows: [] }))
+    const steps = [{ key: "legal", requires: [{ group: "nobody" }] }]
+    await act(async () => {
+      const bad = { key: "own", subjectTypes: ["design"], definition: { name: "Own", steps } } as const
+      expect(await result.current.create(bad)).toBeNull()
+    })
+    expect(result.current.writeError).toMatchObject({
+      code: "INVALID_INPUT",
+      issues: [{ path: ["definition", "steps", 0] }]
+    })
+    await act(() => result.current.create({ key: "own", subjectTypes: ["design"], definition }))
+    await waitFor(() => expect(result.current.flows).toMatchObject([{ key: "own", enabled: true }]))
+    expect(result.current.writeError).toBeNull()
+    await act(async () => {
+      const flow = await result.current.get("own")
+      expect(flow?.definition).toEqual(definition)
+      await result.current.update({ key: "own", ifVersion: flow?.version, enabled: false })
+    })
+    await waitFor(() => expect(result.current.flows).toMatchObject([{ enabled: false, version: 2 }]))
+    await act(() => result.current.remove({ key: "own" }))
+    await waitFor(() => expect(result.current.flows).toEqual([]))
+    await act(async () => expect(await result.current.get("own")).toBeNull())
+    expect(result.current.writeError).toMatchObject({ code: "NOT_FOUND" })
+  })
+
+  it("take a record through `useWorkflow`", async () => {
+    const { api, as, hooks, wrapper } = orgPage("dana")
+    await api.createFlow({ key: "own", subjectTypes: ["design"], definition }, as("ada"))
+    const { result } = renderHook(() => hooks.useWorkflow({ ...design, flow: "own" }), { wrapper })
+    await waitFor(() => expect(result.current.viewer.canStart).toBe(true))
+    await act(async () => {
+      const run = await result.current.start({ data: { pages: 3 } })
+      expect(run).toMatchObject({ name: "Own", data: { pages: 3 }, step: { key: "legal" } })
+    })
+    expect(result.current.run?.state).toBe("running")
+  })
+
+  it("are only for the records that can have them, and leave the app's own as they were", () => {
+    const { hooks } = orgPage("ada")
+    type Target = Parameters<typeof hooks.useWorkflow>[0]
+    expectTypeOf<{ subjectType: "invoice"; subjectId: string; flow: string }>().not.toExtend<Target>()
+    const own = () => hooks.useWorkflow({ ...design, flow: "client-sign-off" })
+    expectTypeOf<NonNullable<ReturnType<typeof own>["run"]>["flow"]>().toEqualTypeOf<"client-sign-off">()
+    const closed = createWorkflowHooks<ReturnType<typeof browser<typeof appFlows>>["app"]>()
+    // @ts-expect-error This app has no flow by that name, and its organizations can't make one.
+    const unknown = () => closed.useWorkflow({ ...design, flow: "own" })
+    expectTypeOf(unknown).toBeFunction()
+  })
+})
+
 describe("createWorkflowHooks", () => {
   it("has the same hooks each time they're asked for, and nothing else", () => {
     const { hooks } = page("lea")
@@ -546,6 +666,8 @@ describe("createWorkflowHooks", () => {
       | "useRunStatuses"
       | "useFlowPreview"
       | "useManagedRuns"
+      | "useOrganizationFlows"
+      | "useOrganizationHistory"
     >()
   })
 

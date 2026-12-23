@@ -12,6 +12,7 @@ import {
 import type { WorkflowsFeature } from "./feature.js"
 import { limits } from "./limits.js"
 import type { OneOfMany } from "./oneOfMany.js"
+import type { OrganizationFlow } from "./orgFlows.js"
 import {
   effectOf,
   findRun,
@@ -19,6 +20,7 @@ import {
   readKey,
   refOf,
   revive,
+  reviveFlow,
   reviveResult,
   reviveView,
   runsIn,
@@ -63,6 +65,13 @@ export type Writes = {
   renew: RunAndViewer
   cancel: RunAndViewer
   extend: RunAndViewer
+  reassign: RunAndViewer
+  override: RunAndViewer
+  remind: RunAndViewer
+  createFlow: OrganizationFlow
+  updateFlow: OrganizationFlow
+  /** The flow as it was. */
+  removeFlow: OrganizationFlow
 }
 
 export type WriteName = keyof Writes
@@ -77,10 +86,10 @@ type InputOf<App, Name extends string> =
   ApiOf<App> extends { [Each in Name]: (input: infer Input, options?: CallOptions) => unknown } ? Input : never
 
 /** What a read takes, from the app's own type. The store adds a longer list's `cursor` and `limit`. */
-export type ReadInput<App, Name extends ReadName> = Name extends "inbox" | "inboxCount"
+export type ReadInput<App, Name extends ReadName> = Name extends "inbox" | "inboxCount" | "listFlows"
   ? undefined
   : Name extends PagedName
-    ? Omit<InputOf<App, Name>, "cursor" | "limit">
+    ? Omit<NonNullable<InputOf<App, Name>>, "cursor" | "limit" | "orgId">
     : InputOf<App, Name>
 
 /** The workflows client: a store, plus the reads and writes that fill it. */
@@ -92,7 +101,10 @@ export type WorkflowsClient<App = BetterApp> = {
   load<Name extends ReadName>(name: Name, input: ReadInput<App, Name>): Promise<void>
   /** Adds the next page to a list that's loaded. */
   loadMore<Name extends PagedName>(name: Name, input: ReadInput<App, Name>): Promise<void>
-  /** Makes a change, then puts its answer in every read that shows the run. Whatever else it may have changed is stale. */
+  /**
+   * Makes a change, then puts its answer in every read that shows the run or flow. Whatever else it may have changed is
+   * stale, and after a change to an organization's flow that's everything.
+   */
   write<Name extends WriteName>(name: Name, input: InputOf<App, Name>): Promise<Writes[Name]>
   /** Says that anything may have changed, such as when a live update arrives. What's on screen loads again. */
   refresh(): void
@@ -181,7 +193,14 @@ function loadersFor(api: Api): Loaders {
       }),
     // `status` alone refuses a record the caller can't see, and this says `null` as it does for a list.
     status: async (input, { signal }) => (await api.statusMany({ records: [input] }, { signal })).statuses[0] ?? null,
-    preview: async (input, { signal }) => api.preview(input, { signal })
+    preview: async (input, { signal }) => api.preview(input, { signal }),
+    listFlows: async (_input, { signal }) => (await api.listFlows(undefined, { signal })).flows,
+    getFlow: async (input, { signal }) => api.getFlow(input, { signal }),
+    organizationHistory: async (input, options) =>
+      readPages(options, async (page, call) => {
+        const { entries, cursor } = await api.organizationHistory({ ...input, ...page }, call)
+        return { items: entries, cursor }
+      })
   }
 }
 
@@ -191,6 +210,10 @@ function writersFor(api: Api): Writers {
     <Input>(call: (input: Input, options: CallOptions) => Answer) =>
     async (input: Input, options: CallOptions) =>
       reviveView(await call(input, options))
+  const flow =
+    <Input>(call: (input: Input, options: CallOptions) => Promise<Serialized<OrganizationFlow>>) =>
+    async (input: Input, options: CallOptions) =>
+      reviveFlow(await call(input, options))
   return {
     start: one(api.start),
     startMany: async (input, options) => {
@@ -208,12 +231,18 @@ function writersFor(api: Api): Writers {
     },
     renew: one(api.renew),
     cancel: one(api.cancel),
-    extend: one(api.extend)
+    extend: one(api.extend),
+    reassign: one(api.reassign),
+    override: one(api.override),
+    remind: one(api.remind),
+    createFlow: flow(api.createFlow),
+    updateFlow: flow(api.updateFlow),
+    removeFlow: flow(api.removeFlow)
   }
 }
 
 /** Every run a write returned. */
-function viewsIn(output: Writes[WriteName]): RunAndViewer[] {
+function viewsIn(output: Exclude<Writes[WriteName], OrganizationFlow>): RunAndViewer[] {
   return "results" in output ? output.results.flatMap((result) => (result.ok ? [result] : [])) : [output]
 }
 
@@ -440,6 +469,18 @@ function createClientFor(api: Api): WorkflowsClient {
     put(changes)
   }
 
+  /** A flow decides who can start what, so a change to one can show in any read. */
+  function putFlow(flow: OrganizationFlow, isRemoved: boolean) {
+    outdateAll()
+    const key = readKey("getFlow", { key: flow.key })
+    const read = readAt(key) as Read<OrganizationFlow> | undefined
+    // A newer version may have been read since this change was made.
+    const isOlder = read?.data ? read.data.version > flow.version : false
+    if (read && !isRemoved && !isOlder) {
+      put(new Map([[key, { state: "ready", data: flow, error: null, stale: false }]]))
+    }
+  }
+
   return {
     store,
     find: (name, input) => readAt(readKey(name, input as never)) as never,
@@ -478,7 +519,12 @@ function createClientFor(api: Api): WorkflowsClient {
       const beganAt = changeCount
       try {
         const output = await writers[name](input as never, { signal })
-        if (!signal.aborted) {
+        if (signal.aborted) {
+          return output
+        }
+        if ("definition" in output) {
+          putFlow(output, name === "removeFlow")
+        } else {
           putViews(viewsIn(output), beganAt)
           if (hasRefusal(output)) {
             outdateAll()
