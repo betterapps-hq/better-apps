@@ -498,8 +498,9 @@ export function createRoom<Socket extends object>(
     return admission.asksTooOften(arrival.key, now) ? "RATE_LIMITED" : makePlace(arrival, rules, now)
   }
 
-  /** Drops connections that died, and those whose time is up. */
+  /** Drops connections that died, and those and tickets whose time is up, so none of them take a place. */
   const sweep = (now: number) => {
+    admission.expire(now)
     for (const connection of Array.from(connections.values())) {
       const heardAt = Math.max(host.lastPing(connection.socket) ?? 0, connection.budget.at)
       if (connection.until <= now) {

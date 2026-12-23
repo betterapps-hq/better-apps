@@ -328,6 +328,16 @@ describe("a room's limits", () => {
     expect(await refusal({ userId: "gus", shares: [teamShare] })).toBeNull()
   })
 
+  it("don't count a ticket whose minute is over, even before the room has cleaned up", async () => {
+    const { connect, refusal } = setup({ maxConnections: 2 })
+    await connect({ userId: "ada" })
+    await connect({ userId: "bob" })
+    expect(await refusal({ userId: "gus", shares: [teamShare] })).toBe("LIMIT_EXCEEDED")
+    // Time passes without the room's alarm, which can come late.
+    vi.setSystemTime(Date.now() + limits.ticketMs + 1000)
+    expect(await refusal({ userId: "gus", shares: [teamShare] })).toBeNull()
+  })
+
   it("refuse someone who asks to join more than 30 times a minute", async () => {
     const { refusal } = setup()
     for (let count = 0; count < limits.joinsPerMinute; count += 1) {
