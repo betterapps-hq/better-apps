@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "source": {
+    "name": "better-apps-collab-editor-demo"
+  },
+  "resolved": {
+    "compatibility_date": "2026-03-24",
+    "name": "better-apps-collab-editor-demo"
+  },
+  "text": "{\n  \"compatibility_date\": \"2026-03-24\",\n  \"name\": \"better-apps-collab-editor-demo\"\n}\n"
+}

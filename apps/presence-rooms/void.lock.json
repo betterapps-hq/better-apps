@@ -7,16 +7,28 @@
         {
           "name": "PRESENCE_ROOM",
           "class_name": "PresenceRoomDurableObject"
+        },
+        {
+          "name": "LETTER_ROOM",
+          "class_name": "LetterRoomDurableObject"
         }
       ]
     },
     "migrations": [
       {
         "tag": "void-durable-presence-room-v1",
-        "new_sqlite_classes": ["PresenceRoomDurableObject"]
+        "new_sqlite_classes": [
+          "PresenceRoomDurableObject"
+        ]
+      },
+      {
+        "tag": "void-durable-letter-room-v1",
+        "new_sqlite_classes": [
+          "LetterRoomDurableObject"
+        ]
       }
     ],
     "compatibility_date": "2026-03-24"
   },
-  "text": "{\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"PRESENCE_ROOM\",\n        \"class_name\": \"PresenceRoomDurableObject\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-presence-room-v1\",\n      \"new_sqlite_classes\": [\n        \"PresenceRoomDurableObject\"\n      ]\n    }\n  ],\n  \"compatibility_date\": \"2026-03-24\"\n}\n"
+  "text": "{\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"PRESENCE_ROOM\",\n        \"class_name\": \"PresenceRoomDurableObject\"\n      },\n      {\n        \"name\": \"LETTER_ROOM\",\n        \"class_name\": \"LetterRoomDurableObject\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-presence-room-v1\",\n      \"new_sqlite_classes\": [\n        \"PresenceRoomDurableObject\"\n      ]\n    },\n    {\n      \"tag\": \"void-durable-letter-room-v1\",\n      \"new_sqlite_classes\": [\n        \"LetterRoomDurableObject\"\n      ]\n    }\n  ],\n  \"compatibility_date\": \"2026-03-24\"\n}\n"
 }

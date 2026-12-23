@@ -125,8 +125,9 @@ function Pointer({ person, x, y, at, since }: Cursor) {
 Moving the element itself, and not React's state, keeps 60 frames a second cheap. It trails by about a tenth of a second
 in a small room, and by up to 0.3 seconds when positions arrive late or seldom. With fewer than five positions a second,
 which by default means above 100 connections, it trails further and starts to stop at each one. For someone who asked
-for reduced motion, the cursor goes straight to each position. [The demo](../../../apps/presence/src/pointers.tsx) draws
-an arrow and a name this way.
+for reduced motion, the cursor goes straight to each position.
+[The demo](../../../demos/collab-editor/src/people/use-glide.ts) moves arrows, carets and the ends of selections this
+way.
 
 `useCursors`, `useTextSelections` and `useTyping` return nothing, and share nothing, until the app turns them on with
 `sends`. Each hook has more detail and an example in the [spec](docs/spec.md#hooks).

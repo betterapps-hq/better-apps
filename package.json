@@ -10,7 +10,7 @@
   "scripts": {
     "build": "vp run -r build",
     "build:packages": "vp run --filter \"./packages/**\" build",
-    "dev": "vp run --filter ./apps/example dev",
+    "dev": "vp run --filter ./demos/example dev",
     "verify": "pnpm check && pnpm check:unused && pnpm check:api && pnpm test:coverage && pnpm build",
     "check": "pnpm build:packages && vp check",
     "check:api": "pnpm build:packages && pnpm --filter @repo/api-tools api:check",

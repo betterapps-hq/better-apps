@@ -118,4 +118,4 @@ It only takes the subject types of the client's app.
 - UploadCN's own checks, such as for a file that's too large, use UploadCN's wording, which its options don't change.
   `Upload.Root`'s `messages` change its status labels, announcements and action labels.
 
-The [example app](../../../apps/example/README.md)'s Files panel and comment boxes use it with the kit's components.
+The [example app](../../../demos/example/README.md)'s Files panel and comment boxes use it with the kit's components.

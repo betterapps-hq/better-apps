@@ -1,0 +1,210 @@
+.people {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.avatar {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--person);
+  color: var(--on-person);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.avatar[data-away] {
+  box-shadow: inset 0 0 0 2px var(--person);
+  background: var(--paper);
+  color: var(--person);
+}
+
+.avatar.more {
+  background: var(--line);
+  color: var(--ink);
+}
+
+/* Over the letter and under the mouse cursors. Nothing in them can be clicked, so nobody's caret is in the way. */
+.marks,
+.pointers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pointers {
+  z-index: 2;
+  overflow: clip;
+  container-type: inline-size;
+}
+
+/* Behind the words, so they stay as easy to read. */
+.selected {
+  position: absolute;
+  z-index: -1;
+  border-radius: 3px;
+  background: var(--person-tint);
+}
+
+/* A block of code is dark in both themes. */
+.selected[data-in-code] {
+  color-scheme: dark;
+}
+
+/* `--x` and `--y` are where the caret is drawn right now, so what it selects always reaches it. */
+.to-caret {
+  top: var(--y);
+  left: min(var(--x), var(--fixed-end));
+  width: calc(max(var(--x), var(--fixed-end)) - min(var(--x), var(--fixed-end)));
+  height: var(--height);
+}
+
+.caret {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: -1px;
+  width: 3px;
+  height: var(--height);
+  background: var(--person);
+  transform: translate(var(--x), var(--y));
+}
+
+.caret-tab,
+.caret-name {
+  position: absolute;
+  background: var(--person);
+  transition:
+    scale 180ms ease,
+    opacity 180ms ease;
+}
+
+.caret-tab {
+  top: 0;
+  left: 3px;
+  width: 7px;
+  height: 10px;
+  border-radius: 0 3px 3px 0;
+}
+
+.caret-name {
+  top: 100%;
+  left: 0;
+  padding: 0 9px;
+  border-radius: 0 6px 6px;
+  color: var(--on-person);
+  font: 600 14px / 25px var(--ui-font);
+  white-space: nowrap;
+  /* Moves over just enough to stay in the window. */
+  translate: min(0px, var(--room) - 100% - 8px);
+  transform-origin: 0 0;
+}
+
+.caret[data-beside] .caret-name {
+  top: 7px;
+  left: 3px;
+}
+
+.caret:not([data-named]) .caret-name {
+  opacity: 0;
+  scale: 0.2;
+}
+
+.caret[data-named] .caret-tab {
+  opacity: 0;
+}
+
+.pointer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(var(--x), var(--y));
+  will-change: transform;
+}
+
+.pointer svg {
+  display: block;
+  /* The tip is where the mouse is. */
+  margin: -3.5px 0 0 -5px;
+}
+
+.pointer path {
+  fill: var(--person);
+  stroke: var(--paper);
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.pointer span {
+  position: absolute;
+  top: 18px;
+  left: 15px;
+  padding: 0 10px;
+  border-radius: 14px;
+  background: var(--person);
+  color: var(--on-person);
+  font: 600 14px / 27px var(--ui-font);
+  white-space: nowrap;
+  translate: min(0px, 100cqw - var(--x) - 100% - 23px);
+}
+
+.jump {
+  position: fixed;
+  z-index: 3;
+  bottom: 32px;
+  left: max(32px, (100% - 760px) / 2);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 16px 0 6px;
+  border-radius: 21px;
+  background: var(--person-tint);
+  box-shadow: var(--lifted);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.jump .avatar {
+  width: 30px;
+  height: 30px;
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caret-tab,
+  .caret-name {
+    transition: none;
+  }
+}
+
+@media (width <= 40rem) {
+  .people {
+    gap: 4px;
+  }
+
+  .avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 12px;
+  }
+
+  .jump {
+    bottom: 96px;
+    left: 24px;
+  }
+}
