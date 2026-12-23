@@ -8,14 +8,13 @@ import type { BetterAppsClient, Store } from "better-apps/client"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
 import {
   createPresenceClient,
-  type CursorPlace,
-  type GlideStop,
   type JsonObject,
   type Person,
   type Place,
   type PresenceRecord,
   type PresenceState,
   type RecordTypes,
+  type SharedPlace,
   type Subject
 } from "./client.js"
 import { typingPlace } from "./limits.js"
@@ -67,8 +66,8 @@ export function usePresence<Types extends RecordTypes = RecordTypes>(
   return useMemo(() => ({ ...state, update: record.update }), [state, record])
 }
 
-/** Someone's cursor on this page. `createGlide` moves it smoothly from one position to the next. */
-export interface Cursor<Types extends RecordTypes = RecordTypes> extends GlideStop {
+/** Someone's cursor on this page. */
+export interface Cursor<Types extends RecordTypes = RecordTypes> {
   person: Person<Types["sharedMetadata"]>
   /** Pixels from the left edge of the element that holds the record. */
   x: number
@@ -77,10 +76,7 @@ export interface Cursor<Types extends RecordTypes = RecordTypes> extends GlideSt
 }
 
 /** The people a list of shared places belongs to, with each place. */
-function useShared<Types extends RecordTypes, Spot extends Place>(
-  record: PresenceRecord<Types>,
-  places: Store<readonly { personId: string; place: Spot }[]>
-) {
+function useShared<Types extends RecordTypes>(record: PresenceRecord<Types>, places: Store<readonly SharedPlace[]>) {
   const others = useStore(record.store, (state) => state.others)
   const shared = useStore(places)
   return useMemo(() => {
@@ -121,17 +117,17 @@ function useFound<Shared, Found>(
 const placeOf = (kind: string, value: object): Place => ({ kind, value: value as JsonObject })
 
 function findCursor<Types extends RecordTypes>(
-  { person, place }: { person: Person<Types["sharedMetadata"]>; place: CursorPlace },
+  { person, place }: { person: Person<Types["sharedMetadata"]>; place: Place },
   root: Element
 ): Cursor<Types> | null {
   const spot = resolveAnchor({ anchorKind: place.kind, anchor: place.value, anchorVersion: null }, root)
-  return spot && spot.status !== "detached" ? { person, x: spot.x, y: spot.y, at: place.at, since: place.since } : null
+  return spot && spot.status !== "detached" ? { person, x: spot.x, y: spot.y } : null
 }
 
 /**
  * Other people's cursors on a record, and shares this person's. `ref` is the element that holds the record: only
- * movement inside it is shared, and `x` and `y` are pixels from its top left corner. Draw each with `createGlide`, so it
- * moves smoothly. Cursors drawn inside `ref` need `pointer-events: none`. The app turns cursors on with `sends`.
+ * movement inside it is shared, and `x` and `y` are pixels from its top left corner. Cursors drawn inside it need
+ * `pointer-events: none`. The app turns cursors on with `sends`.
  */
 export function useCursors<Types extends RecordTypes = RecordTypes>(
   subject: Subject<Types["subjectType"]>,
@@ -145,14 +141,13 @@ export function useCursors<Types extends RecordTypes = RecordTypes>(
       return undefined
     }
     const move = (event: Event) => {
-      const { target, clientX, clientY, pointerType, timeStamp } = event as PointerEvent
+      const { target, clientX, clientY, pointerType } = event as PointerEvent
       // A finger is only somewhere while it touches, so it has no cursor to follow.
       if (pointerType === "touch" || !(target instanceof Element)) {
         return
       }
-      record.shareCursor(
-        () => (root.contains(target) ? placeOf("element", elementAnchorFor(target, root, { clientX, clientY })) : null),
-        timeStamp
+      record.shareCursor(() =>
+        root.contains(target) ? placeOf("element", elementAnchorFor(target, root, { clientX, clientY })) : null
       )
     }
     const leave = () => record.shareCursor(null)

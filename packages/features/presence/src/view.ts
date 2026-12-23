@@ -2,16 +2,7 @@
 // and typing are. Objects and lists stay the same while nothing in them changed, so little is drawn again.
 import { createStore, type BetterAppsClientError } from "better-apps/client"
 import type { Person, RecordTypes } from "./options.js"
-import type {
-  CursorPlace,
-  JsonObject,
-  PersonChange,
-  PersonState,
-  Place,
-  Profile,
-  RoomMessage,
-  Sends
-} from "./protocol.js"
+import type { JsonObject, PersonChange, PersonState, Place, Profile, RoomMessage, Sends } from "./protocol.js"
 
 /**
  * Where a page's connection to a room stands. `reconnecting` is a network or server failure it's getting over, and
@@ -38,11 +29,6 @@ export interface SharedPlace {
   place: Place
 }
 
-/** Someone's cursor, by their id in the room. */
-export interface SharedCursor extends SharedPlace {
-  place: CursorPlace
-}
-
 /** Where someone types, by their id in the room. `where` is `""` for the record as a whole. */
 export interface SharedTyping {
   personId: string
@@ -53,7 +39,7 @@ export interface SharedTyping {
 export type ReadPlace = () => Place | null
 
 const nobody: PresenceState = { me: null, others: [], sends: null, connection: "connecting", error: null }
-const noPlaces: readonly never[] = []
+const noPlaces: readonly SharedPlace[] = []
 const noTyping: readonly SharedTyping[] = []
 /** Milliseconds after someone's last key before they count as done typing. */
 const typingMs = 4000
@@ -80,8 +66,8 @@ function personOf(state: Omit<PersonState, "cursor" | "selection">, before: Pers
 /** Keeps the stores for one record's room. `ownValues` reads this tab's own values. */
 export function createView(ownValues: () => JsonObject | null) {
   const store = createStore<PresenceState>(nobody)
-  const cursors = createStore<readonly SharedCursor[]>(noPlaces)
-  const selections = createStore<readonly SharedPlace[]>(noPlaces)
+  const cursors = createStore(noPlaces)
+  const selections = createStore(noPlaces)
   const typing = createStore(noTyping)
   const people = new Map<string, PersonState>()
   const typists = new Map<string, { where: string; timer: ReturnType<typeof setTimeout> }>()
@@ -109,7 +95,7 @@ export function createView(ownValues: () => JsonObject | null) {
       return hasSameFields(before, next) ? before : next
     })
     const isOpen = store.getSnapshot().connection === "open"
-    const placesOf = <Shared extends Place>(read: (person: PersonState) => Shared | null) =>
+    const placesOf = (read: (person: PersonState) => Place | null) =>
       [...people.values()].flatMap((person) => {
         const place = isOpen && isOther(person.id) ? read(person) : null
         return place ? [{ personId: person.id, place }] : []

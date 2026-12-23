@@ -56,5 +56,5 @@ Cloudflare's dashboard.
 - `src/worker.ts` is the Worker entry that exports the room's class.
 - `src/invoice-page.tsx` shows the invoice, with who selected what and who's typing. `src/people-here.tsx` shows who's
   there, or why nobody can be shown.
-- `src/pointers.tsx` draws other people's cursors over the whole page, and moves them with the package's `createGlide`.
+- `src/pointers.tsx` draws other people's cursors over the whole page, and `src/glide.ts` moves them smoothly.
 - `src/room.functions.ts` calls `list` and `disconnect` on the server, for the two buttons at the bottom.

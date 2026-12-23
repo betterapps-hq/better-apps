@@ -199,7 +199,6 @@ Each record type can set these beside its rules and `sends`:
 | `awayAfter`      | How many seconds without input, or with every tab hidden, make them away | `{ idle: 300, hidden: 0 }` |
 | `accessTtl`      | How many seconds a connection lasts after access was checked             | `900`, which is 15 minutes |
 | `maxConnections` | How many connections a room holds, one for each tab                      | `100`                      |
-| `maxRate`        | The most messages a second one page sends, and a room's pages together   | `{ page: 60, room: 500 }`  |
 
 ```ts
 invoice: {
@@ -222,14 +221,9 @@ invoice: {
   meant mostly for guests needs twice the number. In a room that holds more, each page sends less often and gets more:
   with 100 people all moving their mouse, about 140 KB a second. Turn busy things off with [`sends`](#what-a-room-sends)
   as it fills.
-- **`maxRate`**: how live a room feels, against what it costs. A page sends everything that changed in one message, at
-  most `page` times a second, from 1 to 120. When that would come to more than `room` for all of them, from 10 to 1000,
-  they share `room` evenly. By default that's 60 a second each up to 8 connections, 20 at 25 and 5 at 100. A lower rate
-  makes cursors trail further behind, but [`createGlide`](#usecursors) keeps them smooth. With `{ page: 20 }`, a small
-  room costs a third as much and its cursors trail about 0.05 seconds more. Either one left out keeps its default.
 
-The room uses `awayAfter`, `maxConnections` and `maxRate`, as it does `sends` and `metadata`. The app's server uses
-`accessTtl`, as it does `canJoin` and `canJoinWhenShared`.
+The room uses `awayAfter` and `maxConnections`, as it does `sends` and `metadata`. The app's server uses `accessTtl`, as
+it does `canJoin` and `canJoinWhenShared`.
 
 ## Hooks
 
@@ -241,7 +235,7 @@ shape.
 | Hook                             | Returns                                                  | Use it for                                   |
 | -------------------------------- | -------------------------------------------------------- | -------------------------------------------- |
 | `usePresence(record, options?)`  | `me`, `others`, `update`, `sends`, `connection`, `error` | Avatars, status and custom values            |
-| `useCursors(record, ref)`        | `{ person, x, y, at, since }` for each cursor            | Drawing other people's cursors               |
+| `useCursors(record, ref)`        | `{ person, x, y }` for each cursor                       | Drawing other people's cursors               |
 | `useTextSelections(record, ref)` | `{ person, text, rects, anchor }` for each selection     | Highlighting or quoting what others selected |
 | `useTyping(record, where?)`      | `people`, `onInput`, `stop`                              | "Sam is typing" beside a field               |
 
@@ -300,14 +294,9 @@ return (
 - The same goes for anything only some people see, such as "Selected by Ada". With `pointer-events: none`, the cursor
   follows the element around it instead, which is on everyone's page.
 - To share cursors over the whole page, give `ref` to an element that fills the window, and draw them beside it.
-- `at` is when the mouse was there and `since` when it started to move, in milliseconds on that person's own page's
-  clock. A network delivers positions unevenly, so the time one arrives says little about when it was true.
-- `createGlide(draw)`, from the same entry, plays positions back by those times and calls `draw` with a point for each
-  frame. It passes them on a curve, at the speed the mouse had. It plays far enough behind to still be moving when the
-  next position comes: about a tenth of a second in a small room, and at most 0.3 seconds. That grows as soon as one
-  comes late, and shrinks after two seconds without another. It skips the time a mouse rested, jumps with the page when
-  it scrolls, and goes straight to each position for someone who asked for reduced motion. The
-  [README has an example](../README.md#smooth-cursors).
+- Positions arrive up to 20 times a second, so an app glides between them.
+  [The demo's `createGlide`](../../../../apps/presence/src/glide.ts) moves a cursor like a weight on a spring, which
+  keeps it moving when a position comes late.
 - A cursor goes when the mouse leaves `ref` or the person goes away. Touch has no cursor.
 - Canvases that pan and zoom have no element to attach to, so they share a position in their own coordinates as a custom
   value. That makes it the busiest thing in the room, so as the room fills, leave its key out of the list that
@@ -455,28 +444,28 @@ pass the one it had.
 
 ### Limits
 
-| What                            | Limit                                                                                                                                                                            |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Connections in a room           | [`maxConnections`](#settings). Guests and anonymous users can fill half, since one browser can pose as many                                                                      |
-| Connections for one person      | 10. The next one closes the tab used longest ago, which joins again when someone uses it                                                                                         |
-| Tickets nobody has used yet     | Count as connections in both rows above. A new one for the same tab replaces its unused one                                                                                      |
-| Asking to join                  | 30 times a minute for each person, then `RATE_LIMITED`                                                                                                                           |
-| Messages from a page            | [`maxRate`](#settings). By default 60 a second up to 8 connections, then 500 a second shared between them, so 20 each at 25 and 5 each at 100                                    |
-| Messages to a page              | About 85 a second in a small room, and 20 above 27 connections. A change goes out at once unless the room just sent something. Then it goes with whatever else changes meanwhile |
-| Size of a message from a page   | 10 KB                                                                                                                                                                            |
-| `metadata`                      | 4 KB                                                                                                                                                                             |
-| A cursor's or selection's place | 2 KB each                                                                                                                                                                        |
-| Names, and typing's `where`     | 200 characters each. Longer names are cut                                                                                                                                        |
-| Pictures                        | An http or https address, or a path on the app's own origin that starts with a single `/`, up to 2 KB. Otherwise `null`                                                          |
+| What                            | Limit                                                                                                                   |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Connections in a room           | [`maxConnections`](#settings). Guests and anonymous users can fill half, since one browser can pose as many             |
+| Connections for one person      | 10. The next one closes the tab used longest ago, which joins again when someone uses it                                |
+| Tickets nobody has used yet     | Count as connections in both rows above. A new one for the same tab replaces its unused one                             |
+| Asking to join                  | 30 times a minute for each person, then `RATE_LIMITED`                                                                  |
+| Messages from a page            | 20 a second up to 25 connections, then 500 a second shared between them, so 5 each at 100                               |
+| Messages to a page              | 20 a second. The room gathers everyone's changes and sends them together                                                |
+| Size of a message from a page   | 10 KB                                                                                                                   |
+| `metadata`                      | 4 KB                                                                                                                    |
+| A cursor's or selection's place | 2 KB each                                                                                                               |
+| Names, and typing's `where`     | 200 characters each. Longer names are cut                                                                               |
+| Pictures                        | An http or https address, or a path on the app's own origin that starts with a single `/`, up to 2 KB. Otherwise `null` |
 
 - A page sends all its changes in one message, and always the latest value.
 - A connection that replaces one of the same person's, as when access is checked again, takes its place, so a full room
   never refuses someone already in it.
-- The room drops what a connection sends past three times a page's current share, which by default is 180 messages a
-  second up to 8 connections, 60 at 25 and 15 at 100. Once the page slows down, the room asks it to send everything
-  again, since what it dropped may have been the latest. It closes a connection that keeps going.
+- The room drops what a connection sends past three times a page's current share, which is 60 messages a second up to 25
+  connections and 15 at 100. Once the page slows down, the room asks it to send everything again, since what it dropped
+  may have been the latest. It closes a connection that keeps going.
 - Sizes count UTF-8 bytes, and the room saves each person's state as UTF-8 JSON, so text in any script fits.
-- `maxConnections` and `maxRate` are settings. The other limits protect the room, so they're the same for every app.
+- Only the number of connections is a setting. The other limits protect the room, so they're the same for every app.
 
 ## Running it
 
@@ -490,13 +479,11 @@ for each room, a class called `PresenceRoom`.
   room sleeps. The limits above keep a person's whole state under that.
 - Cloudflare
   [bills 20 messages received as one request](https://developers.cloudflare.com/durable-objects/platform/pricing/),
-  pings included, and messages sent out are free. By default, one person moving their mouse without a pause is about
-  three requests a second in a small room, and the whole room is at most about 25. [`maxRate`](#settings) changes both.
-  It also bills the time a room spends working, but not the time it's idle and able to sleep.
+  pings included, and messages sent out are free. One person moving their mouse without a pause is about one request a
+  second. It also bills the time a room spends working, but not the time it's idle and able to sleep.
 - One Durable Object takes
   [about 1,000 requests a second](https://developers.cloudflare.com/durable-objects/platform/limits/). Pages keep a room
-  to the 500 messages a second of the default `maxRate` between them, or at most 1,000, and the room closes connections
-  that keep going past their cap.
+  to about 500 messages a second between them, and the room closes connections that keep going past their cap.
 
 `localPresence()` keeps rooms in memory, for tests on Node. It can't serve a browser, because Node can't answer a
 WebSocket from a route.
@@ -642,10 +629,10 @@ export default defineConfig({
 - **A platform that requires sign-in:** with [Zero Trust](https://void.cloud/guide/platform/administration/zero-trust)
   on, make the rooms project public with `void project zero-trust public`. A platform administrator may have to approve
   it. The ticket and the secret are what protect it.
-- **The rules:** `metadata`, `sends`, `awayAfter`, `maxConnections` and `maxRate` are the room's, so keep them in a file
-  of their own, `src/room-rules.ts` here, that both apps import. `canJoin`, `canJoinWhenShared` and `accessTtl` are used
-  only on the main app's server, which adds them.
-- **Deploying:** deploy both when any of the room's five changes or the presence packages are upgraded, the rooms app
+- **The rules:** `metadata`, `sends`, `awayAfter` and `maxConnections` are the room's, so keep them in a file of their
+  own, `src/room-rules.ts` here, that both apps import. `canJoin`, `canJoinWhenShared` and `accessTtl` are used only on
+  the main app's server, which adds them.
+- **Deploying:** deploy both when any of the room's four changes or the presence packages are upgraded, the rooms app
   first.
 - **When something's wrong:** if the rooms app can't be reached, refuses the secret or doesn't know the record type,
   `connect` fails, the app's `onError` gets the reason, and pages keep trying.
@@ -701,18 +688,16 @@ results are from one machine, on the runtime Cloudflare's local tools use.
 - `list` and `disconnect` work, tickets work once, and made-up addresses are refused.
 - `vite dev` runs the rooms, and `better-apps generate` loads the configuration in Node.
 
-**A room of each size, for 8 seconds, with everyone moving their mouse at the default `maxRate`:**
+**A full room, for 8 seconds, with everyone moving their mouse:**
 
-| Connections | Messages a second from each | One processor core | 95% of messages arrive within |
-| ----------- | --------------------------- | ------------------ | ----------------------------- |
-| 8           | 60                          | 21%                | 64 ms                         |
-| 25          | 20                          | 14%                | 50 ms                         |
-| 50          | 10                          | 18%                | 67 ms                         |
-| 100         | 5                           | 34%                | 71 ms                         |
-| 200         | 2.5                         | 54%                | 78 ms                         |
+| Connections | One processor core | 95% of messages arrive within |
+| ----------- | ------------------ | ----------------------------- |
+| 25          | 6%                 | 65 ms                         |
+| 50          | 9%                 | 36 ms                         |
+| 100         | 17%                | 73 ms                         |
+| 200         | 30%                | 134 ms                        |
 
-Other programs kept every core of that machine busy, so an idle one does better. No connection was closed. That's where
-the default of 100 connections and the most of 200 come from.
+No connection was closed. That's where the default of 100 and the most of 200 come from.
 
 **On a Cloudflare account, with rooms in the app itself (2026-12-23):**
 

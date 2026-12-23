@@ -16,7 +16,7 @@ import { DurableObject } from "cloudflare:workers"
 
 /** Options for the room class. */
 export interface PresenceRoomOptions {
-  /** The room's rules for each record type: `metadata`, `sends`, `awayAfter`, `maxConnections` and `maxRate`. */
+  /** The room's rules for each record type: `metadata`, `sends`, `awayAfter` and `maxConnections`. */
   subjects: RoomSubjects
 }
 

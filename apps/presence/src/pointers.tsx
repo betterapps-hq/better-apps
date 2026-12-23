@@ -1,6 +1,7 @@
-import { createGlide, useCursors, type Cursor, type Glide } from "@better-apps/presence/react"
+import { useCursors, type Cursor } from "@better-apps/presence/react"
 import { useEffect, useId, useLayoutEffect, useRef, type RefObject } from "react"
 import { subjectOf, type Invoice } from "./demo"
+import { createGlide } from "./glide"
 import { colorOf, nameOf, type InvoiceTypes } from "./people-here"
 
 /**
@@ -18,16 +19,16 @@ export function Pointers({ invoice, page }: { invoice: Invoice; page: RefObject<
   )
 }
 
-function Pointer({ person, x, y, at, since }: Cursor<InvoiceTypes>) {
+function Pointer({ person, x, y }: Cursor<InvoiceTypes>) {
   const element = useRef<HTMLDivElement>(null)
-  const glide = useRef<Glide>(null)
+  const glide = useRef<ReturnType<typeof createGlide>>(null)
   const fill = useId()
   useLayoutEffect(() => {
-    glide.current ??= createGlide((point) => {
-      element.current?.style.setProperty("transform", `translate(${point.x}px, ${point.y}px)`)
-    })
-    glide.current.to({ x, y, at, since })
-  }, [x, y, at, since])
+    if (element.current) {
+      glide.current ??= createGlide(element.current)
+      glide.current.to({ x, y })
+    }
+  }, [x, y])
   useEffect(
     () => () => {
       glide.current?.stop()
