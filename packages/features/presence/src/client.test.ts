@@ -240,6 +240,23 @@ describe("getting over trouble", () => {
     await tick()
     expect(record.store.getSnapshot().connection).toBe("open")
   })
+
+  it("waits a while when the room closed it for sending too much before it was welcomed", async () => {
+    const server = setup()
+    const { presence, sockets } = browser(server, { userId: "ada" })
+    const record = presence.record(invoice)
+    record.open()
+    await tick(limits.batchMs / 2)
+    for (let sent = 0; sent < 1000; sent += 1) {
+      sockets[0]?.send("{}")
+    }
+    await tick(4000)
+    expect(record.store.getSnapshot()).toMatchObject({ connection: "refused", error: { code: "RATE_LIMITED" } })
+    expect(sockets).toHaveLength(1)
+    await tick(10_000)
+    expect(record.store.getSnapshot()).toMatchObject({ connection: "open", error: null })
+    expect(sockets).toHaveLength(2)
+  })
 })
 
 describe("what a page shares", () => {
