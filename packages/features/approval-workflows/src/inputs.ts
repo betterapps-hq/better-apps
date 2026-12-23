@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { limits } from "./config.js"
-import { asSaved } from "./findFlow.js"
+import { asSaved } from "./json.js"
 import { peopleInput, personInput } from "./people.js"
 
 const rowId = z.string().min(1).max(64)
@@ -26,10 +26,14 @@ const shownAuthor = z
   ])
   .optional()
 
+const anchorVersion = z.string().max(255).nullable().optional()
+const anchor = z.object({ kind: word, value: z.unknown(), version: anchorVersion })
+
 const start = z.object({
   ...recordFields,
   flow,
   version,
+  anchor: anchor.optional(),
   title: z.string().trim().min(1).max(255).optional(),
   data: facts.optional(),
   approvers: z.record(word, peopleInput).optional(),
@@ -46,6 +50,8 @@ const responseData = facts
   .optional()
 
 const response = z.object({ stepId: rowId, note, data: responseData })
+const answer = z.object({ decision: z.enum(["approve", "reject", "changes"]), note, data: responseData })
+const checkAnswer = answer.extend({ check: word })
 
 export const inputs = {
   start,
@@ -71,8 +77,14 @@ export const inputs = {
   }),
   response,
   respond: response.extend({ author: shownAuthor }),
-  retract: z.object({ stepId: rowId }),
-  retractShown: z.object({ stepId: rowId, author: shownAuthor }),
+  retract: z.object({ stepId: rowId, check: word.optional() }),
+  retractShown: z.object({ stepId: rowId, check: word.optional(), author: shownAuthor }),
+  answer,
+  recordAnswer: answer.extend(target.shape),
+  checkResponse: checkAnswer.extend({ stepId: rowId }),
+  respondForCheck: z.union([checkAnswer.extend({ stepId: rowId }), checkAnswer.extend(target.shape)]),
+  stepCheck: z.object({ stepId: rowId, check: word }),
+  moveSpot: z.object({ id: rowId, anchor: anchor.nullable().optional(), anchorVersion }),
   approveMany: z.object({ stepIds: z.array(rowId).min(1).max(limits.bulk), note, author: shownAuthor }),
   renew: z.object({ id: rowId }),
   cancel: z.object({ id: rowId, note }),

@@ -28,7 +28,7 @@ Each requirement names one of these:
 | `role: "board"`    | Anyone who has that role in the organization when they respond |
 | `people: [...]`    | The same people every time                                     |
 | `starter: true`    | The person who started the run                                 |
-| `check: "brand"`   | A program                                                      |
+| `check: "brand"`   | A program, as [Checks](checks.md) describes                    |
 
 A person is `{ userId }`, `{ name, email }` or `{ name, id }`.
 

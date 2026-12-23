@@ -4,7 +4,7 @@ Takes any record an app owns through the steps it needs before it's approved: a 
 application a committee votes on, an invoice finance checks. It keeps who was asked, what each of them said and what
 happens next. The app decides what needs approval, who's in each group, and what an unapproved record can't do.
 
-**It isn't ready for an app yet.** Nothing can respond for a check, and there's no browser client.
+**It isn't ready for an app yet.** There's no browser client.
 
 ## Usage
 
@@ -85,16 +85,16 @@ Run `better-apps generate` to add the `workflowRun`, `workflowStep`, `workflowAs
 Deadlines, reminders and approvals that run out need `app.deliverEvents()`
 [on a schedule](../../core/better-apps/README.md#events), such as every minute.
 
-**Workflows never do an app's work.** A step waits, and whoever it asks responds. So nothing here retries, polls or
-cancels a job.
+**Workflows never do an app's work.** A step waits, and whoever it asks responds. For work that a program does, such as
+a payment or a release, it waits on a [check](docs/checks.md). So nothing here retries, polls or cancels a job.
 
 ## Starting a run
 
-`start({ subjectType, subjectId, flow, spot?, version?, title?, data?, approvers? })` is for whoever `canStart` allows,
-of those who can see the record by the app's own rules. **Without `canStart`, only server code can start one.**
+`start({ subjectType, subjectId, flow, spot?, anchor?, version?, title?, data?, approvers? })` is for whoever `canStart`
+allows, of those who can see the record by the app's own rules. **Without `canStart`, only server code can start one.**
 
-- A record has one open run for each flow, and for each `spot`, which names a part of the record such as `frame:hero`.
-  Starting another returns `CONFLICT`.
+- A record has one open run for each flow, and for each [`spot`](#spots-in-a-record). Starting another returns
+  `CONFLICT`.
 - `version` is the app's name for what's being approved, such as a revision's id. A run without one approves the record
   however it changes later.
 - `approvers` has the people for each `chosen` word the flow uses, and `data` the facts its `data` schema takes, up to
@@ -143,6 +143,38 @@ cookies of their own. They ask core who's [visiting](../../core/better-apps/docs
 - A guest can't respond, since nobody knows who they are.
 
 A call from someone who isn't signed in must include the `author` its page showed, from the read's `viewer.author`.
+
+## Spots in a record
+
+A run can be for one part of a record, such as a frame of a design, and have a pin that says where to draw it:
+
+```ts
+import { elementAnchor } from "@better-apps/anchors"
+
+// In the options: anchors: [elementAnchor()]
+await app.api.workflows.start(
+  {
+    ...design,
+    flow: "client-sign-off",
+    spot: "frame:hero",
+    anchor: { kind: "element", value: { selector: "[data-frame='hero']" } },
+    version: "rev_8",
+    approvers: { client: [{ name: "Sam Reyes", email: "sam@client.example" }] }
+  },
+  { request }
+)
+```
+
+- **`spot` is a key the app chooses.** Each has its own run for each flow, so the hero and the footer can wait on the
+  client at once. Whether a design is approved once all its frames are is the app's call.
+- **Without a `spot`, a call is about the whole record's own run.** Only `changed` differs: it reaches every run on the
+  record.
+- **`anchor` only says where to draw it**, with the kinds from [`@better-apps/anchors`](../anchors/README.md). A run has
+  the `anchorKind`, `anchor` and `anchorVersion` that `useAnchorPosition` takes. The pin counts as made on the run's
+  `version`, unless the anchor has a `version` of its own.
+- `moveSpot({ id, anchor?, anchorVersion? })`, for server code, moves a pin and changes nothing else. `anchorVersion`
+  alone says that it's still right for a new version, and `anchor: null` takes it away.
+- `list({ ...record, latest: true })` returns the latest run for each spot and flow.
 
 ## When the record changes
 
@@ -202,7 +234,7 @@ changes nothing, so asking again doesn't take an approval away, and a rejection 
 
 - `get` takes a run's `id`, or a record and `flow` for its newest run.
 - `list` takes a record, or no record for admins and server code. `flow`, `spot`, `open`, `blocked` and `latest` narrow
-  it, and `check` lists what waits on one.
+  it, and `check` lists what waits on a [check](docs/checks.md).
 - `inbox` has what's waiting on the caller, the soonest deadline first, and `inboxCount` how much, up to 100. Server
   code that names a user as the `author` also passes `orgId`, the organization whose roles count, or `null` for none.
 - `history({ id })` pages through everything that happened to a run, the latest first.

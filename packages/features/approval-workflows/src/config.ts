@@ -1,3 +1,4 @@
+import type { AnchorKind } from "@better-apps/anchors"
 import type { StandardSchemaV1 } from "better-apps"
 import { checkFlow, type FlowProblem, type KnownNames } from "./checkFlow.js"
 import { refuseInput } from "./errors.js"
@@ -12,6 +13,11 @@ export const limits = {
   note: 2000,
   responseBytes: 4 * 1024,
   dataBytes: 16 * 1024,
+  anchorBytes: 4 * 1024,
+  /** What a program outside the app can send: a note and data, however they're escaped. */
+  bodyBytes: 32 * 1024,
+  /** The fewest characters of a check's token, which works for every organization's records. */
+  tokenLength: 32,
   /** Runs in one `startMany`, steps in one `approveMany` and records in one `statusMany`. */
   bulk: 50,
   page: 20,
@@ -33,6 +39,11 @@ export type Config = {
   options: WorkflowsOptions
   flows: ReadonlyMap<string, StartableFlow>
   names: KnownNames
+  anchors: ReadonlyMap<string, AnchorKind>
+  /** Where programs outside the app respond, without a trailing slash. */
+  path: string
+  /** The app's own address, or `null` when it hasn't said. */
+  baseUrl: string | null
 }
 
 const flowKeyPattern = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
@@ -45,6 +56,36 @@ export function describeProblems(problems: readonly FlowProblem[]): string {
 /** A flow as it's stored with each run, which leaves out its `data` schema. */
 function definitionOf({ data: _data, ...definition }: Flow): Definition {
   return definition
+}
+
+function resolvePath(path: string): string {
+  const trimmed = `/${path.replace(/^\/+|\/+$/g, "")}`
+  if (!/^(?:\/[\w\-.~!$&'()*+,;=@]+)+$/.test(trimmed)) {
+    throw new Error(`The workflows \`path\` "${path}" must be a path such as "/api/apps/workflows".`)
+  }
+  return trimmed
+}
+
+function resolveBaseUrl(baseUrl: string | undefined): string | null {
+  if (baseUrl === undefined) {
+    return null
+  }
+  const url = new URL(baseUrl)
+  if (url.pathname !== "/" || url.search || url.hash) {
+    throw new Error(`The workflows \`baseUrl\` "${baseUrl}" must be an origin, such as "https://app.example.com".`)
+  }
+  return url.origin
+}
+
+function resolveAnchors(kinds: readonly AnchorKind[] = []): ReadonlyMap<string, AnchorKind> {
+  const anchors = new Map<string, AnchorKind>()
+  for (const anchor of kinds) {
+    if (anchors.has(anchor.kind)) {
+      throw new Error(`The "${anchor.kind}" anchor kind is registered twice.`)
+    }
+    anchors.set(anchor.kind, anchor)
+  }
+  return anchors
 }
 
 export function resolveConfig(options: WorkflowsOptions): Config {
@@ -76,7 +117,19 @@ export function resolveConfig(options: WorkflowsOptions): Config {
       }
     }
   }
-  return { options, flows, names }
+  for (const [check, { token }] of Object.entries(options.checks ?? {})) {
+    if (token !== undefined && token.length < limits.tokenLength) {
+      throw new Error(`The "${check}" check's token must be at least ${limits.tokenLength} characters.`)
+    }
+  }
+  return {
+    options,
+    flows,
+    names,
+    anchors: resolveAnchors(options.anchors),
+    path: resolvePath(options.path ?? "/api/apps/workflows"),
+    baseUrl: resolveBaseUrl(options.baseUrl)
+  }
 }
 
 /** The rules for a kind of record, or `INVALID_INPUT`. */

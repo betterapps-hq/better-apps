@@ -1,3 +1,4 @@
+import type { AnchorKind } from "@better-apps/anchors"
 import type { Actor, Author, InferSchemaInput, Share, StandardSchemaV1, SubjectArgs } from "better-apps"
 import type { Flow, Outcome, Person } from "./flow.js"
 import type { Decision } from "./schema.js"
@@ -57,6 +58,11 @@ export type DueAtArgs = {
 export type CheckOptions = {
   /** What people see. */
   name: string
+  /**
+   * Lets a program outside the app respond by naming the record, for any organization's. At least 32 characters. Give an
+   * organization's own service the address `respondUrl` returns instead.
+   */
+  token?: string | undefined
 }
 
 /** How workflows work on one kind of record. Without `canStart`, only server code can start a run. */
@@ -94,6 +100,20 @@ export type ResponseInput = {
   data?: Record<string, unknown> | undefined
 }
 
+/** What a check can say about a step. */
+export type CheckDecision = Exclude<Decision, "abstain">
+
+/** What a program found, as the check it answers for. */
+export type CheckAnswer<Check extends string = string> = {
+  check: Check
+  decision: CheckDecision
+  note?: string | undefined
+  data?: Record<string, unknown> | undefined
+}
+
+/** What the before hook for `respond` receives. It can't change the step or the check. */
+export type CheckResponse = CheckAnswer & { stepId: string }
+
 /** The input of `extend`. Dates arrive from a browser as ISO strings. */
 export type ExtendInput = { id: string; validUntil: Date }
 
@@ -110,7 +130,9 @@ export type BeforeHooks = {
   reject?: Hook<ResponseInput> | undefined
   requestChanges?: Hook<ResponseInput> | undefined
   abstain?: Hook<ResponseInput> | undefined
-  retract?: Hook<{ stepId: string }> | undefined
+  /** `check` is set when it takes back what a check said, and not a person. */
+  retract?: Hook<{ stepId: string; check?: string | undefined }> | undefined
+  respond?: Hook<CheckResponse> | undefined
   renew?: Hook<{ id: string }> | undefined
   cancel?: Hook<CancelInput> | undefined
   extend?: Hook<ExtendInput> | undefined
@@ -145,6 +167,12 @@ export type WorkflowsOptions = {
     | undefined
   /** Works out a step's deadline, such as to skip weekends. */
   dueAt?: ((args: DueAtArgs) => Date | Promise<Date>) | undefined
+  /** The kinds of pin a run can have, from `@better-apps/anchors`. */
+  anchors?: readonly AnchorKind[] | undefined
+  /** Where programs outside the app respond. `/api/apps/workflows` by default; follow the app's `basePath`. */
+  path?: string | undefined
+  /** The app's own address, such as `https://app.example.com`, which `respondUrl` needs. */
+  baseUrl?: string | undefined
   hooks?: { before?: BeforeHooks | undefined } | undefined
 }
 
@@ -156,9 +184,19 @@ export type RecordInput<SubjectType extends string = string> = {
   spot?: string | undefined
 }
 
+/** Where a run's pin goes on a page. */
+export type AnchorInput = {
+  kind: string
+  value: unknown
+  /** The content version it was made on. */
+  version?: string | null | undefined
+}
+
 /** The input of `start`, whatever the flow. */
 export type StartInput = RecordInput & {
   flow: string
+  /** Where to draw the `spot`. Its `version` is the run's, unless it says. */
+  anchor?: AnchorInput | undefined
   /** The app's name for what's being approved, such as a revision's id. */
   version?: string | undefined
   /** What people see the run called. */
@@ -207,16 +245,53 @@ type ApproversInput<F extends Flow> = [ChosenOf<F>] extends [never]
     : { approvers: Readonly<Record<ChosenOf<F>, readonly Person[]>> }
 
 /** What starting one flow takes besides the record: its `data`, and the people for its `chosen` words. */
-export type FlowStart<F extends Flow> = Omit<StartInput, keyof RecordInput | "flow" | "data" | "approvers"> &
+export type FlowStart<F extends Flow> = Omit<StartInput, keyof RecordInput | "flow" | "anchor" | "data" | "approvers"> &
   DataInput<F> &
   ApproversInput<F>
+
+type AnchorOf<Anchors> = Anchors extends readonly (infer Anchor)[]
+  ? Anchor extends AnchorKind<infer Kind, infer Value>
+    ? { kind: Kind; value: Value; version?: string | null | undefined }
+    : never
+  : never
 
 /** The input of `start` for an app's own flows. */
 export type StartInputOf<Options extends WorkflowsOptions> = {
   [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
     flow: Key
+    anchor?: AnchorOf<Options["anchors"]> | undefined
   } & FlowStart<Options["flows"][Key]>
 }[FlowKeyOf<Options>]
+
+/** The input of `moveSpot`. `anchor: null` takes the pin away, and `anchorVersion` alone keeps it where it is. */
+export type MoveSpotInput<Anchor extends AnchorInput = AnchorInput> = {
+  id: string
+  anchor?: Anchor | null | undefined
+  /** The content version it's right for now. */
+  anchorVersion?: string | null | undefined
+}
+
+/** The input of `moveSpot` for an app's own anchor kinds. */
+export type MoveSpotInputOf<Options extends WorkflowsOptions> = MoveSpotInput<AnchorOf<Options["anchors"]>>
+
+/** The input of `respond`: a step, or a record whose open run may be waiting on the check. */
+export type RespondInput = CheckAnswer &
+  ({ stepId: string } | (RecordInput & { flow: string; version?: string | undefined }))
+
+/** The input of `respond` for an app's own checks and flows. */
+export type RespondInputOf<Options extends WorkflowsOptions> = CheckAnswer<CheckKeyOf<Options>> &
+  (
+    | { stepId: string }
+    | (RecordInput<SubjectTypeOf<Options>> & {
+        flow: FlowKeyOf<Options>
+        /** What the check looked at. Needed when the run has a version. */
+        version?: string | undefined
+      })
+  )
+
+/** The names of an app's checks. */
+export type CheckKeyOf<Options extends WorkflowsOptions> =
+  Options["checks"] extends Readonly<Record<infer Key, unknown>> ? Key & string : never
 
 /** The input of `changed`, whatever the flow. */
 export type ChangedInput = RecordInput & {
@@ -263,7 +338,7 @@ export type PreviewResponse<StepKey extends string = string> = {
 }
 
 /** The input of `preview`, whatever the flow. */
-export type PreviewInput = Omit<StartInput, "starter" | "validUntil"> & {
+export type PreviewInput = Omit<StartInput, "anchor" | "starter" | "validUntil"> & {
   /** What each step would answer, in order. A step without one is approved. */
   responses?: readonly PreviewResponse[] | undefined
 }

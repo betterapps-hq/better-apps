@@ -205,7 +205,17 @@ export async function save(draft: Draft): Promise<void> {
   }
   const history = logRows(draft)
   run.lastNumber += history.length
-  const { id, definition: _definition, approvers: _approvers, ...changes } = run
+  const {
+    id,
+    // What a run keeps from when it started, and what's changed on its own.
+    definition: _definition,
+    approvers: _approvers,
+    latestKey: _latestKey,
+    anchorKind: _anchorKind,
+    anchor: _anchor,
+    anchorVersion: _anchorVersion,
+    ...changes
+  } = run
   const isLater = ({ availableAt }: NewEvent) => availableAt !== undefined
   emitAll(
     draft,

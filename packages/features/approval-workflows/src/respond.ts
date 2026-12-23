@@ -12,9 +12,9 @@ import { limits, type Config } from "./config.js"
 import { countStep } from "./countStep.js"
 import { isEndedByDeadline, isPastDue } from "./deadlines.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
-import { jsonBytes } from "./findFlow.js"
 import { keyOf } from "./flow.js"
 import { inputs } from "./inputs.js"
+import { jsonBytes } from "./json.js"
 import {
   askedAt,
   engineOf,
@@ -45,7 +45,7 @@ const hookNames = { approve: "approve", reject: "reject", changes: "requestChang
 
 type OpenRun = LoadedRun & { step: StepRow }
 
-const stepEnded = () => new WorkflowsError("CONFLICT", "That step has ended. Look at what's happened since.")
+export const stepEnded = () => new WorkflowsError("CONFLICT", "That step has ended. Look at what's happened since.")
 
 /** The caller's response at a step, whether or not the step has ended. */
 async function findOwnResponse(context: Context, stepId: string, party: Party): Promise<ResponseRow | null> {
@@ -176,16 +176,28 @@ async function loadStep(context: Context, stepId: string): Promise<OpenRun> {
   return { ...loaded, step }
 }
 
-/** Refuses a step that has ended, or that its deadline has. */
-async function requireOpen(draft: Draft, stepId: string): Promise<StepRow> {
+/** The step a run is at, unless it's another one, or this one has ended or its deadline has ended it. */
+export async function findOpen(draft: Draft, stepId: string): Promise<StepRow | null> {
   const { step, engine } = draft
   if (step?.id !== stepId || step.state !== "open") {
-    throw stepEnded()
+    return null
   }
-  if (await isEndedByDeadline(engine.identity, { ...draft, step }, engine.now)) {
+  return (await isEndedByDeadline(engine.identity, { ...draft, step }, engine.now)) ? null : step
+}
+
+export async function requireOpen(draft: Draft, stepId: string): Promise<StepRow> {
+  const step = await findOpen(draft, stepId)
+  if (!step) {
     throw stepEnded()
   }
   return step
+}
+
+/** Refuses a response with more data than a page or a condition should have to read. */
+export function requireSmall(data: Record<string, unknown> | undefined): void {
+  if (data && jsonBytes(data) > limits.responseBytes) {
+    refuseInput(`A response's \`data\` must be at most ${limits.responseBytes / 1024} KB.`)
+  }
 }
 
 export async function respondAs(
@@ -218,9 +230,7 @@ export async function respondAs(
     { input: said, author: caller.author, context, loaded, step },
     inputs.response
   )
-  if (changed.data && jsonBytes(changed.data) > limits.responseBytes) {
-    refuseInput(`A response's \`data\` must be at most ${limits.responseBytes / 1024} KB.`)
-  }
+  requireSmall(changed.data)
   await updateRun({ ...engineOf(config, context), author: caller.author }, run.id, async (draft) => {
     const open = await requireOpen(draft, step.id)
     const now = await findOwnResponse(context, open.id, caller.party)
@@ -278,18 +288,23 @@ export async function retractAs(
   return viewRun(config, context, run.id)
 }
 
-/** Takes a response back, and counts the step again, since it may have someone to ask now. */
-export async function takeBack(draft: Draft, step: StepRow, response: ResponseRow, party: Party): Promise<void> {
-  const { engine } = draft
-  draft.isPrivate = response.private
-  draft.by = party
+/** Leaves a response out of the step from now on. The history still has it. */
+export function withdraw(draft: Draft, response: ResponseRow): void {
   draft.responses = draft.responses.filter(({ id }) => id !== response.id)
   draft.writes.push({
     type: "updateMany",
     model: responseModel,
     where: [{ field: "id", value: response.id }],
-    update: { retractedAt: engine.now }
+    update: { retractedAt: draft.engine.now }
   })
+}
+
+/** Takes a response back, and counts the step again, since it may have someone to ask now. */
+export async function takeBack(draft: Draft, step: StepRow, response: ResponseRow, party: Party): Promise<void> {
+  const { engine } = draft
+  draft.isPrivate = response.private
+  draft.by = party
+  withdraw(draft, response)
   const addresses = await addressesAmong(engine.identity, [
     partyOf(response),
     ...draft.assignments.map(partyOf).filter(isSomeone)
