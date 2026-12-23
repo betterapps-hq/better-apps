@@ -57,6 +57,18 @@ export interface RoomRules {
     | undefined
   /** How many connections a room holds, one for each tab. Guests can fill half. The default is 100. */
   maxConnections?: number | undefined
+  /**
+   * The most messages a second pages send. Each carries everything that changed on its page. A page sends fewer once the
+   * room's are shared between more pages.
+   */
+  maxRate?:
+    | {
+        /** From one page, from 1 to 120. The default is 60. */
+        page?: number | undefined
+        /** From every page in a room together, from 10 to 1000. The default is 500. */
+        room?: number | undefined
+      }
+    | undefined
 }
 
 /** A record's visitor, for `canJoin`. */

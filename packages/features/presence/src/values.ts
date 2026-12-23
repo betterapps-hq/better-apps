@@ -4,7 +4,9 @@ import type { JsonObject } from "./protocol.js"
 
 interface Change {
   changes: JsonObject
-  /** The number of the message that first carried it, or `null` until one does. */
+  /** The number of the message that first carried it, or `null` until one does. Every later one repeats it. */
+  first: number | null
+  /** The number of the message it stands or falls with, or `null` while it waits to go, or to go again. */
   seq: number | null
 }
 
@@ -43,10 +45,10 @@ export function createValues() {
     change(changes: JsonObject) {
       const last = pending.at(-1)
       // Changes that wait go in one message, so they're one change until then, however many come.
-      if (last?.seq === null) {
+      if (last?.first === null) {
         last.changes = { ...last.changes, ...changes }
       } else {
-        pending.push({ changes, seq: null })
+        pending.push({ changes, first: null, seq: null })
       }
       refresh()
     },
@@ -61,6 +63,7 @@ export function createValues() {
       seq += 1
       isDue = false
       for (const change of pending) {
+        change.first ??= seq
         change.seq ??= seq
       }
       const message = { seq, value: current ?? {} }
@@ -71,7 +74,8 @@ export function createValues() {
       const message = answer(answered)
       if (message) {
         taken = message.value
-        pending = pending.filter((change) => change.seq === null || change.seq > answered)
+        // Its value has every change sent by then, also those that wait to go again after a refusal.
+        pending = pending.filter((change) => change.first === null || change.first > answered)
         refresh()
       }
     },
@@ -99,7 +103,9 @@ export function createValues() {
       isDue = true
       sent = []
       if (pending.length > 0) {
-        pending = [{ changes: Object.assign({}, ...pending.map(({ changes }) => changes)) as JsonObject, seq: null }]
+        pending = [
+          { changes: Object.assign({}, ...pending.map(({ changes }) => changes)) as JsonObject, first: null, seq: null }
+        ]
       }
     },
     clear() {

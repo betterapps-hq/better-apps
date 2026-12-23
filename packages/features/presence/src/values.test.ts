@@ -40,6 +40,24 @@ describe("own values", () => {
     expect(values.current()).toEqual({ field: null, rows: [] })
   })
 
+  it("forgets a change that waits to go again once the room takes a later value of it", () => {
+    const values = taken()
+    values.change({ field: 7 })
+    const refused = values.send().seq
+    values.change({ rows: ["row-1"] })
+    const repeated = values.send().seq
+    values.change({ field: "due", rows: ["row-2"] })
+    const { seq } = values.send()
+    values.reject(refused)
+    expect(values.reject(repeated)).toBe(true)
+    values.change({ field: "note" })
+    values.accept(seq)
+    expect(values.current()).toEqual({ field: "note", rows: ["row-2"] })
+    expect(values.send().value).toEqual({ field: "note", rows: ["row-2"] })
+    values.accept(seq + 1)
+    expect(values.hasUnsent(null)).toBe(false)
+  })
+
   it("keeps changes that wait to be sent as one, however many there are", () => {
     const values = taken()
     let reads = 0
