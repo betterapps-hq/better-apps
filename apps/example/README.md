@@ -11,7 +11,7 @@ invoices through short links and attach files to invoices and comments.
 Build the packages it uses once, then start it:
 
 ```sh
-pnpm exec vp run --cache --filter "@better-apps/example^..." build
+pnpm exec vp run --filter "@better-apps/example^..." build
 pnpm --filter @better-apps/example dev
 ```
 

@@ -36,7 +36,7 @@ jobs:
       - uses: betterapps-hq/pipelines/github/actions/setup@main
       - name: Test the Drizzle adapter on PostgreSQL, Neon and MySQL servers
         run:
-          pnpm exec vp run --cache --filter "@better-apps/database-drizzle^..." build && pnpm --filter
+          pnpm exec vp run --filter "@better-apps/database-drizzle^..." build && pnpm --filter
           @better-apps/database-drizzle test:servers
   # Releases main's change files once main passes, through the shared beachball-publish-npm template: Beachball bumps
   # the versions and changelogs, publishes the new versions through npm trusted publishing, then commits, tags and
