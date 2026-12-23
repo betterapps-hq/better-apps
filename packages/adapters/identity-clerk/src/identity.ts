@@ -50,7 +50,9 @@ export interface ClerkIdentityClient {
     getOrganizationMembershipList(params: {
       organizationId: string
       userId?: string[]
+      role?: string[]
       limit?: number
+      offset?: number
     }): Promise<{ data: ClerkMembership[] }>
   }
 }
@@ -73,6 +75,7 @@ export type ClerkIdentityOptions = (
 const idsPerCall = 100
 const pageSize = 500
 const concurrentCalls = 5
+const rolePrefix = "org:"
 
 /**
  * An identity that reads users from Clerk: the signed-in user, their active organization and role from the request's
@@ -91,23 +94,24 @@ export function clerkIdentity(options: ClerkIdentityOptions): Identity {
     return new Map(pages.flatMap((page) => page.data).map((user) => [user.id, user]))
   }
 
-  const findRoles = async (orgId: string, ids: readonly string[]) => {
-    const pages = await mapConcurrently(chunk(ids, idsPerCall), concurrentCalls, async (page) => {
-      try {
-        const { data } = await clerk.organizations.getOrganizationMembershipList({
-          organizationId: orgId,
-          userId: page,
-          limit: page.length
-        })
-        return data
-      } catch (error) {
-        // An organization that no longer exists has no members.
-        if (isNotFound(error)) {
-          return []
-        }
-        throw error
+  const findMemberships = async (
+    params: Parameters<ClerkIdentityClient["organizations"]["getOrganizationMembershipList"]>[0]
+  ) => {
+    try {
+      return (await clerk.organizations.getOrganizationMembershipList(params)).data
+    } catch (error) {
+      // An organization that no longer exists has no members.
+      if (isNotFound(error)) {
+        return []
       }
-    })
+      throw error
+    }
+  }
+
+  const findRoles = async (orgId: string, ids: readonly string[]) => {
+    const pages = await mapConcurrently(chunk(ids, idsPerCall), concurrentCalls, async (page) =>
+      findMemberships({ organizationId: orgId, userId: page, limit: page.length })
+    )
     return new Map(
       pages.flat().flatMap((membership) => {
         const userId = membership.publicUserData?.userId
@@ -171,13 +175,32 @@ export function clerkIdentity(options: ClerkIdentityOptions): Identity {
         }
       }
       return found
+    },
+    listMembers: async ({ orgId, role, limit }) => {
+      const userIds: string[] = []
+      // Only members of an organization have roles.
+      for (let offset = 0; orgId !== null && userIds.length <= limit;) {
+        const size = Math.min(limit + 1 - userIds.length, pageSize)
+        const memberships = await findMemberships({
+          organizationId: orgId,
+          role: [`${rolePrefix}${role}`],
+          limit: size,
+          offset
+        })
+        userIds.push(...memberships.flatMap((membership) => membership.publicUserData?.userId ?? []))
+        offset += memberships.length
+        if (memberships.length < size) {
+          break
+        }
+      }
+      return { userIds: userIds.slice(0, limit), hasMore: userIds.length > limit }
     }
   }
 }
 
 /** Clerk prefixes organization roles with `org:`. Other providers don't, so it's dropped. */
 function roleName(role: string): string {
-  return role.startsWith("org:") ? role.slice("org:".length) : role
+  return role.startsWith(rolePrefix) ? role.slice(rolePrefix.length) : role
 }
 
 function toProfile(user: ClerkUser): IdentityUser {

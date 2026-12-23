@@ -285,7 +285,7 @@ export interface DeliveryReport {
 
 // @public
 export interface EmitOptions {
-    author?: Author | undefined;
+    author?: Author | null | undefined;
     availableAt?: Date | undefined;
     later?: boolean | undefined;
 }
@@ -419,6 +419,11 @@ export interface Identity {
     getActor(request: Request): Promise<Actor | null>;
     getActorsFor(userIds: readonly string[], orgId: string | null): Promise<Actor[]>;
     getUsers?(userIds: readonly string[]): Promise<IdentityUser[]>;
+    listMembers?(options: {
+        orgId: string | null;
+        role: string;
+        limit: number;
+    }): Promise<RoleMembers>;
     searchUsers?(query: string, options: {
         orgId: string | null;
         limit?: number | undefined;
@@ -466,6 +471,13 @@ export interface LocalUser {
     name?: string | undefined;
     // (undocumented)
     roles?: readonly string[] | undefined;
+}
+
+// @public
+export interface RoleMembers {
+    hasMore: boolean;
+    // (undocumented)
+    userIds: string[];
 }
 
 // @public

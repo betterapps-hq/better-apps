@@ -116,8 +116,9 @@ export function createOutbox(options: {
         feature: feature.id,
         type,
         data: data ?? null,
-        actor: scope.actor,
-        author: options?.author ?? scope.author,
+        // Naming nobody leaves the actor out too, since either would say who it was.
+        actor: options?.author === null ? null : scope.actor,
+        author: options?.author === undefined ? scope.author : options.author,
         silent: scope.silent,
         createdAt: scope.now,
         availableAt: due ?? new Date(),

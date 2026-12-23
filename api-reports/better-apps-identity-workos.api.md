@@ -57,8 +57,10 @@ export interface WorkOSIdentityClient {
         }): Promise<WorkOSList<WorkOSUser>>;
         listOrganizationMemberships(options: {
             organizationId: string;
-            userId: string;
+            userId?: string;
             statuses?: ("active" | "inactive" | "pending")[];
+            limit?: number;
+            after?: string;
         }): Promise<WorkOSList<WorkOSMembership>>;
     };
 }

@@ -212,8 +212,10 @@ The identity adapter reads the signed-in user from a standard `Request`, so one 
 `getActor(request)` returns `{ userId, orgId, roles }` or `null`, with `anonymous: true` for a user who signed in
 without saying who they are. `getActorsFor(userIds, orgId)` builds actors for other users in one call, leaving out
 non-members. Optional `getUsers` and `searchUsers` look up names and suggestions. A user's `emailVerified` says whether
-the provider checked that the address is theirs, and without an answer, treat it as unchecked. `localIdentity()` is for
-apps without sign-in: every request acts as one local user, outside any organization.
+the provider checked that the address is theirs, and without an answer, treat it as unchecked. Optional
+`listMembers({ orgId, role, limit })` lists an organization's members who have a role, as `{ userIds, hasMore }`, for
+counting everyone with it. `hasMore` says that more members have the role, or may have it. `localIdentity()` is for apps
+without sign-in: every request acts as one local user, outside any organization.
 [`@better-apps/identity-better-auth`](../../adapters/identity-better-auth/README.md),
 [`@better-apps/identity-clerk`](../../adapters/identity-clerk/README.md) and
 [`@better-apps/identity-workos`](../../adapters/identity-workos/README.md) read users from those providers.
@@ -334,7 +336,8 @@ await client.notes.add({ text: "Hi" })
   The first `app.deliverEvents()` run at or after it delivers the event, and runs before then don't read it, so a
   scheduled event costs nothing until it's due. It implies `later`.
 - An event has the `actor` and `author` of the call that emitted it. `emit(type, data, { author })` names someone else,
-  such as the guest [`getVisitor`](#visitors) returned.
+  such as the guest [`getVisitor`](#visitors) returned. `{ author: null }` names nobody, so the event has no `actor`
+  either, such as for a vote whose voters stay private.
 - Events nobody subscribes to aren't written. The outbox table, `betterAppsEvent`, is generated only when a feature
   subscribes to events.
 

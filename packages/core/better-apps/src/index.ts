@@ -41,7 +41,15 @@ export {
   type EventHandler
 } from "./events.js"
 export { defineFeature, type BetterAppsFeature } from "./feature.js"
-export { localIdentity, type Actor, type Author, type Identity, type IdentityUser, type LocalUser } from "./identity.js"
+export {
+  localIdentity,
+  type Actor,
+  type Author,
+  type Identity,
+  type IdentityUser,
+  type LocalUser,
+  type RoleMembers
+} from "./identity.js"
 export type { BetterAppsOptions } from "./options.js"
 export type { DeliverOptions, DeliveryReport, ErrorContext } from "./outbox.js"
 export { guestCookie, type GuestCookieOptions } from "./guest.js"

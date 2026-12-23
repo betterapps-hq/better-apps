@@ -61,15 +61,16 @@ function mockClerk(
     },
     organizations: {
       getOrganizationMembershipList: vi.fn<ClerkIdentityClient["organizations"]["getOrganizationMembershipList"]>(
-        async ({ organizationId, userId, limit = 10 }) => {
+        async ({ organizationId, userId, role, limit = 10, offset = 0 }) => {
           if (organizationId === "deleted") {
             throw Object.assign(new Error("Not Found"), { status: 404 })
           }
-          const members = directory.filter(
-            (user) => user.orgs?.[organizationId] && (!userId || userId.includes(user.id))
-          )
+          const members = directory.filter((user) => {
+            const held = user.orgs?.[organizationId]
+            return held && (!userId || userId.includes(user.id)) && (!role || role.includes(held))
+          })
           return {
-            data: members.slice(0, limit).map((user) => ({
+            data: members.slice(offset, offset + limit).map((user) => ({
               role: user.orgs![organizationId]!,
               // Clerk leaves out the user's data for memberships it can't show.
               publicUserData: user.id === "user_hidden" ? null : { userId: user.id }
@@ -384,6 +385,36 @@ describe("clerkIdentity", () => {
       const open = clerkIdentity({ clerkClient: clerk, searchOutsideOrgs: true })
       expect((await open.searchUsers?.("alan", { orgId: null }))?.map((user) => user.id)).toEqual(["user_alan"])
       expect(clerk.users.getUserList).toHaveBeenLastCalledWith({ query: "alan", limit: 10, offset: 0 })
+    })
+  })
+
+  describe("listMembers", () => {
+    it("asks Clerk for the members with a role, leaving out those it can't name", async () => {
+      const clerkClient = mockClerk(people)
+      const list = (role: string) => clerkIdentity({ clerkClient }).listMembers?.({ orgId: "acme", role, limit: 10 })
+      expect(await list("admin")).toEqual({ userIds: ["user_ada"], hasMore: false })
+      expect(await list("member")).toEqual({ userIds: ["user_grace"], hasMore: false })
+      expect(await list("board")).toEqual({ userIds: [], hasMore: false })
+    })
+
+    it("reads as many pages as the limit takes, and says when there are more", async () => {
+      const clerkClient = mockClerk(many(620, { acme: "org:board" }))
+      const list = (limit: number) =>
+        clerkIdentity({ clerkClient }).listMembers?.({ orgId: "acme", role: "board", limit })
+      const all = await list(620)
+      expect(new Set(all?.userIds).size).toBe(620)
+      expect(all?.hasMore).toBe(false)
+      expect(clerkClient.organizations.getOrganizationMembershipList).toHaveBeenCalledTimes(2)
+      const some = await list(100)
+      expect(some?.userIds).toHaveLength(100)
+      expect(some?.hasMore).toBe(true)
+    })
+
+    it("lists nobody outside an organization, or in one that no longer exists", async () => {
+      const identity = clerkIdentity({ clerkClient: mockClerk(people) })
+      const nobody = { userIds: [], hasMore: false }
+      expect(await identity.listMembers?.({ orgId: null, role: "admin", limit: 10 })).toEqual(nobody)
+      expect(await identity.listMembers?.({ orgId: "deleted", role: "admin", limit: 10 })).toEqual(nobody)
     })
   })
 

@@ -648,6 +648,28 @@ describe("events", () => {
     expect(received).toEqual(["relayed"])
   })
 
+  it.each([
+    ["the call's actor and author", undefined, ada, { type: "user", userId: "ada" }],
+    [
+      "the call's actor and the author it names",
+      { author: { type: "external", name: "Sam" } as const },
+      ada,
+      { type: "external", name: "Sam" }
+    ],
+    ["nobody, not even the call's actor, with a null author", { author: null }, null, null]
+  ])("gives an event %s", async (_, options, actor, author) => {
+    const received: BetterAppsEvent[] = []
+    const polls = defineFeature({
+      id: "polls",
+      events: { voted: defineEvent<null>() },
+      actions: { vote: defineAction({ handler: ({ emit }) => emit("voted", null, options) }) }
+    })
+    const sink = defineFeature({ id: "sink", on: { polls: { voted: (event) => void received.push(event) } } })
+    const { app } = setup({ features: [polls, sink] })
+    await app.api.polls.vote(undefined, { actor: ada })
+    expect(received).toMatchObject([{ actor, author }])
+  })
+
   it("leaves events emitted for later to the next delivery run", async () => {
     const received: string[] = []
     const relay = defineFeature({

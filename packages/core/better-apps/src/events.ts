@@ -55,8 +55,11 @@ export interface EmitOptions {
   /**
    * Who did what the event says, when it isn't the author of the call, such as the guest whose comment was added. Read
    * it from `subjects.getVisitor`, since a call's own `author` is `null` for guests and people a link was made for.
+   *
+   * `null` names nobody: the event has no author and no actor, such as for a vote whose voters stay private, or a
+   * deadline that whoever scheduled it had no part in.
    */
-  author?: Author | undefined
+  author?: Author | null | undefined
 }
 
 /** Handles another feature's event. Throwing leaves the event in the outbox to be retried. */

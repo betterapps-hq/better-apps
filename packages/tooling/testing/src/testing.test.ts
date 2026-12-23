@@ -278,6 +278,18 @@ describe("testIdentity", () => {
     expect(people.actor("ada")).toStrictEqual({ userId: "ada", orgId: null, roles: [] })
   })
 
+  it("lists an organization's members who have a role, and says when there are more", async () => {
+    const board = testIdentity([
+      { id: "ada", orgId: "acme", roles: ["board", "admin"] },
+      { id: "bob", orgId: "acme", roles: ["admin"] },
+      { id: "cai", orgId: "acme", roles: ["board"] },
+      { id: "gus", orgId: "globex", roles: ["board"] }
+    ])
+    const list = (limit: number) => board.listMembers?.({ orgId: "acme", role: "board", limit })
+    expect(await list(2)).toEqual({ userIds: ["ada", "cai"], hasMore: false })
+    expect(await list(1)).toEqual({ userIds: ["ada"], hasMore: true })
+  })
+
   it("looks up and searches users", async () => {
     expect(await identity.getUsers?.(["grace", "nobody"])).toEqual([
       { id: "grace", name: "Grace Hopper", email: null, image: null }

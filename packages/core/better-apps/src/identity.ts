@@ -39,6 +39,13 @@ export interface IdentityUser {
   image?: string | null | undefined
 }
 
+/** The members of an organization who have a role, as `listMembers` returns them. */
+export interface RoleMembers {
+  userIds: string[]
+  /** Whether more members have the role, or may have it, than are listed. Then nobody can say how many there are. */
+  hasMore: boolean
+}
+
 /** Reads users from the app's identity provider. Features never call the provider themselves. */
 export interface Identity {
   /** The user a request acts for, or `null` when nobody is signed in. */
@@ -52,6 +59,11 @@ export interface Identity {
   getUsers?(userIds: readonly string[]): Promise<IdentityUser[]>
   /** Suggests users for a search, such as a mention, among an organization's members. */
   searchUsers?(query: string, options: { orgId: string | null; limit?: number | undefined }): Promise<IdentityUser[]>
+  /**
+   * Lists up to `limit` of an organization's members who have a role, so a feature can count everyone with it, such as
+   * for a vote. It finds the role before it applies the limit. Without an organization, it lists users outside any.
+   */
+  listMembers?(options: { orgId: string | null; role: string; limit: number }): Promise<RoleMembers>
   /** The model of a local user table, such as Better Auth's `user`, so feature tables can reference it. */
   userTable?: string | undefined
 }
@@ -83,6 +95,10 @@ export function localIdentity(user: LocalUser = {}): Identity {
       const text = query.trim().toLowerCase()
       const matches = [profile.name, profile.email].some((value) => value?.toLowerCase().includes(text))
       return orgId === null && matches ? [profile] : []
+    },
+    listMembers: async ({ orgId, role, limit }) => {
+      const hasRole = orgId === null && actor.roles.includes(role)
+      return { userIds: hasRole && limit > 0 ? [id] : [], hasMore: hasRole && limit <= 0 }
     }
   }
 }

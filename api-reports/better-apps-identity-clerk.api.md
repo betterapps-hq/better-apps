@@ -32,7 +32,9 @@ export interface ClerkIdentityClient {
         getOrganizationMembershipList(params: {
             organizationId: string;
             userId?: string[];
+            role?: string[];
             limit?: number;
+            offset?: number;
         }): Promise<{
             data: ClerkMembership[];
         }>;
