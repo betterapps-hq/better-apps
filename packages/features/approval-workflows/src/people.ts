@@ -1,7 +1,7 @@
 import type { Identity } from "better-apps"
 import { z } from "zod"
-import { limits } from "./config.js"
 import type { Person } from "./flow.js"
+import { limits } from "./limits.js"
 import type { AssignmentRow, ResponseRow, RunRow } from "./schema.js"
 
 /** Someone a run knows: a user, or a person without an account, who has an `id` the app gave or an email address. */

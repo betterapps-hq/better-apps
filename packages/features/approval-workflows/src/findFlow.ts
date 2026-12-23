@@ -1,8 +1,9 @@
 import type { Identity } from "better-apps"
-import { limits, rulesFor, stepsOf, type Config, type StartableFlow } from "./config.js"
+import { rulesFor, stepsOf, type Config, type StartableFlow } from "./config.js"
 import { refuseInput } from "./errors.js"
 import { countOf, keyOf } from "./flow.js"
 import { asSaved, jsonBytes } from "./json.js"
+import { limits } from "./limits.js"
 import type { StartInput } from "./options.js"
 import type { RunRow } from "./schema.js"
 

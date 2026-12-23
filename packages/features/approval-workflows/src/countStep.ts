@@ -1,7 +1,7 @@
 import type { Identity } from "better-apps"
-import { limits } from "./config.js"
 import { countBallots, isMet, needsEveryone, type Asked, type Ballots } from "./decideStep.js"
 import { getStep, keyOf, type PeopleRequirement, type Requirement } from "./flow.js"
+import { limits } from "./limits.js"
 import { askedAt, hasClosedVote, type LoadedRun } from "./loadRun.js"
 import {
   addressesAmong,

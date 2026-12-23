@@ -12,7 +12,7 @@
       "entry": ["src/index.ts", "src/dom.ts", "src/react.ts"]
     },
     "packages/features/approval-workflows": {
-      "entry": ["src/index.ts"]
+      "entry": ["src/index.ts", "src/client.ts", "src/react.ts"]
     },
     "packages/features/attachments": {
       "entry": ["src/index.ts", "src/client.ts", "src/react.tsx"]

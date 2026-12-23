@@ -8,13 +8,14 @@ import {
   type Caller,
   type ShownAuthor
 } from "./caller.js"
-import { limits, type Config } from "./config.js"
+import type { Config } from "./config.js"
 import { countStep } from "./countStep.js"
 import { isEndedByDeadline, isPastDue } from "./deadlines.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
 import { keyOf } from "./flow.js"
 import { inputs } from "./inputs.js"
 import { jsonBytes } from "./json.js"
+import { limits } from "./limits.js"
 import {
   askedAt,
   engineOf,
