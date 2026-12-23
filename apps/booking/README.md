@@ -19,7 +19,7 @@ The [spec](docs/spec.md) describes every screen, rule and string.
 Build the packages it uses once, then start it:
 
 ```sh
-pnpm exec vp run --cache --filter "@better-apps/booking^..." build
+pnpm exec vp run --filter "@better-apps/booking^..." build
 pnpm --filter @better-apps/booking dev
 ```
 

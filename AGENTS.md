@@ -70,7 +70,8 @@ A Vite+ and pnpm monorepo of Better Apps packages: app features with their own t
 - **Type-check:** `vp check` type-checks every workspace with the pinned native TypeScript; packages build with `tsc`.
 - **Test:** Vitest through `vp test`, importing from `vite-plus/test`.
 - **Package manager:** pnpm (`>=12`) on Node `>=24`, enforced through root `engines` and `engine-strict`.
-- **Task runner:** `vp run`, which runs workspace scripts in dependency order and caches them with `--cache`.
+- **Task runner:** `vp run`, which runs workspace scripts in dependency order. Don't use `--cache`: it can replay an old
+  build.
 
 ## Build and verify loop
 
