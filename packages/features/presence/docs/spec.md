@@ -541,11 +541,10 @@ import { presenceRoom } from "@better-apps/presence-cloudflare/room"
 import { defineDurableObject } from "void/durable"
 import { roomRules } from "../../src/room-rules"
 
-export const PresenceRoom = defineDurableObject({
+export default defineDurableObject({
   name: "presence-room",
   class: presenceRoom({ subjects: roomRules })
 })
-export default PresenceRoom
 ```
 
 One catch-all route hands every request to the room:
