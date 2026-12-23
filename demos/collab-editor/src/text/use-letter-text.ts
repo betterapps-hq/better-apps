@@ -11,23 +11,15 @@ export function useLetterText(letterId: string): { doc: Doc; status: TextStatus 
   const [doc] = useState(() => new Doc())
   const [status, setStatus] = useState<TextStatus>("opening")
 
-  useEffect(() => {
-    const connection = connectText({
-      doc,
-      open: async (signal) => client.texts.open({ letterId }, { signal }),
-      onStatus: setStatus
-    })
-    const askFirst = (event: BeforeUnloadEvent) => {
-      if (connection.isBehind()) {
-        event.preventDefault()
-      }
-    }
-    window.addEventListener("beforeunload", askFirst)
-    return () => {
-      window.removeEventListener("beforeunload", askFirst)
-      connection.stop()
-    }
-  }, [client, doc, letterId])
+  useEffect(
+    () =>
+      connectText({
+        doc,
+        open: async (signal) => client.texts.open({ letterId }, { signal }),
+        onStatus: setStatus
+      }),
+    [client, doc, letterId]
+  )
 
   return { doc, status }
 }

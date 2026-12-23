@@ -66,8 +66,8 @@ places it in its own copy of the text, and `createGlide` moves it like a mouse c
 
 - The app's `texts` feature lets a page in by the same rules as presence, so whoever writes can be seen. It returns a
   ticket that works once, within a minute. The room closes each connection after 15 minutes, and the page asks again.
-- "Saved" means the room has confirmed it. A change made without a connection is kept on the page and sent later, and
-  the browser asks before closing a page that has some.
+- "Saved" means the room has confirmed it. A change made without a connection is sent later, even if whoever wrote it
+  has left the letter for another page of the app. Until then, the browser asks before closing the tab.
 - A connection can die without the page hearing of it. A page checks every 10 seconds, after it writes, and when someone
   comes back to it. Without an answer in 3 seconds it connects again.
 

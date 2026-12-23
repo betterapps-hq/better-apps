@@ -15,7 +15,7 @@ function setup(open: (signal: AbortSignal) => Promise<OpenedText> = async () => 
   const statuses: TextStatus[] = []
   const links: { events: TextLinkEvents; asked: string[]; close: TextLink["close"] }[] = []
   const opening = vi.fn<typeof open>(open)
-  const connection = connectText({
+  const leave = connectText({
     doc,
     open: opening,
     onStatus: (status) => statuses.push(status),
@@ -25,13 +25,14 @@ function setup(open: (signal: AbortSignal) => Promise<OpenedText> = async () => 
       return { ask: (message) => link.asked.push(message), close: link.close }
     }
   })
-  onTestEnd.push(() => connection.stop())
   return {
-    connection,
+    leave,
     statuses,
     links,
     opening,
     write: () => doc.getText("text").insert(0, "a"),
+    /** Whether the browser would ask before closing the tab. */
+    asksBeforeClosing: () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
     async link(index = links.length - 1) {
       await vi.advanceTimersByTimeAsync(0)
       const link = links.at(index)
@@ -43,16 +44,12 @@ function setup(open: (signal: AbortSignal) => Promise<OpenedText> = async () => 
   }
 }
 
-const onTestEnd: (() => void)[] = []
-const page = Object.assign(new EventTarget(), { visibilityState: "visible" })
-
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal("window", new EventTarget())
-  vi.stubGlobal("document", page)
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }))
 })
 afterEach(() => {
-  onTestEnd.splice(0).forEach((end) => end())
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -60,7 +57,7 @@ afterEach(() => {
 
 describe("saving", () => {
   it("says a letter is saved once the room has confirmed what was written", async () => {
-    const { connection, statuses, write, link } = setup()
+    const { asksBeforeClosing, statuses, write, link } = setup()
     const { events, asked } = await link()
     events.synced()
     events.answered("0")
@@ -68,11 +65,11 @@ describe("saving", () => {
 
     write()
     write()
-    expect(connection.isBehind()).toBe(true)
+    expect(asksBeforeClosing()).toBe(true)
     await vi.advanceTimersByTimeAsync(250)
     expect(asked).toEqual(["0", "2"])
     events.answered("2")
-    expect(connection.isBehind()).toBe(false)
+    expect(asksBeforeClosing()).toBe(false)
     expect(statuses).toEqual(["saved"])
   })
 
@@ -89,18 +86,18 @@ describe("saving", () => {
   })
 
   it("keeps an earlier answer from hiding that newer words aren't saved", async () => {
-    const { connection, write, link } = setup()
+    const { asksBeforeClosing, write, link } = setup()
     const { events } = await link()
     events.synced()
     write()
     await vi.advanceTimersByTimeAsync(250)
     write()
     events.answered("1")
-    expect(connection.isBehind()).toBe(true)
+    expect(asksBeforeClosing()).toBe(true)
   })
 
   it("confirms after a reconnect what was written without a connection", async () => {
-    const { connection, statuses, links, write, link } = setup()
+    const { asksBeforeClosing, statuses, links, write, link } = setup()
     const first = await link()
     first.events.synced()
     first.events.answered("0")
@@ -113,7 +110,7 @@ describe("saving", () => {
     second.events.synced()
     expect(second.asked).toEqual(["1"])
     second.events.answered("1")
-    expect(connection.isBehind()).toBe(false)
+    expect(asksBeforeClosing()).toBe(false)
     expect(statuses).toEqual(["saved"])
   })
 })
@@ -128,17 +125,17 @@ describe("finding out that a connection died", () => {
     expect(asked).toEqual([ping.request])
     window.dispatchEvent(new Event("focus"))
     window.dispatchEvent(new Event("online"))
-    page.dispatchEvent(new Event("visibilitychange"))
+    document.dispatchEvent(new Event("visibilitychange"))
     expect(asked).toHaveLength(4)
   })
 
   it("doesn't take the answer to a check for a confirmation", async () => {
-    const { connection, write, link } = setup()
+    const { asksBeforeClosing, write, link } = setup()
     const { events } = await link()
     events.synced()
     write()
     events.answered(ping.response)
-    expect(connection.isBehind()).toBe(true)
+    expect(asksBeforeClosing()).toBe(true)
   })
 
   it("shows that it's reconnecting only when that takes a while", async () => {
@@ -150,6 +147,20 @@ describe("finding out that a connection died", () => {
     await vi.advanceTimersByTimeAsync(999)
     expect(statuses).toEqual(["saved"])
     await vi.advanceTimersByTimeAsync(1)
+    expect(statuses).toEqual(["saved", "reconnecting"])
+  })
+
+  it("counts from when the trouble began, however often it tries again", async () => {
+    const { statuses, link } = setup()
+    const { events } = await link()
+    events.synced()
+    events.answered("0")
+    events.gone()
+    // The first try comes within half a second, and fails too.
+    await vi.advanceTimersByTimeAsync(600)
+    const second = await link()
+    second.events.gone()
+    await vi.advanceTimersByTimeAsync(400)
     expect(statuses).toEqual(["saved", "reconnecting"])
   })
 })
@@ -190,17 +201,55 @@ describe("getting in", () => {
   })
 })
 
-it("leaves nothing running once it's stopped", async () => {
-  const { connection, statuses, links, write, link, opening } = setup()
-  const { events, asked } = await link()
-  events.synced()
-  connection.stop()
-  asked.length = 0
-  write()
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(links[0]?.close).toHaveBeenCalledTimes(1)
-  expect(asked).toEqual([])
-  expect(statuses).toEqual([])
-  expect(opening).toHaveBeenCalledTimes(1)
-  expect(vi.getTimerCount()).toBe(0)
+describe("leaving the letter", () => {
+  it("leaves nothing running when everything is saved", async () => {
+    const { leave, statuses, links, write, link, opening } = setup()
+    const { events, asked } = await link()
+    events.synced()
+    leave()
+    asked.length = 0
+    write()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(links[0]?.close).toHaveBeenCalledTimes(1)
+    expect(asked).toEqual([])
+    expect(statuses).toEqual([])
+    expect(opening).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("stays connected until the room has what was written without a connection", async () => {
+    const { leave, asksBeforeClosing, links, write, link } = setup()
+    const first = await link()
+    first.events.synced()
+    first.events.gone()
+    write()
+    leave()
+    expect(asksBeforeClosing()).toBe(true)
+    await vi.advanceTimersByTimeAsync(600)
+    const second = await link()
+    expect(links).toHaveLength(2)
+    second.events.synced()
+    expect(second.asked).toEqual(["1"])
+    expect(second.close).not.toHaveBeenCalled()
+    second.events.answered("1")
+    expect(second.close).toHaveBeenCalledTimes(1)
+    expect(asksBeforeClosing()).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("stops when the page may not have the letter any more", async () => {
+    let isAllowed = true
+    const { leave, asksBeforeClosing, write, link } = setup(async () =>
+      isAllowed ? opened : Promise.reject(refusal("NOT_FOUND"))
+    )
+    const { events } = await link()
+    events.synced()
+    isAllowed = false
+    events.gone()
+    write()
+    leave()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(asksBeforeClosing()).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

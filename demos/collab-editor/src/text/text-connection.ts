@@ -39,14 +39,18 @@ const checkMs = 10_000
 /** A wait that doubles with each failure, at random within half of it, so pages don't all come back at once. */
 const backoff = (failures: number) => (0.5 + Math.random() / 2) * Math.min(15_000, 500 * 2 ** failures)
 
-/** Connects a page's copy to the letter's room until it's stopped. */
-export function connectText({ doc, open, onStatus, createLink = createTextLink }: TextConnectionOptions) {
+/**
+ * Connects a page's copy to the letter's room. Call what it returns when someone leaves the letter: the connection stays
+ * until the room has saved everything they wrote, and closing the tab before that asks them first.
+ */
+export function connectText({ doc, open, onStatus, createLink = createTextLink }: TextConnectionOptions): () => void {
   const stopping = new AbortController()
   const { signal } = stopping
   let status: TextStatus = "opening"
   let link: TextLink | null = null
   let isSynced = false
   let isAsking = false
+  let isLeft = false
   let failures = 0
   /** Changes made on this page, and how many of them the room has saved. */
   let written = 0
@@ -54,6 +58,10 @@ export function connectText({ doc, open, onStatus, createLink = createTextLink }
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   let retryTimer: ReturnType<typeof setTimeout> | undefined
   let worryTimer: ReturnType<typeof setTimeout> | undefined
+  let worry: TextStatus = status
+
+  /** Whether something written on this page could still get lost. */
+  const isBehind = () => status !== "refused" && saved < written
 
   const show = (next: TextStatus) => {
     clearTimeout(worryTimer)
@@ -63,10 +71,10 @@ export function connectText({ doc, open, onStatus, createLink = createTextLink }
       onStatus(next)
     }
   }
-  /** Shows trouble once it has lasted, so a short wait doesn't flicker. */
+  /** Shows trouble once it has lasted, so a short wait doesn't flicker. More trouble doesn't start the wait again. */
   const showIfItLasts = (next: TextStatus) => {
-    clearTimeout(worryTimer)
-    worryTimer = setTimeout(() => show(next), worryMs)
+    worry = next
+    worryTimer ??= setTimeout(() => show(worry), worryMs)
   }
 
   /** Asks the room to confirm what's written so far. */
@@ -76,10 +84,22 @@ export function connectText({ doc, open, onStatus, createLink = createTextLink }
     if (!link || !isSynced) {
       return
     }
-    if (worryTimer === undefined) {
-      showIfItLasts("saving")
-    }
+    showIfItLasts("saving")
     link.ask(String(written))
+  }
+
+  const stopOnceSaved = () => {
+    if (!isLeft || isBehind()) {
+      return
+    }
+    stopping.abort()
+    doc.off("update", changed)
+    clearInterval(checking)
+    for (const timer of [saveTimer, retryTimer, worryTimer]) {
+      clearTimeout(timer)
+    }
+    link?.close()
+    link = null
   }
 
   const failed = () => {
@@ -98,6 +118,7 @@ export function connectText({ doc, open, onStatus, createLink = createTextLink }
       if (message !== ping.response) {
         saved = Number(message)
         show("saved")
+        stopOnceSaved()
       }
     },
     gone() {
@@ -127,6 +148,7 @@ export function connectText({ doc, open, onStatus, createLink = createTextLink }
       }
       if (error instanceof BetterAppsClientError && final.has(error.code)) {
         show("refused")
+        stopOnceSaved()
       } else {
         failed()
       }
@@ -155,21 +177,12 @@ export function connectText({ doc, open, onStatus, createLink = createTextLink }
   window.addEventListener("online", check, { signal })
   window.addEventListener("focus", check, { signal })
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && check(), { signal })
+  window.addEventListener("beforeunload", (event) => isBehind() && event.preventDefault(), { signal })
   const checking = setInterval(check, checkMs)
   void connect()
 
-  return {
-    /** Whether closing the page now could lose something written on it. */
-    isBehind: () => saved < written,
-    stop() {
-      stopping.abort()
-      doc.off("update", changed)
-      clearInterval(checking)
-      for (const timer of [saveTimer, retryTimer, worryTimer]) {
-        clearTimeout(timer)
-      }
-      link?.close()
-      link = null
-    }
+  return () => {
+    isLeft = true
+    stopOnceSaved()
   }
 }
