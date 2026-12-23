@@ -22,6 +22,8 @@ interface Link {
   isGone: boolean
   closing: ClosingReason | null
   heardAt: number
+  /** What came before the welcome: answers to the values this page shares as soon as it connects. */
+  early: RoomMessage[]
   timers: ReturnType<typeof setTimeout>[]
 }
 
@@ -199,18 +201,24 @@ export function createConnection(options: {
       gone(link)
       return
     }
-    if (message.welcome && link === next) {
+    if (link === next) {
+      if (!message.welcome) {
+        link.early.push(message)
+        return
+      }
       welcomed(link, message.welcome.expiresIn)
     }
     if (link === active) {
-      events.received(message)
+      for (const each of [message, ...link.early.splice(0)]) {
+        events.received(each)
+      }
     }
   }
 
   const open = ({ url, ticket }: ConnectResult) => {
     const WebSocket = options.WebSocket()
     const socket = new WebSocket(addressOf(url), [subprotocol, `${ticketPrefix}${ticket}`])
-    const link: Link = { socket, isOpen: false, isGone: false, closing: null, heardAt: 0, timers: [] }
+    const link: Link = { socket, isOpen: false, isGone: false, closing: null, heardAt: 0, early: [], timers: [] }
     next = link
     link.timers.push(setTimeout(() => gone(link), patience))
     socket.addEventListener("open", () => {

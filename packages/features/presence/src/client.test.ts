@@ -300,6 +300,22 @@ describe("what a page shares", () => {
     expect(adas.store.getSnapshot()).toMatchObject({ me: { metadata: mine }, error: { code: "INVALID_INPUT" } })
   })
 
+  it("takes back starting values the room refused, which it answers before its welcome", async () => {
+    const server = setup()
+    const record = browser(server, { userId: "ada" }).presence.record(invoice)
+    record.start({ selectedRows: [], activeField: 7 as never })
+    record.open()
+    await tick()
+    expect(record.store.getSnapshot()).toMatchObject({
+      me: { metadata: null },
+      connection: "open",
+      error: { code: "INVALID_INPUT", issues: [{ path: ["activeField"] }] }
+    })
+    record.update(nothing)
+    await tick()
+    expect(record.store.getSnapshot()).toMatchObject({ me: { metadata: nothing }, error: null })
+  })
+
   it("is sent again when it comes back on", async () => {
     const { server, adas, seen, bobs } = await together({
       sends: ({ connections }) => ({ cursors: connections <= 2, metadata: connections <= 2 })
