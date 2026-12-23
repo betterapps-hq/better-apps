@@ -23,6 +23,8 @@ export default defineConfig({
       "CLAUDE.md",
       ".github/copilot-instructions.md",
       "**/dist/**",
+      // Written by Void when it builds or deploys.
+      "**/void.lock.json",
       "**/coverage/**",
       "**/node_modules/**",
       "pnpm-lock.yaml",

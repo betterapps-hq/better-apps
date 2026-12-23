@@ -84,6 +84,12 @@ const notes = defineFeature({
         throw new Error("secret detail")
       }
     }),
+    recover: defineAction({
+      handler: ({ reportError }) => {
+        reportError(new Error("One item failed"))
+        return "The rest went through"
+      }
+    }),
     purge: defineAction({ serverOnly: true, handler: () => "purged" })
   }
 })
@@ -333,6 +339,19 @@ describe("app.handler", () => {
       feature: "notes",
       action: "crash"
     })
+  })
+
+  it("reports an error an action recovered from, over HTTP and from server code, with their waitUntil", async () => {
+    const { app, onError } = setup()
+    onError.mockImplementation(async () => undefined)
+    const pending: Promise<unknown>[] = []
+    const waitUntil = (promise: Promise<unknown>) => void pending.push(promise)
+    const response = await app.handler(post("/api/apps/notes/recover"), { waitUntil })
+    expect(await response.json()).toBe("The rest went through")
+    expect(await app.api.notes.recover(undefined, { waitUntil })).toBe("The rest went through")
+    const reported = [expect.objectContaining({ message: "One item failed" }), { feature: "notes", action: "recover" }]
+    expect(onError.mock.calls).toEqual([reported, reported])
+    expect(pending).toHaveLength(2)
   })
 
   it("hands an async report to waitUntil, so it isn't cut off after the response", async () => {

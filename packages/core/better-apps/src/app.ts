@@ -27,8 +27,8 @@ export interface CreateBetterAppsOptions<
   /** The largest request body `app.handler` reads, in bytes. The default is 1 MiB. */
   maxBodySize?: number | undefined
   /**
-   * Reports errors no caller sees: unexpected errors in actions called over HTTP and in routes, work routes keep running
-   * after their response, and subscribers that fail. The default logs them with `console.error`. If it throws or
+   * Reports errors no caller sees: unexpected errors in actions called over HTTP and in routes, ones an action recovered
+   * from, work routes keep running after their response, and subscribers that fail. The default logs them with `console.error`. If it throws or
    * rejects, that's logged too, and delivery and the action's result go on as if it hadn't. A promise it returns is
    * handed to the request's, call's or delivery run's `waitUntil` when it has one, so the report isn't cut off on
    * Workers. Otherwise nothing waits for it.
@@ -298,7 +298,11 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
     basePath
   )
 
-  async function run(feature: BetterAppsFeature, action: ActionDefinition, rawInput: unknown, call: Call) {
+  async function run(
+    { feature, action, name }: { feature: BetterAppsFeature; action: ActionDefinition; name: string },
+    rawInput: unknown,
+    call: Call
+  ) {
     const input = action.input ? await validate(action.input, rawInput) : rawInput
     const events = outbox.track(feature, call)
     try {
@@ -314,7 +318,8 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
         source: call.source,
         request: call.request,
         trusted: call.trusted,
-        emit: events.emit
+        emit: events.emit,
+        reportError: (error) => onError(error, { feature: feature.id, action: name }, call.waitUntil)
       })
       await events.flush()
       return output
@@ -354,7 +359,7 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
         } else if (request) {
           actor = await identity.getActor(request)
         }
-        return run(feature, action, input, {
+        return run({ feature, action, name }, input, {
           actor,
           author: author ?? (actor ? { type: "user", userId: actor.userId } : null),
           now: createdAt ?? new Date(),
@@ -492,7 +497,7 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
         throw new BetterAppsError("INVALID_INPUT", "The request body isn't valid JSON.", { cause: error })
       }
       const actor = await identity.getActor(request)
-      const output = await run(target.feature, target.action, input, {
+      const output = await run({ ...target, name }, input, {
         actor,
         author: actor ? { type: "user", userId: actor.userId } : null,
         now: new Date(),
