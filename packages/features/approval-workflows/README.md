@@ -342,7 +342,7 @@ await cancel({ id: run.id, note: "Started twice." })
   when someone else has signed in since. The hook then reads again.
 - **After a write, whatever it changed is read again**, and so is anything that comes back on screen. For everyone
   else's changes, call `refresh()`, or `createWorkflowsClient(client).refresh()` for all of it, such as from a live
-  update.
+  update. When a list is read again, the `useWorkflow` of each run in it is brought up to date too.
 - `hasMore` and `loadMore()` page through the inbox, the history and an admin's list. A list keeps as much as it had
   when it's read again.
 - When someone else signs in without a page load, call `createWorkflowsClient(client).reset()`.

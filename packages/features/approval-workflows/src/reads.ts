@@ -112,8 +112,28 @@ type Subject = Pick<RecordInput, "subjectType" | "subjectId">
 const isSameRecord = (a: Subject, b: Subject) => a.subjectType === b.subjectType && a.subjectId === b.subjectId
 
 /** Whether a run is one that a record and flow's own read is about. */
-export function isRunOf(run: WorkflowRun, target: RecordInput & { flow: string }): boolean {
+function isRunOf(run: WorkflowRun, target: RecordInput & { flow: string }): boolean {
   return isSameRecord(run, target) && (run.spot ?? undefined) === target.spot && run.flow === target.flow
+}
+
+/** The runs in what a read holds, when it's a list of them. */
+export function runsIn({ name }: ReadRef, data: unknown): readonly RunAndViewer[] {
+  return name === "list" || name === "inbox" ? (data as Loaded<RunAndViewer>).items : []
+}
+
+/** What a list says of the run that a read of its own is about. */
+export function findRun(input: GetInput, list: ReadRef, runs: readonly RunAndViewer[]): RunAndViewer | undefined {
+  // An open run is always its record's latest.
+  const hasLatest = list.name === "list" && list.input.latest === true
+  return runs.find(({ run }) =>
+    "id" in input ? run.id === input.id : isRunOf(run, input) && (hasLatest || run.state === "running")
+  )
+}
+
+/** Whether what a read of one run holds says the same as a list does. */
+export function isSameView(held: unknown, { run, viewer }: RunAndViewer): boolean {
+  const own = held as Reads["get"]["data"] | null | undefined
+  return JSON.stringify([own?.run, own?.viewer]) === JSON.stringify([run, viewer])
 }
 
 /** What a write did to a read: its new data, or whether it may be out of date now. `null` when it's as it was. */
@@ -125,8 +145,9 @@ function effectOnGet({ input, data }: { input: GetInput; data: Reads["get"]["dat
     return null
   }
   const shown = data?.run
-  // A write can be about an older run than the one shown, such as extending an approval while a new run is open.
-  const isNewest = !shown || shown.id === run.id || shown.startedAt <= run.startedAt
+  // A write can be about an older run than the one shown, such as extending an approval while a new run is open. Two can
+  // start at the same moment, but an open one is always the latest.
+  const isNewest = !shown || shown.id === run.id || run.state === "running" || shown.startedAt < run.startedAt
   return isNewest ? { data: view, stale: false } : { data, stale: true }
 }
 

@@ -16,6 +16,8 @@ export function browser<const Flows extends Record<string, Flow>>(
   const server = setup(flows, extra)
   const { app, identity } = server
   const requests: string[] = []
+  /** Actions the server has answered, whether or not the answer has reached the browser yet. */
+  const answered: string[] = []
   /** Holds each request to these actions until the test lets it go. */
   const held = new Map<string, Promise<void>>()
   const client = createBetterAppsClient<typeof app>({
@@ -27,6 +29,7 @@ export function browser<const Flows extends Record<string, Flow>>(
       const { headers } = visit(links, userId === null ? {} : identity.headers(userId))
       headers.set("content-type", "application/json")
       const response = await app.handler(new Request(url, { ...init, headers }))
+      answered.push(action)
       await held.get(action)
       return response
     }
@@ -42,5 +45,5 @@ export function browser<const Flows extends Record<string, Flow>>(
   }
   /** What was asked for since the last call. */
   const asked = () => requests.splice(0)
-  return { ...server, client, workflows: createWorkflowsClient(client), session, hold, asked }
+  return { ...server, client, workflows: createWorkflowsClient(client), session, answered, hold, asked }
 }

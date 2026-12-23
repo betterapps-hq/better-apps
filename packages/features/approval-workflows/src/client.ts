@@ -7,12 +7,14 @@ import { limits } from "./limits.js"
 import type { OneOfMany } from "./oneOfMany.js"
 import {
   effectOf,
-  isRunOf,
+  findRun,
+  isSameView,
   readKey,
   refOf,
   revive,
   reviveResult,
   reviveView,
+  runsIn,
   type Loaded,
   type PagedName,
   type ReadName,
@@ -208,6 +210,13 @@ function viewsIn(output: Writes[WriteName]): RunAndViewer[] {
   return "results" in output ? output.results.flatMap((result) => (result.ok ? [result] : [])) : [output]
 }
 
+/** What a call read for one key. */
+type Answer = {
+  data: unknown
+  /** The runs it read just now, when it's a list of them. A next page's answer also holds the pages before it. */
+  runs?: readonly RunAndViewer[]
+}
+
 /** Whether a call for many was refused for any of them. */
 function hasRefusal(output: Writes[WriteName]): boolean {
   return "results" in output && output.results.some(({ ok }) => !ok)
@@ -247,12 +256,58 @@ function createClientFor(api: Api): WorkflowsClient {
     }
   }
 
+  const changedSince = (key: string, moment: number) => (changedAt.get(key) ?? 0) > moment
+
+  /** What each list that's up to date says of the run that a read of its own is about. */
+  function findListed(key: string): { listKey: string; view: RunAndViewer }[] {
+    const ref = refOf(key)
+    if (ref.name !== "get") {
+      return []
+    }
+    return Object.entries(store.getSnapshot().reads).flatMap(([listKey, { state, stale, data }]) => {
+      const list = refOf(listKey)
+      const view = state === "ready" && !stale ? findRun(ref.input, list, runsIn(list, data)) : undefined
+      return view ? [{ listKey, view }] : []
+    })
+  }
+
+  /**
+   * Has each run's own read, such as a row's, follow a list that was read by a call that began at `beganAt`. One that
+   * changed during that call may be newer than the list, so it's read again instead.
+   */
+  function followList(listKey: string, runs: readonly RunAndViewer[], beganAt: number) {
+    const list = refOf(listKey)
+    const changes = new Map<string, Read>()
+    for (const [key, read] of runs.length > 0 ? Object.entries(store.getSnapshot().reads) : []) {
+      const ref = refOf(key)
+      // One still on its way is compared when it lands.
+      const view = ref.name === "get" && !latestCalls.has(key) ? findRun(ref.input, list, runs) : undefined
+      if (view && !isSameView(read.data, view)) {
+        const isOverlapped = changedSince(key, beganAt)
+        changes.set(key, isOverlapped ? { ...read, stale: true } : { ...read, state: "ready", data: view, error: null })
+      }
+    }
+    put(changes)
+  }
+
+  /** Reads a run again when a list that landed during its call, which began at `beganAt`, says otherwise. */
+  function checkAgainstLists(key: string, beganAt: number) {
+    const isOutdone = findListed(key).some(
+      ({ listKey, view }) =>
+        changedSince(listKey, beganAt) && !latestCalls.has(listKey) && !isSameView(readAt(key)?.data, view)
+    )
+    if (isOutdone) {
+      outdate([key])
+    }
+  }
+
   /** Makes one call for some reads and puts its answers in the store, in the order of the keys. */
-  async function fill(keys: readonly string[], call: (signal: AbortSignal) => Promise<readonly unknown[]>) {
+  async function fill(keys: readonly string[], call: (signal: AbortSignal) => Promise<readonly Answer[]>) {
     const current = {}
     for (const key of keys) {
       latestCalls.set(key, current)
     }
+    /** Puts each answer that's still wanted in the store, and returns their keys. */
     const settle = (answer: (key: string, index: number) => Partial<Read>) => {
       const changes = new Map<string, Read>()
       for (const [index, key] of keys.entries()) {
@@ -262,6 +317,7 @@ function createClientFor(api: Api): WorkflowsClient {
         }
       }
       put(changes)
+      return changes
     }
     put(
       new Map(
@@ -271,9 +327,16 @@ function createClientFor(api: Api): WorkflowsClient {
         })
       )
     )
+    const beganAt = changeCount
     try {
       const answers = await call(calls.signal)
-      settle((_key, index) => ({ state: "ready", data: answers[index], error: null }))
+      const settled = settle((_key, index) => ({ state: "ready", data: answers[index]?.data, error: null }))
+      for (const [index, key] of keys.entries()) {
+        if (settled.has(key)) {
+          followList(key, answers[index]?.runs ?? [], beganAt)
+          checkAgainstLists(key, beganAt)
+        }
+      }
     } catch (error) {
       settle((key) => ({ state: readAt(key)?.state === "ready" ? "ready" : "error", error: toError(error) }))
       throw error
@@ -289,7 +352,11 @@ function createClientFor(api: Api): WorkflowsClient {
 
   async function loadOne(key: string) {
     const wanted = heldItems(readAt(key))
-    await fill([key], async (signal) => [await callFor(refOf(key), { signal, cursor: null, wanted })])
+    const ref = refOf(key)
+    await fill([key], async (signal) => {
+      const data = await callFor(ref, { signal, cursor: null, wanted })
+      return [{ data, runs: runsIn(ref, data) }]
+    })
   }
 
   /** Reads the status of many records in as few calls as it can. */
@@ -302,7 +369,7 @@ function createClientFor(api: Api): WorkflowsClient {
       pages.map(async (page) =>
         fill(page, async (signal) => {
           const records = page.map(refOf).flatMap((ref) => (ref.name === "status" ? [ref.input] : []))
-          return (await api.statusMany({ records }, { signal })).statuses
+          return (await api.statusMany({ records }, { signal })).statuses.map((data) => ({ data }))
         })
       )
     )
@@ -312,28 +379,6 @@ function createClientFor(api: Api): WorkflowsClient {
     const statuses = keys.filter((key) => refOf(key).name === "status")
     const others = statuses.length > 1 ? keys.filter((key) => !statuses.includes(key)) : keys
     await Promise.all([...others.map(loadOne), ...(statuses.length > 1 ? [loadStatuses(statuses)] : [])])
-  }
-
-  /** The run a list on screen already has for a record and flow, so each of its rows needn't read its own. */
-  function findListed(key: string): RunAndViewer | undefined {
-    const ref = refOf(key)
-    if (ref.name !== "get" || "id" in ref.input) {
-      return undefined
-    }
-    const target = ref.input
-    for (const [listKey, read] of Object.entries(store.getSnapshot().reads)) {
-      const list = refOf(listKey)
-      if ((list.name === "inbox" || list.name === "list") && read.state === "ready" && !read.stale) {
-        const { items } = read.data as Loaded<RunAndViewer>
-        const isLatest = list.name === "list" && list.input.latest === true
-        // An open run is always its record's latest.
-        const found = items.find(({ run }) => isRunOf(run, target) && (isLatest || run.state === "running"))
-        if (found) {
-          return found
-        }
-      }
-    }
-    return undefined
   }
 
   /** Marks reads as out of date and drops answers still on their way to them. */
@@ -369,7 +414,7 @@ function createClientFor(api: Api): WorkflowsClient {
         const changed = apply(refOf(key), changes.get(key) ?? read, view)
         if (changed) {
           latestCalls.delete(key)
-          changes.set(key, (changedAt.get(key) ?? 0) > beganAt ? { ...read, stale: true } : changed)
+          changes.set(key, changedSince(key, beganAt) ? { ...read, stale: true } : changed)
         }
       }
     }
@@ -392,7 +437,8 @@ function createClientFor(api: Api): WorkflowsClient {
       try {
         await fill([key], async (signal) => {
           const more = (await callFor(refOf(key), { signal, cursor, wanted: limits.page })) as Loaded<unknown>
-          return [{ items: [...held.items, ...more.items], cursor: more.cursor }]
+          const data = { items: [...held.items, ...more.items], cursor: more.cursor }
+          return [{ data, runs: runsIn(refOf(key), more) }]
         })
       } finally {
         // The page's own call says nothing about the items before it, whether it worked or not.
@@ -449,7 +495,8 @@ function createClientFor(api: Api): WorkflowsClient {
         if (latestCalls.has(key) || (read && !read.stale)) {
           continue
         }
-        const view = read ? undefined : findListed(key)
+        // A list on screen already has the runs its rows are about, so they needn't read their own.
+        const view = read ? undefined : findListed(key)[0]?.view
         if (view) {
           listed.set(key, { state: "ready", data: view, error: null, stale: false })
         } else {

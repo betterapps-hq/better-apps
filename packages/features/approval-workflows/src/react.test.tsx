@@ -250,6 +250,18 @@ describe("useRuns", () => {
     )
   })
 
+  it("keeps its rows current when it's read again", async () => {
+    const { api, as, hooks, show, wrapper } = page("dana")
+    const { run } = await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
+    const { result } = await show(() => hooks.useRuns(design))
+    const rows = renderHook(() => result.current.runs.map((listed) => hooks.useWorkflow(listed.run)), { wrapper })
+    expect(rows.result.current.map((row) => row.run?.step?.key)).toEqual(["legal"])
+    await api.approve({ stepId: stepOf({ run }) }, as("lea"))
+    await act(() => result.current.refresh())
+    expect(result.current.runs[0]?.run.step?.key).toBe("client")
+    expect(rows.result.current.map((row) => row.run?.step?.key)).toEqual(["client"])
+  })
+
   it("is about one spot when it names one", async () => {
     const { hooks, show } = page("dana")
     const { result } = await show(() => hooks.useRuns({ ...design, spot: "hero" }))

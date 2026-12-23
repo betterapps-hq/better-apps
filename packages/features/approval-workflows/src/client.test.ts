@@ -146,6 +146,17 @@ describe("write", () => {
     expect(workflows.find("get", record)).toMatchObject({ stale: true, data: { run: { id: run.id } } })
   })
 
+  it("leaves a newer run in place even when both started at the same moment", async () => {
+    const lasting = { review: { ...review, steps: [review.steps[0]], valid: { for: 30 * day } } } as const
+    const { api, as, workflows } = browser(lasting, { userId: "ada" })
+    const old = await api.approve({ stepId: stepOf(await api.start(record, as("dana"))) }, as("lea"))
+    const { run } = await api.start(record, as("dana"))
+    expect(run.startedAt).toEqual(old.run.startedAt)
+    await workflows.load("get", record)
+    await workflows.write("extend", { id: old.run.id, validUntil: new Date(Date.now() + 60 * day * 1000) })
+    expect(workflows.find("get", record)).toMatchObject({ stale: true, data: { run: { id: run.id } } })
+  })
+
   it("marks everything when it's refused, since the page may be out of date", async () => {
     const { api, as, workflows } = open()
     const { run } = await api.start(record, as("dana"))
@@ -224,6 +235,91 @@ describe("longer lists", () => {
     expect(workflows.find("list", { ...design, latest: true })?.data).toMatchObject({ cursor: null })
     expect(workflows.find("list", { ...design, latest: true })?.data?.items).toHaveLength(60)
     expect(asked()).toEqual(["list", "list"])
+  })
+})
+
+describe("a run in a list, and in a read of its own", () => {
+  const latest = { ...design, latest: true } as const
+
+  /** A page with a run in a list and in reads of its own, as a row's hook has. */
+  async function listed() {
+    const app = open()
+    const { run } = await app.api.start(record, app.as("dana"))
+    await app.workflows.load("list", latest)
+    await Promise.all([app.workflows.load("get", record), app.workflows.load("get", { id: run.id })])
+    app.asked()
+    app.answered.length = 0
+    const step = () => app.workflows.find("get", record)?.data?.run?.step?.key
+    const approve = async () => app.api.approve({ stepId: stepOf({ run }) }, app.as("lou"))
+    return { ...app, id: run.id, step, approve }
+  }
+
+  it("follows the list when that's read again", async () => {
+    const { api, as, workflows, asked, id, approve } = await listed()
+    await approve()
+    await workflows.load("list", latest)
+    const now = await api.get(record, as("lea"))
+    expect(now.run?.step?.key).toBe("finance")
+    expect(workflows.find("get", record)).toEqual({ state: "ready", data: now, error: null, stale: false })
+    expect(workflows.find("get", { id })).toEqual({ state: "ready", data: now, error: null, stale: false })
+    expect(asked()).toEqual(["list"])
+  })
+
+  it("is read again instead when it was read while the list was on its way", async () => {
+    const { workflows, answered, hold, step, approve } = await listed()
+    const release = hold("list")
+    const reading = workflows.load("list", latest)
+    await expect.poll(() => answered).toEqual(["list"])
+    await approve()
+    await workflows.load("get", record)
+    release()
+    await reading
+    expect([step(), workflows.find("get", record)?.stale]).toEqual(["finance", true])
+  })
+
+  it("is read again when the list was read while it was on its way", async () => {
+    const { workflows, answered, hold, step, approve } = await listed()
+    const release = hold("get")
+    const reading = workflows.load("get", record)
+    await expect.poll(() => answered).toEqual(["get"])
+    await approve()
+    await workflows.load("list", latest)
+    release()
+    await reading
+    expect([step(), workflows.find("get", record)?.stale]).toEqual(["legal", true])
+  })
+
+  it.each([
+    ["get", "list"],
+    ["list", "get"]
+  ] as const)("isn't read twice when both were on their way and agree, with the %s first", async (first, last) => {
+    const { workflows, asked, hold, step, approve } = await listed()
+    await approve()
+    workflows.refresh()
+    const releases = { get: hold("get"), list: hold("list") }
+    const load = { get: () => workflows.load("get", record), list: () => workflows.load("list", latest) }
+    const [sooner, later] = [load[first](), load[last]()]
+    releases[first]()
+    await sooner
+    releases[last]()
+    await later
+    expect([step(), workflows.find("get", record)?.stale]).toEqual(["finance", false])
+    expect(asked()).toEqual([first, last])
+  })
+
+  it("isn't put back by what a longer list already had when its next page loads", async () => {
+    const { api, as, workflows } = open()
+    const runs = Array.from({ length: 25 }, (_, index) => ({ ...record, subjectId: `acme-${index}` }))
+    await api.startMany({ runs }, as("dana"))
+    await workflows.load("inbox", undefined)
+    const first = workflows.find("inbox", undefined)?.data?.items[0] as {
+      run: { subjectId: string; step: { id: string } }
+    }
+    const shown = { ...record, subjectId: first.run.subjectId }
+    await api.approve({ stepId: first.run.step.id }, as("lou"))
+    await workflows.load("get", shown)
+    await workflows.loadMore("inbox", undefined)
+    expect(workflows.find("get", shown)).toMatchObject({ stale: false, data: { run: { step: { key: "finance" } } } })
   })
 })
 
