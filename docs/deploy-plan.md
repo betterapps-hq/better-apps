@@ -97,15 +97,26 @@ them to `db/migrations/` to deploy with Void.
 
 ### Live updates and presence
 
-- `void/live` is a one-way server-sent events stream: `defineLiveStream` and `live.publish`. Delivery is at most once,
-  with up to 256 subscriptions per topic and 64 KiB per event. It has no notion of who is connected.
-- `void/ws` (`defineRoom`, `defineWebSocket`) has broadcast and connection state, but works only in native Void apps,
-  not with a framework such as TanStack Start.
-- `defineDurableState` from `void/durable` must live in the app's own `durable-objects/` folder, and isn't supported
-  with frameworks either.
+Checked again against Void 1.19.1's docs, and built with Void 1.18.1.
 
-So event delivery could run on `void/live`, with clients reloading on a gap. Presence needs Durable Object classes the
-app exports itself, through `cloudflare.main` on direct Cloudflare [U: on the Void platform].
+- `void/live` is a one-way server-sent events stream: `defineLiveStream` and `live.publish`. Delivery is at most once,
+  with up to 64 KiB per event. A topic can have thousands of subscriptions, at one Durable Object for each 256.
+- `void/ws` (`defineRoom`, `defineWebSocket`) and `defineDurableState` from `void/durable` work only in native Void
+  apps, not with a framework such as TanStack Start.
+
+So event delivery could run on `void/live`, with clients reloading on a gap.
+
+[Presence](../packages/features/presence/README.md) has a Durable Object class of its own, from
+[`@better-apps/presence-cloudflare`](../packages/adapters/presence-cloudflare/README.md):
+
+- **Direct Cloudflare:** a TanStack Start app exports the class from its Worker entry with `cloudflare.main`, and binds
+  it with `cloudflare.durable_objects` and `cloudflare.migrations`.
+- **Void platform:** it takes no custom Durable Objects from framework apps, so the rooms run in a small native Void app
+  beside the main one, which uses `defineDurableObject`.
+
+[`apps/presence`](../apps/presence/README.md) and [`apps/presence-rooms`](../apps/presence-rooms/README.md) run both
+setups locally. Neither has been deployed yet; the presence spec lists
+[what only a deploy can show](../packages/features/presence/docs/spec.md#whats-been-checked).
 
 ### Attachments
 

@@ -5,8 +5,8 @@ what text they've selected, whether they're typing, and whatever else the app wa
 picked. The app decides who joins a record's live room and exactly what the room sends. Nothing about anyone is saved in
 the app's database.
 
-**Status (2026-12-22):** a proposal. None of it is built, and none of the setup below has been deployed.
-[What to settle](#what-to-settle) has the one choice that's still open.
+**Status (2026-12-22):** built, and run in both setups on Cloudflare's local runtime. Neither setup has been deployed
+yet. [What's been checked](#whats-been-checked) lists what that leaves open.
 
 The feature's id is `presence`, so it's `presence(...)` in the configuration and `client.presence` in the browser.
 
@@ -95,6 +95,8 @@ on:
   isn't sent. The room still checks the whole value against the schema.
 - **The room applies it, not the page.** Pages are told what's on and don't send the rest. If one does anyway, the room
   drops it.
+- When the function throws, or answers with something that isn't settings, the room sends only the first row and logs
+  the error.
 - When something is turned off, it disappears from everyone's page, and its hook returns nothing until it's back on.
   When something comes back on, each page sends its current value again. While `metadata` is off, `update` still changes
   this tab's own value.
@@ -133,6 +135,7 @@ shares it and never acts on it, as with `metadata` on links and comment threads.
 - `update(changes)` replaces the top-level keys it's given and keeps the rest. While it's `null`, `update` starts from
   an empty object, so a schema with required keys needs starting `metadata`.
 - The room checks the whole value. One that doesn't fit the schema changes nothing, and reaches the hook's `error`.
+- The schema describes an object, and its checks can't be async.
 - It can be up to 4 KB as JSON.
 - Pages left open during a deploy still send the old shape, so a changed schema should accept both for a while.
 - A person writes only their own, and the browser sends it, so treat it as what they say about themselves. Never decide
@@ -213,9 +216,10 @@ invoice: {
 - **`accessTtl`**: from 180 seconds to a day. It's the longest someone stays after the app's rules stop letting them in,
   unless the app calls `disconnect`. Each tab asks the app's server again halfway through, so a shorter one means more
   requests. Anything under three minutes could run out while a hidden tab is slowed down.
-- **`maxConnections`**: a full room refuses the next connection. Guests can fill half of it, so a room meant mostly for
-  guests needs twice the number. The [load test](#prove-first) sets the highest value it takes. In a room that holds
-  more, each page sends less often, so turn busy things off with [`sends`](#what-a-room-sends) as it fills.
+- **`maxConnections`**: from 2 to 200. A full room refuses the next connection. Guests can fill half of it, so a room
+  meant mostly for guests needs twice the number. In a room that holds more, each page sends less often and gets more:
+  with 100 people all moving their mouse, about 140 KB a second. Turn busy things off with [`sends`](#what-a-room-sends)
+  as it fills.
 
 The room uses `awayAfter` and `maxConnections`, as it does `sends` and `metadata`. The app's server uses `accessTtl`, as
 it does `canJoin` and `canJoinWhenShared`.
@@ -308,8 +312,8 @@ return selections.map(({ person, text }) => (
 - `text` is the words they selected, and `rects` are the highlighted lines, in pixels from the top left corner of `ref`.
 - `anchor` is the selection's place in the record, as the `{ kind, value }` that comments' `createThread` takes, for
   starting a comment on those words. The app adds the `text` kind to `comments({ anchors })` to allow it.
-- It takes a new `text` kind in `@better-apps/anchors`: the element that holds the selection, which can be `ref` itself,
-  where the selection starts and ends, and a hash of the words.
+- It uses the [`text` anchor kind](../../anchors/README.md#kinds): the element that holds the selection, which can be
+  `ref` itself, where the selection starts and ends, and a hash of the words.
 - Each viewer's hook reads the words from its own page, and uses the hash to check they're the same ones. When they
   aren't, such as after an edit, it leaves the selection out.
 - An app that needs the words on its server, such as to ask an AI agent about them, sends them itself.
@@ -364,11 +368,13 @@ state again when it's back. Presence is never needed to use the page.
 
 ### Without React
 
-`createPresenceClient(client)` from `@better-apps/presence/client` holds the same connections and store, for other
-frameworks.
+`createPresenceClient(client)` from `@better-apps/presence/client` holds the same connections and stores, for other
+frameworks. `record({ subjectType, subjectId })` gives one record's room: `open()` joins and returns a function that
+leaves, `store`, `cursors`, `selections` and `typing` are stores with `subscribe` and `getSnapshot`, and `start`,
+`update`, `shareCursor`, `shareSelection`, `type` and `stopTyping` share this tab's own state.
 
-Call its `reset()` when someone signs in or out without a page load, as with the other features' clients. It closes the
-connections, empties the store and joins again as whoever is signed in now.
+Call the client's `reset()` when someone signs in or out without a page load, as with the other features' clients. It
+closes the connections, empties the store and joins again as whoever is signed in now.
 
 ## On the server
 
@@ -391,14 +397,17 @@ pass the one it had.
 
 ## How a room works
 
-- **Joining:** the page calls an action, `client.presence.connect({ subjectType, subjectId })`. The app's server checks
-  the rules above, then tells the room who's coming, when it began checking, and how long their connection lasts from
-  then. The room answers with a ticket that works once, within a minute, and the page opens a WebSocket to the room with
-  it. The ticket goes in the WebSocket's subprotocol, which keeps it out of logged addresses.
+- **Joining:** the page calls an action, `client.presence.connect({ subjectType, subjectId, tab })`. `tab` names the
+  browser tab, so its next connection takes the place of its last. The app's server checks the rules above, then tells
+  the room who's coming, when it began checking, and how long their connection lasts from then. The room answers with a
+  ticket that works once, within a minute, and the page opens a WebSocket to the room with it. The ticket goes in the
+  WebSocket's subprotocol, which keeps it out of logged addresses.
 - **Tickets** are kept in the room's own storage until they're used or a minute passes, since a room with nobody
   connected can sleep and lose what's in memory. The room also keeps each `disconnect` for a few minutes, for everyone
-  or for one user. It refuses anyone whose check began before it, or began more than a minute ago. It clears its storage
-  when nobody is connected and both have run out.
+  or for one user. It refuses anyone whose check began before it, or began more than a minute ago. The app's server and
+  the room may be on different machines, so a check that seems to begin within a second after it is refused too.
+  `connect` then checks again, up to three times a second apart. The room clears its storage when nobody is connected
+  and both have run out.
 - **The room's address** is a feature [route](../../../core/better-apps/README.md#routes),
   `GET /api/apps/presence/rooms/:room`, or the rooms app's own. An app with another `basePath` says so with
   `presence({ path })`, as with attachments. `connect` returns the whole address with the ticket, so pages and apps on
@@ -415,13 +424,15 @@ pass the one it had.
   lifetime.
 - The room keeps each person's latest state with their connection and drops it when they leave. There's no table, no
   history and no "last seen".
+- Before the room closes a connection, it says why in a last message, since some browsers never report a close from the
+  other side.
 - **Leaving without saying so:** the page sends a small ping about every 30 seconds, which Cloudflare answers without
   waking the room. While anyone is connected, the room wakes about once a minute to drop connections whose last ping is
   over two minutes old, such as from a laptop that sleeps, and to close those past their `accessTtl`.
 - **After a deploy**, a quiet room keeps its connections and wakes on the new code. A busy one restarts
   [within about five minutes](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/),
-  and its pages reconnect after a random wait, so they don't all arrive at once. A room drops saved state it can't read,
-  and asks that page to send it again.
+  and its pages reconnect after a random wait, so they don't all arrive at once. A room closes a connection whose saved
+  state it can't read, and that page joins again and shares its state.
 
 ### Limits
 
@@ -433,7 +444,7 @@ pass the one it had.
 | Asking to join                  | 30 times a minute for each person, then `RATE_LIMITED`                                                                  |
 | Messages from a page            | 20 a second up to 25 connections, then 500 a second shared between them, so 5 each at 100                               |
 | Messages to a page              | 20 a second. The room gathers everyone's changes and sends them together                                                |
-| Size of a message from a page   | 8 KB                                                                                                                    |
+| Size of a message from a page   | 10 KB                                                                                                                   |
 | `metadata`                      | 4 KB                                                                                                                    |
 | A cursor's or selection's place | 2 KB each                                                                                                               |
 | Names, and typing's `where`     | 200 characters each. Longer names are cut                                                                               |
@@ -443,7 +454,8 @@ pass the one it had.
 - A connection that replaces one of the same person's, as when access is checked again, takes its place, so a full room
   never refuses someone already in it.
 - The room drops what a connection sends past three times a page's current share, which is 60 messages a second up to 25
-  connections and 15 at 100. It closes a connection that keeps going.
+  connections and 15 at 100. Once the page slows down, the room asks it to send everything again, since what it dropped
+  may have been the latest. It closes a connection that keeps going.
 - Sizes count UTF-8 bytes, and the room saves each person's state as UTF-8 JSON, so text in any script fits.
 - Only the number of connections is a setting. The other limits protect the room, so they're the same for every app.
 
@@ -542,13 +554,29 @@ One catch-all route hands every request to the room:
 // presence-rooms/routes/[...path].ts
 import { roomsHandler } from "@better-apps/presence-cloudflare/room"
 import { defineHandler } from "void"
-import { env } from "void/env"
-import { PresenceRoom } from "../durable-objects/presence-room"
+import env from "../env"
 
-const rooms = roomsHandler({ rooms: PresenceRoom, secret: () => env.PRESENCE_SECRET })
+const rooms = roomsHandler({ secret: () => env.PRESENCE_SECRET })
 
 export const GET = defineHandler((c) => rooms(c.req.raw))
 export const POST = defineHandler((c) => rooms(c.req.raw))
+```
+
+`roomsHandler` finds the rooms through the `PRESENCE_ROOM` binding, or the one its `binding` option names. `env.ts`
+declares the secret, and `void.config.ts` can be empty, but it has to be there:
+
+```ts
+// presence-rooms/env.ts
+import { defineEnv, string } from "void/env"
+
+export default defineEnv({ PRESENCE_SECRET: string() })
+```
+
+```ts
+// presence-rooms/void.config.ts
+import { defineConfig } from "void/config"
+
+export default defineConfig({})
 ```
 
 The main app uses `remotePresence` in place of `cloudflarePresence()`:
@@ -557,7 +585,7 @@ The main app uses `remotePresence` in place of `cloudflarePresence()`:
 // src/presence.ts, in the main app
 import { presence, type PresenceSubjects } from "@better-apps/presence"
 import { remotePresence } from "@better-apps/presence-cloudflare"
-import { env } from "void/env"
+import env from "../env"
 import { roomRules } from "./room-rules"
 
 export const presenceSubjects = {
@@ -589,8 +617,8 @@ export default defineConfig({
   `global_fetch_strictly_public` is on. It affects every `fetch()` the main app makes.
 - **The secret:** `secret` is at least 32 characters and is compared in constant time. Without it, the rooms app refuses
   every request, and `remotePresence` fails when a room is first used, so `better-apps generate` still loads the
-  configuration. Both apps declare it in `env.ts`. Give each environment its own rooms app and secret, since records
-  with the same ids would otherwise share a room.
+  configuration. Both apps declare it in `env.ts`, and `void secret put PRESENCE_SECRET` sets it. Give each environment
+  its own rooms app and secret, since records with the same ids would otherwise share a room.
 - **A platform that requires sign-in:** with [Zero Trust](https://void.cloud/guide/platform/administration/zero-trust)
   on, make the rooms project public with `void project zero-trust public`. A platform administrator may have to approve
   it. The ticket and the secret are what protect it.
@@ -636,24 +664,42 @@ Deploy to your own account with `DEPLOY_TARGET=cloudflare void deploy --platform
 
 If Void's platform starts taking Durable Objects from framework apps, the rooms app can go, and only this setup changes.
 
-### Prove first
+### What's been checked
 
-This comes from the documentation and source of Void 1.19.1. Before building the rest, real deploys to both places have
-to show that:
+[`apps/presence`](../../../../apps/presence/README.md) and
+[`apps/presence-rooms`](../../../../apps/presence-rooms/README.md) are the two setups, built with Void 1.18.1.
+Everything in the first list ran on one machine, on the runtime Cloudflare's local tools use. Nothing has been deployed.
 
-- a TanStack Start server route passes a WebSocket answer through. If it doesn't, the Worker entry hands presence's
-  address to `app.handler` before the framework sees it.
-- a route in the rooms app does the same, and `defineDurableObject` runs the room class unchanged.
-- the main app's server reaches the rooms app on the same platform, with the platform's outbound policy off and on. If
-  it doesn't, Void's [`callApp()`](https://void.cloud/guide/calling-another-app) reaches another app without its public
+**On the local runtime:**
+
+- A TanStack Start route and a Void catch-all route pass a WebSocket through, and `defineDurableObject` runs the room
+  class unchanged.
+- In both setups, people see each other, their cursors, selected text, typing and custom values in a real browser, at
+  desktop and phone sizes.
+- A room sleeps between pings, wakes with everyone's state, notices who left while it slept, and drops a connection that
+  went silent. Its storage is empty about a minute after the last person leaves.
+- `list` and `disconnect` work, tickets work once, and made-up addresses are refused.
+- `vite dev` runs the rooms, and `better-apps generate` loads the configuration in Node.
+
+**A full room, for 8 seconds, with everyone moving their mouse:**
+
+| Connections | One processor core | 95% of messages arrive within |
+| ----------- | ------------------ | ----------------------------- |
+| 25          | 6%                 | 65 ms                         |
+| 50          | 9%                 | 36 ms                         |
+| 100         | 17%                | 73 ms                         |
+| 200         | 30%                | 134 ms                        |
+
+No connection was closed. That's where the default of 100 and the most of 200 come from.
+
+**Only a real deploy can show that:**
+
+- a Cloudflare account and a Void platform run it as the local runtime does, a full room included.
+- the main app's server reaches a rooms app on the same platform, with the platform's outbound policy off and on. If it
+  doesn't, Void's [`callApp()`](https://void.cloud/guide/calling-another-app) reaches another app without its public
   address.
 - pages and the main app's server reach a rooms app that was made public on a platform that requires sign-in.
-- a room sleeps between pings, and its once-a-minute check drops a connection that died.
 - adding the class to an app that's already live works, and a second deploy keeps it.
-- `better-apps generate` still loads the configuration in Node.
-- `vite dev` runs the same room locally, in both setups.
-- a full room keeps up, with made-up cursor messages from every connection at the [limits](#limits). That settles the
-  default for `maxConnections`, and the highest value it takes.
 
 ## Left out
 
@@ -672,22 +718,3 @@ to show that:
 - Locking a field while someone edits it is the app's rule. The app can write one from a custom value, and its server
   still has to handle two people saving at once.
 - Editing the same text together needs a way to merge changes, which presence doesn't have.
-
-## What to settle
-
-What does a room send by default? Proposed here: names, pictures, status and `metadata`, and the app turns on the rest.
-
-## Build order
-
-1. Two small apps kept in the repo, `apps/presence`, built with TanStack Start, and its `apps/presence-rooms`. Deploy
-   them to a Void platform, and the first alone to a Cloudflare account, to [prove the setup](#prove-first). The room
-   counts connections, passes on made-up cursor messages at the planned limits, sleeps between pings and runs its
-   once-a-minute check, which is enough to load test it. The [deploy plan](../../../../docs/deploy-plan.md) is updated
-   with what they show. The later steps use the same apps, since the example app runs on Node.
-2. The room, joining with `canJoin` and `canJoinWhenShared`, `sends`, the settings and the limits, `usePresence` with
-   status and custom values, `list` and `disconnect`.
-3. `useTyping`.
-4. `useCursors`. Anchors get a way to name the root element itself, and `useAnchorPosition` keeps its state when nothing
-   moved, so moving cursors don't make comment pins render again.
-5. The `text` anchor kind and `useTextSelections`. `resolveAnchor` and `useAnchorPosition` learn the kind, so a comment
-   started from a selection shows its pin.

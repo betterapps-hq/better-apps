@@ -11,5 +11,7 @@
 - [Attachments spec: files on records, uploads, downloads and cleanup](../packages/features/attachments/docs/spec.md)
 - [Uploading through attachments with UploadCN](../packages/integrations/uploadcn/README.md)
 - [Domains spec, with the one-time Cloudflare for SaaS setup](../packages/features/domains/docs/spec.md)
-- [Presence spec, a proposal: who's on a record, cursors, selected text, typing and custom values](../packages/features/presence/docs/spec.md)
+- [Presence spec: who's on a record, cursors, selected text, typing and custom values](../packages/features/presence/docs/spec.md)
+- [Presence app, for trying it with several people](../apps/presence/README.md) and
+  [its rooms app](../apps/presence-rooms/README.md)
 - [Better Booking spec: scheduling, booking pages on organizations' domains, short links and documents](../apps/booking/docs/spec.md)
