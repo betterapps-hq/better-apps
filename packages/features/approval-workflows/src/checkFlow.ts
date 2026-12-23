@@ -181,6 +181,11 @@ function checkStep(step: Step, plan: Plan, names: KnownNames): readonly string[]
     ...(step.deadline ? checkDeadline(step.deadline) : []),
     ...checkTiming(step),
     ...checkRoutes(step, plan, names),
+    ...(step.revises && step.requires.some((requirement) => "check" in requirement)
+      ? [
+          "A step that `revises` can't wait on a check, because the record can change after it responds. Use another step."
+        ]
+      : []),
     ...(isDetour && !writtenRoutes(step, "approve").some(isAlwaysTaken)
       ? ["A detour must say where `approve` leads, with a route that has no `when` or `max`."]
       : [])

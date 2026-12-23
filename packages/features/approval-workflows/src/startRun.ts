@@ -14,6 +14,7 @@ import type { StartInput } from "./options.js"
 import { isSomeone, nobody, toEventPerson, toParty, type Party } from "./people.js"
 import { requireStarter, runHook } from "./rules.js"
 import { runModel, type Definition, type RunRow } from "./schema.js"
+import { checkAnchor, noPin, type Pin } from "./spots.js"
 import { newDraft, note, partyOfAuthor, save, tell, type Draft } from "./updateRun.js"
 import { viewRun, type RunAndViewer } from "./viewRuns.js"
 
@@ -31,6 +32,7 @@ export async function findLatest(engine: Pick<Engine, "db">, latestKey: string):
 type NewRun = Pick<RunRow, "orgId" | "data" | "givenData" | "approvers" | "batch"> & {
   input: StartInput
   flow: StartableFlow
+  pin: Pin
   starter: Party
   /** The approval it renews, when it does. */
   renews: RunRow | null
@@ -48,7 +50,7 @@ function definitionFor({ flow, input, renews }: Pick<NewRun, "flow" | "input" | 
 }
 
 export function newRun(
-  { orgId, data, givenData, approvers, batch, input, flow, starter, renews }: NewRun,
+  { orgId, data, givenData, approvers, batch, input, flow, pin, starter, renews }: NewRun,
   now: Date,
   key: string
 ): RunRow {
@@ -58,9 +60,9 @@ export function newRun(
     subjectType: input.subjectType,
     subjectId: input.subjectId,
     spot: input.spot ?? "",
-    anchorKind: null,
-    anchor: null,
-    anchorVersion: null,
+    anchorKind: pin.anchorKind,
+    anchor: pin.anchor,
+    anchorVersion: pin.anchorVersion,
     flow: flow.key,
     flowVersion: flow.version,
     definition: definitionFor({ flow, input, renews }, now),
@@ -173,10 +175,11 @@ export async function prepareStart(
   if (input.validUntil && input.validUntil.getTime() <= now.getTime()) {
     refuseInput("The end date must be in the future.")
   }
-  const { subjectType, subjectId } = input
+  const { subjectType, subjectId, anchor, version = null } = input
   return {
     input,
     flow,
+    pin: anchor ? await checkAnchor(config, anchor, version) : (renews ?? noPin),
     batch,
     renews,
     starter: starterFor(context, input),

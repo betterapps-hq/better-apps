@@ -30,6 +30,7 @@
     "test:coverage": "vp test run --coverage"
   },
   "dependencies": {
+    "@better-apps/anchors": "workspace:*",
     "zod": "^4.6.7"
   },
   "peerDependencies": {

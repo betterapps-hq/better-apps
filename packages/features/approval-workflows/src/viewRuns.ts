@@ -82,6 +82,10 @@ export type WorkflowRun = {
   subjectId: string
   /** The part of the record it's for, or `null` for the whole record. */
   spot: string | null
+  /** Where to draw its pin, as `useAnchorPosition` takes it. All `null` without one. */
+  anchorKind: string | null
+  anchor: unknown
+  anchorVersion: string | null
   flow: string
   /** The flow's name. */
   name: string
@@ -424,6 +428,9 @@ async function describeRun(
     subjectType: run.subjectType,
     subjectId: run.subjectId,
     spot: run.spot || null,
+    anchorKind: run.anchorKind,
+    anchor: run.anchor,
+    anchorVersion: run.anchorVersion,
     flow: run.flow,
     name: run.definition.name,
     state: stateNow(run, context.now),
@@ -538,4 +545,10 @@ export async function viewRun(config: Config, context: Context, runId: string): 
     throw new Error("A run that was just changed is gone.")
   }
   return view
+}
+
+/** A run as server code sees it, whoever it makes the call for. */
+export async function viewForServer(config: Config, context: Context, runId: string): Promise<WorkflowRun> {
+  const { run } = await viewRun(config, { ...context, trusted: true }, runId)
+  return run
 }

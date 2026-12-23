@@ -67,6 +67,25 @@ describe("checkFlow", () => {
     ])
   })
 
+  it("refuses a check where the changes are made, which could respond before the last of them", () => {
+    const starter: Requirement = { starter: true }
+    expect(
+      messages([
+        { key: "legal", requires: [person] },
+        { key: "designer", requires: [starter, check], revises: true }
+      ])
+    ).toEqual([
+      "designer: A step that `revises` can't wait on a check, because the record can change after it responds. Use " +
+        "another step."
+    ])
+    expect(
+      messages([
+        { key: "designer", requires: [starter], revises: true },
+        { key: "legal", requires: [person, check] }
+      ])
+    ).toEqual([])
+  })
+
   it("asks for a key when two requirements in a step would share one", () => {
     const again: Requirement = { group: "legal", count: 2 }
     expect(messages([{ key: "a", requires: [person, again] }])).toEqual([

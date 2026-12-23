@@ -185,30 +185,125 @@ describe("a booking", () => {
 })
 
 describe("an agency's design", () => {
-  const { steps } = flows["design-approval"]
-  // The brand check is a program's, so these follow the people around it.
-  const flow = { ...flows["design-approval"], steps: [steps[0], steps[2], steps[3]] } as const
   const frame = (number: number) =>
     ({ subjectType: "design", subjectId: "acme-site", spot: `frame:${number}`, flow: "design-approval" }) as const
+  const client = { author: named(sam) }
 
-  it("sends only the frame the client wants changed back to its designer", async () => {
-    const { api, as } = setup({ "design-approval": flow })
+  /** An app whose brand check approves whatever a step asks it about, as a queue's job would. */
+  function agency() {
+    const app = setup(flows)
+    const { api, as } = app
+    const signOff = async (stepId: string) => {
+      const { run } = await api.approve({ stepId }, as("dana"))
+      return api.respond({ stepId: stepOf({ run }), check: "brand", decision: "approve" })
+    }
+    return { ...app, signOff }
+  }
+
+  it("goes through its brand check, both reviews and the account manager", async () => {
+    const { api, as, signOff } = agency()
+    const started = await api.start({ ...frame(1), version: "rev_8", approvers: { client: [sam] } }, as("dana"))
+    const stepId = stepOf({ run: await signOff(stepOf(started)) })
+    await api.approve({ stepId }, as("lea"))
+    const { run } = await api.approve({ stepId }, client)
+    expect((await api.approve({ stepId: stepOf({ run }) }, as("mia"))).run.state).toBe("approved")
+    expect(await api.requireApproval({ ...frame(1), version: "rev_8" })).toMatchObject({ version: "rev_8" })
+    expect(await refusalCode(api.requireApproval({ ...frame(1), version: "rev_9" }))).toBe("NOT_APPROVED")
+  })
+
+  it("is rejected when its brand check fails a fourth time, counting from the last review", async () => {
+    const { api, as } = agency()
+    const fail = async (stepId: string) => {
+      const { run } = await api.approve({ stepId }, as("dana"))
+      return api.respond({ stepId: stepOf({ run }), check: "brand", decision: "reject" })
+    }
+    let { run } = await api.start({ ...frame(1), approvers: { client: [sam] } }, as("dana"))
+    const states: (string | undefined)[] = []
+    for (let tries = 1; tries <= 4; tries += 1) {
+      const failed = await fail(stepOf({ run }))
+      states.push(failed?.step?.key ?? failed?.state)
+      run = failed ?? run
+    }
+    expect(states).toEqual(["designer", "designer", "designer", "rejected"])
+  })
+
+  // Over a hundred calls, which can take longer than the usual limit on a busy computer.
+  it("sends only the frame the client wants changed back to its designer", { timeout: 30_000 }, async () => {
+    const { api, as, signOff } = agency()
+    const numbers = Array.from({ length: 25 }, (_, index) => index + 1)
     const { batch, results } = await api.startMany(
-      { runs: [1, 2, 3].map((number) => ({ ...frame(number), approvers: { client: [sam] } })) },
+      { runs: numbers.map((number) => ({ ...frame(number), approvers: { client: [sam] } })) },
       as("dana")
     )
-    expect(results.map(({ ok }) => ok)).toEqual([true, true, true])
-    const client = { author: named(sam) }
-    for (const number of [1, 2, 3]) {
-      const ready = await api.approve({ stepId: stepOf(await api.get(frame(number), as("dana"))) }, as("dana"))
-      expect(ready.run?.batch).toBe(batch)
-      await api.approve({ stepId: stepOf(ready) }, as("lea"))
-      const call = number === 2 ? api.requestChanges : api.approve
-      await call({ stepId: stepOf(ready), note: "The logo is too small." }, client)
+    const steps = results.map((result) => (result.ok ? stepOf(result) : result.error.message))
+    const ready: string[] = []
+    for (const stepId of steps) {
+      const run = await signOff(stepId)
+      expect(run?.batch).toBe(batch)
+      ready.push(stepOf({ run }))
     }
-    const { runs } = await api.list({ subjectType: "design", subjectId: "acme-site" }, as("dana"))
-    const byFrame = Object.fromEntries(runs.map(({ run }) => [run?.spot, run?.step?.key]))
-    expect(byFrame).toEqual({ "frame:1": "publish", "frame:2": "designer", "frame:3": "publish" })
+    expect((await api.approveMany({ stepIds: ready }, as("lea"))).results.every(({ ok }) => ok)).toBe(true)
+    const [, second = "", ...others] = ready
+    await api.requestChanges({ stepId: second, note: "The logo is too small." }, client)
+    await api.approveMany({ stepIds: [ready[0] ?? "", ...others] }, client)
+    const latest = await api.list({ ...frame(1), spot: undefined, latest: true, limit: 50 }, as("dana"))
+    const places = latest.runs.map(({ run }) => [run.spot, run.step?.key])
+    expect(places).toHaveLength(25)
+    expect(places.filter(([, key]) => key !== "publish")).toEqual([["frame:2", "designer"]])
+  })
+})
+
+describe("an invoice", () => {
+  const record = { subjectType: "invoice", subjectId: "acme-inv-1", flow: "invoice-payment" } as const
+
+  async function toPayment() {
+    const app = setup(flows)
+    const { api, as } = app
+    const started = await api.start(record, as("dana"))
+    const managed = await api.approve({ stepId: stepOf(started) }, as("meg"))
+    const { run } = await api.approve({ stepId: stepOf(managed) }, as("mia"))
+    return { ...app, stepId: stepOf({ run }), path: async () => pathOf(await api.get(record, as("ada"))) }
+  }
+
+  it("is paid as part of its approval", async () => {
+    const { api, stepId, path, events } = await toPayment()
+    expect(events("step.opened").at(-1)).toMatchObject({ data: { step: { id: stepId, checks: ["payment"] } } })
+    await api.respond({ stepId, check: "payment", decision: "approve", data: { charge: "ch_1" } })
+    expect(await path()).toBe("manager approved > finance approved > payment approved > approved")
+  })
+
+  it("asks finance about a declined card, who approve another try or reject it", async () => {
+    const { api, as, stepId, path } = await toPayment()
+    const declined = await api.respond({ stepId, check: "payment", decision: "reject", note: "Card declined." })
+    const again = await api.approve({ stepId: stepOf({ run: declined }) }, as("max"))
+    expect(again.run.step).toMatchObject({ key: "payment", waitingOn: { checks: ["payment"] } })
+    const second = await api.respond({ stepId: stepOf(again), check: "payment", decision: "reject" })
+    await api.reject({ stepId: stepOf({ run: second }) }, as("max"))
+    expect(await path()).toBe(
+      "manager approved > finance approved > payment rejected > declined approved > payment rejected > " +
+        "declined rejected > rejected"
+    )
+  })
+
+  it("says so after an hour when the payment job is lost, and still waits for it", async () => {
+    const { api, after, stepId, path, events } = await toPayment()
+    await after(60 * 60)
+    expect(events("step.overdue")).toMatchObject([{ data: { step: { id: stepId, checks: ["payment"] } } }])
+    expect(await path()).toBe("manager approved > finance approved > payment open > running")
+    expect(await api.respond({ stepId, check: "payment", decision: "approve" })).toMatchObject({ state: "approved" })
+  })
+
+  it("is never paid without finance while the limit can't be read", async () => {
+    const { api, as, given, after, events } = setup(flows)
+    given.conditions.overLimit = new Error("The ledger is down.")
+    const started = await api.start(record, as("dana"))
+    await api.approve({ stepId: stepOf(started) }, as("meg"))
+    await after(60 * 60)
+    expect(pathOf(await api.get(record, as("ada")))).toBe("manager approved > running")
+    expect(events("run.blocked")).toMatchObject([{ data: { blockedBy: { condition: "overLimit" } } }])
+    given.conditions.overLimit = true
+    await after(60 * 60)
+    expect(pathOf(await api.get(record, as("ada")))).toBe("manager approved > finance open > running")
   })
 })
 
