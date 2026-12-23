@@ -24,6 +24,14 @@ async function together(rules: Parameters<typeof setup>[0] = {}) {
   return { server, ada, bob, adas, bobs, leave, seen: () => bobs.store.getSnapshot().others[0] }
 }
 
+/** Waits until a page asks to join again, which it does at a random moment. */
+async function renewal(page: ReturnType<typeof browser>) {
+  const before = page.joins()
+  while (page.joins() === before) {
+    await tick(500)
+  }
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-01-05T09:00:00Z") })
   vi.spyOn(document, "hasFocus").mockReturnValue(false)
@@ -264,8 +272,7 @@ describe("getting over trouble", () => {
       const { server, ada, adas } = await together({ accessTtl: 180 })
       const release = step === "being answered" ? ada.hold() : null
       ada.network.isStuck = step === "opening"
-      await tick(100_000)
-      expect(ada.joins()).toBe(2)
+      await renewal(ada)
       for (let count = 0; count < 10; count += 1) {
         await server.enter({ userId: "ada" })
       }
@@ -286,8 +293,7 @@ describe("getting over trouble", () => {
   it("waits a while when the room closes it for sending too much during a renewal", async () => {
     const { ada, adas } = await together({ accessTtl: 180 })
     const release = ada.hold()
-    await tick(100_000)
-    expect(ada.joins()).toBe(2)
+    await renewal(ada)
     for (let sent = 0; sent < 1000; sent += 1) {
       ada.sockets[0]?.send("{}")
     }
