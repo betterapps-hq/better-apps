@@ -52,10 +52,10 @@ async function finish(remove: () => Promise<{ done: boolean }>, app: Pick<Better
   }
 }
 
-async function started(flow: Flow = review, audited?: readonly string[]) {
+async function started(flow: Flow = review, audited?: readonly string[], chosen: object = approvers) {
   const app = setup({ review: flow }, {}, audited)
   const { api, as, app: created } = app
-  const view = await api.start({ ...record, approvers } as never, as("dana"))
+  const view = await api.start({ ...record, approvers: chosen } as never, as("dana"))
   /** Every row of every table, as text. */
   const stored = async () =>
     JSON.stringify(
@@ -163,8 +163,8 @@ describe("removeUser", () => {
 
   describe("when a request may only make so many queries", () => {
     /** An app that hears when someone's gone, and nothing else, so only approvals' own queries count. */
-    async function limited(flow: Flow = review) {
-      const app = await started(flow, ["user.removed"])
+    async function limited(flow: Flow = review, chosen?: object) {
+      const app = await started(flow, ["user.removed"], chosen)
       return { ...app, inRequest: limitQueries(app.database) }
     }
 
@@ -225,6 +225,29 @@ describe("removeUser", () => {
       expect(await listed(made)).not.toContain('"lea"')
     })
 
+    // What the first run takes grows with how many people it asks next, so some leave too little for the second.
+    it.each([15, 45, 75, 110])(
+      "takes them off a run that asks 110 people next, after one that asks %i",
+      async (first) => {
+        const some = (who: string, count: number) =>
+          Array.from({ length: count }, (_, index) => ({ userId: `${who}-${index}` }))
+        const everyone = { key: "everyone", requires: [{ chosen: "members" }, { people: some("board", 10) }] }
+        const asking = (count: number) => ({ ...approvers, members: some("member", count - 10) })
+        const made = await limited({ name: "Review", steps: [review.steps[1], everyone] }, asking(first))
+        const { api, app, as, stepId } = made
+        const other = await api.start({ ...record, spot: "other", approvers: asking(110) } as never, as("dana"))
+        for (const [index, id] of [stepId, stepOf(other)].entries()) {
+          await api.approve({ stepId: id }, bySam)
+          // Steps are taken by when they're due.
+          const update = { dueBy: new Date(Date.UTC(2030, index)) }
+          await app.db.updateMany({ model: assignmentModel, where: [{ field: "stepId", value: id }], update })
+        }
+        await removeWithin(made, lea)
+        expect(await listed(made)).not.toContain('"lea"')
+        expect(await app.db.count({ model: assignmentModel, where: [{ field: "userId", value: "member-0" }] })).toBe(2)
+      }
+    )
+
     it("takes them out of many runs that would have asked them later", async () => {
       const made = await limited()
       await startSome(made, 40)
@@ -235,13 +258,13 @@ describe("removeUser", () => {
     })
 
     it("leaves a run that moves on to a step with many people for a delivery of its own", async () => {
-      const crowd = Array.from({ length: 100 }, (_, index) => ({ userId: `member-${index}` }))
+      const crowd = Array.from({ length: 150 }, (_, index) => ({ userId: `member-${index}` }))
       const made = await limited({
         name: "Review",
         steps: [
           { key: "client", requires: [{ chosen: "client" }] },
           { key: "again", requires: [{ people: [lou, { userId: "mia" }], count: "all" }] },
-          { key: "everyone", requires: [{ people: crowd }] }
+          { key: "everyone", requires: [{ people: crowd.slice(0, 100) }, { key: "rest", people: crowd.slice(100) }] }
         ]
       })
       const { api, app, as } = made

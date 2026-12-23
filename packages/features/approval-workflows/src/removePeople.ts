@@ -8,7 +8,7 @@ import { planFlow, type Person, type Step } from "./flow.js"
 import { engineOf, findIn, findRun, type Context, type Engine } from "./loadRun.js"
 import { changeFlow } from "./orgFlows.js"
 import { getUsers, isSamePerson, nobody, partyOf, starterOf, toParty, userParty, type Party } from "./people.js"
-import { runQueries, shareOf, type Share } from "./queries.js"
+import { shareOf, type Share } from "./queries.js"
 import { dropAssignments } from "./reassign.js"
 import type { RemovalStep } from "./removeRecords.js"
 import { changeOnce } from "./schedule.js"
@@ -44,7 +44,7 @@ const endedQueries = 3
 
 /**
  * What a run that waits on them may take, since it can move on to a step that asks many people. That's all a delivery has
- * left once it has read its first pages, so such a run only goes first, and each gets a delivery where it fits.
+ * left once it has read its first pages, so such a run only goes first, and each gets a delivery or a call where it fits.
  */
 const waitingQueries = 36
 
@@ -433,7 +433,7 @@ async function remove(
     limit: waitingPerStep
   })
   for (const runId of new Set(waiting.map((row) => row.runId))) {
-    if (!hasRoomFor(runQueries)) {
+    if (!hasRoomFor(waitingQueries)) {
       return { done: false }
     }
     await updateRun(engine, runId, async (draft) => leave(draft, data))

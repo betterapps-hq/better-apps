@@ -450,6 +450,7 @@ while (!(await app.api.workflows.removeSubject({ subjectType: "design", subjectI
 
 Each call does a part and returns `{ done }`. Call it until that's `true`. A part is small enough for one request on
 Cloudflare D1's free plan, which allows 50 queries, so there each call needs a request of its own, such as from a queue.
+That holds while no step asks more than 150 people.
 
 - **`removeSubject({ subjectType, subjectId })`** removes a record's runs, with everything under them.
 - **`moveSubject({ subjectType, subjectId, toOrgId })`** moves them to another organization, and cancels the open ones.
