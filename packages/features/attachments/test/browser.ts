@@ -13,6 +13,8 @@ export function browser(
   const server = setup(extra, { signedUploads })
   const { app, identity } = server
   const requests: string[] = []
+  // Actions the server has answered, whether or not the answer reached the browser yet.
+  const answered: string[] = []
   // Calls to a held action wait until it's let go, so a test can make the server answer late: before the server reads,
   // or with an answer it already read, which arrives late.
   const held = new Map<string, Promise<void>>()
@@ -28,6 +30,7 @@ export function browser(
         headers.set(name, value)
       }
       const response = await app.handler(new Request(url, { ...init, headers }))
+      answered.push(action)
       await heldAnswers.get(action)
       return response
     }
@@ -68,6 +71,7 @@ export function browser(
     client,
     attachments: createAttachmentsClient(client, { transport }),
     requests,
+    answered,
     progress,
     hold: holder(held),
     holdAnswer: holder(heldAnswers),
