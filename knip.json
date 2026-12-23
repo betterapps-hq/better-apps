@@ -71,16 +71,16 @@
     "packages/tooling/testing": {
       "entry": ["src/index.ts"]
     },
-    "apps/example": {
+    "demos/example": {
       "entry": ["better-apps.config.ts"]
     },
-    "apps/presence": {
+    "demos/collab-editor": {
       "entry": ["void.config.ts", "src/worker.ts"]
     },
     "apps/presence-rooms": {
       "entry": ["void.config.ts", "env.ts", "durable-objects/*.ts", "routes/**/*.ts"]
     },
-    "apps/booking": {
+    "demos/booking": {
       "ignoreDependencies": [
         "@buildkitgg/shadcn",
         "@buildkitgg/shadcn-alerts-manager",

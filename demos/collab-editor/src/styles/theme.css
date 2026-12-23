@@ -1,0 +1,93 @@
+:root {
+  color-scheme: light dark;
+
+  --paper: light-dark(#fbfcfe, #131a33);
+  --ink: light-dark(#1a2247, #edf1fc);
+  --muted: light-dark(#566089, #a6b1d6);
+  --line: light-dark(#dce3f1, #2c3860);
+  --machine: light-dark(#1a2247, #2b376b);
+  --machine-raised: light-dark(#303b6b, #40508f);
+  --on-machine: #f4f7ff;
+  --on-machine-muted: light-dark(#b4bfe3, #c3ccec);
+  /* The shadow of what floats over the letter. */
+  --lifted: 0 8px 24px #0c143433;
+
+  --on-person: light-dark(#fff, #131a33);
+  --ada: light-dark(#c2255c, #ff8fb8);
+  --ada-tint: light-dark(#fbd9e5, #5e2a49);
+  --grace: light-dark(#00796a, #4fd8be);
+  --grace-tint: light-dark(#c6eee5, #14544f);
+  --alan: light-dark(#bc3f0a, #ffa366);
+  --alan-tint: light-dark(#ffe0cc, #5e3826);
+  --katherine: light-dark(#1d62d1, #82b8ff);
+  --katherine-tint: light-dark(#d5e6ff, #22467a);
+  --guest-plum: light-dark(#7b3fa0, #d3a6f5);
+  --guest-plum-tint: light-dark(#ebdcf6, #4a2e63);
+  --guest-olive: light-dark(#6b6100, #d9cc5c);
+  --guest-olive-tint: light-dark(#efe9bd, #4a4415);
+  --guest-slate: light-dark(#4a5878, #b5c3e3);
+  --guest-slate-tint: light-dark(#dce3f0, #39456a);
+
+  --letter-font: "Petrona", Georgia, serif;
+  --ui-font: "Hanken Grotesk", system-ui, sans-serif;
+
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--ui-font);
+  line-height: 1.2;
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--katherine);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.on-phone {
+  display: none;
+}
+
+@media (width <= 40rem) {
+  .on-phone {
+    display: revert;
+  }
+
+  .on-desktop {
+    display: none;
+  }
+}

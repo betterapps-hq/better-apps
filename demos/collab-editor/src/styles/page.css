@@ -1,0 +1,184 @@
+.top-bar {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 72px;
+  padding: 0 32px;
+  background: var(--paper);
+  font-size: 15px;
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.back svg {
+  width: 18px;
+  height: 18px;
+}
+
+.text-status,
+.people-status {
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.text-status {
+  margin-right: auto;
+}
+
+.people-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.copy-link {
+  flex: none;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 20px;
+  background: var(--machine);
+  color: var(--on-machine);
+  font-weight: 600;
+}
+
+.copy-link:hover {
+  background: var(--machine-raised);
+}
+
+/* Holds the mouse cursors too, which are placed from its top left corner. */
+.desk {
+  position: relative;
+}
+
+/* As wide and tall as the window, so a mouse anywhere is over it. */
+.page {
+  min-height: calc(100dvh - 72px);
+  padding: 16px max(32px, (100% - 760px) / 2) 40vh;
+}
+
+.opening {
+  color: var(--muted);
+}
+
+.notice,
+.letters {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 88px 24px;
+}
+
+.notice h1,
+.letters h1 {
+  margin: 0 0 24px;
+  font: 500 clamp(46px, 8vw, 84px) / 0.96 var(--letter-font);
+  letter-spacing: -0.03em;
+}
+
+.notice p,
+.letters > p {
+  margin: 0 0 24px;
+  font: 400 clamp(21px, 3vw, 26px) / 1.5 var(--letter-font);
+}
+
+.letters ul {
+  margin: 56px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.letters li {
+  padding: 28px 0;
+  border-top: 1px solid var(--line);
+}
+
+.letters h2 {
+  margin: 0 0 12px;
+  font: 600 clamp(26px, 4vw, 34px) / 1.15 var(--letter-font);
+  letter-spacing: -0.018em;
+}
+
+.letters h2 a {
+  text-decoration: none;
+}
+
+.letters h2 a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.15em;
+}
+
+.letters nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.letters nav a:hover {
+  color: var(--ink);
+}
+
+@media (width <= 40rem) {
+  .top-bar {
+    gap: 8px;
+    height: 56px;
+    padding: 0 16px 0 10px;
+  }
+
+  .back {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+  }
+
+  .back svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .back-label,
+  .copy-link-label,
+  .people-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* There's room for one thing to say, so only what's wrong is said. */
+  .text-status:not([data-trouble]) {
+    visibility: hidden;
+  }
+
+  .copy-link {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 22px;
+  }
+
+  .page {
+    min-height: calc(100dvh - 56px);
+    padding: 16px 24px 40vh;
+  }
+
+  .notice,
+  .letters {
+    padding-top: 56px;
+  }
+}

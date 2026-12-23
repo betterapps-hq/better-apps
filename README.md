@@ -16,7 +16,16 @@ Folders under `packages/` say what each package is for.
 | [`integrations`](packages/integrations) | [`@better-apps/react`](packages/integrations/react/README.md), [`@better-apps/tanstack-start`](packages/integrations/tanstack-start/README.md), [`@better-apps/uploadcn`](packages/integrations/uploadcn/README.md)                                                                                                                                                                                                                                                                                                                                                                                                                   | Connect Better Apps to a UI or server framework, or a feature to a UI library                                                                                                                                                                                        |
 | [`tooling`](packages/tooling)           | [`@better-apps/cli`](packages/tooling/cli/README.md), [`@better-apps/testing`](packages/tooling/testing/README.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Generate the schema for the features an app enables, and test features against in-memory SQLite                                                                                                                                                                      |
 
-The [example app](apps/example/README.md) runs comments on invoices with TanStack Start, Better Auth and SQLite.
+## Demos
+
+Each app in [`demos`](demos) runs the features that fit it:
+
+- [Example](demos/example/README.md): comments, files and short links on invoices, with TanStack Start, Better Auth and
+  SQLite.
+- [Collaborative editor](demos/collab-editor/README.md): a letter several people write together, with presence, on
+  Cloudflare Workers.
+- [Better Booking](demos/booking/README.md): the [spec](demos/booking/docs/spec.md) and design of a booking app with
+  short links, domains and attachments. Its screens aren't built yet.
 
 ## Working in this repo
 
