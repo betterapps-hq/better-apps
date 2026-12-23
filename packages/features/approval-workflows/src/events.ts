@@ -78,13 +78,14 @@ export type EventFlow = {
   version: number
 }
 
-/** Who workflows are forgetting, for workflows themselves, and how far they've got. */
+/** Comments' records that workflows still have to follow, for workflows themselves, and what happened to them. */
 export type FollowData = {
   records: SubjectRef[]
   /** Whether they moved to another organization. They were deleted otherwise. */
   moved: boolean
 }
 
+/** Who workflows are forgetting, for workflows themselves, and how far they've got. */
 export type ForgetData = {
   who: { userId: string } | { personId: string }
   /** The one organization they've left, or `null` for all of them. `""` is an app without any. */
