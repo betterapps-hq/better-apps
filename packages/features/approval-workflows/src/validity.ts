@@ -2,17 +2,35 @@ import type { Config } from "./config.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
 import type { WorkflowsEventData } from "./events.js"
 import { inputs } from "./inputs.js"
-import { engineOf, findRun, loadAround, type Context, type Engine } from "./loadRun.js"
+import { engineOf, findRun, isAbout, isDecided, loadAround, type Context, type Engine } from "./loadRun.js"
 import type { ExtendInput } from "./options.js"
 import { requireManager, runHook } from "./rules.js"
 import { changeOnce, lapseEvents, schedule } from "./schedule.js"
-import { logModel, type LogRow } from "./schema.js"
+import { logModel, runModel, type LogRow, type RunRow } from "./schema.js"
 import { note, notFound, tell, updateRun } from "./updateRun.js"
 import { stateNow, viewRun, type RunAndViewer } from "./viewRuns.js"
 
+/** Whether an approval says nothing about its record any more, since a newer run was decided for all it covers. */
+async function isReplaced({ db }: Engine, run: RunRow): Promise<boolean> {
+  const { orgId, subjectType, subjectId, spot, flow, number, version } = run
+  const newer = await db.findMany<RunRow>({
+    model: runModel,
+    where: [
+      { field: "subjectType", value: subjectType },
+      { field: "subjectId", value: subjectId },
+      { field: "flow", value: flow },
+      { field: "number", operator: "gt", value: number },
+      { field: "spot", value: spot },
+      { field: "orgId", value: orgId },
+      isDecided
+    ]
+  })
+  return newer.some((one) => isAbout(one, version))
+}
+
 /**
  * Handles `run.lapse`: a reminder that an approval is running out, or its end. It does nothing once the end date has
- * changed.
+ * changed, and tells nobody about an approval that a newer run has replaced.
  */
 export async function lapse(
   engine: Engine,
@@ -23,10 +41,13 @@ export async function lapse(
     if (run.state !== "approved" || run.validUntil?.toISOString() !== validUntil) {
       return
     }
+    const isTold = !(await isReplaced(engine, run))
     if (!isReminder) {
       run.state = "lapsed"
       note(draft, "run.lapsed", { details: { validUntil } })
-      tell(draft, "run.lapsed", { validUntil })
+      if (isTold) {
+        tell(draft, "run.lapsed", { validUntil })
+      }
       return
     }
     const reminders = await engine.db.findMany<LogRow>({
@@ -37,7 +58,7 @@ export async function lapse(
       ]
     })
     const wasSent = reminders.some(({ details }) => details.validUntil === validUntil)
-    if (!wasSent && stateNow(run, engine.now) === "approved") {
+    if (isTold && !wasSent && stateNow(run, engine.now) === "approved") {
       note(draft, "run.lapsing", { details: { validUntil } })
       tell(draft, "run.lapsing", { validUntil })
     }

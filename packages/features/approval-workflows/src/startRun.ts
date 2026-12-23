@@ -28,7 +28,7 @@ export async function findLatest(engine: Pick<Engine, "db">, latestKey: string):
   return engine.db.findOne<RunRow>({ model: runModel, where: [{ field: "latestKey", value: latestKey }] })
 }
 
-type NewRun = Pick<RunRow, "orgId" | "data" | "approvers" | "batch"> & {
+type NewRun = Pick<RunRow, "orgId" | "data" | "givenData" | "approvers" | "batch"> & {
   input: StartInput
   flow: StartableFlow
   starter: Party
@@ -37,20 +37,18 @@ type NewRun = Pick<RunRow, "orgId" | "data" | "approvers" | "batch"> & {
 }
 
 /**
- * The flow a run keeps. An approval whose own end was set when it started is renewed for as long as it lasted, or renewing
- * it would make it last for ever.
+ * The flow a run keeps. When the flow doesn't say how long an approval lasts and the server set this one's end, the run
+ * keeps how long that gave it. Its renewals last as long, since they'd last for ever otherwise.
  */
-function definitionFor({ definition }: StartableFlow, renews: RunRow | null): Definition {
-  const { decidedAt, validUntil } = renews ?? {}
-  if (definition.valid || !decidedAt || !validUntil) {
-    return definition
-  }
-  const seconds = Math.ceil((validUntil.getTime() - decidedAt.getTime()) / 1000)
-  return { ...definition, valid: { for: Math.max(1, seconds) } }
+function definitionFor({ flow, input, renews }: Pick<NewRun, "flow" | "input" | "renews">, now: Date): Definition {
+  const { definition } = flow
+  const given = input.validUntil && { for: Math.ceil((input.validUntil.getTime() - now.getTime()) / 1000) }
+  const valid = definition.valid ?? given ?? renews?.definition.valid
+  return valid ? { ...definition, valid } : definition
 }
 
 export function newRun(
-  { orgId, data, approvers, batch, input, flow, starter, renews }: NewRun,
+  { orgId, data, givenData, approvers, batch, input, flow, starter, renews }: NewRun,
   now: Date,
   key: string
 ): RunRow {
@@ -65,7 +63,7 @@ export function newRun(
     anchorVersion: null,
     flow: flow.key,
     flowVersion: flow.version,
-    definition: definitionFor(flow, renews),
+    definition: definitionFor({ flow, input, renews }, now),
     state: "running",
     stepId: null,
     blocked: false,
@@ -73,6 +71,7 @@ export function newRun(
     version: input.version ?? null,
     title: input.title ?? null,
     data,
+    givenData,
     approvers,
     batch,
     starterUserId: starter.userId,
@@ -165,11 +164,14 @@ export async function prepareStart(
   input: StartInput,
   { batch = null, renews = null }: Beginning = {}
 ) {
-  const { subjects, identity, actor, trusted } = context
+  const { subjects, identity, actor, trusted, now } = context
   const flow = findFlow(config, input)
   requireRoles(identity, flow)
   if (input.validUntil && !trusted) {
     refuseInput("Only the app's server can say when an approval runs out.")
+  }
+  if (input.validUntil && input.validUntil.getTime() <= now.getTime()) {
+    refuseInput("The end date must be in the future.")
   }
   const { subjectType, subjectId } = input
   return {
@@ -179,7 +181,7 @@ export async function prepareStart(
     renews,
     starter: starterFor(context, input),
     approvers: checkApprovers(flow, input.approvers),
-    data: await checkFacts(flow, input.data),
+    ...(await checkFacts(flow, input.data)),
     orgId: (await subjects.getOrgId({ subjectType, subjectId }, actor)) ?? ""
   }
 }

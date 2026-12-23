@@ -20,14 +20,14 @@ function sortedJson(value: unknown): string {
   )
 }
 
-type Change = Pick<ChangedInput, "version" | "title" | "data">
+type Change = Pick<ChangedInput, "version" | "title"> & { facts?: Pick<RunRow, "data" | "givenData"> | undefined }
 
 /** Which parts of a change are new to a run. One without a version is about its record however that changes. */
-function whatIsNew(run: RunRow, { version, title, data }: Change): ("version" | "title" | "data")[] {
+function whatIsNew(run: RunRow, { version, title, facts }: Change): ("version" | "title" | "data")[] {
   return [
     ...(version !== undefined && run.version !== null && version !== run.version ? (["version"] as const) : []),
     ...(title !== undefined && title !== run.title ? (["title"] as const) : []),
-    ...(data !== undefined && sortedJson(data) !== sortedJson(run.data) ? (["data"] as const) : [])
+    ...(facts !== undefined && sortedJson(facts.data) !== sortedJson(run.data) ? (["data"] as const) : [])
   ]
 }
 
@@ -38,8 +38,8 @@ async function applyChange(draft: Draft, change: Change): Promise<void> {
   if (isNew.length === 0) {
     return
   }
-  const { version = run.version, title = run.title, data = run.data } = change
-  Object.assign(run, { title, data, version: run.version === null ? null : version })
+  const { version = run.version, title = run.title, facts } = change
+  Object.assign(run, { title, ...facts, version: run.version === null ? null : version })
   const isOnlyTitle = isNew.every((part) => part === "title")
   const move =
     isOnlyTitle || !step
@@ -82,7 +82,7 @@ export async function changed(
   const facts =
     flow === undefined || data === undefined
       ? undefined
-      : ((await checkFacts(findFlow(config, { subjectType, flow }), data)) ?? undefined)
+      : await checkFacts(findFlow(config, { subjectType, flow }), data)
   const where: Where[] = [
     { field: "subjectType", value: subjectType },
     { field: "subjectId", value: subjectId },
@@ -94,9 +94,7 @@ export async function changed(
   const errors: unknown[] = []
   for (const { id } of open) {
     try {
-      await updateRun(engineOf(config, context), id, async (draft) =>
-        applyChange(draft, { version, title, data: facts })
-      )
+      await updateRun(engineOf(config, context), id, async (draft) => applyChange(draft, { version, title, facts }))
     } catch (error) {
       errors.push(error)
     }

@@ -99,7 +99,8 @@ of those who can see the record by the app's own rules. **Without `canStart`, on
   however it changes later.
 - `approvers` has the people for each `chosen` word the flow uses, and `data` the facts its `data` schema takes, up to
   16 KB. Both are typed from the flow. A run keeps what the schema returns as JSON, so the app's code always sees a date
-  as text.
+  as text. It also saves the `data` as it was given, with anything the schema leaves out, to
+  [renew](#approvals-that-run-out) from.
 - `startMany({ runs })` starts up to 50 and returns a result for each. They share a `batch`, which their events carry.
   When the app's own code fails for one, its result says `INTERNAL_ERROR`, the error goes to `onError`, and the others
   still start.
@@ -169,9 +170,16 @@ A flow's `valid`, or `start({ validUntil })` from server code, gives an approval
 moment, even before `run.lapsed` is delivered.
 
 - **`renew({ id })`** starts a run like one that was approved, for whoever `canStart` allows. Everyone is asked again,
-  and the old approval stands until the new run is decided or its time runs out. `hooks.before.start` runs too, so an
-  app that sets the `data` there sets it again.
-- **`extend({ id, validUntil })`** moves the end of an approval that hasn't run out, with nobody asked. It's for admins.
+  and the old approval stands until the new run is decided or its time runs out.
+  - The new run starts with the `data` the old one was given, which the flow's schema gets again as JSON. So a schema
+    that takes a date must take it as text. `hooks.before.start` runs too, so an app that sets the `data` there sets it
+    again.
+  - Without `valid`, it lasts as long as `validUntil` gave the first run when that started.
+- **`extend({ id, validUntil })`** moves the end of an approval that hasn't run out, with nobody asked. It's for admins,
+  and a renewal doesn't keep the new end.
+- **An approval that a newer run has replaced runs out without an event.** A run replaces it by being decided for the
+  same version, as a renewal is. A renewal can also be approved while `run.lapsed` is on its way, so ask `status` before
+  undoing anything.
 
 ## Using the result
 

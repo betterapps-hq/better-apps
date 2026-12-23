@@ -65,6 +65,8 @@ export type RunRow = {
   version: string | null
   title: string | null
   data: Record<string, unknown> | null
+  /** The `data` as it was given, before the flow's schema had it, for a renewal to start from. */
+  givenData: Record<string, unknown> | null
   approvers: Record<string, Person[]>
   batch: string | null
   starterUserId: string | null
@@ -218,6 +220,7 @@ export const workflowsSchema: FeatureSchema = {
       version: optionalString,
       title: optionalString,
       data: optionalJson,
+      givenData: optionalJson,
       approvers: { type: "json" },
       batch: optionalString,
       starterUserId: optionalString,

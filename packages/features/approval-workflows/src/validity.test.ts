@@ -1,9 +1,10 @@
 import { eventModel } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
-import { day, hour, refusal, setup, stepOf, stopTheClock, type UserId } from "../test/app.js"
+import { day, refusal, setup, stepOf, stopTheClock, type UserId } from "../test/app.js"
 import type { Flow, WorkflowsOptions } from "./index.js"
 import { WorkflowsError } from "./index.js"
+import { runModel } from "./schema.js"
 
 stopTheClock()
 
@@ -55,13 +56,88 @@ describe("an approval that runs out", () => {
     expect(await api.status(input, at(30 * day))).toMatchObject({ approved: false, latest: { state: "lapsed" } })
   })
 
+  it("can't end before it starts", async () => {
+    const { api } = setup({ review: contract })
+    expect(await refusal(api.start({ ...record, validUntil: from(0) }))).toEqual({
+      code: "INVALID_INPUT",
+      message: "The end date must be in the future."
+    })
+  })
+
   it("ends when the server says instead, and never by default", async () => {
-    const dated = await approved(contract, { validUntil: from(hour) })
-    await dated.after(hour)
+    const dated = await approved(contract, { validUntil: from(10 * day) })
+    await dated.after(3 * day)
+    expect([await dated.isApproved(), dated.events("run.lapsing").length]).toEqual([true, 1])
+    await dated.after(7 * day)
     expect(await dated.isApproved()).toBe(false)
     const forever = await approved(lasting)
     await forever.after(1000 * day)
     expect(await forever.isApproved()).toBe(true)
+  })
+})
+
+describe("an approval that was renewed", () => {
+  const input = { ...record, version: "v1" }
+
+  it("runs out without a word, and the new one says so at its own time", async () => {
+    const { api, as, after, events, id, isApproved, app } = await approved(contract)
+    await after(20 * day)
+    const renewed = await api.renew({ id }, as("dana"))
+    await api.approve({ stepId: stepOf(renewed) }, as("lea"))
+    await after(3 * day)
+    await after(7 * day)
+    expect([events("run.lapsing"), events("run.lapsed")]).toEqual([[], []])
+    expect(await isApproved()).toBe(true)
+    expect(await app.db.findOne({ model: runModel, where: [{ field: "id", value: id }] })).toMatchObject({
+      state: "lapsed"
+    })
+    await after(13 * day)
+    await after(7 * day)
+    for (const type of ["run.lapsing", "run.lapsed"] as const) {
+      expect(events(type)).toMatchObject([{ data: { run: { id: renewed.run.id } } }])
+    }
+    expect(await isApproved()).toBe(false)
+  })
+
+  it("says nothing either when the new run was rejected", async () => {
+    const { api, as, after, events, id } = await approved(contract)
+    const renewed = await api.renew({ id }, as("dana"))
+    await api.reject({ stepId: stepOf(renewed) }, as("lea"))
+    await after(30 * day)
+    expect(events("run.lapsed")).toEqual([])
+  })
+
+  it("still says so while the new run isn't decided, and when it was cancelled", async () => {
+    const open = await approved(contract)
+    await open.api.renew({ id: open.id }, open.as("dana"))
+    await open.after(30 * day)
+    expect(open.events("run.lapsed")).toMatchObject([{ data: { run: { id: open.id } } }])
+    const cancelled = await approved(contract)
+    const renewed = await cancelled.api.renew({ id: cancelled.id }, cancelled.as("dana"))
+    await cancelled.api.cancel({ id: renewed.run.id }, cancelled.as("dana"))
+    await cancelled.after(30 * day)
+    expect(cancelled.events("run.lapsed")).toMatchObject([{ data: { run: { id: cancelled.id } } }])
+  })
+
+  it.each([
+    { was: "v1", now: "v2", isReplaced: false },
+    { was: "v1", now: undefined, isReplaced: true },
+    { was: undefined, now: "v1", isReplaced: false },
+    { was: undefined, now: undefined, isReplaced: true }
+  ])("counts as replaced only for every version it covered: $was, then $now", async ({ was, now, isReplaced }) => {
+    const { api, as, after, events } = setup({ review: contract })
+    const ids = []
+    for (const version of [was, now]) {
+      const started = await api.start({ ...record, version })
+      ids.push((await api.approve({ stepId: stepOf(started) }, as("lea"))).run.id)
+      await after(day)
+    }
+    await after(28 * day)
+    expect(await api.status({ ...input, version: was ?? "v3" })).toMatchObject({ approved: isReplaced })
+    await after(0)
+    expect(events("run.lapsed").map(({ data }) => (data as { run: { id: string } }).run.id)).toEqual(
+      isReplaced ? [] : [ids[0]]
+    )
   })
 })
 
@@ -138,6 +214,65 @@ describe("renew", () => {
     const renewed = await api.renew({ id }, as("dana"))
     const { run } = await api.approve({ stepId: stepOf(renewed) }, as("lea"))
     expect(run.validUntil).toEqual(from(10 * day))
+  })
+
+  it("lasts as long as the server gave the first one, however late that was approved", async () => {
+    const { api, as, after } = setup({ review: lasting })
+    const started = await api.start({ ...record, validUntil: from(10 * day) })
+    await after(9 * day)
+    let { run } = await api.approve({ stepId: stepOf(started) }, as("lea"))
+    for (let count = 0; count < 2; count += 1) {
+      const renewed = await api.renew({ id: run.id }, as("dana"))
+      await after(5 * day)
+      run = (await api.approve({ stepId: stepOf(renewed) }, as("lea"))).run
+      expect(run).toMatchObject({ state: "approved", validUntil: from(10 * day) })
+    }
+  })
+
+  it("lasts that long too when the first one ran out before it was approved", async () => {
+    const { api, as, after } = setup({ review: lasting })
+    const started = await api.start({ ...record, validUntil: from(day) })
+    await after(2 * day)
+    const { run } = await api.approve({ stepId: stepOf(started) }, as("lea"))
+    expect(run.state).toBe("lapsed")
+    const renewed = await api.renew({ id: run.id }, as("dana"))
+    const next = await api.approve({ stepId: stepOf(renewed) }, as("lea"))
+    expect(next.run).toMatchObject({ state: "approved", validUntil: from(day) })
+  })
+
+  it("gives the flow's schema what the first run was given, or what the record changed to", async () => {
+    const flow = {
+      name: "Invoice",
+      data: z.object({ dollars: z.number(), due: z.string().transform(Number) }).transform(({ dollars, due }) => ({
+        cents: dollars * 100,
+        due
+      })),
+      steps: contract.steps
+    } as const satisfies Flow
+    const { api, as } = setup({ review: flow })
+    const started = await api.start({ ...record, data: { dollars: 5, due: "14" } }, as("dana"))
+    expect(started.run.data).toEqual({ cents: 500, due: 14 })
+    let { run } = await api.approve({ stepId: stepOf(started) }, as("lea"))
+    let renewed = await api.renew({ id: run.id }, as("dana"))
+    expect(renewed.run.data).toEqual({ cents: 500, due: 14 })
+    await api.changed({ ...record, data: { dollars: 7, due: "30" } })
+    const now = await api.get({ id: renewed.run.id }, as("dana"))
+    run = (await api.approve({ stepId: stepOf(now) }, as("lea"))).run
+    renewed = await api.renew({ id: run.id }, as("dana"))
+    expect(renewed.run.data).toEqual({ cents: 700, due: 30 })
+  })
+
+  it("starts from nothing again when the first run was given nothing", async () => {
+    const data = z.object({ dollars: z.number() }).prefault({ dollars: 5 })
+    const flow = {
+      name: "Invoice",
+      data: data.transform(({ dollars }) => ({ cents: dollars * 100 })),
+      steps: contract.steps
+    } as const satisfies Flow
+    const { api, as } = setup({ review: flow })
+    const started = await api.start({ ...record, data: undefined }, as("dana"))
+    const { run } = await api.approve({ stepId: stepOf(started) }, as("lea"))
+    expect((await api.renew({ id: run.id }, as("dana"))).run.data).toEqual({ cents: 500 })
   })
 
   it("reads the app's facts again, so an old amount can't pass for a new one", async () => {
