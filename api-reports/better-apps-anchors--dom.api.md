@@ -30,13 +30,18 @@ export type AnchorResolution = {
 export function elementAnchorFor(element: Element, root: Element, point?: {
     clientX: number;
     clientY: number;
-}): ElementAnchor;
+}, options?: SelectorOptions): ElementAnchor;
 
 // @public
 export function resolveAnchor(anchored: Anchored, root: Element, version?: string | null): AnchorResolution | null;
 
 // @public
-export function selectorFor(element: Element, root: Element): string;
+export function selectorFor(element: Element, root: Element, options?: SelectorOptions): string;
+
+// @public
+export interface SelectorOptions {
+    attributes?: readonly `data-${string}`[] | undefined;
+}
 
 // (No @packageDocumentation comment for this package)
 

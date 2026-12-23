@@ -25,17 +25,17 @@ afterEach(() => {
 })
 
 describe("selectorFor", () => {
-  it("prefers a unique id, then a unique data attribute, then a position under the nearest one", () => {
+  it("prefers a unique id, then a unique data attribute that names the element, then a position under the nearest one", () => {
     const root = page(`
-      <section id="totals"><p>Subtotal</p><p id="tax">Tax</p><p data-line="3">Total</p></section>
-      <ul data-list="items"><li>One</li><li>Two</li></ul>
+      <section id="totals"><p>Subtotal</p><p id="tax">Tax</p><p data-line-id="3">Total</p></section>
+      <ul data-testid="items"><li>One</li><li>Two</li></ul>
       <div><p>Loose</p><p>Second</p></div>
-      <p id="dup">A</p><p id="dup">B</p><p id="has.dot">C</p><p data-x='a"b'>D</p>
+      <p id="dup">A</p><p id="dup">B</p><p id="has.dot">C</p><p data-id='a"b'>D</p>
     `)
     const pick = (selector: string, index = 0) => root.querySelectorAll(selector)[index] as Element
     expect(selectorFor(pick("#tax"), root)).toBe("#tax")
-    expect(selectorFor(pick("[data-line]"), root)).toBe('[data-line="3"]')
-    expect(selectorFor(pick("li", 1), root)).toBe('[data-list="items"] > li:nth-of-type(2)')
+    expect(selectorFor(pick("[data-line-id]"), root)).toBe('[data-line-id="3"]')
+    expect(selectorFor(pick("li", 1), root)).toBe('[data-testid="items"] > li:nth-of-type(2)')
     expect(selectorFor(pick("section p"), root)).toBe("#totals > p:nth-of-type(1)")
     expect(selectorFor(pick("div p", 1), root)).toBe("div > p:nth-of-type(2)")
     // A duplicated id isn't unique, so its position is used.
@@ -45,6 +45,38 @@ describe("selectorFor", () => {
     for (const element of [pick("li", 1), pick("section p"), pick("div p", 1)]) {
       expect(root.querySelector(selectorFor(element, root))).toBe(element)
     }
+  })
+
+  it.each([
+    {
+      state: "the current link",
+      mine: '<a data-status="active">Invoices</a><a>People</a>',
+      theirs: '<a>Invoices</a><a data-status="active">People</a>'
+    },
+    {
+      state: "an open panel",
+      mine: '<a data-state="open">Invoices</a><a data-state="closed">People</a>',
+      theirs: '<a data-state="closed">Invoices</a><a data-state="closed">People</a>'
+    },
+    {
+      state: "a highlighted parent",
+      mine: '<p data-highlighted=""><a>Invoices</a></p><p><a>People</a></p>',
+      theirs: '<p><a>Invoices</a></p><p data-highlighted=""><a>People</a></p>'
+    }
+  ])("finds the same element for someone whose page has $state elsewhere", ({ mine, theirs }) => {
+    const root = page(mine)
+    const selector = selectorFor(root.querySelector("a") as Element, root)
+    expect(page(theirs).querySelector(selector)?.textContent).toBe("Invoices")
+  })
+
+  it("uses other data attributes only when the app names them", () => {
+    const root = page('<dl data-list="details"><dd data-field="due">Friday</dd><dd>Net 30</dd></dl>')
+    const due = root.querySelector("dd:first-child") as Element
+    const terms = root.querySelector("dd:last-child") as Element
+    expect(selectorFor(due, root)).toBe("dl > dd:nth-of-type(1)")
+    expect(selectorFor(due, root, { attributes: ["data-field"] })).toBe('[data-field="due"]')
+    expect(selectorFor(terms, root, { attributes: ["data-list"] })).toBe('[data-list="details"] > dd:nth-of-type(2)')
+    expect(elementAnchorFor(due, root, undefined, { attributes: ["data-field"] }).selector).toBe('[data-field="due"]')
   })
 })
 
@@ -62,6 +94,19 @@ describe("resolveAnchor", () => {
     expect(resolveAnchor(thread, root)).toMatchObject({ status: "attached" })
     expect(resolveAnchor(thread, root, "v2")).toMatchObject({ status: "outdated", x: 300 })
     expect(resolveAnchor({ ...thread, anchor: { selector: "#total" } }, root)).toMatchObject({ x: 200, y: 100 })
+  })
+
+  it("finds a stored anchor by any data attribute", () => {
+    const root = page(
+      '<ul data-list="items"><li>One</li><li data-line="3">Two</li></ul><a data-status="active">Now</a>'
+    )
+    const found = (selector: string) => {
+      const resolution = resolveAnchor({ anchorKind: "element", anchor: { selector }, anchorVersion: null }, root)
+      return resolution?.status === "attached" ? resolution.element.textContent : resolution
+    }
+    expect(found('[data-line="3"]')).toBe("Two")
+    expect(found('[data-list="items"] > li:nth-of-type(1)')).toBe("One")
+    expect(found('[data-status="active"]')).toBe("Now")
   })
 
   it("reports threads it can't place, and ignores threads on the whole subject", () => {
