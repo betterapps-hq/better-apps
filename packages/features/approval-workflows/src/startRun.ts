@@ -13,7 +13,7 @@ import { oneOfMany, type OneOfMany } from "./oneOfMany.js"
 import type { StartInput } from "./options.js"
 import { isSomeone, nobody, toEventPerson, toParty, type Party } from "./people.js"
 import { requireStarter, runHook } from "./rules.js"
-import { runModel, type RunRow } from "./schema.js"
+import { runModel, type Definition, type RunRow } from "./schema.js"
 import { newDraft, note, partyOfAuthor, save, tell, type Draft } from "./updateRun.js"
 import { viewRun, type RunAndViewer } from "./viewRuns.js"
 
@@ -32,10 +32,25 @@ type NewRun = Pick<RunRow, "orgId" | "data" | "approvers" | "batch"> & {
   input: StartInput
   flow: StartableFlow
   starter: Party
+  /** The approval it renews, when it does. */
+  renews: RunRow | null
+}
+
+/**
+ * The flow a run keeps. An approval whose own end was set when it started is renewed for as long as it lasted, or renewing
+ * it would make it last for ever.
+ */
+function definitionFor({ definition }: StartableFlow, renews: RunRow | null): Definition {
+  const { decidedAt, validUntil } = renews ?? {}
+  if (definition.valid || !decidedAt || !validUntil) {
+    return definition
+  }
+  const seconds = Math.ceil((validUntil.getTime() - decidedAt.getTime()) / 1000)
+  return { ...definition, valid: { for: Math.max(1, seconds) } }
 }
 
 export function newRun(
-  { orgId, data, approvers, batch, input, flow, starter }: NewRun,
+  { orgId, data, approvers, batch, input, flow, starter, renews }: NewRun,
   now: Date,
   key: string
 ): RunRow {
@@ -50,7 +65,7 @@ export function newRun(
     anchorVersion: null,
     flow: flow.key,
     flowVersion: flow.version,
-    definition: flow.definition,
+    definition: definitionFor(flow, renews),
     state: "running",
     stepId: null,
     blocked: false,
@@ -92,7 +107,7 @@ export async function findStart(draft: Draft) {
 
 /** Saves a new run, once, for a record that has none open. */
 async function create(engine: Engine, start: NewRun): Promise<string> {
-  const { input, flow, orgId, starter } = start
+  const { input, flow, orgId, starter, renews } = start
   const key = await runKey(orgId, { ...input, spot: input.spot ?? "", flow: flow.key })
   for (let attempt = 1; ; attempt += 1) {
     const previous = await findLatest(engine, key)
@@ -102,8 +117,11 @@ async function create(engine: Engine, start: NewRun): Promise<string> {
     const run = newRun(start, engine.now, key)
     const draft = draftOf(engine, run)
     draft.run.number = (previous?.number ?? 0) + 1
-    note(draft, "run.started")
-    tell(draft, "run.started", { starter: isSomeone(starter) ? toEventPerson(starter) : null })
+    note(draft, "run.started", { details: renews ? { renews: renews.id } : {} })
+    tell(draft, "run.started", {
+      starter: isSomeone(starter) ? toEventPerson(starter) : null,
+      renews: renews?.id ?? null
+    })
     goToPlace(draft, await withAppErrors(async () => findStart(draft)))
     if (previous) {
       // Its key goes first, since only one run can be the newest.
@@ -137,8 +155,16 @@ function starterFor({ trusted, author }: Context, { starter }: StartInput): Part
   return author?.type === "user" || author?.type === "external" ? partyOfAuthor(author) : nobody
 }
 
+/** How a run comes to start, when it isn't on its own: the batch it's in, or the approval it renews. */
+type Beginning = { batch?: string | null; renews?: RunRow | null }
+
 /** Checks what `start` takes, once a hook has had its say, and everything that can be checked before the flow runs. */
-export async function prepareStart(config: Config, context: Context, input: StartInput, batch: string | null) {
+export async function prepareStart(
+  config: Config,
+  context: Context,
+  input: StartInput,
+  { batch = null, renews = null }: Beginning = {}
+) {
   const { subjects, identity, actor, trusted } = context
   const flow = findFlow(config, input)
   requireRoles(identity, flow)
@@ -150,6 +176,7 @@ export async function prepareStart(config: Config, context: Context, input: Star
     input,
     flow,
     batch,
+    renews,
     starter: starterFor(context, input),
     approvers: checkApprovers(flow, input.approvers),
     data: await checkFacts(flow, input.data),
@@ -161,7 +188,7 @@ export async function startOne(
   config: Config,
   context: Context,
   input: StartInput,
-  batch: string | null = null
+  beginning: Beginning = {}
 ): Promise<RunAndViewer> {
   const { subjectType, subjectId, spot = "", flow } = input
   // A flow that isn't there is a mistake in the call, whoever makes it.
@@ -177,7 +204,7 @@ export async function startOne(
     config,
     context,
     { ...changed, subjectType, subjectId, spot: input.spot, flow },
-    batch
+    beginning
   )
   return viewRun(config, context, await create(engineOf(config, context), start))
 }
@@ -191,7 +218,7 @@ export async function startMany(
   const batch = crypto.randomUUID()
   const results: OneOfMany<RunAndViewer>[] = []
   for (const input of runs) {
-    results.push(await oneOfMany(context, async () => startOne(config, context, input, batch)))
+    results.push(await oneOfMany(context, async () => startOne(config, context, input, { batch })))
   }
   return { batch, results }
 }

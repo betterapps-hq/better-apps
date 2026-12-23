@@ -1,0 +1,75 @@
+import type { Config } from "./config.js"
+import { WorkflowsError, refuseInput } from "./errors.js"
+import type { WorkflowsEventData } from "./events.js"
+import { inputs } from "./inputs.js"
+import { engineOf, findRun, loadAround, type Context, type Engine } from "./loadRun.js"
+import type { ExtendInput } from "./options.js"
+import { requireManager, runHook } from "./rules.js"
+import { changeOnce, lapseEvents, schedule } from "./schedule.js"
+import { logModel, type LogRow } from "./schema.js"
+import { note, notFound, tell, updateRun } from "./updateRun.js"
+import { stateNow, viewRun, type RunAndViewer } from "./viewRuns.js"
+
+/**
+ * Handles `run.lapse`: a reminder that an approval is running out, or its end. It does nothing once the end date has
+ * changed.
+ */
+export async function lapse(
+  engine: Engine,
+  { runId, validUntil, isReminder }: WorkflowsEventData["run.lapse"]
+): Promise<void> {
+  await changeOnce(engine, runId, async (draft) => {
+    const { run } = draft
+    if (run.state !== "approved" || run.validUntil?.toISOString() !== validUntil) {
+      return
+    }
+    if (!isReminder) {
+      run.state = "lapsed"
+      note(draft, "run.lapsed", { details: { validUntil } })
+      tell(draft, "run.lapsed", { validUntil })
+      return
+    }
+    const reminders = await engine.db.findMany<LogRow>({
+      model: logModel,
+      where: [
+        { field: "runId", value: runId },
+        { field: "type", value: "run.lapsing" }
+      ]
+    })
+    const wasSent = reminders.some(({ details }) => details.validUntil === validUntil)
+    if (!wasSent && stateNow(run, engine.now) === "approved") {
+      note(draft, "run.lapsing", { details: { validUntil } })
+      tell(draft, "run.lapsing", { validUntil })
+    }
+  })
+}
+
+/** Moves the end of an approval that hasn't run out, with nobody asked. */
+export async function extend(config: Config, context: Context, input: ExtendInput): Promise<RunAndViewer> {
+  const run = (await findRun(context.db, input.id)) ?? notFound("run")
+  await requireManager(config, context, run)
+  const loaded = await loadAround(context.db, run)
+  const { validUntil } = await runHook(
+    config.options.hooks?.before?.extend,
+    { input, author: context.author, context, loaded },
+    inputs.extend
+  )
+  const { now } = context
+  if (validUntil.getTime() <= now.getTime()) {
+    refuseInput("The new end date must be in the future.")
+  }
+  await updateRun(engineOf(config, context), run.id, async (draft) => {
+    if (stateNow(draft.run, now) !== "approved") {
+      throw new WorkflowsError("CONFLICT", "Only an approval that hasn't run out can be extended.")
+    }
+    if (draft.run.validUntil?.getTime() === validUntil.getTime()) {
+      return
+    }
+    draft.run.validUntil = validUntil
+    const until = { validUntil: validUntil.toISOString() }
+    note(draft, "run.extended", { details: until })
+    tell(draft, "run.extended", until)
+    schedule(draft, lapseEvents(draft.run, now))
+  })
+  return viewRun(config, context, run.id)
+}

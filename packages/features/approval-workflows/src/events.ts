@@ -49,25 +49,54 @@ export type RunEndedData = {
 
 export type ResponseEventData = { run: EventRun; step: EventStep; response: EventResponse }
 
+/** An open step, with the people, roles and checks it's waiting on. */
+export type WaitingEventData = {
+  run: EventRun
+  step: EventStep & { people: EventPerson[]; roles: string[]; checks: string[] }
+}
+
+/** When an approval ends, as an ISO string. */
+export type ValidityEventData = { run: EventRun; validUntil: string }
+
 /** What each event carries, by type. */
 export type WorkflowsEventData = {
-  "run.started": { run: EventRun; starter: EventPerson | null }
+  /** A run that started, and the id of the one it renews, when it does. */
+  "run.started": { run: EventRun; starter: EventPerson | null; renews: string | null }
+  /**
+   * A run whose record changed, and what's new about it. `wentBack` is whether everyone is asked again, from its first
+   * step or from the one it was at.
+   */
+  "run.updated": {
+    run: EventRun
+    changed: ("version" | "title" | "data")[]
+    title: string | null
+    data: Record<string, unknown> | null
+    wentBack: boolean
+  }
   "run.approved": RunEndedData
   "run.rejected": RunEndedData
   "run.cancelled": RunEndedData
+  /** An approval that's running out, has run out or lasts until another date. */
+  "run.lapsing": ValidityEventData
+  "run.lapsed": ValidityEventData
+  "run.extended": ValidityEventData
   /** A run that needs an admin, and why. */
   "run.blocked": { run: EventRun; step: EventStep | null; blockedBy: BlockedBy }
   /** A step that opened, with the people, roles and checks it's waiting on. */
-  "step.opened": {
-    run: EventRun
-    step: EventStep & { people: EventPerson[]; roles: string[]; checks: string[] }
-  }
+  "step.opened": WaitingEventData
+  /** A step whose deadline is near, or has passed while it stays open, with who it's still waiting on. */
+  "step.dueSoon": WaitingEventData
+  "step.overdue": WaitingEventData
   /** How a step ended, where that led once it's known, and the totals of its votes. */
   "step.ended": { run: EventRun; step: EventStep; to: string | null; votes: VoteTotals[] }
   "response.recorded": ResponseEventData
   "response.retracted": ResponseEventData
   /** For workflows themselves: works out where a decided step leads, after the app's code failed. */
   "run.check": { runId: string; stepId: string; isLast: boolean }
+  /** For workflows themselves: a deadline, or a reminder of one. Reminder 0 comes before it, and 1 is the deadline. */
+  "step.due": { runId: string; stepId: string; dueAt: string; reminder: number }
+  /** For workflows themselves: the end of an approval, or a reminder of it. */
+  "run.lapse": { runId: string; validUntil: string; isReminder: boolean }
 }
 
 export type WorkflowsEventType = keyof WorkflowsEventData
@@ -75,13 +104,21 @@ export type WorkflowsEventType = keyof WorkflowsEventData
 /** The events workflows emit. */
 export const workflowsEvents = {
   "run.started": defineEvent<WorkflowsEventData["run.started"]>(),
+  "run.updated": defineEvent<WorkflowsEventData["run.updated"]>(),
   "run.approved": defineEvent<WorkflowsEventData["run.approved"]>(),
   "run.rejected": defineEvent<WorkflowsEventData["run.rejected"]>(),
   "run.cancelled": defineEvent<WorkflowsEventData["run.cancelled"]>(),
+  "run.lapsing": defineEvent<WorkflowsEventData["run.lapsing"]>(),
+  "run.lapsed": defineEvent<WorkflowsEventData["run.lapsed"]>(),
+  "run.extended": defineEvent<WorkflowsEventData["run.extended"]>(),
   "run.blocked": defineEvent<WorkflowsEventData["run.blocked"]>(),
   "step.opened": defineEvent<WorkflowsEventData["step.opened"]>(),
+  "step.dueSoon": defineEvent<WorkflowsEventData["step.dueSoon"]>(),
+  "step.overdue": defineEvent<WorkflowsEventData["step.overdue"]>(),
   "step.ended": defineEvent<WorkflowsEventData["step.ended"]>(),
   "response.recorded": defineEvent<WorkflowsEventData["response.recorded"]>(),
   "response.retracted": defineEvent<WorkflowsEventData["response.retracted"]>(),
-  "run.check": defineEvent<WorkflowsEventData["run.check"]>()
+  "run.check": defineEvent<WorkflowsEventData["run.check"]>(),
+  "step.due": defineEvent<WorkflowsEventData["step.due"]>(),
+  "run.lapse": defineEvent<WorkflowsEventData["run.lapse"]>()
 }

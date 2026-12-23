@@ -1,6 +1,7 @@
 import { defineAction, defineFeature, type StandardSchemaV1 } from "better-apps"
 import type { ShownAuthor } from "./caller.js"
 import { cancel } from "./cancelRun.js"
+import { changed } from "./changeRecord.js"
 import { resolveConfig, type Config } from "./config.js"
 import { continueRun } from "./continueRun.js"
 import { workflowsEvents, type WorkflowsEventData } from "./events.js"
@@ -10,6 +11,9 @@ import { inputs } from "./inputs.js"
 import { engineFor, type Context } from "./loadRun.js"
 import type {
   CancelInput,
+  ChangedInput,
+  ChangedInputOf,
+  ExtendInput,
   FlowKeyOf,
   PreviewInputOf,
   RecordInput,
@@ -18,12 +22,15 @@ import type {
   SubjectTypeOf,
   WorkflowsOptions
 } from "./options.js"
+import { passDeadline } from "./passDeadline.js"
 import { preview } from "./preview.js"
 import { get, list, requireApproval, status, statusMany, type ListInput } from "./readRuns.js"
+import { renew } from "./renewRun.js"
 import { approveMany, respondAs, retractAs } from "./respond.js"
 import { workflowsSchema, type Decision } from "./schema.js"
 import { startMany, startOne } from "./startRun.js"
 import { workflowGrants, workflowSubjects } from "./subjects.js"
+import { extend, lapse } from "./validity.js"
 import type { WorkflowRun } from "./viewRuns.js"
 
 /** Who a page showed someone they'd respond as. The hooks send it with every write. */
@@ -79,6 +86,12 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
       workflows: {
         "run.check": async (event, context) => {
           await continueRun(engineFor(config, event, context), event.data as WorkflowsEventData["run.check"])
+        },
+        "step.due": async (event, context) => {
+          await passDeadline(engineFor(config, event, context), event.data as WorkflowsEventData["step.due"])
+        },
+        "run.lapse": async (event, context) => {
+          await lapse(engineFor(config, event, context), event.data as WorkflowsEventData["run.lapse"])
         }
       }
     },
@@ -95,7 +108,9 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         inputs.approveMany,
         approveMany
       ),
+      renew: action<{ id: string }>()(inputs.renew, renew),
       cancel: action<CancelInput>()(inputs.cancel, cancel),
+      extend: action<ExtendInput>()(inputs.extend, extend),
       get: action<{ id: string } | FlowRecord>()(inputs.get, get),
       list: action<ListInput<SubjectType, FlowKey>>()(inputs.list, list),
       status: action<VersionedRecord>()(inputs.target, status),
@@ -107,6 +122,11 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         input: inputs.target as StandardSchemaV1<VersionedRecord, VersionedRecord>,
         serverOnly: true,
         handler: async (context) => requireApproval(config, context, context.input)
+      }),
+      changed: defineAction<StandardSchemaV1<ChangedInputOf<Options>, ChangedInput>, { runs: WorkflowRun[] }, true>({
+        input: inputs.changed as StandardSchemaV1<ChangedInputOf<Options>, ChangedInput>,
+        serverOnly: true,
+        handler: async (context) => changed(config, context, context.input)
       })
     }
   })

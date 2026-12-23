@@ -415,6 +415,19 @@ describe("hooks", () => {
   })
 })
 
+describe("what someone can send with a response", () => {
+  it("is at most 4 KB of data, kept with it", async () => {
+    const { api, as, stepId } = await started(flowOf(legal))
+    expect(await refusal(api.approve({ stepId, data: { form: "x".repeat(5000) } }, as("lea")))).toEqual({
+      code: "INVALID_INPUT",
+      message: "A response's `data` must be at most 4 KB."
+    })
+    const { viewer } = await api.approve({ stepId, data: { form: "signed" } }, as("lea"))
+    expect(viewer.response).toBeNull()
+    expect((await api.get(record, as("ada"))).run?.steps[0]?.responses[0]?.data).toEqual({ form: "signed" })
+  })
+})
+
 describe("approveMany", () => {
   it("goes on after the app's own code fails for one step, and reports why", async () => {
     const down = new Error("The rules are down.")

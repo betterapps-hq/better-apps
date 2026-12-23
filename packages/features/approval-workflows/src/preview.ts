@@ -92,12 +92,7 @@ export async function preview(config: Config, context: Context, given: PreviewIn
     { input, author: context.author, context },
     inputs.start
   )
-  const start = await prepareStart(
-    config,
-    context,
-    { ...changed, subjectType, subjectId, spot: input.spot, flow },
-    null
-  )
+  const start = await prepareStart(config, context, { ...changed, subjectType, subjectId, spot: input.spot, flow })
   const draft = draftOf(engineOf(config, context), newRun(start, context.now, ""))
   const left = [...responses]
   const places: { place: Place; decision: Outcome | null }[] = []

@@ -2,10 +2,9 @@ import type { Author, IdentityUser, SubjectRef } from "better-apps"
 import { runInfo, stepInfo } from "./appCode.js"
 import { canRespondHere, identifyCallers, rolesIn, rowsAsking, shownIdOf, type Caller } from "./caller.js"
 import { rulesFor, type Config } from "./config.js"
-import { countStep } from "./countStep.js"
+import { metRequirements } from "./countStep.js"
 import { isEndedByDeadline } from "./deadlines.js"
-import { isMet } from "./decideStep.js"
-import { keyOf, planFlow } from "./flow.js"
+import { planFlow } from "./flow.js"
 import { definitionAt, findIn, findRun, hasClosedVote, notRetracted, type Context, type LoadedRun } from "./loadRun.js"
 import {
   getUsers,
@@ -179,19 +178,6 @@ function groupBy<Row>(rows: readonly Row[], keyOf: (row: Row) => string): Map<st
   return groups
 }
 
-/**
- * What an open step has all the answers for while it waits for something else. In a closed vote that would say how it's
- * going, so nothing counts as met there.
- */
-async function metRequirements({ identity }: Context, loaded: LoadedRun): Promise<ReadonlySet<string>> {
-  const { plan, step, responses } = loaded
-  if (step?.state !== "open" || step.asked.length < 2 || responses.length === 0 || hasClosedVote(plan, step)) {
-    return new Set()
-  }
-  const { asked } = await countStep(identity, { ...loaded, step })
-  return new Set(asked.filter(isMet).map(({ requirement }) => keyOf(requirement)))
-}
-
 async function visibleSteps(config: Config, seen: Omit<SeenRun, "visible">): Promise<ReadonlySet<string>> {
   const { run, plan, steps, allAssignments, allResponses, caller, level, isCaller } = seen
   if (level === "manage") {
@@ -292,7 +278,7 @@ export async function seeRuns(config: Config, context: Context, runs: readonly R
         roles,
         isCaller,
         asking: step?.state === "open" ? await rowsAsking(context, { ...loaded, step }, caller, roles) : [],
-        met: await metRequirements(context, loaded),
+        met: await metRequirements(context.identity, loaded),
         level: levelOf({ isManager: manageable.has(run.orgId), seesAll: everything[index] === true, isOwn })
       }
       return { ...seen, visible: await visibleSteps(config, seen) }

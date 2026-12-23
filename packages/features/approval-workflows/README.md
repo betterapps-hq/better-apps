@@ -4,8 +4,7 @@ Takes any record an app owns through the steps it needs before it's approved: a 
 application a committee votes on, an invoice finance checks. It keeps who was asked, what each of them said and what
 happens next. The app decides what needs approval, who's in each group, and what an unapproved record can't do.
 
-**It isn't ready for an app yet.** Runs can be started, responded to and read. A missed deadline doesn't move a run, a
-flow's `valid` doesn't end its approvals, nothing can respond for a check, and there's no browser client.
+**It isn't ready for an app yet.** Nothing can respond for a check, and there's no browser client.
 
 ## Usage
 
@@ -83,6 +82,9 @@ account manager approves last. [Flows](docs/flows.md) has everything a flow can 
 Run `better-apps generate` to add the `workflowRun`, `workflowStep`, `workflowAssignment`, `workflowResponse` and
 `workflowLog` tables to your schema.
 
+Deadlines, reminders and approvals that run out need `app.deliverEvents()`
+[on a schedule](../../core/better-apps/README.md#events), such as every minute.
+
 **Workflows never do an app's work.** A step waits, and whoever it asks responds. So nothing here retries, polls or
 cancels a job.
 
@@ -141,6 +143,36 @@ cookies of their own. They ask core who's [visiting](../../core/better-apps/docs
 
 A call from someone who isn't signed in must include the `author` its page showed, from the read's `viewer.author`.
 
+## When the record changes
+
+Only the app knows when a change matters, so its server says so:
+
+```ts
+await app.api.workflows.changed({ ...design, version: "rev_9" })
+```
+
+- **A new `version` sends an open run back to its first step**, so everyone sees the final one. In a flow with
+  `keepPlace`, its step opens again instead, without the responses it had.
+- **At a step that `revises`, the run carries on**, since making changes is what the step is for.
+- **A change never skips a review.** When an earlier step now asks something it didn't, such as finance once an amount
+  goes over the limit, the run goes to that step before any after it.
+- It reaches every open run on the record, whatever its `spot`. Name a `spot` or `flow` to reach fewer.
+- With a `flow`, it also takes new `data`, which does the same as a new version, and a new `title`, which moves nothing.
+- A run that was started without a `version` is about the record however it changes, so a new version leaves it alone. A
+  run that has ended stays as it is, for the version it names.
+- The same change again does nothing. When the app's code fails for one run, the others still change, and calling it
+  again finishes the rest.
+
+## Approvals that run out
+
+A flow's `valid`, or `start({ validUntil })` from server code, gives an approval an end. It becomes `lapsed` at that
+moment, even before `run.lapsed` is delivered.
+
+- **`renew({ id })`** starts a run like one that was approved, for whoever `canStart` allows. Everyone is asked again,
+  and the old approval stands until the new run is decided or its time runs out. `hooks.before.start` runs too, so an
+  app that sets the `data` there sets it again.
+- **`extend({ id, validUntil })`** moves the end of an approval that hasn't run out, with nobody asked. It's for admins.
+
 ## Using the result
 
 Nothing is locked. The app asks before it does what needs approval:
@@ -183,14 +215,14 @@ changes nothing, so asking again doesn't take an approval away, and a rejection 
 
 ## The app's rules
 
-| Rule                    | On            | Receives                                             | Decides                                             | By default      |
-| ----------------------- | ------------- | ---------------------------------------------------- | --------------------------------------------------- | --------------- |
-| `canStart`              | a record type | `actor`, the record, `spot`, `flow`                  | Who can start a run                                 | Only the server |
-| `canApproveWhenShared`  | a record type | `share`, `run`, `step`                               | Whether a share lets its named person respond       | Nobody          |
-| `canManage`             | the feature   | `actor`, `orgId`                                     | Who sees and cancels an organization's runs         | Only the server |
-| `canSeeVotes`           | the feature   | `actor`, `run`, `step`                               | Who sees each vote in a closed vote                 | Nobody          |
-| `canSeeStep`            | the feature   | `actor`, `author`, `run`, `step`                     | Who sees a step. `undefined` gives the usual answer | As above        |
-| `hooks.before.{action}` | the feature   | `input`, `run`, `step`, `actor`, `author`, `request` | Anything else, by changing the input or throwing    | Nothing         |
+| Rule                    | On            | Receives                                             | Decides                                              | By default      |
+| ----------------------- | ------------- | ---------------------------------------------------- | ---------------------------------------------------- | --------------- |
+| `canStart`              | a record type | `actor`, the record, `spot`, `flow`                  | Who can start or renew a run                         | Only the server |
+| `canApproveWhenShared`  | a record type | `share`, `run`, `step`                               | Whether a share lets its named person respond        | Nobody          |
+| `canManage`             | the feature   | `actor`, `orgId`                                     | Who sees, extends and cancels an organization's runs | Only the server |
+| `canSeeVotes`           | the feature   | `actor`, `run`, `step`                               | Who sees each vote in a closed vote                  | Nobody          |
+| `canSeeStep`            | the feature   | `actor`, `author`, `run`, `step`                     | Who sees a step. `undefined` gives the usual answer  | As above        |
+| `hooks.before.{action}` | the feature   | `input`, `run`, `step`, `actor`, `author`, `request` | Anything else, by changing the input or throwing     | Nothing         |
 
 ```ts
 hooks: {
@@ -226,17 +258,21 @@ A hook runs once for each call, after the access check. It can't change which re
 Each carries a summary of its `run`: its id, flow, state, version, `batch`, record and spot. `WorkflowsEventData` types
 them.
 
-| Event                                           | Also carries                                                        |
-| ----------------------------------------------- | ------------------------------------------------------------------- |
-| `run.started`                                   | The `starter`                                                       |
-| `run.approved`, `run.rejected`, `run.cancelled` | The `step`, the `response` and `votes` that led there               |
-| `run.blocked`                                   | The `step`, and what it's `blockedBy`                               |
-| `step.opened`                                   | The `step`, with the `people`, `roles` and `checks` it's waiting on |
-| `step.ended`                                    | How the `step` ended, where it led and its `votes`                  |
-| `response.recorded`, `response.retracted`       | The `step` and the `response`                                       |
+| Event                                           | Also carries                                                           |
+| ----------------------------------------------- | ---------------------------------------------------------------------- |
+| `run.started`                                   | The `starter`, and the id of the run it `renews`                       |
+| `run.updated`                                   | What `changed`, the `title` and `data`, and whether the run `wentBack` |
+| `run.approved`, `run.rejected`, `run.cancelled` | The `step`, the `response` and `votes` that led there                  |
+| `run.lapsing`, `run.lapsed`, `run.extended`     | `validUntil`, when the approval ends                                   |
+| `run.blocked`                                   | The `step`, and what it's `blockedBy`                                  |
+| `step.opened`                                   | The `step`, with the `people`, `roles` and `checks` it's waiting on    |
+| `step.dueSoon`, `step.overdue`                  | The `step`, with who and what it's still waiting on                    |
+| `step.ended`                                    | How the `step` ended, where it led and its `votes`                     |
+| `response.recorded`, `response.retracted`       | The `step` and the `response`                                          |
 
-Workflows send no notifications. The app sends them from `step.opened`, such as a link for each person without an
-account.
+Workflows send no notifications. The app sends them from `step.opened` and `step.dueSoon`, such as a link for each
+person without an account.
 
 **In a [closed vote](docs/flows.md#votes), no event names who voted.** There's no event for a vote, and the events that
-follow from one have no actor or author. Anyone the same step asks for something else has events as usual.
+follow from one have no actor or author. A reminder still names whoever hasn't voted, so the app can ask them again.
+Anyone the same step asks for something else has events as usual.

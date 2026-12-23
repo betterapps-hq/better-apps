@@ -9,6 +9,7 @@ import {
   type EventHandler,
   type SubjectDefinition
 } from "better-apps"
+import { afterEach, beforeEach, vi } from "vite-plus/test"
 import { z } from "zod"
 import { workflows, workflowsEvents, type Flow, type Person, type WorkflowsOptions } from "../src/index.js"
 import { designApproval, hostApproval, invoicePayment, structureApplication } from "./flows.js"
@@ -126,6 +127,15 @@ export const flows = {
   "invoice-payment": invoicePayment
 } as const satisfies Record<string, Flow>
 
+export const hour = 60 * 60
+export const day = 24 * hour
+
+/** Stops the clock on a Monday morning for each test in a file, so only `after` moves it. */
+export function stopTheClock(): void {
+  beforeEach(() => void vi.useFakeTimers({ now: new Date("2026-03-02T09:00:00.000Z"), toFake: ["Date"] }))
+  afterEach(() => void vi.useRealTimers())
+}
+
 /** Creates the app with some flows, which every kind of record can use. `extra` changes the other options. */
 export function setup<const Flows extends Record<string, Flow>>(
   appFlows: Flows,
@@ -173,7 +183,12 @@ export function setup<const Flows extends Record<string, Flow>>(
         body: JSON.stringify(body)
       })
     )
-  return { app, api: app.api.workflows, database, identity, given, events, errors, delivered, as, from, post }
+  /** Moves the clock on, then delivers what's due, as an app's scheduled job does. */
+  const after = async (seconds: number) => {
+    vi.setSystemTime(Date.now() + seconds * 1000)
+    return app.deliverEvents()
+  }
+  return { app, api: app.api.workflows, database, identity, given, events, errors, delivered, as, from, post, after }
 }
 
 /** The author server code names for someone. */

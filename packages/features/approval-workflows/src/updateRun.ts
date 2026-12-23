@@ -98,6 +98,15 @@ export function eventStep({ plan }: Pick<LoadedRun, "plan">, step: StepRow): Eve
   }
 }
 
+/** Who and what some of a step's rows wait on, without what a check needs to respond. */
+export function eventWaiting(rows: readonly AssignmentRow[]) {
+  return {
+    people: rows.map(partyOf).filter(isSomeone).map(toEventPerson),
+    roles: rows.flatMap(({ role }) => role ?? []),
+    checks: rows.flatMap(({ check }) => check ?? [])
+  }
+}
+
 export function eventResponse(response: ResponseRow): EventResponse {
   const { id, check, decision, note, data } = response
   const party = partyOf(response)
