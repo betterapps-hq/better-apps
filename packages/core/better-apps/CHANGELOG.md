@@ -1,8 +1,17 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Tue, 22 Dec 2026 21:24:07 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 23 Dec 2026 04:55:44 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.3.0
+
+Wed, 23 Dec 2026 04:55:44 GMT
+
+### Minor changes
+
+- Add an optional `listMembers` to identity adapters, which lists an organization's members who have a role, and let an
+  event name nobody with `emit(type, data, { author: null })` (ajcraswell@gmail.com)
 
 ## 0.2.0
 

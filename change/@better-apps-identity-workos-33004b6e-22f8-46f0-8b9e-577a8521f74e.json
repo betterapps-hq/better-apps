@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "List an organization's members who have a role, with `listMembers`",
-  "packageName": "@better-apps/identity-workos",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

@@ -2,6 +2,21 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Wed, 23 Dec 2026 04:55:44 GMT",
+      "version": "0.3.0",
+      "tag": "better-apps_v0.3.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "881ee4353a0a15b1d33cea8e022b7cb4c0c8214d",
+            "comment": "Add an optional `listMembers` to identity adapters, which lists an organization's members who have a role, and let an event name nobody with `emit(type, data, { author: null })`"
+          }
+        ]
+      }
+    },
+    {
       "date": "Tue, 22 Dec 2026 21:24:07 GMT",
       "version": "0.2.0",
       "tag": "better-apps_v0.2.0",
