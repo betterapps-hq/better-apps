@@ -122,20 +122,23 @@ export function createConnection(options: {
       return
     }
     drop(link)
-    if (link === next) {
+    const isOpening = link === next
+    if (!isOpening && link !== active) {
+      return
+    }
+    if (isOpening) {
       next = null
-      failed(null)
-      return
+    } else {
+      active = null
     }
-    if (link !== active) {
-      return
-    }
-    active = null
     if (link.closing === "REPLACED" || link.closing === "RATE_LIMITED") {
       const message =
         link.closing === "REPLACED"
           ? "A newer tab took this one's place."
           : "This page sent more than its share. It joins again shortly."
+      // The room means the tab, so a connection that was about to be renewed goes too.
+      drop(active)
+      active = null
       events.refused(new BetterAppsClientError(link.closing, message, { status: 0 }))
       if (link.closing === "REPLACED") {
         clearTimeout(timer)
@@ -144,6 +147,10 @@ export function createConnection(options: {
         tryIn(backoff(failures, 10_000, 120_000), "room")
         failures += 1
       }
+      return
+    }
+    if (isOpening) {
+      failed(null)
       return
     }
     if (link.closing === "RENEWED" && next) {

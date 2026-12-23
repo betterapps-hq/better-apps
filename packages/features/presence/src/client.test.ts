@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { invoice, setup } from "../test/app.js"
 import { browser } from "../test/browser.js"
+import { limits } from "./limits.js"
 
 const tick = async (ms = 120) => vi.advanceTimersByTimeAsync(ms)
 const nothing = { selectedRows: [], activeField: null }
@@ -216,6 +217,28 @@ describe("getting over trouble", () => {
     use()
     await tick()
     expect(adas.store.getSnapshot().connection).toBe("open")
+  })
+
+  it("waits to be used when a newer tab took its place before the room welcomed it", async () => {
+    const server = setup()
+    for (let count = 0; count < 9; count += 1) {
+      const tab = await server.enter({ userId: "ada" })
+      tab.send({ used: true })
+    }
+    await tick()
+    const { presence, sockets } = browser(server, { userId: "ada" })
+    const record = presence.record(invoice)
+    record.open()
+    await tick(limits.batchMs / 2)
+    expect(sockets).toHaveLength(1)
+    expect(record.store.getSnapshot().connection).toBe("connecting")
+    await server.enter({ userId: "ada" })
+    await tick(60_000)
+    expect(record.store.getSnapshot()).toMatchObject({ connection: "refused", error: { code: "REPLACED" } })
+    expect(sockets).toHaveLength(1)
+    use()
+    await tick()
+    expect(record.store.getSnapshot().connection).toBe("open")
   })
 })
 
