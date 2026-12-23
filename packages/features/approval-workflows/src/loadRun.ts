@@ -87,6 +87,14 @@ export async function findStep(db: DatabaseAdapter, id: string): Promise<StepRow
 
 export const notRetracted: Where = { field: "retractedAt", value: null }
 
+/** Runs that were decided, the last of which says whether their record is approved. */
+export const isDecided: Where = { field: "state", operator: "in", value: ["approved", "rejected", "lapsed"] }
+
+/** Whether a run covers a version of its record. One without a version covers the record however it changes. */
+export function isAbout(run: Pick<RunRow, "version">, version: string | null): boolean {
+  return run.version === null || run.version === version
+}
+
 /** Who has responded at a run's steps besides `stepId`, with each step's key. */
 async function findSpoken(db: DatabaseAdapter, run: RunRow, stepId: string | null) {
   if (!run.definition.separate) {

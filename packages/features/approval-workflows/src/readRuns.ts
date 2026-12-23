@@ -3,7 +3,7 @@ import { identifyCaller, shownIdOf } from "./caller.js"
 import { limits, rulesFor, type Config } from "./config.js"
 import { decodeCursor, encodeCursor } from "./cursor.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
-import { findIn, findRun, type Context } from "./loadRun.js"
+import { findIn, findRun, isAbout, isDecided, type Context } from "./loadRun.js"
 import type { RecordInput } from "./options.js"
 import { canManage, canStart, requireViewer } from "./rules.js"
 import { assignmentModel, runModel, type AssignmentRow, type RunRow, type RunState } from "./schema.js"
@@ -244,10 +244,7 @@ async function findDecided(
         runModel,
         "subjectId",
         records.filter((record) => record.subjectType === subjectType).map(({ subjectId }) => subjectId),
-        [
-          { field: "subjectType", value: subjectType },
-          { field: "state", operator: "in", value: ["approved", "rejected", "lapsed"] }
-        ]
+        [{ field: "subjectType", value: subjectType }, isDecided]
       )
     )
   )
@@ -260,8 +257,7 @@ async function findDecided(
         one.spot === spot &&
         one.flow === flow &&
         one.orgId === orgIds[index] &&
-        // A run without a version is about the record however it changes.
-        (version === undefined || one.version === null || one.version === version)
+        (version === undefined || isAbout(one, version))
     )
     return { run: run ?? null, needsVersion: version === undefined && (run?.version ?? null) !== null }
   })

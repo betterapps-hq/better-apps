@@ -148,6 +148,14 @@ describe("a run's data and approvers", () => {
     ).toMatchObject({ code: "INVALID_INPUT", message: "The run's `data` must be at most 16 KB." })
   })
 
+  it("refuses more than that as it was given too, whatever the schema keeps", async () => {
+    const { api, as } = setup({ payment: flow })
+    const data = { amount: 1, extra: "é".repeat(8200) }
+    expect(await refusal(api.start({ ...base, data, approvers }, as("dana")))).toMatchObject({
+      message: "The run's `data` must be at most 16 KB."
+    })
+  })
+
   it("needs someone for each word the flow uses, and no others", async () => {
     const { api, as } = setup({ payment: flow })
     const start = (given: typeof approvers) => api.start({ ...base, data: { amount: 1 }, approvers: given }, as("dana"))

@@ -65,6 +65,8 @@ export type RunRow = {
   version: string | null
   title: string | null
   data: Record<string, unknown> | null
+  /** The `data` as it was given, before the flow's schema had it, for a renewal to start from. */
+  givenData: Record<string, unknown> | null
   approvers: Record<string, Person[]>
   batch: string | null
   starterUserId: string | null
@@ -155,8 +157,14 @@ export type LogDetails = {
   check?: string
   requirement?: string
   version?: string | null
-  title?: string | null
+  /** What was new about the record: its version, title or data. */
+  changed?: ("version" | "title" | "data")[]
   wentBack?: boolean
+  /** The deadline a reminder was about, and which one it was. The first comes before the deadline, as 0. */
+  dueAt?: string
+  reminder?: number
+  /** When an approval ends. */
+  validUntil?: string
   note?: string | null
   blockedBy?: BlockedBy
 }
@@ -212,6 +220,7 @@ export const workflowsSchema: FeatureSchema = {
       version: optionalString,
       title: optionalString,
       data: optionalJson,
+      givenData: optionalJson,
       approvers: { type: "json" },
       batch: optionalString,
       starterUserId: optionalString,

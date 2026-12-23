@@ -76,23 +76,29 @@ describe("a change that another one beat", () => {
   })
 
   it("starts one run when another starts while its first step is worked out", async () => {
-    const { app, api, as, given } = setup({ review })
-    let isFirst = true
-    const legal = given.groups.legal ?? []
-    Object.defineProperty(given.groups, "legal", {
-      get: () => {
-        if (isFirst) {
-          isFirst = false
-          other = api.start(record, as("mia"))
+    let interrupt = async (): Promise<unknown> => null
+    const { app, api, as } = setup(
+      { review },
+      {
+        conditions: { overLimit: () => true },
+        groups: {
+          legal: async () => {
+            const once = interrupt
+            interrupt = async () => null
+            await once()
+            return [{ userId: "lea" }]
+          },
+          finance: () => [{ userId: "mia" }]
         }
-        return legal
       }
+    )
+    interrupt = async () => api.start(record, as("mia"))
+    expect(await refusal(api.start(record, as("dana")))).toEqual({
+      code: "CONFLICT",
+      message: "This is already waiting for approval."
     })
-    let other: Promise<unknown> = Promise.resolve()
-    const [first, second] = await Promise.allSettled([api.start(record, as("dana")), other])
-    await other.catch(() => null)
-    expect([first.status, second.status]).toContain("fulfilled")
     expect(await app.db.count({ model: "workflowRun" })).toBe(1)
+    expect((await api.get(record, as("ada"))).run?.starter).toMatchObject({ userId: "mia" })
   })
 })
 

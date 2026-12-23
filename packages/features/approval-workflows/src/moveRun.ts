@@ -150,16 +150,16 @@ export async function moveRun(
 }
 
 /**
- * Moves a run whose record has changed. Returns the run's progress alone when the step it's at `revises`, since the people
- * there are making the changes and nothing interrupts them.
+ * Moves a run whose record has changed. Returns the run's progress alone when the step it's at is open and `revises`, since
+ * the people there are making the changes and nothing interrupts them. Once they've answered, that was for the old record.
  */
 export async function changeRun(
   plan: Plan,
-  { step, progress, keepPlace }: { step: string; progress: Progress; keepPlace: boolean },
+  { step, isOpen, progress, keepPlace }: { step: string; isOpen: boolean; progress: Progress; keepPlace: boolean },
   ask: AskCondition
 ): Promise<Move | { at: "same"; progress: Progress }> {
   const changed: Progress = { ...progress, stale: Object.keys(progress.asked) }
-  if (getStep(plan, step).revises) {
+  if (isOpen && getStep(plan, step).revises) {
     return { at: "same", progress: changed }
   }
   return goTo(plan, keepPlace ? step : plan.first, changed, ask)
