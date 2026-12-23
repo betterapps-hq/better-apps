@@ -140,7 +140,7 @@ export type BeforeHooks = {
 
 /** How workflows are set up in an app. */
 export type WorkflowsOptions = {
-  /** The flows in code, by key: lowercase words joined by hyphens, such as `design-approval`. */
+  /** The flows in code, by key: lowercase words joined by hyphens, each starting with a letter. */
   flows: Readonly<Record<string, Flow>>
   /** The app's groups, such as `legal`, each with a function that returns its people when a step opens. */
   groups?:

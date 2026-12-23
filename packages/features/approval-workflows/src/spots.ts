@@ -1,6 +1,7 @@
-import { limits, type Config } from "./config.js"
+import type { Config } from "./config.js"
 import { refuseInput } from "./errors.js"
 import { asSaved, jsonBytes } from "./json.js"
+import { limits } from "./limits.js"
 import { findRun, type Context } from "./loadRun.js"
 import type { AnchorInput, MoveSpotInput } from "./options.js"
 import { runModel, type RunRow } from "./schema.js"

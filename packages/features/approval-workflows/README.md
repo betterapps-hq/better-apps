@@ -4,7 +4,7 @@ Takes any record an app owns through the steps it needs before it's approved: a 
 application a committee votes on, an invoice finance checks. It keeps who was asked, what each of them said and what
 happens next. The app decides what needs approval, who's in each group, and what an unapproved record can't do.
 
-**It isn't ready for an app yet.** There's no browser client.
+**It isn't ready for an app yet.** Nothing removes a record's runs, or a person who has left.
 
 ## Usage
 
@@ -239,6 +239,8 @@ changes nothing, so asking again doesn't take an approval away, and a rejection 
   code that names a user as the `author` also passes `orgId`, the organization whose roles count, or `null` for none.
 - `history({ id })` pages through everything that happened to a run, the latest first.
 
+Over HTTP, dates are ISO strings. The hooks turn them back into dates.
+
 | Who                                                             | Sees                                                                                 |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | Admins, for the organization they're acting in, and server code | Everything, with why a run is blocked and the addresses of people without an account |
@@ -252,6 +254,118 @@ changes nothing, so asking again doesn't take an approval away, and a rejection 
   record type turns that off.
 - Runs are a subject type too, `workflows.run` (`workflowSubjectTypes`), so other features can attach to one. Whoever
   sees its `data` can see it.
+
+## In the browser
+
+`@better-apps/approval-workflows/react` has hooks, and no UI. The app makes them once, from its own type, so nothing
+from its configuration reaches the page:
+
+```ts
+import { createWorkflowHooks } from "@better-apps/approval-workflows/react"
+import type { app } from "./better-apps.server"
+
+export const { useDesignApproval, useRuns, useWorkflowInbox } = createWorkflowHooks<typeof app>()
+```
+
+```tsx
+function DesignApproval({ designId }: { designId: string }) {
+  const approval = useDesignApproval({ subjectType: "design", subjectId: designId })
+  const { run, viewer, writeError } = approval
+
+  if (approval.state !== "ready") return null
+  return (
+    <section>
+      {run && <RunSteps steps={run.steps} />}
+      {viewer.canStart && <AskForApproval onSubmit={(client) => approval.start({ approvers: { client } })} />}
+      {viewer.canRespond && <button onClick={() => approval.approve()}>Approve</button>}
+      {writeError && <p role="alert">{writeError.message}</p>}
+    </section>
+  )
+}
+```
+
+They need a `BetterAppsProvider` above them, from `@better-apps/react`.
+
+### Every hook
+
+| Hook                                                 | Has                                                                                                                                                  |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useDesignApproval(record)`                          | The `design-approval` flow's latest `run`, the `viewer`, and `start`, `approve`, `reject`, `requestChanges`, `abstain`, `retract`, `renew`, `cancel` |
+| `useWorkflow({ ...record, flow })`                   | The same for any flow, such as one a list has                                                                                                        |
+| `useRuns(record)`                                    | `runs`, with the latest for each spot and flow, and `startMany`                                                                                      |
+| `useWorkflowInbox()`                                 | `items` waiting on the signed-in person, their `count`, and `approveMany`                                                                            |
+| `useWorkflowInboxCount()`                            | The `count` alone                                                                                                                                    |
+| `useRunHistory(run)`                                 | `entries`, the latest first                                                                                                                          |
+| `useRunStatus({ ...record, flow, version? })`        | `approved` and `latest`, for anyone who can see the record                                                                                           |
+| `useRunStatuses(targets)`                            | `statuses` for a list, in order                                                                                                                      |
+| `useFlowPreview(input)`                              | `preview`, the steps a run would go through                                                                                                          |
+| `useManagedRuns({ open?, blocked?, flow?, check? })` | `runs` of the viewer's organization, for admins, with `extend` and `cancel`                                                                          |
+
+**Each flow has its own hook**, named after its key. It checks `data`, the words in `approvers` and the steps' keys as
+the app compiles. A flow's key is lowercase words joined by hyphens, each starting with a letter, and its hook can't
+take another's name, as `runs` would.
+
+```tsx
+// Every frame of a design, each with its own buttons.
+const { runs, startMany } = useRuns({ subjectType: "design", subjectId })
+await startMany(frames.map((frame) => ({ flow: "client-sign-off", spot: frame.id, approvers })))
+runs.map(({ run }) => <FrameApproval key={run.id} run={run} />)
+
+// In FrameApproval. A run is a record too, and it's already loaded.
+const { viewer, approve, requestChanges } = useWorkflow(run)
+
+// An inbox, and a badge for it.
+const { items, approveMany, hasMore, loadMore } = useWorkflowInbox()
+await approveMany({ stepIds: selected })
+const { count } = useWorkflowInboxCount()
+
+// What happened to a run.
+const { entries } = useRunHistory(run)
+
+// Badges on a page of designs.
+const { statuses } = useRunStatuses(designs.map(({ id }) => ({ subjectType: "design", subjectId: id, flow })))
+const { approved } = useRunStatus({ subjectType: "design", subjectId, flow, version })
+
+// Who would be asked, before anyone is. `null` until there's something to preview.
+const { preview } = useFlowPreview(client ? { ...design, flow: "design-approval", approvers: { client } } : null)
+
+// An admin's list of what needs them.
+const { runs: stuck, cancel, extend } = useManagedRuns({ blocked: true })
+await cancel({ id: run.id, note: "Started twice." })
+```
+
+- **Each has a `state`**: `loading`, `ready` or `error`, or `idle` when it's given `null` or an empty list. It stays
+  `ready` while it's read again, so nothing flickers or loses focus. `error` says why the latest read failed.
+- **A write returns `null` when it's refused**, with the reason in `writeError` until the hook's next one. Nothing
+  throws.
+- **A response is about the step the page showed, from the person it showed.** It's refused when that step has ended, or
+  when someone else has signed in since. The hook then reads again.
+- **After a write, whatever it changed is read again**, and so is anything that comes back on screen. For everyone
+  else's changes, call `refresh()`, or `createWorkflowsClient(client).refresh()` for all of it, such as from a live
+  update.
+- `hasMore` and `loadMore()` page through the inbox, the history and an admin's list. A list keeps as much as it had
+  when it's read again.
+- When someone else signs in without a page load, call `createWorkflowsClient(client).reset()`.
+- To place a pin, pass a run to `useAnchorPosition` from [`@better-apps/anchors/react`](../anchors/README.md).
+
+### Without React
+
+`@better-apps/approval-workflows/client` has the store the hooks share. Any framework can bind to its `store`:
+
+```ts
+import { createWorkflowsClient } from "@better-apps/approval-workflows/client"
+
+const workflows = createWorkflowsClient<typeof app>(client)
+
+await workflows.load("get", { ...design, flow: "design-approval" })
+const { run } = workflows.find("get", { ...design, flow: "design-approval" })?.data ?? {}
+if (run?.step) {
+  await workflows.write("approve", { stepId: run.step.id })
+}
+```
+
+A server render can `load`, send `dehydrate()` to the page as JSON, and `hydrate()` the page's client with it before the
+hooks render.
 
 ## The app's rules
 

@@ -1,6 +1,6 @@
 import { z } from "zod"
-import { limits } from "./config.js"
 import { asSaved } from "./json.js"
+import { limits } from "./limits.js"
 import { peopleInput, personInput } from "./people.js"
 
 const rowId = z.string().min(1).max(64)

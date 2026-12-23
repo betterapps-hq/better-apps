@@ -1,5 +1,6 @@
-import { limits, type Config } from "./config.js"
+import type { Config } from "./config.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
+import { limits } from "./limits.js"
 import { findIn, findRun, type Context } from "./loadRun.js"
 import { isSomeone, partyOf, type Party } from "./people.js"
 import {
