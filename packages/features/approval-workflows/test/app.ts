@@ -1,0 +1,212 @@
+// A test app with approvals on an agency's designs, a homeowners' association's applications, bookings a host accepts,
+// and public pages. An `audit` feature records every event it's delivered, and a `links` feature lets a request open the
+// links its `x-links` header lists, the way a short link does.
+import { createTestApp, type TestUser } from "@better-apps/testing"
+import {
+  defineFeature,
+  type Author,
+  type BetterAppsEvent,
+  type EventHandler,
+  type SubjectDefinition
+} from "better-apps"
+import { z } from "zod"
+import { workflows, workflowsEvents, type Flow, type Person, type WorkflowsOptions } from "../src/index.js"
+import { designApproval, hostApproval, invoicePayment, structureApplication } from "./flows.js"
+
+const committee = ["cal", "cam", "cat", "chi", "cody", "cora", "cy"] as const
+
+export const users = [
+  { id: "ada", name: "Ada Admin", email: "ada@acme.test", emailVerified: true, orgId: "acme", roles: ["admin"] },
+  { id: "dana", name: "Dana Designer", email: "dana@acme.test", emailVerified: true, orgId: "acme", roles: [] },
+  { id: "lea", name: "Lea Legal", email: "lea@acme.test", emailVerified: true, orgId: "acme", roles: [] },
+  { id: "lou", name: "Lou Legal", email: "lou@acme.test", emailVerified: true, orgId: "acme", roles: [] },
+  { id: "mia", name: "Mia", email: "mia@acme.test", emailVerified: true, orgId: "acme", roles: ["account-manager"] },
+  { id: "max", name: "Max", email: "max@acme.test", emailVerified: true, orgId: "acme", roles: ["account-manager"] },
+  // Someone from outside the agency, whose address is checked, and someone whose address isn't.
+  { id: "cleo", name: "Cleo Client", email: "Cleo@client.test", emailVerified: true, orgId: null, roles: [] },
+  { id: "eve", name: "Eve", email: "sam@client.test", emailVerified: false, orgId: null, roles: [] },
+  { id: "gus", name: "Gus Globex", email: "gus@globex.test", orgId: "globex", roles: ["admin", "account-manager"] },
+  { id: "amy", name: "Amy Applicant", email: "amy@hoa.test", emailVerified: true, orgId: "hoa", roles: [] },
+  { id: "stan", name: "Stan Staff", email: "stan@hoa.test", emailVerified: true, orgId: "hoa", roles: ["admin"] },
+  ...committee.map((id) => ({ id, name: id, email: `${id}@hoa.test`, orgId: "hoa", roles: [] as string[] })),
+  { id: "bea", name: "Bea Board", email: "bea@hoa.test", orgId: "hoa", roles: ["board"] },
+  { id: "ben", name: "Ben Board", email: "ben@hoa.test", orgId: "hoa", roles: ["board"] },
+  { id: "bo", name: "Bo Board", email: "bo@hoa.test", orgId: "hoa", roles: ["board"] },
+  { id: "hal", name: "Hal Host", email: "hal@stay.test", orgId: null, roles: [] }
+] as const satisfies readonly TestUser[]
+
+export type UserId = (typeof users)[number]["id"]
+
+export const sam = { name: "Sam Client", email: "sam@client.test" } as const
+
+/** The organization each record belongs to, from the start of its id. */
+const orgOf = (subjectId: string) => (subjectId.startsWith("solo-") ? null : (subjectId.split("-")[0] ?? null))
+
+const inOrg = { getOrgId: ({ subjectId }) => orgOf(subjectId) } satisfies Partial<SubjectDefinition>
+
+const subjects = {
+  design: { ...inOrg, canView: ({ actor, subjectId }) => actor.orgId === orgOf(subjectId) },
+  application: { ...inOrg, canView: ({ actor, subjectId }) => actor.orgId === orgOf(subjectId) },
+  booking: { getOrgId: () => null, canView: ({ actor }) => actor.userId === "hal" },
+  invoice: { ...inOrg, canView: ({ actor, subjectId }) => actor.orgId === orgOf(subjectId) },
+  page: { ...inOrg, publicRead: true, canView: () => true }
+} satisfies Record<string, SubjectDefinition>
+
+const user = (userId: UserId): Person => ({ userId })
+
+/** The answers of the app's own functions, which a test can change or break. */
+export function answers() {
+  return {
+    groups: {
+      legal: [user("lea"), user("lou")],
+      "senior-designers": [user("ada")],
+      staff: [user("stan")],
+      committee: committee.map(user),
+      host: [user("hal")],
+      finance: [user("mia"), user("max")]
+    } as Record<string, readonly Person[] | Error>,
+    conditions: { makesClaims: true, manyIssues: false, structural: true, overLimit: true } as Record<
+      string,
+      boolean | Error
+    >
+  }
+}
+
+function answer<Value>(value: Value | Error | undefined): Value {
+  if (value === undefined || value instanceof Error) {
+    throw value ?? new Error("The test has no answer for this.")
+  }
+  return value
+}
+
+/** Someone and what their link lets them do, as the app stores it with the link. */
+export type Link = {
+  subjectType: string
+  subjectId: string
+  person: { name: string; id: string; email?: string } | null
+  canApprove?: boolean
+}
+
+/** A link to a record made for Sam. */
+export function linkFor(subjectId: string, { subjectType = "design", canApprove = true } = {}): Link {
+  return { subjectType, subjectId, canApprove, person: { ...sam, id: sam.email } }
+}
+
+/** A request from someone who opened links, signed in when `headers` says so. */
+export function visit(links: readonly Link[], headers: Record<string, string> = {}): Request {
+  return new Request("https://app.test/", { headers: { ...headers, "x-links": JSON.stringify(links) } })
+}
+
+const linkShape = z.array(
+  z.object({
+    subjectType: z.string(),
+    subjectId: z.string(),
+    canApprove: z.boolean().optional(),
+    person: z.object({ name: z.string(), id: z.string(), email: z.string().optional() }).nullable()
+  })
+)
+
+const links = defineFeature({
+  id: "links",
+  grants: {
+    getShares: (checks) =>
+      checks.map(({ subjectType, subjectId, request }) =>
+        linkShape
+          .parse(JSON.parse(request.headers.get("x-links") ?? "[]"))
+          .filter((link) => link.subjectType === subjectType && link.subjectId === subjectId)
+          .map(({ canApprove = false, person }) => ({ metadata: { canApprove }, person }))
+      )
+  }
+})
+
+export const flows = {
+  "design-approval": designApproval,
+  "structure-application": structureApplication,
+  "host-approval": hostApproval,
+  "invoice-payment": invoicePayment
+} as const satisfies Record<string, Flow>
+
+/** Creates the app with some flows, which every kind of record can use. `extra` changes the other options. */
+export function setup<const Flows extends Record<string, Flow>>(
+  appFlows: Flows,
+  extra: Partial<Omit<WorkflowsOptions, "flows">> = {}
+) {
+  const given = answers()
+  const delivered: BetterAppsEvent[] = []
+  const errors: unknown[] = []
+  const record: EventHandler = (event) => void delivered.push(event)
+  const audit = defineFeature({
+    id: "audit",
+    on: { workflows: Object.fromEntries(Object.keys(workflowsEvents).map((type) => [type, record])) }
+  })
+  const rules = {
+    flows: Object.keys(appFlows),
+    canStart: () => true,
+    canApproveWhenShared: ({ share }: { share: { metadata: Readonly<Record<string, unknown>> | null } }) =>
+      share.metadata?.canApprove === true
+  }
+  const feature = workflows({
+    flows: appFlows,
+    groups: Object.fromEntries(Object.keys(given.groups).map((name) => [name, () => answer(given.groups[name])])),
+    conditions: Object.fromEntries(
+      Object.keys(given.conditions).map((name) => [name, () => answer(given.conditions[name])])
+    ),
+    checks: { brand: { name: "Brand check" }, payment: { name: "Payment" } },
+    subjects: { design: rules, application: rules, booking: rules, invoice: rules, page: rules },
+    canManage: ({ actor }) => actor.roles.includes("admin"),
+    ...extra
+  })
+  const { app, database, identity } = createTestApp({
+    subjects,
+    features: [feature, audit, links],
+    users,
+    onError: (error) => void errors.push(error)
+  })
+  const as = (userId: UserId) => ({ actor: identity.actor(userId) })
+  const from = (...opened: Link[]) => ({ request: visit(opened) })
+  const events = (type?: string) => delivered.filter((event) => type === undefined || event.type === type)
+  const post = async (action: string, body: unknown, headers: Record<string, string> = {}) =>
+    app.handler(
+      new Request(`https://app.test/api/apps/workflows/${action}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(body)
+      })
+    )
+  return { app, api: app.api.workflows, database, identity, given, events, errors, delivered, as, from, post }
+}
+
+/** The author server code names for someone. */
+export function named({ name, email }: { name: string; email: string }): Author {
+  return { type: "external", name, id: email }
+}
+
+/** The id of the step a run is at. */
+export function stepOf(view: { run: { step: { id: string } | null } | null }): string {
+  const id = view.run?.step?.id
+  if (id === undefined) {
+    throw new Error("The run isn't at a step the caller can see.")
+  }
+  return id
+}
+
+/** Expects a call to fail with a code, and returns its message. */
+export async function refusal(call: Promise<unknown>): Promise<{ code: unknown; message: string }> {
+  const error: unknown = await call.then(
+    () => {
+      throw new Error("The call succeeded.")
+    },
+    (caught: unknown) => caught
+  )
+  return error instanceof Error && "code" in error
+    ? { code: error.code, message: error.message }
+    : Promise.reject(error instanceof Error ? error : new Error(String(error)))
+}
+
+/** The steps a run has been through, such as `staff approved > committee open`. */
+export function pathOf(view: {
+  run: { state: string; steps: readonly { key: string; state: string }[] } | null
+}): string {
+  const steps = view.run?.steps.map(({ key, state }) => `${key} ${state}`) ?? []
+  return [...steps, view.run?.state].join(" > ")
+}

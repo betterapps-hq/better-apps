@@ -1,0 +1,117 @@
+import { BetterAppsError, type Actor, type StandardSchemaV1, type SubjectRef, type Subjects } from "better-apps"
+import { runInfo, stepInfo } from "./appCode.js"
+import { rulesFor, type Config } from "./config.js"
+import { WorkflowsError } from "./errors.js"
+import { definitionAt, type Context, type LoadedRun } from "./loadRun.js"
+import type { HookArgs } from "./options.js"
+import type { RunRow, StepRow } from "./schema.js"
+
+/** Whether someone manages an organization's runs. An actor only ever manages the organization they're acting in. */
+export async function canManage(config: Config, actor: Actor | null, orgId: string): Promise<boolean> {
+  const { canManage: check } = config.options
+  return (
+    actor !== null &&
+    check !== undefined &&
+    (actor.orgId ?? "") === orgId &&
+    (await check({ actor, orgId: orgId || null })) === true
+  )
+}
+
+/**
+ * Whether the app's own rules let people see everything about these runs, in the same order. A public record doesn't make
+ * its approvals public, so those are for its organization.
+ */
+export async function canSeeData(
+  subjects: Subjects,
+  checks: readonly { actor: Actor | null; run: RunRow }[]
+): Promise<boolean[]> {
+  const refs = checks.map(({ run: { subjectType, subjectId } }) => ({ subjectType, subjectId }))
+  const [viewable, isPublic] = await Promise.all([
+    subjects.canViewMany(refs.map((ref, index) => ({ ...ref, actor: checks[index]?.actor ?? null }))),
+    subjects.isPublicMany(refs)
+  ])
+  return checks.map(
+    ({ actor, run }, index) =>
+      actor !== null &&
+      viewable[index] === true &&
+      (isPublic[index] !== true || (run.orgId !== "" && actor.orgId === run.orgId))
+  )
+}
+
+type StartRef = SubjectRef & { spot: string; flow: string }
+
+/** Whether the caller can start a run here, by the app's rules. What a share lets someone see doesn't count. */
+export async function canStart(config: Config, context: Context, { spot, flow, ...ref }: StartRef): Promise<boolean> {
+  const { actor, subjects, trusted } = context
+  if (trusted) {
+    return true
+  }
+  const check = rulesFor(config, ref.subjectType).canStart
+  return (
+    actor !== null &&
+    check !== undefined &&
+    (await subjects.canView(actor, ref)) &&
+    (await check({ actor, ...ref, spot: spot || null, flow })) === true
+  )
+}
+
+/** Refuses someone who can't start a run, and says why. */
+export async function requireStarter(config: Config, context: Context, ref: StartRef): Promise<void> {
+  if (await canStart(config, context, ref)) {
+    return
+  }
+  if (!context.actor) {
+    throw new WorkflowsError("UNAUTHENTICATED", "Sign in to start this.")
+  }
+  const { subjectType, subjectId } = ref
+  throw (await context.subjects.canView(context.actor, { subjectType, subjectId }))
+    ? new WorkflowsError("FORBIDDEN", "You can't start this.")
+    : new WorkflowsError("NOT_FOUND", "That record doesn't exist, or you can't see it.")
+}
+
+/** Refuses someone who can't see a record, whether by the app's rules or by what was shared with them. */
+export async function requireViewer(context: Context, ref: SubjectRef): Promise<void> {
+  const { actor, request, subjects, trusted } = context
+  if (trusted || (await subjects.canView(actor, ref, { request }))) {
+    return
+  }
+  throw actor
+    ? new WorkflowsError("NOT_FOUND", "That record doesn't exist, or you can't see it.")
+    : new WorkflowsError("UNAUTHENTICATED", "Sign in to see this.")
+}
+
+/**
+ * Runs a before hook, then checks what it returns. A `BetterAppsError`, such as a `WorkflowsError`, keeps its code; any
+ * other error becomes `REJECTED_BY_HOOK`.
+ */
+export async function runHook<Input>(
+  hook: ((args: HookArgs<Input>) => Input | Promise<Input>) | undefined,
+  args: Pick<HookArgs<Input>, "input" | "author"> & { context: Context; loaded?: LoadedRun; step?: StepRow },
+  schema: StandardSchemaV1<unknown, Input>
+): Promise<Input> {
+  const { input, author, context, loaded, step } = args
+  if (!hook) {
+    return input
+  }
+  let changed: Input
+  try {
+    changed = await hook({
+      input,
+      run: loaded ? runInfo(loaded.run) : null,
+      step: loaded && step ? stepInfo(step, definitionAt(loaded.plan, step)) : null,
+      actor: context.actor,
+      author,
+      request: context.request
+    })
+  } catch (error) {
+    if (error instanceof BetterAppsError) {
+      throw error
+    }
+    throw new WorkflowsError("REJECTED_BY_HOOK", "This was refused.", { cause: error })
+  }
+  const result = await schema["~standard"].validate(changed)
+  if (result.issues) {
+    throw new WorkflowsError("INVALID_INPUT", "The input a hook returned isn't valid.", { issues: result.issues })
+  }
+  return result.value
+}

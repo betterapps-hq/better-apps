@@ -78,7 +78,10 @@ Run `better-apps generate` from `@better-apps/cli` to write the schema file that
   [Access grants](#access-grants).
 
 An action's handler receives its checked `input`, the `db` adapter, the `actor`, the `author`, the `identity` adapter,
-`subjects`, `now`, `silent`, `source` (`http` or `api`), the `request`, `trusted` and `emit`.
+`subjects`, `now`, `silent`, `source` (`http` or `api`), the `request`, `trusted`, `emit` and `reportError`.
+
+`reportError(error)` sends an error the action recovered from to the app's `onError`, such as one of many items that
+failed while the rest went through.
 
 ## Trusted calls
 

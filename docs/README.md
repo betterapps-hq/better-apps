@@ -8,6 +8,7 @@
 - [Public API reports](../api-reports/README.md)
 - [Releases](releases.md)
 - [Deploying on Void](deploy-plan.md)
+- [Approval flows: steps, who they ask, votes and where they lead](../packages/features/approval-workflows/docs/flows.md)
 - [Attachments spec: files on records, uploads, downloads and cleanup](../packages/features/attachments/docs/spec.md)
 - [Uploading through attachments with UploadCN](../packages/integrations/uploadcn/README.md)
 - [Domains spec, with the one-time Cloudflare for SaaS setup](../packages/features/domains/docs/spec.md)
