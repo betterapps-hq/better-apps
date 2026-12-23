@@ -2,6 +2,21 @@
   "name": "@better-apps/comments",
   "entries": [
     {
+      "date": "Wed, 23 Dec 2026 04:01:16 GMT",
+      "version": "0.3.0",
+      "tag": "@better-apps/comments_v0.3.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/comments",
+            "commit": "d9bc940f5f27d8a9b167e46642f75893fef18ae8",
+            "comment": "Let people comment without an account. `canCommentWhenShared` says whether something shared on a record, such as a link, lets its visitor comment, as the person it was made for or as a guest who can type a name. `listThreads`, `getThread`, `useThreads` and `useThread` return a `viewer`, with who the caller's comments belong to and what they can do, and each comment says whether it's `mine`. Before hooks get the `request` and the `author`. `removePerson` erases someone who never had an account. The browser store empties itself when a read is for someone else than the last one, which `onReset` hears. Breaking: `commentThread` has two new columns, `createdByType` and `resolvedByType`, so run `better-apps generate`. Writes return comments as their writer may see them, and people only a share let in can't call `suggestMentions`"
+          }
+        ]
+      }
+    },
+    {
       "date": "Tue, 22 Dec 2026 21:24:07 GMT",
       "version": "0.2.0",
       "tag": "@better-apps/comments_v0.2.0",

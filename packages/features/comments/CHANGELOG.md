@@ -1,8 +1,23 @@
 # Change Log - @better-apps/comments
 
-<!-- This log was last generated on Tue, 22 Dec 2026 21:24:07 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 23 Dec 2026 04:01:16 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.3.0
+
+Wed, 23 Dec 2026 04:01:16 GMT
+
+### Minor changes
+
+- Let people comment without an account. `canCommentWhenShared` says whether something shared on a record, such as a
+  link, lets its visitor comment, as the person it was made for or as a guest who can type a name. `listThreads`,
+  `getThread`, `useThreads` and `useThread` return a `viewer`, with who the caller's comments belong to and what they
+  can do, and each comment says whether it's `mine`. Before hooks get the `request` and the `author`. `removePerson`
+  erases someone who never had an account. The browser store empties itself when a read is for someone else than the
+  last one, which `onReset` hears. Breaking: `commentThread` has two new columns, `createdByType` and `resolvedByType`,
+  so run `better-apps generate`. Writes return comments as their writer may see them, and people only a share let in
+  can't call `suggestMentions` (ajcraswell@gmail.com)
 
 ## 0.2.0
 
