@@ -196,3 +196,28 @@ export function elementAnchorFor(
   }
   return anchor
 }
+
+/**
+ * Calls back after layout, then whenever the page inside `root` may have moved: it resized, scrolled or changed. Returns
+ * a function that stops it.
+ */
+export function onLayoutChange(root: Element, listener: () => void): () => void {
+  const view = root.ownerDocument.defaultView
+  if (!view) {
+    return () => undefined
+  }
+  const frame = view.requestAnimationFrame(listener)
+  const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(listener)
+  resized?.observe(root)
+  const changed = typeof MutationObserver === "undefined" ? null : new MutationObserver(listener)
+  changed?.observe(root, { childList: true, subtree: true, attributes: true, characterData: true })
+  view.addEventListener("resize", listener)
+  view.addEventListener("scroll", listener, true)
+  return () => {
+    view.cancelAnimationFrame(frame)
+    resized?.disconnect()
+    changed?.disconnect()
+    view.removeEventListener("resize", listener)
+    view.removeEventListener("scroll", listener, true)
+  }
+}

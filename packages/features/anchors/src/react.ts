@@ -1,6 +1,6 @@
 // React bindings for anchors, with no UI: apps draw their own pins.
 import { useEffect, useMemo, useState, type RefObject } from "react"
-import { resolveAnchor, type Anchored, type AnchorResolution } from "./dom.js"
+import { onLayoutChange, resolveAnchor, type Anchored, type AnchorResolution } from "./dom.js"
 
 function isSame(a: AnchorResolution | null, b: AnchorResolution | null): boolean {
   if (!a || !b || a.status === "detached" || b.status === "detached") {
@@ -27,30 +27,14 @@ export function useAnchorPosition(
   )
   useEffect(() => {
     const element = root.current
-    const view = element?.ownerDocument.defaultView
-    if (!current || !element || !view) {
-      return
+    if (!current || !element) {
+      return undefined
     }
     const [anchorKind, anchor, anchorVersion] = current
-    const measure = () => {
+    return onLayoutChange(element, () => {
       const next = resolveAnchor({ anchorKind, anchor, anchorVersion }, element, version)
       setResolution((previous) => (isSame(previous, next) ? previous : next))
-    }
-    // Measured after layout, then again whenever the page resizes, scrolls or changes.
-    const frame = view.requestAnimationFrame(measure)
-    const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure)
-    resized?.observe(element)
-    const changed = typeof MutationObserver === "undefined" ? null : new MutationObserver(measure)
-    changed?.observe(element, { childList: true, subtree: true, attributes: true })
-    view.addEventListener("resize", measure)
-    view.addEventListener("scroll", measure, true)
-    return () => {
-      view.cancelAnimationFrame(frame)
-      resized?.disconnect()
-      changed?.disconnect()
-      view.removeEventListener("resize", measure)
-      view.removeEventListener("scroll", measure, true)
-    }
+    })
   }, [current, root, version])
   return current ? resolution : null
 }

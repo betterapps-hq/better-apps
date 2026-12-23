@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vite-plus/test"
+import { createValues } from "./values.js"
+
+/** Values the room took once, with `field` and `rows` in them. */
+function taken() {
+  const values = createValues()
+  values.change({ field: null, rows: [] })
+  values.accept(values.send().seq)
+  return values
+}
+
+describe("own values", () => {
+  it("sends every value under a new number, and keeps the same object until one changes", () => {
+    const values = taken()
+    const before = values.current()
+    values.change({ field: null })
+    expect(values.current()).toBe(before)
+    values.change({ field: "due" })
+    expect(values.hasUnsent(["rows"])).toBe(false)
+    expect(values.hasUnsent(["field"])).toBe(true)
+    expect(values.send()).toEqual({ seq: 2, value: { field: "due", rows: [] } })
+    expect(values.hasUnsent(null)).toBe(false)
+  })
+
+  it("drops only the refused change, and sends again what went with it since", () => {
+    const values = taken()
+    values.change({ field: 7 })
+    const refused = values.send().seq
+    values.change({ rows: ["row-1"] })
+    const repeated = values.send().seq
+    expect(values.reject(refused)).toBe(false)
+    expect(values.current()).toEqual({ field: null, rows: ["row-1"] })
+    // The room refuses this one too, for the value it repeated, which isn't the new change's fault.
+    expect(values.reject(repeated)).toBe(true)
+    expect(values.hasUnsent(null)).toBe(true)
+    const again = values.send()
+    expect(again.value).toEqual({ field: null, rows: ["row-1"] })
+    // Refused on its own, it's dropped as well.
+    expect(values.reject(again.seq)).toBe(false)
+    expect(values.current()).toEqual({ field: null, rows: [] })
+  })
+
+  it("ignores answers to messages it no longer waits for", () => {
+    const values = taken()
+    values.change({ field: "due" })
+    const { seq } = values.send()
+    values.resend()
+    expect(values.reject(seq)).toBe(false)
+    values.accept(seq)
+    expect(values.current()).toEqual({ field: "due", rows: [] })
+    expect(values.hasUnsent(["rows"])).toBe(true)
+  })
+})
