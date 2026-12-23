@@ -2,6 +2,7 @@ import { defineAction, defineFeature, type StandardSchemaV1 } from "better-apps"
 import type { ShownAuthor } from "./caller.js"
 import { cancel } from "./cancelRun.js"
 import { changed } from "./changeRecord.js"
+import { respond as respondForCheck, respondUrl, retractCheck } from "./checks.js"
 import { resolveConfig, type Config } from "./config.js"
 import { continueRun } from "./continueRun.js"
 import { workflowsEvents, type WorkflowsEventData } from "./events.js"
@@ -13,10 +14,15 @@ import type {
   CancelInput,
   ChangedInput,
   ChangedInputOf,
+  CheckKeyOf,
   ExtendInput,
   FlowKeyOf,
+  MoveSpotInput,
+  MoveSpotInputOf,
   PreviewInputOf,
   RecordInput,
+  RespondInput,
+  RespondInputOf,
   ResponseInput,
   StartInputOf,
   SubjectTypeOf,
@@ -27,7 +33,9 @@ import { preview } from "./preview.js"
 import { get, list, requireApproval, status, statusMany, type ListInput } from "./readRuns.js"
 import { renew } from "./renewRun.js"
 import { approveMany, respondAs, retractAs } from "./respond.js"
+import { checkRoutes } from "./routes.js"
 import { workflowsSchema, type Decision } from "./schema.js"
+import { moveSpot } from "./spots.js"
 import { startMany, startOne } from "./startRun.js"
 import { workflowGrants, workflowSubjects } from "./subjects.js"
 import { extend, lapse } from "./validity.js"
@@ -51,6 +59,7 @@ export type PageInput = {
 export function workflows<const Options extends WorkflowsOptions>(options: Options) {
   type SubjectType = SubjectTypeOf<Options>
   type FlowKey = FlowKeyOf<Options>
+  type CheckKey = CheckKeyOf<Options>
   type FlowRecord = RecordInput<SubjectType> & { flow: FlowKey }
   type VersionedRecord = FlowRecord & {
     /** What must be approved. Needed when the record's runs have one. */
@@ -82,6 +91,7 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
     grants: workflowGrants(config),
     usesSubjects: Object.keys(options.subjects),
     options,
+    routes: checkRoutes(config),
     on: {
       workflows: {
         "run.check": async (event, context) => {
@@ -103,7 +113,13 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
       reject: respond("reject"),
       requestChanges: respond("changes"),
       abstain: respond("abstain"),
-      retract: action<{ stepId: string } & Shown>()(inputs.retractShown, retractAs),
+      retract: action<{ stepId: string; check?: CheckKey | undefined } & Shown>()(
+        inputs.retractShown,
+        async (given, context, { check, ...input }) =>
+          check === undefined
+            ? retractAs(given, context, input)
+            : retractCheck(given, context, { stepId: input.stepId, check })
+      ),
       approveMany: action<{ stepIds: readonly string[]; note?: string | undefined } & Shown>()(
         inputs.approveMany,
         approveMany
@@ -127,6 +143,28 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         input: inputs.changed as StandardSchemaV1<ChangedInputOf<Options>, ChangedInput>,
         serverOnly: true,
         handler: async (context) => changed(config, context, context.input)
+      }),
+      respond: defineAction<StandardSchemaV1<RespondInputOf<Options>, RespondInput>, WorkflowRun | null, true>({
+        input: inputs.respondForCheck as StandardSchemaV1<RespondInputOf<Options>, RespondInput>,
+        serverOnly: true,
+        handler: async (context) => respondForCheck(config, context, context.input)
+      }),
+      respondUrl: defineAction<
+        StandardSchemaV1<{ stepId: string; check: CheckKey }, { stepId: string; check: string }>,
+        string,
+        true
+      >({
+        input: inputs.stepCheck as StandardSchemaV1<
+          { stepId: string; check: CheckKey },
+          { stepId: string; check: string }
+        >,
+        serverOnly: true,
+        handler: async (context) => respondUrl(config, context, context.input)
+      }),
+      moveSpot: defineAction<StandardSchemaV1<MoveSpotInputOf<Options>, MoveSpotInput>, WorkflowRun, true>({
+        input: inputs.moveSpot as StandardSchemaV1<MoveSpotInputOf<Options>, MoveSpotInput>,
+        serverOnly: true,
+        handler: async (context) => moveSpot(config, context, context.input)
       })
     }
   })
