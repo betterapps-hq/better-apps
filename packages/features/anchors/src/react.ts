@@ -2,9 +2,17 @@
 import { useEffect, useMemo, useState, type RefObject } from "react"
 import { resolveAnchor, type Anchored, type AnchorResolution } from "./dom.js"
 
+function isSame(a: AnchorResolution | null, b: AnchorResolution | null): boolean {
+  if (!a || !b || a.status === "detached" || b.status === "detached") {
+    return a?.status === b?.status
+  }
+  return a.status === b.status && a.element === b.element && a.x === b.x && a.y === b.y
+}
+
 /**
  * Where an anchored record, such as a comment thread, sits inside `root`, kept current as the page resizes, scrolls or
- * changes. `version` is the content version on screen; a different one marks the anchor `outdated`.
+ * changes. `version` is the content version on screen; a different one marks the anchor `outdated`. The component
+ * renders again only when the position does change, so something else moving on the page costs it nothing.
  */
 export function useAnchorPosition(
   anchored: Anchored | undefined,
@@ -24,7 +32,10 @@ export function useAnchorPosition(
       return
     }
     const [anchorKind, anchor, anchorVersion] = current
-    const measure = () => setResolution(resolveAnchor({ anchorKind, anchor, anchorVersion }, element, version))
+    const measure = () => {
+      const next = resolveAnchor({ anchorKind, anchor, anchorVersion }, element, version)
+      setResolution((previous) => (isSame(previous, next) ? previous : next))
+    }
     // Measured after layout, then again whenever the page resizes, scrolls or changes.
     const frame = view.requestAnimationFrame(measure)
     const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure)

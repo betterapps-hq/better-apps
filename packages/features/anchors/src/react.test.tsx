@@ -29,4 +29,37 @@ describe("useAnchorPosition", () => {
     await waitFor(() => expect(result.current).toBeNull())
     window.removeEventListener("resize", spy)
   })
+
+  it("renders again only when the position changes", async () => {
+    const root = document.createElement("main")
+    root.innerHTML = '<p id="total">Total</p>'
+    document.body.replaceChildren(root)
+    const target = root.querySelector("#total") as Element
+    const box = vi.spyOn(target, "getBoundingClientRect")
+    const at = (left: number) => box.mockReturnValue({ left, top: 0, width: 10, height: 10 } as DOMRect)
+    at(5)
+    const thread = { anchorKind: "element", anchor: { selector: "#total" }, anchorVersion: null }
+    const rendered = vi.fn<() => void>()
+    const { result } = renderHook(() => {
+      rendered()
+      return useAnchorPosition(thread, useRef<Element | null>(root))
+    })
+    await waitFor(() => expect(result.current).toMatchObject({ x: 5 }))
+    const before = rendered.mock.calls.length
+    act(() => {
+      window.dispatchEvent(new Event("resize"))
+    })
+    // React may render once more before it finds the state is the same, and never after that.
+    act(() => {
+      window.dispatchEvent(new Event("resize"))
+    })
+    expect(rendered.mock.calls.length).toBeLessThanOrEqual(before + 1)
+    at(8)
+    act(() => {
+      window.dispatchEvent(new Event("resize"))
+    })
+    expect(result.current).toMatchObject({ x: 8 })
+    target.remove()
+    await waitFor(() => expect(result.current).toEqual({ status: "detached" }))
+  })
 })
