@@ -1,0 +1,277 @@
+import type { Actor, Author, InferSchemaInput, Share, StandardSchemaV1, SubjectArgs } from "better-apps"
+import type { Flow, Outcome, Person } from "./flow.js"
+import type { Decision } from "./schema.js"
+
+type Check<Args> = (args: Args) => boolean | Promise<boolean>
+
+/** Who started a run: a user, or a person without an account. */
+export type Starter = { userId: string } | { name: string; email: string } | { name: string; id: string }
+
+/** A run, as the app's own functions receive it. */
+export type RunInfo = {
+  id: string
+  /** The organization that owns the record, or `null` when the app has none. */
+  orgId: string | null
+  subjectType: string
+  subjectId: string
+  /** The part of the record it's for, or `null` for the whole record. */
+  spot: string | null
+  flow: string
+  version: string | null
+  title: string | null
+  data: Record<string, unknown> | null
+  batch: string | null
+  /** `null` when the server started it for nobody. */
+  starter: Starter | null
+}
+
+/** A step, as the app's own functions receive it. */
+export type StepInfo = { id: string; key: string; name: string }
+
+/** A response, as a condition on a route receives it. */
+export type RouteResponse = {
+  decision: Decision
+  /** The check that responded, or `null` for a person. */
+  check: string | null
+  note: string | null
+  data: Record<string, unknown> | null
+}
+
+/** What a condition receives. */
+export type ConditionArgs = {
+  run: RunInfo
+  /** What ended the step, for a condition on one of its routes. `null` when it was a deadline, and everywhere else. */
+  response: RouteResponse | null
+}
+
+/** What `dueAt` receives. */
+export type DueAtArgs = {
+  run: RunInfo
+  step: StepInfo
+  openedAt: Date
+  /** The flow's own deadline, in seconds from when the step opens. */
+  dueAfter: number
+}
+
+/** Something a program does before a step is approved. */
+export type CheckOptions = {
+  /** What people see. */
+  name: string
+}
+
+/** How workflows work on one kind of record. Without `canStart`, only server code can start a run. */
+export type SubjectRules = {
+  /** The flows in code that this kind of record can use. */
+  flows?: readonly string[] | undefined
+  /** Whether asking someone signed in to approve a record lets them see it. `true` by default. */
+  approversCanView?: boolean | undefined
+  /** Whether someone who can see the record can start or renew a run on it. */
+  canStart?: Check<SubjectArgs & { spot: string | null; flow: string }> | undefined
+  /** Whether a share, such as a link, lets the person it was made for respond. Nobody, by default. */
+  canApproveWhenShared?: Check<{ share: Share; run: RunInfo; step: StepInfo }> | undefined
+}
+
+/** What every before hook receives. */
+export type HookArgs<Input> = {
+  input: Input
+  /** The run it's about, or `null` for one that hasn't started. */
+  run: RunInfo | null
+  /** The step it's about, when it's about one. */
+  step: StepInfo | null
+  /** The signed-in user, or `null` for a person without an account and for the app's own server code. */
+  actor: Actor | null
+  author: Author | null
+  request: Request | null
+}
+
+type Hook<Input> = (args: HookArgs<Input>) => Input | Promise<Input>
+
+/** What someone says when they respond. */
+export type ResponseInput = {
+  /** The step they were shown. */
+  stepId: string
+  note?: string | undefined
+  data?: Record<string, unknown> | undefined
+}
+
+/** The input of `extend`. Dates arrive from a browser as ISO strings. */
+export type ExtendInput = { id: string; validUntil: Date }
+
+/** The input of `cancel`. */
+export type CancelInput = { id: string; note?: string | undefined }
+
+/**
+ * Checks and changes before writes, keyed by action. A hook runs after the access check, so it only sees callers who
+ * may act. It returns the input, changed or not, or throws. It can't change which run or step the call is about.
+ */
+export type BeforeHooks = {
+  start?: Hook<StartInput> | undefined
+  approve?: Hook<ResponseInput> | undefined
+  reject?: Hook<ResponseInput> | undefined
+  requestChanges?: Hook<ResponseInput> | undefined
+  abstain?: Hook<ResponseInput> | undefined
+  retract?: Hook<{ stepId: string }> | undefined
+  renew?: Hook<{ id: string }> | undefined
+  cancel?: Hook<CancelInput> | undefined
+  extend?: Hook<ExtendInput> | undefined
+}
+
+/** How workflows are set up in an app. */
+export type WorkflowsOptions = {
+  /** The flows in code, by key: lowercase words joined by hyphens, such as `design-approval`. */
+  flows: Readonly<Record<string, Flow>>
+  /** The app's groups, such as `legal`, each with a function that returns its people when a step opens. */
+  groups?:
+    | Readonly<Record<string, (args: { run: RunInfo }) => readonly Person[] | Promise<readonly Person[]>>>
+    | undefined
+  /** The app's conditions, such as `overLimit`, each with a function that says whether it holds. */
+  conditions?: Readonly<Record<string, Check<ConditionArgs>>> | undefined
+  /** What programs do before a step is approved, such as `brand`. */
+  checks?: Readonly<Record<string, CheckOptions>> | undefined
+  /** The kinds of records that can have runs, keyed by name. The app declares each in its own `subjects`. */
+  subjects: Readonly<Record<string, SubjectRules>>
+  /** Who puts an organization's runs right. Only server code, by default. It's asked about people in that organization. */
+  canManage?: Check<{ actor: Actor; orgId: string | null }> | undefined
+  /** Who sees each vote in a closed vote. Nobody, by default. */
+  canSeeVotes?: Check<{ actor: Actor; run: RunInfo; step: StepInfo }> | undefined
+  /** Shows someone a step, or hides one. Return `undefined` for the usual answer. */
+  canSeeStep?:
+    | ((args: {
+        actor: Actor | null
+        author: Author | null
+        run: RunInfo
+        step: StepInfo
+      }) => boolean | undefined | Promise<boolean | undefined>)
+    | undefined
+  /** Works out a step's deadline, such as to skip weekends. */
+  dueAt?: ((args: DueAtArgs) => Date | Promise<Date>) | undefined
+  hooks?: { before?: BeforeHooks | undefined } | undefined
+}
+
+/** A record, or one part of it. */
+export type RecordInput<SubjectType extends string = string> = {
+  subjectType: SubjectType
+  subjectId: string
+  /** The part of the record, such as `frame:hero`. The whole record, without one. */
+  spot?: string | undefined
+}
+
+/** The input of `start`, whatever the flow. */
+export type StartInput = RecordInput & {
+  flow: string
+  /** The app's name for what's being approved, such as a revision's id. */
+  version?: string | undefined
+  /** What people see the run called. */
+  title?: string | undefined
+  /** The facts the flow's `data` schema takes. */
+  data?: Record<string, unknown> | undefined
+  /** The people for each `chosen` word the flow uses. */
+  approvers?: Readonly<Record<string, readonly Person[]>> | undefined
+  /** Who it's started for, for server code that starts one for someone else. */
+  starter?: Person | undefined
+  /** When its approval runs out, for server code. The flow's `valid`, by default. */
+  validUntil?: Date | undefined
+}
+
+type RequirementOf<F extends Flow> =
+  | F["steps"][number]["requires"][number]
+  | (F["detours"] extends readonly (infer Detour extends { requires: readonly unknown[] })[]
+      ? Detour["requires"][number]
+      : never)
+
+/** The words a flow uses for people whoever starts the run chooses, such as `client`. */
+export type ChosenOf<F extends Flow> =
+  RequirementOf<F> extends infer Requirement
+    ? Requirement extends { chosen: infer Word extends string }
+      ? Word
+      : never
+    : never
+
+/** The keys of a flow's steps, with the `starter` step every flow has. */
+export type StepKeyOf<F extends Flow> =
+  | F["steps"][number]["key"]
+  | (F["detours"] extends readonly (infer Detour extends { key: string })[] ? Detour["key"] : never)
+  | "starter"
+
+// A flow typed only as `Flow` could have a schema or not, and any words, so what it takes is checked when a run starts.
+type DataInput<F extends Flow> = F extends { data: infer Schema extends StandardSchemaV1 }
+  ? { data: InferSchemaInput<Schema> }
+  : "data" extends keyof F
+    ? Pick<StartInput, "data">
+    : { data?: undefined }
+
+type ApproversInput<F extends Flow> = [ChosenOf<F>] extends [never]
+  ? { approvers?: undefined }
+  : string extends ChosenOf<F>
+    ? Pick<StartInput, "approvers">
+    : { approvers: Readonly<Record<ChosenOf<F>, readonly Person[]>> }
+
+/** What starting one flow takes besides the record: its `data`, and the people for its `chosen` words. */
+export type FlowStart<F extends Flow> = Omit<StartInput, keyof RecordInput | "flow" | "data" | "approvers"> &
+  DataInput<F> &
+  ApproversInput<F>
+
+/** The input of `start` for an app's own flows. */
+export type StartInputOf<Options extends WorkflowsOptions> = {
+  [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
+    flow: Key
+  } & FlowStart<Options["flows"][Key]>
+}[FlowKeyOf<Options>]
+
+/** The input of `changed`, whatever the flow. */
+export type ChangedInput = RecordInput & {
+  /** Only this flow's runs. Every flow's, without one. */
+  flow?: string | undefined
+  /** What the record is now. A run that was started without one is about the record however it changes. */
+  version?: string | undefined
+  /** What people see the run called now. It moves nothing. */
+  title?: string | undefined
+  /** The facts the flow's `data` schema takes, as they are now. */
+  data?: Record<string, unknown> | undefined
+}
+
+/** The input of `changed` for an app's own flows. Only a flow's own runs take new `data` or a new `title`. */
+export type ChangedInputOf<Options extends WorkflowsOptions> =
+  | (RecordInput<SubjectTypeOf<Options>> & {
+      version: string
+      flow?: undefined
+      title?: undefined
+      data?: undefined
+    })
+  | {
+      [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
+        flow: Key
+        version?: string | undefined
+        title?: string | undefined
+      } & Partial<DataInput<Options["flows"][Key]>>
+    }[FlowKeyOf<Options>]
+
+/** The keys of an app's flows. */
+export type FlowKeyOf<Options extends WorkflowsOptions> = keyof Options["flows"] & string
+
+/** The kinds of records an app's workflows are set up for. */
+export type SubjectTypeOf<Options extends WorkflowsOptions> = keyof Options["subjects"] & string
+
+/** What to suppose a step's answer is in a preview, instead of an approval. */
+export type PreviewResponse<StepKey extends string = string> = {
+  step: StepKey
+  decision: Outcome
+  /** The check that would say so, for a condition that asks. */
+  check?: string | undefined
+  /** What it would say, such as `{ issues: 12 }`, for a condition that reads it. */
+  data?: Record<string, unknown> | undefined
+}
+
+/** The input of `preview`, whatever the flow. */
+export type PreviewInput = Omit<StartInput, "starter" | "validUntil"> & {
+  /** What each step would answer, in order. A step without one is approved. */
+  responses?: readonly PreviewResponse[] | undefined
+}
+
+/** The input of `preview` for an app's own flows. */
+export type PreviewInputOf<Options extends WorkflowsOptions> = {
+  [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
+    flow: Key
+    responses?: readonly PreviewResponse<StepKeyOf<Options["flows"][Key]>>[] | undefined
+  } & Omit<FlowStart<Options["flows"][Key]>, "starter" | "validUntil">
+}[FlowKeyOf<Options>]

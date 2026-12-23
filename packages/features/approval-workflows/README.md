@@ -1,0 +1,286 @@
+# @better-apps/approval-workflows
+
+Takes any record an app owns through the steps it needs before it's approved: a design a client signs off, an
+application a committee votes on, an invoice finance checks. It keeps who was asked, what each of them said and what
+happens next. The app decides what needs approval, who's in each group, and what an unapproved record can't do.
+
+**It isn't ready for an app yet.** Nothing can respond for a check, and there's no browser client.
+
+## Usage
+
+The feature's id is `workflows`. A **flow** is the template, and a **run** is one use of it on one record:
+
+```ts
+import { workflows } from "@better-apps/approval-workflows"
+import { createBetterApps } from "better-apps"
+
+export const app = createBetterApps({
+  database,
+  identity,
+  subjects: {
+    design: {
+      getOrgId: ({ subjectId }) => designs.orgOf(subjectId),
+      canView: ({ actor, subjectId }) => designs.isMember(actor, subjectId)
+    }
+  },
+  features: [
+    workflows({
+      flows: {
+        "design-approval": {
+          name: "Design approval",
+          steps: [
+            { key: "designer", requires: [{ starter: true }], revises: true },
+            {
+              key: "reviews",
+              requires: [
+                { group: "legal", when: "makesClaims" },
+                { chosen: "client", count: "all" }
+              ],
+              on: { changes: "designer" }
+            },
+            { key: "publish", requires: [{ role: "account-manager" }] }
+          ]
+        }
+      },
+      groups: { legal: ({ run }) => teams.members(run.orgId, "legal") },
+      conditions: { makesClaims: ({ run }) => designs.makesClaims(run.subjectId) },
+      subjects: {
+        design: {
+          flows: ["design-approval"],
+          canStart: ({ actor, subjectId }) => designs.canEdit(actor, subjectId),
+          canApproveWhenShared: ({ share }) => share.metadata?.canApprove === true
+        }
+      },
+      canManage: ({ actor }) => actor.roles.includes("admin")
+    })
+  ]
+})
+
+const design = { subjectType: "design", subjectId: "des_123" } as const
+
+const { run } = await app.api.workflows.start(
+  {
+    ...design,
+    flow: "design-approval",
+    version: "rev_8",
+    approvers: { client: [{ name: "Sam Reyes", email: "sam@client.example" }] }
+  },
+  { request }
+)
+
+// Whoever the open step is waiting on responds to that step, by the `id` a read gave them.
+await app.api.workflows.approve({ stepId }, { request })
+
+// Before publishing.
+await app.api.workflows.requireApproval({ ...design, flow: "design-approval", version: "rev_8" })
+```
+
+Read from the top, the flow says that the designer who started it signs off first. Then legal and the client review at
+the same time, and legal only when the design makes claims. If either asks for changes, it goes back to the designer. An
+account manager approves last. [Flows](docs/flows.md) has everything a flow can say.
+
+Run `better-apps generate` to add the `workflowRun`, `workflowStep`, `workflowAssignment`, `workflowResponse` and
+`workflowLog` tables to your schema.
+
+Deadlines, reminders and approvals that run out need `app.deliverEvents()`
+[on a schedule](../../core/better-apps/README.md#events), such as every minute.
+
+**Workflows never do an app's work.** A step waits, and whoever it asks responds. So nothing here retries, polls or
+cancels a job.
+
+## Starting a run
+
+`start({ subjectType, subjectId, flow, spot?, version?, title?, data?, approvers? })` is for whoever `canStart` allows,
+of those who can see the record by the app's own rules. **Without `canStart`, only server code can start one.**
+
+- A record has one open run for each flow, and for each `spot`, which names a part of the record such as `frame:hero`.
+  Starting another returns `CONFLICT`.
+- `version` is the app's name for what's being approved, such as a revision's id. A run without one approves the record
+  however it changes later.
+- `approvers` has the people for each `chosen` word the flow uses, and `data` the facts its `data` schema takes, up to
+  16 KB. Both are typed from the flow. A run keeps what the schema returns as JSON, so the app's code always sees a date
+  as text. It also saves the `data` as it was given, with anything the schema leaves out, to
+  [renew](#approvals-that-run-out) from.
+- `startMany({ runs })` starts up to 50 and returns a result for each. They share a `batch`, which their events carry.
+  When the app's own code fails for one, its result says `INTERNAL_ERROR`, the error goes to `onError`, and the others
+  still start.
+- `preview` takes the same as `start` and returns the steps a run would go through, with who each would ask. It supposes
+  that everyone approves, unless `responses` says otherwise, such as `[{ step: "reviews", decision: "changes" }]`. In a
+  [`separate`](docs/flows.md#options) flow it leaves out anyone an earlier step couldn't be decided without. When any of
+  several people could have responded there, it can't say which, so it still lists them all.
+- Server code can name the `starter` to start a run for someone else, and set `validUntil`, when its approval runs out.
+
+**A run started in a browser has the `data` and `approvers` that browser sent.** Check them in `hooks.before.start`. A
+condition that guards money is safer reading the app's own record.
+
+## Responding
+
+| Action           | Does                                                                     |
+| ---------------- | ------------------------------------------------------------------------ |
+| `approve`        | Counts toward every requirement the person is in                         |
+| `reject`         | Ends the step, or counts as a vote against                               |
+| `requestChanges` | Ends the step and sends the run back, to whoever started it by default   |
+| `abstain`        | Takes them out of the step                                               |
+| `retract`        | Takes back their response, until the step is decided                     |
+| `approveMany`    | Approves up to 50 steps, and says which couldn't be, as `startMany` does |
+
+- **Each takes the `stepId` the person was shown**, with an optional `note` and `data`. A step has a new id each time it
+  opens and returns `CONFLICT` once it has ended, so nobody approves a new version from a page they left open.
+- The same response again changes nothing and succeeds. A different one returns `CONFLICT` until they `retract` the
+  first.
+- The response and what follows from it are saved together, so `approve` returns the run with its next step open.
+- `cancel({ id, note? })` ends a run with nothing decided. It's for the signed-in person who started it and for admins.
+
+### People without an account
+
+A step can ask `{ name, email }`, or `{ name, id }` for an app with its own guest system. Workflows have no links or
+cookies of their own. They ask core who's [visiting](../../core/better-apps/docs/visitors.md):
+
+- Someone signed in responds as themselves: to what waits on their user id, a role they have, or an email address their
+  sign-in provider has verified. A user and their verified address are one person.
+- Someone a link was made for responds to what waits on their address or `id`, when the app's `canApproveWhenShared`
+  allows one of their shares. Nobody can by default.
+- A guest can't respond, since nobody knows who they are.
+
+A call from someone who isn't signed in must include the `author` its page showed, from the read's `viewer.author`.
+
+## When the record changes
+
+Only the app knows when a change matters, so its server says so:
+
+```ts
+await app.api.workflows.changed({ ...design, version: "rev_9" })
+```
+
+- **A new `version` sends an open run back to its first step**, so everyone sees the final one. In a flow with
+  `keepPlace`, its step opens again instead, without the responses it had.
+- **At an open step that `revises`, the run carries on**, since making changes is what the step is for.
+- **A change never skips a review.** When an earlier step now asks something it didn't, such as finance once an amount
+  goes over the limit, the run goes to that step before any after it.
+- It reaches every open run on the record, whatever its `spot`. Name a `spot` or `flow` to reach fewer.
+- With a `flow`, it also takes new `data`, which does the same as a new version, and a new `title`, which moves nothing.
+- A run that was started without a `version` is about the record however it changes, so a new version leaves it alone. A
+  run that has ended stays as it is, for the version it names.
+- The same change again does nothing. When the app's code fails for one run, the others still change, and calling it
+  again finishes the rest.
+
+## Approvals that run out
+
+A flow's `valid`, or `start({ validUntil })` from server code, gives an approval an end. It becomes `lapsed` at that
+moment, even before `run.lapsed` is delivered.
+
+- **`renew({ id })`** starts a run like one that was approved, for whoever `canStart` allows. Everyone is asked again,
+  and the old approval stands until the new run is decided or its time runs out.
+  - The new run starts with the `data` the old one was given, which the flow's schema gets again as JSON. So a schema
+    that takes a date must take it as text. `hooks.before.start` runs too, so an app that sets the `data` there sets it
+    again.
+  - Without `valid`, it lasts as long as `validUntil` gave the first run when that started.
+- **`extend({ id, validUntil })`** moves the end of an approval that hasn't run out, with nobody asked. It's for admins,
+  and a renewal doesn't keep the new end.
+- **An approval that a newer run has replaced runs out without an event.** A run replaces it by being decided for the
+  same version, as a renewal is. A renewal can also be approved while `run.lapsed` is on its way, so ask `status` before
+  undoing anything.
+
+## Using the result
+
+Nothing is locked. The app asks before it does what needs approval:
+
+- `requireApproval({ ...record, flow, spot?, version? })`, for server code, returns the approved run or throws
+  `NOT_APPROVED`. The run has everything server code sees, whosever request the app is handling.
+- `status` takes the same and returns `{ approved, latest }`, for a badge. `statusMany({ records })` does it for up
+  to 50.
+- Events say when to act, such as confirming a booking on `run.approved`.
+
+The answer comes from the last run of that flow to be decided for that version. A run that's still open or was cancelled
+changes nothing, so asking again doesn't take an approval away, and a rejection does. When the run has a `version`,
+`requireApproval` refuses a call that leaves it out.
+
+## Reading
+
+`get`, `list`, `inbox` and every write return each run as `{ run, viewer }`. The `run` is what the caller can see, or
+`null`. The `viewer` says who they'd respond as and whether they can start, respond or manage.
+
+- `get` takes a run's `id`, or a record and `flow` for its newest run.
+- `list` takes a record, or no record for admins and server code. `flow`, `spot`, `open`, `blocked` and `latest` narrow
+  it, and `check` lists what waits on one.
+- `inbox` has what's waiting on the caller, the soonest deadline first, and `inboxCount` how much, up to 100. Server
+  code that names a user as the `author` also passes `orgId`, the organization whose roles count, or `null` for none.
+- `history({ id })` pages through everything that happened to a run, the latest first.
+
+| Who                                                             | Sees                                                                                 |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Admins, for the organization they're acting in, and server code | Everything, with why a run is blocked and the addresses of people without an account |
+| Anyone signed in whom the app's rules let see the record        | The title, `data`, steps, names, responses and history                               |
+| Whoever started it and people a step asks, when that isn't them | Its title and state, the steps that have waited on them, and their own responses     |
+| Anyone else who can see the record                              | `status`, and nothing about who or why                                               |
+
+- A public record doesn't make its approvals public, so the second row then covers only its organization's members.
+- **Being asked lets a signed-in person see the record** while the run is open, as a
+  [share](../../core/better-apps/README.md#access-grants) with the metadata `{ runId }`. `approversCanView: false` on a
+  record type turns that off.
+- Runs are a subject type too, `workflows.run` (`workflowSubjectTypes`), so other features can attach to one. Whoever
+  sees its `data` can see it.
+
+## The app's rules
+
+| Rule                    | On            | Receives                                             | Decides                                              | By default      |
+| ----------------------- | ------------- | ---------------------------------------------------- | ---------------------------------------------------- | --------------- |
+| `canStart`              | a record type | `actor`, the record, `spot`, `flow`                  | Who can start or renew a run                         | Only the server |
+| `canApproveWhenShared`  | a record type | `share`, `run`, `step`                               | Whether a share lets its named person respond        | Nobody          |
+| `canManage`             | the feature   | `actor`, `orgId`                                     | Who sees, extends and cancels an organization's runs | Only the server |
+| `canSeeVotes`           | the feature   | `actor`, `run`, `step`                               | Who sees each vote in a closed vote                  | Nobody          |
+| `canSeeStep`            | the feature   | `actor`, `author`, `run`, `step`                     | Who sees a step. `undefined` gives the usual answer  | As above        |
+| `hooks.before.{action}` | the feature   | `input`, `run`, `step`, `actor`, `author`, `request` | Anything else, by changing the input or throwing     | Nothing         |
+
+```ts
+hooks: {
+  before: {
+    start: async ({ input }) => ({ ...input, data: { amount: await invoices.amountOf(input.subjectId) } }),
+    reject: ({ input }) => {
+      if (!input.note?.trim()) {
+        throw new WorkflowsError("INVALID_INPUT", "Say why you're rejecting this.")
+      }
+      return input
+    }
+  }
+}
+```
+
+A hook runs once for each call, after the access check. It can't change which record, run or step the call is about. A
+`WorkflowsError` keeps its code, and any other error becomes `REJECTED_BY_HOOK`. The start hook also runs for `preview`.
+
+`groups`, `conditions` and `dueAt` can be asked again when two changes meet, so they mustn't change anything.
+
+## When something goes wrong
+
+- **A step with nobody left to ask is never approved or passed over.** The run is `blocked`, and `run.blocked` says
+  which requirement needs someone.
+- **When a group or condition throws in `start`**, the caller gets the app's error and nothing is saved.
+- **When one throws after a response decides a step**, the decision is saved and the run waits there. The outbox tries
+  again until the app's code works, reporting each failure to `onError`. After two minutes the run is `blocked` too,
+  with the name of what failed and never its error. This needs `app.deliverEvents()` on a schedule.
+- **Two changes at once** can't both move a run. The second is worked out again from how things are.
+
+## Events
+
+Each carries a summary of its `run`: its id, flow, state, version, `batch`, record and spot. `WorkflowsEventData` types
+them.
+
+| Event                                           | Also carries                                                           |
+| ----------------------------------------------- | ---------------------------------------------------------------------- |
+| `run.started`                                   | The `starter`, and the id of the run it `renews`                       |
+| `run.updated`                                   | What `changed`, the `title` and `data`, and whether the run `wentBack` |
+| `run.approved`, `run.rejected`, `run.cancelled` | The `step`, the `response` and `votes` that led there                  |
+| `run.lapsing`, `run.lapsed`, `run.extended`     | `validUntil`, when the approval ends                                   |
+| `run.blocked`                                   | The `step`, and what it's `blockedBy`                                  |
+| `step.opened`                                   | The `step`, with the `people`, `roles` and `checks` it's waiting on    |
+| `step.dueSoon`, `step.overdue`                  | The `step`, with who and what it's still waiting on                    |
+| `step.ended`                                    | How the `step` ended, where it led and its `votes`                     |
+| `response.recorded`, `response.retracted`       | The `step` and the `response`                                          |
+
+Workflows send no notifications. The app sends them from `step.opened` and `step.dueSoon`, such as a link for each
+person without an account.
+
+**In a [closed vote](docs/flows.md#votes), no event names who voted.** There's no event for a vote, and the events that
+follow from one have no actor or author. A reminder still names whoever hasn't voted, so the app can ask them again.
+Anyone the same step asks for something else has events as usual.

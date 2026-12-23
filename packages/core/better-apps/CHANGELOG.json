@@ -2,6 +2,21 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Wed, 23 Dec 2026 07:41:55 GMT",
+      "version": "0.4.0",
+      "tag": "better-apps_v0.4.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "288200b06f03cbd0ced81a4c20e01200a5f77de8",
+            "comment": "Let an action report an error it recovered from to the app's `onError`, with `reportError(error)`"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 23 Dec 2026 04:55:44 GMT",
       "version": "0.3.0",
       "tag": "better-apps_v0.3.0",
