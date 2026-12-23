@@ -33,8 +33,11 @@ comments({ subjects: { invoice: { canComment: () => true } }, anchors: [elementA
 - `resolveAnchor(anchored, root, version)` finds a record's spot inside `root`, the element that holds the subject's
   content. It returns `attached` with the pin's position, `outdated` when the content version on screen differs from the
   anchor's, `detached` when the spot isn't on the page, or `null` for a record on the whole subject.
-- `elementAnchorFor(element, root, point)` builds an element anchor from a spot a viewer picked, such as by clicking,
-  with a selector from `selectorFor`.
+- `elementAnchorFor(element, root, point, options)` builds an element anchor from a spot a viewer picked, such as by
+  clicking, with a selector from `selectorFor`.
+- `selectorFor(element, root, options)` identifies an element by its own id, else by a data attribute that names it,
+  when either is unique inside `root`. Otherwise it uses the element's position under the nearest ancestor it can
+  identify.
 - `textAnchorFor(range, root)` builds a text anchor from a selection's `Range`. It returns `null` without any words
   inside `root`. Words in something people type in, such as an input or a rich text editor, are left out.
 - `resolveText(anchor, root)` finds a text anchor's words, and returns their `text` and the `rects` of the lines they're
@@ -42,6 +45,18 @@ comments({ subjects: { invoice: { canComment: () => true } }, anchors: [elementA
   words there, or shows none of them.
 - `onLayoutChange(root, listener)` calls back after layout, then whenever the page inside `root` resizes, scrolls or
   changes. It returns a function that stops it.
+
+`data-id`, `data-testid` and data attributes ending in `-id`, such as `data-line-id`, name an element. If your pages use
+others, list them:
+
+```ts
+elementAnchorFor(element, root, point, { attributes: ["data-field"] })
+```
+
+List only attributes that stay on the same element for everyone. One that holds state, such as `data-status="active"` on
+the current link, can sit on another element for the next viewer, and the pin would go with it.
+
+The list only affects new anchors. `resolveAnchor` finds a stored one by any selector `isSafeSelector` accepts.
 
 `@better-apps/anchors/react` keeps a pin in place:
 

@@ -102,7 +102,8 @@ function anchorOn(field: string, root: HTMLElement) {
     return null
   }
   const box = element.getBoundingClientRect()
-  return { kind: "element", value: elementAnchorFor(element, root, { clientX: box.right, clientY: box.top }) }
+  const corner = { clientX: box.right, clientY: box.top }
+  return { kind: "element", value: elementAnchorFor(element, root, corner, { attributes: ["data-field"] }) }
 }
 
 /** The id of the panel's heading. */

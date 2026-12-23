@@ -124,6 +124,19 @@ export function textAnchorFor(range: Range, root: Element): TextAnchor | null {
 
 const plainName = /^[A-Za-z_][\w-]*$/
 
+/** `data-id`, `data-testid`, and any data attribute whose name ends in `-id`. */
+const idAttribute = /^data-(?:testid|(?:[\w-]+-)?id)$/
+
+/** What can identify an element, besides its own id. */
+export interface SelectorOptions {
+  /**
+   * More data attributes that identify an element on the app's pages, such as `data-field`. `data-id`, `data-testid`
+   * and names ending in `-id` always count. Leave out attributes that hold state, such as `data-status`: they can sit
+   * on another element for someone else.
+   */
+  attributes?: readonly `data-${string}`[] | undefined
+}
+
 function unique(root: Element, selector: string, element: Element): boolean {
   const matches = root.querySelectorAll(selector)
   return matches.length === 1 && matches[0] === element
@@ -131,14 +144,15 @@ function unique(root: Element, selector: string, element: Element): boolean {
 
 /**
  * A selector that finds `element` inside `root`, using only ids, data attributes and structural positions: its own id
- * or a data attribute when either is unique, else its position under the nearest uniquely identified ancestor, or under
- * the root. `:scope` is the root itself.
+ * or an identifying data attribute when either is unique, else its position under the nearest uniquely identified
+ * ancestor, or under the root. `:scope` is the root itself.
  */
-export function selectorFor(element: Element, root: Element): string {
+export function selectorFor(element: Element, root: Element, options: SelectorOptions = {}): string {
   if (element === root) {
     return rootSelector
   }
-  const own = ownSelector(element, root)
+  const { attributes = [] } = options
+  const own = ownSelector(element, root, attributes)
   if (own) {
     return own
   }
@@ -150,7 +164,7 @@ export function selectorFor(element: Element, root: Element): string {
     const sameTag = parent ? Array.from(parent.children).filter((child) => child.tagName === current?.tagName) : []
     steps.unshift(sameTag.length > 1 ? `${tag}:nth-of-type(${sameTag.indexOf(current) + 1})` : tag)
     // Without the root in front, a position could match an earlier element that's deeper on the page.
-    const anchor = parent === root ? rootSelector : parent && ownSelector(parent, root)
+    const anchor = parent === root ? rootSelector : parent && ownSelector(parent, root, attributes)
     if (anchor) {
       steps.unshift(anchor)
       break
@@ -160,12 +174,13 @@ export function selectorFor(element: Element, root: Element): string {
   return steps.join(" > ")
 }
 
-function ownSelector(element: Element, root: Element): string | null {
+function ownSelector(element: Element, root: Element, attributes: readonly string[]): string | null {
   if (element.id && plainName.test(element.id) && unique(root, `#${element.id}`, element)) {
     return `#${element.id}`
   }
   for (const { name, value } of Array.from(element.attributes)) {
-    if (!name.startsWith("data-") || !/^data-[\w-]+$/.test(name) || /["\\\]]/.test(value)) {
+    // Any other data attribute may hold state, and so sit on another element for the next viewer.
+    if ((!idAttribute.test(name) && !attributes.includes(name)) || /["\\\]]/.test(value)) {
       continue
     }
     const selector = `[${name}="${value}"]`
@@ -178,14 +193,15 @@ function ownSelector(element: Element, root: Element): string | null {
 
 /**
  * Builds an element anchor for a spot a viewer picked, such as by clicking: the element's selector, the point inside it
- * when given, and the viewport size.
+ * when given, and the viewport size. `options` go to `selectorFor`.
  */
 export function elementAnchorFor(
   element: Element,
   root: Element,
-  point?: { clientX: number; clientY: number }
+  point?: { clientX: number; clientY: number },
+  options?: SelectorOptions
 ): ElementAnchor {
-  const anchor: ElementAnchor = { selector: selectorFor(element, root) }
+  const anchor: ElementAnchor = { selector: selectorFor(element, root, options) }
   if (point) {
     const box = element.getBoundingClientRect()
     const fraction = (offset: number, size: number) => (size > 0 ? Math.min(1, Math.max(0, offset / size)) : 0)

@@ -2,6 +2,21 @@
   "name": "@better-apps/anchors",
   "entries": [
     {
+      "date": "Wed, 23 Dec 2026 10:36:15 GMT",
+      "version": "0.2.0",
+      "tag": "@better-apps/anchors_v0.2.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/anchors",
+            "commit": "ec9d466710345e5eb517dd4140cf5ace34f37b3c",
+            "comment": "Pin only by ids, by data attributes that name an element (`data-id`, `data-testid` and those ending in `-id`) and by the ones an app lists in `attributes`. One that holds state, such as `data-status`, could put a pin on another element for the next viewer. Stored anchors resolve as before"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 23 Dec 2026 07:41:55 GMT",
       "version": "0.1.4",
       "tag": "@better-apps/anchors_v0.1.4",

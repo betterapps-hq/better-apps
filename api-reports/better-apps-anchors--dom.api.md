@@ -30,7 +30,7 @@ export type AnchorResolution = {
 export function elementAnchorFor(element: Element, root: Element, point?: {
     clientX: number;
     clientY: number;
-}): ElementAnchor;
+}, options?: SelectorOptions): ElementAnchor;
 
 // @public
 export function onLayoutChange(root: Element, listener: () => void): () => void;
@@ -42,7 +42,12 @@ export function resolveAnchor(anchored: Anchored, root: Element, version?: strin
 export function resolveText(anchor: unknown, root: Element): TextResolution | null;
 
 // @public
-export function selectorFor(element: Element, root: Element): string;
+export function selectorFor(element: Element, root: Element, options?: SelectorOptions): string;
+
+// @public
+export interface SelectorOptions {
+    attributes?: readonly `data-${string}`[] | undefined;
+}
 
 // Warning: (ae-forgotten-export) The symbol "TextAnchor" needs to be exported by the entry point dom.d.ts
 //
