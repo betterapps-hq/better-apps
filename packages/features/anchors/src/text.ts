@@ -15,6 +15,8 @@ interface TextPart {
   from: number
   to: number
   text: string
+  /** How many line breaks come before it. */
+  breaks: number
 }
 
 interface Line {
@@ -39,8 +41,8 @@ function isTypedIn(element: Element): boolean {
   return Boolean(element.closest("input, textarea, select")) || (editable !== null && isEditor(editable))
 }
 
-/** Every text node under an element that holds the page's words, in order. */
-function* textNodes(element: Element): Generator<Text> {
+/** Every text node under an element that holds the page's words, in order, with how many line breaks come before it. */
+function* textNodes(element: Element): Generator<{ node: Text; breaks: number }> {
   const view = element.ownerDocument.defaultView
   if (!view) {
     return
@@ -51,12 +53,20 @@ function* textNodes(element: Element): Generator<Text> {
       if (node.nodeType !== 1) {
         return NodeFilter.FILTER_ACCEPT
       }
-      const isLeftOut = skipped.has((node as Element).tagName) || isEditor(node as Element)
-      return isLeftOut ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
+      const { tagName } = node as Element
+      if (skipped.has(tagName) || isEditor(node as Element)) {
+        return NodeFilter.FILTER_REJECT
+      }
+      return tagName === "BR" ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
     }
   })
+  let breaks = 0
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    yield node as Text
+    if (node.nodeType === 1) {
+      breaks += 1
+    } else {
+      yield { node: node as Text, breaks }
+    }
   }
 }
 
@@ -86,13 +96,13 @@ export function textRange(element: Element, start: number, end: number): TextPar
   }
   const parts: TextPart[] = []
   let position = 0
-  for (const node of textNodes(element)) {
+  for (const { node, breaks } of textNodes(element)) {
     const next = position + node.data.length
     if (next > start) {
       const from = Math.max(0, start - position)
       const to = Math.min(node.data.length, end - position)
       if (to > from) {
-        parts.push({ node, from, to, text: node.data.slice(from, to) })
+        parts.push({ node, from, to, text: node.data.slice(from, to), breaks })
       }
     }
     if (next >= end) {
@@ -112,14 +122,14 @@ export function readRange(
     return null
   }
   const parts: TextPart[] = []
-  for (const node of textNodes(root)) {
+  for (const { node, breaks } of textNodes(root)) {
     if (!range.intersectsNode(node)) {
       continue
     }
     const from = node === range.startContainer ? range.startOffset : 0
     const to = node === range.endContainer ? range.endOffset : node.data.length
     if (to > from) {
-      parts.push({ node, from, to, text: node.data.slice(from, to) })
+      parts.push({ node, from, to, text: node.data.slice(from, to), breaks })
     }
   }
   // Selecting a whole paragraph often runs on into the space before the next one, which belongs to neither.
@@ -142,7 +152,7 @@ export function readRange(
     return null
   }
   let position = 0
-  for (const node of textNodes(element)) {
+  for (const { node } of textNodes(element)) {
     if (node === first.node) {
       const start = position + first.from
       const text = parts.map((part) => part.text).join("")
@@ -187,10 +197,13 @@ export function shownParts(parts: readonly TextPart[]): TextPart[] {
 export function readableText(parts: readonly TextPart[]): string {
   let text = ""
   let block: Element | null = null
+  let breaks = 0
   for (const part of parts) {
     const next = blockOf(part.node)
-    text += (block && next !== block ? " " : "") + part.text
+    const isApart = (block && next !== block) || part.breaks !== breaks
+    text += (isApart ? " " : "") + part.text
     block = next
+    breaks = part.breaks
   }
   return text.replace(/\s+/g, " ").trim()
 }

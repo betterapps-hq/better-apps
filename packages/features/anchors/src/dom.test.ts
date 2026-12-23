@@ -181,6 +181,15 @@ describe("text anchors", () => {
     expect(resolveText(anchor, root)?.text).toBe("please. Thank")
   })
 
+  it("read with a space for a line break, even around words the page hides", () => {
+    const root = page(
+      `<p>12 High Street<br>Leeds<br/><i style="display: none">UK</i>LS1 <b style="display: inline">4</b>AB</p>`
+    )
+    layOut({ left: 0, top: 0, width: 10, height: 10 })
+    const anchor = textAnchorFor(select(root, "High", "AB"), root)
+    expect(resolveText(anchor, root)?.text).toBe("High Street Leeds LS1 4AB")
+  })
+
   it("count only the words inside the root", () => {
     const root = page(invoice)
     layOut({ left: 0, top: 0, width: 10, height: 10 })
