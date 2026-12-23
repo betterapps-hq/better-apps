@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { BetterAppsProvider } from "@better-apps/react"
-import { act, renderHook, waitFor } from "@testing-library/react"
+import { act, render, renderHook, waitFor } from "@testing-library/react"
 import type { BetterApp } from "better-apps"
 import { StrictMode, useEffect, type ReactNode } from "react"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
@@ -199,6 +199,19 @@ describe("keeping current", () => {
     await waitFor(() => expect(result.current.run?.step?.key).toBe("client"))
   })
 
+  it("reads again when it left the screen before its answer came", async () => {
+    const { api, as, hooks, wrapper, answered, hold } = page("ada")
+    const started = await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
+    const release = hold("get")
+    const { unmount } = renderHook(() => hooks.useClientSignOff(design), { wrapper })
+    await waitFor(() => expect(answered).toEqual(["get"]))
+    unmount()
+    await act(async () => release())
+    await api.approve({ stepId: stepOf(started) }, as("lea"))
+    const { result } = renderHook(() => hooks.useClientSignOff(design), { wrapper })
+    await waitFor(() => expect(result.current.run?.step?.key).toBe("client"))
+  })
+
   it("shares one read between hooks, and loads in strict mode", async () => {
     const { hooks, client, wrapper, asked } = page("lea")
     const both = () => [hooks.useClientSignOff(design), hooks.useWorkflow({ ...design, flow: "client-sign-off" })]
@@ -213,6 +226,27 @@ describe("keeping current", () => {
     )
     const again = renderHook(() => hooks.useQuickCheck(design), { wrapper: strict })
     await waitFor(() => expect(again.result.current.state).toBe("ready"))
+  })
+
+  it.each([false, true])("doesn't read again what the page came with, in strict mode: %s", async (isStrict) => {
+    const { hooks, wrapper, workflows, asked } = page("lea")
+    await workflows.load("get", { ...design, flow: "client-sign-off" })
+    asked()
+    const { result } = renderHook(() => hooks.useClientSignOff(design), { wrapper, reactStrictMode: isStrict })
+    await act(async () => Promise.resolve())
+    expect(result.current).toMatchObject({ state: "ready", viewer: { canStart: true } })
+    expect(asked()).toEqual([])
+  })
+
+  it("doesn't read again when one component takes over from another", async () => {
+    const { hooks, wrapper, asked } = page("lea")
+    const Approval = () => <p>{hooks.useClientSignOff(design).state}</p>
+    const { findByText, rerender } = render(<Approval key="first" />, { wrapper })
+    await findByText("ready")
+    asked()
+    rerender(<Approval key="second" />)
+    await act(async () => Promise.resolve())
+    expect(asked()).toEqual([])
   })
 
   it.each([

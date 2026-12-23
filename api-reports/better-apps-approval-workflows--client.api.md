@@ -16,6 +16,7 @@ import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
+import { JsonValue } from 'better-apps/client';
 import { RouteDefinition } from 'better-apps';
 import type { Share } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
@@ -30,7 +31,7 @@ export function createWorkflowsClient<App = BetterApp>(client: BetterAppsClient<
 
 // @public
 export type DehydratedWorkflows = {
-    reads: Record<string, unknown>;
+    reads: Record<string, JsonValue>;
 };
 
 // @public

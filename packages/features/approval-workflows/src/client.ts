@@ -6,6 +6,7 @@ import {
   createStore,
   type BetterAppsClient,
   type CallOptions,
+  type JsonValue,
   type Serialized,
   type Store
 } from "better-apps/client"
@@ -50,7 +51,7 @@ export type Read<Data = unknown> = {
 export type WorkflowsState = { reads: Readonly<Record<string, Read>> }
 
 /** What the store has read as JSON carries it, for server rendering. */
-export type DehydratedWorkflows = { reads: Record<string, unknown> }
+export type DehydratedWorkflows = { reads: Record<string, JsonValue> }
 
 /** What each write returns. */
 export type Writes = {
@@ -555,8 +556,9 @@ function createClientFor(api: Api): WorkflowsClient {
             gone.push(key)
           }
         }
-        // Nothing keeps it current now, so it's read again when it's next on screen.
-        outdate(gone.filter((key) => readAt(key) !== undefined))
+        // Nothing keeps it current now, so it's read again when it's next on screen. Whatever shows it again in the same
+        // update takes it over as it is, as React's strict mode has every component do once.
+        queueMicrotask(() => outdate(gone.filter((key) => !shown.has(key) && readAt(key) !== undefined)))
       }
     },
     ensure(keys) {
