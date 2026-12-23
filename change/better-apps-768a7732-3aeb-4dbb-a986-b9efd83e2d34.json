@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Add an optional `listMembers` to identity adapters, which lists an organization's members who have a role, and let an event name nobody with `emit(type, data, { author: null })`",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

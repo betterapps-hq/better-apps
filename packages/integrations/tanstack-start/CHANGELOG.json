@@ -2,6 +2,21 @@
   "name": "@better-apps/tanstack-start",
   "entries": [
     {
+      "date": "Wed, 23 Dec 2026 04:55:44 GMT",
+      "version": "0.3.0",
+      "tag": "@better-apps/tanstack-start_v0.3.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/tanstack-start",
+            "comment": "Bump better-apps to v0.3.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Tue, 22 Dec 2026 21:24:07 GMT",
       "version": "0.2.0",
       "tag": "@better-apps/tanstack-start_v0.2.0",

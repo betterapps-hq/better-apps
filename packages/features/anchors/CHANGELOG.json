@@ -2,6 +2,21 @@
   "name": "@better-apps/anchors",
   "entries": [
     {
+      "date": "Wed, 23 Dec 2026 04:55:44 GMT",
+      "version": "0.1.3",
+      "tag": "@better-apps/anchors_v0.1.3",
+      "comments": {
+        "patch": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/anchors",
+            "comment": "Bump better-apps to v0.3.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Tue, 22 Dec 2026 21:24:07 GMT",
       "version": "0.1.2",
       "tag": "@better-apps/anchors_v0.1.2",
