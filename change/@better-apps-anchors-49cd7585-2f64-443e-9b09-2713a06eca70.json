@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "Pin to selected words with the `text` anchor kind, name the root element itself with `:scope`, follow a root element that mounts later with `useElement`, and render `useAnchorPosition` again only when the position changes",
-  "packageName": "@better-apps/anchors",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

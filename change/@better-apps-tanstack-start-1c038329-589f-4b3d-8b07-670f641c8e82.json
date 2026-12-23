@@ -1,7 +1,0 @@
-{
-  "type": "none",
-  "comment": "Update development dependencies",
-  "packageName": "@better-apps/tanstack-start",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "none"
-}

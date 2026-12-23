@@ -2,6 +2,21 @@
   "name": "@better-apps/reactions",
   "entries": [
     {
+      "date": "Wed, 23 Dec 2026 10:58:14 GMT",
+      "version": "0.1.5",
+      "tag": "@better-apps/reactions_v0.1.5",
+      "comments": {
+        "none": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/reactions",
+            "commit": "71a0b221ad83f00cfeb2423fd1c81ed78d2a4ae1",
+            "comment": "Update development dependencies"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 23 Dec 2026 07:41:55 GMT",
       "version": "0.1.5",
       "tag": "@better-apps/reactions_v0.1.5",
