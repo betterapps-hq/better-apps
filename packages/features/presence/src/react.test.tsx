@@ -87,7 +87,7 @@ describe("usePresence", () => {
     const { bob } = await page(<Header onRender={onRender} />)
     const before = onRender.mock.calls.length
     const place = { kind: "element", value: { selector: "#a" } }
-    bob.send({ cursor: place, selection: { ...place, kind: "text" }, typing: "" })
+    bob.send({ cursor: { ...place, at: 2, since: 1 }, selection: { ...place, kind: "text" }, typing: "" })
     await tick()
     expect(onRender).toHaveBeenCalledTimes(before)
   })
@@ -173,7 +173,12 @@ describe("on the page", () => {
     await tick()
     expect(seen()?.cursor).toBeNull()
 
-    const cursor = (selector: string) => ({ kind: "element", value: { selector, offset: { x: 1, y: 0.5 } } })
+    const cursor = (selector: string) => ({
+      kind: "element",
+      value: { selector, offset: { x: 1, y: 0.5 } },
+      at: 2,
+      since: 1
+    })
     bob.send({ cursor: cursor("#total") })
     await tick()
     expect(screen.getByTestId("cursor").textContent).toBe("Bob Babbage 140,30")
@@ -210,7 +215,7 @@ describe("on the page", () => {
       )
     }
     const { bob, seen } = await page(<Invoice />)
-    bob.send({ cursor: { kind: "element", value: { selector: "#total", offset: { x: 0, y: 0 } } } })
+    bob.send({ cursor: { kind: "element", value: { selector: "#total", offset: { x: 0, y: 0 } }, at: 2, since: 1 } })
     await tick()
     expect(screen.queryByTestId("cursor")).toBeNull()
     for (const body of ["first", "second"]) {

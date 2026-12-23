@@ -23,6 +23,8 @@ type Part = "status" | "used" | "metadata" | "cursor" | "selection" | "typing"
 
 /** Milliseconds between a page's messages while someone keeps typing. */
 const typingEveryMs = 1500
+/** Milliseconds without movement after which a mouse was resting. */
+const restMs = 100
 const longestTimeout = 2 ** 31 - 1
 
 /** Joins one record's room for a page, once something on it asks to. */
@@ -36,13 +38,16 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
   let awayAfter: AwayAfter = { idle: 300, hidden: 0 }
   /** Whether others see this person's cursor, selection and values from this tab, as the room last said. */
   let isCurrent = true
-  let rate: number = limits.messagesPerPage
+  let rate: number = limits.defaultRate.page
   /** What the room last heard from this tab, so nothing goes twice. */
   let told: { status?: Status; cursor?: string; selection?: string } = {}
   const outbox = new Set<Part>()
   let sentAt = 0
   let sending: ReturnType<typeof setTimeout> | null = null
   let readCursor: ReadPlace | null = null
+  /** When the mouse last moved, and when it started to, on this page's clock. */
+  let movedAt = 0
+  let movingSince = 0
   let readSelection: ReadPlace | null = null
   let typingIn: string | null = null
   let typedAt = 0
@@ -92,7 +97,7 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
     const selection = newPlace("selection", readSelection, sends.textSelections)
     return {
       ...message,
-      ...(cursor === undefined ? {} : { cursor }),
+      ...(cursor === undefined ? {} : { cursor: cursor && { ...cursor, at: movedAt, since: movingSince } }),
       ...(selection === undefined ? {} : { selection }),
       ...(outbox.has("typing") && sends.typing ? { typing: typingIn } : {})
     }
@@ -118,7 +123,8 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
     for (const part of parts) {
       outbox.add(part)
     }
-    sending ??= setTimeout(flush, Math.max(0, sentAt + 1000 / rate - Date.now()))
+    // Timers drop fractions of a millisecond, which would send a little too often.
+    sending ??= setTimeout(flush, Math.max(0, sentAt + Math.ceil(1000 / rate) - Date.now()))
   }
 
   /** Tells the room when this tab starts or stops being in use, and looks again when that would end by itself. */
@@ -291,7 +297,10 @@ export function createRecord(subject: Subject, { join, WebSocket, activity, tab 
       }
     },
     update,
-    shareCursor(read) {
+    shareCursor(read, at = performance.now()) {
+      // A mouse that moves reports it every few milliseconds, so after this long it had rested.
+      movingSince = at - movedAt > restMs ? at : movingSince
+      movedAt = at
       readCursor = read
       share("cursor")
     },

@@ -7,6 +7,8 @@ import { limits } from "./limits.js"
 
 const tick = async (ms = 120) => vi.advanceTimersByTimeAsync(ms)
 const nothing = { selectedRows: [], activeField: null }
+/** More messages at once than a room takes before it closes a connection. */
+const flood = 3000
 
 /** Hides or shows the tab, as switching to another one does. */
 function setHidden(isHidden: boolean) {
@@ -256,11 +258,15 @@ describe("getting over trouble", () => {
       const tab = await server.enter({ userId: "ada" })
       tab.send({ used: true })
     }
+    const bob = await server.enter({ userId: "bob" })
     await tick()
     const { presence, sockets } = browser(server, { userId: "ada" })
     const record = presence.record(invoice)
+    // Pages just heard something, so the room gathers what follows for a moment, its welcome included.
+    bob.send({ status: "away" })
+    await tick(1)
     record.open()
-    await tick(limits.batchMs / 2)
+    await tick(5)
     expect(sockets).toHaveLength(1)
     expect(record.store.getSnapshot().connection).toBe("connecting")
     await server.enter({ userId: "ada" })
@@ -277,8 +283,8 @@ describe("getting over trouble", () => {
     const { presence, sockets } = browser(server, { userId: "ada" })
     const record = presence.record(invoice)
     record.open()
-    await tick(limits.batchMs / 2)
-    for (let sent = 0; sent < 1000; sent += 1) {
+    await tick(5)
+    for (let sent = 0; sent < flood; sent += 1) {
       sockets[0]?.send("{}")
     }
     await tick(4000)
@@ -317,7 +323,7 @@ describe("getting over trouble", () => {
     const { ada, adas } = await together({ accessTtl: 180 })
     const release = ada.hold()
     await renewal(ada)
-    for (let sent = 0; sent < 1000; sent += 1) {
+    for (let sent = 0; sent < flood; sent += 1) {
       ada.sockets[0]?.send("{}")
     }
     await tick()
@@ -588,7 +594,7 @@ describe("what a page shares", () => {
     await tick()
     vi.spyOn(document, "hasFocus").mockReturnValue(true)
     // A slow network can deliver a lot at once, and the room drops what's far past a page's share.
-    for (let sent = 0; sent < 100; sent += 1) {
+    for (let sent = 0; sent < 300; sent += 1) {
       ada.sockets.at(-1)?.send("{}")
     }
     use()
@@ -606,9 +612,33 @@ describe("what a page shares", () => {
       adas.update({ ...nothing, activeField: String(count) })
       await tick(10)
     }
-    expect(send.mock.calls.length).toBeLessThanOrEqual(21)
+    expect(send.mock.calls.length).toBeLessThanOrEqual(limits.defaultRate.page + 1)
     const last = JSON.parse(send.mock.lastCall?.[0] ?? "") as object
     expect(last).toMatchObject({ cursor: {}, metadata: {} })
+  })
+})
+
+describe("a cursor", () => {
+  it("says when the mouse was there, and when it started to move", async () => {
+    const { ada, adas } = await together()
+    const send = vi.spyOn(ada.sockets[0] as { send(data: string): void }, "send")
+    const start = performance.now()
+    for (const ms of [0, 40, 80, 500, 540]) {
+      await tick(start + ms - performance.now())
+      adas.shareCursor(() => ({ kind: "element", value: { selector: `#at-${ms}` } }))
+      await tick(30)
+    }
+    const times = send.mock.calls.flatMap(([data]) => {
+      const { cursor } = JSON.parse(data) as { cursor?: { at: number; since: number } }
+      return cursor ? [[cursor.at - start, cursor.since - start]] : []
+    })
+    expect(times).toEqual([
+      [0, 0],
+      [40, 0],
+      [80, 0],
+      [500, 500],
+      [540, 500]
+    ])
   })
 })
 

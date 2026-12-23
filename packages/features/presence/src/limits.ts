@@ -1,4 +1,4 @@
-/** What a room and its pages keep to. Only the number of connections is a setting; the rest protects the room. */
+/** What a room and its pages keep to. `maxConnections` and `maxRate` are settings, and the rest protects the room. */
 export const limits = {
   /** Connections in a room unless the app sets `maxConnections`. */
   defaultConnections: 100,
@@ -8,13 +8,13 @@ export const limits = {
   connectionsPerPerson: 10,
   /** Times one person asks to join in a minute. */
   joinsPerMinute: 30,
-  /** Messages a second a page sends in a room with few people. */
-  messagesPerPage: 20,
-  /** Messages a second every page in a room sends together, shared out as it fills. */
-  messagesPerRoom: 500,
+  /** Messages a second from one page, and from every page in a room together, unless the app sets `maxRate`. */
+  defaultRate: { page: 60, room: 500 },
+  /** The most `maxRate` takes. */
+  maxRate: { page: 120, room: 1000 },
   /** How many times its share a page can go over before the room drops what it sends. */
   overShare: 3,
-  /** Milliseconds a room gathers changes for before it sends them together. */
+  /** The most milliseconds a room gathers changes for before it sends them together. */
   batchMs: 50,
   /** Bytes in a message from a page: `metadata` and both places, with room for the rest. */
   messageBytes: 10 * 1024,
@@ -40,9 +40,23 @@ export const limits = {
   pingEveryMs: 30_000
 } as const
 
+/** The most messages a second from one page, and from every page in a room together. */
+export interface Rate {
+  page: number
+  room: number
+}
+
 /** How many messages a second each page sends in a room with this many connections. */
-export function pageShare(connections: number): number {
-  return Math.min(limits.messagesPerPage, limits.messagesPerRoom / Math.max(connections, 1))
+export function pageShare({ page, room }: Rate, connections: number): number {
+  return Math.min(page, room / Math.max(connections, 1))
+}
+
+/**
+ * How many milliseconds a room gathers changes for when each page sends this many messages a second. It's a little less
+ * than pages take between two, so while one person moves, none of their messages waits for the one before.
+ */
+export function batchMs(share: number): number {
+  return Math.min(limits.batchMs, 1000 / share - 5)
 }
 
 const encoder = new TextEncoder()

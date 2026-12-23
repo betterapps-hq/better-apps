@@ -74,6 +74,14 @@ export const ping: {
 };
 
 // @public
+export interface Rate {
+    // (undocumented)
+    page: number;
+    // (undocumented)
+    room: number;
+}
+
+// @public
 export type Refusal = "OUTDATED" | "LIMIT_EXCEEDED" | "RATE_LIMITED";
 
 // @public
@@ -83,6 +91,8 @@ export interface ResolvedRules {
     defaults: Sends;
     // (undocumented)
     maxConnections: number;
+    // (undocumented)
+    maxRate: Rate;
     // (undocumented)
     metadata: StandardSchemaV1 | null;
     sends(facts: RoomFacts): Sends;
@@ -159,6 +169,10 @@ export interface RoomRules {
         hidden?: number | false | undefined;
     } | undefined;
     maxConnections?: number | undefined;
+    maxRate?: {
+        page?: number | undefined;
+        room?: number | undefined;
+    } | undefined;
     metadata?: StandardSchemaV1 | undefined;
     sends?: SendsSettings | ((facts: RoomFacts) => SendsSettings) | undefined;
 }
