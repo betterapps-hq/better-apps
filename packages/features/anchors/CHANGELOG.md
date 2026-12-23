@@ -1,8 +1,17 @@
 # Change Log - @better-apps/anchors
 
-<!-- This log was last generated on Wed, 23 Dec 2026 10:58:14 GMT and should not be manually modified. -->
+<!-- This log was last generated on Wed, 23 Dec 2026 11:28:51 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.3.1
+
+Wed, 23 Dec 2026 11:28:51 GMT
+
+### Patches
+
+- Leave ids that React's `useId` makes, such as `_r_1_`, out of new anchors. React numbers them as components mount, so
+  a pin could land on another element for the next viewer. Stored anchors resolve as before (ajcraswell@gmail.com)
 
 ## 0.3.0
 
