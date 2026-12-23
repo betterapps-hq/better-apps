@@ -1,6 +1,6 @@
 import type { Identity } from "better-apps"
 import { limits } from "./config.js"
-import { countBallots, type Asked, type Ballots } from "./decideStep.js"
+import { countBallots, needsEveryone, type Asked, type Ballots } from "./decideStep.js"
 import { getStep, keyOf, type PeopleRequirement, type Requirement } from "./flow.js"
 import { askedAt, type LoadedRun } from "./loadRun.js"
 import {
@@ -17,7 +17,15 @@ import {
 import type { StepRow, VoteTotals } from "./schema.js"
 
 /** How a step stands: what each requirement has so far, those with too few people left, and its votes. */
-export type Count = { asked: readonly Asked[]; short: readonly string[]; votes: VoteTotals[] }
+export type Count = {
+  asked: readonly Asked[]
+  short: readonly string[]
+  votes: VoteTotals[]
+  /** Everyone who could still respond, or `null` when nobody knows. */
+  waiting: readonly Party[] | null
+  /** Those of them it can't be approved without. */
+  needed: readonly Party[]
+}
 
 /** Who has a role: all of them, or `null` when nobody can say, and whether one user does. */
 type RoleHolders = { members: readonly Party[] | null; has: (userId: string) => boolean }
@@ -89,7 +97,7 @@ export async function countStep(
     ].filter(isSomeone)
   )
 
-  const ballotsOf = (requirement: PeopleRequirement): Ballots => {
+  const tally = (requirement: PeopleRequirement): { ballots: Ballots; candidates: Party[] } => {
     const rows = assignments.filter((row) => row.requirement === keyOf(requirement))
     const named = rows.map(partyOf).filter(isSomeone)
     const holders = rows.flatMap(({ role }) => (role === null ? [] : (roles.get(role) ?? [])))
@@ -105,16 +113,26 @@ export async function countStep(
     ).filter((party) => isAsked(party) && !spoke.some((other) => isSamePerson(other.party, party, addresses)))
     const saying = (decision: string) => counted.filter((one) => one.decision === decision).length
     return {
-      approved: saying("approve"),
-      rejected: saying("reject"),
-      abstained: saying("abstain"),
-      waiting: isUnknown ? null : candidates.length
+      ballots: {
+        approved: saying("approve"),
+        rejected: saying("reject"),
+        abstained: saying("abstain"),
+        waiting: isUnknown ? null : candidates.length
+      },
+      candidates
     }
   }
 
+  const waiting: Party[] = []
+  const needed: Party[] = []
+  let isAnyUnknown = false
   const asked = askedAt(plan, step).map((requirement): Asked => {
     if (!("check" in requirement)) {
-      return { requirement, ballots: ballotsOf(requirement) }
+      const { ballots, candidates } = tally(requirement)
+      waiting.push(...candidates)
+      needed.push(...(needsEveryone(requirement, ballots) ? candidates : []))
+      isAnyUnknown ||= ballots.waiting === null
+      return { requirement, ballots }
     }
     const decision = responses.find(({ check }) => check === requirement.check)?.decision
     return { requirement, decision: decision === "approve" || decision === "reject" ? decision : null }
@@ -135,6 +153,8 @@ export async function countStep(
             }
           ]
         : []
-    )
+    ),
+    waiting: isAnyUnknown ? null : uniqueParties(waiting, addresses),
+    needed: uniqueParties(needed, addresses)
   }
 }

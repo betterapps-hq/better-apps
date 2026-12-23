@@ -120,6 +120,16 @@ export function isMet(asked: Asked): boolean {
   return standingOf(asked, false) === "met"
 }
 
+/** Whether a requirement can only be met once everyone who could still respond has. */
+export function needsEveryone(requirement: PeopleRequirement, ballots: Ballots): boolean {
+  const { approved, waiting } = ballots
+  if (waiting === null || waiting === 0) {
+    return false
+  }
+  const allButOne = { ...ballots, approved: approved + waiting - 1, waiting: 1 }
+  return countBallots(requirement, allButOne, false) !== "met"
+}
+
 /**
  * How a step stands: the outcome that decided it, `blocked` when it has nobody left to ask, or `open`. Someone asking for
  * changes ends a step at once, so that isn't counted here.

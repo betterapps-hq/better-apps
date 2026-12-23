@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
-import { flows, refusal, sam, setup } from "../test/app.js"
+import { flows, pathOf, refusal, sam, setup, stepOf } from "../test/app.js"
 import { seniorReview } from "../test/flows.js"
-import type { Flow, FlowPreview } from "./index.js"
+import type { Flow, FlowPreview, Step } from "./index.js"
 
 /** A preview as a line, with passed over steps in brackets. */
 const lineOf = ({ steps, state }: FlowPreview) =>
@@ -137,5 +137,88 @@ describe("preview", () => {
       as("dana")
     )
     expect([steps.length, state]).toEqual([51, "approved"])
+  })
+})
+
+describe("a preview of a `separate` flow", () => {
+  const record = { subjectType: "design", subjectId: "acme-site", flow: "twice" } as const
+  const twice = (first: Step["requires"], second: Step["requires"], rest: Pick<Step, "on" | "deadline"> = {}) => ({
+    twice: {
+      name: "Twice",
+      steps: [
+        { key: "first", requires: first, ...rest },
+        { key: "second", requires: second }
+      ],
+      separate: true
+    } satisfies Flow
+  })
+
+  it("stops where the only person to ask has responded already, as the run does", async () => {
+    const { api, as, given } = setup(twice([{ group: "staff" }], [{ group: "legal" }]))
+    given.groups.staff = [{ userId: "lea" }]
+    given.groups.legal = [{ userId: "lea" }]
+    const { steps, state } = await api.preview(record, as("dana"))
+    expect(lineOf({ steps, state })).toBe("first approve > second blocked > ")
+    expect(steps[1]?.people).toEqual([])
+    const view = await api.approve({ stepId: stepOf(await api.start(record, as("dana"))) }, as("lea"))
+    expect(pathOf(view)).toBe("first approved > second open > running")
+    expect(view.run?.blocked).toBe(true)
+  })
+
+  it("asks the same person again when the flow isn't `separate`", async () => {
+    const { twice: flow } = twice([{ group: "staff" }], [{ group: "staff" }])
+    const { api, as, given } = setup({ twice: { ...flow, separate: false } })
+    given.groups.staff = [{ userId: "lea" }]
+    expect(lineOf(await api.preview(record, as("dana")))).toBe("first approve > second approve > approved")
+  })
+
+  it("leaves nobody out when someone unknown with a role could have rejected it", async () => {
+    const rest = { on: { reject: "second" } }
+    const requires = [{ role: "account-manager" }, { people: [{ userId: "lea" }] }] as const
+    const { api, as, identity } = setup(twice(requires, [{ people: [{ userId: "lea" }] }], rest))
+    // The provider can't list who has a role.
+    Object.assign(identity, { listMembers: undefined })
+    const responses = [{ step: "first", decision: "reject" }] as const
+    expect(lineOf(await api.preview({ ...record, responses }, as("dana")))).toBe(
+      "first reject > second approve > approved"
+    )
+  })
+
+  it("leaves out everyone a step needs, and those a role names", async () => {
+    const everyone = setup(twice([{ group: "legal", count: "all" }], [{ people: [{ userId: "lea" }, sam] }]))
+    const { steps } = await everyone.api.preview(record, everyone.as("dana"))
+    expect(steps[1]?.people.map(({ name }) => name)).toEqual(["Sam Client"])
+
+    const role = setup(twice([{ role: "account-manager", count: 2 }], [{ group: "finance" }]))
+    expect(lineOf(await role.api.preview(record, role.as("dana")))).toBe("first approve > second blocked > ")
+  })
+
+  it("leaves nobody out when any of several people could have responded", async () => {
+    const { api, as } = setup(twice([{ group: "legal" }], [{ group: "legal" }]))
+    const { steps, state } = await api.preview(record, as("dana"))
+    expect(state).toBe("approved")
+    expect(steps[1]?.people.map(({ name }) => name)).toEqual(["Lea Legal", "Lou Legal"])
+  })
+
+  it("leaves out the only person who could have rejected it, and nobody for a deadline or a check", async () => {
+    const rest = { on: { reject: "second", overdue: "second" }, deadline: { dueAfter: 60 } }
+    const answering = async (
+      requires: Step["requires"],
+      response: { decision: "reject" | "overdue"; check?: string }
+    ) => {
+      const { api, as, given } = setup(twice(requires, [{ group: "staff" }], rest))
+      given.groups.staff = [{ userId: "lea" }]
+      return lineOf(await api.preview({ ...record, responses: [{ step: "first", ...response }] }, as("dana")))
+    }
+    expect(await answering([{ group: "staff" }], { decision: "reject" })).toBe("first reject > second blocked > ")
+    expect(await answering([{ group: "staff" }], { decision: "overdue" })).toBe(
+      "first overdue > second approve > approved"
+    )
+    expect(await answering([{ group: "legal" }], { decision: "reject" })).toBe(
+      "first reject > second approve > approved"
+    )
+    expect(await answering([{ group: "staff" }, { check: "brand" }], { decision: "reject", check: "brand" })).toBe(
+      "first reject > second approve > approved"
+    )
   })
 })

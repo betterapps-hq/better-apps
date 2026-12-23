@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { countBallots, decideStep, type Ballots, type Standing } from "./decideStep.js"
+import { countBallots, decideStep, needsEveryone, type Ballots, type Standing } from "./decideStep.js"
 import type { Count, PeopleRequirement, Quorum, Step } from "./flow.js"
 
 const ballots = (approved: number, rejected: number, abstained: number, waiting: number | null): Ballots => ({
@@ -87,6 +87,20 @@ describe("countBallots", () => {
   })
 })
 
+describe("needsEveryone", () => {
+  it("is `true` when a requirement needs all the people it asks", () => {
+    expect(needsEveryone({ group: "legal" }, ballots(0, 0, 0, 1))).toBe(true)
+    expect(needsEveryone({ group: "legal" }, ballots(0, 0, 0, 2))).toBe(false)
+    expect(needsEveryone({ group: "legal", count: 2 }, ballots(0, 0, 0, 2))).toBe(true)
+    expect(needsEveryone({ chosen: "client", count: "all" }, ballots(0, 0, 0, 5))).toBe(true)
+  })
+
+  it("is `false` when nobody is left, or nobody knows who is", () => {
+    expect(needsEveryone({ group: "legal" }, ballots(1, 0, 0, 0))).toBe(false)
+    expect(needsEveryone({ role: "board", count: 2 }, ballots(0, 0, 0, null))).toBe(false)
+  })
+})
+
 describe("every way a group of up to seven can vote", () => {
   const sizes = Array.from({ length: 8 }, (_, size) => size)
   const upTo = (total: number) => Array.from({ length: total + 1 }, (_, value) => value)
@@ -155,6 +169,20 @@ describe("every way a group of up to seven can vote", () => {
         // Those still to vote couldn't take it either way, so it should have been settled.
         return standing === "undecided" && hasQuorum && !(full(true) === "met" && full(false) === "lost")
       })
+      expect(mistakes).toEqual([])
+    }
+  )
+
+  it.each(cases)(
+    "knows when $requirement.count with $requirement.vote can't pass without everyone who's left",
+    ({ requirement }) => {
+      const mistakes = sizes
+        .flatMap(splits)
+        .filter(({ waiting }) => waiting !== 0)
+        .filter((cast) => {
+          const passing = endings(cast).filter((ending) => countBallots(requirement, ending, false) === "met")
+          return needsEveryone(requirement, cast) !== passing.every(({ waiting }) => waiting === 0)
+        })
       expect(mistakes).toEqual([])
     }
   )

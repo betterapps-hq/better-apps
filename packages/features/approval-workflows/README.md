@@ -99,7 +99,9 @@ of those who can see the record by the app's own rules. **Without `canStart`, on
   16 KB. Both are typed from the flow.
 - `startMany({ runs })` starts up to 50 and returns a result for each. They share a `batch`, which their events carry.
 - `preview` takes the same as `start` and returns the steps a run would go through, with who each would ask. It supposes
-  that everyone approves, unless `responses` says otherwise, such as `[{ step: "reviews", decision: "changes" }]`.
+  that everyone approves, unless `responses` says otherwise, such as `[{ step: "reviews", decision: "changes" }]`. In a
+  [`separate`](docs/flows.md#options) flow it leaves out anyone an earlier step couldn't be decided without. When any of
+  several people could have responded there, it can't say which, so it still lists them all.
 - Server code can name the `starter` to start a run for someone else, and set `validUntil`, when its approval runs out.
 
 **A run started in a browser has the `data` and `approvers` that browser sent.** Check them in `hooks.before.start`. A

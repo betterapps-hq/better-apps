@@ -1,14 +1,16 @@
 import { findNextPlace, type NextPlace } from "./advanceRun.js"
 import { stepInfo, withAppErrors } from "./appCode.js"
 import type { Config } from "./config.js"
+import { countStep } from "./countStep.js"
 import { getStep, writtenRoutes, type Outcome } from "./flow.js"
 import { inputs } from "./inputs.js"
 import { engineOf, type Context } from "./loadRun.js"
 import type { PreviewInput, PreviewResponse } from "./options.js"
-import { isSomeone, partyOf, starterOf } from "./people.js"
+import { isSomeone, partyOf, starterOf, type Party } from "./people.js"
 import { requireStarter, runHook } from "./rules.js"
 import type { ResponseRow } from "./schema.js"
 import { draftOf, findStart, newRun, prepareStart } from "./startRun.js"
+import type { Draft } from "./updateRun.js"
 import { toRunPerson, usersById, type RunPerson } from "./viewRuns.js"
 
 /** The most steps a preview follows, for a flow that can go round with everyone approving. */
@@ -61,6 +63,23 @@ function routeResponse(given: PreviewResponse | undefined, place: Place): Respon
   }
 }
 
+/**
+ * Who a step's answer must have come from. Nobody can say which of several people would respond, so that's everyone an
+ * approval needs, or the only person who could have given another answer.
+ */
+async function whoSpoke(
+  draft: Draft,
+  { step, assignments }: Place,
+  decision: Outcome,
+  check: string | undefined
+): Promise<readonly Party[]> {
+  const count = await countStep(draft.engine.identity, { ...draft, step, assignments, responses: [] })
+  if (decision === "approve") {
+    return count.needed
+  }
+  return decision !== "overdue" && check === undefined && count.waiting?.length === 1 ? count.waiting : []
+}
+
 /** Follows a flow without starting it, supposing everyone approves unless `responses` says otherwise. */
 export async function preview(config: Config, context: Context, given: PreviewInput): Promise<FlowPreview> {
   const { responses = [], ...input } = given
@@ -102,6 +121,10 @@ export async function preview(config: Config, context: Context, given: PreviewIn
       return { steps: await describe(), state: null }
     }
     places.push({ place: opened, decision })
+    if (draft.run.definition.separate) {
+      const spoke = await whoSpoke(draft, opened, decision, response?.check)
+      draft.spoken = [...draft.spoken, ...spoke.map((party) => ({ party, step: step.key }))]
+    }
     draft.step = step
     draft.run.progress = move.progress
     next = await withAppErrors(async () => findNextPlace(draft, step, decision, routeResponse(response, opened)))
