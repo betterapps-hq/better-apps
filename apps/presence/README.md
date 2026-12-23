@@ -38,6 +38,16 @@ PRESENCE_SECRET=any-text-with-at-least-32-characters
 pnpm --filter @better-apps/presence-app dev
 ```
 
+## On a Cloudflare account
+
+```sh
+DEPLOY_TARGET=cloudflare pnpm --filter @better-apps/presence-app exec void deploy --platform cloudflare
+```
+
+This puts the app with its rooms on a public `workers.dev` address, as a Worker called `better-apps-presence-demo`. Void
+adds your account's id to `void.lock.json`, so don't commit that change. To take the app down, delete the Worker in
+Cloudflare's dashboard.
+
 ## What's in it
 
 - `src/better-apps.server.ts` picks where rooms are, by whether `PRESENCE_ROOMS_URL` is set, and says who joins.

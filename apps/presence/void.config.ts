@@ -6,6 +6,7 @@ const direct = process.env.DEPLOY_TARGET === "cloudflare"
 export default defineConfig({
   worker: { compatibility_flags: ["nodejs_compat", "global_fetch_strictly_public"] },
   cloudflare: {
+    name: "better-apps-presence-demo",
     main: direct ? "./src/worker.ts" : undefined,
     durable_objects: direct ? { bindings: [{ name: "PRESENCE_ROOM", class_name: "PresenceRoom" }] } : undefined,
     migrations: direct ? [{ tag: "presence-v1", new_sqlite_classes: ["PresenceRoom"] }] : undefined

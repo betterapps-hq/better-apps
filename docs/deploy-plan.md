@@ -115,8 +115,11 @@ So event delivery could run on `void/live`, with clients reloading on a gap.
   beside the main one, which uses `defineDurableObject`.
 
 [`apps/presence`](../apps/presence/README.md) and [`apps/presence-rooms`](../apps/presence-rooms/README.md) run both
-setups locally. Neither has been deployed yet; the presence spec lists
-[what only a deploy can show](../packages/features/presence/docs/spec.md#whats-been-checked).
+setups locally. The first one also ran on a Cloudflare account; the second hasn't been deployed yet. The presence spec
+has [the results, and what's still open](../packages/features/presence/docs/spec.md#whats-been-checked).
+
+A deploy to a Cloudflare account adds the account's id to `void.lock.json`. In a public repository, leave that change
+out of commits: Void 1.18.1 finds the account again from whoever is signed in.
 
 ### Attachments
 

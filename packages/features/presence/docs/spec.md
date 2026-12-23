@@ -5,8 +5,9 @@ what text they've selected, whether they're typing, and whatever else the app wa
 picked. The app decides who joins a record's live room and exactly what the room sends. Nothing about anyone is saved in
 the app's database.
 
-**Status (2026-12-22):** built, and run in both setups on Cloudflare's local runtime. Neither setup has been deployed
-yet. [What's been checked](#whats-been-checked) lists what that leaves open.
+**Status (2026-12-23):** built, and run in both setups on Cloudflare's local runtime. The setup with rooms in the app
+itself also ran on a Cloudflare account. The one with a rooms app hasn't been deployed yet.
+[What's been checked](#whats-been-checked) lists what that leaves open.
 
 The feature's id is `presence`, so it's `presence(...)` in the configuration and `client.presence` in the browser.
 
@@ -667,8 +668,8 @@ If Void's platform starts taking Durable Objects from framework apps, the rooms 
 ### What's been checked
 
 [`apps/presence`](../../../../apps/presence/README.md) and
-[`apps/presence-rooms`](../../../../apps/presence-rooms/README.md) are the two setups, built with Void 1.18.1.
-Everything in the first list ran on one machine, on the runtime Cloudflare's local tools use. Nothing has been deployed.
+[`apps/presence-rooms`](../../../../apps/presence-rooms/README.md) are the two setups, built with Void 1.18.1. The local
+results are from one machine, on the runtime Cloudflare's local tools use.
 
 **On the local runtime:**
 
@@ -692,14 +693,27 @@ Everything in the first list ran on one machine, on the runtime Cloudflare's loc
 
 No connection was closed. That's where the default of 100 and the most of 200 come from.
 
-**Only a real deploy can show that:**
+**On a Cloudflare account, with rooms in the app itself (2026-12-23):**
 
-- a Cloudflare account and a Void platform run it as the local runtime does, a full room included.
+- `apps/presence` deployed with `void deploy --platform cloudflare`, with no database and no secrets.
+- Two people in two tabs of a real browser saw each other, a cursor, selected text and a selected row. Typing wasn't
+  tried there.
+- Tickets worked once, made-up addresses were refused, and a guest whose link doesn't let them join stayed out.
+- A room left quiet for 25 seconds noticed who left.
+- With 80 connections all sending custom values for 8 seconds, half of the updates arrived within 123 ms and 95% within
+  199 ms, the network included. No connection was closed.
+- A second deploy kept the class. The two people who were connected stayed connected while it went live.
+- `list` answered, and after `disconnect` both people were back within 3 seconds.
+
+**Still open, since only a real deploy can show that:**
+
+- a room on a Cloudflare account holds 100 connections or more. The demo's people and guests fill 80 at most.
+- a Void platform runs it as the local runtime does, a full room included.
 - the main app's server reaches a rooms app on the same platform, with the platform's outbound policy off and on. If it
   doesn't, Void's [`callApp()`](https://void.cloud/guide/calling-another-app) reaches another app without its public
   address.
 - pages and the main app's server reach a rooms app that was made public on a platform that requires sign-in.
-- adding the class to an app that's already live works, and a second deploy keeps it.
+- adding the class to an app that's already live works.
 
 ## Left out
 
