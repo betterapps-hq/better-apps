@@ -22,6 +22,7 @@ export const users = [
   { id: "lea", name: "Lea Legal", email: "lea@acme.test", emailVerified: true, orgId: "acme", roles: [] },
   { id: "lou", name: "Lou Legal", email: "lou@acme.test", emailVerified: true, orgId: "acme", roles: [] },
   { id: "mia", name: "Mia", email: "mia@acme.test", emailVerified: true, orgId: "acme", roles: ["account-manager"] },
+  { id: "meg", name: "Meg Manager", email: "meg@acme.test", orgId: "acme", roles: ["manager"] },
   { id: "max", name: "Max", email: "max@acme.test", emailVerified: true, orgId: "acme", roles: ["account-manager"] },
   // Someone from outside the agency, whose address is checked, and someone whose address isn't.
   { id: "cleo", name: "Cleo Client", email: "Cleo@client.test", emailVerified: true, orgId: null, roles: [] },

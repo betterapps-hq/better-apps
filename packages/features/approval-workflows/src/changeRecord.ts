@@ -4,21 +4,13 @@ import { appCodeFor, runInfo } from "./appCode.js"
 import { rulesFor, type Config } from "./config.js"
 import { refuseInput } from "./errors.js"
 import { checkFacts, findFlow } from "./findFlow.js"
+import { sortedJson } from "./json.js"
 import { engineOf, findIn, type Context } from "./loadRun.js"
 import { changeRun } from "./moveRun.js"
 import type { ChangedInput } from "./options.js"
 import { runModel, type RunRow } from "./schema.js"
 import { note, tell, updateRun, type Draft } from "./updateRun.js"
 import { isVisible, viewRuns, type WorkflowRun } from "./viewRuns.js"
-
-/** JSON with every object's keys in order, so the same facts always look the same. */
-function sortedJson(value: unknown): string {
-  return JSON.stringify(value, (_key, inner: unknown) =>
-    typeof inner === "object" && inner !== null && !Array.isArray(inner)
-      ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => (a < b ? -1 : 1)))
-      : inner
-  )
-}
 
 type Change = Pick<ChangedInput, "version" | "title"> & { facts?: Pick<RunRow, "data" | "givenData"> | undefined }
 

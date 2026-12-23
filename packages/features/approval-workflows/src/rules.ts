@@ -102,7 +102,11 @@ export async function requireViewer(context: Context, ref: SubjectRef): Promise<
  */
 export async function runHook<Input>(
   hook: ((args: HookArgs<Input>) => Input | Promise<Input>) | undefined,
-  args: Pick<HookArgs<Input>, "input" | "author"> & { context: Context; loaded?: LoadedRun; step?: StepRow },
+  args: Pick<HookArgs<Input>, "input" | "author"> & {
+    context: Pick<Context, "actor" | "request">
+    loaded?: LoadedRun
+    step?: StepRow
+  },
   schema: StandardSchemaV1<unknown, Input>
 ): Promise<Input> {
   const { input, author, context, loaded, step } = args

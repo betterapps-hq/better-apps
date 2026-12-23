@@ -79,7 +79,9 @@ describe("preview", () => {
       "host changes > starter blocked > "
     )
     const declined = { step: "payment", decision: "reject", check: "payment" } as const
-    expect(lineOf(await api.preview({ ...invoice, responses: [declined] }, as("dana")))).toBe("manager blocked > ")
+    expect(lineOf(await api.preview({ ...invoice, responses: [declined] }, as("dana")))).toBe(
+      "manager approve > finance approve > payment reject > declined approve > payment approve > approved"
+    )
   })
 
   it("stops at a deadline that leads nowhere, and at a step with nobody to ask", async () => {

@@ -71,7 +71,7 @@ export type Step = {
   /** Where each outcome leads, when it isn't the usual place. */
   on?: { readonly [O in Outcome]?: Routes | undefined } | undefined
   deadline?: Deadline | undefined
-  /** Whether the people here make the changes, so a new version doesn't interrupt them. */
+  /** Whether the people here make the changes, so a new version doesn't interrupt them. Such a step can't have a check. */
   revises?: boolean | undefined
   /** Whether the person who started the run can approve here. */
   selfApproval?: boolean | undefined

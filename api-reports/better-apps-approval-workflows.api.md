@@ -6,6 +6,7 @@
 
 import { ActionDefinition } from 'better-apps';
 import type { Actor } from 'better-apps';
+import type { AnchorKind } from '@better-apps/anchors';
 import type { Author } from 'better-apps';
 import { BetterAppsError } from 'better-apps';
 import { BetterAppsEvent } from 'better-apps';
@@ -13,12 +14,20 @@ import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
+import { RouteDefinition } from 'better-apps';
 import type { Share } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
 import type { SubjectArgs } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
+
+// @public
+export type AnchorInput = {
+    kind: string;
+    value: unknown;
+    version?: string | null | undefined;
+};
 
 // @public
 export type BeforeHooks = {
@@ -29,7 +38,9 @@ export type BeforeHooks = {
     abstain?: Hook<ResponseInput> | undefined;
     retract?: Hook<{
         stepId: string;
+        check?: string | undefined;
     }> | undefined;
+    respond?: Hook<CheckResponse> | undefined;
     renew?: Hook<{
         id: string;
     }> | undefined;
@@ -67,8 +78,20 @@ export type ChangedInput = RecordInput & {
 };
 
 // @public
+export type CheckAnswer<Check extends string = string> = {
+    check: Check;
+    decision: CheckDecision;
+    note?: string | undefined;
+    data?: Record<string, unknown> | undefined;
+};
+
+// @public
+export type CheckDecision = Exclude<Decision, "abstain">;
+
+// @public
 export type CheckOptions = {
     name: string;
+    token?: string | undefined;
 };
 
 // Warning: (ae-forgotten-export) The symbol "RequirementBase" needs to be exported by the entry point index.d.ts
@@ -76,6 +99,11 @@ export type CheckOptions = {
 // @public
 export type CheckRequirement = RequirementBase & {
     check: string;
+};
+
+// @public
+export type CheckResponse = CheckAnswer & {
+    stepId: string;
 };
 
 // @public
@@ -183,7 +211,7 @@ export type FlowPreview = {
 // Warning: (ae-forgotten-export) The symbol "ApproversInput" needs to be exported by the entry point index.d.ts
 //
 // @public
-export type FlowStart<F extends Flow> = Omit<StartInput, keyof RecordInput | "flow" | "data" | "approvers"> & DataInput<F> & ApproversInput<F>;
+export type FlowStart<F extends Flow> = Omit<StartInput, keyof RecordInput | "flow" | "anchor" | "data" | "approvers"> & DataInput<F> & ApproversInput<F>;
 
 // @public
 export type HistoryEntry = {
@@ -257,6 +285,13 @@ export type LogDetails = {
 };
 
 // @public
+export type MoveSpotInput<Anchor extends AnchorInput = AnchorInput> = {
+    id: string;
+    anchor?: Anchor | null | undefined;
+    anchorVersion?: string | null | undefined;
+};
+
+// @public
 export type OneOfMany<Result> = ({
     ok: true;
 } & Result) | {
@@ -304,7 +339,7 @@ export type Person = {
 };
 
 // @public
-export type PreviewInput = Omit<StartInput, "starter" | "validUntil"> & {
+export type PreviewInput = Omit<StartInput, "anchor" | "starter" | "validUntil"> & {
     responses?: readonly PreviewResponse[] | undefined;
 };
 
@@ -343,6 +378,14 @@ export type RecordInput<SubjectType extends string = string> = {
 
 // @public
 export type Requirement = CheckRequirement | PeopleRequirement;
+
+// @public
+export type RespondInput = CheckAnswer & ({
+    stepId: string;
+} | (RecordInput & {
+    flow: string;
+    version?: string | undefined;
+}));
 
 // @public (undocumented)
 export type ResponseEventData = {
@@ -488,6 +531,7 @@ export type Starter = {
 // @public
 export type StartInput = RecordInput & {
     flow: string;
+    anchor?: AnchorInput | undefined;
     version?: string | undefined;
     title?: string | undefined;
     data?: Record<string, unknown> | undefined;
@@ -579,6 +623,9 @@ export type WorkflowRun = {
     subjectType: string;
     subjectId: string;
     spot: string | null;
+    anchorKind: string | null;
+    anchor: unknown;
+    anchorVersion: string | null;
     flow: string;
     name: string;
     state: RunState;
@@ -656,6 +703,7 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
     readonly grants: SubjectGrants;
     readonly usesSubjects: string[];
     readonly options: Options;
+    readonly routes: Record<"check" | "respond", RouteDefinition>;
     readonly on: {
         readonly workflows: {
             readonly "run.check": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
@@ -670,6 +718,11 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         spot?: string | undefined;
         flow: string;
         version?: string | undefined;
+        anchor?: {
+        kind: string;
+        value: unknown;
+        version?: string | null | undefined;
+        } | undefined;
         title?: string | undefined;
         data?: Record<string, unknown> | undefined;
         approvers?: Record<string, ({
@@ -703,6 +756,11 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         spot?: string | undefined;
         flow: string;
         version?: string | undefined;
+        anchor?: {
+        kind: string;
+        value: unknown;
+        version?: string | null | undefined;
+        } | undefined;
         title?: string | undefined;
         data?: Record<string, unknown> | undefined;
         approvers?: Record<string, ({
@@ -815,8 +873,10 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         };
         retract: ActionDefinition<StandardSchemaV1<{
         stepId: string;
+        check?: CheckKeyOf<Options> | undefined;
         } & Shown, {
         stepId: string;
+        check?: string | undefined;
         author?: {
         type: "user";
         userId: string;
@@ -964,6 +1024,21 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         changed: ActionDefinition<StandardSchemaV1<ChangedInputOf<Options>, ChangedInput>, {
         runs: WorkflowRun[];
         }> & {
+            serverOnly?: true | undefined;
+        };
+        respond: ActionDefinition<StandardSchemaV1<RespondInputOf<Options>, RespondInput>, WorkflowRun | null> & {
+            serverOnly?: true | undefined;
+        };
+        respondUrl: ActionDefinition<StandardSchemaV1<{
+        stepId: string;
+        check: CheckKeyOf<Options>;
+        }, {
+        stepId: string;
+        check: string;
+        }>, string> & {
+            serverOnly?: true | undefined;
+        };
+        moveSpot: ActionDefinition<StandardSchemaV1<MoveSpotInputOf<Options>, MoveSpotInput>, WorkflowRun> & {
             serverOnly?: true | undefined;
         };
     };
@@ -1118,6 +1193,9 @@ export type WorkflowsOptions = {
         step: StepInfo;
     }) => boolean | undefined | Promise<boolean | undefined>) | undefined;
     dueAt?: ((args: DueAtArgs) => Date | Promise<Date>) | undefined;
+    anchors?: readonly AnchorKind[] | undefined;
+    path?: string | undefined;
+    baseUrl?: string | undefined;
     hooks?: {
         before?: BeforeHooks | undefined;
     } | undefined;
@@ -1130,15 +1208,18 @@ export const workflowSubjectTypes: {
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:89:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:156:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:182:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:291:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:294:13 - (ae-forgotten-export) The symbol "FlowKeyOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:363:9 - (ae-forgotten-export) The symbol "InboxOrg" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:390:9 - (ae-forgotten-export) The symbol "ChangedInputOf" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:72:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:118:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:90:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:167:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:193:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:251:13 - (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:304:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:307:13 - (ae-forgotten-export) The symbol "FlowKeyOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:376:9 - (ae-forgotten-export) The symbol "InboxOrg" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:403:9 - (ae-forgotten-export) The symbol "ChangedInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:408:9 - (ae-forgotten-export) The symbol "RespondInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:420:9 - (ae-forgotten-export) The symbol "MoveSpotInputOf" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:78:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:137:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 
