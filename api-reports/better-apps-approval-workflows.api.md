@@ -97,6 +97,25 @@ export type ChangedInput = RecordInput & {
     data?: Record<string, unknown> | undefined;
 };
 
+// Warning: (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "FlowKeyOf" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "DataInput" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "OrgFlowRecord" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type ChangedInputOf<Options extends WorkflowsOptions> = (RecordInput<SubjectTypeOf<Options>> & {
+    version: string;
+    flow?: undefined;
+    title?: undefined;
+    data?: undefined;
+}) | {
+    [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
+        flow: Key;
+        version?: string | undefined;
+        title?: string | undefined;
+    } & Partial<DataInput<Options["flows"][Key]>>;
+}[FlowKeyOf<Options>] | (OrgFlowRecord<Options> & Pick<ChangedInput, "version" | "title" | "data">);
+
 // @public
 export type CheckAnswer<Check extends string = string> = {
     check: Check;
@@ -142,6 +161,11 @@ export type CreateFlowInput = FlowRef & {
     subjectTypes: readonly string[];
     definition: Definition;
     enabled?: boolean | undefined;
+};
+
+// @public
+export type CreateFlowInputOf<Options extends WorkflowsOptions> = Omit<CreateFlowInput, "subjectTypes"> & {
+    subjectTypes: readonly OrgSubjectTypeOf<Options>[];
 };
 
 // @public
@@ -259,11 +283,32 @@ export type FlowRef = {
     orgId?: string | null | undefined;
 };
 
-// Warning: (ae-forgotten-export) The symbol "DataInput" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "ApproversInput" needs to be exported by the entry point index.d.ts
 //
 // @public
 export type FlowStart<F extends Flow> = Omit<StartInput, keyof RecordInput | "flow" | "anchor" | "data" | "approvers"> & DataInput<F> & ApproversInput<F>;
+
+// @public
+export type FollowData = {
+    records: SubjectRef[];
+    moved: boolean;
+};
+
+// @public
+export type ForgetData = {
+    who: {
+        userId: string;
+    } | {
+        personId: string;
+    };
+    orgId: string | null;
+    erasedId: string | null;
+    name: string | null;
+    from: {
+        table: "flow" | "run";
+        after: string | null;
+    };
+};
 
 // @public
 export type HistoryEntry = {
@@ -295,6 +340,11 @@ export type HookArgs<Input> = {
     actor: Actor | null;
     author: Author | null;
     request: Request | null;
+};
+
+// @public
+export type InboxOrg = {
+    orgId?: string | null | undefined;
 };
 
 // @public (undocumented)
@@ -343,6 +393,11 @@ export type MoveSpotInput<Anchor extends AnchorInput = AnchorInput> = {
     anchor?: Anchor | null | undefined;
     anchorVersion?: string | null | undefined;
 };
+
+// Warning: (ae-forgotten-export) The symbol "AnchorOf" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type MoveSpotInputOf<Options extends WorkflowsOptions> = MoveSpotInput<AnchorOf<Options["anchors"]>>;
 
 // @public
 export type OneOfMany<Result> = ({
@@ -399,6 +454,13 @@ export type OverrideInput = {
     decision?: Exclude<Decision, "abstain"> | undefined;
     to?: string | undefined;
     note?: string | undefined;
+};
+
+// @public
+export type OverrideInputOf<Options extends WorkflowsOptions> = Omit<OverrideInput, "to"> & {
+    to?: "approved" | "rejected" | {
+        [Key in FlowKeyOf<Options>]: StepKeyOf<Options["flows"][Key]>;
+    }[FlowKeyOf<Options>] | ([OrgSubjectTypeOf<Options>] extends [never] ? never : string & Record<never, never>) | undefined;
 };
 
 // @public
@@ -505,6 +567,16 @@ export type RespondInput = CheckAnswer & ({
     stepId: string;
 } | (RecordInput & {
     flow: string;
+    version?: string | undefined;
+}));
+
+// Warning: (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type RespondInputOf<Options extends WorkflowsOptions> = CheckAnswer<CheckKeyOf<Options>> & ({
+    stepId: string;
+} | (RecordInput<SubjectTypeOf<Options>> & {
+    flow: RunFlowKeyOf<Options>;
     version?: string | undefined;
 }));
 
@@ -639,6 +711,15 @@ export type RunViewer = {
 };
 
 // @public
+export type ShownAuthor = {
+    type: "user";
+    userId: string;
+} | {
+    type: "external";
+    id: string;
+};
+
+// @public
 export type Starter = {
     userId: string;
 } | {
@@ -681,6 +762,11 @@ export type StepInfo = {
     name: string;
 };
 
+// @public
+export type StepKeyOf<F extends Flow> = F["steps"][number]["key"] | (F["detours"] extends readonly (infer Detour extends {
+    key: string;
+})[] ? Detour["key"] : never) | "starter";
+
 // Warning: (ae-forgotten-export) The symbol "stepStates" needs to be exported by the entry point index.d.ts
 //
 // @public
@@ -706,6 +792,9 @@ export type SubjectRules = {
 export type UpdateFlowInput = FlowRef & Partial<Pick<CreateFlowInput, "subjectTypes" | "definition" | "enabled">> & {
     ifVersion?: number | undefined;
 };
+
+// @public
+export type UpdateFlowInputOf<Options extends WorkflowsOptions> = Omit<UpdateFlowInput, "subjectTypes"> & Partial<Pick<CreateFlowInputOf<Options>, "subjectTypes">>;
 
 // @public
 export type Validity = {
@@ -1598,23 +1687,13 @@ export const workflowSubjectTypes: {
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:107:9 - (ae-forgotten-export) The symbol "ForgetData" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:108:9 - (ae-forgotten-export) The symbol "FollowData" needs to be exported by the entry point index.d.ts
 // dist/feature.d.ts:126:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
 // dist/feature.d.ts:203:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
 // dist/feature.d.ts:229:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:287:13 - (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:340:9 - (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:343:13 - (ae-forgotten-export) The symbol "RunFlowKeyOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:412:9 - (ae-forgotten-export) The symbol "InboxOrg" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:450:9 - (ae-forgotten-export) The symbol "OverrideInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:474:9 - (ae-forgotten-export) The symbol "CreateFlowInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:483:9 - (ae-forgotten-export) The symbol "UpdateFlowInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:529:9 - (ae-forgotten-export) The symbol "ChangedInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:542:9 - (ae-forgotten-export) The symbol "RespondInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:570:9 - (ae-forgotten-export) The symbol "MoveSpotInputOf" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:80:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:177:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:355:5 - (ae-forgotten-export) The symbol "RunFlowKeyOf" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:419:5 - (ae-forgotten-export) The symbol "OrgSubjectTypeOf" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

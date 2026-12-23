@@ -17,6 +17,7 @@ import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
+import { JsonValue } from 'better-apps/client';
 import { RouteDefinition } from 'better-apps';
 import type { Serialized } from 'better-apps/client';
 import type { Share } from 'better-apps';
@@ -47,7 +48,7 @@ export function createWorkflowsClient<App = BetterApp>(client: BetterAppsClient<
 
 // @public
 export type DehydratedWorkflows = {
-    reads: Record<string, unknown>;
+    reads: Record<string, JsonValue>;
 };
 
 // Warning: (ae-forgotten-export) The symbol "FlowKeyOf" needs to be exported by the entry point react.d.ts

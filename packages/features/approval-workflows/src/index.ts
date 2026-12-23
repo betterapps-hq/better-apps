@@ -1,3 +1,4 @@
+export type { ShownAuthor } from "./caller.js"
 export { WorkflowsError, type WorkflowsErrorCode } from "./errors.js"
 export {
   workflowsEvents,
@@ -6,6 +7,8 @@ export {
   type EventResponse,
   type EventRun,
   type EventStep,
+  type FollowData,
+  type ForgetData,
   type ResponseEventData,
   type RunEndedData,
   type ValidityEventData,
@@ -32,7 +35,7 @@ export type {
 } from "./flow.js"
 export type { FlowProblem } from "./checkFlow.js"
 export type { HistoryEntry, HistoryPage } from "./history.js"
-export type { InboxPage } from "./inbox.js"
+export type { InboxOrg, InboxPage } from "./inbox.js"
 export type { OneOfMany } from "./oneOfMany.js"
 export type { OrganizationEntry, OrganizationHistoryInput, OrganizationHistoryPage } from "./organizationHistory.js"
 export type { OrganizationFlow, OrganizationFlowSummary } from "./orgFlows.js"
@@ -41,32 +44,39 @@ export type {
   BeforeHooks,
   CancelInput,
   ChangedInput,
+  ChangedInputOf,
   CheckAnswer,
   CheckDecision,
   CheckOptions,
   CheckResponse,
   ConditionArgs,
   CreateFlowInput,
+  CreateFlowInputOf,
   DueAtArgs,
   ExtendInput,
   FlowRef,
   FlowStart,
   HookArgs,
   MoveSpotInput,
+  MoveSpotInputOf,
   OverrideInput,
+  OverrideInputOf,
   PreviewInput,
   PreviewResponse,
   ReassignInput,
   RecordInput,
   RespondInput,
+  RespondInputOf,
   ResponseInput,
   RouteResponse,
   RunInfo,
   StartInput,
   Starter,
   StepInfo,
+  StepKeyOf,
   SubjectRules,
   UpdateFlowInput,
+  UpdateFlowInputOf,
   WorkflowsOptions
 } from "./options.js"
 export type { EventPerson } from "./people.js"
