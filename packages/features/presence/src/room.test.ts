@@ -441,22 +441,22 @@ describe("a room that slept", () => {
         throw error
       }
     }
-    const arrival = (userId: string): Arrival => ({
+    const arrival = (userId: string, tab = userId): Arrival => ({
       key: `user:${userId}`,
       type: "user",
       name: userId,
       image: null,
       userId,
       limited: false,
-      tab: userId,
+      tab,
       checkedAt: Date.now(),
       ttl: 900_000
     })
     const ref = { ...invoice, orgId: "acme" }
     const start = (rules = subjects) => {
       const room = createRoom(host, resolveSubjects(rules))
-      const enter = (userId: string): Socket => {
-        const answer = room.join(ref, arrival(userId))
+      const enter = (userId: string, tab?: string): Socket => {
+        const answer = room.join(ref, arrival(userId, tab))
         const socket: Socket = { state: null, messages: [], code: null }
         const isIn = room.open("ticket" in answer ? answer.ticket : "", () => {
           sockets.push(socket)
@@ -487,6 +487,44 @@ describe("a room that slept", () => {
     after.message(ada, JSON.stringify({ status: "present" }))
     await tick()
     expect(bob.messages[0]?.people).toMatchObject([{ name: "ada", cursor: place("#a") }, { name: "bob" }])
+  })
+
+  it("tells pages about a connection that closed before it woke", async () => {
+    const { start } = sleeper()
+    const before = start()
+    const [ada, bob, tab] = [before.enter("ada"), before.enter("bob"), before.enter("bob", "second")]
+    before.message(tab, JSON.stringify({ used: true, cursor: place("#a") }))
+    await tick()
+    const id = before.list()[1]?.id
+    ada.messages.splice(0)
+    bob.messages.splice(0)
+    // The host drops a closing socket first, and wakes the room for it after.
+    tab.code = 1000
+    const after = start()
+    after.closed(tab)
+    await tick()
+    expect(ada.messages.splice(0)).toEqual([{ changes: [{ id, cursor: null }] }])
+    expect(bob.messages.at(-1)).toEqual({ current: true })
+    bob.code = 1000
+    const later = start()
+    later.closed(bob)
+    await tick()
+    expect(ada.messages.splice(0)).toEqual([{ left: [id] }])
+    expect(later.list()).toMatchObject([{ name: "ada" }])
+  })
+
+  it("says nothing more about a connection it ended itself", async () => {
+    const { start } = sleeper()
+    const room = start()
+    const [ada, bob] = [room.enter("ada"), room.enter("bob")]
+    await tick()
+    room.disconnect("bob")
+    await tick()
+    expect(ada.messages.at(-1)).toHaveProperty("left")
+    ada.messages.splice(0)
+    start().closed(bob)
+    await tick()
+    expect(ada.messages).toEqual([])
   })
 
   it("keeps tickets and disconnects", async () => {

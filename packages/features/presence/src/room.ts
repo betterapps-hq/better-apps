@@ -306,6 +306,8 @@ export function createRoom<Socket extends object>(
     }
     forget(connection)
     try {
+      // Nothing is left to say about it when the host reports it closed, which may be after the room slept.
+      host.save(connection.socket, new Uint8Array())
       host.close(connection.socket, reason ? closeCodes[reason] : 1001, reason ?? "")
     } catch {
       // It's closed already.
@@ -390,10 +392,30 @@ export function createRoom<Socket extends object>(
     return connection
   }
 
+  const savedWith = (socket: Socket) => (ref && subjects.has(ref.subjectType) ? decodeTab(host.load(socket)) : null)
+
+  /** Takes a person's tabs as pages last heard of them. */
+  const remember = (tabs: Connection<Socket>[]) => {
+    for (const [index, tab] of tabs.entries()) {
+      tab.isCurrent = index === 0
+      shown.set(tab.id, showPerson(tabs, sends ?? sendsNothing))
+    }
+  }
+
+  /** A connection that closed before the room woke, so `restore` never saw it. Pages still show its person. */
+  const missed = (socket: Socket): Connection<Socket> | null => {
+    const saved = savedWith(socket)
+    const connection = saved && add(socket, saved, true)
+    if (connection) {
+      remember(byPerson(connections.values()).get(connection.id) ?? [])
+    }
+    return connection
+  }
+
   /** Picks up the connections that were open when the room fell asleep. */
   const restore = () => {
     for (const socket of host.sockets()) {
-      const saved = ref && subjects.has(ref.subjectType) ? decodeTab(host.load(socket)) : null
+      const saved = savedWith(socket)
       if (saved) {
         add(socket, saved, true)
       } else {
@@ -403,12 +425,8 @@ export function createRoom<Socket extends object>(
       }
     }
     // Pages last heard about everyone here, including anyone whose time ran out since.
-    for (const [id, tabs] of byPerson(connections.values())) {
-      shown.set(id, showPerson(tabs, sends ?? sendsNothing))
-      const [current] = tabs
-      if (current) {
-        current.isCurrent = true
-      }
+    for (const tabs of byPerson(connections.values()).values()) {
+      remember(tabs)
     }
     share = pageShare(connections.size)
     const now = Date.now()
@@ -572,7 +590,7 @@ export function createRoom<Socket extends object>(
       touch(connection)
     },
     closed(socket) {
-      const connection = connections.get(socket)
+      const connection = connections.get(socket) ?? missed(socket)
       if (connection) {
         forget(connection)
         if (connections.size === 0) {
