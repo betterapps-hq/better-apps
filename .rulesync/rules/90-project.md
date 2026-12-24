@@ -45,7 +45,7 @@ them with `--no-verify`.
 
 - `packages/core`, `packages/features`, `packages/adapters`, `packages/integrations`, `packages/tooling`: published
   packages, grouped by role. An adapter's name starts with the slot it fills, such as `identity-` or `database-`.
-- `apps/example`: the example app.
+- `demos/*`: demo apps, such as `demos/example`. Each runs the features that fit it.
 - `internal/`: private shared config and repo tools (`@repo/typescript-config`, `@repo/oxlint-config`,
   `@repo/api-tools`). Never published.
 
