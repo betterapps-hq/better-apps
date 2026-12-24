@@ -1,6 +1,7 @@
 // A test app where people book time with Maya and Theo at a studio, and with Hal, who works alone. An `audit` feature
 // records every message it's delivered, and a `links` feature lets a request open the links its `x-links` header lists,
 // the way a short link does.
+import { DatabaseSync } from "node:sqlite"
 import { testDatabase, testIdentity, type TestDatabase, type TestUser } from "@better-apps/testing"
 import {
   createBetterApps,
@@ -255,17 +256,25 @@ export async function openTeam(
   return eventType.id
 }
 
+/** The values that Cloudflare D1 takes in one statement. */
+const mostValues = 100
+
 /**
- * Refuses the queries a request makes past the 50 that Cloudflare D1 allows on its free plan. Only what runs through the
- * function it returns is limited, each time as a request of its own.
+ * Refuses the queries a request makes past the 50 that Cloudflare D1 allows on its free plan, and one with more values
+ * than D1 takes. Only what runs through the function it returns is limited, each time as a request of its own.
  */
 export function limitQueries({ sqlite }: Pick<TestDatabase, "sqlite">, most = 50) {
-  const prepare = sqlite.prepare.bind(sqlite)
+  // Never one that is limited already, for a test that does this twice.
+  const prepare = DatabaseSync.prototype.prepare.bind(sqlite)
   let left = Infinity
   vi.spyOn(sqlite, "prepare").mockImplementation((sql) => {
     left -= 1
     if (left < 0) {
       throw new Error("Too many queries for one request.")
+    }
+    const values = sql.split("?").length - 1
+    if (left < Infinity && values > mostValues) {
+      throw new Error(`${values} values in one statement: ${sql.slice(0, 200)}`)
     }
     return prepare(sql)
   })

@@ -1600,6 +1600,8 @@ while (!(await app.api.scheduling.removeUser({ userId })).done);
 
 - Places they still have ahead are cancelled, by the rule [`removed`](#who-or-what-ended-it), and go to whoever is next.
   Hosts hear about it, without a name.
+- They also give up their place in what a host had cancelled, so they aren't in it when the host brings it back. Nobody
+  hears about that again.
 - Their name, address, `additionalFields`, reasons, comments and what [scheduling's own log](tables.md) says about them
   are cleared. Reminders leave them out.
 - The log knows what someone made, so [nothing has to be read from end to end](tables.md#indexes).
