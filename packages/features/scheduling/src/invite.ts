@@ -1,56 +1,21 @@
 import { openEvent } from "./access.js"
+import { readAlreadyIn } from "./alreadyIn.js"
 import { byStaff, logEvent, makeChange, send } from "./change.js"
 import { requireStaffOf } from "./changeEvent.js"
 import type { Config } from "./config.js"
-import { engineOf, findIn, isPresent, type Context, type Engine } from "./engine.js"
+import { engineOf, type Context } from "./engine.js"
 import { forbid, SchedulingError } from "./errors.js"
 import type { Parsed } from "./inputs.js"
-import { partOfIt, readDirectory, type LoadedEvent } from "./load.js"
+import { readDirectory } from "./load.js"
 import { aboutBooking } from "./messages.js"
-import { addBooking, toBooker, type Booker } from "./newEvent.js"
+import { addBooking, toBooker } from "./newEvent.js"
 import { hasStarted, refuse } from "./notice.js"
 import { addPlace, hostIds } from "./places.js"
 import type { Booking } from "./records.js"
 import { requireMembers, runHook } from "./rules.js"
-import { attendeeModel, bookingModel, type AttendeeRow, type BookingRow } from "./schema.js"
 import { toBooking, toEvent } from "./views.js"
 
 type Named = Parsed<"invite">["people"][number]
-
-/** Finds out who of some people has a place in an event already, or was asked to come, by their account or address. */
-async function readAlreadyIn(
-  { db }: Engine,
-  { event }: LoadedEvent,
-  people: readonly Booker[]
-): Promise<{ userIds: Set<string | null>; emails: Set<string | null> }> {
-  const inEvent = [
-    { field: "eventId", value: event.id },
-    { field: "role", value: "attendee" },
-    { field: "status", operator: "in" as const, value: partOfIt }
-  ]
-  const [places, bookings] = await Promise.all([
-    findIn<Pick<AttendeeRow, "userId">>(
-      db,
-      attendeeModel,
-      "userId",
-      people.map(({ userId }) => userId).filter(isPresent),
-      inEvent,
-      ["userId"]
-    ),
-    findIn<Pick<BookingRow, "email">>(
-      db,
-      bookingModel,
-      "email",
-      people.map(({ email }) => email).filter(isPresent),
-      [{ from: attendeeModel, field: "bookingId", matches: inEvent }],
-      ["email"]
-    )
-  ])
-  return {
-    userIds: new Set(places.map(({ userId }) => userId)),
-    emails: new Set(bookings.map(({ email }) => email))
-  }
-}
 
 export async function invite(
   config: Config,
@@ -101,7 +66,7 @@ export async function invite(
       }
       const { userIds: accounts, emails } = await readAlreadyIn(
         engine,
-        loaded,
+        event.id,
         named.map(({ booker }) => booker)
       )
       for (const userId of hostIds(loaded)) {

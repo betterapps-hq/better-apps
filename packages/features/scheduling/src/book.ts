@@ -1,5 +1,5 @@
-import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields.js"
 // Booking a time: an open slot, or a seat in an event that someone else booked at that time.
+import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields.js"
 import { teamAt, readOverlaps, withBreaks, type Host } from "./availability.js"
 import {
   aboutNew,
@@ -15,14 +15,23 @@ import {
 } from "./booker.js"
 import { logEvent, makeChange, send, type Draft } from "./change.js"
 import type { Config } from "./config.js"
-import { engineOf, isPresent, type Context, type Engine } from "./engine.js"
+import { engineOf, findIn, isPresent, type Context, type Engine } from "./engine.js"
 import { refuseInput, SchedulingError } from "./errors.js"
 import { isOpenNow, isStaffOf, openEventType, readHosts, type OpenEventType } from "./eventTypes.js"
 import { freeRanges } from "./freeTimes.js"
 import { bookableAs, readHostDays, requireBooking } from "./getAvailability.js"
 import { sizeOf, teamOf, withHost } from "./hosting.js"
-import { joinEvent, joinPlace, placesOf } from "./joinEvent.js"
-import { readDirectory, type BookedEvent, type LoadedBooking, type LoadedEvent } from "./load.js"
+import { joinEvent, joinPlace, placesOf, sayYes } from "./joinEvent.js"
+import {
+  withBookings,
+  as,
+  partOfIt,
+  readDirectory,
+  type BookedEvent,
+  type LoadedBooking,
+  type LoadedEvent,
+  type Placed
+} from "./load.js"
 import { minute } from "./localTime.js"
 import { addBooking, addEvent, toBooker } from "./newEvent.js"
 import { refuse } from "./notice.js"
@@ -32,7 +41,13 @@ import { isWithin } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import { endInTheWay } from "./requests.js"
 import { requireAttendees, requireStaff, runHook } from "./rules.js"
-import type { EventSettings, EventTypeHostRow, EventTypeSettings } from "./schema.js"
+import {
+  attendeeModel,
+  type AttendeeRow,
+  type EventSettings,
+  type EventTypeHostRow,
+  type EventTypeSettings
+} from "./schema.js"
 import { findShared, isInWindow, loadShared, type Shared } from "./seats.js"
 import { setTimer } from "./timers.js"
 
@@ -174,19 +189,38 @@ async function pickSeat(
   return null
 }
 
-/** Gives the people who come along a booking and a place of their own. Everyone's time is held. */
+/**
+ * Gives the people who come along a booking and a place of their own. Whoever was invited to the event before gets
+ * their place on that booking. Everyone's time is held.
+ */
 function placeOthers(
   draft: Draft,
   booked: BookedEvent,
   userIds: readonly string[],
-  directory: Parameters<typeof toBooker>[0]
+  { directory, known }: { directory: Parameters<typeof toBooker>[0]; known: readonly Placed[] }
 ): BookedEvent[] {
   const { event } = booked
   return userIds.map((userId) => {
+    const before = known.find(({ place }) => place.userId === userId)
+    if (before) {
+      const invited = as(booked, before)
+      sayYes(draft, invited)
+      return invited
+    }
     const booking = addBooking(draft, { ...toBooker(directory, userId), isInvited: true })
     logEvent(draft, event, "invited", { bookingId: booking.id })
     return addPlace(draft, booked, booking, { status: "confirmed", takesNumber: true })
   })
+}
+
+/** The places that some people have in an event already, or were invited to. */
+async function readKnown(engine: Engine, { event }: LoadedEvent, userIds: readonly string[]): Promise<Placed[]> {
+  const rows = await findIn<AttendeeRow>(engine.db, attendeeModel, "userId", userIds, [
+    { field: "eventId", value: event.id },
+    { field: "role", value: "attendee" },
+    { field: "status", operator: "in", value: partOfIt }
+  ])
+  return withBookings(engine, rows)
 }
 
 async function bookSlot(
@@ -275,30 +309,38 @@ async function bookSlot(
       }
       await readNumbers(draft, [booker.userId, ...others].filter(isPresent))
       const place = await findPlace(draft)
-      if ("joined" in place && place.joined.place) {
-        return { loaded: await joinPlace(draft, place.joined, wanted), overlaps: [] }
+      const joined = "joined" in place ? place.joined : null
+      // Read after the event's own number, so nobody can be invited in between.
+      const known = joined ? await readKnown(engine, joined, others) : []
+      if (joined?.place) {
+        const isThere = (userId: string) =>
+          hostIds(joined).includes(userId) || known.some((one) => one.place.userId === userId)
+        if (!others.every(isThere)) {
+          const message = "Whoever this is for has a place then already. Invite the others to that event instead."
+          refuse({ code: "CONFLICT", message })
+        }
+        return { loaded: await joinPlace(draft, joined, wanted), overlaps: [] }
       }
       if (attendeeIds.length > 0 && !isWithin(await freeRanges(engine, attendeeIds, time), time)) {
         refuse({ code: "TAKEN", message: "Someone who comes along isn't free then. Pick another time." })
       }
       const hosts = "hosts" in place ? place.hosts : []
       const event =
-        "joined" in place
-          ? place.joined
-          : addEvent(
-              draft,
-              {
-                orgId: row.orgId,
-                eventTypeId: row.id,
-                title: row.title,
-                description: row.settings.description,
-                startTime,
-                endTime: new Date(time.end),
-                timeZone: hosts[0]?.schedule?.timeZone ?? booker.timeZone ?? "UTC",
-                settings: settingsOf(row.settings)
-              },
-              hosts.map(({ userId }) => userId)
-            )
+        joined ??
+        addEvent(
+          draft,
+          {
+            orgId: row.orgId,
+            eventTypeId: row.id,
+            title: row.title,
+            description: row.settings.description,
+            startTime,
+            endTime: new Date(time.end),
+            timeZone: hosts[0]?.schedule?.timeZone ?? booker.timeZone ?? "UTC",
+            settings: settingsOf(row.settings)
+          },
+          hosts.map(({ userId }) => userId)
+        )
       // The ones who attend every time had a turn too, for when that changes.
       giveTurns(draft, hosts)
       const booked = placeBooker(draft, event, wanted, {
@@ -312,7 +354,7 @@ async function bookSlot(
         draft,
         booked,
         others.filter((userId) => !attending.includes(userId)),
-        directory
+        { directory, known }
       )
       setTimer(draft, booked.event)
       const { loaded, type, data } = aboutNew(engine, booked, directory, along)

@@ -1,5 +1,6 @@
 // Moving a booking, and a host who asks for another time.
 import { isStaff, type OpenBooking, type ShownBooking } from "./access.js"
+import { readAlreadyIn } from "./alreadyIn.js"
 import { isFree, readOverlaps, teamAt, withBreaks, type Host } from "./availability.js"
 import { byForDate, changeOpened, dateIn, isTheirs, requireTheirs } from "./bookingChange.js"
 import { byStaff, changeEvent, changePlace, logEvent, send, type Draft } from "./change.js"
@@ -160,7 +161,17 @@ async function moveOut(draft: Draft, loaded: BookedEvent, move: Move): Promise<B
     there = addEvent(draft, copy, hostIds(loaded))
     await giveTurnsFor(draft, there, hostIds(there))
   }
-  const moved = movePlaces(draft, loaded, there, { people, reason })
+  const { userIds, emails } =
+    toJoin && people.length > 0
+      ? await readAlreadyIn(
+          draft.engine,
+          toJoin.event.id,
+          people.map((one) => one.booking)
+        )
+      : { userIds: new Set(), emails: new Set() }
+  const isThere = ({ booking: { userId, email } }: Placed) =>
+    (userId !== null && userIds.has(userId)) || (email !== null && emails.has(email))
+  const moved = movePlaces(draft, loaded, there, { people, isThere, reason })
   const left: LoadedEvent = { ...loaded, place: null, booking: null }
   if (hold) {
     holdHosts(draft, left, hold)
@@ -269,7 +280,8 @@ async function move(
         confirmPlace(draft, moved)
       }
       placeAt(draft, moved, { reason, isByBooker })
-      if (staysInEvent && people.length > 0) {
+      if (staysInEvent) {
+        // Also for the rows of whoever left, which say when the event is.
         bringEveryone(draft, moved, people, { reason, isMoved: true, except: [place] })
       }
       const details = there.id === event.id ? null : { previousEventId: event.id }

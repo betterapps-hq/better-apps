@@ -13,6 +13,7 @@ import {
   type Placed
 } from "./load.js"
 import { takeNextNumbers, takeNumber } from "./numbers.js"
+import { pagesOf } from "./pagesOf.js"
 import { attendeeModel, eventTypeHostModel, type AttendeeRow, type EventRow, type EventTypeHostRow } from "./schema.js"
 
 export const hostIds = ({ hosts }: Pick<LoadedEvent, "hosts">): string[] =>
@@ -183,8 +184,10 @@ export function bringEveryone(
     busyFrom: startTime,
     busyTo: endTime
   }
-  changeEveryone(draft, loaded, people, { status: ["confirmed", "pending"], except, where: isOpen }, everyone)
-  changeEveryone(draft, loaded, people, { status: ["invited"], except }, time)
+  if (people.some((one) => !except.includes(one.place))) {
+    changeEveryone(draft, loaded, people, { status: ["confirmed", "pending"], except, where: isOpen }, everyone)
+    changeEveryone(draft, loaded, people, { status: ["invited"], except }, time)
+  }
   if (isMoved) {
     changeEveryone(draft, loaded, people, { status: ["pending", "declined", "cancelled"], except }, { startTime })
   }
@@ -490,17 +493,45 @@ export function placeAt(
   takeOwnNumber(draft, place)
 }
 
+type Moving = {
+  /** Those who were asked along. */
+  people: readonly Placed[]
+  /** Whether someone is part of the other event already. */
+  isThere: (one: Placed) => boolean
+  reason: string | null
+}
+
+/** The ids in one statement. D1 takes 100 values in it, and the rest of it has some too. */
+const placesAtOnce = 80
+
 /**
  * Takes a booking, and the people who were asked along with it, out of one event and into another. Their rows go with
- * them, so each keeps its booking and its number.
+ * them, so each keeps its booking and its number. Someone who's in the other one already keeps the place they have
+ * there, and the one they had ends.
  */
 export function movePlaces(
   draft: Draft,
   from: BookedEvent,
   to: LoadedEvent,
-  { people, reason }: { people: readonly Placed[]; reason: string | null }
+  { people: everyone, isThere, reason }: Moving
 ): BookedEvent {
   const { place, booking } = from
+  const [stopping, people] = [everyone.filter(isThere), everyone.filter((one) => !isThere(one))]
+  if (stopping.length > 0) {
+    const ending = { reason, endedBy: draft.by.changedBy, endedById: draft.by.userId }
+    const free = { busyFrom: null, busyTo: null, answerBy: null, updatedAt: draft.engine.now }
+    for (const some of pagesOf(stopping, placesAtOnce)) {
+      const only: Where = { field: "id", operator: "in", value: some.map((one) => one.place.id) }
+      some.forEach((one) => count(from, one.place.status, null))
+      changeEveryone(
+        draft,
+        from,
+        some,
+        { status: partOfIt, where: [only] },
+        { ...free, ...ending, status: "cancelled" }
+      )
+    }
+  }
   const { id: eventId, startTime, endTime, settings } = to.event
   const there = { ...forgetOldTime, eventId, startTime, reason, updatedAt: draft.engine.now }
   const busy = { busyFrom: startTime, busyTo: endTime, answerBy: to.hosts[0]?.answerBy ?? null }

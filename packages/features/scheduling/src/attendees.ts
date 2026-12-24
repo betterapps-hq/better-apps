@@ -9,28 +9,18 @@ import { engineOf, findIn, isPresent, requireActor, type Context, type Engine } 
 import { forbid, SchedulingError } from "./errors.js"
 import { whereAnswer } from "./filters.js"
 import type { Parsed } from "./inputs.js"
-import { isBooked, isPartOfIt, partOfIt, type Placed } from "./load.js"
+import { withBookings, isBooked, isPartOfIt, partOfIt } from "./load.js"
 import { hasStarted, refuse } from "./notice.js"
 import { pagesOf } from "./pagesOf.js"
 import type { Attendee, AttendeeCounts, BookingStatus } from "./records.js"
 import { runHook } from "./rules.js"
-import { attendeeModel, bookingModel, type AttendeeRow, type BookingRow, type EventRow } from "./schema.js"
+import { attendeeModel, type AttendeeRow, type EventRow } from "./schema.js"
 import { toAttendee, toEvent } from "./views.js"
 
 const inEvent = ({ id }: Pick<EventRow, "id">): Where[] => [
   { field: "eventId", value: id },
   { field: "role", value: "attendee" }
 ]
-
-/** Adds the booking of each of some places, in the same order. */
-async function addBookings({ db }: Engine, places: readonly AttendeeRow[]): Promise<Placed[]> {
-  const ids = places.map(({ bookingId }) => bookingId).filter(isPresent)
-  const bookings = new Map((await findIn<BookingRow>(db, bookingModel, "id", ids)).map((one) => [one.id, one]))
-  return places.flatMap((place) => {
-    const booking = bookings.get(place.bookingId ?? "")
-    return booking ? [{ place, booking }] : []
-  })
-}
 
 /** The statuses that rows have for the ones that are asked for. In a cancelled event, everyone's place is cancelled. */
 function savedAs(asked: readonly BookingStatus[] | undefined, isCancelled: boolean): BookingStatus[] {
@@ -160,7 +150,7 @@ export async function listAttendees(
   // A request that ran out is over, also before its timer has saved that.
   const isOver = ({ status: saved, answerBy }: AttendeeRow) =>
     saved === "pending" && answerBy !== null && answerBy <= engine.now
-  const people = await addBookings(
+  const people = await withBookings(
     engine,
     page.filter((row) => !isOver(row))
   )
@@ -200,7 +190,7 @@ export async function markAttendance(
     marks.map(({ id }) => id),
     isMarked
   )
-  const people = await addBookings(engine, marks.map(({ id }) => rows.find((row) => row.id === id)).filter(isPresent))
+  const people = await withBookings(engine, marks.map(({ id }) => rows.find((row) => row.id === id)).filter(isPresent))
   if (people.length < marks.length) {
     throw new SchedulingError("CONFLICT", "Someone in the list isn't in this event any more. Look at it again.")
   }

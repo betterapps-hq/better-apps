@@ -13,6 +13,7 @@ import {
   loadEvent,
   partOfIt,
   readDirectory,
+  type BookedEvent,
   type LoadedBooking,
   type LoadedEvent,
   type ReadOwn
@@ -45,6 +46,20 @@ export const placesOf =
           ]
         )
 
+/** Gives someone who was invited their place, since booking is a yes too. */
+export function sayYes(draft: Draft, loaded: BookedEvent): void {
+  const { event, place, booking } = loaded
+  comeIn(draft, loaded)
+  changePlace(draft, place, {
+    answer: "yes",
+    comment: null,
+    answeredAt: draft.engine.now,
+    proposedStartTime: null,
+    proposedEndTime: null
+  })
+  logEvent(draft, event, "answered", { bookingId: booking.id })
+}
+
 /**
  * Answers someone who books an event they're part of already. Whoever has a place keeps it, and whoever was invited
  * gets theirs, on the same booking.
@@ -76,18 +91,10 @@ export async function joinPlace(
     refuse({ code: "FULL", message: "This is full." })
   }
   const before = statusBefore(loaded)
-  comeIn(draft, loaded)
-  changePlace(draft, place, {
-    answer: "yes",
-    comment: null,
-    answeredAt: engine.now,
-    proposedStartTime: null,
-    proposedEndTime: null
-  })
+  sayYes(draft, loaded)
   if (additionalFields) {
     changeBooking(draft, booking, { additionalFields })
   }
-  logEvent(draft, event, "answered", { bookingId: booking.id })
   const directory = await readDirectory(engine, hostIds({ hosts }))
   send(draft, "booking.confirmed", aboutBooking(engine, own, directory, [{ loaded, before }]))
   return own

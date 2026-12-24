@@ -261,6 +261,16 @@ export async function loadEvent(reader: Reader, eventId: string, readOwn?: ReadO
   return loaded ?? null
 }
 
+/** Adds the booking of each of some places, in the same order. */
+export async function withBookings({ db }: Pick<Reader, "db">, places: readonly AttendeeRow[]): Promise<Placed[]> {
+  const ids = places.map(({ bookingId }) => bookingId).filter(isPresent)
+  const bookings = new Map((await findIn<BookingRow>(db, bookingModel, "id", ids)).map((one) => [one.id, one]))
+  return places.flatMap((place) => {
+    const booking = bookings.get(place.bookingId ?? "")
+    return booking ? [{ place, booking }] : []
+  })
+}
+
 /** Everyone in an event with one of some statuses, in the order they came. */
 export async function loadPeople(
   { db, now }: Pick<Reader, "db" | "now">,
