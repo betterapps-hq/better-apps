@@ -148,7 +148,10 @@ export function useCommentEditor(options: CommentEditorOptions): Editor | null {
 
 /** Whether nothing has been written. */
 export const useIsEmpty = (editor: Editor | null) =>
-  useEditorState({ editor, selector: ({ editor: now }) => !now || now.getText().trim() === "" }) ?? true
+  useEditorState({ editor, selector: ({ editor: now }) => !now || isEmptyNow(now) }) ?? true
+
+/** Whether nothing is written right now, for when the last render may be out of date. */
+export const isEmptyNow = (editor: Editor) => editor.getText().trim() === ""
 
 /** What was written, ready to post. */
 export const bodyIn = (editor: Editor): RichText => trimmed(editor.getJSON() as RichText)

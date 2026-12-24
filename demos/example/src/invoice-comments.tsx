@@ -51,6 +51,7 @@ import {
   EditorField,
   EmojiButton,
   FormatBar,
+  isEmptyNow,
   MentionButton,
   pickedName,
   useCommentEditor,
@@ -356,14 +357,19 @@ function CommentBox(props: CommentBoxProps) {
     } catch {
       setPosting(false)
       if (!editor.isDestroyed) {
-        editor.commands.setContent(body, { emitUpdate: true })
+        // What's been typed since comes after it.
+        const since = isEmptyNow(editor) ? [] : bodyIn(editor).content
+        editor.commands.setContent({ ...body, content: [...body.content, ...since] }, { emitUpdate: true })
       }
       return
     }
     guest?.setTyped(null)
     await attachTo(picked, commentId)
     setPosting(false)
-    onClose?.()
+    // A box with another comment started in it stays open, and one that's gone already mustn't close the one after it.
+    if (!editor.isDestroyed && isEmptyNow(editor) && files.uploader.getState().items.length === 0) {
+      onClose?.()
+    }
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
