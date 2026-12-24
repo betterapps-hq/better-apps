@@ -1,11 +1,12 @@
 // Clearing what's kept about someone, a part at a time, so each part fits in one request on Cloudflare D1's free plan.
 import type { Where, WriteOperation } from "better-apps"
-import { changeBooking, changePlace, makeChange } from "./change.js"
+import { changeBooking, changePlace, logEvent, makeChange } from "./change.js"
 import { giveUp } from "./changeBooking.js"
 import type { Config } from "./config.js"
 import { engineOf, isPresent, unique, type Context, type Engine } from "./engine.js"
 import type { Parsed } from "./inputs.js"
-import { loadBooking, readDirectory } from "./load.js"
+import { loadBooking, readDirectory, type BookedEvent } from "./load.js"
+import { isWaitingForTime } from "./notice.js"
 import { numberRow } from "./numbers.js"
 import {
   attendeeModel,
@@ -28,7 +29,7 @@ export type RemovalStep = {
   done: boolean
 }
 
-/** The bookings ahead that a part cancels. Each is a change of its own, with a message. */
+/** The bookings a part cancels. Each is a change of its own. */
 const cancelledAtOnce = 2
 /** The rows a part empties, in a statement that takes 100 values on D1. */
 const emptiedAtOnce = 80
@@ -69,35 +70,50 @@ const emptyPlace = {
 
 const idIn = (ids: readonly string[], field = "id"): Where => ({ field, operator: "in", value: ids })
 
-/** Cancels their next bookings that are still ahead. Hosts hear about it, without a name. */
-async function cancelAhead(engine: Engine, who: Removal): Promise<boolean> {
+/** Whether a host called it off, and isn't waiting for another time. Everyone in it has heard that. */
+const isCalledOff = (loaded: BookedEvent) => loaded.event.status === "cancelled" && !isWaitingForTime(loaded)
+
+/**
+ * Cancels their bookings that are still ahead. Hosts hear about it, without a name. They also give up their place in
+ * what a host had cancelled, whenever it was, or they would be back in it when the host brings it back.
+ */
+async function cancelPlaces(engine: Engine, who: Removal): Promise<boolean> {
   const { db, now } = engine
-  const ahead = await db.findMany<AttendeeRow>({
+  const theirs = await db.findMany<AttendeeRow>({
     model: attendeeModel,
     where: [
       ...whereThey(who),
       ...inOrg(who),
       { field: "role", value: "attendee" },
-      { field: "status", value: "confirmed" },
-      { field: "startTime", operator: "gt", value: now },
-      { field: "eventId", matches: [{ field: "status", value: "scheduled" }] }
+      { field: "status", value: "confirmed" }
+    ],
+    matchAny: [
+      [{ field: "startTime", operator: "gt", value: now }],
+      [{ field: "eventId", matches: [{ field: "status", value: "cancelled" }] }]
     ],
     limit: cancelledAtOnce
   })
   await Promise.all(
-    unique(ahead.map(({ bookingId }) => bookingId).filter(isPresent)).map(async (bookingId) =>
+    unique(theirs.map(({ bookingId }) => bookingId).filter(isPresent)).map(async (bookingId) =>
       makeChange(
         engine,
         async (draft) => {
           const loaded = await loadBooking(db, bookingId)
-          const dates = loaded?.events.filter(
+          const open = loaded?.events.filter(
             ({ event, place }) =>
-              event.status === "scheduled" &&
-              event.startTime > now &&
               place.status === "confirmed" &&
+              (event.startTime > now || event.status === "cancelled") &&
               (who.orgId === null || event.orgId === who.orgId)
           )
-          if (!loaded || !dates || dates.length === 0) {
+          if (!loaded || !open) {
+            return
+          }
+          for (const { event, place } of open.filter(isCalledOff)) {
+            changePlace(draft, place, { status: "cancelled", endedBy: draft.by.changedBy })
+            logEvent(draft, event, "cancelled", { bookingId })
+          }
+          const dates = open.filter((date) => !isCalledOff(date))
+          if (dates.length === 0) {
             return
           }
           const directory = await readDirectory(
@@ -115,7 +131,7 @@ async function cancelAhead(engine: Engine, who: Removal): Promise<boolean> {
       )
     )
   )
-  return ahead.length < cancelledAtOnce
+  return theirs.length < cancelledAtOnce
 }
 
 /** Empties a part of what they booked and hosted. */
@@ -221,7 +237,7 @@ async function takeOff({ db }: Engine, { userId, orgId }: Removal & { userId: st
 }
 
 async function removePart(engine: Engine, who: Removal): Promise<RemovalStep> {
-  if (!(await cancelAhead(engine, who)) || !(await emptyRows(engine, who))) {
+  if (!(await cancelPlaces(engine, who)) || !(await emptyRows(engine, who))) {
     return { done: false }
   }
   if (who.userId === null) {

@@ -126,6 +126,36 @@ describe("next to other features", () => {
     expect(await subjects.isPublic(aBooking)).toBe(false)
   })
 
+  it("asks about many things at once with no more values in a statement than D1 takes", async () => {
+    const test = setup({
+      canView: ({ orgId }) => orgId === "acme" && [{ hostId: ["theo", "priya"] }, { hostId: "maya" }],
+      canViewBooking: () => ({ hostId: ["theo", "priya"] })
+    })
+    const made = await Promise.all(
+      Array.from({ length: 55 }, async () => test.api.createEventType({ title: "Private lesson" }, test.as("maya")))
+    )
+    const { id: eventTypeId } = await openForBooking(test)
+    const { booking, events } = await test.api.book({ eventTypeId, startTime: ten }, test.as("sam"))
+    const actor = test.identity.actor("maya")
+    const counted = limitQueries(test.database)
+    const sees = async (subjectType: string, ids: readonly string[]) =>
+      (
+        await counted(async () =>
+          test.app.subjects.canViewMany(ids.map((subjectId) => ({ subjectType, subjectId, actor })))
+        )
+      ).result
+    const { eventType, event, booking: aBooking } = schedulingSubjectTypes
+    const gone = Array.from({ length: 54 }, () => crypto.randomUUID())
+    expect(
+      await sees(
+        eventType,
+        made.map(({ eventType: { id } }) => id)
+      )
+    ).toEqual(made.map(() => true))
+    expect(await sees(event, [events[0]!.id, ...gone])).toEqual([true, ...gone.map(() => false)])
+    expect(await sees(aBooking, [booking.id, ...gone])).toEqual([true, ...gone.map(() => false)])
+  })
+
   it("types its messages by the app's own schemas", () => {
     const feature = scheduling({ additionalFields: z.object({ goal: z.string() }) })
     type Sent = NonNullable<(typeof feature)["events"]["booking.confirmed"]["~data"]>

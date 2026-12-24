@@ -119,6 +119,36 @@ describe("removeUser", () => {
   })
 })
 
+describe("someone who's removed after a host cancelled", () => {
+  it("doesn't come back with the event, whenever it was", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const maya = test.as("maya")
+    const cancelled = async (day: number, by: "sam" | "guest") => {
+      const who = by === "sam" ? test.as("sam") : guest
+      const { events } = await test.api.book({ eventTypeId, startTime: dayAt(day), ...visitor }, who)
+      const eventId = events[0]!.id
+      await test.api.cancelEvent({ eventId, reason: "I'm ill" }, maya)
+      return eventId
+    }
+    const events = [await cancelled(5, "sam"), await cancelled(7, "sam"), await cancelled(8, "guest")]
+    const kept = await cancelled(11, "guest")
+    await test.goTo(dayAt(6))
+    await test.forget()
+    await finish(test, async () => test.api.removeUser({ userId: "sam", orgId: "acme" }))
+    const again = async (eventId: string) =>
+      test.api.updateEvent({ eventId, status: "scheduled", startTime: dayAt(12) }, maya)
+    expect(await refusal(again(events[0]!))).toBe("CONFLICT")
+    expect(await refusal(again(events[1]!))).toBe("CONFLICT")
+    expect((await again(kept)).event.status).toBe("scheduled")
+    await test.app.deliverEvents()
+    await finish(test, async () => test.api.removePerson({ id: visitor.email }))
+    expect(await refusal(again(events[2]!))).toBe("CONFLICT")
+    // Everyone heard of these when the host cancelled them.
+    expect(await test.sent("booking.cancelled")).toHaveLength(1)
+  })
+})
+
 describe("removePerson", () => {
   it("clears an address that booked without an account, and one that was typed for an account", async () => {
     const test = setup()

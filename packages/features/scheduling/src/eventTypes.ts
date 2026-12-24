@@ -10,6 +10,7 @@ import {
   orgOf,
   pagesOf,
   requireActor,
+  seenAtOnce,
   unique,
   type Context,
   type Engine
@@ -65,9 +66,6 @@ export async function waysToSeeEventTypes(engine: Engine, orgId: string): Promis
     ...waysOf(seen, "eventType")
   ]
 }
-
-/** The ids in one query. D1 takes 100 values in a statement, and what an app's rule lets through takes some too. */
-const seenAtOnce = 50
 
 /** Which of some event types someone can see by the app's rules. */
 export async function seenEventTypes(engine: Engine, rows: readonly EventTypeRow[]): Promise<Set<string>> {

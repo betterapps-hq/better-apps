@@ -1,7 +1,7 @@
 // Who can see and change bookings and the events they made. A list and a page ask the same way, so they never disagree.
 import type { Where } from "better-apps"
 import { byStaff, type Draft } from "./change.js"
-import { isPresent, membersAmong, orgOf, pagesOf, type Engine } from "./engine.js"
+import { isPresent, membersAmong, orgOf, pagesOf, seenAtOnce, type Engine } from "./engine.js"
 import { notFound } from "./errors.js"
 import { hostedBy, ofEvent, waysOf } from "./filters.js"
 import {
@@ -305,9 +305,6 @@ export async function openBooking(
 }
 
 export type OpenEvent = { loaded: LoadedEvent; directory: Directory; standing: Standing }
-
-/** The ids in one of these queries. Each way to see something repeats them, and D1 takes 100 values in a statement. */
-const seenAtOnce = 15
 
 async function findSeen<Row extends Record<string, unknown>>(
   engine: Engine,

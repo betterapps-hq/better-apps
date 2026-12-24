@@ -100,6 +100,9 @@ export const unique = <Value>(values: Iterable<Value>): Value[] => [...new Set(v
 // D1 takes 100 values in a statement, and a query has a few besides the list.
 const listSize = 90
 
+/** The ids in a query for which of them someone can see. Each way to see something repeats them, and so do its values. */
+export const seenAtOnce = 15
+
 /** A list in parts of some size, the last of which can be shorter. */
 export function pagesOf<Value>(values: readonly Value[], size: number): Value[][] {
   return Array.from({ length: Math.ceil(values.length / size) }, (_, index) =>
