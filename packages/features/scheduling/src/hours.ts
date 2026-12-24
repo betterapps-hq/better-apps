@@ -36,9 +36,19 @@ const lookBack = 8
 export type HostHours = { schedule: ScheduleRow; defaultSchedule: ScheduleRow | null; hours: WeeklyHours | null }
 
 /** When a host is open around some time. The ranges can start before it, so slots count from where the hours do. */
-export function openRanges({ schedule, defaultSchedule, hours }: HostHours, { start, end }: Range): Range[] {
+export function openRanges(host: HostHours, asked: Range): Range[] {
+  const { timeZone } = host.schedule
+  const [first, last] = [dateAt(asked.start, timeZone), addDays(dateAt(asked.end, timeZone), 1)]
+  const dayBefore = addDays(first, -1)
+  const ranges = rangesOn(host, datesBetween(dayBefore, last))
+  // Only someone who was open for all of the day before can have opened earlier.
+  return ranges[0]?.start === startOfDay(dayBefore, timeZone)
+    ? rangesOn(host, datesBetween(addDays(first, -lookBack), last))
+    : ranges
+}
+
+function rangesOn({ schedule, defaultSchedule, hours }: HostHours, dates: readonly string[]): Range[] {
   const { timeZone } = schedule
-  const dates = datesBetween(addDays(dateAt(start, timeZone), -lookBack), addDays(dateAt(end, timeZone), 1))
   const own = merge(dates.flatMap((date) => toRanges(hoursOn(schedule, date), date, timeZone)))
   const narrowed =
     hours === null
