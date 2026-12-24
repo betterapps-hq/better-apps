@@ -1,7 +1,7 @@
 import type { Where, WriteOperation } from "better-apps"
 import { toJson } from "./config.js"
 import type { Engine } from "./engine.js"
-import { isPresent, unique } from "./engine.js"
+import { isPresent, pagesOf, unique } from "./engine.js"
 import { SchedulingError } from "./errors.js"
 import {
   attendeeModel,
@@ -169,6 +169,28 @@ function emitAll({ engine }: Draft, messages: readonly NewMessage[]): void {
 // Rows come after the ones they point to.
 const order = [bookingModel, eventModel]
 
+/** The rows in one statement. D1 takes 100 values in it, and what they change to takes some too. */
+const updatedAtOnce = 50
+
+/** One statement for all the rows of a table that change to the same. */
+function toUpdates(updated: Draft["updated"]): WriteOperation[] {
+  const groups = new Map<string, { ids: string[]; model: string; update: Record<string, unknown> }>()
+  for (const [{ id }, { model, update }] of updated) {
+    const key = `${model} ${JSON.stringify(update)}`
+    const group = groups.get(key) ?? { ids: [], model, update }
+    group.ids.push(id)
+    groups.set(key, group)
+  }
+  return [...groups.values()].flatMap(({ ids, model, update }) =>
+    pagesOf(ids, updatedAtOnce).map((value): WriteOperation => ({
+      type: "updateMany",
+      model,
+      where: [{ field: "id", operator: "in", value }],
+      update
+    }))
+  )
+}
+
 export async function save(draft: Draft): Promise<void> {
   const { engine, created, updated, messages } = draft
   const isLater = ({ availableAt }: NewMessage) => availableAt !== undefined
@@ -183,12 +205,7 @@ export async function save(draft: Draft): Promise<void> {
       const data = created.get(model)
       return data ? [{ type: "createMany", model, data }] : []
     }),
-    ...Array.from(updated, ([{ id }, { model, update }]): WriteOperation => ({
-      type: "updateMany",
-      model,
-      where: [{ field: "id", value: id }],
-      update
-    }))
+    ...toUpdates(updated)
   ])
   // Core holds a subscriber's later messages until its own is removed, so one from a batch that failed would stay.
   if (engine.isDelivery) {

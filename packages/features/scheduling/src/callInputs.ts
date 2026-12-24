@@ -1,6 +1,14 @@
 // What the calls take. `Time` is a `Date` or ISO text for a caller, and a `Date` for a before hook.
 import type { DataFilter, MaybeSchema, OneOrMore } from "./data.js"
-import type { Answer, BookingStatus, DateOverride, EventStatus, Reminder, WeeklyHours } from "./records.js"
+import type {
+  Answer,
+  AvailabilityMethod,
+  BookingStatus,
+  DateOverride,
+  EventStatus,
+  Reminder,
+  WeeklyHours
+} from "./records.js"
 
 /** A moment, as a `Date` or ISO text. */
 export type When = Date | string
@@ -21,11 +29,23 @@ export type UpdateScheduleInput = { scheduleId: string } & {
   [Key in Exclude<keyof CreateScheduleInput, "userId">]?: CreateScheduleInput[Key] | undefined
 }
 
+export type EventTypeHostInput = {
+  userId: string
+  /** The schedule they're booked by. Their default one, unless it's given. */
+  scheduleId?: string | null | undefined
+  /** Whether they attend every time, next to one of the others. */
+  isFixed?: boolean | undefined
+  /** One host from each group attends. */
+  group?: string | null | undefined
+}
+
 type EventTypeInput<Time> = {
   title: string
   description?: string | null | undefined
   /** Who hosts. Whoever makes it, unless it's given. */
-  hosts?: readonly { userId: string; scheduleId?: string | null | undefined }[] | undefined
+  hosts?: readonly EventTypeHostInput[] | undefined
+  /** How its hosts share the bookings. One of them attends, unless it's given. */
+  availabilityMethod?: AvailabilityMethod | undefined
   location?: string | null | undefined
   durationMinutes?: number | undefined
   intervalMinutes?: number | null | undefined
@@ -67,9 +87,12 @@ export type PageInput = {
 
 export type ListEventTypesInput = PageInput & { isArchived?: boolean | undefined; orgId?: string | undefined }
 
-export type GetAvailabilityInput<Time = When> = {
+/** When people can book an event type. */
+export type EventTypeTimesInput<Time = When> = {
   /** One event type, or a list of them. */
   eventTypeId: string | readonly string[]
+  userIds?: undefined
+  durationMinutes?: undefined
   from: Time
   to: Time
   /** Only the slots this host would take. For hosts and managers. */
@@ -80,6 +103,22 @@ export type GetAvailabilityInput<Time = When> = {
   eventId?: string | undefined
   key?: string | undefined
 }
+
+/** When people are free: one, or several who all are. For themselves and the members of their organization. */
+export type PeopleTimesInput<Time = When> = {
+  userIds: readonly string[]
+  eventTypeId?: undefined
+  hostId?: undefined
+  bookingId?: undefined
+  eventId?: undefined
+  key?: undefined
+  from: Time
+  to: Time
+  /** How long each slot is. Without it, each is as long as they're free. */
+  durationMinutes?: number | undefined
+}
+
+export type GetAvailabilityInput<Time = When> = EventTypeTimesInput<Time> | PeopleTimesInput<Time>
 
 /** Someone else to book for: a member of the organization, or anyone by name. */
 export type PersonInput =
@@ -142,6 +181,8 @@ export type UpdateEventInput<Data = { data?: Record<string, unknown> }, Time = W
   eventId: string
   /** Brings back a cancelled event. */
   status?: "scheduled" | undefined
+  /** Everyone who hosts it from now on. */
+  hosts?: readonly { userId: string }[] | undefined
   /** A moment, or local time such as `2027-01-12T18:00`, which is read in the event's `timeZone`. */
   startTime?: Time | undefined
   durationMinutes?: number | undefined

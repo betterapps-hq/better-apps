@@ -27,6 +27,12 @@ export type BookedEvent = LoadedEvent & { place: AttendeeRow; booking: BookingRo
 
 export const isBooked = (loaded: LoadedEvent): loaded is BookedEvent => loaded.place !== null && loaded.booking !== null
 
+/** Who hosts an event, always in the same order. Someone who was taken off isn't one of them. */
+export const hostsIn = (rows: readonly AttendeeRow[]): AttendeeRow[] =>
+  rows
+    .filter(({ role, status }) => role === "host" && status === "confirmed")
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || ((a.userId ?? "") < (b.userId ?? "") ? -1 : 1))
+
 /** Loads who's in some events, in the same order. */
 export async function loadAround(db: DatabaseAdapter, events: readonly EventRow[]): Promise<LoadedEvent[]> {
   const rows = await findIn<AttendeeRow>(
@@ -49,7 +55,7 @@ export async function loadAround(db: DatabaseAdapter, events: readonly EventRow[
     const place = here.find(({ bookingId }) => bookingId !== null) ?? null
     return {
       event,
-      hosts: here.filter(({ role }) => role === "host"),
+      hosts: hostsIn(here),
       place,
       booking: bookings.get(place?.bookingId ?? "") ?? null
     }
@@ -90,7 +96,7 @@ export async function loadBooking(db: DatabaseAdapter, bookingId: string): Promi
   const loaded = events.flatMap((event): BookedEvent[] => {
     const here = rows.filter(({ eventId }) => eventId === event.id)
     const place = here.find((row) => row.bookingId === booking.id)
-    return place ? [{ event, hosts: here.filter(({ role }) => role === "host"), place, booking }] : []
+    return place ? [{ event, hosts: hostsIn(here), place, booking }] : []
   })
   return { booking, events: loaded.sort(byStart) }
 }

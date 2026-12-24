@@ -6,11 +6,14 @@ export type {
   CancelBookingInput,
   CreateEventTypeInput,
   CreateScheduleInput,
+  EventTypeHostInput,
+  EventTypeTimesInput,
   GetAvailabilityInput,
   ListBookingsInput,
   ListEventsInput,
   ListEventTypesInput,
   PageInput,
+  PeopleTimesInput,
   PersonInput,
   RequestRescheduleInput,
   RescheduleBookingInput,
@@ -39,6 +42,7 @@ export type {
 } from "./options.js"
 export type {
   Answer,
+  AvailabilityMethod,
   Booking,
   BookingEvent,
   BookingStatus,

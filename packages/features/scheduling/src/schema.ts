@@ -1,5 +1,13 @@
 import type { FeatureSchema } from "better-apps"
-import type { Answer, DateOverride, EndingRule, EventStatus, SharedSettings, WeeklyHours } from "./records.js"
+import type {
+  Answer,
+  AvailabilityMethod,
+  DateOverride,
+  EndingRule,
+  EventStatus,
+  SharedSettings,
+  WeeklyHours
+} from "./records.js"
 
 export const scheduleModel = "schedule"
 export const eventTypeModel = "eventType"
@@ -57,6 +65,12 @@ export const schedulingSchema = {
         references: { model: scheduleModel, field: "id", onDelete: "set null" },
         index: true
       },
+      /** Whether they attend every time, and not in turns. */
+      isFixed: { type: "boolean", required: true },
+      /** One host from each group attends. */
+      group: optionalText,
+      /** When they got the newest event of this type that they still have. */
+      lastTurnAt: optionalDate,
       createdAt: date
     },
     indexes: [{ fields: ["eventTypeId", "userId"], unique: true }, { fields: ["userId"] }]
@@ -168,6 +182,7 @@ export const schedulingSchema = {
 export type EventTypeSettings = SharedSettings & {
   description: string | null
   location: string | null
+  availabilityMethod: AvailabilityMethod
   durationMinutes: number
   intervalMinutes: number | null
   bufferBefore: number
@@ -183,7 +198,10 @@ export type EventTypeSettings = SharedSettings & {
 }
 
 /** What an event keeps in `settings`: its event type's, without what the event says itself. */
-export type EventSettings = Omit<EventTypeSettings, "description" | "durationMinutes" | "isPaused">
+export type EventSettings = Omit<
+  EventTypeSettings,
+  "description" | "availabilityMethod" | "durationMinutes" | "isPaused"
+>
 
 export type ScheduleRow = {
   id: string
@@ -214,6 +232,9 @@ export type EventTypeHostRow = {
   eventTypeId: string
   userId: string
   scheduleId: string | null
+  isFixed: boolean
+  group: string | null
+  lastTurnAt: Date | null
   createdAt: Date
 }
 
@@ -263,7 +284,8 @@ export type AttendeeRow = {
   startTime: Date
   eventTypeId: string | null
   role: "host" | "attendee"
-  status: "confirmed" | "cancelled"
+  /** A host who was taken off is `replaced`. Their row only keeps its number. */
+  status: "confirmed" | "cancelled" | "replaced"
   userId: string | null
   email: string | null
   answer: Answer | null

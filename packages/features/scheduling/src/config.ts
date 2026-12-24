@@ -17,6 +17,7 @@ export type Config = {
 const builtInSettings: EventTypeSettings = {
   description: null,
   location: null,
+  availabilityMethod: "maxAvailability",
   durationMinutes: 30,
   intervalMinutes: null,
   bufferBefore: 0,

@@ -19,7 +19,12 @@ export const schedulingHttp = {
   createEventType: { method: "POST", path: "/event-types", created: "/event-types/:eventType.id" },
   getEventType: { method: "GET", path: "/event-types/:eventTypeId" },
   updateEventType: { method: "PATCH", path: "/event-types/:eventTypeId" },
-  getAvailability: { method: "GET", path: "/availability", query: { eventTypeId: "list" }, headers: key },
+  getAvailability: {
+    method: "GET",
+    path: "/availability",
+    query: { eventTypeId: "list", userIds: "list", durationMinutes: "number" },
+    headers: key
+  },
   listEvents: { method: "GET", path: "/events", query: list },
   getEvent: { method: "GET", path: "/events/:eventId" },
   updateEvent: { method: "PATCH", path: "/events/:eventId" },

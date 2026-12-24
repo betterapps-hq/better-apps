@@ -43,7 +43,12 @@ export function toEventType(
     ...settings,
     opensAt: dateOrNull(settings.opensAt),
     closesAt: dateOrNull(settings.closesAt),
-    hosts: hosts.map(({ userId, scheduleId }) => ({ ...toHost(directory, userId), scheduleId })),
+    hosts: hosts.map(({ userId, scheduleId, isFixed, group }) => ({
+      ...toHost(directory, userId),
+      scheduleId,
+      isFixed,
+      group
+    })),
     isArchived: archivedAt !== null,
     data,
     createdAt,
@@ -78,9 +83,13 @@ export function toEndedBy(
 export function toPlaceStatus({ event, place }: BookedEvent): Pick<AttendeeRow, "reason" | "endedBy" | "endedById"> & {
   status: BookingStatus
 } {
-  const { status, reason, endedBy, endedById } =
-    place.status === "confirmed" && event.status === "cancelled" ? { ...event, status: "cancelled" as const } : place
-  return { status, reason, endedBy, endedById }
+  const { reason, endedBy, endedById } = place.status === "confirmed" && event.status === "cancelled" ? event : place
+  return {
+    status: event.status === "scheduled" && place.status === "confirmed" ? "confirmed" : "cancelled",
+    reason,
+    endedBy,
+    endedById
+  }
 }
 
 function toRequest(hosts: readonly AttendeeRow[]): BookingEvent["rescheduleRequest"] {

@@ -50,9 +50,19 @@ export function openRanges({ schedule, defaultSchedule, hours }: HostHours, { st
 }
 
 /**
- * When slots start in some open ranges. They count from where each range starts. One that has been open for a week or
- * more, day and night, counts from each midnight instead, so the times don't depend on which days someone asks about.
+ * Where the slots of a range count from on a day. It's the start of the range. One that has been open for a week or more,
+ * day and night, counts from each midnight instead, so the times don't depend on which days someone asks about.
  */
+const originOn = ({ start }: Range, midnight: number) =>
+  start < midnight - (lookBack - 1) * dayLength ? midnight : start
+
+/** Where slots count from in the range that has all of some time, or `null` when none does. */
+export function originOf(ranges: readonly Range[], { start, end }: Range, timeZone: string): number | null {
+  const range = ranges.find((open) => open.start <= start && end <= open.end)
+  return range ? originOn(range, startOfDay(dateAt(start, timeZone), timeZone)) : null
+}
+
+/** When slots start in some open ranges. */
 export function slotStarts(
   ranges: readonly Range[],
   window: Range,
@@ -69,7 +79,7 @@ export function slotStarts(
       if (range.end <= day.start || range.start >= day.end) {
         continue
       }
-      const origin = range.start < midnight - (lookBack - 1) * dayLength ? midnight : range.start
+      const origin = originOn(range, midnight)
       const first = origin + Math.max(0, Math.ceil((day.start - origin) / interval)) * interval
       for (let start = first; start < day.end && start + duration <= range.end; start += interval) {
         starts.push(start)

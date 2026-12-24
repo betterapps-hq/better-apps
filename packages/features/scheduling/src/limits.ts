@@ -1,9 +1,14 @@
 /** The most of everything. An app changes any of them with `limits`. */
 export type SchedulingLimits = {
+  hostsPerEventType: number
+  /** The hosts who attend one event. */
+  hostsPerEvent: number
   /** The event types in one `getAvailability` call. */
   eventTypesPerSearch: number
   /** The days in one `getAvailability` call. */
   daysPerSearch: number
+  /** The people in `userIds`. */
+  peoplePerSearch: number
   /** The bookings whose keys are read in one call. */
   peoplePerCall: number
   remindersPerEvent: number
@@ -18,8 +23,11 @@ export type SchedulingLimits = {
 }
 
 export const defaultLimits: SchedulingLimits = {
+  hostsPerEventType: 50,
+  hostsPerEvent: 10,
   eventTypesPerSearch: 10,
   daysPerSearch: 62,
+  peoplePerSearch: 20,
   peoplePerCall: 100,
   remindersPerEvent: 5,
   overridesPerSchedule: 100,

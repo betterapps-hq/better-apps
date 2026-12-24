@@ -130,7 +130,7 @@ async function cancelAhead(engine: Engine, who: Removal): Promise<boolean> {
             // The rest of the row is emptied with their others, which finds them by it.
             changePlace(draft, place, { comment: null })
           }
-          giveUp(draft, { ...loaded, directory }, dates, null)
+          await giveUp(draft, { ...loaded, directory }, dates, null)
         },
         { changedBy: "removed", userId: null }
       )

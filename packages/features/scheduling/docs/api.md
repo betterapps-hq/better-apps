@@ -4,7 +4,7 @@
 uses `app.api.scheduling`. All of them reach the same calls.
 
 The user chose a RESTful API on 2026-12-23, and [core learned it for this](#what-core-needs). The calls that are there
-so far are [the ones for calls with one host](spec.md#build-order).
+so far are [the ones for calls and appointments](spec.md#build-order), with one host or several.
 
 ## The calls
 

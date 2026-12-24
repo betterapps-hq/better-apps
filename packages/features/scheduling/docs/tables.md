@@ -205,8 +205,9 @@ erDiagram
   `userId` and no `orgId`. A location's has no `userId`.
 - **`lastTurnAt` is when a host was last picked.** Round robin reads it for turns, `maxFairness` for who shows no slots,
   and groups for their own turns. When a call is cancelled or goes to another host, it's set back to when the host got
-  the newest one they still have of that type, which is one lookup in `eventAttendee`. An event type's
-  `availabilityMethod`, `hideHostEmail` and `showAttendees` are in its `settings`.
+  the newest one they still have of that type, which is one lookup in `eventAttendee`. That's only saved when it hasn't
+  changed since it was read, so a booking at that moment still counts. An event type's `availabilityMethod`,
+  `hideHostEmail` and `showAttendees` are in its `settings`.
 - **When a host asks to move a call, their `answer`, `comment` and proposed time are in their own `eventAttendee` row**,
   as an attendee's are in theirs. When a manager asks, they're in the first host's.
 - **`answeredAt` says which time an answer was about.** When an event moves, earlier answers are shown as
@@ -444,8 +445,8 @@ Five details make it work:
 
 ## What was tested
 
-**The first part is built, with one host.** Its tests run real bookings on SQLite, with the reads and writes of
-different people mixed up at random:
+**The first two parts are built, with one host and with several.** Their tests run real bookings on SQLite, with the
+reads and writes of different people mixed up at random:
 
 | Case                                                                 | Result                                                          |
 | -------------------------------------------------------------------- | --------------------------------------------------------------- |
@@ -456,7 +457,11 @@ different people mixed up at random:
 | A host says no while whoever booked moves the call                   | One of the two counts, and the call is never in two places      |
 | A host books over a conflict, while someone books the open slot      | Both are saved, and nothing else is double booked               |
 | Two people book different event types with one place left in the day | One of the two gets it                                          |
-| The same booking sent five times at once                             | It's booked once, and all five get the same answer              |
+| 12 people pick the same time with a team of 3, and with 2 groups     | 3 get it, and 2 do, each with hosts of their own                |
+| A host is put on an event twice at once, while someone books them    | They're on it once, and an overlap is always in the answer      |
+| 150 random bookings, swaps, moves and cancellations in a team        | No one is in two places by accident, and no turn is forgotten   |
+| Open times for 1 host and for 50                                     | The same number of queries                                      |
+| The same booking sent five times at once, also with a team           | It's booked once, and all five get the same answer              |
 | An event is moved and moved back, or gets another reminder           | Each reminder is sent once                                      |
 | 200 random bookings, moves and cancellations                         | No one is ever in two places, and every copy matches its source |
 | A list where the app's rule lets few through                         | Nothing is left out or shown twice                              |
@@ -507,15 +512,9 @@ pass the same kind of test in the pull request that builds it:
 - 100 people invited to 365 dates, in groups, when one group fails
 - a request or a held place that has run out before the timer gets to it, while someone else books that time
 - a booking for someone while their other organization is removed, or while `moveUser` moves their bookings
-- the same booking sent twice, for hosts who take turns
 - a host who adds someone to a full class, while a place opens and goes to someone waiting
 - lists for someone whose rule lets through 3 of 12,000 bookings, or none, with the time it takes
-- one host picked from each of two groups, when people book the same time at once
-- slots with `maxFairness`, while other people book and change who's in the half that shows none
-- open times for 1 host and for 50, which have to take the same number of queries
-- booking an event type with 50 hosts, and moving a class of 1,000 people, with D1's queries counted
-- hosts who take turns by who was picked longest ago, since the prototype counted turns, and one whose call is cancelled
-  while the next is booked
+- moving a class of 1,000 people, with D1's queries counted
 - busy times next to an event of 14 days
 - one room that two people book at the same moment, for different event types, or while a class is made in it or moved
   to it

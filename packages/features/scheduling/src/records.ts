@@ -44,11 +44,21 @@ export type Host = {
   timeZone: string | null
 }
 
-/** Someone who can host an event type. Only its hosts and managers see which schedule is used. */
+/** Someone who can host an event type. The rest is `null` for anyone but its hosts and managers. */
 export type EventTypeHost = Host & {
   /** The schedule it's booked by, or `null` for their default one. */
   scheduleId: string | null
+  /** Whether they attend every time. */
+  isFixed: boolean | null
+  /** One host from each group attends. */
+  group: string | null
 }
+
+/**
+ * How the hosts of an event type share its bookings: all of them attend, or one does, picked by who was booked longest
+ * ago. With `maxFairness`, only the half who were booked longest ago show their times.
+ */
+export type AvailabilityMethod = "collective" | "maxAvailability" | "maxFairness"
 
 /** Settings that an event type and its events have. An event keeps its own copy. */
 export type SharedSettings = {
@@ -69,6 +79,7 @@ export type EventType<Data = unknown> = SharedSettings & {
   /** `null` for anyone but its hosts and managers. */
   location: string | null
   hosts: EventTypeHost[]
+  availabilityMethod: AvailabilityMethod
   durationMinutes: number
   intervalMinutes: number | null
   bufferBefore: number
@@ -191,8 +202,13 @@ export type Viewer = {
   mustAnswer: boolean
 }
 
-/** A time that's open to book. */
-export type Slot = { startTime: Date; endTime: Date; eventTypeId: string }
+/** A time that's open to book, or when the people someone asked about are free. */
+export type Slot = {
+  startTime: Date
+  endTime: Date
+  /** `null` when it's about people. */
+  eventTypeId: string | null
+}
 
 /** What a host already has at a time. */
 export type Overlap = {

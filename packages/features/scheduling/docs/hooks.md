@@ -193,6 +193,7 @@ Then, a booking's `additionalFields` were still called `data`. What came after a
 proposed times in answers, `requestReschedule`, `promote`, the hooks for a series and attendees, availability of people,
 the filters on `data`, and an event's `booking`.
 
-**The hooks for one host are built**: `useAvailability` for an event type, `useBooking`, `useBookings`, `useEvent`,
-`useEvents`, `useEventType`, `useEventTypes`, `useSchedules` and `useSchedule`. Their tests run them in React against
-the real calls. The others, and what's about classes, requests, waitlists and rooms, haven't been tried.
+**The hooks for calls and appointments are built**: `useAvailability` for event types and for people, `useBooking`,
+`useBookings`, `useEvent`, `useEvents`, `useEventType`, `useEventTypes`, `useSchedules` and `useSchedule`. Their tests
+run them in React against the real calls. The others, and what's about classes, requests, waitlists and rooms, haven't
+been tried.

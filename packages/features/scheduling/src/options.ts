@@ -15,7 +15,16 @@ import type {
 } from "./callInputs.js"
 import type { CheckedData, DataFilter, DataOf, DataSchema, MaybeSchema, OneOrMore } from "./data.js"
 import type { SchedulingLimits } from "./limits.js"
-import type { Booking, BookingEvent, EventType, Reminder, Schedule, ScheduledEvent, WeeklyHours } from "./records.js"
+import type {
+  AvailabilityMethod,
+  Booking,
+  BookingEvent,
+  EventType,
+  Reminder,
+  Schedule,
+  ScheduledEvent,
+  WeeklyHours
+} from "./records.js"
 
 type Check<Args> = (args: Args) => boolean | Promise<boolean>
 
@@ -53,6 +62,8 @@ export type BusyTime = { userId: string; startTime: Date | string; endTime: Date
 /** What a setting of an event type is when whoever makes it leaves it out. Lengths are in minutes. */
 export type EventTypeDefaults = {
   location?: string | null | undefined
+  /** `"maxAvailability"` without one. */
+  availabilityMethod?: AvailabilityMethod | undefined
   /** `30` without one. */
   durationMinutes?: number | undefined
   /** The gap between start times. The `durationMinutes`, without one. */
