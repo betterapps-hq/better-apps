@@ -458,6 +458,23 @@ describe.each(databases)("drizzleAdapter on $name", ({ connect, dispose, unavail
       ).toBe(3)
     })
 
+    it("changes and deletes by conditions that lead back to the same table", async () => {
+      const looked: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "eyes" }] }
+      const where: Where[] = [
+        { field: "emoji", value: "+1" },
+        { field: "commentId", matches: [looked] }
+      ]
+      expect(await adapter.updateMany({ model: "reaction", where, update: { emoji: "heart" } })).toBe(1)
+      expect(ids(await adapter.findMany({ model: "reaction", where: [{ field: "emoji", value: "heart" }] }))).toEqual([
+        "r1"
+      ])
+      const [deleted] = await adapter.batch([
+        { type: "deleteMany", model: "reaction", where: [{ field: "commentId", matches: [looked] }] }
+      ])
+      expect(deleted).toBe(2)
+      expect(ids(await adapter.findMany({ model: "reaction" }))).toEqual(["r3"])
+    })
+
     it("needs a reference between the two", async () => {
       await expect(
         adapter.findMany({ model: "comment", where: [{ field: "subjectId", matches: [] }] })
