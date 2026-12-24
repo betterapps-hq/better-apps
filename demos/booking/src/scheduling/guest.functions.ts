@@ -265,7 +265,7 @@ async function requireOpenBooking(bookingId: string) {
   if (isMember && !booking.userIds.includes(actor.userId) && !canEditRecord(actor, orgId, booking)) {
     throw new RefusedError("Ask an owner or admin to change this.")
   }
-  return opened
+  return { ...opened, isMember }
 }
 
 export const getMyBooking = guestFn.validator(z.object({ org, id })).handler(async ({ data }) => {
@@ -299,9 +299,9 @@ export type MyBooking = Awaited<ReturnType<typeof getMyBooking>>
 /** Makes a booking someone opened with a link theirs in this browser, once they have a session to keep it with. */
 export const keepBooking = guestChange.validator(z.object({ bookingId: id })).handler(({ data }) =>
   outcomeOf(async () => {
-    const { orgId, booking, actor } = await requireOpenBooking(data.bookingId)
+    const { orgId, booking, actor, isMember } = await requireOpenBooking(data.bookingId)
     // A host who follows a guest's link stays a host.
-    if (actor?.anonymous && !booking.userIds.includes(actor.userId)) {
+    if (actor && !isMember && !booking.userIds.includes(actor.userId)) {
       await saveRecords(orgId, [{ ...booking, userIds: [...booking.userIds, actor.userId] } satisfies Booking])
     }
     return null

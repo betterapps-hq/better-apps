@@ -1,11 +1,10 @@
-import { Button, Card, CardAction, CardContent, CardDescription, CardHeader } from "@buildkitgg/shadcn"
+import { Button } from "@buildkitgg/shadcn"
 import { createFileRoute } from "@tanstack/react-router"
 import { CalendarCheckIcon, CalendarClockIcon, ChevronUpIcon, HourglassIcon } from "lucide-react"
 import { useState } from "react"
 import { z } from "zod"
 import { DataTable, type Column } from "../../components/DataTable"
 import { StatusBadge } from "../../components/StatusBadge"
-import { RecordFiles } from "../../files/RecordFiles"
 import {
   dateOf,
   formatLongDate,
@@ -17,18 +16,10 @@ import {
 } from "../../lib/dates"
 import { useAction } from "../../lib/useAction"
 import { atPlace, count, describeWeekdays, nounOf } from "../../lib/words"
+import { BookingFiles } from "../../myBookings/BookingFiles"
 import { MoveMyDateDialog } from "../../myBookings/MoveMyDateDialog"
 import { myStatus } from "../../myBookings/myStatus"
-import { subjectTypes } from "../../scheduling/feature"
-import {
-  cancelMyDates,
-  getMyBooking,
-  keepBooking,
-  keepMyDate,
-  moveMyDate,
-  type MyBooking
-} from "../../scheduling/guest.functions"
-import { startGuestSession } from "../../session/guestSession"
+import { cancelMyDates, getMyBooking, keepMyDate, moveMyDate, type MyBooking } from "../../scheduling/guest.functions"
 import { Notice } from "../../site/Notice"
 import { pageTitle } from "../../site/pageTitle"
 import { SiteTitle } from "../../site/SiteTitle"
@@ -74,7 +65,7 @@ function aboutOf({ classId, dates, location }: MyBooking, hosts: string): string
 function MyBookingPage() {
   const booking = Route.useLoaderData()
   const { isNew } = Route.useSearch()
-  const { id: bookingId, now, title, hosts, dates, classId, canMove, isMine } = booking
+  const { id: bookingId, now, title, hosts, dates, classId, canMove } = booking
   const [movingId, setMovingId] = useState<string | null>(null)
   const [isShowingEarlier, setShowingEarlier] = useState(false)
   const { isBusy, run } = useAction()
@@ -83,6 +74,8 @@ function MyBookingPage() {
   const noun = classId ? "class" : nounOf(title)
   const hostNames = joinNames(hosts.map(({ name }) => name))
   const [host = { id: "", name: "the host" }] = hosts
+  // A class shares its files with people who have a seat, not with everyone waiting for one.
+  const hasFiles = !classId || dates.some(({ status }) => status === "confirmed")
   const isPending = dates.some(({ status, end }) => status === "pending" && end > now)
   const columns: Column[] = [
     { title: noun === "booking" ? "Date" : capitalize(noun), width: 200 },
@@ -215,32 +208,7 @@ function MyBookingPage() {
           })}
         />
       </div>
-      <RecordFiles
-        subjectType={classId ? subjectTypes.class : subjectTypes.booking}
-        subjectId={classId ?? bookingId}
-        canChange={!classId}
-        addLabel="Add file"
-        nameOf={(userId) => hosts.find(({ id }) => id === userId)?.name ?? (classId ? undefined : "you")}
-        beforeAdd={async () => {
-          if (!isMine) {
-            await startGuestSession()
-            await run(() => keepBooking({ data: { bookingId } }))
-          }
-        }}
-      >
-        {({ add, list }) => (
-          <Card>
-            <CardHeader>
-              <h2>Files</h2>
-              <CardDescription>
-                {classId ? "Everyone in the class can open these" : `Only you and ${hostNames} can open these`}
-              </CardDescription>
-              {add && <CardAction>{add}</CardAction>}
-            </CardHeader>
-            <CardContent>{list}</CardContent>
-          </Card>
-        )}
-      </RecordFiles>
+      {hasFiles && <BookingFiles key={bookingId} booking={booking} />}
       {movingId && <MoveMyDateDialog booking={booking} dateId={movingId} onClose={() => setMovingId(null)} />}
     </div>
   )
