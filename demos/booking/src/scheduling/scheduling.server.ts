@@ -490,6 +490,9 @@ export async function moveClassDate(orgId: string, classId: string, dateId: stri
   }
   const minutes = (Date.parse(`${from.end}:00Z`) - Date.parse(`${from.start}:00Z`)) / 60_000
   const moved = { start, end: addMinutes(start, minutes) }
+  if (dateOf(moved.end) !== dateOf(start)) {
+    throw new RefusedError("Pick an earlier time, so the class ends the same day.")
+  }
   const seats = everyoneOn(studio, classId, dateId)
   const dates = series.dates.map((date) => (date.id === dateId ? { ...date, ...moved } : date))
   await saveRecords(orgId, [
