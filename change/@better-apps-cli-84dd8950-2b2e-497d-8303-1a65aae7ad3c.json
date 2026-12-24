@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "`better-apps generate` writes unique indexes that include an optional field",
+  "packageName": "@better-apps/cli",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

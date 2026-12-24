@@ -28,6 +28,27 @@ const adapter = createDatabaseAdapter({
 
 - `findMany` sorts on one or more fields. `after` takes the previous page's last row and returns the rows that follow
   it. End the sort with a unique field, such as `id`, so rows with equal values aren't skipped.
+- A `where` can also compare a value inside a `json` field, and another row that a reference joins to this one:
+
+  ```ts
+  await db.findMany({
+    model: "task",
+    where: [
+      { field: "settings", path: "level", operator: "in", value: ["beginner", "open"] },
+      // Tasks whose project is active.
+      { field: "projectId", matches: [{ field: "status", value: "active" }] },
+      // Tasks with a comment by Ada.
+      { from: "comment", field: "taskId", matches: [{ field: "authorId", value: "ada" }] }
+    ]
+  })
+  ```
+
+  `path` is a key at the top of the JSON, and its text, numbers and booleans are compared with `eq` or `in`. They keep
+  their types, so `1` isn't `"1"` or `true`. However many other rows match, each row is returned once. Rows that point
+  here, with `from`, are found first, so compare a field that has an index.
+
+- `matchAny` finds rows that match `where` and any of several lists, such as what someone made or was asked to do. Each
+  list is a query of its own in a `UNION`, so it can use its own index. A sort and a `limit` let each stop early.
 - `countGroups` counts rows for each combination of the `groupBy` fields in one query, with the smallest value of each
   field in `min`, such as when each group began.
 - `batch` runs its writes atomically. D1, libSQL, Neon's HTTP driver and `sqlite-proxy` with a batch callback send them
@@ -39,7 +60,9 @@ const adapter = createDatabaseAdapter({
   way, and returns how many rows it made.
 - `update` and `incrementOne` change the first matching row only. `incrementOne` checks its `where` again as it writes,
   so a guard such as `score < 10` holds when several requests write at once.
-- `contains`, `starts_with` and `ends_with` match the value literally. `%`, `_` and `\` aren't wildcards.
+- `contains`, `starts_with` and `ends_with` match the value literally. `%`, `_` and `\` aren't wildcards. SQLite does
+  without `LIKE`, whose patterns are at most 50 bytes on D1, so there capitals count unless `mode` is `insensitive`. On
+  MySQL, the column's collation decides.
 - Created rows get `crypto.randomUUID()` ids unless `generateId` says otherwise. MySQL needs generated ids, because it
   can't return a created row any other way. With `generateId: false`, give the generated `id` column a default, such as
   Drizzle's `$defaultFn()` or a database default: `better-apps generate` writes a text primary key without one.

@@ -40,8 +40,10 @@ export const comments = defineFeature({
     reaction: {
       fields: {
         commentId: { type: "string", required: true, references: { model: "comment", field: "id" } },
-        emoji: { type: "string", required: true }
-      }
+        emoji: { type: "string", required: true },
+        place: { type: "number", required: false }
+      },
+      indexes: [{ fields: ["commentId", "place"], name: "reaction_place", unique: true }]
     }
   }
 })
@@ -65,7 +67,8 @@ const reaction = sqliteTable("reaction", {
   commentId: text("comment_id")
     .notNull()
     .references(() => comment.id, { onDelete: "cascade" }),
-  emoji: text("emoji").notNull()
+  emoji: text("emoji").notNull(),
+  place: integer("place")
 })
 export const sqliteSchema = { comment, reaction }
 
@@ -88,7 +91,8 @@ const pgReaction = pgCore.pgTable("reaction", {
     .text("comment_id")
     .notNull()
     .references(() => pgComment.id, { onDelete: "cascade" }),
-  emoji: pgCore.text("emoji").notNull()
+  emoji: pgCore.text("emoji").notNull(),
+  place: pgCore.integer("place")
 })
 const pgSchema = { comment: pgComment, reaction: pgReaction }
 
@@ -111,7 +115,8 @@ function defineMysqlSchema(metadata: "json" | "text") {
     commentId: varchar("comment_id", { length: 36 })
       .notNull()
       .references(() => comment.id, { onDelete: "cascade" }),
-    emoji: mysqlText("emoji").notNull()
+    emoji: mysqlText("emoji").notNull(),
+    place: int("place")
   })
   return { comment, reaction }
 }
@@ -126,8 +131,10 @@ const sqliteTables = [
     updated_at INTEGER
   )`,
   `CREATE TABLE reaction (
-    id TEXT PRIMARY KEY, comment_id TEXT NOT NULL REFERENCES comment(id) ON DELETE CASCADE, emoji TEXT NOT NULL
-  )`
+    id TEXT PRIMARY KEY, comment_id TEXT NOT NULL REFERENCES comment(id) ON DELETE CASCADE, emoji TEXT NOT NULL,
+    place INTEGER
+  )`,
+  `CREATE UNIQUE INDEX reaction_place ON reaction (comment_id, place)`
 ]
 
 const postgresTables = `
@@ -138,8 +145,10 @@ const postgresTables = `
     created_at timestamp DEFAULT now() NOT NULL, updated_at timestamp
   );
   CREATE TABLE reaction (
-    id text PRIMARY KEY, comment_id text NOT NULL REFERENCES comment(id) ON DELETE CASCADE, emoji text NOT NULL
+    id text PRIMARY KEY, comment_id text NOT NULL REFERENCES comment(id) ON DELETE CASCADE, emoji text NOT NULL,
+    place integer
   );
+  CREATE UNIQUE INDEX reaction_place ON reaction (comment_id, place);
 `
 
 const mysqlTables = `
@@ -150,8 +159,8 @@ const mysqlTables = `
     created_at timestamp(3) DEFAULT CURRENT_TIMESTAMP(3) NOT NULL, updated_at timestamp(3) NULL
   );
   CREATE TABLE reaction (
-    id varchar(36) PRIMARY KEY, comment_id varchar(36) NOT NULL, emoji text NOT NULL,
-    FOREIGN KEY (comment_id) REFERENCES comment(id) ON DELETE CASCADE
+    id varchar(36) PRIMARY KEY, comment_id varchar(36) NOT NULL, emoji text NOT NULL, place int,
+    UNIQUE KEY reaction_place (comment_id, place), FOREIGN KEY (comment_id) REFERENCES comment(id) ON DELETE CASCADE
   );
 `
 
@@ -289,15 +298,19 @@ export const databases: DatabaseTarget[] = [
     }
   },
   {
-    // MySQL-dialect queries run on SQLite after small rewrites: SQLite has no DEFAULT in VALUES, no FOR UPDATE, and no
-    // boolean parameters. It covers the adapter's MySQL query flow where no MySQL server is running.
+    // MySQL-dialect queries run on SQLite after small rewrites: SQLite has no DEFAULT in VALUES, no FOR UPDATE, no JSON
+    // type and no boolean parameters. It covers the adapter's MySQL query flow where no MySQL server is running.
     name: "MySQL dialect on SQLite",
     async connect() {
       const { sqlite, query, atomic } = open()
       const db = drizzleMysqlProxy(
         async (sql, params, method) =>
           query(
-            sql.replaceAll(/\bdefault\b/g, "null").replace(/ for update$/, ""),
+            sql
+              .replaceAll(/\bdefault\b/g, "null")
+              .replace(/ for update$/, "")
+              // SQLite has no JSON type to cast to. Its -> returns JSON text, which compares the same way.
+              .replaceAll(/JSON_EXTRACT\(([^,]+), \?\) = CAST\(\? AS JSON\)/g, "$1 -> ? = ?"),
             params.map((value) => (typeof value === "boolean" ? Number(value) : value)),
             method
           ),

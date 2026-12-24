@@ -1,5 +1,5 @@
-// Copies Better Auth source into src/vendor/better-auth. Files stay verbatim apart from the import rewrites below and a
-// banner, so a new upstream release can be taken by rerunning this script. Usage: pnpm sync:better-auth [version]
+// Copies Better Auth source into src/vendor/better-auth. Files stay verbatim apart from the import rewrites and removals
+// below and a banner, so a new upstream release can be taken by rerunning this script. Usage: pnpm sync:better-auth [version]
 import { createHash } from "node:crypto"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, posix, relative, resolve } from "node:path"
@@ -40,6 +40,21 @@ const rewrites: Record<string, string> = {
 const pathRewrites: Record<string, string> = {
   "packages/core/src/db/type": "src/replacements/db.ts",
   "packages/core/src/error": "src/replacements/error.ts"
+}
+
+// Code to leave out of a vendored file, exactly as upstream has it.
+const removals: Record<string, string> = {
+  // Refuses a unique index with an optional field, since SQL Server lets only one row leave it empty. In SQLite, PostgreSQL
+  // and MySQL any number can, and no two can have the same value.
+  "packages/core/src/db/database-index.ts": `		if (
+			index.unique &&
+			index.fields.some((fieldName) => fields[fieldName]?.required === false)
+		) {
+			throw new BetterAuthError(
+				\`Unique index on table "\${tableName}" can only include required fields so its behavior is consistent across databases.\`,
+			);
+		}
+`
 }
 
 async function get(url: string, accept?: string) {
@@ -142,6 +157,17 @@ function rewriteImports(upstreamPath: string, text: string) {
   return result
 }
 
+function removeCode(upstreamPath: string, text: string) {
+  const removal = removals[upstreamPath]
+  if (removal === undefined) {
+    return text
+  }
+  if (text.split(removal).length !== 2) {
+    throw new Error(`${upstreamPath} no longer has the code to leave out. Review it and update the removal.`)
+  }
+  return text.replace(removal, "")
+}
+
 // Generated files such as README.md have no upstream hash. Everything is fetched and checked before any file is
 // written, so a failed sync leaves the previous one in place.
 const snapshotFiles: Record<string, { upstream?: string; vendored: string }> = {}
@@ -149,7 +175,7 @@ const outputs: Record<string, string> = {}
 for (const path of files) {
   const upstream = await raw(path)
   const banner = `// Vendored from Better Auth ${version} (${path}). Do not edit. Run pnpm sync:better-auth instead.\n`
-  outputs[path] = banner + rewriteImports(path, upstream)
+  outputs[path] = banner + removeCode(path, rewriteImports(path, upstream))
   snapshotFiles[path] = { upstream: hash(upstream), vendored: hash(outputs[path]) }
 }
 const unused = [...Object.keys(rewrites), ...Object.keys(pathRewrites)].filter((specifier) => !used.has(specifier))

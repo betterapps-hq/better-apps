@@ -44,8 +44,10 @@ const projects = defineFeature({
     task: {
       fields: {
         projectId: { type: "string", required: true, references: { model: "project", field: "id" } },
-        title: { type: "string", required: true, sortable: true }
-      }
+        title: { type: "string", required: true, sortable: true },
+        place: { type: "number", required: false }
+      },
+      indexes: [{ fields: ["projectId", "place"], name: "task_place", unique: true }]
     }
   }
 })
@@ -96,6 +98,7 @@ describe("the generated schema", () => {
     const pg = (await import(pathToFileURL(await generate("pg")).href)) as Record<string, unknown>
     const pgStatements = await generateMigration(generateDrizzleJson({}), generateDrizzleJson(pg))
     expect(pgStatements.join("\n")).toMatch(/CREATE TABLE "project"[\s\S]*CREATE TABLE "task"/)
+    expect(pgStatements.join("\n")).toContain('CREATE UNIQUE INDEX "task_place"')
 
     const mysql = (await import(pathToFileURL(await generate("mysql")).href)) as Record<string, unknown>
     const mysqlStatements = await generateMySQLMigration(
@@ -153,7 +156,9 @@ describe("the generated schema", () => {
       updatedAt: null
     })
     expect(project.createdAt).toBeInstanceOf(Date)
-    await adapter.create({ model: "task", data: { projectId: project.id, title: "Plan" } })
+    await adapter.create({ model: "task", data: { projectId: project.id, title: "Plan", place: 1 } })
+    await adapter.create({ model: "task", data: { projectId: project.id, title: "Someday" } })
+    await adapter.create({ model: "task", data: { projectId: project.id, title: "Maybe" } })
 
     // Drizzle wraps the database's error and names the query, so the constraint is in the cause.
     const failure = async (write: Promise<unknown>) =>
@@ -164,6 +169,10 @@ describe("the generated schema", () => {
     expect(await failure(adapter.create({ model: "project", data: { name: "Atlas", ownerId: "grace" } }))).toBe(
       "UNIQUE constraint failed: project.name"
     )
+    // Any number of tasks can have no place, and no two can have the same one.
+    expect(
+      await failure(adapter.create({ model: "task", data: { projectId: project.id, title: "Build", place: 1 } }))
+    ).toBe("UNIQUE constraint failed: task.project_id, task.place")
     expect(await failure(adapter.create({ model: "task", data: { projectId: "missing", title: "Lost" } }))).toBe(
       "FOREIGN KEY constraint failed"
     )
@@ -176,7 +185,8 @@ describe("the generated schema", () => {
     expect(indexes.map(({ name }) => name)).toEqual([
       "project_name_unique",
       "project_ownerId_idx",
-      "project_ownerId_status_idx"
+      "project_ownerId_status_idx",
+      "task_place"
     ])
     sqlite.close()
   })

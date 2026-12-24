@@ -212,6 +212,7 @@ export interface DatabaseAdapter {
     findMany<T extends Row = Row>(input: {
         model: string;
         where?: readonly Where[] | undefined;
+        matchAny?: readonly (readonly Where[])[] | undefined;
         sortBy?: SortBy | readonly SortBy[] | undefined;
         after?: Row | undefined;
         limit?: number | undefined;
@@ -387,6 +388,23 @@ export type FieldType = "string" | "number" | "boolean" | "date" | "json" | "str
 export type FieldValue = string | number | boolean | Date | null | undefined | string[] | number[] | Record<string, unknown> | unknown[];
 
 // @public
+export interface FieldWhere {
+    // (undocumented)
+    connector?: "AND" | "OR" | undefined;
+    // (undocumented)
+    field: string;
+    // (undocumented)
+    matches?: undefined;
+    mode?: "sensitive" | "insensitive" | undefined;
+    // (undocumented)
+    operator?: WhereOperator | undefined;
+    // (undocumented)
+    path?: undefined;
+    // (undocumented)
+    value: FieldValue | readonly FieldValue[];
+}
+
+// @public
 export function getFeatureTables(features: readonly BetterAppsFeature[]): DatabaseSchema;
 
 // @public
@@ -460,6 +478,23 @@ export interface InputIssue {
 }
 
 // @public
+export type JsonScalar = string | number | boolean;
+
+// @public
+export interface JsonWhere {
+    // (undocumented)
+    connector?: "AND" | "OR" | undefined;
+    field: string;
+    // (undocumented)
+    matches?: undefined;
+    // (undocumented)
+    operator?: "eq" | "in" | undefined;
+    path: string;
+    // (undocumented)
+    value: JsonScalar | readonly JsonScalar[];
+}
+
+// @public
 export function localIdentity(user?: LocalUser): Identity;
 
 // @public
@@ -472,6 +507,17 @@ export interface LocalUser {
     name?: string | undefined;
     // (undocumented)
     roles?: readonly string[] | undefined;
+}
+
+// @public
+export interface RelatedWhere {
+    // (undocumented)
+    connector?: "AND" | "OR" | undefined;
+    field: string;
+    from?: string | undefined;
+    matches: readonly Where[];
+    // (undocumented)
+    path?: undefined;
 }
 
 // @public
@@ -667,17 +713,7 @@ export interface VisitorOptions {
 }
 
 // @public
-export interface Where {
-    // (undocumented)
-    connector?: "AND" | "OR" | undefined;
-    // (undocumented)
-    field: string;
-    mode?: "sensitive" | "insensitive" | undefined;
-    // (undocumented)
-    operator?: WhereOperator | undefined;
-    // (undocumented)
-    value: FieldValue | readonly FieldValue[];
-}
+export type Where = FieldWhere | JsonWhere | RelatedWhere;
 
 // @public
 export type WhereOperator = "eq" | "ne" | "lt" | "lte" | "gt" | "gte" | "in" | "not_in" | "contains" | "starts_with" | "ends_with";
