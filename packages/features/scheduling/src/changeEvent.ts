@@ -12,7 +12,7 @@ import {
 import { readOverlaps } from "./availability.js"
 import { changeEvent, changePlace, logEvent, makeChange, send, type Draft } from "./change.js"
 import { changesIn } from "./changesIn.js"
-import { checkData, withoutUndefined, type Config } from "./config.js"
+import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
 import { engineOf, findIn, membersAmong, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
 import { hostsOf, readHostDays } from "./getAvailability.js"
@@ -58,11 +58,14 @@ async function changeOpened<Input extends { eventId: string }>(
   name: string,
   asked: Input,
   schema: StandardSchemaV1<unknown, Input>,
-  work: (draft: Draft, opened: OpenEvent, input: Input) => Promise<Overlap[] | void> | Overlap[] | void
+  work: (draft: Draft, opened: OpenEvent, input: Input) => Promise<Overlap[] | void> | Overlap[] | void,
+  check?: (asked: Input) => Promise<Input>
 ): Promise<ShownEvent & { overlaps: Overlap[] }> {
   const before = await openEvent(engine, asked.eventId)
   requireStaffOf(engine, before)
-  const input = await runHook(engine, name, asked, schema, { event: toEvent(before.loaded, before.directory) })
+  const input = await runHook(engine, name, check ? await check(asked) : asked, schema, {
+    event: toEvent(before.loaded, before.directory)
+  })
   let first: OpenEvent | null = before
   return makeChange(
     engine,
@@ -144,7 +147,7 @@ export async function updateEvent(
 ): Promise<ShownEvent & { overlaps: Overlap[] }> {
   const engine = engineOf(config, context)
   const { now } = engine
-  return changeOpened(engine, "updateEvent", asked, config.inputs.updateEvent, async (draft, opened, input) => {
+  const work = async (draft: Draft, opened: OpenEvent, input: Parsed<"updateEvent">) => {
     const { loaded } = opened
     const { event } = loaded
     const { eventId: _, reason = null, status, startTime, durationMinutes, hosts, data, ...others } = input
@@ -168,7 +171,7 @@ export async function updateEvent(
       timeZone,
       startTime: start,
       endTime: new Date(start.getTime() + length),
-      data: data === undefined ? undefined : await checkData(config.options.data?.event, data, "data")
+      data: data === undefined ? undefined : keptData(config.options.data?.event, data, "data")
     })
     const before = fieldsOf(event)
     const { previousLocation, ...times } = {
@@ -263,7 +266,12 @@ export async function updateEvent(
       endTime: previousEndTime
     })
     return readOverlaps(engine, event, time, days)
-  })
+  }
+  const check = async (input: typeof asked) => {
+    const data = input.data === undefined ? null : await checkData(config.options.data?.event, input.data, "data")
+    return { ...input, data: data ?? undefined }
+  }
+  return changeOpened(engine, "updateEvent", asked, config.inputs.updateEvent, work, check)
 }
 
 export async function cancelEvent(config: Config, context: Context, asked: Parsed<"cancelEvent">): Promise<ShownEvent> {

@@ -92,7 +92,10 @@ type Hook<Input, About = unknown> = (
   args: { input: Input; actor: Actor | null; request: Request | null } & About
 ) => Input | Promise<Input>
 
-/** Checks and changes before a call, or refuses it by throwing. What a hook returns is checked again. */
+/**
+ * Checks and changes before a call, or refuses it by throwing. What a hook returns is checked again, apart from `data`
+ * and `additionalFields`: it gets those as the app's schemas returned them, and they're saved as it leaves them.
+ */
 export type BeforeHooks<
   TypeData extends MaybeSchema = MaybeSchema,
   Data extends MaybeSchema = MaybeSchema,
