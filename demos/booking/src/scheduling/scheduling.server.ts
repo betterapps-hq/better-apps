@@ -4,16 +4,7 @@ import { waitUntil } from "void"
 import { addDays, addMinutes, at, dateOf, formatLongDate, formatTime, formatTimes, timeOf } from "../lib/dates"
 import { RefusedError } from "../lib/outcome"
 import { nounOf } from "../lib/words"
-import {
-  findItem,
-  isOn,
-  peopleOn,
-  seatsLeftInClass,
-  seatsLeftOn,
-  upcomingDates,
-  waitingOn,
-  type Seat
-} from "./bookings"
+import { findItem, isOn, peopleOn, seatsLeftOn, upcomingDates, waitingOn, type Seat } from "./bookings"
 import { localNow } from "./clock.server"
 import { emailGuest, type GuestEmail } from "./email.server"
 import { findOpenTimes } from "./openTimes"
@@ -284,10 +275,16 @@ export async function fillSeats(orgId: string, itemId: string, dateIds: readonly
   const now = localNow()
   const open = upcomingDates(item, now).map(({ id }) => id)
   if (item.bookedAsWhole) {
-    // A place in the class takes a free seat on every date that's left.
-    const waiting = new Set(waitingOn(studio, item.id, ...open).map(({ booking }) => booking.id))
-    for (const bookingId of [...waiting].slice(0, seatsLeftInClass(studio, item, now))) {
-      await giveSeat(orgId, { classId: item.id, bookingId })
+    // A place in the class takes a free seat on every date someone still waits for.
+    const free = new Map(open.map((id) => [id, seatsLeftOn(studio, item, id)]))
+    const waiting = Map.groupBy(waitingOn(studio, item.id, ...open), ({ booking }) => booking.id)
+    for (const [bookingId, seats] of waiting) {
+      if (seats.every(({ date }) => free.get(date.id))) {
+        await giveSeat(orgId, { classId: item.id, bookingId })
+        for (const { date } of seats) {
+          free.set(date.id, (free.get(date.id) ?? 0) - 1)
+        }
+      }
     }
     return
   }
@@ -301,7 +298,7 @@ export async function fillSeats(orgId: string, itemId: string, dateIds: readonly
 export interface GiveSeatInput {
   classId: string
   bookingId: string
-  /** The date to give it on. A class booked as a whole gives one on every date they're waiting for. */
+  /** The date to give it on. A class booked as a whole gives one on every date they're waiting for that's left. */
   dateId?: string
 }
 
@@ -309,9 +306,10 @@ export interface GiveSeatInput {
 export async function giveSeat(orgId: string, { classId, bookingId, dateId }: GiveSeatInput): Promise<void> {
   const studio = await loadStudio(orgId)
   const series = requireClass(studio, classId)
+  const now = localNow()
   const booking = studio.bookings.find(({ id, itemId }) => id === bookingId && itemId === classId)
   const waiting = booking?.dates.filter(
-    ({ id, status }) => status === "waitlisted" && (series.bookedAsWhole || id === dateId)
+    ({ id, status, start }) => status === "waitlisted" && (id === dateId || (series.bookedAsWhole && start > now))
   )
   if (!booking || !waiting?.length) {
     throw new RefusedError("They aren’t on the waitlist anymore.")
@@ -477,6 +475,8 @@ export async function cancelClassDate(orgId: string, classId: string, dateId: st
     orgId,
     seats.map(({ booking, date }) => ({ booking, email: cancelledEmail(studio, booking, [date], undefined) }))
   )
+  // Without a full date, people waiting for the whole class may have a seat on all the others.
+  await fillSeats(orgId, classId, [])
   return seats.length
 }
 
