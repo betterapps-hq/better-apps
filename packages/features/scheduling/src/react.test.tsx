@@ -5,7 +5,7 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import { StrictMode, type ReactNode } from "react"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
-import { at, guest, openForBooking, setup, stopTheClock, visitor, type TestApp } from "../test/app.js"
+import { at, giveHours, guest, openForBooking, setup, stopTheClock, visitor, type TestApp } from "../test/app.js"
 import { browser } from "../test/browser.js"
 import { createSchedulingHooks } from "./react.js"
 
@@ -154,6 +154,42 @@ describe("useAvailability", () => {
     const booked = await act(async () => result.current.book({ eventTypeId, startTime, person: { name: "Kim Lee" } }))
     expect(result.current.writeError).toBeNull()
     expect(booked).toMatchObject({ booking: { name: "Kim Lee", timeZone: null }, events: [{ eventTypeId: second.id }] })
+  })
+})
+
+describe("useAvailability for people", () => {
+  it("shows when they're all free, by day, and has nothing to book", async () => {
+    const test = setup()
+    await giveHours(test, ["maya", "theo"])
+    const { id: eventTypeId } = await openForBooking(test, { durationMinutes: 60 })
+    await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
+    const { show, asked } = page(test, "maya")
+    type Input = { userIds: string[]; from: string; to: string; timeZone: string; durationMinutes?: number } | null
+    const view = await show<ReturnType<typeof hooks.useAvailability>, Input>(
+      (input) => hooks.useAvailability(input as Exclude<Input, null>),
+      { userIds: ["maya", "theo"], ...day("2027-01-05") }
+    )
+    expect(view.result.current.slots).toEqual([
+      { startTime: "2027-01-05T09:00:00.000Z", endTime: ten, eventTypeId: null },
+      { startTime: eleven, endTime: "2027-01-05T17:00:00.000Z", eventTypeId: null }
+    ])
+    expect(view.result.current.days).toMatchObject([{ date: "2027-01-05", slots: [{}, {}] }])
+    view.rerender({ userIds: ["maya", "theo"], ...day("2027-01-05"), durationMinutes: 60 })
+    await settled(view)
+    expect(view.result.current.slots).toHaveLength(7)
+    asked()
+    view.rerender(null)
+    expect(view.result.current).toMatchObject({ state: "idle", slots: [], days: [] })
+    expect(asked()).toEqual([])
+    const ofPeople = () => hooks.useAvailability({ userIds: ["maya"], ...january })
+    expectTypeOf(ofPeople).returns.not.toHaveProperty("book")
+  })
+
+  it("says that it's only for colleagues", async () => {
+    const test = setup()
+    const { show } = page(test, "maya")
+    const { result } = await show(() => hooks.useAvailability({ userIds: ["maya", "gus"], ...january }))
+    expect(result.current).toMatchObject({ state: "error", error: { code: "FORBIDDEN" } })
   })
 })
 

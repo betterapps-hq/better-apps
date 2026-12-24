@@ -8,7 +8,7 @@ import {
   type ShownBooking,
   type Standing
 } from "./access.js"
-import { isFree, pickHosts, readOverlaps, whyNotOpen, withBreaks, type Host } from "./availability.js"
+import { isFree, readOverlaps, teamAt, withBreaks, type Host } from "./availability.js"
 import { checkAdditionalFields } from "./book.js"
 import {
   byStaff,
@@ -159,7 +159,7 @@ export async function rescheduleBooking(
       if (allowConflicts) {
         // Someone who only hosts it can go over their own calendar, and not over another host's.
         const isOver = ({ userId }: Host) => standing.isManager || userId === engine.actor?.userId
-        if (!pickHosts(bookable, team, start, asking, isOver)) {
+        if (!teamAt(bookable, team, start, asking).pick({ isOver })) {
           refuse({ code: "TAKEN", message: "Someone else who hosts this isn't free then. Pick another time." })
         }
       } else if (isProposed) {
@@ -168,7 +168,7 @@ export async function rescheduleBooking(
           refuse({ code: "TAKEN", message: "The time the host proposed was just taken. Pick another one." })
         }
       } else {
-        const whyNot = whyNotOpen(bookable, team, start, asking)
+        const whyNot = teamAt(bookable, team, start, asking).whyNotOpen()
         if (whyNot) {
           refuse(whyNot)
         }

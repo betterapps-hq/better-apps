@@ -404,6 +404,20 @@ describe("at the same moment", () => {
     checkEverything(test)
   })
 
+  it("gets a crowd in when booking opens, each at their own time, and shares them out", async () => {
+    const test = await setupTeam(undefined, {}, { isShuffled: true })
+    const team = ["ann", "ben", "cat", "dan", "eli"]
+    const eventTypeId = await openTeam(test, hostedBy(...team), { durationMinutes: 30 })
+    const results = await Promise.allSettled(
+      Array.from({ length: 60 }, async (_, index) =>
+        test.api.book({ eventTypeId, startTime: new Date(ten.getTime() + (index % 12) * halfHour), ...visitor }, guest)
+      )
+    )
+    // Five hosts, and each of the twelve times for five people.
+    expect(new Set(results.map(codeOf))).toEqual(new Set(["ok"]))
+    checkEverything(test)
+  })
+
   it("books once when it's sent five times, whoever's turn it is by then", async () => {
     const test = await setupTeam(undefined, {}, { isShuffled: true })
     const eventTypeId = await openTeam(test, hostedBy("ann", "ben", "cat", "dan"), {

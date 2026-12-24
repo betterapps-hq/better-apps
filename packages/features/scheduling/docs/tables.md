@@ -430,6 +430,10 @@ take the same number, the second is refused, reads everything again, and usually
 people join one class at once, there may still be places. So it tries again after short random waits, for up to 10
 seconds. After that it's a `CONFLICT` that says the class is busy, not full, and pressing the button again is safe.
 
+A round robin has the same problem, since everyone who books at the same moment wants whoever's turn it is. After four
+looks at who's free, a booking takes one of the first two in line, then of the first four, and so on, and stays with
+that host while they're free.
+
 Five details make it work:
 
 - **The number is read first, and everything the decision depends on after it.** The other way round, a change that
@@ -463,7 +467,9 @@ reads and writes of different people mixed up at random:
 | Two people book different event types with one place left in the day | One of the two gets it                                          |
 | 12 people pick the same time with a team of 3, and with 2 groups     | 3 get it, and 2 do, each with hosts of their own                |
 | A host is put on an event twice at once, while someone books them    | They're on it once, and an overlap is always in the answer      |
+| 60 people book a team of 5 at once, 5 for each of 12 times           | All 60 get in, and no host is in two places                     |
 | 150 random bookings, swaps, moves and cancellations in a team        | No one is in two places by accident, and no turn is forgotten   |
+| 40 random teams, with time off, clock changes and daily limits       | The same open times as a simple count, minute by minute         |
 | Open times for 1 host and for 50                                     | The same number of queries                                      |
 | The same booking sent five times at once, also with a team           | It's booked once, and all five get the same answer              |
 | An event is moved and moved back, or gets another reminder           | Each reminder is sent once                                      |

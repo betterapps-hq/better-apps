@@ -425,6 +425,9 @@ await client.scheduling.createEventType({
 
 - **In a round robin, whoever was booked longest ago is picked**, of those who are free. Someone new, or back from time
   off, is next, and then waits like everyone else. They don't make up the turns they missed.
+- **When many people book at the same moment, the turns can be a little out of order.** A booking that keeps losing its
+  host to others takes one of the first few in line instead. Otherwise they'd all wait for the same host, and most would
+  be told that it's too busy while other hosts are free.
 - **With `maxFairness`, the half who were booked most recently show no slots**, such as 2 of 5. If nobody else has a
   slot between `from` and `to`, everyone's are shown. The order can change while a page is open, so `book` still takes a
   slot that was shown, as long as a host is free.

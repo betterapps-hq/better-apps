@@ -1,6 +1,6 @@
 import type { IdentityUser } from "better-apps"
 import { showBooking, standingsIn, type OpenBooking } from "./access.js"
-import { pickHosts, readOverlaps, whyNotOpen, type Host } from "./availability.js"
+import { readOverlaps, teamAt, type Host } from "./availability.js"
 import { byStaff, claim, create, logEvent, makeChange, readNumbers, send, takeNumber, type Draft } from "./change.js"
 import { toText } from "./changesIn.js"
 import { checkData, type Config } from "./config.js"
@@ -238,6 +238,8 @@ function whoBooks(engine: Engine, isForPerson: boolean): Draft["by"] {
 
 /** Up to this many hosts, all of their numbers are read before anyone is picked. */
 const fewHosts = 2
+/** A booking looks twice when nobody is in its way. After this many looks, it no longer waits for whose turn it is. */
+const patientLooks = 4
 
 type Picking = {
   startTime: Date
@@ -245,17 +247,22 @@ type Picking = {
   hostId: string | undefined
   /** Who can be booked over a conflict. Nobody, without `allowConflicts`. */
   isOver: ((host: Pick<Host, "userId">) => boolean) | null
+  /** How often this booking looked at who can host it, over all its tries. */
+  looks: number
 }
 
 /**
  * Picks who hosts a booking. Everything that decides it is read after the numbers of whoever is picked, so a booking
- * that lands in between can't be missed. With many hosts they're picked first, and looked at again.
+ * that lands in between can't be missed. With many hosts they're picked first, and looked at again. When a lot of people
+ * book at once, whose turn it is changes with every look. Then each takes one of the first few in line, and stays with
+ * them, or they'd all go for the same host and only one of them would get through at a time.
  */
 async function readPicked(
   draft: Draft,
   { row, hosts: opened }: OpenEventType,
-  { startTime, isByStaff, hostId, isOver }: Picking
+  picking: Picking
 ): Promise<PickedHost[]> {
+  const { startTime, isByStaff, hostId, isOver } = picking
   const { engine } = draft
   const start = startTime.getTime()
   const bookable = bookableAs(row)
@@ -266,8 +273,11 @@ async function readPicked(
       opened.map(({ userId }) => userId)
     )
   }
+  let before = new Set<string>()
   for (;;) {
     const known = new Set(draft.numbers.keys())
+    picking.looks += 1
+    const rush = Math.max(0, picking.looks - patientLooks)
     const hosts = await readHostDays(
       engine,
       { orgId: row.orgId, hosts: await readHosts(engine, [row.id]) },
@@ -275,11 +285,15 @@ async function readPicked(
     )
     const everyone = teamOf(row.settings.availabilityMethod, hosts)
     const team = hostId === undefined ? everyone : withHost(everyone, hostId)
-    const refusal = isOver ? null : whyNotOpen(bookable, team, start, asking)
+    const then = teamAt(bookable, team, start, asking)
+    const refusal = isOver ? null : then.whyNotOpen()
     if (refusal) {
       refuse(refusal)
     }
-    const picked = sizeOf(team) === 0 ? null : pickHosts(bookable, team, start, asking, isOver ?? undefined)
+    const picked =
+      sizeOf(team) === 0
+        ? null
+        : then.pick({ isOver: isOver ?? undefined, among: 2 ** rush, ...(rush > 0 ? { before } : {}) })
     if (!picked) {
       return refuse({ code: "TAKEN", message: "That time isn't open. Pick another one." })
     }
@@ -287,6 +301,7 @@ async function readPicked(
     if (others.length === 0) {
       return picked
     }
+    before = new Set(picked.map(({ userId }) => userId))
     await readNumbers(draft, others)
   }
 }
@@ -331,6 +346,7 @@ export async function book(config: Config, context: Context, asked: BookInput): 
   const time = { start, end: start + row.settings.durationMinutes * minute }
   const isOver = whoseConflicts(engine, opened, input)
 
+  const picking = { startTime, isByStaff, hostId, isOver, looks: 0 }
   let isRetry = false
   const making = makeChange(
     engine,
@@ -345,7 +361,7 @@ export async function book(config: Config, context: Context, asked: BookInput): 
         refuse({ code: "CLOSED", message: "That time can't be booked now." })
       }
       await readNumbers(draft, booker.userId ? [booker.userId] : [])
-      const hosts = await readPicked(draft, opened, { startTime, isByStaff, hostId, isOver })
+      const hosts = await readPicked(draft, opened, picking)
       const booked = compose(draft, { opened, hosts, booker, additionalFields, idempotencyKey, request, time })
       const loaded: LoadedBooking = { booking: booked.booking, events: [booked] }
       const directory = await readDirectory(
