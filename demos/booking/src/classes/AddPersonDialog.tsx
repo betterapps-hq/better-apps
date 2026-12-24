@@ -28,7 +28,7 @@ export function AddPersonDialog({ classId, dateId, onClose }: AddPersonDialogPro
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const added = await run(() => addPerson({ data: { classId, dateId, person: { name, email }, isHere: true } }), {
+    const added = await run(() => addPerson({ data: { classId, dateId, person: { name, email } } }), {
       done: `${name} is here`,
       onRefused: setError
     })

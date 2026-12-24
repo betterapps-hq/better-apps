@@ -14,6 +14,7 @@ import { guestLink } from "./email.server"
 import { busyTimes, defaultWeekly, findOpenTimes, inTurn } from "./openTimes"
 import { canEditRecord, pageUrl } from "./records.server"
 import {
+  addWalkIn,
   answerRequest,
   askToMove,
   bookAppointment,
@@ -585,47 +586,13 @@ export const giveSeatTo = hostChange
     })
   )
 
-/** Adds someone to one date of a class, such as a person who walks in. */
+/** Checks in someone who walked in to a class. */
 export const addPerson = hostChange
-  .validator(z.object({ ...classDate, person, isHere: z.boolean() }))
+  .validator(z.object({ ...classDate, person }))
   .handler(({ data, context: { host } }) =>
     outcomeOf(async () => {
       await editClass(host, data.classId)
-      const studio = await loadStudio(host.orgId)
-      const series = requireClass(studio, data.classId)
-      const date = series.dates.find((entry) => entry.id === data.dateId)
-      if (!date) {
-        throw new RefusedError("This date isn’t there anymore.")
-      }
-      const isThere = peopleOn(studio, series.id, date.id).some(
-        ({ booking }) => booking.email.toLowerCase() === data.person.email.toLowerCase()
-      )
-      if (isThere) {
-        throw new RefusedError(`${data.person.name} is on the list already.`)
-      }
-      await saveRecords(host.orgId, [
-        {
-          kind: "booking",
-          id: crypto.randomUUID(),
-          itemId: series.id,
-          ...data.person,
-          userIds: [],
-          hostIds: [series.hostId],
-          answer: null,
-          dates: [
-            {
-              id: date.id,
-              start: date.start,
-              end: date.end,
-              status: "confirmed",
-              attended: data.isHere ? true : null,
-              reason: null,
-              waitingSince: null,
-              moveRequest: null
-            }
-          ]
-        }
-      ])
+      await addWalkIn(host.orgId, data)
       return null
     })
   )

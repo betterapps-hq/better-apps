@@ -4,12 +4,21 @@ import { waitUntil } from "void"
 import { addDays, addMinutes, at, dateOf, formatLongDate, formatTime, formatTimes, timeOf } from "../lib/dates"
 import { RefusedError } from "../lib/outcome"
 import { nounOf } from "../lib/words"
-import { findItem, isOn, peopleOn, seatsLeftOn, upcomingDates, waitingOn } from "./bookings"
+import {
+  findItem,
+  isOn,
+  peopleOn,
+  seatsLeftInClass,
+  seatsLeftOn,
+  upcomingDates,
+  waitingOn,
+  type Seat
+} from "./bookings"
 import { localNow } from "./clock.server"
 import { emailGuest, type GuestEmail } from "./email.server"
 import { findOpenTimes } from "./openTimes"
 import { loadStudio, saveRecords } from "./store.server"
-import type { BookedDate, Booking, ClassSeries, EventType, LinkBookings, Studio } from "./types"
+import type { BookedDate, Booking, ClassDate, ClassSeries, EventType, LinkBookings, Studio } from "./types"
 
 /** Who's booking. */
 export interface Guest {
@@ -265,40 +274,98 @@ function cancelledEmail(
   return { subject: `Cancelled: ${title}`, lines: [dates.map(when).join("\n"), ...(reason?.trim() ? [reason] : [])] }
 }
 
-/** Gives seats that opened up in a class to whoever waited longest. */
+/** Gives seats that opened up in a class to whoever waited longest, on dates that haven't started. */
 export async function fillSeats(orgId: string, itemId: string, dateIds: readonly string[]): Promise<void> {
-  for (const dateId of dateIds) {
-    const studio = await loadStudio(orgId)
-    const item = findItem(studio, itemId)
-    if (item?.kind !== "class") {
-      return
+  const studio = await loadStudio(orgId)
+  const item = findItem(studio, itemId)
+  if (item?.kind !== "class") {
+    return
+  }
+  const now = localNow()
+  const open = upcomingDates(item, now).map(({ id }) => id)
+  if (item.bookedAsWhole) {
+    // A place in the class takes a free seat on every date that's left.
+    const waiting = new Set(open.flatMap((id) => waitingOn(studio, item.id, id).map(({ booking }) => booking.id)))
+    for (const bookingId of [...waiting].slice(0, seatsLeftInClass(studio, item, now))) {
+      await giveSeat(orgId, { classId: item.id, bookingId })
     }
-    const next = waitingOn(studio, item.id, dateId).slice(0, seatsLeftOn(studio, item, dateId))
-    for (const { booking } of next) {
+    return
+  }
+  for (const dateId of dateIds.filter((id) => open.includes(id))) {
+    for (const { booking } of waitingOn(studio, item.id, dateId).slice(0, seatsLeftOn(studio, item, dateId))) {
       await giveSeat(orgId, { classId: item.id, bookingId: booking.id, dateId })
     }
   }
 }
 
-/** Moves someone from a class date's waitlist to a seat, even past the class's size when a host says so. */
-export async function giveSeat(
-  orgId: string,
-  { classId, bookingId, dateId }: { classId: string; bookingId: string; dateId: string }
-): Promise<void> {
+export interface GiveSeatInput {
+  classId: string
+  bookingId: string
+  /** The date to give it on. A class booked as a whole gives one on every date they're waiting for. */
+  dateId?: string
+}
+
+/** Moves someone from a class's waitlist to a seat, even past the class's size when a host says so. */
+export async function giveSeat(orgId: string, { classId, bookingId, dateId }: GiveSeatInput): Promise<void> {
   const studio = await loadStudio(orgId)
-  const booking = waitingOn(studio, classId, dateId).find((seat) => seat.booking.id === bookingId)?.booking
-  if (!booking) {
+  const series = requireClass(studio, classId)
+  const booking = studio.bookings.find(({ id, itemId }) => id === bookingId && itemId === classId)
+  const waiting = booking?.dates.filter(
+    ({ id, status }) => status === "waitlisted" && (series.bookedAsWhole || id === dateId)
+  )
+  if (!booking || !waiting?.length) {
     throw new RefusedError("They aren’t on the waitlist anymore.")
   }
-  const [changed] = await changeDates(orgId, booking, [dateId], (date) => ({
+  const ids = waiting.map(({ id }) => id)
+  const changed = await changeDates(orgId, booking, ids, (date) => ({
     ...date,
     status: "confirmed",
     waitingSince: null
   }))
-  const title = findItem(studio, booking.itemId)?.title ?? "your class"
-  if (changed) {
-    emailLater(orgId, [{ booking, email: { subject: `You have a seat: ${title}`, lines: [when(changed)] } }])
+  const lines = [changed.map(when).join("\n")]
+  emailLater(orgId, [{ booking, email: { subject: `You have a seat: ${series.title}`, lines } }])
+}
+
+export interface WalkInInput {
+  classId: string
+  dateId: string
+  person: Pick<Guest, "name" | "email">
+}
+
+/** Checks in someone who walked in to one date of a class, even when it's full. */
+export async function addWalkIn(orgId: string, { classId, dateId, person }: WalkInInput): Promise<void> {
+  const studio = await loadStudio(orgId)
+  const series = requireClass(studio, classId)
+  const date = series.dates.find(({ id }) => id === dateId)
+  if (!date || date.isCancelled) {
+    throw new RefusedError("This date is cancelled.")
   }
+  const isThem = ({ booking }: Seat) => booking.email.toLowerCase() === person.email.toLowerCase()
+  if (peopleOn(studio, classId, dateId).some(isThem)) {
+    throw new RefusedError(`${person.name} is on the list already.`)
+  }
+  // Someone who was waiting takes the seat with the booking they have.
+  const waiting = waitingOn(studio, classId, dateId).find(isThem)
+  if (waiting) {
+    await changeDates(orgId, waiting.booking, [dateId], (entry) => ({
+      ...entry,
+      status: "confirmed",
+      waitingSince: null,
+      attended: true
+    }))
+    return
+  }
+  const booking: Booking = {
+    kind: "booking",
+    id: newId(),
+    itemId: classId,
+    ...person,
+    answer: null,
+    userIds: [],
+    hostIds: [series.hostId],
+    dates: [{ ...newDate(dateId, date.start, date.end, "confirmed"), attended: true }]
+  }
+  await saveRecords(orgId, [booking])
 }
 
 /** Refuses a date that can't move anymore, and a time that the booking's hosts don't have free. */
@@ -383,10 +450,20 @@ const everyoneOn = (studio: Studio, classId: string, dateId: string) => [
   ...waitingOn(studio, classId, dateId)
 ]
 
+/** A date of a class that can still change. */
+function requireUpcoming(series: ClassSeries, dateId: string): ClassDate {
+  const found = upcomingDates(series, localNow()).find(({ id }) => id === dateId)
+  if (!found) {
+    throw new RefusedError("This date has started, or it’s cancelled already.")
+  }
+  return found
+}
+
 /** Cancels one date of a class for everyone on it. */
 export async function cancelClassDate(orgId: string, classId: string, dateId: string): Promise<number> {
   const studio = await loadStudio(orgId)
   const series = requireClass(studio, classId)
+  requireUpcoming(series, dateId)
   const seats = everyoneOn(studio, classId, dateId)
   const bookings = seats.map(({ booking }) => ({
     ...booking,
@@ -407,10 +484,7 @@ export async function cancelClassDate(orgId: string, classId: string, dateId: st
 export async function moveClassDate(orgId: string, classId: string, dateId: string, start: string): Promise<number> {
   const studio = await loadStudio(orgId)
   const series = requireClass(studio, classId)
-  const from = series.dates.find(({ id }) => id === dateId)
-  if (!from) {
-    throw new RefusedError("This date isn’t there anymore.")
-  }
+  const from = requireUpcoming(series, dateId)
   if (start <= localNow()) {
     throw new RefusedError("Pick a time that hasn’t passed.")
   }
