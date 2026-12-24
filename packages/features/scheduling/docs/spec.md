@@ -425,6 +425,9 @@ await client.scheduling.createEventType({
 
 - **In a round robin, whoever was booked longest ago is picked**, of those who are free. Someone new, or back from time
   off, is next, and then waits like everyone else. They don't make up the turns they missed.
+- **Any host who's free for a slot can get it**, as in Cal.com, also when it starts between two of their own. If Ben
+  works from 9:15 and Ann from 9:00, with a slot every hour, Ben's 9:15 can go to Ann when it's her turn. Give them
+  hours that start alike if you don't want that.
 - **When many people book at the same moment, the turns can be a little out of order.** A booking that keeps losing its
   host to others takes one of the first few in line instead. Otherwise they'd all wait for the same host, and most would
   be told that it's too busy while other hosts are free.

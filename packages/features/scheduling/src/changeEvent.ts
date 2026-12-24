@@ -221,7 +221,7 @@ export async function updateEvent(
       await giveTurnsFor(draft, loaded, isBack ? hostIds(loaded) : added)
     }
     if (removed.length > 0 && !isBack) {
-      await takeTurnsBack(draft, [loaded], removed)
+      takeTurnsBack(draft, [loaded], removed)
     }
     if (loaded.place) {
       changePlace(draft, loaded.place, isSetAgain ? { reason } : {})
@@ -293,7 +293,7 @@ export async function cancelEvent(config: Config, context: Context, asked: Parse
       const { changedBy, userId } = draft.by
       changeEvent(draft, row, { status: "cancelled", reason, endedBy: changedBy, endedById: userId })
       clearRequest(draft, loaded)
-      await release(draft, [loaded])
+      release(draft, [loaded])
       logEvent(draft, row, "cancelled")
       setTimer(draft, row)
       const { event: record, people } = aboutEvent(engine, loaded, directory)

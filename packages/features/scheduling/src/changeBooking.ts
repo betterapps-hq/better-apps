@@ -135,11 +135,12 @@ export async function rescheduleBooking(
       }
       const request = requestIn(hosts)
       const isProposed = request?.proposedStartTime?.getTime() === start
-      const bookable = bookableOf(event)
+      const usual = bookableOf(event)
       const end =
         isProposed && request.proposedEndTime
           ? request.proposedEndTime.getTime()
-          : start + bookable.durationMinutes * minute
+          : start + usual.durationMinutes * minute
+      const bookable = { ...usual, durationMinutes: (end - start) / minute }
       await readNumbers(draft, [...hostIds(loaded), booking.userId].filter(isPresent))
       const current = await readHostDays(
         engine,
@@ -275,7 +276,7 @@ export async function requestReschedule(
           endedBy: draft.by.changedBy,
           endedById: draft.by.userId
         })
-        await release(draft, [loaded])
+        release(draft, [loaded])
       }
       changePlace(draft, place, {})
       logEvent(draft, event, "rescheduleRequested", { bookingId: booking.id })
@@ -380,7 +381,7 @@ export async function giveUp(
     logEvent(draft, event, "cancelled", { bookingId: booking.id })
     setTimer(draft, event)
   }
-  await release(draft, dates)
+  release(draft, dates)
   send(draft, "booking.cancelled", {
     ...aboutBooking(draft.engine, opened, directory, events),
     reason,
