@@ -199,6 +199,23 @@ describe("useBooking", () => {
     expect(view.result.current.booking?.status).toBe("cancelled")
   })
 
+  it("finds the newest key after the address changed twice, from a page that still has the first", async () => {
+    const { test, target } = await booked()
+    const { show } = page(test)
+    const older = await show(() => hooks.useBooking(target))
+    const first = await act(async () => older.result.current.update({ email: "vic@work.test" }))
+    const newer = await show(() => hooks.useBooking({ ...target, key: first!.key! }))
+    await act(async () => newer.result.current.update({ email: "vic@home.test" }))
+    await settled(older)
+    expect(older.result.current).toMatchObject({ state: "ready", booking: { email: "vic@home.test" } })
+    // It changes once more from the oldest page, and the newer one goes on too.
+    await act(async () => older.result.current.update({ email: "vic@client.test" }))
+    await settled(newer)
+    expect(newer.result.current).toMatchObject({ state: "ready", booking: { email: "vic@client.test" } })
+    await act(async () => newer.result.current.cancel())
+    expect(newer.result.current.booking?.status).toBe("cancelled")
+  })
+
   it("lets a host ask for another time, and whoever booked keep theirs", async () => {
     const { test, target } = await booked()
     const host = page(test, "maya")

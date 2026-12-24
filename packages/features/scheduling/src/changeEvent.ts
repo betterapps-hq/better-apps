@@ -3,7 +3,7 @@ import { eventViewer, isStaff, isStillTheirs, openEvent, showEvent, whoActs, typ
 import { readOverlaps } from "./availability.js"
 import { changeEvent, changePlace, logEvent, makeChange, send, type Draft } from "./change.js"
 import { changesIn } from "./changesIn.js"
-import { checkData, withoutUndefined, type Config } from "./config.js"
+import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
 import { engineOf, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
 import { hostsOf, readFreeHosts } from "./getAvailability.js"
@@ -46,11 +46,14 @@ async function changeOpened<Input extends { eventId: string }>(
   name: string,
   asked: Input,
   schema: StandardSchemaV1<unknown, Input>,
-  work: (draft: Draft, opened: OpenEvent, input: Input) => Promise<Overlap[] | void> | Overlap[] | void
+  work: (draft: Draft, opened: OpenEvent, input: Input) => Promise<Overlap[] | void> | Overlap[] | void,
+  check?: (asked: Input) => Promise<Input>
 ): Promise<ShownEvent & { overlaps: Overlap[] }> {
   const before = await openEvent(engine, asked.eventId)
   requireStaffOf(engine, before)
-  const input = await runHook(engine, name, asked, schema, { event: toEvent(before.loaded, before.directory) })
+  const input = await runHook(engine, name, check ? await check(asked) : asked, schema, {
+    event: toEvent(before.loaded, before.directory)
+  })
   return makeChange(
     engine,
     async (draft) => {
@@ -91,7 +94,7 @@ export async function updateEvent(
 ): Promise<ShownEvent & { overlaps: Overlap[] }> {
   const engine = engineOf(config, context)
   const { now } = engine
-  return changeOpened(engine, "updateEvent", asked, config.inputs.updateEvent, async (draft, opened, input) => {
+  const work = async (draft: Draft, opened: OpenEvent, input: Parsed<"updateEvent">) => {
     const { loaded, directory } = opened
     const { event } = loaded
     const { eventId: _, reason = null, status, startTime, durationMinutes, data, ...others } = input
@@ -112,7 +115,7 @@ export async function updateEvent(
       timeZone,
       startTime: start,
       endTime: new Date(start.getTime() + length),
-      data: data === undefined ? undefined : await checkData(config.options.data?.event, data, "data")
+      data: data === undefined ? undefined : keptData(config.options.data?.event, data, "data")
     })
     const before = fieldsOf(event)
     const { previousLocation, ...times } = {
@@ -174,16 +177,21 @@ export async function updateEvent(
     }
     // A host can put something on top of their own events, so this says what's there and refuses nothing.
     const time = { start: event.startTime.getTime(), end: event.endTime.getTime() }
-    const asked = { orgId: event.orgId, hosts: await hostsOf(engine, loaded) }
+    const refs = { orgId: event.orgId, hosts: await hostsOf(engine, loaded) }
     // The app's calendar can still have it at its old time, which isn't in the way.
     const { previousStartTime, previousEndTime } = times
-    const hosts = await readFreeHosts(engine, asked, time, {
+    const hosts = await readFreeHosts(engine, refs, time, {
       id: event.id,
       startTime: previousStartTime,
       endTime: previousEndTime
     })
     return readOverlaps(engine, event, time, hosts)
-  })
+  }
+  const check = async (input: typeof asked) => {
+    const data = input.data === undefined ? null : await checkData(config.options.data?.event, input.data, "data")
+    return { ...input, data: data ?? undefined }
+  }
+  return changeOpened(engine, "updateEvent", asked, config.inputs.updateEvent, work, check)
 }
 
 export async function cancelEvent(config: Config, context: Context, asked: Parsed<"cancelEvent">): Promise<ShownEvent> {

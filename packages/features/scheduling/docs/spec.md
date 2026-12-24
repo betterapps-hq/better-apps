@@ -1357,6 +1357,9 @@ asked about people from anywhere, so one that goes by role also checks `actor.or
 | The `booking` and its `events`       | `updateBooking`, `cancelBooking`, `cancelBookingEvent`, `rescheduleBooking`, `requestReschedule`, `answerRequest`, `answerInvitation`, `answerBookingEvent`, `promoteBooking`, `promoteBookingEvent` |
 | The `schedule`                       | `updateSchedule`, `deleteSchedule`                                                                                                                                                                   |
 
+A hook gets `data` and `additionalFields` as the app's schemas returned them, so a default is filled in and a number
+that was sent as text is a number. What it returns is saved as it is, without going through the schema a second time.
+
 For a studio where teachers add their own classes, and some meetings are only for the people invited:
 
 ```ts

@@ -88,18 +88,41 @@ export function toJson(value: unknown): unknown {
   return JSON.parse(text)
 }
 
-/** What an app keeps with something, checked by its own schema. Without a schema there's nothing to keep. */
+type AppSchema = StandardSchemaV1<unknown, Record<string, unknown>> | undefined
+type AppData = Record<string, unknown> | null
+
+const noData = (value: unknown, name: string) =>
+  value === undefined || value === null ? null : refuseInput(`This app has no \`${name}\` here.`, [name])
+
+/**
+ * What an app keeps with something, checked by its own schema before its hook gets it. Without a schema there's nothing
+ * to keep.
+ */
 export async function checkData(
-  schema: StandardSchemaV1<unknown, Record<string, unknown>> | undefined,
+  schema: AppSchema,
   value: unknown,
   name: "data" | "additionalFields"
-): Promise<Record<string, unknown> | null> {
+): Promise<AppData> {
   if (!schema) {
-    return value === undefined || value === null ? null : refuseInput(`This app has no \`${name}\` here.`, [name])
+    return noData(value, name)
   }
   const data = await check(schema, value ?? {}, { path: [name], message: `The \`${name}\` isn't valid.` })
   if (!isJson(data)) {
     throw new Error(`The scheduling \`${name}\` schema has to return JSON. Check a date with \`z.iso.datetime()\`.`)
   }
   return toJson(data) as Record<string, unknown>
+}
+
+/**
+ * What the app's hook made of it. The hook has what the schema returned, which the schema may not take a second time,
+ * such as a number it made of a text. So only the form is looked at.
+ */
+export function keptData(schema: AppSchema, value: unknown, name: "data" | "additionalFields"): AppData {
+  if (!schema || value === undefined || value === null) {
+    return noData(value, name)
+  }
+  if (typeof value !== "object" || Array.isArray(value) || !isJson(value)) {
+    throw new Error(`A scheduling hook has to return the \`${name}\` as an object of JSON.`)
+  }
+  return toJson(value) as Record<string, unknown>
 }
