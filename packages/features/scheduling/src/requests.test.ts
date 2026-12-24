@@ -295,12 +295,12 @@ describe("a request nobody answers", () => {
     const second = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
     expect(second.booking.status).toBe("pending")
     expect((await open()).booking.status).toBe("declined")
-    // Its own timer finds nothing to do any more.
+    // Whoever asked first hears about it from their own timer.
     expect(
       (await test.sent()).map(({ type, data }) => [type, (data as { booking: { id: string } }).booking.id])
     ).toEqual([
-      ["booking.declined", booking.id],
-      ["booking.requested", second.booking.id]
+      ["booking.requested", second.booking.id],
+      ["booking.declined", booking.id]
     ])
     expect((await test.sent("booking.declined"))[0]).toMatchObject({
       author: null,

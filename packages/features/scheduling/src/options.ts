@@ -1,12 +1,16 @@
 import type { Actor, Share } from "better-apps"
 import type {
   AnswerBookingEventInput,
+  AnswerInvitationInput,
   AnswerRequestInput,
   BookInput,
   CancelBookingInput,
+  CreateEventInput,
   CreateEventTypeInput,
   CreateScheduleInput,
   GetAvailabilityInput,
+  InviteInput,
+  MarkAttendanceInput,
   RequestRescheduleInput,
   RescheduleBookingInput,
   UpdateBookingInput,
@@ -55,30 +59,20 @@ export type SchedulingSubject<
   Fields extends MaybeSchema = MaybeSchema
 > =
   | { eventType: OrNew<EventType<DataOf<TypeData>>>; event?: undefined }
-  | { eventType?: undefined; event: ScheduledEvent<DataOf<Data>, DataOf<Fields>> }
+  | { eventType?: undefined; event: OrNew<ScheduledEvent<DataOf<Data>, DataOf<Fields>>> }
 
 /** A time someone is busy, as a `Date` or ISO text. */
 export type BusyTime = { userId: string; startTime: Date | string; endTime: Date | string }
 
-/** What a setting of an event type is when whoever makes it leaves it out. Lengths are in minutes. */
-export type EventTypeDefaults = {
+/** What a setting of an event is when whoever makes it leaves it out. Lengths are in minutes. */
+export type EventDefaults = {
   location?: string | null | undefined
-  /** `"maxAvailability"` without one. */
-  availabilityMethod?: AvailabilityMethod | undefined
   /** `30` without one. */
   durationMinutes?: number | undefined
-  /** The gap between start times. The `durationMinutes`, without one. */
-  intervalMinutes?: number | null | undefined
-  bufferBefore?: number | undefined
-  bufferAfter?: number | undefined
-  /** `60` without one. */
+  /** None for an event type, and `peoplePerEvent` for an event, without one. */
+  capacity?: number | null | undefined
+  /** `60` for an event type and `0` for an event, without one. */
   minimumBookingNotice?: number | undefined
-  /** `60` without one. */
-  availableDaysInFuture?: number | undefined
-  /** How many of these a host takes in a day. No limit, without one. */
-  maxPerDay?: number | null | undefined
-  /** The hours it can be booked, inside each host's own. */
-  hours?: WeeklyHours | null | undefined
   /** Whether a booking waits for a host to say yes. It doesn't, without one. */
   requiresConfirmation?: boolean | undefined
   /** The minutes a host has to answer. A request waits until the start, without one. */
@@ -89,7 +83,25 @@ export type EventTypeDefaults = {
   disableCancelling?: boolean | undefined
   reminders?: readonly Reminder[] | undefined
   isPublic?: boolean | undefined
+  /** Whether the people in it see each other's names. */
+  showAttendees?: boolean | undefined
   hideHostEmail?: boolean | undefined
+}
+
+/** The same for an event type, which has a few more. */
+export type EventTypeDefaults = EventDefaults & {
+  /** `"maxAvailability"` without one. */
+  availabilityMethod?: AvailabilityMethod | undefined
+  /** The gap between start times. The `durationMinutes`, without one. */
+  intervalMinutes?: number | null | undefined
+  bufferBefore?: number | undefined
+  bufferAfter?: number | undefined
+  /** `60` without one. */
+  availableDaysInFuture?: number | undefined
+  /** How many of these a host takes in a day. No limit, without one. */
+  maxPerDay?: number | null | undefined
+  /** The hours it can be booked, inside each host's own. */
+  hours?: WeeklyHours | null | undefined
 }
 
 /** Returns the input, changed or not, or throws to refuse. */
@@ -114,12 +126,11 @@ export type BeforeHooks<
     | Hook<UpdateEventTypeInput<CheckedData<TypeData, "data">, Date>, { eventType: EventType<DataOf<TypeData>> }>
     | undefined
   getAvailability?: Hook<GetAvailabilityInput<Date>, { eventTypes: readonly EventType<DataOf<TypeData>>[] }> | undefined
-  updateEvent?:
-    | Hook<UpdateEventInput<CheckedData<Data, "data">, Date>, { event: ScheduledEvent<DataOf<Data>, DataOf<Fields>> }>
-    | undefined
-  cancelEvent?:
-    | Hook<{ eventId: string; reason?: string | undefined }, { event: ScheduledEvent<DataOf<Data>, DataOf<Fields>> }>
-    | undefined
+  createEvent?: Hook<CreateEventInput<CheckedData<Data, "data">, Date | string>> | undefined
+  updateEvent?: Hook<UpdateEventInput<CheckedData<Data, "data">, Date>, AboutEvent<Data, Fields>> | undefined
+  cancelEvent?: Hook<{ eventId: string; reason?: string | undefined }, AboutEvent<Data, Fields>> | undefined
+  invite?: Hook<InviteInput, AboutEvent<Data, Fields>> | undefined
+  markAttendance?: Hook<MarkAttendanceInput, AboutEvent<Data, Fields>> | undefined
   book?:
     | Hook<BookInput<CheckedData<Fields, "additionalFields">, Date>, SchedulingSubject<TypeData, Data, Fields>>
     | undefined
@@ -130,8 +141,13 @@ export type BeforeHooks<
   requestReschedule?: Hook<RequestRescheduleInput<Date>, AboutBooking<Data, Fields>> | undefined
   cancelBooking?: Hook<CancelBookingInput, AboutBooking<Data, Fields>> | undefined
   cancelBookingEvent?: Hook<CancelBookingInput & { eventId: string }, AboutBooking<Data, Fields>> | undefined
-  answerBookingEvent?: Hook<AnswerBookingEventInput, AboutBooking<Data, Fields>> | undefined
+  answerBookingEvent?: Hook<AnswerBookingEventInput<Date>, AboutBooking<Data, Fields>> | undefined
+  answerInvitation?: Hook<AnswerInvitationInput<Date>, AboutBooking<Data, Fields>> | undefined
   answerRequest?: Hook<AnswerRequestInput, AboutBooking<Data, Fields>> | undefined
+}
+
+type AboutEvent<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+  event: ScheduledEvent<DataOf<Data>, DataOf<Fields>>
 }
 
 type AboutBooking<Data extends MaybeSchema, Fields extends MaybeSchema> = {
@@ -155,8 +171,11 @@ export type SchedulingOptions<
         { actor: Actor; orgId: string | null; hosts: readonly string[] } & SchedulingSubject<TypeData, Data, Fields>
       >
     | undefined
-  /** What someone sees of the private event types. All of it for the organization's members, by default. */
-  canView?: Sees<{ actor: Actor | null; orgId: string | null; type: "eventType" }, EventFilter<TypeData>> | undefined
+  /**
+   * What someone sees of the private event types, or of the private events that hosts made. All of it for the
+   * organization's members, by default.
+   */
+  canView?: Sees<{ actor: Actor | null; orgId: string | null; type: "eventType" | "event" }, EventFilter> | undefined
   /** Which bookings someone sees, besides their own and those they host. No others, by default. */
   canViewBooking?: Sees<{ actor: Actor; orgId: string | null }, BookingFilter<Data, Fields>> | undefined
   /** Who can book it. Anyone who sees it by the app's rules, by default. */
@@ -178,7 +197,7 @@ export type SchedulingOptions<
       }) => readonly BusyTime[] | Promise<readonly BusyTime[]>)
     | undefined
   /** What a setting is when whoever makes something leaves it out. */
-  defaults?: { eventType?: EventTypeDefaults | undefined } | undefined
+  defaults?: { eventType?: EventTypeDefaults | undefined; event?: EventDefaults | undefined } | undefined
   /** The most of everything. */
   limits?: Partial<SchedulingLimits> | undefined
   hooks?: { before?: BeforeHooks<TypeData, Data, Fields> | undefined } | undefined

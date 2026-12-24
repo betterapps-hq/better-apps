@@ -44,11 +44,8 @@ async function readBookedByAddress({ db, identity, now }: Engine, userIds: reado
   return (userId: string) => booked.filter(({ email }) => owners.get(email ?? "") === userId)
 }
 
-type Asked = { userIds: readonly string[]; from: Date; to: Date; durationMinutes?: number | undefined }
-
 /** When all of some people are free: in their default hours, if they have any, with nothing on. */
-export async function freeTimes(engine: Engine, { userIds, from, to, durationMinutes }: Asked): Promise<Slot[]> {
-  const asked = { start: from.getTime(), end: to.getTime() }
+export async function freeRanges(engine: Engine, userIds: readonly string[], asked: Range): Promise<Range[]> {
   const [schedulesOf, daysOf, bookedByAddress] = await Promise.all([
     readSchedules(
       engine,
@@ -57,7 +54,7 @@ export async function freeTimes(engine: Engine, { userIds, from, to, durationMin
     readDays(engine, userIds, asked),
     readBookedByAddress(engine, userIds, asked)
   ])
-  const free = userIds
+  return userIds
     .map((userId) => {
       const { schedule, defaultSchedule } = schedulesOf({ userId, scheduleId: null })
       const { busy } = daysOf(userId)
@@ -67,6 +64,13 @@ export async function freeTimes(engine: Engine, { userIds, from, to, durationMin
       return subtract(open, merge([...busy, ...bookedByAddress(userId).map(busyRange).filter(isPresent)]))
     })
     .reduce(intersect)
+}
+
+type Asked = { userIds: readonly string[]; from: Date; to: Date; durationMinutes?: number | undefined }
+
+/** The time that some people are all free, in slots of some length or as long as it is. */
+export async function freeTimes(engine: Engine, { userIds, from, to, durationMinutes }: Asked): Promise<Slot[]> {
+  const free = await freeRanges(engine, userIds, { start: from.getTime(), end: to.getTime() })
   const length = durationMinutes === undefined ? null : durationMinutes * minute
   return free
     .flatMap(({ start, end }): Range[] =>
@@ -77,5 +81,10 @@ export async function freeTimes(engine: Engine, { userIds, from, to, durationMin
             end: start + (index + 1) * length
           }))
     )
-    .map(({ start, end }) => ({ startTime: new Date(start), endTime: new Date(end), eventTypeId: null }))
+    .map(({ start, end }) => ({
+      startTime: new Date(start),
+      endTime: new Date(end),
+      eventTypeId: null,
+      seatsLeft: null
+    }))
 }

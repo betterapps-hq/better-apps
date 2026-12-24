@@ -5,7 +5,7 @@ import type { Config } from "./config.js"
 import { endPlaces } from "./endPlaces.js"
 import { engineOf, isPresent, unique, type Context, type Engine } from "./engine.js"
 import type { Parsed } from "./inputs.js"
-import { loadBooking, readDirectory, type BookedEvent } from "./load.js"
+import { loadBooking, partOfIt, readDirectory, type BookedEvent } from "./load.js"
 import { isStillOpen, isWaitingForTime } from "./notice.js"
 import { numberRow } from "./numbers.js"
 import {
@@ -74,9 +74,9 @@ const idIn = (ids: readonly string[], field = "id"): Where => ({ field, operator
 const isCalledOff = (loaded: BookedEvent) =>
   loaded.event.status === "cancelled" && !loaded.ranOut && !isWaitingForTime(loaded)
 
-/** What they have on a date: a place, a request, or a host's no that asks for another time. */
+/** What they have on a date: a place, a request, an invitation, or a host's no that asks for another time. */
 const waysToBeIn = (now: Date): Where[][] => {
-  const isIn: Where = { field: "status", operator: "in", value: ["confirmed", "pending"] }
+  const isIn: Where = { field: "status", operator: "in", value: partOfIt }
   const isCancelled: Where = { field: "status", value: "cancelled" }
   const hasNo: Where = {
     from: attendeeModel,
@@ -140,7 +140,7 @@ async function cancelPlaces(engine: Engine, who: Removal): Promise<boolean> {
             // The rest of the row is emptied with their others, which finds them by it.
             changePlace(draft, place, { comment: null })
           }
-          endPlaces(draft, [{ ...loaded, directory, dates }], { status: "cancelled", reason: null })
+          await endPlaces(draft, [{ ...loaded, directory, dates }], { status: "cancelled", reason: null })
         },
         { changedBy: "removed", userId: null }
       )
@@ -190,8 +190,13 @@ async function emptyRows({ db, now }: Engine, who: Removal): Promise<boolean> {
             update: { ...emptyBooking, updatedAt: now }
           },
           { type: "updateMany", model: logModel, where: [idIn(bookings, "bookingId")], update: { details: null } },
-          // What was typed when it moved or was cancelled is from them, or about them.
-          { type: "updateMany", model: eventModel, where: [idIn(events)], update: { reason: null } }
+          // What was typed when a booked time moved or was cancelled is from them, or about them.
+          {
+            type: "updateMany",
+            model: eventModel,
+            where: [idIn(events), { field: "eventTypeId", operator: "ne", value: null }],
+            update: { reason: null }
+          }
         ] satisfies WriteOperation[])),
     ...(isLastEmptied && userId !== null
       ? ([
@@ -312,6 +317,12 @@ export async function continueRemoval(
       ? []
       : ([
           { type: "updateMany", model: eventModel, where: [idIn(events), isTheirs], update: { endedById: null } },
+          {
+            type: "updateMany",
+            model: eventModel,
+            where: [idIn(events), { field: "createdBy", value: userId }],
+            update: { createdBy: null }
+          },
           {
             type: "updateMany",
             model: attendeeModel,

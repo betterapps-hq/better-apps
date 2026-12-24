@@ -1,14 +1,24 @@
 // The lists. Each is one query for everything the caller can see: their own, what they host, and what the app's rule
 // lets through. So the database never gives a row that has to be left out.
 import type { Where } from "better-apps"
-import { eventViewer, showBooking, showEvent, standingsIn, waysToSee, type ShownBooking } from "./access.js"
+import {
+  canBookEvent,
+  eventViewer,
+  ownPlacesIn,
+  showBooking,
+  showEvent,
+  standingsIn,
+  waysToSee,
+  type ShownBooking
+} from "./access.js"
 import { withoutUndefined, type Config } from "./config.js"
+import { canCreateEvent } from "./createEvent.js"
 import { decodeCursor, pageLimit, toPage } from "./cursor.js"
-import { engineOf, findIn, isPresent, requireActor, type Context, type Engine } from "./engine.js"
-import { whereOf, type FilteredRows } from "./filters.js"
+import { engineOf, orgOf, requireActor, type Context, type Engine } from "./engine.js"
+import { whereAnswer, whereOf, type FilteredRows } from "./filters.js"
 import type { Parsed } from "./inputs.js"
 import { longestEvent } from "./limits.js"
-import { isBooked, loadAround, peopleIn, readDirectory } from "./load.js"
+import { loadAround, loadPlaces, partOfIt, peopleIn, readDirectory } from "./load.js"
 import { minute } from "./localTime.js"
 import type { BookingStatus, EventStatus, ScheduledEvent, Viewer } from "./records.js"
 import { attendeeModel, eventModel, type AttendeeRow, type EventRow } from "./schema.js"
@@ -68,17 +78,24 @@ async function findPage<Row extends { id: string; startTime: Date }>(
 
 const filterOf = ({ hostId, eventTypeId, data }: ListInput) => withoutUndefined({ hostId, eventTypeId, data })
 
-export type EventPage = { events: (ScheduledEvent & { viewer: Viewer })[]; cursor: string | null }
+export type EventPage = {
+  events: (ScheduledEvent & { viewer: Viewer })[]
+  /** Whether the caller can make an event that they host themselves. */
+  canCreate: boolean
+  cursor: string | null
+}
 
 export async function listEvents(config: Config, context: Context, input: Parsed<"listEvents">): Promise<EventPage> {
   const engine = engineOf(config, context)
-  if (!engine.trusted) {
+  const { search, status = ["scheduled"], updatedAfter, orgId } = input
+  if (!engine.trusted && orgId === undefined) {
+    // A visitor can look at what an organization has for everyone, and has nothing of their own.
     requireActor(engine)
   }
-  const { search, status = ["scheduled"], updatedAfter } = input
+  const canCreate = await canCreateEvent(engine, orgId ?? orgOf(engine.actor))
   const filters = whereOf(filterOf(input), "event")
   if (!filters || status.length === 0) {
-    return { events: [], cursor: null }
+    return { events: [], canCreate, cursor: null }
   }
   const { starts, ends } = whereTime(input, engine.now)
   const { page, cursor } = await findPage<EventRow>(engine, "event", input, [
@@ -90,16 +107,18 @@ export async function listEvents(config: Config, context: Context, input: Parsed
     ...(search ? containsIn(["title", "description"], search) : [])
   ])
   // A request that ran out is over, also before its timer has saved that.
-  const loaded = (await loadAround(engine, page)).filter(({ event }) => status.includes(event.status))
+  const around = await loadAround(engine, page, ownPlacesIn(engine, orgId))
+  const loaded = around.filter(({ event }) => status.includes(event.status))
   const directory = await readDirectory(engine, peopleIn(loaded))
   const standings = await standingsIn(engine, loaded, directory)
-  return {
-    events: loaded.map((event, index) => {
-      const standing = standings[index]!
-      return { ...showEvent(event, directory, standing), viewer: eventViewer(engine, event, directory, standing) }
-    }),
-    cursor
-  }
+  const events = await Promise.all(
+    loaded.map(async (event, index) => {
+      const opened = { loaded: event, directory, standing: standings[index]! }
+      const viewer = eventViewer(engine, { ...opened, canBook: await canBookEvent(engine, opened) })
+      return { ...showEvent(event, directory, opened.standing), viewer }
+    })
+  )
+  return { events, canCreate, cursor }
 }
 
 /**
@@ -114,13 +133,13 @@ function whereStatus(status: readonly BookingStatus[] | undefined): Where[] {
   const either = (...where: Where[]): Where[] => where.map((one) => ({ ...one, connector: "OR" }))
   const isAsked = (one: BookingStatus) => status.includes(one)
   if (!isAsked("cancelled")) {
-    const isIn = isAsked("confirmed") || isAsked("pending")
+    const isIn = partOfIt.some(isAsked)
     const isOn = isAsked("declined")
       ? either({ field: "status", value: "declined" }, eventIs("scheduled"))
       : [eventIs("scheduled")]
     return [{ field: "status", operator: "in", value: status }, ...(isIn ? isOn : [])]
   }
-  const others = (["confirmed", "pending"] as const).filter((one) => !isAsked(one))
+  const others = partOfIt.filter((one) => !isAsked(one))
   return [
     ...(isAsked("declined") ? [] : [{ field: "status", operator: "ne" as const, value: "declined" }]),
     ...(others.length > 0 ? either({ field: "status", operator: "not_in", value: others }, eventIs("cancelled")) : [])
@@ -138,9 +157,9 @@ export async function listBookings(
   if (!engine.trusted) {
     requireActor(engine)
   }
-  const { search, status, updatedAfter, eventId, additionalFields } = input
+  const { search, status, answer, updatedAfter, eventId, additionalFields } = input
   const filters = whereOf({ ...filterOf(input), ...withoutUndefined({ additionalFields }) }, "place")
-  if (!filters || status?.length === 0) {
+  if (!filters || status?.length === 0 || answer?.length === 0) {
     return { bookings: [], cursor: null }
   }
   const { starts, ends } = whereTime(input, engine.now)
@@ -150,30 +169,25 @@ export async function listBookings(
     ...(ends.length > 0 ? [{ field: "eventId", matches: ends }] : []),
     ...(eventId === undefined ? [] : [{ field: "eventId", value: eventId }]),
     ...whereStatus(status),
+    ...(answer ? [whereAnswer(answer)] : []),
     ...filters,
     ...(updatedAfter ? [{ field: "updatedAt", operator: "gt" as const, value: updatedAfter }] : []),
     ...(search ? [{ field: "bookingId", matches: containsIn(["name", "email"], search) }] : [])
   ])
-  const events = await findIn<EventRow>(
-    engine.db,
-    eventModel,
-    "id",
-    page.map((place) => place.eventId).filter(isPresent)
-  )
-  const loaded = (await loadAround(engine, events))
-    .filter(isBooked)
+  const loaded = (await loadPlaces(engine, page))
     // One that ran out is declined, also before its timer has saved that.
-    .filter((event) => status?.includes(toPlaceStatus(event).status) ?? true)
-  const directory = await readDirectory(engine, peopleIn(loaded))
-  const standings = await standingsIn(engine, loaded, directory)
+    .filter(({ events }) => events.some((event) => status?.includes(toPlaceStatus(event).status) ?? true))
+  const dates = loaded.flatMap(({ events }) => events)
+  const directory = await readDirectory(engine, peopleIn(dates))
+  const standings = await standingsIn(engine, dates, directory)
   return {
-    bookings: page.flatMap((place) => {
-      const index = loaded.findIndex(({ event }) => event.id === place.eventId)
-      const event = loaded[index]
-      return event
-        ? [showBooking(engine, { booking: event.booking, events: [event], standings: [standings[index]!], directory })]
-        : []
-    }),
+    bookings: loaded.map((booking) =>
+      showBooking(engine, {
+        ...booking,
+        directory,
+        standings: booking.events.map((event) => standings[dates.indexOf(event)]!)
+      })
+    ),
     cursor
   }
 }

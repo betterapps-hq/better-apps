@@ -10,7 +10,6 @@ import {
   isPresent,
   membersAmong,
   orgOf,
-  pagesOf,
   requireActor,
   seenAtOnce,
   unique,
@@ -22,15 +21,16 @@ import { waysOf } from "./filters.js"
 import { sizeOf, teamOf } from "./hosting.js"
 import type { Parsed } from "./inputs.js"
 import { readDirectory, type Directory } from "./load.js"
+import { pagesOf } from "./pagesOf.js"
 import type { EventType, Viewer } from "./records.js"
 import { canManage, canViewSchedule, runHook } from "./rules.js"
 import {
   eventTypeHostModel,
   eventTypeModel,
   scheduleModel,
+  type EventSettings,
   type EventTypeHostRow,
   type EventTypeRow,
-  type EventTypeSettings,
   type ScheduleRow
 } from "./schema.js"
 import { schedulingSubjectTypes } from "./subjectTypes.js"
@@ -362,13 +362,19 @@ async function requireHosts(engine: Engine, orgId: string, hosts: readonly Event
   )
 }
 
-type SettingsInput = Partial<
-  Omit<EventTypeSettings, "opensAt" | "closesAt"> & { opensAt: Date | null; closesAt: Date | null }
->
+type SettingsInput<Settings> = {
+  [Name in keyof Omit<Settings, "opensAt" | "closesAt">]?: Settings[Name] | undefined
+} & {
+  opensAt?: Date | null | undefined
+  closesAt?: Date | null | undefined
+}
 
-/** An event type's settings with some of them changed. What's left out stays. */
-function withSettings(before: EventTypeSettings, { opensAt, closesAt, ...others }: SettingsInput): EventTypeSettings {
-  const settings: EventTypeSettings = {
+/** The settings of an event type or an event with some of them changed. What's left out stays. */
+export function withSettings<Settings extends EventSettings>(
+  before: Settings,
+  { opensAt, closesAt, ...others }: SettingsInput<Settings>
+): Settings {
+  const settings: Settings = {
     ...before,
     ...withoutUndefined(others),
     ...(opensAt === undefined ? {} : { opensAt: opensAt?.toISOString() ?? null }),
@@ -395,7 +401,7 @@ function prepare(
     id: crypto.randomUUID(),
     orgId: orgId ?? orgOf(actor),
     title,
-    settings: withSettings(config.eventTypeSettings, settings as SettingsInput),
+    settings: withSettings(config.eventTypeSettings, settings),
     data: keptData(config.options.data?.eventType, data, "data"),
     createdBy: actor?.userId ?? null,
     archivedAt: null,
@@ -519,7 +525,7 @@ export async function updateEventType(
       const archivedAt = isArchived ? (row.archivedAt ?? engine.now) : null
       const update = {
         title: title ?? row.title,
-        settings: withSettings(row.settings, settings as SettingsInput),
+        settings: withSettings(row.settings, settings),
         data: data === undefined ? row.data : keptData(config.options.data?.eventType, data, "data"),
         archivedAt: isArchived === undefined ? row.archivedAt : archivedAt
       }

@@ -1,8 +1,17 @@
 // What a change does to the rows of everyone in an event: when they're busy, what a host asks, and whose turn it was.
+import type { Where } from "better-apps"
 import { withBreaks } from "./availability.js"
 import { change, changePlace, create, type Draft } from "./change.js"
 import { findIn, isPresent, unique, type Engine } from "./engine.js"
-import { isIn, type LoadedEvent } from "./load.js"
+import {
+  isIn,
+  isMadeByHost,
+  partOfIt,
+  type BookedEvent,
+  type HostedEvent,
+  type LoadedEvent,
+  type Placed
+} from "./load.js"
 import { takeNextNumbers, takeNumber } from "./numbers.js"
 import { attendeeModel, eventTypeHostModel, type AttendeeRow, type EventRow, type EventTypeHostRow } from "./schema.js"
 
@@ -29,6 +38,7 @@ export function newRow({ id, orgId, startTime, eventTypeId }: EventRow, place: N
     reason: null,
     endedBy: null,
     endedById: null,
+    attended: null,
     createdAt: now,
     updatedAt: now,
     ...place
@@ -74,46 +84,232 @@ export function takeOffHosts(draft: Draft, loaded: LoadedEvent, userIds: readonl
   loaded.hosts = loaded.hosts.filter((row) => !isGone(row))
 }
 
-/**
- * Sets when everyone in an event is busy, from its own times. Its hosts take a number. Whoever booked takes one when
- * they picked the time themselves.
- */
-export function occupy(
-  draft: Draft,
-  { event, hosts, place }: LoadedEvent,
-  { isByBooker }: { isByBooker: boolean }
-): void {
-  const { startTime, endTime, settings } = event
-  const busy = withBreaks(startTime.getTime(), endTime.getTime(), settings)
-  for (const host of hosts) {
-    changePlace(draft, host, {
-      startTime,
-      busyFrom: new Date(busy.start),
-      busyTo: new Date(busy.end)
-    })
-  }
-  if (place) {
-    const isBusy = isIn(place)
-    changePlace(draft, place, {
-      startTime,
-      busyFrom: isBusy ? startTime : null,
-      busyTo: isBusy ? endTime : null
-    })
-  }
-  takeNextNumbers(draft, [...hostIds({ hosts }), ...(isByBooker && place ? [place.userId] : [])].filter(isPresent))
+/** Someone's status as it changes, for how many people the event has. */
+type Status = AttendeeRow["status"] | null
+
+/** Counts someone who joins an event, leaves it, or gets their yes. */
+function count({ crowd }: Pick<LoadedEvent, "crowd">, before: Status, after: Status): void {
+  const isTaken = (status: Status) => Number(status !== null && isIn({ status }))
+  crowd.coming += Number(after === "confirmed") - Number(before === "confirmed")
+  crowd.taken += isTaken(after) - isTaken(before)
+}
+
+/** Changes someone's place, and what the event says about how many are coming. */
+export function setPlace(draft: Draft, loaded: LoadedEvent, place: AttendeeRow, update: Partial<AttendeeRow>): void {
+  const before = place.status
+  changePlace(draft, place, update)
+  count(loaded, before, place.status)
+}
+
+type Everyone = {
+  status: readonly AttendeeRow["status"][]
+  /** Those who are changed on their own, and left out here. */
+  except?: readonly AttendeeRow[]
+  where?: readonly Where[]
 }
 
 /**
- * Frees everyone in some events that end, and gives the hosts their turns back. Someone's row keeps its number, or a
- * slower change could take it and land on the same time.
+ * Changes the rows of everyone in an event with some statuses, in one statement however many there are. It runs before
+ * the changes to single rows. `people` are the ones that were read, which show the change too.
  */
-export function release(draft: Draft, events: readonly LoadedEvent[]): void {
-  for (const { hosts, place } of events) {
-    for (const row of [...hosts, ...(place ? [place] : [])]) {
-      changePlace(draft, row, { busyFrom: null, busyTo: null, answerBy: null })
+function changeEveryone(
+  draft: Draft,
+  { event }: Pick<LoadedEvent, "event">,
+  people: readonly Placed[],
+  { status, except = [], where = [] }: Everyone,
+  update: Partial<AttendeeRow>
+): void {
+  draft.first.push({
+    type: "updateMany",
+    model: attendeeModel,
+    where: [
+      { field: "eventId", value: event.id },
+      { field: "role", value: "attendee" },
+      { field: "status", operator: "in", value: status },
+      ...(except.length === 0 ? [] : [{ field: "id", operator: "not_in" as const, value: except.map(({ id }) => id) }]),
+      ...where
+    ],
+    update
+  })
+  for (const { place } of people) {
+    if (status.includes(place.status) && !except.includes(place)) {
+      Object.assign(place, update)
     }
   }
+}
+
+/** Sets when an event's hosts are busy, from its own times. Each of them takes a number. */
+export function occupyHosts(draft: Draft, { event, hosts }: Pick<LoadedEvent, "event" | "hosts">): void {
+  const { startTime, endTime, settings } = event
+  const busy = withBreaks(startTime.getTime(), endTime.getTime(), settings)
+  for (const host of hosts) {
+    changePlace(draft, host, { startTime, busyFrom: new Date(busy.start), busyTo: new Date(busy.end) })
+  }
+  takeNextNumbers(draft, hostIds({ hosts }))
+}
+
+/** What someone said or did about the time an event had before it moved. Their answer stays, as one from before. */
+const forgetOldTime = {
+  proposedStartTime: null,
+  proposedEndTime: null,
+  answeredAt: null,
+  attended: null
+} as const satisfies Partial<AttendeeRow>
+
+/**
+ * Takes everyone in an event along to its own times. Those who wait for a host get their place, since a host agreed to
+ * the time by picking it. None of them takes a number, so a class of 1,000 people moves in as many statements as a call.
+ */
+export function bringEveryone(
+  draft: Draft,
+  loaded: LoadedEvent,
+  people: readonly Placed[],
+  { reason, isMoved, except = [] }: { reason: string | null; isMoved: boolean; except?: readonly AttendeeRow[] }
+): void {
+  const { startTime, endTime } = loaded.event
+  const updatedAt = draft.engine.now
+  const time = { startTime, reason, updatedAt, ...(isMoved ? forgetOldTime : {}) }
+  const place = { status: "confirmed", endedBy: null, endedById: null } as const
+  const waiting = people.filter((one) => one.place.status === "pending" && !except.includes(one.place)).length
+  // One that ran out is over, also when nothing has saved that yet.
+  const isOpen: Where[] = [
+    { field: "answerBy", value: null, connector: "OR" },
+    { field: "answerBy", operator: "gt", value: draft.engine.now, connector: "OR" }
+  ]
+  const everyone = {
+    ...time,
+    ...place,
+    answerBy: loaded.hosts[0]?.answerBy ?? null,
+    busyFrom: startTime,
+    busyTo: endTime
+  }
+  changeEveryone(draft, loaded, people, { status: ["confirmed", "pending"], except, where: isOpen }, everyone)
+  changeEveryone(draft, loaded, people, { status: ["invited"], except }, time)
+  if (isMoved) {
+    changeEveryone(draft, loaded, people, { status: ["pending", "declined", "cancelled"], except }, { startTime })
+  }
+  loaded.crowd.coming += waiting
+}
+
+/** Frees everyone in an event that ends. Their rows say they were in it, so it can come back with them. */
+export function freeEveryone(
+  draft: Draft,
+  loaded: LoadedEvent,
+  people: readonly Placed[],
+  ending: Pick<AttendeeRow, "reason" | "endedBy" | "endedById">,
+  except: readonly AttendeeRow[] = []
+): void {
+  const updatedAt = draft.engine.now
+  const free = { busyFrom: null, busyTo: null, answerBy: null, updatedAt }
+  const waiting = people.filter(({ place }) => place.status === "pending" && !except.includes(place)).length
+  changeEveryone(draft, loaded, people, { status: ["confirmed", "invited"], except }, free)
+  // Whoever still waited never had a place, so they don't get one when it comes back.
+  changeEveryone(
+    draft,
+    loaded,
+    people,
+    { status: ["pending"], except, where: [{ field: "answerBy", operator: "gt", value: draft.engine.now }] },
+    { ...free, status: "cancelled", ...ending }
+  )
+  loaded.crowd.taken -= waiting
+}
+
+/**
+ * Frees the hosts of some events that end, and gives them their turns back. A row keeps its number, or a slower change
+ * could take it and land on the same time.
+ */
+export function freeHosts(draft: Draft, events: readonly Pick<HostedEvent, "event" | "hosts">[]): void {
+  for (const row of events.flatMap(({ hosts }) => hosts)) {
+    changePlace(draft, row, { busyFrom: null, busyTo: null, answerBy: null })
+  }
   takeTurnsBack(draft, events)
+}
+
+/**
+ * How long the others in an event keep its hosts' time: for good once one of them has a place, until the last of their
+ * requests is over, or not at all. Someone who was asked along doesn't, and an event that a host made is always kept.
+ */
+export type Hold = "forGood" | Date | null
+
+/** Works out how long an event is kept without some of the bookings in it. */
+export async function holdWithout({ db, now }: Engine, loaded: LoadedEvent, gone: readonly Placed[]): Promise<Hold> {
+  const { event, crowd } = loaded
+  if (isMadeByHost(event)) {
+    return "forGood"
+  }
+  if (crowd.taken <= gone.filter(({ place }) => isIn(place)).length) {
+    return null
+  }
+  const [other] = await db.findMany<Pick<AttendeeRow, "status" | "answerBy">>({
+    model: attendeeModel,
+    where: [
+      { field: "eventId", value: event.id },
+      { field: "role", value: "attendee" },
+      { field: "status", operator: "in", value: ["confirmed", "pending"] },
+      { field: "bookingId", operator: "not_in", value: gone.map(({ booking }) => booking.id) },
+      { field: "bookingId", matches: [{ field: "isInvited", value: false }] }
+    ],
+    sortBy: [
+      { field: "status", direction: "asc" },
+      { field: "answerBy", direction: "desc" }
+    ],
+    limit: 1,
+    select: ["status", "answerBy"]
+  })
+  if (other?.status === "confirmed") {
+    return "forGood"
+  }
+  return other?.answerBy && other.answerBy > now ? other.answerBy : null
+}
+
+/** Keeps the time of an event's hosts, and of the people they asked along, as long as someone else needs it. */
+export function holdHosts(draft: Draft, loaded: LoadedEvent, hold: Exclude<Hold, null>): void {
+  const { event, hosts, crowd, place } = loaded
+  const answerBy = hold === "forGood" ? null : hold
+  if (isMadeByHost(event) || hosts.every((host) => host.answerBy?.getTime() === answerBy?.getTime())) {
+    return
+  }
+  for (const host of hosts) {
+    changePlace(draft, host, { answerBy })
+  }
+  if (crowd.coming > Number(place?.status === "confirmed")) {
+    changeEveryone(draft, loaded, [], { status: ["confirmed"], except: place ? [place] : [] }, { answerBy })
+  }
+}
+
+/** Adds someone's place to an event. They take a number when they have an account and picked the time themselves. */
+export function addPlace(
+  draft: Draft,
+  loaded: LoadedEvent,
+  booking: BookedEvent["booking"],
+  { status, takesNumber }: { status: "confirmed" | "invited"; takesNumber: boolean }
+): BookedEvent {
+  const { event, hosts } = loaded
+  const { now } = draft.engine
+  const { userId, email } = booking
+  const isComing = status === "confirmed"
+  const place = create(draft, attendeeModel, {
+    ...newRow(
+      event,
+      {
+        role: "attendee",
+        bookingId: booking.id,
+        userId,
+        email: userId === null ? email : null,
+        busyFrom: isComing ? event.startTime : null,
+        busyTo: isComing ? event.endTime : null,
+        busyNumber: takesNumber && userId !== null ? takeNumber(draft, userId) : null
+      },
+      now
+    ),
+    status,
+    // Someone who was asked along is only needed while whoever booked it is.
+    answerBy: isComing && booking.isInvited ? (hosts[0]?.answerBy ?? null) : null,
+    ...(isComing ? { answer: "yes" as const, answeredAt: now } : {})
+  })
+  count(loaded, null, status)
+  const isTheirs = !booking.isInvited && !isMadeByHost(event) && event.settings.capacity === null
+  return { ...loaded, maker: isTheirs ? { place, booking } : loaded.maker, place, booking, ranOut: false }
 }
 
 const turnsAtOnce = 100
@@ -191,7 +387,7 @@ export async function giveTurnsFor(
  */
 export function takeTurnsBack(
   draft: Draft,
-  events: readonly LoadedEvent[],
+  events: readonly Pick<LoadedEvent, "event" | "hosts">[],
   userIds: readonly string[] = unique(events.flatMap(hostIds))
 ): void {
   for (const eventTypeId of unique(events.map(({ event }) => event.eventTypeId).filter(isPresent))) {
@@ -237,6 +433,87 @@ async function settleTurns(engine: Engine, eventTypeId: string, userIds: readonl
       return
     }
   }
+}
+
+/** Says that everyone in an event was reached by a change that isn't about its time. */
+export function touchEveryone(draft: Draft, loaded: LoadedEvent, people: readonly Placed[]): void {
+  if (people.length > 0) {
+    changeEveryone(draft, loaded, people, { status: partOfIt }, { updatedAt: draft.engine.now })
+  }
+}
+
+/** How long an event is kept as it is now. */
+export const holdOf = ({ hosts }: Pick<LoadedEvent, "hosts">): Exclude<Hold, null> => hosts[0]?.answerBy ?? "forGood"
+
+/** Takes the next number of someone who picks a time themselves, when they have an account. */
+export function takeOwnNumber(draft: Draft, place: AttendeeRow): void {
+  const { userId, busyNumber } = place
+  if (userId !== null && busyNumber === null) {
+    changePlace(draft, place, { busyNumber: takeNumber(draft, userId) })
+  } else if (userId !== null) {
+    takeNextNumbers(draft, [userId])
+  }
+}
+
+/** Gives someone who was asked to come their place, since they said yes. */
+export function comeIn(draft: Draft, loaded: BookedEvent): void {
+  const { event, hosts, place } = loaded
+  setPlace(draft, loaded, place, {
+    status: "confirmed",
+    busyFrom: event.startTime,
+    busyTo: event.endTime,
+    answerBy: hosts[0]?.answerBy ?? null
+  })
+  takeOwnNumber(draft, place)
+}
+
+/** Takes back the place of someone who was asked to come, since they no longer say yes. */
+export function stayOut(draft: Draft, loaded: BookedEvent): void {
+  setPlace(draft, loaded, loaded.place, { status: "invited", busyFrom: null, busyTo: null, answerBy: null })
+}
+
+/** Sets someone's place to the time their event has now, which they or a host picked. */
+export function placeAt(
+  draft: Draft,
+  { event, place }: BookedEvent,
+  { reason, isByBooker }: { reason: string | null; isByBooker: boolean }
+): void {
+  const { startTime, endTime } = event
+  changePlace(draft, place, {
+    ...forgetOldTime,
+    startTime,
+    busyFrom: startTime,
+    busyTo: endTime,
+    answeredAt: isByBooker ? draft.engine.now : null,
+    reason
+  })
+  takeOwnNumber(draft, place)
+}
+
+/**
+ * Takes a booking, and the people who were asked along with it, out of one event and into another. Their rows go with
+ * them, so each keeps its booking and its number.
+ */
+export function movePlaces(
+  draft: Draft,
+  from: BookedEvent,
+  to: LoadedEvent,
+  { people, reason }: { people: readonly Placed[]; reason: string | null }
+): BookedEvent {
+  const { place, booking } = from
+  const { id: eventId, startTime, endTime, settings } = to.event
+  const there = { ...forgetOldTime, eventId, startTime, reason, updatedAt: draft.engine.now }
+  const busy = { busyFrom: startTime, busyTo: endTime, answerBy: to.hosts[0]?.answerBy ?? null }
+  for (const { status } of [place, ...people.map((one) => one.place)]) {
+    count(from, status, null)
+    count(to, null, status)
+  }
+  if (people.length > 0) {
+    changeEveryone(draft, from, people, { status: ["confirmed"], except: [place] }, { ...there, ...busy })
+    changeEveryone(draft, from, people, { status: ["invited"], except: [place] }, there)
+  }
+  changePlace(draft, place, { eventId })
+  return { ...to, place, booking, maker: settings.capacity === null ? { place, booking } : null, ranOut: false }
 }
 
 /** Clears what a host asked, once it's settled. */

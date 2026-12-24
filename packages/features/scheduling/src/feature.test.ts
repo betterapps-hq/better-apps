@@ -25,7 +25,8 @@ describe("over HTTP", () => {
     expect(slots[0]).toEqual({
       startTime: "2027-01-05T09:00:00.000Z",
       endTime: "2027-01-05T09:30:00.000Z",
-      eventTypeId
+      eventTypeId,
+      seatsLeft: 1
     })
     const booked = await api.book({
       eventTypeId,

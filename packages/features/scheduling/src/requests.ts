@@ -1,13 +1,15 @@
 // Bookings that wait for a host to say yes. One holds everyone's time until its `answerBy`, and is over at that moment.
 // Its timer only saves that, unless a change that needs the time gets there first.
 import { rowsInTheWay, type HostDays } from "./availability.js"
-import { changePlace, makeChange, send, type Draft } from "./change.js"
-import { endPlaces, type Ending } from "./endPlaces.js"
+import { changeEvent, logEvent, makeChange, send, type Draft } from "./change.js"
+import { endPlaces } from "./endPlaces.js"
 import { findIn, isPresent, type Engine } from "./engine.js"
-import { loadBooking, loadBookings, peopleIn, readDirectory, type BookedEvent } from "./load.js"
+import { loadBooking, loadHosts, peopleIn, readDirectory, type BookedEvent } from "./load.js"
 import { minute } from "./localTime.js"
+import { freeHosts, holdHosts, setPlace, type Hold } from "./places.js"
 import type { Range } from "./ranges.js"
-import { attendeeModel, type AttendeeRow, type EventRow } from "./schema.js"
+import { eventModel, type EventRow } from "./schema.js"
+import { setTimer } from "./timers.js"
 
 /** When a request ends by itself: at the start, or sooner when a host has less time to answer. */
 function lastMoment({ startTime, settings: { confirmWithin } }: EventRow, now: Date): Date {
@@ -16,50 +18,49 @@ function lastMoment({ startTime, settings: { confirmWithin } }: EventRow, now: D
     : new Date(Math.min(startTime.getTime(), now.getTime() + confirmWithin * minute))
 }
 
-/** Asks a host to confirm someone's place at the time the event has now, and sets the timer that ends it. */
-export function askHost(draft: Draft, { event, hosts, place, booking }: BookedEvent): void {
-  const answerBy = lastMoment(event, draft.engine.now)
-  changePlace(draft, place, { status: "pending", requestId: crypto.randomUUID(), endedBy: null, endedById: null })
-  for (const row of [...hosts, place]) {
-    changePlace(draft, row, { answerBy })
-  }
-  send(draft, "request.expire", { bookingId: booking.id }, { availableAt: answerBy, isInternal: true })
+/**
+ * Asks a host to confirm someone's place at the time the event has now, and sets the timer that ends it. Its hosts keep
+ * their time that long, or longer when `others` in it need them to.
+ */
+export function askHost(draft: Draft, loaded: BookedEvent, others: Hold): void {
+  const answerBy = lastMoment(loaded.event, draft.engine.now)
+  setPlace(draft, loaded, loaded.place, {
+    status: "pending",
+    requestId: crypto.randomUUID(),
+    answerBy,
+    endedBy: null,
+    endedById: null
+  })
+  holdHosts(draft, loaded, others instanceof Date && others < answerBy ? answerBy : (others ?? answerBy))
+  send(draft, "request.expire", { bookingId: loaded.booking.id }, { availableAt: answerBy, isInternal: true })
 }
 
-/** Gives someone their place. */
-export function confirmPlace(draft: Draft, { hosts, place }: Pick<BookedEvent, "hosts" | "place">): void {
-  changePlace(draft, place, { status: "confirmed", endedBy: null, endedById: null })
-  for (const row of [...hosts, place].filter(({ answerBy }) => answerBy !== null)) {
-    changePlace(draft, row, { answerBy: null })
-  }
+/** Gives someone their place. Its hosts keep their time for good then. */
+export function confirmPlace(draft: Draft, loaded: BookedEvent): void {
+  setPlace(draft, loaded, loaded.place, { status: "confirmed", answerBy: null, endedBy: null, endedById: null })
+  holdHosts(draft, loaded, "forGood")
 }
 
-/** Saves which dates of some bookings ran out, as their timers would, and tells the app. */
-function endRunOut(draft: Draft, bookings: readonly Omit<Ending, "dates">[]): void {
-  const endings = bookings
-    .map((opened) => ({ ...opened, dates: opened.events.filter(({ ranOut }) => ranOut) }))
-    .filter(({ dates }) => dates.length > 0)
-  if (endings.length > 0) {
-    // Nobody did this, whoever makes the change it's part of.
-    const byRule: Draft = { ...draft, by: { changedBy: "noAnswer", userId: null } }
-    endPlaces(byRule, endings, { status: "declined", reason: null })
-  }
-}
+/** Makes a rule's part of someone's change. Nobody did that, whoever makes the change. */
+const byRule = (draft: Draft): Draft => ({ ...draft, by: { changedBy: "noAnswer", userId: null } })
 
 /** Runs a request's timer. It does nothing for one that was answered, or that has another time to answer by. */
 export async function expireRequest(engine: Engine, { bookingId }: { bookingId: string }): Promise<void> {
   await makeChange(engine, async (draft) => {
     const loaded = await loadBooking(engine, bookingId)
-    if (loaded?.events.some(({ ranOut }) => ranOut)) {
-      endRunOut(draft, [{ ...loaded, directory: await readDirectory(engine, peopleIn(loaded.events)) }])
+    const dates = loaded?.events.filter(({ ranOut }) => ranOut) ?? []
+    if (loaded && dates.length > 0) {
+      const directory = await readDirectory(engine, peopleIn(loaded.events))
+      await endPlaces(byRule(draft), [{ ...loaded, directory, dates }], { status: "declined", reason: null })
     }
   })
 }
 
 /**
- * Ends the requests that ran out and still have some hosts at a time that's taken now, in the same change. A yes that's
- * on its way to one wants that event's next number too, so only one of the two gets through. Returns whether that's
- * enough: when a yes was saved after the hosts' days were read, the time is taken after all, and nothing ends here.
+ * Ends the events that nobody answered in time and that still have some hosts at a time that's taken now, in the same
+ * change. Whoever asked for one hears it from their own timer, which is due already. A yes that's on its way wants that
+ * event's next number too, so only one of the two gets through. Returns whether that's enough: when a yes was saved
+ * after the hosts' days were read, the time is taken after all, and nothing ends here.
  */
 export async function endInTheWay(
   draft: Draft,
@@ -71,27 +72,27 @@ export async function endInTheWay(
   if (inTheWay.length === 0) {
     return true
   }
-  const places = await findIn<AttendeeRow>(engine.db, attendeeModel, "eventId", inTheWay.filter(isPresent), [
-    { field: "bookingId", operator: "ne", value: null }
-  ])
-  const bookings = await loadBookings(engine, places.map(({ bookingId }) => bookingId).filter(isPresent))
-  const events = bookings.flatMap((loaded) => loaded.events)
+  const rows = await findIn<EventRow>(engine.db, eventModel, "id", inTheWay.filter(isPresent))
+  const events = await loadHosts(engine, rows)
   const userIds = new Set<string | null>(hosts.map(({ userId }) => userId))
   const isTaken = events.some(
     (loaded) =>
-      !loaded.ranOut &&
+      !loaded.hasEnded &&
       rowsInTheWay(
-        [...loaded.hosts, loaded.place].filter(({ userId }) => userIds.has(userId)),
+        loaded.hosts.filter(({ userId }) => userIds.has(userId)),
         time
       ).length > 0
   )
   if (isTaken) {
     return false
   }
-  const directory = await readDirectory(engine, peopleIn(events))
-  endRunOut(
-    draft,
-    bookings.map((loaded) => ({ ...loaded, directory }))
-  )
+  const over = events.filter(({ hasEnded }) => hasEnded)
+  for (const { event } of over) {
+    const { status, reason, endedBy, endedById } = event
+    changeEvent(draft, event, { status, reason, endedBy, endedById })
+    logEvent(byRule(draft), event, "cancelled")
+    setTimer(draft, event)
+  }
+  freeHosts(draft, over)
   return true
 }

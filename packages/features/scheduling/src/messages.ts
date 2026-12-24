@@ -1,12 +1,11 @@
 // What the app hears, made of the same records the calls return, with everything in them.
 import type { Engine } from "./engine.js"
-import { isBooked, isIn, type BookedEvent, type Directory, type LoadedBooking, type LoadedEvent } from "./load.js"
-import type { BookingStatus, Person } from "./records.js"
-import { toBooking, toBookingEvent, toEvent, toPlaceStatus } from "./views.js"
+import { as, type BookedEvent, type Directory, type LoadedBooking, type LoadedEvent, type Placed } from "./load.js"
+import type { BookingStatus, Person, ScheduledEvent } from "./records.js"
+import { toBooking, toBookingEvent, toEvent, toPlaceStatus, toRights } from "./views.js"
 
-function toPerson({ now }: Engine, loaded: BookedEvent, directory: Directory): Person {
+function toPerson({ now }: Engine, loaded: BookedEvent): Person {
   const { id, userId, name, email, timeZone, additionalFields } = loaded.booking
-  const { canReschedule, canCancel } = toBookingEvent(loaded, directory, { now })
   return {
     bookingId: id,
     userId,
@@ -14,9 +13,9 @@ function toPerson({ now }: Engine, loaded: BookedEvent, directory: Directory): P
     email,
     timeZone,
     status: toPlaceStatus(loaded).status,
+    answer: loaded.place.answer,
     additionalFields,
-    canReschedule,
-    canCancel
+    ...toRights(loaded, { now, isStaff: false })
   }
 }
 
@@ -25,20 +24,24 @@ export function aboutEvent(
   engine: Engine,
   loaded: LoadedEvent,
   directory: Directory,
-  isToldTo: (loaded: BookedEvent) => boolean = ({ place }) => isIn(place)
-) {
+  people: readonly Placed[]
+): { event: ScheduledEvent; people: Person[] } {
   return {
     event: toEvent(loaded, directory),
-    people: isBooked(loaded) && isToldTo(loaded) ? [toPerson(engine, loaded, directory)] : []
+    people: people.map((placed) => toPerson(engine, as(loaded, placed)))
   }
 }
 
-/** What a message about a booking has. `events` are the ones it's about, each with what was there before. */
+/**
+ * What a message about a booking has. `events` are the ones it's about, each with what was there before. `others` are
+ * the people who were asked along to them, when it's about them too.
+ */
 export function aboutBooking<Before extends object>(
   engine: Engine,
   loaded: LoadedBooking,
   directory: Directory,
-  events: readonly { loaded: BookedEvent; before: Before }[]
+  events: readonly { loaded: BookedEvent; before: Before }[],
+  others: readonly BookedEvent[] = []
 ) {
   const [first] = events
   return {
@@ -47,7 +50,7 @@ export function aboutBooking<Before extends object>(
       ...toBookingEvent(event.loaded, directory, { now: engine.now }),
       ...event.before
     })),
-    people: first ? [toPerson(engine, first.loaded, directory)] : []
+    people: [...(first ? [first.loaded] : []), ...others].map((one) => toPerson(engine, one))
   }
 }
 

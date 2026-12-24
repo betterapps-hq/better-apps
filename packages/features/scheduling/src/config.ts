@@ -1,9 +1,10 @@
 import type { StandardSchemaV1 } from "better-apps"
+import type { z } from "zod"
 import { refuseInput, SchedulingError } from "./errors.js"
 import { createInputs, type Inputs } from "./inputs.js"
 import { defaultLimits, type SchedulingLimits } from "./limits.js"
 import type { SchedulingOptions } from "./options.js"
-import type { EventTypeSettings } from "./schema.js"
+import type { EventSettings, EventTypeSettings } from "./schema.js"
 
 /** The options, checked once when the feature is created. */
 export type Config = {
@@ -11,18 +12,19 @@ export type Config = {
   limits: SchedulingLimits
   /** What an event type's settings are when nobody sets them. */
   eventTypeSettings: EventTypeSettings
+  /** The same for an event that a host makes. */
+  eventSettings: EventSettings & { durationMinutes: number }
   inputs: Inputs
 }
 
-const builtInSettings: EventTypeSettings = {
-  description: null,
+const builtInEventSettings: Config["eventSettings"] = {
   location: null,
-  availabilityMethod: "maxAvailability",
   durationMinutes: 30,
+  capacity: null,
   intervalMinutes: null,
   bufferBefore: 0,
   bufferAfter: 0,
-  minimumBookingNotice: 60,
+  minimumBookingNotice: 0,
   availableDaysInFuture: 60,
   maxPerDay: null,
   hours: null,
@@ -35,8 +37,16 @@ const builtInSettings: EventTypeSettings = {
   reminders: [],
   isPublic: false,
   hideHostEmail: false,
+  showAttendees: false,
   opensAt: null,
-  closesAt: null,
+  closesAt: null
+}
+
+const builtInSettings: EventTypeSettings = {
+  ...builtInEventSettings,
+  description: null,
+  availabilityMethod: "maxAvailability",
+  minimumBookingNotice: 60,
   isPaused: false
 }
 
@@ -53,12 +63,21 @@ export function resolveConfig(options: SchedulingOptions): Config {
     }
   }
   const inputs = createInputs(limits)
-  const defaults = inputs.eventTypeDefaults.safeParse(options.defaults?.eventType ?? {})
-  if (!defaults.success) {
-    const [issue] = defaults.error.issues
-    throw new Error(`The scheduling default \`eventType.${issue?.path.join(".")}\` can't be used: ${issue?.message}`)
+  const read = <Settings extends object>(name: "eventType" | "event", schema: z.ZodType<Settings>) => {
+    const defaults = schema.safeParse(options.defaults?.[name] ?? {})
+    if (!defaults.success) {
+      const [issue] = defaults.error.issues
+      throw new Error(`The scheduling default \`${name}.${issue?.path.join(".")}\` can't be used: ${issue?.message}`)
+    }
+    return withoutUndefined(defaults.data)
   }
-  return { options, limits, inputs, eventTypeSettings: { ...builtInSettings, ...withoutUndefined(defaults.data) } }
+  return {
+    options,
+    limits,
+    inputs,
+    eventTypeSettings: { ...builtInSettings, ...read("eventType", inputs.eventTypeDefaults) },
+    eventSettings: { ...builtInEventSettings, ...read("event", inputs.eventDefaults) }
+  }
 }
 
 /** Checks a value, or refuses it with what's wrong. With a `path`, that's where the value was. */

@@ -1,18 +1,19 @@
 import { isStaff, openBooking, type OpenBooking } from "./access.js"
-import { openStarts, readDays, readSchedules, type Bookable, type Host } from "./availability.js"
+import { openStarts, readDays, readSchedules, type Asking, type Bookable, type Host } from "./availability.js"
 import type { EventTypeTimesInput } from "./callInputs.js"
 import type { Config } from "./config.js"
-import { engineOf, findIn, membersAmong, requireActor, type Context, type Engine } from "./engine.js"
+import { engineOf, findIn, membersAmong, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { forbid, notFound, refuseInput } from "./errors.js"
 import { isOpenNow, isStaffOf, openEventTypes, readHosts, type OpenEventType } from "./eventTypes.js"
-import { freeTimes, requireColleagues } from "./freeTimes.js"
+import { freeRanges, freeTimes, requireColleagues } from "./freeTimes.js"
 import { longestAgo, sizeOf, teamOf, withHost } from "./hosting.js"
 import type { Parsed } from "./inputs.js"
 import { readDirectory, type BookedEvent } from "./load.js"
 import { minute } from "./localTime.js"
-import type { Range } from "./ranges.js"
+import { holdWithout, hostIds } from "./places.js"
+import { isWithin, type Range } from "./ranges.js"
 import type { Slot } from "./records.js"
-import { requireStaff, runHook } from "./rules.js"
+import { requireAttendees, requireStaff, runHook } from "./rules.js"
 import {
   eventTypeHostModel,
   eventTypeModel,
@@ -20,6 +21,7 @@ import {
   type EventTypeHostRow,
   type EventTypeRow
 } from "./schema.js"
+import { findShared, hasSameHosts, isInWindow, seatsToMove, type Shared } from "./seats.js"
 import { toEventType } from "./views.js"
 
 /** Who hosts, by which of their schedules, and when they last had a turn. */
@@ -92,14 +94,39 @@ export function eventIn(opened: OpenBooking, eventId: string | undefined): { loa
   return loaded ? { loaded, index } : notFound("event")
 }
 
-type Asked = Pick<EventTypeTimesInput<Date>, "from" | "to" | "hostId">
+type Asked = Pick<EventTypeTimesInput<Date>, "from" | "to" | "hostId" | "attendeeIds">
 
-function toSlots(starts: readonly number[], { durationMinutes }: Bookable, eventTypeId: string): Slot[] {
-  return starts.map((start) => ({
-    startTime: new Date(start),
-    endTime: new Date(start + durationMinutes * minute),
-    eventTypeId
-  }))
+type Open = {
+  eventTypeId: string
+  /** When its hosts are free for a new event. */
+  starts: readonly number[]
+  /** Events that are there already. */
+  shared: readonly Shared[]
+  /** How many seats it takes. */
+  seats: number
+  asking: Asking
+}
+
+/** The slots of an event type: an event with seats left where there is one, and otherwise a new one. */
+function toSlots({ settings, durationMinutes }: Bookable, open: Open): Slot[] {
+  const { eventTypeId, starts, shared, seats, asking } = open
+  const found = new Map<number, Slot>()
+  for (const { event, seats: seatsLeft } of shared) {
+    const { startTime, endTime } = event
+    if (seatsLeft >= seats && !found.has(startTime.getTime()) && isInWindow({ event }, asking)) {
+      found.set(startTime.getTime(), { startTime, endTime, eventTypeId, seatsLeft })
+    }
+  }
+  if (settings.capacity !== null && settings.capacity < seats) {
+    return [...found.values()]
+  }
+  for (const start of starts) {
+    if (!found.has(start)) {
+      const endTime = new Date(start + durationMinutes * minute)
+      found.set(start, { startTime: new Date(start), endTime, eventTypeId, seatsLeft: settings.capacity ?? 1 })
+    }
+  }
+  return [...found.values()]
 }
 
 /** When a booking can move to, whatever became of its event type. */
@@ -120,36 +147,56 @@ async function slotsToMove(
     refuseInput("That isn't what was booked.", ["eventTypeId"])
   }
   const eventTypeId = event.eventTypeId
+  if (hostId !== undefined && !hostIds(loaded).includes(hostId)) {
+    return []
+  }
   const bookable = bookableOf(event)
   const time = { start: from.getTime(), end: to.getTime() }
-  // It keeps its hosts, so they all have to be free.
-  const hosts = await readHostDays(
-    engine,
-    { orgId: event.orgId, hosts: await hostsOf(engine, loaded) },
-    { start: time.start, end: time.end + bookable.durationMinutes * minute },
-    event
-  )
-  const isAsked = hostId === undefined || hosts.some(({ userId }) => userId === hostId)
+  const hasSeats = event.settings.capacity !== null
+  const isAlone = !hasSeats || (await holdWithout(engine, loaded, [loaded])) === null
+  // It keeps its hosts, so they all have to be free. While others keep the old time, they still have that on.
+  const [hosts, shared] = await Promise.all([
+    hostsOf(engine, loaded).then(async (refs) =>
+      readHostDays(
+        engine,
+        { orgId: event.orgId, hosts: refs },
+        { start: time.start, end: time.end + bookable.durationMinutes * minute },
+        isAlone ? event : undefined
+      )
+    ),
+    findShared(engine, hasSeats ? [eventTypeId] : [], time)
+  ])
   const asking = { now: engine.now, isStaff: isStaff(standing) }
-  return toSlots(isAsked ? openStarts(bookable, { fixed: hosts, groups: [] }, time, asking) : [], bookable, eventTypeId)
+  return toSlots(bookable, {
+    eventTypeId,
+    starts: openStarts(bookable, { fixed: hosts, groups: [] }, time, asking),
+    shared: shared.filter((one) => one.event.id !== event.id && hasSameHosts(one.hostIds, hostIds(loaded))),
+    seats: seatsToMove(loaded, isAlone),
+    asking
+  })
 }
 
 async function slotsToBook(
   engine: Engine,
   opened: readonly OpenEventType[],
-  { from, to, hostId }: Asked
+  { from, to, hostId, attendeeIds = [] }: Asked
 ): Promise<Slot[]> {
   const time = { start: from.getTime(), end: to.getTime() }
   const open = opened.filter((eventType) => isOpenNow(eventType, engine.now))
   // Each person's days are read once, also when they host several of these.
   const userIds = open.flatMap(({ hosts }) => hosts.map(({ userId }) => userId))
   const longest = Math.max(0, ...open.map(({ row }) => row.settings.durationMinutes))
-  const [schedulesOf, daysOf, ...members] = await Promise.all([
+  const whole = { start: time.start, end: time.end + longest * minute }
+  const withSeats = open.filter(({ row }) => row.settings.capacity !== null).map(({ row }) => row.id)
+  const seats = 1 + attendeeIds.filter((userId) => userId !== engine.actor?.userId).length
+  const [schedulesOf, daysOf, shared, free, ...members] = await Promise.all([
     readSchedules(
       engine,
       open.flatMap(({ hosts }) => hosts)
     ),
-    readDays(engine, userIds, { start: time.start, end: time.end + longest * minute }),
+    readDays(engine, userIds, whole),
+    findShared(engine, withSeats, time),
+    attendeeIds.length === 0 ? null : freeRanges(engine, attendeeIds, whole),
     ...open.map(async ({ row, hosts }) =>
       membersAmong(
         engine,
@@ -171,16 +218,27 @@ async function slotsToBook(
       }))
     )
     const isAsked = hostId === undefined || eventType.hosts.some(({ userId }) => userId === hostId)
-    if (!isAsked || sizeOf(team) === 0) {
+    if (!isAsked) {
       return []
     }
-    const startsOf = (asked: typeof team) =>
-      openStarts(bookable, asked, time, { now: engine.now, isStaff: isStaffOf(eventType) })
+    const asking = { now: engine.now, isStaff: isStaffOf(eventType) }
+    const startsOf = (asked: typeof team) => (sizeOf(asked) === 0 ? [] : openStarts(bookable, asked, time, asking))
     const isFair = row.settings.availabilityMethod === "maxFairness" && hostId === undefined
     const fair = isFair ? startsOf(longestAgo(team)) : []
     // When the half whose turn it is has nothing in that time, everyone's slots are shown.
     const starts = fair.length > 0 ? fair : startsOf(hostId === undefined ? team : withHost(team, hostId))
-    return toSlots(starts, bookable, row.id)
+    const slots = toSlots(bookable, {
+      eventTypeId: row.id,
+      starts,
+      shared: shared.filter(
+        (one) => one.event.eventTypeId === row.id && (hostId === undefined || one.hostIds.includes(hostId))
+      ),
+      seats,
+      asking
+    })
+    return free
+      ? slots.filter(({ startTime, endTime }) => isWithin(free, { start: startTime.getTime(), end: endTime.getTime() }))
+      : slots
   })
 }
 
@@ -218,6 +276,12 @@ async function ofEventTypes(
   }
   const booking = bookingId === undefined ? null : await openBooking(engine, { bookingId, key })
   const opened = booking ? [] : await openEventTypes(engine, eventTypeIds)
+  const requireEveryone = async (attendeeIds: readonly string[] | undefined) =>
+    Promise.all(
+      attendeeIds
+        ? unique(opened.map(({ row }) => row.orgId)).map(async (orgId) => requireAttendees(engine, attendeeIds, orgId))
+        : []
+    )
   for (const eventType of opened) {
     requireBooking(engine, eventType)
     requireStaff(
@@ -225,10 +289,14 @@ async function ofEventTypes(
       "Only a host or manager can ask about one host's times."
     )
   }
+  await requireEveryone(asked.attendeeIds)
   const hasHook = config.options.hooks?.before?.getAvailability !== undefined
   const input = await runHook(engine, "getAvailability", asked, config.inputs.getAvailability, {
     eventTypes: booking && hasHook ? await recordsOf(engine, eventTypeIds) : opened.map(({ record }) => record)
   })
+  if (hasHook) {
+    await requireEveryone(input.attendeeIds)
+  }
   return booking
     ? slotsToMove(engine, booking, { ...input, eventId: input.eventId, eventTypeIds })
     : slotsToBook(engine, opened, input)

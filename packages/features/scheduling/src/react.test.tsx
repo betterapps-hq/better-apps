@@ -170,8 +170,8 @@ describe("useAvailability for people", () => {
       { userIds: ["maya", "theo"], ...day("2027-01-05") }
     )
     expect(view.result.current.slots).toEqual([
-      { startTime: "2027-01-05T09:00:00.000Z", endTime: ten, eventTypeId: null },
-      { startTime: eleven, endTime: "2027-01-05T17:00:00.000Z", eventTypeId: null }
+      { startTime: "2027-01-05T09:00:00.000Z", endTime: ten, eventTypeId: null, seatsLeft: null },
+      { startTime: eleven, endTime: "2027-01-05T17:00:00.000Z", eventTypeId: null, seatsLeft: null }
     ])
     expect(view.result.current.days).toMatchObject([{ date: "2027-01-05", slots: [{}, {}] }])
     view.rerender({ userIds: ["maya", "theo"], ...day("2027-01-05"), durationMinutes: 60 })

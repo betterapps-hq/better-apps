@@ -1,18 +1,24 @@
 export type { ShownBooking } from "./access.js"
+export type { AttendeePage } from "./attendees.js"
 export type {
   AnswerBookingEventInput,
+  AnswerInvitationInput,
   AnswerRequestInput,
   BookInput,
   BookingRef,
   CancelBookingInput,
+  CreateEventInput,
   CreateEventTypeInput,
   CreateScheduleInput,
   EventTypeHostInput,
   EventTypeTimesInput,
   GetAvailabilityInput,
+  InviteInput,
+  ListAttendeesInput,
   ListBookingsInput,
   ListEventsInput,
   ListEventTypesInput,
+  MarkAttendanceInput,
   PageInput,
   PeopleTimesInput,
   PersonInput,
@@ -35,6 +41,7 @@ export type {
   BeforeHooks,
   BookingFilter,
   BusyTime,
+  EventDefaults,
   EventFilter,
   EventTypeDefaults,
   SchedulingOptions,
@@ -43,6 +50,8 @@ export type {
 } from "./options.js"
 export type {
   Answer,
+  Attendee,
+  AttendeeCounts,
   AvailabilityMethod,
   Booking,
   BookingEvent,

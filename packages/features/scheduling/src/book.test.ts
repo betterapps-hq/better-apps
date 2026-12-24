@@ -243,7 +243,7 @@ describe("book", () => {
   })
 
   it("won't let a hook change what the call is about", async () => {
-    const test = setup({ hooks: { before: { book: ({ input }) => ({ ...input, eventTypeId: "another" }) } } })
+    const test = setup({ hooks: { before: { book: ({ input }) => Object.assign(input, { eventTypeId: "another" }) } } })
     const { id: eventTypeId } = await openForBooking(test)
     await expect(test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)).rejects.toThrow(
       "changed the `eventTypeId`"

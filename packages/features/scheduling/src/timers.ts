@@ -1,6 +1,6 @@
 import { changeEvent, log, makeChange, send, type Draft } from "./change.js"
 import type { Engine } from "./engine.js"
-import { loadEvent, peopleIn, readDirectory } from "./load.js"
+import { loadEvent, loadPeople, peopleIn, readDirectory } from "./load.js"
 import { minute } from "./localTime.js"
 import { aboutEvent } from "./messages.js"
 import type { Reminder } from "./records.js"
@@ -45,15 +45,21 @@ export async function runTimer(engine: Engine, { eventId, dueAt }: { eventId: st
     }
     const { event } = loaded
     log(draft, `event:${event.id}:due:${due.toISOString()}`, { type: "due", eventId: event.id })
-    const directory = await readDirectory(engine, peopleIn([loaded]))
     // Until a host has said yes, there's nothing to remind anyone of.
-    const isRequest = loaded.place?.status === "pending"
-    for (const reminder of event.settings.reminders) {
-      const isDue = momentOfReminder(event, reminder) === due.getTime()
-      // Nobody needs to hear that something is about to start once it has.
-      if (isDue && !isRequest && (reminder.minutesBeforeEvent === undefined || event.startTime > engine.now)) {
-        send(draft, "event.reminder", { ...aboutEvent(engine, loaded, directory), reminder })
-      }
+    const isRequest = loaded.hosts.some(({ answerBy }) => answerBy !== null)
+    // Nobody needs to hear that something is about to start once it has.
+    const isUseful = ({ minutesBeforeEvent }: Reminder) =>
+      !isRequest && (minutesBeforeEvent === undefined || event.startTime > engine.now)
+    const reminders = event.settings.reminders.filter(
+      (reminder) => momentOfReminder(event, reminder) === due.getTime() && isUseful(reminder)
+    )
+    if (reminders.length > 0) {
+      const [directory, people] = await Promise.all([
+        readDirectory(engine, peopleIn([loaded])),
+        loadPeople(engine, loaded, ["confirmed", "invited"])
+      ])
+      const about = aboutEvent(engine, loaded, directory, people)
+      reminders.forEach((reminder) => send(draft, "event.reminder", { ...about, reminder }))
     }
     const next = nextReminder(event, due.getTime())
     // Someone can move the event at this moment, and then the timer they set is the one that counts.

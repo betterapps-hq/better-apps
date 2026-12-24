@@ -395,11 +395,25 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     }
   }
 
-  // How many rows one insert into a table takes: on SQLite, as many as fit D1's limit of bound parameters.
-  function rowsPerInsert(table: Table): number {
-    return provider === "sqlite"
-      ? Math.max(1, Math.floor(maxSqliteParameters / Object.keys(getTableColumns(table)).length))
-      : maxRowsPerInsert
+  // The rows of each insert into a table: on SQLite, as many as fit D1's limit of bound parameters. Drizzle writes a
+  // value that's left out as NULL, which takes no parameter, unless the column has a default to use instead.
+  function rowsOfInserts(table: Table, data: readonly Row[]): Row[][] {
+    if (provider !== "sqlite") {
+      return chunk(data, maxRowsPerInsert)
+    }
+    const columns = Object.entries(getTableColumns(table))
+    const inserts: Row[][] = []
+    let left = 0
+    for (const row of data) {
+      const bound = columns.filter(([name, { hasDefault }]) => hasDefault || (row[name] ?? null) !== null)
+      if (inserts.length === 0 || bound.length > left) {
+        inserts.push([])
+        left = maxSqliteParameters
+      }
+      inserts.at(-1)?.push(Object.fromEntries(bound.map(([name]) => [name, row[name]])))
+      left -= bound.length
+    }
+    return inserts
   }
 
   function readWrite(write: SingleWrite, result: unknown): WriteResult {
@@ -473,14 +487,14 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       },
       async createMany({ table: name, data }) {
         const table = getTable(name)
-        const chunks = chunk(data, rowsPerInsert(table))
+        const inserts = rowsOfInserts(table, data)
         if (provider !== "mysql") {
           const results = await runAtomic((database) =>
-            chunks.map((rows) => database.insert(table).values(rows).returning())
+            inserts.map((rows) => database.insert(table).values(rows).returning())
           )
           return (results as Row[][]).flat()
         }
-        await runAtomic((database) => chunks.map((rows) => database.insert(table).values(rows)))
+        await runAtomic((database) => inserts.map((rows) => database.insert(table).values(rows)))
         const id = getColumn(table, name, "id")
         const found = new Map<unknown, Row>()
         for (const ids of chunk(
@@ -609,28 +623,30 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
           }
           return inTransaction ? run(driver) : transaction((tx) => run(createDriver(tx, true)))
         }
-        // A createMany runs as one insert per chunk of rows that fits, and reports how many rows it made.
+        // A createMany runs as one insert per group of rows that fits, and reports how many rows it made.
         const queriesOf = (database: Database, write: ColumnWrite): Query[] => {
           if (write.type !== "createMany") {
             return [writeQuery(database, write)]
           }
           const table = getTable(write.table)
           const id = getColumn(table, write.table, "id")
-          return chunk(write.data, rowsPerInsert(table)).map((rows) =>
-            database.insert(table).values(rows).returning({ id })
-          )
+          return rowsOfInserts(table, write.data).map((rows) => database.insert(table).values(rows).returning({ id }))
         }
-        const results = await runAtomic((database) => writes.flatMap((write) => queriesOf(database, write)))
+        const counts: number[] = []
+        const results = await runAtomic((database) =>
+          writes.flatMap((write) => {
+            const queries = queriesOf(database, write)
+            counts.push(queries.length)
+            return queries
+          })
+        )
         let next = 0
-        return writes.map((write) => {
-          if (write.type !== "createMany") {
-            next += 1
-            return readWrite(write, results[next - 1])
-          }
-          const parts = Math.ceil(write.data.length / rowsPerInsert(getTable(write.table)))
-          const made = (results.slice(next, next + parts) as Row[][]).reduce((sum, rows) => sum + rows.length, 0)
-          next += parts
-          return made
+        return writes.map((write, index) => {
+          const own = results.slice(next, next + counts[index]!)
+          next += own.length
+          return write.type === "createMany"
+            ? (own as Row[][]).reduce((made, rows) => made + rows.length, 0)
+            : readWrite(write, own[0])
         })
       }
     }

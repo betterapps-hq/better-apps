@@ -1,0 +1,119 @@
+// Events that several people can book: which there are at a time, and how many can still get in.
+import type { Where } from "better-apps"
+import { bookingWindow, type Asking } from "./availability.js"
+import { findIn, isPresent, listSize, type Engine } from "./engine.js"
+import { countWhere, hasRunOut, isIn, loadEvent, requestIn, seatsLeft, type LoadedEvent, type ReadOwn } from "./load.js"
+import { pagesOf } from "./pagesOf.js"
+import type { Range } from "./ranges.js"
+import { attendeeModel, eventModel, type AttendeeRow, type EventRow } from "./schema.js"
+
+const eventFields = [
+  "id",
+  "orgId",
+  "eventTypeId",
+  "status",
+  "startTime",
+  "endTime",
+  "timeZone",
+  "settings",
+  "createdAt"
+] as const satisfies readonly (keyof EventRow)[]
+const hostFields = ["eventId", "userId", "answer", "answerBy"] as const satisfies readonly (keyof AttendeeRow)[]
+
+/** An event that isn't for one booking alone. */
+export type Shared = {
+  event: Pick<EventRow, (typeof eventFields)[number]>
+  hostIds: string[]
+  /** How many more people can get in. */
+  seats: number
+  /** The same when a host or manager lets them in past its seats. */
+  room: number
+}
+
+/**
+ * Finds the events of some event types that start in a stretch of time and that several people can book, the first made
+ * first. It takes three queries for a month as for a moment, since each finds its rows by event type and start.
+ */
+export async function findShared(
+  engine: Engine,
+  eventTypeIds: readonly string[],
+  { start, end }: Range
+): Promise<Shared[]> {
+  const { db, now } = engine
+  if (eventTypeIds.length === 0) {
+    return []
+  }
+  const inTime: Where[] = [
+    { field: "startTime", operator: "gte", value: new Date(start) },
+    { field: "startTime", operator: "lt", value: new Date(end) }
+  ]
+  const [events, hosts, crowdOf] = await Promise.all([
+    findIn<Shared["event"]>(
+      db,
+      eventModel,
+      "eventTypeId",
+      eventTypeIds,
+      [...inTime, { field: "status", value: "scheduled" }],
+      eventFields
+    ),
+    findIn<Pick<AttendeeRow, (typeof hostFields)[number]>>(
+      db,
+      attendeeModel,
+      "eventTypeId",
+      eventTypeIds,
+      [...inTime, { field: "role", value: "host" }, { field: "status", value: "confirmed" }],
+      hostFields
+    ),
+    countWhere(
+      engine,
+      pagesOf(eventTypeIds, listSize).map((value) => [{ field: "eventTypeId", operator: "in", value }, ...inTime])
+    )
+  ])
+  const hostsOf = new Map<string | null, typeof hosts>()
+  for (const host of hosts) {
+    hostsOf.set(host.eventId, [...(hostsOf.get(host.eventId) ?? []), host])
+  }
+  return events
+    .flatMap((event): Shared[] => {
+      const theirs = hostsOf.get(event.id) ?? []
+      // One that nobody answered in time is over, and one that a host wants to move isn't for anyone else.
+      const isOpen = !theirs.some((host) => hasRunOut(host, now)) && requestIn(theirs) === null
+      const crowd = crowdOf(event.id)
+      return event.settings.capacity !== null && isOpen
+        ? [
+            {
+              event,
+              hostIds: theirs.map(({ userId }) => userId).filter(isPresent),
+              seats: seatsLeft({ event, crowd }),
+              room: Math.max(0, crowd.most - crowd.taken)
+            }
+          ]
+        : []
+    })
+    .sort((a, b) => a.event.createdAt.getTime() - b.event.createdAt.getTime() || (a.event.id < b.event.id ? -1 : 1))
+}
+
+/** Whether someone can still book an event for its own time. */
+export function isInWindow({ event }: Pick<Shared, "event">, asking: Asking): boolean {
+  const open = bookingWindow(event.settings, event.timeZone, asking)
+  const start = event.startTime.getTime()
+  return open !== null && start >= open.start && start < open.end
+}
+
+export const hasSameHosts = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((userId) => b.includes(userId))
+
+/** How many seats a booking takes when it moves: its own, and one for everyone who comes along with it. */
+export const seatsToMove = ({ crowd, place }: Pick<LoadedEvent, "crowd" | "place">, isAlone: boolean): number =>
+  isAlone ? crowd.taken + Number(place === null || !isIn(place)) : 1
+
+/** Loads an event to join, with who's in it read after its number, and the place that someone has in it already. */
+export async function loadShared(
+  engine: Engine,
+  { event }: Pick<Shared, "event">,
+  readOwn?: ReadOwn
+): Promise<LoadedEvent | null> {
+  const loaded = await loadEvent(engine, event.id, readOwn)
+  const isSame = loaded?.event.startTime.getTime() === event.startTime.getTime()
+  return loaded && isSame && loaded.event.status === "scheduled" ? loaded : null
+}

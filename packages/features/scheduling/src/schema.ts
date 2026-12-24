@@ -22,6 +22,8 @@ const text = { type: "string", required: true } as const
 const optionalText = { type: "string", required: false } as const
 const date = { type: "date", required: true } as const
 const optionalDate = { type: "date", required: false } as const
+const flag = { type: "boolean", required: true } as const
+const optionalFlag = { type: "boolean", required: false } as const
 const json = { type: "json", required: true } as const
 const optionalJson = { type: "json", required: false } as const
 const number = { type: "number", required: true } as const
@@ -69,7 +71,7 @@ export const schedulingSchema = {
         index: true
       },
       /** Whether they attend every time, and not in turns. */
-      isFixed: { type: "boolean", required: true },
+      isFixed: flag,
       /** One host from each group attends. */
       group: optionalText,
       /** When they got the newest event of this type that they still have. */
@@ -81,6 +83,7 @@ export const schedulingSchema = {
   [eventModel]: {
     fields: {
       orgId: text,
+      /** Empty for an event that a host made. */
       eventTypeId: { ...optionalText, references: { model: eventTypeModel, field: "id", onDelete: "set null" } },
       status: text,
       title: text,
@@ -92,6 +95,8 @@ export const schedulingSchema = {
       /** Its own copy, so a change to its event type never reaches it. */
       settings: json,
       data: optionalJson,
+      /** The host or manager who made it. Empty when a booking did, or the app's own server. */
+      createdBy: optionalText,
       reason: optionalText,
       /** `attendee`, `user`, `app`, or the rule that ended it. */
       endedBy: optionalText,
@@ -117,6 +122,8 @@ export const schedulingSchema = {
       name: optionalText,
       email: optionalText,
       timeZone: optionalText,
+      /** Whether a host asked them to come, and they didn't book it themselves. */
+      isInvited: flag,
       additionalFields: optionalJson,
       createdAt: date,
       updatedAt: date
@@ -126,7 +133,7 @@ export const schedulingSchema = {
   [attendeeModel]: {
     fields: {
       /** Empty on a row that only keeps one of someone's numbers. */
-      eventId: { ...optionalText, references: { model: eventModel, field: "id", onDelete: "cascade" }, index: true },
+      eventId: { ...optionalText, references: { model: eventModel, field: "id", onDelete: "cascade" } },
       /** Empty for a host. */
       bookingId: { ...optionalText, references: { model: bookingModel, field: "id", onDelete: "cascade" } },
       // The event's own, since an index can't cover two tables.
@@ -150,6 +157,8 @@ export const schedulingSchema = {
       reason: optionalText,
       endedBy: optionalText,
       endedById: optionalText,
+      /** Whether they came. Empty until a host says. */
+      attended: optionalFlag,
       busyFrom: optionalDate,
       busyTo: optionalDate,
       /** What a change that sets when they're busy takes. Nobody has one twice, so two changes can't take the same time. */
@@ -158,10 +167,13 @@ export const schedulingSchema = {
       updatedAt: date
     },
     indexes: [
+      { fields: ["eventId", "role", "status"] },
       { fields: ["userId", "startTime"] },
       { fields: ["email", "startTime"] },
       { fields: ["orgId", "startTime"] },
+      { fields: ["orgId", "status", "startTime"] },
       { fields: ["bookingId", "startTime"] },
+      { fields: ["eventTypeId", "userId", "createdAt"] },
       { fields: ["userId", "busyNumber"], unique: true }
     ]
   },
@@ -191,7 +203,9 @@ export const schedulingSchema = {
 } as const satisfies FeatureSchema
 
 /** What an event type keeps in `settings`, with dates as text. */
-export type EventTypeSettings = SharedSettings & {
+export type EventTypeSettings = Omit<SharedSettings, "opensAt" | "closesAt"> & {
+  opensAt: string | null
+  closesAt: string | null
   description: string | null
   location: string | null
   availabilityMethod: AvailabilityMethod
@@ -199,13 +213,9 @@ export type EventTypeSettings = SharedSettings & {
   intervalMinutes: number | null
   bufferBefore: number
   bufferAfter: number
-  minimumBookingNotice: number
   availableDaysInFuture: number
   maxPerDay: number | null
   hours: WeeklyHours | null
-  opensAt: string | null
-  closesAt: string | null
-  isPublic: boolean
   isPaused: boolean
 }
 
@@ -266,6 +276,7 @@ export type EventRow = {
   timeZone: string
   settings: EventSettings
   data: Record<string, unknown> | null
+  createdBy: string | null
   reason: string | null
   endedBy: ChangedBy | null
   endedById: string | null
@@ -284,6 +295,7 @@ export type BookingRow = {
   name: string | null
   email: string | null
   timeZone: string | null
+  isInvited: boolean
   additionalFields: Record<string, unknown> | null
   createdAt: Date
   updatedAt: Date
@@ -311,6 +323,7 @@ export type AttendeeRow = {
   reason: string | null
   endedBy: ChangedBy | null
   endedById: string | null
+  attended: boolean | null
   busyFrom: Date | null
   busyTo: Date | null
   busyNumber: number | null

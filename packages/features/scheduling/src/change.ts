@@ -1,8 +1,9 @@
 import type { Where, WriteOperation } from "better-apps"
 import { toJson } from "./config.js"
 import type { Engine } from "./engine.js"
-import { isPresent, pagesOf } from "./engine.js"
+import { isPresent } from "./engine.js"
 import { SchedulingError } from "./errors.js"
+import { pagesOf } from "./pagesOf.js"
 import {
   attendeeModel,
   bookingModel,
@@ -46,6 +47,8 @@ export type Draft = {
   claims: Claim[]
   /** The last number each person has, counting the ones this change takes. */
   numbers: Map<string, number>
+  /** The events that this change took a number of. */
+  counted: Set<string>
 }
 
 /** Who does something as a host or manager: the app's own server code, or whoever is signed in. */
@@ -63,7 +66,8 @@ export function newDraft(engine: Engine, by: Draft["by"] = { changedBy: "app", u
     after: [],
     messages: [],
     claims: [],
-    numbers: new Map()
+    numbers: new Map(),
+    counted: new Set()
   }
 }
 
@@ -102,9 +106,12 @@ export function claim(draft: Draft, model: string, where: Where[]): void {
 export function log(
   draft: Draft,
   logKey: string,
-  entry: Pick<LogRow, "type"> & Partial<Pick<LogRow, "eventTypeId" | "eventId" | "bookingId" | "details">>
+  entry: Pick<LogRow, "type"> & Partial<Pick<LogRow, "eventTypeId" | "eventId" | "bookingId" | "details">>,
+  { isClaimed = true }: { isClaimed?: boolean } = {}
 ): void {
-  claim(draft, logModel, [{ field: "logKey", value: logKey }])
+  if (isClaimed) {
+    claim(draft, logModel, [{ field: "logKey", value: logKey }])
+  }
   create<LogRow>(draft, logModel, {
     id: crypto.randomUUID(),
     eventTypeId: null,
@@ -134,7 +141,36 @@ export function logEvent(
 ): void {
   const lastNumber = event.lastNumber + 1
   change(draft, eventModel, event, { lastNumber })
-  log(draft, `event:${event.id}:${lastNumber}`, { type, eventId: event.id, bookingId, details })
+  // The numbers of one change follow each other, so whoever took the first one has them all.
+  const isClaimed = !draft.counted.has(event.id)
+  draft.counted.add(event.id)
+  log(draft, `event:${event.id}:${lastNumber}`, { type, eventId: event.id, bookingId, details }, { isClaimed })
+}
+
+/** The most bytes in one message. Queues and webhooks often stop at a megabyte. */
+const largestMessage = 900_000
+
+const sizeOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
+
+/** A message with very many people, in parts that aren't too large. Each is about the same thing. */
+function inParts(data: unknown): unknown[] {
+  const { people } = data as { people?: unknown }
+  if (!Array.isArray(people) || people.length < 2 || sizeOf(data) <= largestMessage) {
+    return [data]
+  }
+  const room = largestMessage - sizeOf({ ...(data as object), people: [] })
+  const parts: unknown[][] = []
+  let left = 0
+  for (const person of people) {
+    const size = sizeOf(person) + 1
+    if (parts.length === 0 || size > left) {
+      parts.push([])
+      left = room
+    }
+    parts.at(-1)?.push(person)
+    left -= size
+  }
+  return parts.map((part) => ({ ...(data as object), people: part }))
 }
 
 /** Adds a message for the app, or an internal one for scheduling itself. */
@@ -146,7 +182,9 @@ export function send(
 ): void {
   const isNobodys = isInternal || draft.by.changedBy === "noAnswer"
   // As every subscriber gets it, whether it's delivered now or read back later.
-  draft.messages.push({ type, data: toJson(data), availableAt, isNobodys })
+  for (const part of inParts(toJson(data))) {
+    draft.messages.push({ type, data: part, availableAt, isNobodys })
+  }
 }
 
 function emitAll({ engine }: Draft, messages: readonly NewMessage[]): void {

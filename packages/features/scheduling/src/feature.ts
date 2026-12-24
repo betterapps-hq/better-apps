@@ -1,17 +1,13 @@
 import { defineAction, defineFeature, type StandardSchemaV1 } from "better-apps"
 import { answerRequest } from "./answerRequest.js"
+import { answerBookingEvent, answerInvitation } from "./answers.js"
+import { listAttendees, markAttendance } from "./attendees.js"
 import { book } from "./book.js"
 import type { SchedulingCalls } from "./calls.js"
-import {
-  answerBookingEvent,
-  cancelBooking,
-  cancelBookingEvent,
-  requestReschedule,
-  rescheduleBooking,
-  updateBooking
-} from "./changeBooking.js"
+import { cancelBooking, cancelBookingEvent, updateBooking } from "./changeBooking.js"
 import { cancelEvent, getEvent, updateEvent } from "./changeEvent.js"
 import { resolveConfig, type Config } from "./config.js"
+import { createEvent } from "./createEvent.js"
 import type { MaybeSchema } from "./data.js"
 import { engineFor, type Context } from "./engine.js"
 import { schedulingEvents, type SchedulingEventData } from "./events.js"
@@ -19,12 +15,14 @@ import { createEventType, getEventType, listEventTypes, updateEventType } from "
 import { getAvailability } from "./getAvailability.js"
 import { getBooking, getBookingKeys } from "./getBooking.js"
 import { schedulingHttp } from "./http.js"
+import { invite } from "./invite.js"
 import { listBookings, listEvents } from "./lists.js"
 import { moveUser } from "./moveUser.js"
 import type { SchedulingOptions } from "./options.js"
 import { removeOrganization } from "./removeOrganization.js"
 import { continueRemoval, removePerson, removeUser } from "./removePeople.js"
 import { expireRequest } from "./requests.js"
+import { requestReschedule, rescheduleBooking } from "./reschedule.js"
 import { createSchedule, deleteSchedule, getSchedule, listSchedules, updateSchedule } from "./schedules.js"
 import { schedulingSchema } from "./schema.js"
 import { schedulingSubjects } from "./subjects.js"
@@ -96,9 +94,13 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       updateEventType: action("updateEventType", inputs.updateEventType, updateEventType),
       getAvailability: action("getAvailability", inputs.getAvailability, getAvailability),
       listEvents: action("listEvents", inputs.listEvents, listEvents),
+      createEvent: action("createEvent", inputs.createEvent, createEvent),
       getEvent: action("getEvent", inputs.getEvent, getEvent),
       updateEvent: action("updateEvent", inputs.updateEvent, updateEvent),
       cancelEvent: action("cancelEvent", inputs.cancelEvent, cancelEvent),
+      invite: action("invite", inputs.invite, invite),
+      listAttendees: action("listAttendees", inputs.listAttendees, listAttendees),
+      markAttendance: action("markAttendance", inputs.markAttendance, markAttendance),
       listBookings: action("listBookings", inputs.listBookings, listBookings),
       book: action("book", inputs.book, book),
       getBooking: action("getBooking", inputs.getBooking, getBooking),
@@ -108,6 +110,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       requestReschedule: action("requestReschedule", inputs.requestReschedule, requestReschedule),
       cancelBookingEvent: action("cancelBookingEvent", inputs.cancelBookingEvent, cancelBookingEvent),
       answerBookingEvent: action("answerBookingEvent", inputs.answerBookingEvent, answerBookingEvent),
+      answerInvitation: action("answerInvitation", inputs.answerInvitation, answerInvitation),
       answerRequest: action("answerRequest", inputs.answerRequest, answerRequest),
       listSchedules: action("listSchedules", inputs.listSchedules, listSchedules),
       createSchedule: action("createSchedule", inputs.createSchedule, createSchedule),

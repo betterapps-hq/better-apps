@@ -2,7 +2,8 @@
 // out before another one was saved is refused. See docs/tables.md.
 import type { Where } from "better-apps"
 import { claim, create, type Draft } from "./change.js"
-import { pagesOf, unique } from "./engine.js"
+import { unique } from "./engine.js"
+import { pagesOf } from "./pagesOf.js"
 import { attendeeModel, type AttendeeRow } from "./schema.js"
 
 /** Reads the last number of everyone whose time a change sets. It has to come before what the change is decided by. */
@@ -72,6 +73,7 @@ export function numberRow(userId: string, busyNumber: number, now: Date): Attend
     reason: null,
     endedBy: null,
     endedById: null,
+    attended: null,
     busyFrom: null,
     busyTo: null,
     busyNumber,

@@ -3,6 +3,7 @@ import type { Serialized } from "better-apps/client"
 import type { DataOf, MaybeSchema } from "./data.js"
 import type {
   Answer,
+  Attendee,
   Booking,
   BookingEvent,
   BookingStatus,
@@ -35,11 +36,16 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
     comment: string | null
     proposedTime: ProposedTime | null
   }
+  /** A host asked someone to come. */
+  "attendee.invited": About<Data, Fields> & { comment: string | null }
   "attendee.answered": About<Data, Fields> & {
     answer: Answer
     comment: string | null
     proposedTime: ProposedTime | null
   }
+  /** A host said who came. Only the people it changed for. */
+  "attendance.marked": { event: ScheduledEvent<DataOf<Data>, DataOf<Fields>>; attendees: Attendee[] }
+  "event.created": AboutEvent<Data, Fields>
   "event.updated": AboutEvent<Data, Fields> & {
     changed: string[]
     reason: string | null
@@ -109,7 +115,10 @@ const types: { [Type in keyof SchedulingEventData]: true } = {
   "booking.updated": true,
   "booking.rescheduled": true,
   "booking.rescheduleRequested": true,
+  "attendee.invited": true,
   "attendee.answered": true,
+  "attendance.marked": true,
+  "event.created": true,
   "event.updated": true,
   "event.rescheduled": true,
   "event.cancelled": true,

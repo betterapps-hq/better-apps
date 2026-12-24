@@ -1,0 +1,83 @@
+// The rows of something new: an event with its hosts, and a booking.
+import { create, type Draft } from "./change.js"
+import type { Engine } from "./engine.js"
+import { randomKey } from "./ids.js"
+import { hostsIn, type Directory, type LoadedEvent } from "./load.js"
+import { addHost } from "./places.js"
+import { bookingModel, eventModel, type BookingRow, type EventRow } from "./schema.js"
+
+export type NewEvent = Pick<
+  EventRow,
+  "orgId" | "eventTypeId" | "title" | "description" | "startTime" | "endTime" | "timeZone" | "settings"
+> &
+  Partial<Pick<EventRow, "data" | "createdBy" | "changedAlone">>
+
+export function eventRow({ now }: Engine, fields: NewEvent): EventRow {
+  return {
+    id: crypto.randomUUID(),
+    status: "scheduled",
+    data: null,
+    createdBy: null,
+    reason: null,
+    endedBy: null,
+    endedById: null,
+    changedAlone: [],
+    nextDueAt: null,
+    lastNumber: 0,
+    createdAt: now,
+    updatedAt: now,
+    ...fields
+  }
+}
+
+/** Nobody is in it yet. */
+export const emptyEvent = ({ config }: Engine, event: EventRow, hosts: LoadedEvent["hosts"]): LoadedEvent => ({
+  event,
+  hosts: hostsIn(hosts),
+  crowd: { coming: 0, taken: 0, most: config.limits.peoplePerEvent },
+  maker: null,
+  place: null,
+  booking: null,
+  ranOut: false,
+  hasEnded: false
+})
+
+/** Puts an event on the calendar. Each of its hosts takes a number. */
+export function addEvent(draft: Draft, fields: NewEvent, hostIds: readonly string[]): LoadedEvent {
+  const event = create(draft, eventModel, eventRow(draft.engine, fields))
+  return emptyEvent(
+    draft.engine,
+    event,
+    hostIds.map((userId) => addHost(draft, event, userId))
+  )
+}
+
+/** Whoever a booking is for. */
+export type Booker = Pick<BookingRow, "userId" | "name" | "email" | "timeZone">
+
+/** What's known about someone with an account. */
+export function toBooker({ users, schedules }: Directory, userId: string): Booker {
+  const user = users.get(userId)
+  return {
+    userId,
+    name: user?.name ?? null,
+    email: user?.email?.toLowerCase() ?? null,
+    timeZone: schedules.get(userId)?.timeZone ?? null
+  }
+}
+
+type NewBooking = Booker & Partial<Pick<BookingRow, "isInvited" | "additionalFields" | "idempotencyKey">>
+
+export function addBooking(draft: Draft, fields: NewBooking): BookingRow {
+  const { now } = draft.engine
+  return create<BookingRow>(draft, bookingModel, {
+    id: crypto.randomUUID(),
+    key: randomKey(),
+    idempotencyKey: null,
+    isInvited: false,
+    additionalFields: null,
+    createdAt: now,
+    updatedAt: now,
+    ...fields
+  })
+}
