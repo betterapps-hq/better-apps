@@ -32,6 +32,9 @@
     "packages/features/domains": {
       "entry": ["src/index.ts", "src/client.ts", "src/react.tsx"]
     },
+    "packages/features/scheduling": {
+      "entry": ["src/index.ts", "src/client.ts", "src/react.ts", "src/http.ts"]
+    },
     "packages/features/presence": {
       "entry": ["src/index.ts", "src/client.ts", "src/react.ts", "src/room.ts"]
     },

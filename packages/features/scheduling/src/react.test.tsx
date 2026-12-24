@@ -345,6 +345,9 @@ describe("the other hooks", () => {
     expect(one.result.current).toMatchObject({ eventType: { title: "Long lesson" }, viewer: { canManage: true } })
     // Hooks that show the same thing say the same.
     expect(list.result.current.eventTypes[0]?.title).toBe("Long lesson")
+    await act(async () => list.result.current.create({ title: "Trial" }))
+    await waitFor(() => expect(list.result.current.eventTypes.map(({ title }) => title)).toContain("Trial"))
+    expect(list.result.current.eventTypes).toHaveLength(2)
   })
 
   it("makes, changes and deletes someone's hours", async () => {

@@ -3,8 +3,8 @@
 38 calls a browser can make, as a RESTful API. Pages use the [hooks](hooks.md) or `client.scheduling`, and server code
 uses `app.api.scheduling`. All of them reach the same calls.
 
-The user chose a RESTful API on 2026-12-23. No feature has one today: every call is a `POST` to
-`/api/apps/{feature}/{call}` that answers 200. So [core has to learn it first](#what-core-needs).
+The user chose a RESTful API on 2026-12-23, and [core learned it for this](#what-core-needs). The calls that are there
+so far are [the ones for calls with one host](spec.md#build-order).
 
 ## The calls
 
@@ -279,8 +279,10 @@ resources with the hours of locations.
 
 ## What core needs
 
-**1. RESTful calls.** Core refuses a feature's route such as `/api/apps/scheduling/events` today, since it could be
-mistaken for a call named `events`. The proposal is one list per feature, which the server and the browser share:
+All of this is in core now, for any feature to use. [RESTful calls](../../../core/better-apps/README.md#restful-calls)
+and [how rows are found](../../../adapters/database-drizzle/README.md#behavior) have the details.
+
+**1. RESTful calls.** A feature has one list of its paths, which the server and the browser share. Part of scheduling's:
 
 ```ts
 // @better-apps/scheduling/http, with no server code in it
@@ -317,7 +319,8 @@ export const schedulingHttp = {
 - The feature passes it to `defineFeature({ http })`, and the app passes it once to its client:
   `createBetterAppsClient<typeof app>({ http: { scheduling: schedulingHttp } })`. The client has only types from the
   server, so it can't know the paths by itself. TypeScript asks for the list when it's missing.
-- **`client.scheduling.getEvent({ eventId })` and the hooks look the same as before.** Only what travels changes.
+- **`client.scheduling.getEvent({ eventId })` and the hooks look the same as in the other features.** Only what travels
+  is different.
 - A `GET` or `DELETE` takes its input from the address, and the others from JSON. An address carries only text, and a
   schema can check a value but not say which type it wants. So `query` names the inputs that aren't text. `data` then
   keeps its numbers, and its yes and no, and a search for `2027` stays text.
@@ -326,22 +329,15 @@ export const schedulingHttp = {
   person's answer to another.
 - `client()` in `@better-apps/tanstack-start` runs on the server, so it reads each feature's `http` from the app and
   needs nothing passed.
-- **A call that isn't in the list keeps its `POST`**, so the other features, with about 100 calls, can move one at a
-  time.
 
-**The rest is about its database adapter.** SQLite, Postgres and MySQL can do all of it. Core just doesn't ask them yet,
-so none of it limits how a call is written.
+**2. Finding rows by a value inside a `json` column**, such as `{ field: "data", path: "level", value: "beginner" }`. A
+booking's `additionalFields` are found the same way.
 
-**2. Finding rows by a value inside a `json` column.** The adapter compares whole columns today. It needs a condition
-such as `{ field: "data", path: "level", value: "beginner" }`, which SQLite, Postgres and MySQL each have a function
-for. A booking's `additionalFields` are found the same way, and any feature that keeps an app's own data can use it.
+**3. Text search without D1's limit.** `LIKE` takes a pattern of at most 50 bytes on D1, so pasting a long email address
+failed there. On SQLite, `contains` compares with `instr` instead.
 
-**3. Text search without D1's limit.** `contains` uses `LIKE`, whose pattern can be at most 50 bytes on D1, so pasting a
-long email address fails there. On SQLite it compares with `instr(lower(column), lower(value)) > 0` instead, or without
-`lower` when capitals count.
-
-**4. A condition on the row that another one points to.** The adapter reads one table at a time. To find bookings by
-their event's `data`, or by their class, it needs a condition such as this one, which becomes an `EXISTS` in the query:
+**4. A condition on the row that another one points to.** To find bookings by their event's `data`, or by their class, a
+list has a condition such as this one, which becomes an `EXISTS` in the query:
 
 ```ts
 {
@@ -350,14 +346,13 @@ their event's `data`, or by their class, it needs a condition such as this one, 
 }
 ```
 
-What's on in a room is found the same way, from its `eventResource` rows. On SQLite, with 12,000 made-up bookings ahead,
-a page of 50 took about 20 ms, and looking through all of them for nothing 25 ms.
+On SQLite, with 12,000 made-up bookings ahead, a page of 50 took about 20 ms, and looking through all of them for
+nothing 25 ms.
 
 **5. Several ways to match in one query.** What someone can see is what they booked, what they host, or what the app's
-rule lets through. The adapter takes a list of conditions for each, and joins them with a `UNION`, so each uses its own
-index. On SQLite, with 20,000 made-up bookings ahead, that took under 1 ms for someone's own or a host's. Written with
-`OR`, the same list took up to 38 ms.
+rule lets through. A read takes a list of conditions for each as `matchAny`, and joins them with a `UNION`, so each uses
+its own index. On SQLite, with 20,000 made-up bookings ahead, that took under 1 ms for someone's own or a host's.
+Written with `OR`, the same list took up to 38 ms.
 
-**6. A unique rule with a column that can be empty.** `better-apps generate` refuses one. That check came with Better
-Auth, and says the rule should work the same in every database. In the ones Better Apps supports, it does: any number of
-rows can be empty, and no two can have the same value. So the numbers that stop a double booking need no extra column.
+**6. A unique rule with a column that can be empty.** Any number of rows can leave it empty, and no two can have the
+same value. So the numbers that stop a double booking need no extra column.

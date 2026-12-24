@@ -3,10 +3,10 @@
 `@better-apps/scheduling` puts people and times together: a call someone books, an appointment, or a class people sign
 up for.
 
-**Status (2026-12-24):** a draft, waiting for approval. The feature isn't built. A prototype tested the
-[tables](tables.md), the [API](api.md) and the types of the [hooks](hooks.md), and three reviews of these pages found
-what was missing. What came after the prototype hasn't been tried, and [each page says what](tables.md#what-was-tested).
-[Options](options.md) has the type of everything an app can set. [Decided](#decided) has the choices that are made.
+**Status (2026-12-24):** approved, and being built [a part at a time](#build-order). The first part is there: calls with
+one host. The [README](../README.md) says how to use it. These pages also describe the parts that are still to come.
+[Tables](tables.md), the [API](api.md) and the [hooks](hooks.md) have pages of their own, and [options](options.md) has
+the type of everything an app can set. [Decided](#decided) has the choices that are made.
 
 ## In brief
 
@@ -544,7 +544,8 @@ it: `createResource`, `updateResource` and `deleteResource`.
 - **`person`** books for someone else, as `{ userId }` or `{ name, email? }`, such as at a front desk. Only hosts,
   managers and server code can use it. Without an address, the app reaches them its own way, such as by a phone number
   in `additionalFields`. The booking is that person's, and the message's `actor` says who made it. Without it, a booking
-  belongs to whoever is signed in, whatever name they type.
+  belongs to whoever is signed in, whatever name they type. Outside an organization, only server code can give a
+  `userId`, since a host has no members to pick from.
 - **`allowConflicts: true`** lets a host or manager [book over something else](#booking-over-a-conflict), or after
   hours.
 - **`timeZone`** is where they are, so the app can show [their own time](#time-zones). The hooks fill in the browser's.
@@ -1709,7 +1710,7 @@ here remembers which one, or which language, someone likes.
 
 ## Decided
 
-The user settled these on 2026-12-23 and 2026-12-24. The spec as a whole still needs approval.
+The user settled these on 2026-12-23 and 2026-12-24, and approved the spec as a whole on 2026-12-24.
 
 - **The API is RESTful**, and core learns it first.
 - **No calendar adapters in the first version.** The app passes in busy times.
@@ -1795,11 +1796,11 @@ The user settled these on 2026-12-23 and 2026-12-24. The spec as a whole still n
 
 ## Build order
 
-One pull request each. [RESTful calls and what its database adapter doesn't do yet](api.md#what-core-needs) come to core
-before the first. Better Booking gets a page for each part, so a real app uses it before the next one starts.
+One pull request each. [RESTful calls and more ways to find rows](api.md#what-core-needs) came to core before the first.
+Better Booking gets a page for each part, so a real app uses it before the next one starts.
 
-1. **Calls with one host**: schedules, event types, availability, booking, moving, asking to move, cancelling, bookings
-   without an account, reminders and finding events. This replaces the mock in Better Booking.
+1. **Calls with one host**, which is built: schedules, event types, availability, booking, moving, asking to move,
+   cancelling, bookings without an account, reminders and finding events. This replaces the mock in Better Booking.
 2. **Several hosts**: collective, round robin, fixed hosts, groups, swapping one, and when people are free, with or
    without an event type. Tried with a team's booking page.
 3. **Confirming requests**, tried with approvals.

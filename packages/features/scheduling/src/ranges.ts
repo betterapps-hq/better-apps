@@ -3,8 +3,6 @@ export type Range = { start: number; end: number }
 
 export const overlaps = (a: Range, b: Range) => a.start < b.end && a.end > b.start
 
-export const covers = (outer: Range, inner: Range) => outer.start <= inner.start && outer.end >= inner.end
-
 /** The same time in as few ranges as possible, the earliest first. Ranges that touch become one. */
 export function merge(ranges: readonly Range[]): Range[] {
   const merged: Range[] = []

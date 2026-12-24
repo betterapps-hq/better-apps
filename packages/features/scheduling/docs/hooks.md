@@ -54,7 +54,7 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
 - **`days` has the slots by date**, as `[{ date: "2027-01-05", slots }]`, in the visitor's time zone, or the `timeZone`
   the page passes. Every date from `from` to `to` is there, also with no slots, so a month calendar can gray those out.
 - **`useAvailability` takes a list of event types too**, such as a lesson at each of two locations. Each slot has its
-  `eventTypeId`, and `book` then needs the one of the slot that was picked.
+  `eventTypeId`, and `book` then needs the one of the slot that was picked. With one event type, it can be left out.
 - **What's on screen stays there while the next answer loads.** When someone goes to another month, or something is
   loaded again, `state` stays `ready` and `isRefreshing` is true until the answer is there, so the page doesn't jump.
   `days` still has the last month until then, so a calendar takes the month it names from `days`. When loading fails,
@@ -106,8 +106,8 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
 - **`create` in `useEvents`, and `update` of an event or a series, take `resourceIds`.** When a room is taken or closed,
   `writeError` lists the dates, and [`allowConflicts`](spec.md#resources) goes ahead. Making a room has no hook, since
   the app's own server does it.
-- **When `update` changes the `email`**, the hook goes on with the new `key` and returns it, so the page can put it in
-  its own address.
+- **When `update` changes the `email`**, the hook goes on with the new `key`. It's in the answer too, so the page can
+  put it in its own address.
 
 ## Notes
 
@@ -191,5 +191,8 @@ They found two things the feature has to do:
 
 Then, a booking's `additionalFields` were still called `data`. What came after added `null` to them, comments and
 proposed times in answers, `requestReschedule`, `promote`, the hooks for a series and attendees, availability of people,
-the filters on `data`, and an event's `booking`. Those types haven't been compiled yet, and what the hooks do at run
-time isn't built.
+the filters on `data`, and an event's `booking`.
+
+**The hooks for one host are built**: `useAvailability` for an event type, `useBooking`, `useBookings`, `useEvent`,
+`useEvents`, `useEventType`, `useEventTypes`, `useSchedules` and `useSchedule`. Their tests run them in React against
+the real calls. The others, and what's about classes, requests, waitlists and rooms, haven't been tried.

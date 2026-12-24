@@ -185,6 +185,65 @@ describe("at the same moment", () => {
     checkEverything(test)
   })
 
+  it("gives a time the host proposed to whoever is first", async () => {
+    const test = setup({}, { isShuffled: true })
+    const { id: eventTypeId } = await openForBooking(test)
+    for (let day = 5; day < 9; day += 1) {
+      const [startTime, proposed] = [at(`2027-01-0${day}T10:00`), at(`2027-01-0${day}T11:00`)]
+      const { booking, events, key } = await test.api.book({ eventTypeId, startTime, ...visitor }, guest)
+      const about = { bookingId: booking.id, eventId: events[0]!.id }
+      await test.api.requestReschedule(
+        { ...about, answer: "maybe", proposedTime: { startTime: proposed } },
+        test.as("maya")
+      )
+      const results = await Promise.allSettled([
+        test.api.rescheduleBooking({ ...about, key: key ?? "", startTime: proposed }, guest),
+        test.api.book({ eventTypeId, startTime: proposed, name: "Other", email: "other@client.test" }, guest)
+      ])
+      expect(results.map(codeOf).sort()).toEqual(["TAKEN", "ok"])
+    }
+    checkEverything(test)
+  })
+
+  it("takes no more in a day than the event type or the host allows", async () => {
+    const test = setup({}, { isShuffled: true })
+    const [demo, intro] = [await openForBooking(test, { maxPerDay: 1 }), await openForBooking(test)]
+    const bookBoth = async (day: number, eventTypeIds: readonly [string, string]) => {
+      const [first, second] = eventTypeIds
+      const results = await Promise.allSettled([
+        test.api.book({ eventTypeId: first, startTime: at(`2027-01-0${day}T10:00`), ...visitor }, guest),
+        test.api.book({ eventTypeId: second, startTime: at(`2027-01-0${day}T14:00`), ...visitor }, guest)
+      ])
+      return results.map(codeOf).filter((code) => code === "ok").length
+    }
+    for (let day = 5; day < 7; day += 1) {
+      expect(await bookBoth(day, [demo.id, demo.id])).toBe(1)
+    }
+    const { schedules } = await test.api.listSchedules({}, test.as("maya"))
+    const usual = schedules.find(({ isDefault }) => isDefault)
+    await test.api.updateSchedule({ scheduleId: usual?.id ?? "", maxPerDay: 1 }, test.as("maya"))
+    for (let day = 7; day < 9; day += 1) {
+      expect(await bookBoth(day, [demo.id, intro.id])).toBe(1)
+    }
+    checkEverything(test)
+  })
+
+  it("lets a host book over a call without closing the time beside it", async () => {
+    const test = setup({}, { isShuffled: true })
+    const { id: eventTypeId } = await openForBooking(test)
+    await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
+    const beside = new Date(ten.getTime() + halfHour)
+    const other = { eventTypeId, startTime: beside, name: "Other", email: "other@client.test" }
+    const over = { eventTypeId, startTime: ten, person: { name: "VIP" }, allowConflicts: true } as const
+    const results = await Promise.allSettled([
+      test.api.book(over, test.as("maya")),
+      test.api.book(other, guest),
+      test.api.book({ ...other, name: "Another" }, guest)
+    ])
+    expect(codeOf(results[0]!)).toBe("ok")
+    expect(results.slice(1).map(codeOf).sort()).toEqual(["TAKEN", "ok"])
+  })
+
   it("sends a booking once when it's sent five times", async () => {
     const test = setup({}, { isShuffled: true })
     const { id: eventTypeId } = await openForBooking(test)

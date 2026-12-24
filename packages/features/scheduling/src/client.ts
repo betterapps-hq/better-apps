@@ -9,6 +9,7 @@ import {
   type Store
 } from "better-apps/client"
 import type { SchedulingFeature } from "./feature.js"
+import { largestPage, pageSize } from "./limits.js"
 import type { Viewer } from "./records.js"
 
 export { groupByDay, type SlotDay } from "./groupByDay.js"
@@ -122,8 +123,6 @@ const pagedRows: Partial<Record<ReadName, Rows>> = {
   listEventTypes: "eventTypes"
 }
 
-const maxPage = 100
-
 const addIsHost = <Shown extends object>(shown: Shown): Shown => {
   const { viewer } = shown as Row
   return viewer ? { ...shown, viewer: { ...viewer, isHost: viewer.role === "host" } } : shown
@@ -220,18 +219,19 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
     return toShown(answer)
   }
 
-  /** Reads one page of a list after another, until it has as many as it needs. */
+  /** Reads one page of a list after another, until it has a full page, and as many as were there before. */
   async function readPages(name: ReadName, rows: Rows, input: Answer, held: Answer | null, isMore: boolean) {
     const { signal } = calls
     const before = (held?.[rows] ?? []) as Row[]
     // A calendar needs everything in its week.
     const isWhole = name === "listEvents" && input.from !== undefined && input.to !== undefined
-    const wanted = isWhole ? Infinity : before.length
+    const firstPage = (input.limit as number | undefined) ?? pageSize
+    const wanted = isWhole ? Infinity : Math.max(before.length, firstPage)
     let cursor = isMore ? held?.cursor : undefined
     const found: Row[] = isMore ? [...before] : []
     for (;;) {
       const left = isMore ? 0 : wanted - found.length
-      const limit = left > 0 ? { limit: Math.min(maxPage, left) } : {}
+      const limit = left > firstPage ? { limit: Math.min(largestPage, left) } : {}
       const page = await send(name, { ...input, ...limit, ...(cursor ? { cursor } : {}) }, signal)
       const has = new Set(found.map(idOfRow))
       found.push(...(page[rows] as Row[]).filter((row) => !has.has(idOfRow(row))))

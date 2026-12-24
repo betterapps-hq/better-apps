@@ -220,9 +220,9 @@ erDiagram
   for them and its hosts. It's cleared when that person is removed.
 - **Someone without an account is found by their address on each date**, as someone with one is by their `userId`. It's
   copied from their booking, and changes with it. So their events and what to remove are one lookup each.
-- **An `idempotencyKey` is compared with the booking's first entry in `eventLog`**, which has what was asked for: the
-  time, and who it's for. So the same key for something else is found without another column, also after the booking
-  moved. A booking that's refused is never saved, and neither is its key.
+- **An `idempotencyKey` is compared with the booking's first entry in `eventLog`**, which has a fingerprint (SHA-256) of
+  everything that was asked for. So the same key for something else is found without another column, also after the
+  booking moved, and nobody's answers are kept twice. A booking that's refused is never saved, and neither is its key.
 - **`eventLog` is for scheduling itself, and has no calls.** Its numbers stop double booking and overfull classes. It
   also has what a booking first asked for, what a host wrote with an invitation, and what each person made. A page with
   a history is [the app's](spec.md#keeping-a-history).
@@ -326,7 +326,7 @@ each is there for a search or a check that would be slow or wrong without it:
 | ------------------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `orgId`, `startTime` and `eventTypeId` of an `eventAttendee` | Its event                                                     | An index can't cover two tables, and this one finds someone's next events and a host's day        |
 | `userId` and `email` of an `eventAttendee`                   | Its booking, unless it's a host                               | One search finds everything that keeps a person busy                                              |
-| `busyFrom` and `busyTo`                                      | Its event's times and breaks                                  | Overlaps are found by them                                                                        |
+| `busyFrom` and `busyTo`                                      | Its event's times, and for a host its breaks                  | Overlaps are found by them                                                                        |
 | `orgId` and `eventTypeId` of a `scheduledEvent` in a series  | Its series                                                    | One index finds an organization's or an event type's events, in a series or not                   |
 | `firstStartTime` and `lastStartTime` of a series             | Its dates                                                     | A list of classes goes by the first, and leaves out the ones that are over                        |
 | `lastTurnAt`                                                 | The newest event the host has of that type                    | With 20,000 past calls, working it out took 48 ms on SQLite, for every visitor who opens the page |
@@ -444,8 +444,27 @@ Five details make it work:
 
 ## What was tested
 
-A prototype made all of these but `eventSeriesHost`, `resource` and the three that link to it, with the repository's own
-tools and ran real bookings against them, with the reads and writes of different people mixed up at random.
+**The first part is built, with one host.** Its tests run real bookings on SQLite, with the reads and writes of
+different people mixed up at random:
+
+| Case                                                                 | Result                                                          |
+| -------------------------------------------------------------------- | --------------------------------------------------------------- |
+| 40 people pick the same time                                         | 1 gets it, 39 are told it was just taken                        |
+| Someone books the time another call is moving to                     | One of the two goes through                                     |
+| One call is moved twice at once                                      | It ends in one place, and the other move is refused             |
+| Someone takes the time a host proposed, while someone else books it  | One of the two gets it                                          |
+| A host says no while whoever booked moves the call                   | One of the two counts, and the call is never in two places      |
+| A host books over a conflict, while someone books the open slot      | Both are saved, and nothing else is double booked               |
+| Two people book different event types with one place left in the day | One of the two gets it                                          |
+| The same booking sent five times at once                             | It's booked once, and all five get the same answer              |
+| An event is moved and moved back, or gets another reminder           | Each reminder is sent once                                      |
+| 200 random bookings, moves and cancellations                         | No one is ever in two places, and every copy matches its source |
+| A list where the app's rule lets few through                         | Nothing is left out or shown twice                              |
+| Every call on D1's free plan                                         | 45 queries at most, and as many for 50 events as for 1          |
+| Someone or an organization is removed, a part at a time              | Each part stays under 50 queries                                |
+
+**Before that, a prototype** made all of these but `eventSeriesHost`, `resource` and the three that link to it, and ran
+the same kind of test for what comes later.
 
 | Case                                                         | Result                                          |
 | ------------------------------------------------------------ | ----------------------------------------------- |
@@ -463,17 +482,16 @@ It found two mistakes in the first design, and both are fixed above:
 - Two of the unique rules covered columns that can be empty, which `better-apps generate` refuses. The prototype joined
   each pair in a column of its own. [Core allows them](api.md#what-core-needs) instead, so those columns are gone.
 
-The bookings ran on SQLite only, so Postgres and MySQL are still to be tried, in CI's database job.
+All of these bookings ran on SQLite only, so Postgres and MySQL are still to be tried, in CI's database job.
 
-**Three reviews of these pages changed the design after that.** These parts haven't been tried, and each has to pass the
-same kind of test in the pull request that builds it:
+**Three reviews of these pages changed the design after the prototype.** These parts haven't been tried, and each has to
+pass the same kind of test in the pull request that builds it:
 
 - two people without an account who say yes to the last seat, and a request that's confirmed while it's cancelled
 - 80 people joining and leaving a waitlist at random, with nobody skipped who fits and no place lost
 - a class booked as a whole that fills up, and loses a date, while people join
 - a series that's cancelled while its next date is being added
 - a host raises the capacity of a class booked as a whole while someone joins its waitlist
-- one call moved twice, ending on a time that someone else is booking
 - two dates of one booking moved at once, when a host has to confirm
 - two dates of one booking that end at once, when a host has to confirm, and an answer that's sent twice
 - a cancelled date that comes back while someone joins or leaves, for a class booked by the date and one booked as a
@@ -491,20 +509,13 @@ same kind of test in the pull request that builds it:
 - a booking for someone while their other organization is removed, or while `moveUser` moves their bookings
 - the same booking sent twice, for hosts who take turns
 - a host who adds someone to a full class, while a place opens and goes to someone waiting
-- a host one short of their total for the day, while two people book different event types
-- lists for someone whose rule lets through 3 of 12,000 bookings, or none, with nothing left out or shown twice, and the
-  same answer when they open one
-- every copy in [what's kept twice](#whats-kept-twice), compared with what it copies after all the random changes
-- an event that's moved and moved back, or gets another reminder, with each reminder sent once
-- someone who takes the time a host proposed, while someone else books it
-- a host who says no while whoever booked moves the call
+- lists for someone whose rule lets through 3 of 12,000 bookings, or none, with the time it takes
 - one host picked from each of two groups, when people book the same time at once
 - slots with `maxFairness`, while other people book and change who's in the half that shows none
 - open times for 1 host and for 50, which have to take the same number of queries
 - booking an event type with 50 hosts, and moving a class of 1,000 people, with D1's queries counted
 - hosts who take turns by who was picked longest ago, since the prototype counted turns, and one whose call is cancelled
   while the next is booked
-- a booking over a conflict, while someone else books the open slot beside it
 - busy times next to an event of 14 days
 - one room that two people book at the same moment, for different event types, or while a class is made in it or moved
   to it
