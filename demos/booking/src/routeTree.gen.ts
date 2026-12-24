@@ -31,7 +31,7 @@ import { Route as HostClassesIdIndexRouteImport } from "./routes/_host/classes.$
 import { Route as HostClassesIdEditRouteImport } from "./routes/_host/classes.$id.edit"
 import { Route as BookOrgBookingsIndexRouteImport } from "./routes/book/$org.bookings.index"
 import { Route as BookOrgBookingsIdRouteImport } from "./routes/book/$org.bookings.$id"
-import { Route as HostClassesIdCheckInDateRouteImport } from "./routes/_host/classes.$id.check-in.$date"
+import { Route as HostClassesIdCheckInDateIdRouteImport } from "./routes/_host/classes.$id.check-in.$dateId"
 
 const HostRoute = HostRouteImport.update({
   id: "/_host",
@@ -142,10 +142,10 @@ const BookOrgBookingsIdRoute = BookOrgBookingsIdRouteImport.update({
   path: "/bookings/$id",
   getParentRoute: () => BookOrgRoute,
 } as any)
-const HostClassesIdCheckInDateRoute =
-  HostClassesIdCheckInDateRouteImport.update({
-    id: "/classes/$id/check-in/$date",
-    path: "/classes/$id/check-in/$date",
+const HostClassesIdCheckInDateIdRoute =
+  HostClassesIdCheckInDateIdRouteImport.update({
+    id: "/classes/$id/check-in/$dateId",
+    path: "/classes/$id/check-in/$dateId",
     getParentRoute: () => HostRoute,
   } as any)
 
@@ -171,7 +171,7 @@ export interface FileRoutesByFullPath {
   "/book/$org/bookings/$id": typeof BookOrgBookingsIdRoute
   "/classes/$id/": typeof HostClassesIdIndexRoute
   "/book/$org/bookings/": typeof BookOrgBookingsIndexRoute
-  "/classes/$id/check-in/$date": typeof HostClassesIdCheckInDateRoute
+  "/classes/$id/check-in/$dateId": typeof HostClassesIdCheckInDateIdRoute
 }
 export interface FileRoutesByTo {
   "/sign-in": typeof SignInRoute
@@ -194,7 +194,7 @@ export interface FileRoutesByTo {
   "/book/$org/bookings/$id": typeof BookOrgBookingsIdRoute
   "/classes/$id": typeof HostClassesIdIndexRoute
   "/book/$org/bookings": typeof BookOrgBookingsIndexRoute
-  "/classes/$id/check-in/$date": typeof HostClassesIdCheckInDateRoute
+  "/classes/$id/check-in/$dateId": typeof HostClassesIdCheckInDateIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -220,7 +220,7 @@ export interface FileRoutesById {
   "/book/$org/bookings/$id": typeof BookOrgBookingsIdRoute
   "/_host/classes/$id/": typeof HostClassesIdIndexRoute
   "/book/$org/bookings/": typeof BookOrgBookingsIndexRoute
-  "/_host/classes/$id/check-in/$date": typeof HostClassesIdCheckInDateRoute
+  "/_host/classes/$id/check-in/$dateId": typeof HostClassesIdCheckInDateIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -246,7 +246,7 @@ export interface FileRouteTypes {
     | "/book/$org/bookings/$id"
     | "/classes/$id/"
     | "/book/$org/bookings/"
-    | "/classes/$id/check-in/$date"
+    | "/classes/$id/check-in/$dateId"
   fileRoutesByTo: FileRoutesByTo
   to:
     | "/sign-in"
@@ -269,7 +269,7 @@ export interface FileRouteTypes {
     | "/book/$org/bookings/$id"
     | "/classes/$id"
     | "/book/$org/bookings"
-    | "/classes/$id/check-in/$date"
+    | "/classes/$id/check-in/$dateId"
   id:
     | "__root__"
     | "/_host"
@@ -294,7 +294,7 @@ export interface FileRouteTypes {
     | "/book/$org/bookings/$id"
     | "/_host/classes/$id/"
     | "/book/$org/bookings/"
-    | "/_host/classes/$id/check-in/$date"
+    | "/_host/classes/$id/check-in/$dateId"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -463,11 +463,11 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof BookOrgBookingsIdRouteImport
       parentRoute: typeof BookOrgRoute
     }
-    "/_host/classes/$id/check-in/$date": {
-      id: "/_host/classes/$id/check-in/$date"
-      path: "/classes/$id/check-in/$date"
-      fullPath: "/classes/$id/check-in/$date"
-      preLoaderRoute: typeof HostClassesIdCheckInDateRouteImport
+    "/_host/classes/$id/check-in/$dateId": {
+      id: "/_host/classes/$id/check-in/$dateId"
+      path: "/classes/$id/check-in/$dateId"
+      fullPath: "/classes/$id/check-in/$dateId"
+      preLoaderRoute: typeof HostClassesIdCheckInDateIdRouteImport
       parentRoute: typeof HostRoute
     }
   }
@@ -485,7 +485,7 @@ interface HostRouteChildren {
   HostEventTypesIndexRoute: typeof HostEventTypesIndexRoute
   HostClassesIdEditRoute: typeof HostClassesIdEditRoute
   HostClassesIdIndexRoute: typeof HostClassesIdIndexRoute
-  HostClassesIdCheckInDateRoute: typeof HostClassesIdCheckInDateRoute
+  HostClassesIdCheckInDateIdRoute: typeof HostClassesIdCheckInDateIdRoute
 }
 
 const HostRouteChildren: HostRouteChildren = {
@@ -500,7 +500,7 @@ const HostRouteChildren: HostRouteChildren = {
   HostEventTypesIndexRoute: HostEventTypesIndexRoute,
   HostClassesIdEditRoute: HostClassesIdEditRoute,
   HostClassesIdIndexRoute: HostClassesIdIndexRoute,
-  HostClassesIdCheckInDateRoute: HostClassesIdCheckInDateRoute,
+  HostClassesIdCheckInDateIdRoute: HostClassesIdCheckInDateIdRoute,
 }
 
 const HostRouteWithChildren = HostRoute._addFileChildren(HostRouteChildren)

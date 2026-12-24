@@ -14,17 +14,16 @@ interface DateStatusProps {
 
 /** What stands out about one date of a class, or the way to check people in when it's today. */
 export function DateStatus({ classId, date, capacity, now, canEdit }: DateStatusProps) {
-  const today = dateOf(now)
   if (date.isCancelled) {
     return <StatusBadge tone="destructive">Cancelled</StatusBadge>
   }
-  if (dateOf(date.start) === today && canEdit) {
+  if (dateOf(date.start) === dateOf(now) && canEdit) {
     return (
       <Button
         variant="outline"
         size="sm"
         nativeButton={false}
-        render={<Link to="/classes/$id/check-in/$date" params={{ id: classId, date: today }} />}
+        render={<Link to="/classes/$id/check-in/$dateId" params={{ id: classId, dateId: date.id }} />}
       >
         Check in
       </Button>

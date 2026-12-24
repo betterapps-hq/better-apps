@@ -7,7 +7,7 @@ import { ClassDatesTable } from "../../classes/ClassDatesTable"
 import { PageHeader } from "../../components/PageHeader"
 import { RecordFiles } from "../../files/RecordFiles"
 import { copyText } from "../../lib/copyText"
-import { dateOf, formatTimes } from "../../lib/dates"
+import { formatTimes } from "../../lib/dates"
 import { atPlace, describeWeekdays, firstName, placeName } from "../../lib/words"
 import { subjectTypes } from "../../scheduling/feature"
 import { getClass } from "../../scheduling/host.functions"
@@ -15,7 +15,7 @@ import { useViewer } from "../../session/useViewer"
 
 export const Route = createFileRoute("/_host/classes/$id/")({
   validateSearch: z.object({
-    /** The date that's open. The next one without it. */
+    /** The id of the date that's open. The next one without it. */
     date: z.string().optional().catch(undefined)
   }),
   loader: ({ params: { id } }) => getClass({ data: { id } }),
@@ -31,7 +31,7 @@ function ClassPage() {
   const [first] = dates
   const host = firstName(people.find((person) => person.id === hostId)?.name ?? "someone who left")
   const open =
-    dates.find(({ start }) => dateOf(start) === search.date) ??
+    dates.find((date) => date.id === search.date) ??
     dates.find(({ end, isCancelled }) => end > now && !isCancelled) ??
     first
 

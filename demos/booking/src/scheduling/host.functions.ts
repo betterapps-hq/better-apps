@@ -62,7 +62,7 @@ export interface CalendarEntry {
   look: "appointment" | "class" | "past" | "request"
   hostIds: string[]
   /** What it opens: a booking, or a class on its date. */
-  opens: { bookingId: string } | { classId: string; date: string }
+  opens: { bookingId: string } | { classId: string; dateId: string }
 }
 
 const upcomingLook = ({ status }: BookedDate) => (status === "pending" ? "request" : "appointment")
@@ -108,7 +108,7 @@ export const getCalendar = hostFn
             end: date.end,
             look: date.end <= now ? "past" : "class",
             hostIds: [series.hostId],
-            opens: { classId: series.id, date: dateOf(date.start) }
+            opens: { classId: series.id, dateId: date.id }
           }
         })
     )

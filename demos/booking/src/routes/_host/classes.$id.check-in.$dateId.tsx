@@ -4,14 +4,14 @@ import { UserPlusIcon } from "lucide-react"
 import { useState } from "react"
 import { AddPersonDialog } from "../../classes/AddPersonDialog"
 import { Person } from "../../components/Person"
-import { dateOf, formatDay, formatTime } from "../../lib/dates"
+import { formatDay, formatTime } from "../../lib/dates"
 import { useAction } from "../../lib/useAction"
 import { getClass, setAttendance } from "../../scheduling/host.functions"
 
-export const Route = createFileRoute("/_host/classes/$id/check-in/$date")({
-  loader: async ({ params: { id, date } }) => {
+export const Route = createFileRoute("/_host/classes/$id/check-in/$dateId")({
+  loader: async ({ params: { id, dateId } }) => {
     const series = await getClass({ data: { id } })
-    const found = series.dates.find(({ start }) => dateOf(start) === date)
+    const found = series.dates.find((date) => date.id === dateId)
     if (!found) {
       throw notFound()
     }
@@ -32,7 +32,7 @@ function CheckInPage() {
     <div className="check-in">
       <header>
         <h1>
-          <Link to="/classes/$id" params={{ id: classId }} search={{ date: dateOf(date.start) }}>
+          <Link to="/classes/$id" params={{ id: classId }} search={{ date: date.id }}>
             {title}
           </Link>
         </h1>

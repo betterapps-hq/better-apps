@@ -45,7 +45,7 @@ that opens it anywhere, and whoever has the link can change the booking.
 | -------------------------------------------- | -------------------------------------------------- |
 | `/`                                          | The calendar                                       |
 | `/bookings`, `/event-types`, `/availability` | The other host pages, with `/links` and `/domains` |
-| `/classes/{id}/check-in/{date}`              | Check-in, for a phone at the door                  |
+| `/classes/{id}/check-in/{dateId}`            | Check-in, for a phone at the door                  |
 | `/sign-in`, `/sign-up`                       | For hosts                                          |
 | `/book/{organization}`                       | An organization's booking page                     |
 | `/book/{organization}/{name}`                | One event type or class                            |
@@ -66,7 +66,7 @@ An event type is something people book one-on-one.
 | Hosts                  | One person, whoever's turn it is, or everyone together                           |
 | Length and break after | In minutes. The break keeps the host free after each booking.                    |
 | Notice                 | How long before the start people can still book                                  |
-| How far ahead          | Up to a year                                                                     |
+| How far ahead          | Up to a year. In a weekly booking, only the first date has to be within it.      |
 | Most in a day          | For each host, or no limit                                                       |
 | Host confirms each one | A booking waits for a host's answer, and holds its time until then               |
 | Can repeat weekly      | The most weeks in one booking. A guest sees only times that are free every week. |

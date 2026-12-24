@@ -36,7 +36,7 @@ export function CalendarEntryLink({ placed }: CalendarEntryLinkProps) {
           {content}
         </Link>
       ) : (
-        <Link to="/classes/$id" params={{ id: opens.classId }} search={{ date: opens.date }}>
+        <Link to="/classes/$id" params={{ id: opens.classId }} search={{ date: opens.dateId }}>
           {content}
         </Link>
       )}

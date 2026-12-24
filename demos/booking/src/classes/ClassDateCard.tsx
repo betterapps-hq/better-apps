@@ -20,6 +20,7 @@ import { count } from "../lib/words"
 import { cancelDate, giveSeatTo, type ClassDetails, type ClassSeat } from "../scheduling/host.functions"
 import { modals } from "../ui"
 import { MoveDateDialog } from "./MoveDateDialog"
+import { ownTime } from "./ownTime"
 
 interface ClassDateCardProps {
   series: ClassDetails
@@ -41,7 +42,7 @@ export function ClassDateCard({ series, date }: ClassDateCardProps) {
   const { people, waiting, isCancelled, start } = date
   const [isMoving, setMoving] = useState(false)
   const { isBusy, run } = useAction()
-  const day = formatLongDate(start)
+  const day = `${formatLongDate(start)}${ownTime(series, start)}`
   const canChange = canEdit && !isCancelled && start > now
 
   async function cancel() {

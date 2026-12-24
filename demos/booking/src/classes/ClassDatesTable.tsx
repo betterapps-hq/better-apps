@@ -2,13 +2,14 @@ import { Button, Progress } from "@buildkitgg/shadcn"
 import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 import { DataTable, type Column } from "../components/DataTable"
-import { dateOf, formatDay } from "../lib/dates"
+import { formatDay } from "../lib/dates"
 import type { ClassDetails } from "../scheduling/host.functions"
 import { DateStatus } from "./DateStatus"
+import { ownTime } from "./ownTime"
 
 const columns: Column[] = [
-  { title: "Date", width: 150 },
-  { title: "Seats", width: 226 },
+  { title: "Date", width: 190 },
+  { title: "Seats", width: 210 },
   { title: "Status", align: "end", isTitleHidden: true }
 ]
 
@@ -36,7 +37,7 @@ export function ClassDatesTable({ series, openDateId }: ClassDatesTableProps) {
         empty="This class has no dates."
         rows={shown.map((date) => {
           const taken = date.people.length
-          const day = formatDay(date.start, now)
+          const day = `${formatDay(date.start, now)}${ownTime(series, date.start)}`
           return {
             id: date.id,
             isSelected: date.id === openDateId,
@@ -45,7 +46,7 @@ export function ClassDatesTable({ series, openDateId }: ClassDatesTableProps) {
                 key="date"
                 to="/classes/$id"
                 params={{ id }}
-                search={{ date: dateOf(date.start) }}
+                search={{ date: date.id }}
                 replace
                 resetScroll={false}
                 className="row-link item-name"
