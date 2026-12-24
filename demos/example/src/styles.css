@@ -1531,7 +1531,6 @@ html {
 
 .comment-box {
   --box: var(--card);
-  container: box / inline-size;
   border: 1px solid color-mix(in oklab, var(--foreground) 14%, var(--desk));
   border-radius: calc(var(--radius) + 2px);
   background: var(--box);
@@ -1633,8 +1632,10 @@ html {
   max-width: 18rem;
 }
 
+/* On a narrow phone, posting it gets a line of its own, so who can read it is never cut short. */
 .box-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
   padding: 0.375rem;
@@ -1678,14 +1679,6 @@ html {
   display: block;
   font-size: 0.8125rem;
   color: var(--muted-foreground);
-}
-
-/* The narrowest phones have room for its icon. The box itself changes color for the team. */
-@container box (max-width: 17.5rem) {
-  .audience-label {
-    position: absolute;
-    clip-path: inset(50%);
-  }
 }
 
 .box-actions {
@@ -1786,12 +1779,12 @@ html {
   height: 1.25rem;
 }
 
-.comment-opening:is(:has(.comment-menu), :has(.reactions:not(:has(.reaction))))::before {
-  width: 1.5rem;
+.comment-opening:is(:has(.comment-menu), :has(.add-reaction):not(:has(.reaction)))::before {
+  width: 1.75rem;
 }
 
-.comment-opening:has(.comment-menu):has(.reactions:not(:has(.reaction)))::before {
-  width: 3.125rem;
+.comment-opening:has(.comment-menu):has(.add-reaction):not(:has(.reaction))::before {
+  width: 3.375rem;
 }
 
 .comment-opening > .comment-menu {
