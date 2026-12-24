@@ -28,8 +28,8 @@ keeps the letter's text. Leave it out for a Void platform, which doesn't take th
 
 ## With rooms in an app of their own
 
-[`apps/presence-rooms`](../../apps/presence-rooms/README.md) has both kinds of room. Start it, then this app with its
-address and the same secret, in `demos/collab-editor/.env`:
+[`demos/presence-rooms`](../presence-rooms/README.md) has both kinds of room. Start it, then this app with its address
+and the same secret, in `demos/collab-editor/.env`:
 
 ```sh
 PRESENCE_ROOMS_URL=http://127.0.0.1:4210

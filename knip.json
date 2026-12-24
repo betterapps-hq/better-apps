@@ -77,7 +77,7 @@
     "demos/collab-editor": {
       "entry": ["void.config.ts", "src/worker.ts"]
     },
-    "apps/presence-rooms": {
+    "demos/presence-rooms": {
       "entry": ["void.config.ts", "env.ts", "durable-objects/*.ts", "routes/**/*.ts"]
     },
     "demos/booking": {
