@@ -482,7 +482,7 @@ reads and writes of different people mixed up at random:
 | 8 people book one day, move and cancel, and some are held up         | No host is ever in two places, alone or in a team               |
 | 200 random bookings, moves and cancellations                         | No one is ever in two places, and every copy matches its source |
 | A list where the app's rule lets few through                         | Nothing is left out or shown twice                              |
-| 300 people book a team of 10 at once                                 | About 270 get in, and the rest are told to try again            |
+| 300 people book a team of 10 at once                                 | 270 to 300 get in, and the rest are told to try again           |
 | Every call on D1's free plan                                         | 45 queries at most, and as many for 50 events as for 1          |
 | Someone or an organization is removed, a part at a time              | Each part stays under 50 queries                                |
 
@@ -491,11 +491,11 @@ as much history it takes just as long:
 
 | Open times of            | A day | A month |
 | ------------------------ | ----- | ------- |
-| 1 host                   | 2 ms  | 3 ms    |
-| 10 hosts who take turns  | 4 ms  | 15 ms   |
-| 50 hosts who take turns  | 16 ms | 67 ms   |
-| 10 hosts who all attend  |       | 22 ms   |
-| 20 people, when all free |       | 27 ms   |
+| 1 host                   | 1 ms  | 2 ms    |
+| 10 hosts who take turns  | 2 ms  | 9 ms    |
+| 50 hosts who take turns  | 10 ms | 42 ms   |
+| 10 hosts who all attend  | 2 ms  | 10 ms   |
+| 20 people, when all free | 3 ms  | 14 ms   |
 
 **Before that, a prototype** made all of these but `eventSeriesHost`, `resource` and the three that link to it, and ran
 the same kind of test for what comes later.
