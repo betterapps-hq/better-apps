@@ -1,3 +1,4 @@
+import { createWorkflowsClient } from "@better-apps/approval-workflows/client"
 import { createCommentsClient } from "@better-apps/comments/client"
 import { BetterAppsProvider } from "@better-apps/react"
 import { createRouter } from "@tanstack/react-router"
@@ -7,24 +8,31 @@ import { ErrorMessage, NotFound } from "./components"
 import { routeTree } from "./routeTree.gen"
 
 export function getRouter() {
-  // A client and comments store per router. The server makes a router for each request, so one viewer's comments never
-  // reach another viewer's page.
+  // A client per router, with its comments and approvals stores. The server makes a router for each request, so what one
+  // viewer sees never reaches another viewer's page.
   const client = createBetterAppsClient<App>()
   const comments = createCommentsClient(client)
+  const workflows = createWorkflowsClient(client)
   const router = createRouter({
     routeTree,
-    context: { comments },
+    context: { comments, workflows },
     scrollRestoration: true,
     defaultPreload: "intent",
     defaultErrorComponent: ErrorMessage,
     defaultNotFoundComponent: NotFound,
-    // Comments loaded for the server render reach the browser with the router's own state, so the first paint has them.
-    dehydrate: () => ({ comments: comments.dehydrate() }),
-    hydrate: (dehydrated) => comments.hydrate(dehydrated.comments),
+    // What's loaded for the server render reaches the browser with the router's own state, so the first paint has it.
+    dehydrate: () => ({ comments: comments.dehydrate(), workflows: workflows.dehydrate() }),
+    hydrate: (dehydrated) => {
+      comments.hydrate(dehydrated.comments)
+      workflows.hydrate(dehydrated.workflows)
+    },
     Wrap: ({ children }) => <BetterAppsProvider client={client}>{children}</BetterAppsProvider>
   })
   // Comments empty themselves when someone else turns out to be reading, such as after a session ended in another tab.
   // The rest of the page was loaded for the person who left, so it loads again too.
-  comments.onReset(() => void router.invalidate())
+  comments.onReset(() => {
+    workflows.reset()
+    void router.invalidate()
+  })
   return router
 }

@@ -33,10 +33,13 @@ import {
   EllipsisIcon,
   FileIcon,
   FileTextIcon,
+  ImageIcon,
   PaperclipIcon,
+  TableIcon,
   RotateCwIcon,
   Trash2Icon,
   TriangleAlertIcon,
+  UploadIcon as ArrowIcon,
   XIcon
 } from "lucide-react"
 import {
@@ -92,8 +95,9 @@ function limitsOf(settings: AttachmentSettings | null) {
   const kinds = settings.contentTypes
     ? list.format(settings.contentTypes.map((type) => kindNames[type] ?? type))
     : "Any file"
-  const sentence = `${kinds.charAt(0).toUpperCase()}${kinds.slice(1)} up to ${formatSize(settings.maxSize)} each`
-  return settings.maxFiles === null ? `${sentence}.` : `${sentence}, ${settings.maxFiles} at most.`
+  const size = `up to ${formatSize(settings.maxSize)} each`
+  const sentence = `${kinds.charAt(0).toUpperCase()}${kinds.slice(1)}, ${size}`
+  return settings.maxFiles === null ? `${sentence}.` : `${sentence}. No more than ${settings.maxFiles} files.`
 }
 
 /** A file's download address, asking for a download rather than a page. */
@@ -433,6 +437,65 @@ function fullHint(full: boolean, count: number, maxFiles: number | null) {
   return "Uploads take this invoice’s last places. Remove one to add another file."
 }
 
+const hasFiles = (event: globalThis.DragEvent) => event.dataTransfer?.types.includes("Files") ?? false
+
+/**
+ * Whether files are being dragged over the page, so whatever takes them can stand out before they're over it. A file
+ * dropped anywhere else does nothing, rather than opening in place of the page.
+ */
+export function useFileDrag() {
+  const [isDragging, setDragging] = useState(false)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = () => {
+      clearTimeout(timer)
+      setDragging(false)
+    }
+    // Leaving the page sends no event that's sure to come, but a drag over it sends these all the time.
+    const over = (event: globalThis.DragEvent) => {
+      if (!hasFiles(event)) {
+        return
+      }
+      if (!event.defaultPrevented && event.dataTransfer) {
+        event.preventDefault()
+        event.dataTransfer.dropEffect = "none"
+      }
+      setDragging(true)
+      clearTimeout(timer)
+      timer = setTimeout(stop, 500)
+    }
+    const drop = (event: globalThis.DragEvent) => {
+      if (hasFiles(event)) {
+        event.preventDefault()
+      }
+      stop()
+    }
+    window.addEventListener("dragover", over)
+    window.addEventListener("drop", drop)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener("dragover", over)
+      window.removeEventListener("drop", drop)
+    }
+  }, [])
+  return isDragging
+}
+
+/** The papers in the drop area, which spread out while files are dragged over the page. */
+const Papers = () => (
+  <span className="papers" aria-hidden="true">
+    <span>
+      <ImageIcon />
+    </span>
+    <span>
+      <TableIcon />
+    </span>
+    <span>
+      <ArrowIcon />
+    </span>
+  </span>
+)
+
 /** Refuses a drag of files, so a full invoice takes no more. */
 function refuseDrop(event: DragEvent) {
   event.preventDefault()
@@ -441,8 +504,8 @@ function refuseDrop(event: DragEvent) {
 
 /**
  * The invoice's files, in the invoice's order, with their uploads' progress. Anyone who can see the invoice adds and
- * reorders files, with the button or by dropping them on the panel. Whoever added a file can delete it, and so can the
- * workspace owner.
+ * reorders files. The drop area is also the button that picks them, and takes files dropped anywhere on the panel. It
+ * shrinks to one line once there are files. Whoever added a file can delete it, and so can the workspace owner.
  */
 export function FilesPanel({ invoiceId }: { invoiceId: string }) {
   const viewer = useViewer()
@@ -455,11 +518,13 @@ export function FilesPanel({ invoiceId }: { invoiceId: string }) {
   useUploadAnnouncements(uploader, announce)
   const addRef = useRef<HTMLButtonElement>(null)
   const hintId = useId()
+  const wordsId = useId()
   // A finished upload leaves the queue once it's in the list, so the two never count a file twice.
   const uploading = useUploadSelector(uploader, placesTaken)
-  const empty = useUploadSelector(uploader, (queue) => queue.items.length === 0)
   const maxFiles = settings?.maxFiles ?? null
   const full = maxFiles !== null && files.length + uploading >= maxFiles
+  const isEmpty = files.length + uploading === 0
+  const isDragging = useFileDrag()
 
   // A finished upload leaves for the invoice's files, so focus on its row moves to the button that stays.
   useEffect(
@@ -512,7 +577,7 @@ export function FilesPanel({ invoiceId }: { invoiceId: string }) {
     <Upload.Root
       uploader={uploader}
       {...rootProps}
-      render={<section className="files-panel" aria-labelledby="files-title" />}
+      render={<section className="invoice-files side-card" aria-labelledby="files-title" />}
     >
       <Upload.Dropzone
         clickable={false}
@@ -521,26 +586,7 @@ export function FilesPanel({ invoiceId }: { invoiceId: string }) {
         onDragOver={full ? refuseDrop : undefined}
         onDrop={full ? refuseDrop : undefined}
       >
-        <div className="panel-head">
-          <h2 id="files-title">Files</h2>
-          <Upload.Trigger
-            render={<Button ref={addRef} variant="outline" size="sm" />}
-            aria-describedby={hintId}
-            // A full invoice keeps the button focusable, with the hint saying why it does nothing.
-            aria-disabled={full || undefined}
-            onClick={(event) => {
-              if (full) {
-                event.preventDefault()
-              }
-            }}
-          >
-            <PaperclipIcon />
-            Add files
-          </Upload.Trigger>
-        </div>
-        <p id={hintId} className="panel-hint">
-          {fullHint(full, files.length, maxFiles) ?? limitsOf(settings)}
-        </p>
+        <h2 id="files-title">Files</h2>
         <output className="visually-hidden">{message}</output>
         {writeError && (
           <p className="form-error" role="alert">
@@ -571,9 +617,6 @@ export function FilesPanel({ invoiceId }: { invoiceId: string }) {
             </Button>
           </div>
         )}
-        {state === "ready" && files.length === 0 && empty && (
-          <p className="muted">No files yet. Add the signed contract, receipts or photos.</p>
-        )}
         {files.length > 0 && (
           <ul className="file-list" aria-label="Files on this invoice">
             {files.map((file, index) => (
@@ -590,6 +633,33 @@ export function FilesPanel({ invoiceId }: { invoiceId: string }) {
             ))}
           </ul>
         )}
+        <Upload.Trigger
+          render={<button ref={addRef} type="button" className="drop-area" aria-labelledby={wordsId} />}
+          data-empty={isEmpty || undefined}
+          data-ready={(isDragging && !full) || undefined}
+          aria-describedby={hintId}
+          // A full invoice keeps the button focusable, with the hint saying why it does nothing.
+          aria-disabled={full || undefined}
+          onClick={(event) => {
+            if (full) {
+              event.preventDefault()
+            }
+          }}
+        >
+          <Papers />
+          <span id={wordsId} className="drop-words">
+            {isDragging && !full ? (
+              "Drop to add"
+            ) : (
+              <>
+                Add files<span className="drop-too"> or drop them here</span>
+              </>
+            )}
+          </span>
+          <span id={hintId} className="drop-limits" data-full={full || undefined}>
+            {fullHint(full, files.length, maxFiles) ?? limitsOf(settings)}
+          </span>
+        </Upload.Trigger>
       </Upload.Dropzone>
     </Upload.Root>
   )
@@ -615,13 +685,32 @@ export type CommentFiles = ReturnType<typeof useCommentFiles>
 
 interface CommentFormProps extends ComponentProps<"form"> {
   files: CommentFiles
+  /** Whether files can be dropped on it, which someone without an account can't add. */
+  takesDrops: boolean
 }
 
 /** A comment box that takes files: a form that holds the file picker and announces its uploads. */
-export function CommentForm({ files, children, ...props }: CommentFormProps) {
+export function CommentForm({ files, takesDrops, children, ...props }: CommentFormProps) {
+  const isReady = useFileDrag() && takesDrops && !files.full
   return (
-    <Upload.Root uploader={files.uploader} {...rootProps} render={<form {...props} />}>
-      {children}
+    <Upload.Root
+      uploader={files.uploader}
+      {...rootProps}
+      render={<form {...props} data-ready={isReady || undefined} />}
+    >
+      {takesDrops ? (
+        <Upload.Dropzone
+          clickable={false}
+          className="box-drop"
+          onDragEnter={files.full ? refuseDrop : undefined}
+          onDragOver={files.full ? refuseDrop : undefined}
+          onDrop={files.full ? refuseDrop : undefined}
+        >
+          {children}
+        </Upload.Dropzone>
+      ) : (
+        children
+      )}
     </Upload.Root>
   )
 }

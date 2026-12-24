@@ -1,3 +1,4 @@
+import { createWorkflowHooks } from "@better-apps/approval-workflows/react"
 import {
   Avatar,
   AvatarFallback,
@@ -20,6 +21,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -33,10 +35,10 @@ import { ModalRenderer } from "@buildkitgg/shadcn-modals-manager"
 import { useTheme, type Theme } from "@buildkitgg/shadcn-theme"
 import { Link, useLocation, useMatch } from "@tanstack/react-router"
 import {
+  ArrowLeftIcon,
   ChevronsUpDownIcon,
   FileTextIcon,
   GlobeIcon,
-  LogInIcon,
   LogOutIcon,
   MonitorIcon,
   MoonIcon,
@@ -45,8 +47,12 @@ import {
   SunIcon
 } from "lucide-react"
 import { useEffect, type ReactNode } from "react"
+import type { App } from "./app-types"
 import { alerts, modals, theme } from "./ui"
 import { useViewer } from "./viewer"
+import type { Viewer } from "./viewer.functions"
+
+const { useWorkflowInboxCount } = createWorkflowHooks<App>()
 
 /** The initials of a name, for avatars. */
 export function initials(name: string | null | undefined) {
@@ -54,33 +60,95 @@ export function initials(name: string | null | undefined) {
   return (words.length > 1 ? `${words[0]![0]}${words.at(-1)![0]}` : (words[0]?.slice(0, 2) ?? "?")).toUpperCase()
 }
 
-/** The app's frame: a sidebar with the app's sections and the signed-in person, and a header over each page. */
+/** What every page sits in. */
 export function AppShell({ children }: { children: ReactNode }) {
   // Applies the saved appearance to the document, and follows the system's while that's the choice.
   useEffect(() => theme.start(), [])
   return (
     <TooltipProvider>
-      <SidebarProvider>
-        <AppSidebar />
-        <SidebarInset id="main" tabIndex={-1}>
-          <header className="app-header">
-            <SidebarTrigger />
-            <span className="app-header-divider" aria-hidden="true" />
-            <Crumbs />
-          </header>
-          <div className="page">
-            <AlertRegion manager={alerts} label="Notifications" />
-            {children}
-          </div>
-        </SidebarInset>
-      </SidebarProvider>
+      <Frame>{children}</Frame>
       <ModalRenderer manager={modals} />
       <Toaster />
     </TooltipProvider>
   )
 }
 
-function AppSidebar() {
+/** What shows around a page, which depends on who it's for. The sign-in page has the screen to itself. */
+function Frame({ children }: { children: ReactNode }) {
+  const viewer = useViewer()
+  if (useMatch({ from: "/sign-in", shouldThrow: false })) {
+    return (
+      <main id="main" tabIndex={-1}>
+        {children}
+      </main>
+    )
+  }
+  return viewer ? <WorkspaceFrame viewer={viewer}>{children}</WorkspaceFrame> : <VisitorFrame>{children}</VisitorFrame>
+}
+
+/** The app's frame: a sidebar with the app's sections and the signed-in person, and a header over each page. */
+function WorkspaceFrame({ viewer, children }: { viewer: Viewer; children: ReactNode }) {
+  return (
+    <SidebarProvider>
+      <AppSidebar viewer={viewer} />
+      <SidebarInset id="main" tabIndex={-1}>
+        <header className="app-header">
+          <SidebarTrigger />
+          <BackLink />
+        </header>
+        <div className="page">
+          <AlertRegion manager={alerts} label="Notifications" />
+          {children}
+        </div>
+      </SidebarInset>
+    </SidebarProvider>
+  )
+}
+
+/** The frame for someone signed out, who only gets to what was shared with them. */
+function VisitorFrame({ children }: { children: ReactNode }) {
+  const { href } = useLocation()
+  return (
+    <div className="visitor">
+      <header className="app-header">
+        <BrandMark />
+        <strong>Better Invoices</strong>
+        <Button
+          render={<Link to="/sign-in" search={{ redirect: href }} />}
+          nativeButton={false}
+          variant="outline"
+          size="sm"
+        >
+          Sign in
+        </Button>
+      </header>
+      <main id="main" tabIndex={-1} className="page">
+        <AlertRegion manager={alerts} label="Notifications" />
+        {children}
+      </main>
+    </div>
+  )
+}
+
+export function BrandMark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <ReceiptTextIcon size={16} />
+    </span>
+  )
+}
+
+/** How many invoices are waiting on the signed-in person's approval, beside the link to them. */
+function WaitingCount() {
+  const { count } = useWorkflowInboxCount()
+  return count > 0 ? (
+    <SidebarMenuBadge>
+      {count} <span className="visually-hidden">waiting for you</span>
+    </SidebarMenuBadge>
+  ) : null
+}
+
+function AppSidebar({ viewer }: { viewer: Viewer }) {
   const { pathname } = useLocation()
   return (
     <Sidebar collapsible="icon">
@@ -88,9 +156,7 @@ function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" render={<Link to="/invoices" />} tooltip="Invoices">
-              <span className="brand-mark" aria-hidden="true">
-                <ReceiptTextIcon size={16} />
-              </span>
+              <BrandMark />
               <span className="brand-text">
                 <strong>Better Invoices</strong>
                 <span>Better Apps example</span>
@@ -113,6 +179,7 @@ function AppSidebar() {
                   <FileTextIcon />
                   <span>Invoices</span>
                 </SidebarMenuButton>
+                <WaitingCount />
               </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
@@ -142,39 +209,22 @@ function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
-        <AccountMenu />
+        <AccountMenu viewer={viewer} />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   )
 }
 
-const pageNames: Record<string, string> = {
-  "/invoices": "Invoices",
-  "/notes": "Notes",
-  "/settings/domains": "Domains",
-  "/sign-in": "Sign in"
-}
-
-/** Where the page sits in the app, ending with the page itself. */
-function Crumbs() {
-  const { pathname } = useLocation()
+/** The way back to the list from an invoice. Every page says what it is in its own heading. */
+function BackLink() {
   const invoice = useMatch({ from: "/invoices/$invoiceId", shouldThrow: false })
-  const number = (invoice?.loaderData as { number?: string } | undefined)?.number
-  if (invoice) {
-    return (
-      <nav aria-label="Breadcrumb" className="crumbs">
-        <Link to="/invoices">Invoices</Link>
-        <span aria-hidden="true">/</span>
-        <span aria-current="page">{number ?? "Invoice"}</span>
-      </nav>
-    )
-  }
-  return (
-    <nav aria-label="Breadcrumb" className="crumbs">
-      <span aria-current="page">{pageNames[pathname] ?? ""}</span>
-    </nav>
-  )
+  return invoice ? (
+    <Link to="/invoices" className="back-link">
+      <ArrowLeftIcon aria-hidden="true" />
+      All invoices
+    </Link>
+  ) : null
 }
 
 const themeChoices: { value: Theme; label: string; icon: ReactNode }[] = [
@@ -183,16 +233,8 @@ const themeChoices: { value: Theme; label: string; icon: ReactNode }[] = [
   { value: "system", label: "System", icon: <MonitorIcon /> }
 ]
 
-function roleOf(viewer: { isOwner: boolean } | null) {
-  if (!viewer) {
-    return "Sign in to manage invoices"
-  }
-  return viewer.isOwner ? "Workspace owner" : "Member"
-}
-
-/** The signed-in person, with their appearance and a way to sign out, or a way to sign in. */
-function AccountMenu() {
-  const viewer = useViewer()
+/** The signed-in person, with their appearance and a way to sign out. */
+function AccountMenu({ viewer }: { viewer: Viewer }) {
   const { href } = useLocation()
   const { theme: preference, setTheme } = useTheme(theme)
 
@@ -206,7 +248,8 @@ function AccountMenu() {
       alerts.error({ id: "sign-out", title: "Sign-out failed", body: "Check your connection and try again." })
       return
     }
-    // A full load, so nothing loaded for the signed-in person stays in the browser's stores.
+    // A full load, so nothing loaded for the signed-in person stays in the browser's stores. It leads to the sign-in page,
+    // unless a link shares this one.
     window.location.assign(href)
   }
 
@@ -215,18 +258,16 @@ function AccountMenu() {
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={
-              <SidebarMenuButton size="lg" aria-label={viewer ? `Account: ${viewer.name ?? "Signed in"}` : "Account"} />
-            }
+            render={<SidebarMenuButton size="lg" aria-label={`Account: ${viewer.name ?? "Signed in"}`} />}
           >
             <Avatar size="sm">
-              <AvatarFallback>{viewer ? initials(viewer.name) : <LogInIcon size={14} />}</AvatarFallback>
+              <AvatarFallback>{initials(viewer.name)}</AvatarFallback>
             </Avatar>
             <span className="brand-text">
-              <strong>{viewer ? (viewer.name ?? "Signed in") : "Not signed in"}</strong>
-              <span>{roleOf(viewer)}</span>
+              <strong>{viewer.name ?? "Signed in"}</strong>
+              <span>{viewer.isOwner ? "Workspace owner" : (viewer.role ?? "Member")}</span>
             </span>
-            <ChevronsUpDownIcon className="account-chevron ms-auto" />
+            <ChevronsUpDownIcon className="account-chevron" />
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start">
             <DropdownMenuGroup>
@@ -241,36 +282,13 @@ function AccountMenu() {
               </DropdownMenuRadioGroup>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            {viewer ? (
-              <DropdownMenuItem onClick={() => void signOut()}>
-                <LogOutIcon />
-                Sign out
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem render={<Link to="/sign-in" search={{ redirect: href }} />}>
-                <LogInIcon />
-                Sign in
-              </DropdownMenuItem>
-            )}
+            <DropdownMenuItem onClick={() => void signOut()}>
+              <LogOutIcon />
+              Sign out
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>
     </SidebarMenu>
-  )
-}
-
-/** Asks a signed-out visitor to sign in for something only signed-in people see. */
-export function SignInPrompt({ children }: { children: string }) {
-  const { href } = useLocation()
-  return (
-    <div className="stack">
-      <p className="muted">Sign in {children}</p>
-      <div>
-        <Button render={<Link to="/sign-in" search={{ redirect: href }} />} nativeButton={false}>
-          <LogInIcon />
-          Sign in
-        </Button>
-      </div>
-    </div>
   )
 }

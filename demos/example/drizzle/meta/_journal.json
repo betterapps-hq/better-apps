@@ -141,6 +141,20 @@
       "when": 1797990768040,
       "tag": "0019_comment_visitors",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798041309091,
+      "tag": "0020_invoice_approvals",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1798058187715,
+      "tag": "0021_invoice_events",
+      "breakpoints": true
     }
   ]
 }

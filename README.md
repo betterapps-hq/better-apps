@@ -20,8 +20,8 @@ Folders under `packages/` say what each package is for.
 
 Each app in [`demos`](demos) runs the features that fit it:
 
-- [Example](demos/example/README.md): comments, files and short links on invoices, with TanStack Start, Better Auth and
-  SQLite.
+- [Example](demos/example/README.md): approvals, comments, files and short links on invoices, with TanStack Start,
+  Better Auth and SQLite.
 - [Collaborative editor](demos/collab-editor/README.md): a letter several people write together, with presence, on
   Cloudflare Workers.
 - [Better Booking](demos/booking/README.md): the [spec](demos/booking/docs/spec.md) and design of a booking app with

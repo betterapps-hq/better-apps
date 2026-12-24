@@ -64,7 +64,18 @@ interface Spec {
   lines: Line[]
 }
 
-const terms = "Payment is due within 30 days. Bank transfer details are on the attached remittance slip."
+/** The day the sample dates below are written for. */
+const writtenFor = Date.UTC(2026, 10, 6)
+
+const dayLength = 24 * 60 * 60 * 1000
+const daysSince = Math.floor((Date.now() - writtenFor) / dayLength)
+
+/** Moves a sample date on to today, so what's late, due or new stays that way whenever the app first starts. */
+export const sampleDate = (date: string) => new Date(Date.parse(date) + daysSince * dayLength)
+
+const sampleDay = (date: string) => sampleDate(date).toISOString().slice(0, 10)
+
+const terms = "Payment is due within 30 days by bank transfer. Include the invoice number with your payment."
 
 const specs: Spec[] = [
   {
@@ -88,7 +99,7 @@ const specs: Spec[] = [
     issuedOn: "2026-08-21",
     dueOn: "2026-09-20",
     taxRate: 825,
-    notes: "Includes the extra round of revisions agreed on August 14.",
+    notes: "Includes the extra round of revisions agreed by email.",
     lines: [
       ["Brand strategy workshop", 1, 180_000],
       ["Visual identity system", 1, 210_000],
@@ -102,7 +113,7 @@ const specs: Spec[] = [
     issuedOn: "2026-10-02",
     dueOn: "2026-11-01",
     lines: [
-      ["Patient portal maintenance, October", 1, 62_500],
+      ["Patient portal maintenance, one month", 1, 62_500],
       ["Accessibility audit", 1, 24_925]
     ]
   },
@@ -142,7 +153,7 @@ const specs: Spec[] = [
     paidOn: "2026-09-24",
     taxRate: 815,
     lines: [
-      ["Fall catalog layout", 48, 3_200],
+      ["Catalog layout", 48, 3_200],
       ["Cover photography direction", 1, 45_000]
     ]
   },
@@ -166,7 +177,7 @@ const specs: Spec[] = [
     issuedOn: "2026-09-15",
     dueOn: "2026-10-15",
     taxRate: 700,
-    notes: "Second reminder sent on October 29.",
+    notes: "Second reminder sent.",
     lines: [
       ["Project website, phase two", 1, 340_000],
       ["Hosting, twelve months", 12, 4_500],
@@ -181,7 +192,7 @@ const specs: Spec[] = [
     dueOn: "2026-11-19",
     taxRate: 550,
     lines: [
-      ["Holiday campaign posters", 6, 8_500],
+      ["Campaign posters", 6, 8_500],
       ["Social media templates", 1, 22_000]
     ]
   },
@@ -192,7 +203,7 @@ const specs: Spec[] = [
     issuedOn: "2026-09-02",
     dueOn: "2026-10-02",
     paidOn: "2026-10-01",
-    lines: [["Patient portal maintenance, September", 1, 62_500]]
+    lines: [["Patient portal maintenance, one month", 1, 62_500]]
   },
   {
     number: 1011,
@@ -202,7 +213,7 @@ const specs: Spec[] = [
     dueOn: "2026-11-27",
     taxRate: 815,
     lines: [
-      ["Winter lookbook design", 1, 96_000],
+      ["Lookbook design", 1, 96_000],
       ["Retouching", 35, 1_800],
       ["Rush delivery", 1, 15_000]
     ]
@@ -278,9 +289,9 @@ export const seedInvoices: Invoice[] = specs.map((spec) => {
     currency: spec.currency ?? "USD",
     taxRate,
     status: spec.status,
-    issuedOn: spec.issuedOn,
-    dueOn: spec.dueOn,
-    paidOn: spec.paidOn ?? null,
+    issuedOn: sampleDay(spec.issuedOn),
+    dueOn: sampleDay(spec.dueOn),
+    paidOn: spec.paidOn ? sampleDay(spec.paidOn) : null,
     notes: spec.notes ?? terms
   }
 })

@@ -12,6 +12,12 @@ export function formatDate(date: string) {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`))
 }
 
+/** Formats a `YYYY-MM-DD` calendar date as only its month, such as "December 2026". */
+export function formatMonth(date: string) {
+  const month = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" })
+  return month.format(new Date(`${date}T00:00:00Z`))
+}
+
 /** Formats a moment in UTC, and says so. */
 export function formatTime(time: Date) {
   return new Intl.DateTimeFormat(locale, {
@@ -24,6 +30,10 @@ export function formatTime(time: Date) {
     timeZoneName: "short"
   }).format(time)
 }
+
+/** Formats a moment as only its day, such as "Dec 23", in UTC as `formatTime` does. */
+export const formatDay = (time: Date) =>
+  time.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
 
 /** Totals amounts per currency, largest first, so mixed currencies are never added together. */
 export function totalsByCurrency(items: readonly { amount: number; currency: string }[]) {

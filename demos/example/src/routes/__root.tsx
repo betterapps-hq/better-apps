@@ -2,7 +2,7 @@ import { getThemeInitScript } from "@buildkitgg/shadcn-theme"
 import { createRootRouteWithContext, HeadContent, Scripts } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { AppShell } from "../app-shell"
-import type { Comments } from "../app-types"
+import type { Comments, Workflows } from "../app-types"
 import { themeOptions } from "../ui"
 import { getViewer } from "../viewer.functions"
 import styles from "../styles.css?url"
@@ -11,6 +11,8 @@ import styles from "../styles.css?url"
 export interface RouterContext {
   /** The comments store, which loaders fill for the server render. */
   comments: Comments
+  /** The approvals store, which loaders fill too. */
+  workflows: Workflows
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({

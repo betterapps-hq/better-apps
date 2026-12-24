@@ -44,6 +44,33 @@ export const invoiceLine = sqliteTable(
   (table) => [index("invoice_line_invoice_idx").on(table.invoiceId, table.position)]
 )
 
+/** What the app itself records about an invoice. Its approval and its comments keep their own history. */
+export const invoiceEventTypes = [
+  "created",
+  "sent",
+  "markedOverdue",
+  "paid",
+  "paymentRemoved",
+  "movedToDrafts"
+] as const
+
+export type InvoiceEventType = (typeof invoiceEventTypes)[number]
+
+/** What happened to an invoice, and who did it, for its timeline. */
+export const invoiceEvent = sqliteTable(
+  "invoice_event",
+  {
+    id: text("id").primaryKey(),
+    invoiceId: text("invoice_id")
+      .notNull()
+      .references(() => invoice.id, { onDelete: "cascade" }),
+    type: text("type", { enum: invoiceEventTypes }).notNull(),
+    userId: text("user_id"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [index("invoice_event_invoice_idx").on(table.invoiceId, table.createdAt)]
+)
+
 export type Invoice = typeof invoice.$inferSelect
 
 export type InvoiceLine = typeof invoiceLine.$inferSelect

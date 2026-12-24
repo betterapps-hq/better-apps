@@ -4,7 +4,9 @@ import { createStartBindings } from "@better-apps/tanstack-start"
 import { createBetterApps } from "better-apps"
 import { auth } from "./auth.server"
 import { db } from "./db/database.server"
+import { seedApprovals } from "./db/seed-approvals.server"
 import { seedComments } from "./db/seed-comments.server"
+import { seedEvents } from "./db/seed-events.server"
 import { features, linkHosts, publishDemoRecords, subjects } from "./features"
 
 /** Who requests act for: the person signed in with Better Auth. */
@@ -34,8 +36,10 @@ scope[timer] = setInterval(() => {
 }, 60_000)
 scope[timer].unref()
 
-// Adds the sample conversations on the first start, through the features, as the demo people.
+// Adds the sample history, conversations and approvals on the first start, through the features, as the demo people.
+await seedEvents()
 await seedComments(app)
+await seedApprovals(app)
 
 // Removes uploads that never finished and comment drafts that were never posted, a page at a time. A Worker would
 // sweep from a scheduled handler instead.

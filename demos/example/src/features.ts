@@ -1,4 +1,4 @@
-import { elementAnchor } from "@better-apps/anchors"
+import { workflows, WorkflowsError, type WorkflowsEventData } from "@better-apps/approval-workflows"
 import { attachments } from "@better-apps/attachments"
 import { comments, commentSubjectTypes } from "@better-apps/comments"
 import {
@@ -14,7 +14,8 @@ import { reactions } from "@better-apps/reactions"
 import { shortLinks } from "@better-apps/short-links"
 import { BetterAppsError, defineAction, defineFeature, type SubjectDefinition } from "better-apps"
 import { z } from "zod"
-// With its extension, because generating the schema loads this file in Node without a bundler.
+// With their extensions, because generating the schema loads this file in Node without a bundler.
+import { richText } from "./comment-format.ts"
 import { folderStorage } from "./folder-storage.server.ts"
 
 /** A note as the home page shows it. */
@@ -85,6 +86,7 @@ const notes = defineFeature({
 // Loaded when a check runs rather than with this file, so generating the schema never opens the database.
 const invoiceExists = async (id: string) => (await import("./invoices.server")).invoiceExists(id)
 const isOwner = async (userId: string) => (await import("./people.server")).isOwner(userId)
+const approvalRules = async () => import("./invoice-approval.server")
 
 /**
  * The records features attach to. Anyone signed in can see any invoice that exists; a real app would check the
@@ -95,8 +97,9 @@ export const subjects = {
 } satisfies Record<string, SubjectDefinition>
 
 /**
- * Comment threads on invoices, optionally pinned to one of an invoice's details. Anyone signed in who can see one can
- * discuss it, and so can whoever opened a link that was shared for commenting. The workspace owner moderates.
+ * Comment threads on invoices. Anyone signed in who can see one can discuss it, and so can whoever opened a link that
+ * was shared for commenting. The workspace owner moderates. Threads can be for the team only, like the ones that say why
+ * someone asked for changes to an invoice or rejected it.
  */
 const invoiceComments = comments({
   subjects: {
@@ -104,10 +107,12 @@ const invoiceComments = comments({
       canComment: ({ subjectId }) => invoiceExists(subjectId),
       // `metadata` is what the Share dialog stored on the link. Short links and comments never read it themselves.
       canCommentWhenShared: ({ share }) => share.metadata?.canComment === true,
-      canModerate: ({ actor }) => isOwner(actor.userId)
+      canModerate: ({ actor }) => isOwner(actor.userId),
+      // Everyone with an account here is on the team. A link never lets anyone see these.
+      visibility: { team: () => true }
     }
   },
-  anchors: [elementAnchor()]
+  formats: [richText]
 })
 
 /**
@@ -118,6 +123,62 @@ const commentReactions = reactions({
   subjects: { [commentSubjectTypes.comment]: { canModerate: ({ actor }) => isOwner(actor.userId) } },
   emojis: ["👍", "🎉", "❤️", "👀"],
   maxPerUser: 1
+})
+
+/** Refuses to ask for changes to an invoice, or reject it, without a reason. */
+function requireReason<Input extends { note?: string | undefined }>({ input }: { input: Input }) {
+  if (!input.note?.trim()) {
+    throw new WorkflowsError("INVALID_INPUT", "Add a reason.")
+  }
+  return input
+}
+
+/**
+ * A draft invoice is approved before it's sent, which `setInvoiceStatus` checks. The accountant checks it, and then the
+ * owner approves a larger one. Someone who asks for changes sends it back to whoever asked for approval, and it starts
+ * again from there. Nobody approves their own request.
+ */
+const invoiceApprovals = workflows({
+  flows: {
+    "invoice-approval": {
+      name: "Invoice approval",
+      steps: [
+        { key: "check", name: "Accounts check", requires: [{ group: "accounts" }] },
+        { key: "owner", name: "Owner approval", requires: [{ group: "owner", when: "needsOwner" }] }
+      ]
+    }
+  },
+  groups: {
+    accounts: async ({ run }) => (await approvalRules()).findCheckers(run),
+    owner: async () => (await approvalRules()).findOwners()
+  },
+  // Reads the invoice itself, so nothing a browser sends can get it past the owner.
+  conditions: { needsOwner: async ({ run }) => (await approvalRules()).needsOwner(run) },
+  subjects: {
+    invoice: {
+      flows: ["invoice-approval"],
+      canStart: async ({ subjectId }) => (await approvalRules()).isDraft(subjectId)
+    }
+  },
+  canManage: ({ actor }) => isOwner(actor.userId),
+  hooks: { before: { reject: requireReason, requestChanges: requireReason } }
+})
+
+/**
+ * Posts why someone asked for changes to an invoice, or rejected it, as a comment for the team. It reacts to the
+ * answer's own event, so the answer always counts, and a comment that fails is tried again.
+ */
+const approvalReasons = defineFeature({
+  id: "approval-reasons",
+  on: {
+    workflows: {
+      "response.recorded": async (event) =>
+        (await import("./approval-reason.server")).postReason(
+          event.data as WorkflowsEventData["response.recorded"],
+          event.createdAt
+        )
+    }
+  }
 })
 
 /** Where the app answers: `BETTER_AUTH_URL`, or the dev server's or preview's address on your machine. */
@@ -230,6 +291,8 @@ export const features = [
   notes,
   invoiceComments,
   commentReactions,
+  invoiceApprovals,
+  approvalReasons,
   invoiceLinks,
   workspaceDomains,
   demoCustomer,
