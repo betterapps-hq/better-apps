@@ -1,0 +1,32 @@
+import { memoryStorage } from "@better-apps/attachments"
+import { drizzleAdapter } from "@better-apps/database-drizzle"
+import { localHostnames } from "@better-apps/domains"
+import type { BetterAppsOptions } from "better-apps"
+import { drizzle } from "drizzle-orm/sqlite-proxy"
+import { createFeatures } from "./src/server/features.ts"
+
+// Generating the schema only reads the features' tables, so nothing here is asked for anything.
+const nobody = async () => false
+const { features } = createFeatures({
+  url: new URL("http://booking.localhost"),
+  zone: "booking.localhost",
+  hostnames: localHostnames(),
+  storage: memoryStorage(),
+  secret: "only-for-generating-the-schema-0000",
+  records: {
+    orgOf: async () => null,
+    canView: nobody,
+    canEdit: nobody,
+    canShare: nobody,
+    canAddFiles: nobody,
+    urlOf: async () => ""
+  }
+})
+
+export default {
+  database: drizzleAdapter(
+    drizzle(async () => ({ rows: [] })),
+    { provider: "sqlite" }
+  ),
+  features
+} satisfies BetterAppsOptions

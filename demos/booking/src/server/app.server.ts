@@ -1,0 +1,60 @@
+import { drizzleAdapter } from "@better-apps/database-drizzle"
+import { localHostnames } from "@better-apps/domains"
+import { cloudflareHostnames } from "@better-apps/hostnames-cloudflare"
+import { betterAuthIdentity } from "@better-apps/identity-better-auth"
+import { r2Storage } from "@better-apps/storage-r2"
+import { createStartBindings } from "@better-apps/tanstack-start"
+import { createBetterApps } from "better-apps"
+import { waitUntil } from "void"
+import { db } from "void/db"
+import { env } from "void/env"
+import { storage } from "void/storage"
+import { records } from "../scheduling/records.server"
+import { auth, localSecret } from "./auth.server"
+import { createFeatures } from "./features"
+import { publishRecords } from "./localDns"
+import { appUrl } from "./url"
+
+/** Who requests act for: the person signed in with Better Auth, in their active organization. */
+export const identity = betterAuthIdentity(auth)
+
+const { CLOUDFLARE_API_TOKEN: apiToken, CLOUDFLARE_ZONE_ID: zoneId, BOOKING_ZONE: zone } = env
+const target = env.BOOKING_CNAME_TARGET ?? (zone && `customers.${zone}`)
+
+/** Custom domains kept in memory, with their own DNS, unless Cloudflare is set up to serve real ones. */
+const localDomains =
+  apiToken && zoneId && zone && target ? null : localHostnames({ target: target ?? "customers.betterbooking.example" })
+
+const { features, linkHosts } = createFeatures({
+  url: appUrl,
+  zone: zone ?? appUrl.hostname,
+  hostnames:
+    localDomains ?? cloudflareHostnames({ apiToken: apiToken!, zoneId: zoneId!, zone: zone!, target: target! }),
+  storage: r2Storage({ bucket: storage }),
+  secret: env.ATTACHMENTS_SECRET ?? localSecret("attachments"),
+  records
+})
+
+/** The app's features on its D1 database. */
+export const app = createBetterApps({
+  database: drizzleAdapter(db, { provider: "sqlite" }),
+  identity,
+  features
+})
+
+// Links and booking pages open on organizations' domains, which the domains feature knows.
+linkHosts.connect(app.api.domains)
+export { linkHosts }
+
+export const { api, handlers } = createStartBindings(app, { waitUntil: () => waitUntil })
+
+/** The local DNS forgets its records on restart, so an organization's domains get theirs back. */
+export async function restoreLocalDomains(orgIds: readonly string[]): Promise<void> {
+  if (!localDomains) {
+    return
+  }
+  for (const orgId of orgIds) {
+    const { domains } = await app.api.domains.list({ orgId })
+    domains.forEach((domain) => publishRecords(localDomains, domain))
+  }
+}

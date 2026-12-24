@@ -17,4 +17,4 @@
 - [Presence spec: who's on a record, cursors, selected text, typing and custom values](../packages/features/presence/docs/spec.md)
 - [Collaborative editor demo, a letter several people write together](../demos/collab-editor/README.md), and
   [its rooms app](../demos/presence-rooms/README.md)
-- [Better Booking spec: scheduling, booking pages on organizations' domains, short links and documents](../demos/booking/docs/spec.md)
+- [Better Booking spec: meetings and classes, booking pages on organizations' domains, short links and files](../demos/booking/docs/spec.md)

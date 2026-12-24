@@ -9,60 +9,538 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from "./routes/__root"
-import { Route as IndexRouteImport } from "./routes/index"
+import { Route as HostRouteImport } from "./routes/_host"
+import { Route as SignInRouteImport } from "./routes/sign-in"
+import { Route as SignUpRouteImport } from "./routes/sign-up"
+import { Route as HostIndexRouteImport } from "./routes/_host/index"
+import { Route as HostAvailabilityRouteImport } from "./routes/_host/availability"
+import { Route as HostBookingsRouteImport } from "./routes/_host/bookings"
+import { Route as HostDomainsRouteImport } from "./routes/_host/domains"
+import { Route as HostLinksRouteImport } from "./routes/_host/links"
+import { Route as BookOrgRouteImport } from "./routes/book/$org"
+import { Route as SSplatRouteImport } from "./routes/s/$"
+import { Route as HostClassesNewRouteImport } from "./routes/_host/classes.new"
+import { Route as HostEventTypesIndexRouteImport } from "./routes/_host/event-types.index"
+import { Route as HostEventTypesIdRouteImport } from "./routes/_host/event-types.$id"
+import { Route as HostEventTypesNewRouteImport } from "./routes/_host/event-types.new"
+import { Route as ApiAppsSplatRouteImport } from "./routes/api/apps/$"
+import { Route as ApiAuthSplatRouteImport } from "./routes/api/auth/$"
+import { Route as BookOrgIndexRouteImport } from "./routes/book/$org.index"
+import { Route as BookOrgSlugRouteImport } from "./routes/book/$org.$slug"
+import { Route as HostClassesIdIndexRouteImport } from "./routes/_host/classes.$id.index"
+import { Route as HostClassesIdEditRouteImport } from "./routes/_host/classes.$id.edit"
+import { Route as BookOrgBookingsIndexRouteImport } from "./routes/book/$org.bookings.index"
+import { Route as BookOrgBookingsIdRouteImport } from "./routes/book/$org.bookings.$id"
+import { Route as HostClassesIdCheckInDateRouteImport } from "./routes/_host/classes.$id.check-in.$date"
 
-const IndexRoute = IndexRouteImport.update({
-  id: "/",
-  path: "/",
+const HostRoute = HostRouteImport.update({
+  id: "/_host",
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignInRoute = SignInRouteImport.update({
+  id: "/sign-in",
+  path: "/sign-in",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignUpRoute = SignUpRouteImport.update({
+  id: "/sign-up",
+  path: "/sign-up",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HostIndexRoute = HostIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => HostRoute,
+} as any)
+const HostAvailabilityRoute = HostAvailabilityRouteImport.update({
+  id: "/availability",
+  path: "/availability",
+  getParentRoute: () => HostRoute,
+} as any)
+const HostBookingsRoute = HostBookingsRouteImport.update({
+  id: "/bookings",
+  path: "/bookings",
+  getParentRoute: () => HostRoute,
+} as any)
+const HostDomainsRoute = HostDomainsRouteImport.update({
+  id: "/domains",
+  path: "/domains",
+  getParentRoute: () => HostRoute,
+} as any)
+const HostLinksRoute = HostLinksRouteImport.update({
+  id: "/links",
+  path: "/links",
+  getParentRoute: () => HostRoute,
+} as any)
+const BookOrgRoute = BookOrgRouteImport.update({
+  id: "/book/$org",
+  path: "/book/$org",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SSplatRoute = SSplatRouteImport.update({
+  id: "/s/$",
+  path: "/s/$",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HostClassesNewRoute = HostClassesNewRouteImport.update({
+  id: "/classes/new",
+  path: "/classes/new",
+  getParentRoute: () => HostRoute,
+} as any)
+const HostEventTypesIndexRoute = HostEventTypesIndexRouteImport.update({
+  id: "/event-types/",
+  path: "/event-types/",
+  getParentRoute: () => HostRoute,
+} as any)
+const HostEventTypesIdRoute = HostEventTypesIdRouteImport.update({
+  id: "/event-types/$id",
+  path: "/event-types/$id",
+  getParentRoute: () => HostRoute,
+} as any)
+const HostEventTypesNewRoute = HostEventTypesNewRouteImport.update({
+  id: "/event-types/new",
+  path: "/event-types/new",
+  getParentRoute: () => HostRoute,
+} as any)
+const ApiAppsSplatRoute = ApiAppsSplatRouteImport.update({
+  id: "/api/apps/$",
+  path: "/api/apps/$",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: "/api/auth/$",
+  path: "/api/auth/$",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BookOrgIndexRoute = BookOrgIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => BookOrgRoute,
+} as any)
+const BookOrgSlugRoute = BookOrgSlugRouteImport.update({
+  id: "/$slug",
+  path: "/$slug",
+  getParentRoute: () => BookOrgRoute,
+} as any)
+const HostClassesIdIndexRoute = HostClassesIdIndexRouteImport.update({
+  id: "/classes/$id/",
+  path: "/classes/$id/",
+  getParentRoute: () => HostRoute,
+} as any)
+const HostClassesIdEditRoute = HostClassesIdEditRouteImport.update({
+  id: "/classes/$id/edit",
+  path: "/classes/$id/edit",
+  getParentRoute: () => HostRoute,
+} as any)
+const BookOrgBookingsIndexRoute = BookOrgBookingsIndexRouteImport.update({
+  id: "/bookings/",
+  path: "/bookings/",
+  getParentRoute: () => BookOrgRoute,
+} as any)
+const BookOrgBookingsIdRoute = BookOrgBookingsIdRouteImport.update({
+  id: "/bookings/$id",
+  path: "/bookings/$id",
+  getParentRoute: () => BookOrgRoute,
+} as any)
+const HostClassesIdCheckInDateRoute =
+  HostClassesIdCheckInDateRouteImport.update({
+    id: "/classes/$id/check-in/$date",
+    path: "/classes/$id/check-in/$date",
+    getParentRoute: () => HostRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
-  "/": typeof IndexRoute
+  "/": typeof HostIndexRoute
+  "/sign-in": typeof SignInRoute
+  "/sign-up": typeof SignUpRoute
+  "/availability": typeof HostAvailabilityRoute
+  "/bookings": typeof HostBookingsRoute
+  "/domains": typeof HostDomainsRoute
+  "/links": typeof HostLinksRoute
+  "/book/$org": typeof BookOrgRouteWithChildren
+  "/s/$": typeof SSplatRoute
+  "/classes/new": typeof HostClassesNewRoute
+  "/event-types/$id": typeof HostEventTypesIdRoute
+  "/event-types/new": typeof HostEventTypesNewRoute
+  "/api/apps/$": typeof ApiAppsSplatRoute
+  "/api/auth/$": typeof ApiAuthSplatRoute
+  "/book/$org/$slug": typeof BookOrgSlugRoute
+  "/event-types/": typeof HostEventTypesIndexRoute
+  "/book/$org/": typeof BookOrgIndexRoute
+  "/classes/$id/edit": typeof HostClassesIdEditRoute
+  "/book/$org/bookings/$id": typeof BookOrgBookingsIdRoute
+  "/classes/$id/": typeof HostClassesIdIndexRoute
+  "/book/$org/bookings/": typeof BookOrgBookingsIndexRoute
+  "/classes/$id/check-in/$date": typeof HostClassesIdCheckInDateRoute
 }
 export interface FileRoutesByTo {
-  "/": typeof IndexRoute
+  "/sign-in": typeof SignInRoute
+  "/sign-up": typeof SignUpRoute
+  "/availability": typeof HostAvailabilityRoute
+  "/bookings": typeof HostBookingsRoute
+  "/domains": typeof HostDomainsRoute
+  "/links": typeof HostLinksRoute
+  "/s/$": typeof SSplatRoute
+  "/": typeof HostIndexRoute
+  "/classes/new": typeof HostClassesNewRoute
+  "/event-types/$id": typeof HostEventTypesIdRoute
+  "/event-types/new": typeof HostEventTypesNewRoute
+  "/api/apps/$": typeof ApiAppsSplatRoute
+  "/api/auth/$": typeof ApiAuthSplatRoute
+  "/book/$org/$slug": typeof BookOrgSlugRoute
+  "/event-types": typeof HostEventTypesIndexRoute
+  "/book/$org": typeof BookOrgIndexRoute
+  "/classes/$id/edit": typeof HostClassesIdEditRoute
+  "/book/$org/bookings/$id": typeof BookOrgBookingsIdRoute
+  "/classes/$id": typeof HostClassesIdIndexRoute
+  "/book/$org/bookings": typeof BookOrgBookingsIndexRoute
+  "/classes/$id/check-in/$date": typeof HostClassesIdCheckInDateRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  "/": typeof IndexRoute
+  "/_host": typeof HostRouteWithChildren
+  "/sign-in": typeof SignInRoute
+  "/sign-up": typeof SignUpRoute
+  "/_host/availability": typeof HostAvailabilityRoute
+  "/_host/bookings": typeof HostBookingsRoute
+  "/_host/domains": typeof HostDomainsRoute
+  "/_host/links": typeof HostLinksRoute
+  "/book/$org": typeof BookOrgRouteWithChildren
+  "/s/$": typeof SSplatRoute
+  "/_host/": typeof HostIndexRoute
+  "/_host/classes/new": typeof HostClassesNewRoute
+  "/_host/event-types/$id": typeof HostEventTypesIdRoute
+  "/_host/event-types/new": typeof HostEventTypesNewRoute
+  "/api/apps/$": typeof ApiAppsSplatRoute
+  "/api/auth/$": typeof ApiAuthSplatRoute
+  "/book/$org/$slug": typeof BookOrgSlugRoute
+  "/_host/event-types/": typeof HostEventTypesIndexRoute
+  "/book/$org/": typeof BookOrgIndexRoute
+  "/_host/classes/$id/edit": typeof HostClassesIdEditRoute
+  "/book/$org/bookings/$id": typeof BookOrgBookingsIdRoute
+  "/_host/classes/$id/": typeof HostClassesIdIndexRoute
+  "/book/$org/bookings/": typeof BookOrgBookingsIndexRoute
+  "/_host/classes/$id/check-in/$date": typeof HostClassesIdCheckInDateRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: "/"
+  fullPaths:
+    | "/"
+    | "/sign-in"
+    | "/sign-up"
+    | "/availability"
+    | "/bookings"
+    | "/domains"
+    | "/links"
+    | "/book/$org"
+    | "/s/$"
+    | "/classes/new"
+    | "/event-types/$id"
+    | "/event-types/new"
+    | "/api/apps/$"
+    | "/api/auth/$"
+    | "/book/$org/$slug"
+    | "/event-types/"
+    | "/book/$org/"
+    | "/classes/$id/edit"
+    | "/book/$org/bookings/$id"
+    | "/classes/$id/"
+    | "/book/$org/bookings/"
+    | "/classes/$id/check-in/$date"
   fileRoutesByTo: FileRoutesByTo
-  to: "/"
-  id: "__root__" | "/"
+  to:
+    | "/sign-in"
+    | "/sign-up"
+    | "/availability"
+    | "/bookings"
+    | "/domains"
+    | "/links"
+    | "/s/$"
+    | "/"
+    | "/classes/new"
+    | "/event-types/$id"
+    | "/event-types/new"
+    | "/api/apps/$"
+    | "/api/auth/$"
+    | "/book/$org/$slug"
+    | "/event-types"
+    | "/book/$org"
+    | "/classes/$id/edit"
+    | "/book/$org/bookings/$id"
+    | "/classes/$id"
+    | "/book/$org/bookings"
+    | "/classes/$id/check-in/$date"
+  id:
+    | "__root__"
+    | "/_host"
+    | "/sign-in"
+    | "/sign-up"
+    | "/_host/availability"
+    | "/_host/bookings"
+    | "/_host/domains"
+    | "/_host/links"
+    | "/book/$org"
+    | "/s/$"
+    | "/_host/"
+    | "/_host/classes/new"
+    | "/_host/event-types/$id"
+    | "/_host/event-types/new"
+    | "/api/apps/$"
+    | "/api/auth/$"
+    | "/book/$org/$slug"
+    | "/_host/event-types/"
+    | "/book/$org/"
+    | "/_host/classes/$id/edit"
+    | "/book/$org/bookings/$id"
+    | "/_host/classes/$id/"
+    | "/book/$org/bookings/"
+    | "/_host/classes/$id/check-in/$date"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  HostRoute: typeof HostRouteWithChildren
+  SignInRoute: typeof SignInRoute
+  SignUpRoute: typeof SignUpRoute
+  BookOrgRoute: typeof BookOrgRouteWithChildren
+  SSplatRoute: typeof SSplatRoute
+  ApiAppsSplatRoute: typeof ApiAppsSplatRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module "@tanstack/react-router" {
   interface FileRoutesByPath {
-    "/": {
-      id: "/"
+    "/_host": {
+      id: "/_host"
+      path: ""
+      fullPath: "/"
+      preLoaderRoute: typeof HostRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/sign-in": {
+      id: "/sign-in"
+      path: "/sign-in"
+      fullPath: "/sign-in"
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/sign-up": {
+      id: "/sign-up"
+      path: "/sign-up"
+      fullPath: "/sign-up"
+      preLoaderRoute: typeof SignUpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/_host/": {
+      id: "/_host/"
       path: "/"
       fullPath: "/"
-      preLoaderRoute: typeof IndexRouteImport
+      preLoaderRoute: typeof HostIndexRouteImport
+      parentRoute: typeof HostRoute
+    }
+    "/_host/availability": {
+      id: "/_host/availability"
+      path: "/availability"
+      fullPath: "/availability"
+      preLoaderRoute: typeof HostAvailabilityRouteImport
+      parentRoute: typeof HostRoute
+    }
+    "/_host/bookings": {
+      id: "/_host/bookings"
+      path: "/bookings"
+      fullPath: "/bookings"
+      preLoaderRoute: typeof HostBookingsRouteImport
+      parentRoute: typeof HostRoute
+    }
+    "/_host/domains": {
+      id: "/_host/domains"
+      path: "/domains"
+      fullPath: "/domains"
+      preLoaderRoute: typeof HostDomainsRouteImport
+      parentRoute: typeof HostRoute
+    }
+    "/_host/links": {
+      id: "/_host/links"
+      path: "/links"
+      fullPath: "/links"
+      preLoaderRoute: typeof HostLinksRouteImport
+      parentRoute: typeof HostRoute
+    }
+    "/book/$org": {
+      id: "/book/$org"
+      path: "/book/$org"
+      fullPath: "/book/$org"
+      preLoaderRoute: typeof BookOrgRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    "/s/$": {
+      id: "/s/$"
+      path: "/s/$"
+      fullPath: "/s/$"
+      preLoaderRoute: typeof SSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/_host/classes/new": {
+      id: "/_host/classes/new"
+      path: "/classes/new"
+      fullPath: "/classes/new"
+      preLoaderRoute: typeof HostClassesNewRouteImport
+      parentRoute: typeof HostRoute
+    }
+    "/_host/event-types/": {
+      id: "/_host/event-types/"
+      path: "/event-types"
+      fullPath: "/event-types/"
+      preLoaderRoute: typeof HostEventTypesIndexRouteImport
+      parentRoute: typeof HostRoute
+    }
+    "/_host/event-types/$id": {
+      id: "/_host/event-types/$id"
+      path: "/event-types/$id"
+      fullPath: "/event-types/$id"
+      preLoaderRoute: typeof HostEventTypesIdRouteImport
+      parentRoute: typeof HostRoute
+    }
+    "/_host/event-types/new": {
+      id: "/_host/event-types/new"
+      path: "/event-types/new"
+      fullPath: "/event-types/new"
+      preLoaderRoute: typeof HostEventTypesNewRouteImport
+      parentRoute: typeof HostRoute
+    }
+    "/api/apps/$": {
+      id: "/api/apps/$"
+      path: "/api/apps/$"
+      fullPath: "/api/apps/$"
+      preLoaderRoute: typeof ApiAppsSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/api/auth/$": {
+      id: "/api/auth/$"
+      path: "/api/auth/$"
+      fullPath: "/api/auth/$"
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/book/$org/": {
+      id: "/book/$org/"
+      path: "/"
+      fullPath: "/book/$org/"
+      preLoaderRoute: typeof BookOrgIndexRouteImport
+      parentRoute: typeof BookOrgRoute
+    }
+    "/book/$org/$slug": {
+      id: "/book/$org/$slug"
+      path: "/$slug"
+      fullPath: "/book/$org/$slug"
+      preLoaderRoute: typeof BookOrgSlugRouteImport
+      parentRoute: typeof BookOrgRoute
+    }
+    "/_host/classes/$id/": {
+      id: "/_host/classes/$id/"
+      path: "/classes/$id"
+      fullPath: "/classes/$id/"
+      preLoaderRoute: typeof HostClassesIdIndexRouteImport
+      parentRoute: typeof HostRoute
+    }
+    "/_host/classes/$id/edit": {
+      id: "/_host/classes/$id/edit"
+      path: "/classes/$id/edit"
+      fullPath: "/classes/$id/edit"
+      preLoaderRoute: typeof HostClassesIdEditRouteImport
+      parentRoute: typeof HostRoute
+    }
+    "/book/$org/bookings/": {
+      id: "/book/$org/bookings/"
+      path: "/bookings"
+      fullPath: "/book/$org/bookings/"
+      preLoaderRoute: typeof BookOrgBookingsIndexRouteImport
+      parentRoute: typeof BookOrgRoute
+    }
+    "/book/$org/bookings/$id": {
+      id: "/book/$org/bookings/$id"
+      path: "/bookings/$id"
+      fullPath: "/book/$org/bookings/$id"
+      preLoaderRoute: typeof BookOrgBookingsIdRouteImport
+      parentRoute: typeof BookOrgRoute
+    }
+    "/_host/classes/$id/check-in/$date": {
+      id: "/_host/classes/$id/check-in/$date"
+      path: "/classes/$id/check-in/$date"
+      fullPath: "/classes/$id/check-in/$date"
+      preLoaderRoute: typeof HostClassesIdCheckInDateRouteImport
+      parentRoute: typeof HostRoute
     }
   }
 }
 
+interface HostRouteChildren {
+  HostAvailabilityRoute: typeof HostAvailabilityRoute
+  HostBookingsRoute: typeof HostBookingsRoute
+  HostDomainsRoute: typeof HostDomainsRoute
+  HostLinksRoute: typeof HostLinksRoute
+  HostIndexRoute: typeof HostIndexRoute
+  HostClassesNewRoute: typeof HostClassesNewRoute
+  HostEventTypesIdRoute: typeof HostEventTypesIdRoute
+  HostEventTypesNewRoute: typeof HostEventTypesNewRoute
+  HostEventTypesIndexRoute: typeof HostEventTypesIndexRoute
+  HostClassesIdEditRoute: typeof HostClassesIdEditRoute
+  HostClassesIdIndexRoute: typeof HostClassesIdIndexRoute
+  HostClassesIdCheckInDateRoute: typeof HostClassesIdCheckInDateRoute
+}
+
+const HostRouteChildren: HostRouteChildren = {
+  HostAvailabilityRoute: HostAvailabilityRoute,
+  HostBookingsRoute: HostBookingsRoute,
+  HostDomainsRoute: HostDomainsRoute,
+  HostLinksRoute: HostLinksRoute,
+  HostIndexRoute: HostIndexRoute,
+  HostClassesNewRoute: HostClassesNewRoute,
+  HostEventTypesIdRoute: HostEventTypesIdRoute,
+  HostEventTypesNewRoute: HostEventTypesNewRoute,
+  HostEventTypesIndexRoute: HostEventTypesIndexRoute,
+  HostClassesIdEditRoute: HostClassesIdEditRoute,
+  HostClassesIdIndexRoute: HostClassesIdIndexRoute,
+  HostClassesIdCheckInDateRoute: HostClassesIdCheckInDateRoute,
+}
+
+const HostRouteWithChildren = HostRoute._addFileChildren(HostRouteChildren)
+
+interface BookOrgRouteChildren {
+  BookOrgSlugRoute: typeof BookOrgSlugRoute
+  BookOrgIndexRoute: typeof BookOrgIndexRoute
+  BookOrgBookingsIdRoute: typeof BookOrgBookingsIdRoute
+  BookOrgBookingsIndexRoute: typeof BookOrgBookingsIndexRoute
+}
+
+const BookOrgRouteChildren: BookOrgRouteChildren = {
+  BookOrgSlugRoute: BookOrgSlugRoute,
+  BookOrgIndexRoute: BookOrgIndexRoute,
+  BookOrgBookingsIdRoute: BookOrgBookingsIdRoute,
+  BookOrgBookingsIndexRoute: BookOrgBookingsIndexRoute,
+}
+
+const BookOrgRouteWithChildren =
+  BookOrgRoute._addFileChildren(BookOrgRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  HostRoute: HostRouteWithChildren,
+  SignInRoute: SignInRoute,
+  SignUpRoute: SignUpRoute,
+  BookOrgRoute: BookOrgRouteWithChildren,
+  SSplatRoute: SSplatRoute,
+  ApiAppsSplatRoute: ApiAppsSplatRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from "./router.tsx"
-import type { createStart } from "@tanstack/react-start"
+import type { startInstance } from "./start.ts"
 declare module "@tanstack/react-start" {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

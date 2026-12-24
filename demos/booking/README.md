@@ -1,18 +1,18 @@
 # Better Booking
 
-A booking app built with [TanStack Start](https://tanstack.com/start) on
-[Better Apps](../../packages/core/better-apps/README.md). Hosts set their availability, make booking pages and share
-them at the app's address, on their organization's own domain or as short links. Guests pick an open time, book it, add
-documents, and reschedule or cancel later. It runs
-[`@better-apps/short-links`](../../packages/features/short-links/README.md),
-[`@better-apps/domains`](../../packages/features/domains/README.md) and
-[`@better-apps/attachments`](../../packages/features/attachments/README.md) together in one app.
+A booking app for people who run one-on-one meetings and repeating classes. It's a
+[TanStack Start](https://tanstack.com/start) app on Cloudflare Workers, built with [Void](https://void.cloud), and it
+runs these features together:
 
-Short links (with clicks over time and which link brought each booking), domains, documents, sign-in, guest accounts and
-organizations are real. Scheduling runs on the app's own tables until a scheduling module replaces them: availability,
-booking rules, rescheduling and cancelling work, while calendar sync and email are simulated and labelled so.
+- [`@better-apps/domains`](../../packages/features/domains/README.md) puts an organization's booking pages and links on
+  its own domain.
+- [`@better-apps/short-links`](../../packages/features/short-links/README.md) makes links to share, counts their clicks
+  and lets guests open their own bookings.
+- [`@better-apps/attachments`](../../packages/features/attachments/README.md) keeps files on bookings and classes.
 
-The [spec](docs/spec.md) describes every screen, rule and string.
+Sign-in, organizations, domains, short links and files are real. Scheduling is a stand-in until
+`@better-apps/scheduling` exists: it works, but it keeps everything in one table of the app's own. The
+[spec](docs/spec.md) describes what the app does.
 
 ## Run it
 
@@ -23,61 +23,65 @@ pnpm exec vp run --filter "@better-apps/booking^..." build
 pnpm --filter @better-apps/booking dev
 ```
 
-Then open <http://booking.localhost:4192> and sign in as one of the demo people, all with the password
-`better-apps-example`:
+Open <http://booking.localhost:4192> and choose one of the sample accounts on the sign-in page. The first start fills an
+empty database with a sample music studio, so its first page can take about a minute.
 
-| Person       | Email               | Buildkit | Globex |
-| ------------ | ------------------- | -------- | ------ |
-| Ada Lovelace | `ada@example.com`   | Owner    |        |
-| Grace Hopper | `grace@example.com` | Member   |        |
-| Alan Turing  | `alan@example.com`  |          | Owner  |
+Browsers send every address that ends in `.localhost` to your own machine, so domains work without any setup:
 
-`build` and `preview` run the production build at <http://booking.localhost:4193>. Browsers send every `*.localhost`
-address to your own machine, so the app, organizations' subdomains such as `globex.booking.localhost`, and the local
-aliases of custom domains such as `go.buildkit.gg.booking.localhost` all reach the server without any setup.
+| Address                                                               | What's there                           |
+| --------------------------------------------------------------------- | -------------------------------------- |
+| <http://booking.localhost:4192>                                       | The app, for hosts                     |
+| <http://book.hollisstreet.example.com.booking.localhost:4192>         | The sample studio's booking page       |
+| <http://hollis-street.booking.localhost:4192>                         | The same page at the studio's free one |
+| <http://book.hollisstreet.example.com.booking.localhost:4192/s/intro> | A short link to the intro call         |
 
 ## What to try
 
-1. As Ada in Buildkit, open **Booking pages**. Buildkit's pages are at its own domain, `go.buildkit.gg`. Copy Product
-   demo's address.
-2. Open it in a private window, pick a time (shown in your own time zone), add a PDF and book. The confirmation shows
-   the booking, your document, **Add to calendar**, **Reschedule** and **Cancel booking**. Reschedule it, then press
-   **Create account** to keep your bookings, and find them under **Your bookings**.
-3. Back as Ada, open **Bookings**, then the new booking, to see the guest's document, its history and the simulated
-   messages. Priya's booking shows a document from the guest, Tom's was rescheduled, and Hannah's was cancelled with a
-   reason.
-4. Open **Availability** and **Calendars**. Ada's standup and lunch, from her simulated Google Calendar, block times on
-   all her pages. Turn off **Check for conflicts** and Intro call gains those times.
-5. Open **Links**. Buildkit has one link per place it shares Intro call, so the clicks over time and bookings show which
-   works best. Open the `partner-` link, which goes to Partner onboarding, a private page, in a private window. The link
-   lets you in, and the page asks for a signed partner agreement before you can book.
-6. Sign in as Alan, who runs Globex, and copy Sales call's address and short link: both are on the app's address. Open
-   **Domains** and add the subdomain `globex`. It's ready at once and becomes primary, so the address and short link
-   move to `globex.booking.localhost`. Then add a custom domain and press **Add to local DNS** to play its owner, and
-   **Check now** to finish.
+1. Sign in as Ada, who owns the studio. Open Mira Chen's booking in the calendar, and ask to move one of her lessons.
+2. Open the studio's booking page in a private window. Book a piano lesson every week for four weeks, or sign up for a
+   few dates of Beginner guitar.
+3. Read the guest's email in Void's local inbox, whose address `dev` prints when it starts. The link in it opens the
+   booking in any browser, where the guest can move or cancel it and add files.
+4. Back as Ada, open Beginner guitar and check people in, or give someone on the waitlist a seat.
+5. In **Links**, make a short link to an event type. In **Domains**, add a domain of your own. The app plays its DNS
+   provider, so **Check now** finds the records.
+6. Sign in as Alan to see an organization that's just starting.
 
-## Local development and production
+## Start over
 
-The app runs on [Void](https://void.cloud), so it deploys as one Cloudflare Worker with D1 for data and R2 for
-documents. In development, Void's Vite plugin runs it on Cloudflare's local Workers runtime with a local D1 under
-`.void` and `.wrangler`, while documents go to the real R2 bucket `better-booking-dev` through a remote binding. Custom
-domains run on `localHostnames()`. Delete `.void` and `.wrangler` to start over with the demo data.
+Stop the server, then remove the data and start again:
 
-Void needs Node 24.22 or newer. Sign in once with `void cloudflare login` so the remote binding can reach the bucket.
+```sh
+pnpm --filter @better-apps/booking exec void db reset --yes
+```
 
-`void deploy --platform cloudflare` deploys it to your own Cloudflare account, and `BOOKING_PROVIDER=cloudflare` serves
-custom domains through [Cloudflare for SaaS](../../packages/adapters/hostnames-cloudflare/README.md). The spec's
-[production section](docs/spec.md#production) lists the settings.
+Dates in the samples move to the week you start in. To stop the clock, such as to compare a page with the design, put
+`BOOKING_NOW=2027-01-12T14:50:00Z` in `demos/booking/.env` before the first start.
 
-## Designs
+After changing a feature's options or the app's own tables, run `pnpm --filter @better-apps/booking db:generate` for a
+migration.
 
-- `booking.par`: the Parity design, built on the app's own components and `src/styles.css`.
-- `designs/Booking.pen`: the Pencil design, linked to `designs/Shadcn Nova.lib.pen`.
+## Deploy it
 
-The brand is teal on Nova's neutral base, with amber for warnings. Its tokens, and the type sizes and shadows the
-generated theme leaves out, are in `src/styles.css`.
+`pnpm --filter @better-apps/booking exec void deploy --platform cloudflare` puts the app on your Cloudflare account,
+with D1 for data and R2 for files. Set these first:
 
-The components are stock shadcn, which
-[`@buildkitgg/shadcn-sync`](https://www.npmjs.com/package/@buildkitgg/shadcn-sync) builds into `@buildkitgg/shadcn` on
-install, from the snapshot in `shadcn-registry.json`. Commit that file when it changes, so every install builds the same
-components.
+| Setting                                      | What it's for                                                                                            |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `VITE_BOOKING_URL`                           | Where the app answers. The build needs it too.                                                           |
+| `BETTER_AUTH_SECRET`, `ATTACHMENTS_SECRET`   | At least 32 random characters each                                                                       |
+| `BOOKING_EMAIL_FROM`                         | Who emails come from, on a domain in your account. The build needs it.                                   |
+| `BOOKING_ZONE`                               | The zone free addresses are in, such as `betterbooking.example`                                          |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID` | Serve custom domains, as the [adapter](../../packages/adapters/hostnames-cloudflare/README.md) describes |
+| `BOOKING_CNAME_TARGET`                       | Where custom domains point. `customers.` and the zone when left out.                                     |
+| `BOOKING_DEMO`                               | `true` adds the sample studio and offers its accounts to anyone                                          |
+
+Without the Cloudflare settings, custom domains are only pretend, as they are on your machine. The app hasn't been
+deployed yet.
+
+## Design
+
+The components are stock [shadcn](https://ui.shadcn.com) in its Vega style, with teal as the only accent.
+[`@buildkitgg/shadcn-sync`](https://www.npmjs.com/package/@buildkitgg/shadcn-sync) builds them into `@buildkitgg/shadcn`
+on install, from the snapshot in `shadcn-registry.json`. Commit that file when it changes, so every install builds the
+same components.
