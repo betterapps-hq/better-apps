@@ -107,9 +107,10 @@ fails, which is only logged. Hosts don't get emails: they see changes in the cal
 
 ## Domains
 
-An organization can take a free address under the app's own zone, which is ready at once, or add a domain it owns. For
-its own, the page lists the DNS records to add and checks for them until the domain is ready. Its booking pages and
-short links use the primary domain, and the app's address while none is ready.
+An organization can take a free address under the app's own zone, which is ready at once, or add a domain it owns. A
+deployed app offers free addresses only when it's set up with a zone for them. For an organization's own domain, the
+page lists the DNS records to add and checks for them until the domain is ready. Its booking pages and short links use
+the primary domain, and the app's address while none is ready.
 
 On your machine nobody can add real records, so the app adds them to its local DNS a moment after the domain. A domain
 that starts with `lessons.` stays pending, to show what waiting looks like.
@@ -151,7 +152,8 @@ types, three classes, a week of bookings, five short links with a month of click
 one. Alan's organization, Globex, is empty.
 
 The samples load once, into an empty database, in development or when `BOOKING_DEMO` is `true`. Their dates move by
-whole weeks to the week the app first starts in. They're in [`src/demo`](../src/demo).
+whole weeks to the week the app first starts in. A deployed app with real domains leaves the sample ones out. They're in
+[`src/demo`](../src/demo).
 
 ## Not in the app
 

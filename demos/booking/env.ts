@@ -13,7 +13,9 @@ export default defineEnv({
   /** Serves organizations' own domains with Cloudflare for SaaS. Without them, domains are only pretend. */
   CLOUDFLARE_API_TOKEN: string().optional(),
   CLOUDFLARE_ZONE_ID: string().optional(),
-  /** The zone that free addresses are in, such as `betterbooking.example`, and the CNAME target for custom domains. */
+  /** The app's zone on Cloudflare, such as `betterbooking.example`, and the CNAME target for custom domains. */
   BOOKING_ZONE: string().optional(),
-  BOOKING_CNAME_TARGET: string().optional()
+  BOOKING_CNAME_TARGET: string().optional(),
+  /** What free addresses end in, such as `betterbooking.example`. It needs a certificate for every name under it. */
+  BOOKING_SUBDOMAIN_ZONE: string().optional()
 })

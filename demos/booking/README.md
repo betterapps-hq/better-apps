@@ -71,13 +71,24 @@ with D1 for data and R2 for files. Set these first:
 | `VITE_BOOKING_URL`                           | Where the app answers. The build needs it too.                                                           |
 | `BETTER_AUTH_SECRET`, `ATTACHMENTS_SECRET`   | At least 32 random characters each                                                                       |
 | `BOOKING_EMAIL_FROM`                         | Who emails come from, on a domain in your account. The build needs it.                                   |
-| `BOOKING_ZONE`                               | The zone free addresses are in, such as `betterbooking.example`                                          |
+| `BOOKING_ZONE`                               | The app's zone on Cloudflare, such as `betterbooking.example`. The build needs it too.                   |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID` | Serve custom domains, as the [adapter](../../packages/adapters/hostnames-cloudflare/README.md) describes |
 | `BOOKING_CNAME_TARGET`                       | Where custom domains point. `customers.` and the zone when left out.                                     |
+| `BOOKING_SUBDOMAIN_ZONE`                     | What free addresses end in. Without it, organizations get none. The build needs it too.                  |
 | `BOOKING_DEMO`                               | `true` adds the sample studio and offers its accounts to anyone                                          |
 
-Without the Cloudflare settings, custom domains are only pretend, as they are on your machine. The app hasn't been
-deployed yet.
+Without the Cloudflare settings, domains are only pretend, as they are on your machine. With them, the sample studio
+starts without any. The app hasn't been deployed yet.
+
+### Domains
+
+The [domains setup for Cloudflare](../../packages/features/domains/docs/spec.md#one-time-cloudflare-setup) lists the
+records and the token to make. The app adds the routes itself, including `*/*`, which catches every custom domain. That
+route also catches everything else in the zone. When other apps share it, add two routes without a Worker before the
+first deploy, `{zone}/*` and `*.{zone}/*`, so their addresses skip this app.
+
+Cloudflare's free certificate covers one level of a zone. Free addresses under a deeper name, such as
+`hollis-street.booking.betterbooking.example`, need an advanced certificate for `*.booking.betterbooking.example`.
 
 ## Design
 

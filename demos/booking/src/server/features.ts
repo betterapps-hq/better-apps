@@ -17,8 +17,8 @@ const linkNotes = z.object({ sharedOn: z.string().trim().max(60) })
 export interface FeatureOptions {
   /** Where the app answers. */
   url: URL
-  /** The zone that organizations' free addresses are in. */
-  zone: string
+  /** The zone that organizations' free addresses are in, or `null` for none. */
+  zone: string | null
   /** Serves organizations' own domains. */
   hostnames: HostnameProvider | LocalHostnames
   storage: StorageAdapter
@@ -49,7 +49,7 @@ export function createFeatures({ url, zone, hostnames, storage, secret, records 
     features: [
       schedulingStandIn(records),
       domains({
-        subdomains: { zone, reserved: ["www", "app", "api", "admin", "mail", "customers"] },
+        ...(zone ? { subdomains: { zone, reserved: ["www", "app", "api", "admin", "mail", "customers"] } } : {}),
         custom: { provider: hostnames },
         ...(local ? { dns: local.dns } : {})
       }),

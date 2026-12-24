@@ -25,9 +25,12 @@ const target = env.BOOKING_CNAME_TARGET ?? (zone && `customers.${zone}`)
 const localDomains =
   apiToken && zoneId && zone && target ? null : localHostnames({ target: target ?? "customers.betterbooking.example" })
 
+/** Whether domains are only pretend, so the sample studio can have some. */
+export const hasLocalDomains = localDomains !== null
+
 const { features, linkHosts } = createFeatures({
   url: appUrl,
-  zone: zone ?? appUrl.hostname,
+  zone: env.BOOKING_SUBDOMAIN_ZONE ?? (localDomains ? appUrl.hostname : null),
   hostnames:
     localDomains ?? cloudflareHostnames({ apiToken: apiToken!, zoneId: zoneId!, zone: zone!, target: target! }),
   storage: r2Storage({ bucket: storage }),

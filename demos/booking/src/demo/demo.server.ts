@@ -5,7 +5,7 @@ import { env } from "void/env"
 import { localNow } from "../scheduling/clock.server"
 import { subjectTypes } from "../scheduling/feature"
 import { saveRecords, toStudio } from "../scheduling/store.server"
-import { app, restoreLocalDomains } from "../server/app.server"
+import { app, hasLocalDomains, restoreLocalDomains } from "../server/app.server"
 import { auth } from "../server/auth.server"
 import { demoPassword, demoPeople } from "./demoPeople"
 import { samplePdf } from "./samplePdf"
@@ -99,7 +99,10 @@ async function addSampleStudio(): Promise<void> {
 
   const records = sampleRecords({ orgId, userIds, today: localNow().slice(0, 10) })
   await saveRecords(orgId, records)
-  await addDomains(orgId)
+  // Real domains need real DNS records, which the samples don't have.
+  if (hasLocalDomains) {
+    await addDomains(orgId)
+  }
 
   const actorOf = (id: string): Actor => ({
     userId: userIds.get(id)!,
