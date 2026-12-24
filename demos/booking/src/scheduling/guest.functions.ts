@@ -172,6 +172,17 @@ export const getTimes = guestFn
 
 const userIdsOf = (actor: Actor | null) => (actor ? [actor.userId] : [])
 
+/** Puts files on a booking that's made already. Says whether it worked, since the booking counts without them. */
+async function attachFiles(bookingId: string, fileIds: string[]): Promise<boolean> {
+  try {
+    await api.attachments.attach({ subjectType: subjectTypes.booking, subjectId: bookingId, fileIds })
+    return true
+  } catch (error) {
+    console.error(error)
+    return false
+  }
+}
+
 export const bookTime = guestChange
   .validator(
     z.object({
@@ -196,11 +207,9 @@ export const bookTime = guestChange
         guest: { ...data.guest, answer: null, userIds: userIdsOf(actor) },
         via: data.via
       })
-      if (data.fileIds.length && item.kind === "eventType" && item.canAddFiles) {
-        const { fileIds } = data
-        await api.attachments.attach({ subjectType: subjectTypes.booking, subjectId: booking.id, fileIds })
-      }
-      return { bookingId: booking.id }
+      const hasFiles = data.fileIds.length > 0 && item.kind === "eventType" && item.canAddFiles
+      const lostFiles = hasFiles && !(await attachFiles(booking.id, data.fileIds))
+      return { bookingId: booking.id, lostFiles }
     })
   )
 

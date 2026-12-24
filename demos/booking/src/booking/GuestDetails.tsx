@@ -14,6 +14,7 @@ import { bookTime, type BookableEventType } from "../scheduling/guest.functions"
 import { startGuestSession } from "../session/guestSession"
 import { SiteTitle } from "../site/SiteTitle"
 import { weeklyFrom } from "../times/calendarDates"
+import { alerts } from "../ui"
 import { describeHosts } from "./describeHosts"
 
 interface GuestDetailsProps {
@@ -70,6 +71,9 @@ export function GuestDetails({ item, time, occurrences }: GuestDetailsProps) {
         params: { org, id: booked.value.bookingId },
         search: { isNew: true }
       })
+      if (booked.value.lostFiles) {
+        alerts.error({ id: "files", title: "Your files weren’t added to the booking. Add them again on this page." })
+      }
     }
   }
 

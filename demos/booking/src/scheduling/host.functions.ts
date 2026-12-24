@@ -422,7 +422,7 @@ export const deleteItem = hostChange.validator(z.object({ id })).handler(({ data
     const upcoming = studio.bookings
       .filter(({ itemId }) => itemId === item.id)
       .flatMap(({ dates }) => dates)
-      .filter((date) => isOn(date) && date.end > now)
+      .filter((date) => (isOn(date) || date.status === "waitlisted") && date.end > now)
     if (upcoming.length) {
       throw new RefusedError("People have booked this. Cancel their bookings first, or turn it off.")
     }
@@ -478,6 +478,17 @@ const classDetails = {
   hasWaitlist: z.boolean()
 }
 
+/** Refuses a host from outside the organization. Only owners and admins can give a class to someone else. */
+async function requireClassHost(host: Host, hostId: string): Promise<void> {
+  if (!isManager(host) && hostId !== host.userId) {
+    throw new RefusedError("Ask an owner or admin to give a class to someone else.")
+  }
+  const people = await listPeople(host.orgId)
+  if (!people.some((entry) => entry.id === hostId)) {
+    throw new RefusedError("Pick a host.")
+  }
+}
+
 export const createClass = hostChange
   .validator(
     z.object({
@@ -494,9 +505,7 @@ export const createClass = hostChange
   .handler(({ data, context: { host } }) =>
     outcomeOf(async () => {
       const { days, startsAt, endsAt, from, until, skip, question, ...details } = data
-      if (!isManager(host) && data.hostId !== host.userId) {
-        throw new RefusedError("You can only make classes that you host.")
-      }
+      await requireClassHost(host, data.hostId)
       if (endsAt <= startsAt) {
         throw new RefusedError("Pick an end time after the start.")
       }
@@ -537,6 +546,9 @@ export const updateClass = hostChange
       const studio = await loadStudio(host.orgId)
       const series = requireClass(studio, data.id)
       requireEdit(host, series)
+      if (data.hostId !== series.hostId) {
+        await requireClassHost(host, data.hostId)
+      }
       // Whoever hosts the class hosts everyone's booking in it too.
       const rehosted =
         data.hostId === series.hostId

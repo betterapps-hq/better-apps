@@ -37,7 +37,7 @@ function emailLater(orgId: string, emails: readonly { booking: Booking; email: G
   waitUntil(
     (async () => {
       for (const { booking, email } of emails) {
-        await emailGuest(orgId, booking, email)
+        await emailGuest(orgId, booking, email).catch((error: unknown) => console.error(error))
       }
     })()
   )

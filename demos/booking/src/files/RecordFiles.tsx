@@ -37,6 +37,7 @@ export function RecordFiles({
   const unfinished = uploads.filter(({ file, state: step }) => !file && step !== "cancelled")
 
   async function add(added: File[]) {
+    alerts.dismiss("files")
     try {
       await beforeAdd?.()
       await upload(added)
