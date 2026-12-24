@@ -95,8 +95,10 @@ export function findOpenTimes(studio: Studio, eventType: EventType, options: Ope
 
   /** The starts one host has free on a date. */
   const freeStarts = (hostId: string, date: string): string[] => {
-    const own = busy.filter(({ hostIds, start }) => hostIds.includes(hostId) && dateOf(start) === date)
-    if (maxPerDay !== null && own.filter(({ itemId }) => itemId === eventType.id).length >= maxPerDay) {
+    // The days around this one count too, since a break can run past midnight.
+    const own = busy.filter(({ hostIds }) => hostIds.includes(hostId))
+    const sameDay = own.filter(({ itemId, start }) => itemId === eventType.id && dateOf(start) === date)
+    if (maxPerDay !== null && sameDay.length >= maxPerDay) {
       return []
     }
     const hours = hoursOn(
