@@ -218,7 +218,8 @@ function describeCall(action: string, input: unknown, http: ActionHttp | undefin
     const value = take(field)
     if (value !== undefined) {
       const text = toText(field, value)
-      if (!/^[\x21-\x7e]+$/.test(text)) {
+      // Spaces around a value are dropped on the way, so it would arrive as another one.
+      if (!/^[\x20-\x7e]+$/.test(text) || text !== text.trim()) {
         throw refuse(field, `"${field}" has characters a header can't carry.`)
       }
       headers[header] = text

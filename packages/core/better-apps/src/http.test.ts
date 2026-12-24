@@ -234,6 +234,7 @@ describe("the client of an action with an http", () => {
     expect(requests[0]?.method).toBe("GET")
     expect(requests[0]?.url).not.toContain("secret")
     expect((await client.events.list({ userIds: [] })).input).toEqual({ userIds: [] })
+    expect((await client.events.list({ key: "Bearer secret" })).input).toEqual({ key: "Bearer secret" })
     expect((await client.events.list({ userIds: ["", "ada"] })).input).toEqual({ userIds: ["", "ada"] })
     for (const limit of [1e21, 1e-7, -2.5e-9, 0]) {
       expect((await client.events.list({ limit })).input).toEqual({ limit })
@@ -263,6 +264,7 @@ describe("the client of an action with an http", () => {
     expect(await refused(client.events.get({} as { eventId: string }))).toEqual(["INVALID_INPUT", ["eventId"]])
     expect(await refused(client.events.list({ search: { any: 1 } as never }))).toEqual(["INVALID_INPUT", ["search"]])
     expect(await refused(client.events.list({ key: "a\nb" }))).toEqual(["INVALID_INPUT", ["key"]])
+    expect(await refused(client.events.list({ key: " secret" }))).toEqual(["INVALID_INPUT", ["key"]])
     expect(await refused(client.events.list({ userIds: [""] }))).toEqual(["INVALID_INPUT", ["userIds"]])
     expect(requests).toHaveLength(0)
   })
