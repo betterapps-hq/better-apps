@@ -1,10 +1,14 @@
 /*
- * Each generated component brings its own styles, and `shared.css` holds the shadcn theme tokens. Better Links keeps
- * the neutral Nova theme and adds one brand hue, teal, for primary actions, the active page, links, focus rings and
- * "on" states.
+ * Each generated component brings its own styles, and `shared.css` holds the shadcn theme tokens. Better Booking keeps
+ * the neutral Vega theme and adds one brand hue, teal, for primary actions, today, bookings, focus rings and "on" states.
  */
 @import "@buildkitgg/shadcn/shared.css";
-@import "./reset.css";
+@import "./styles/reset.css";
+@import "./styles/layout.css";
+@import "./styles/components.css";
+@import "./styles/shell.css";
+@import "./styles/host.css";
+@import "./styles/guest.css";
 
 /*
  * `brand` fills buttons and marks, with `brand-foreground` on it. `brand-soft` tints selected and "on" states, with
@@ -23,10 +27,20 @@
   --sidebar-primary-foreground: var(--brand-foreground);
   --sidebar-ring: oklch(0.62 0.11 186);
 
-  /* `warning` fills statuses that need attention, such as Needs a host, Expired and Pending, with
+  /* `warning` fills statuses that need attention, such as Pending and Asked to move, with
    * `warning-foreground` on it. Both modes pass WCAG AA. */
   --warning: oklch(0.86 0.14 85);
   --warning-foreground: oklch(0.33 0.08 55);
+}
+
+/* A shade darker than the theme's own, so grey text on grey and red text on its tint pass WCAG AA. */
+:root:not(.dark) {
+  --muted-foreground: oklch(0.54 0 0);
+  --sidebar-accent: oklch(0.955 0 0);
+}
+
+.text-destructive.bg-destructive\/10:not(.dark *) {
+  color: oklch(0.53 0.225 27.3);
 }
 
 /*
@@ -38,6 +52,11 @@
   --text-xl: 1.25rem;
   --text-2xl: 1.5rem;
   --text-3xl: 1.875rem;
+
+  /* The theme's own stack, after the typeface the design uses where someone has it. */
+  --font-sans:
+    Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 
   --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);

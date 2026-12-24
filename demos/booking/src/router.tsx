@@ -1,6 +1,23 @@
+import { BetterAppsProvider } from "@better-apps/react"
 import { createRouter } from "@tanstack/react-router"
+import { createBetterAppsClient } from "better-apps/client"
+import type { App } from "./appTypes"
+import { ErrorMessage } from "./components/ErrorMessage"
+import { NotFound } from "./components/NotFound"
+import { ownDomainRewrite } from "./lib/addresses"
 import { routeTree } from "./routeTree.gen"
 
 export function getRouter() {
-  return createRouter({ routeTree, scrollRestoration: true, defaultPreload: "intent" })
+  // A client per router. The server makes a router for each request, so what one person sees never reaches another.
+  const client = createBetterAppsClient<App>()
+  return createRouter({
+    routeTree,
+    rewrite: ownDomainRewrite,
+    scrollRestoration: true,
+    defaultPreload: "intent",
+    defaultPreloadStaleTime: 10_000,
+    defaultErrorComponent: ErrorMessage,
+    defaultNotFoundComponent: NotFound,
+    Wrap: ({ children }) => <BetterAppsProvider client={client}>{children}</BetterAppsProvider>
+  })
 }

@@ -1,0 +1,419 @@
+/* What the app adds to shadcn's components. */
+.brand-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.brand-mark svg {
+  width: 55%;
+  height: 55%;
+}
+
+.brand-mark[data-size="sm"] {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.badge-brand {
+  background-color: var(--brand-soft);
+  color: var(--brand-soft-foreground);
+}
+
+.badge-warning {
+  background-color: var(--warning);
+  color: var(--warning-foreground);
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.person > div {
+  min-width: 0;
+}
+
+.person p,
+.person strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[class*="avatar-"] > [data-slot="avatar-fallback"] {
+  font-size: var(--text-xs);
+}
+
+/* Initials sit on a plain circle. */
+[class*="avatar-"][data-slot="avatar"]::after {
+  content: none;
+}
+
+.avatar-28 {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.avatar-28 > [data-slot="avatar-fallback"] {
+  font-size: 0.625rem;
+}
+
+.avatar-40 {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.avatars {
+  display: flex;
+}
+
+.avatars > * {
+  box-shadow: 0 0 0 2px var(--card);
+}
+
+.avatars > * + * {
+  margin-inline-start: -0.25rem;
+}
+
+/* A table in a frame. On a phone each row becomes a card of its cells. */
+.data-table {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background-color: var(--card);
+}
+
+.data-table table {
+  table-layout: fixed;
+}
+
+.data-table th,
+.data-table td {
+  padding-block: 0;
+  padding-inline: 0.5rem;
+}
+
+.data-table td {
+  height: calc(var(--row-height, 3.25rem) + var(--row-line, 1px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The last row has no line under it. */
+.data-table tbody tr:last-child {
+  --row-line: 0px;
+}
+
+.data-table :is(th, td):first-child {
+  padding-inline-start: 0.75rem;
+}
+
+.data-table :is(th, td):last-child {
+  padding-inline-end: 0.75rem;
+}
+
+.data-table :is(th, td)[data-align="end"] {
+  text-align: end;
+}
+
+.data-table td[data-align="end"] > .row {
+  justify-content: flex-end;
+}
+
+.data-table tr {
+  position: relative;
+}
+
+.data-table tr[data-selected] {
+  background-color: var(--muted);
+}
+
+/* A row's link covers the row, under its buttons. */
+.row-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.data-table tr:has(.row-link:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.row-link:focus-visible {
+  outline: none;
+}
+
+.data-table :is(button, [role="switch"], a:not(.row-link)) {
+  position: relative;
+  z-index: 1;
+}
+
+.table-note {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+@media (max-width: 47.99rem) {
+  .data-table table,
+  .data-table tbody {
+    display: block;
+  }
+
+  .data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .data-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding: 0.75rem;
+  }
+
+  .data-table tbody td {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    padding: 0;
+    white-space: normal;
+  }
+
+  .data-table tbody td:empty {
+    display: none;
+  }
+
+  /* The first and last cells share a line, and the rest wrap under them. */
+  .data-table tbody td:first-child {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .data-table tbody td:last-child {
+    order: 1;
+    padding: 0;
+  }
+
+  .data-table tbody tr::after {
+    content: "";
+    order: 2;
+    flex-basis: 100%;
+  }
+
+  .data-table tbody td:not(:first-child, :last-child) {
+    order: 3;
+    color: var(--muted-foreground);
+  }
+}
+
+/* A field for each half of a line. */
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+@media (max-width: 29.99rem) {
+  .field-pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Whole pixels, so a form's fields keep their rhythm. */
+[data-slot="field-label"],
+[data-slot="field-description"],
+[data-slot="label"] {
+  line-height: 1.25rem;
+}
+
+/* An icon at the start of a choice stays quieter than what's chosen. */
+[data-slot="select-trigger"] > svg:first-child {
+  color: var(--muted-foreground);
+}
+
+[data-slot="checkbox-indicator"] svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+/* A confirmation's question, with what it means right under it. */
+[data-slot="alert-dialog-title"] {
+  font-size: var(--text-lg);
+  line-height: 1.75rem;
+}
+
+[data-slot="alert-dialog-description"] {
+  margin-block-start: -1.125rem;
+}
+
+/* The close button lines up with the panel's padding. */
+[data-slot="dialog-content"] > [data-slot="dialog-close"],
+[data-slot="sheet-content"] > [data-slot="sheet-close"] {
+  inset-block-start: 1.5rem;
+  inset-inline-end: 1.5rem;
+}
+
+/* A setting's name with its control at the end. */
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 2.25rem;
+}
+
+.setting > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.setting-select {
+  width: 8.75rem;
+}
+
+/* One of a few choices, with what it means. */
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.6875rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.option p {
+  line-height: 1.25rem;
+  color: var(--muted-foreground);
+}
+
+.option [role="radio"] {
+  margin-block-start: 0.125rem;
+}
+
+.option:has([role="radio"][data-checked]) {
+  border-color: var(--primary);
+}
+
+.option-tinted:has([role="radio"][data-checked]) {
+  background-color: var(--brand-soft);
+  color: var(--brand-soft-foreground);
+}
+
+.option-tinted:has([role="radio"][data-checked]) p {
+  color: inherit;
+}
+
+.file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.file-list [data-slot="attachment"] {
+  width: 100%;
+  height: 3.5rem;
+}
+
+.file-list [data-slot="attachment-action"] svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* A month to pick a date from, and the times beside it. */
+.month-calendar {
+  padding: 0;
+  background: none;
+}
+
+.month-calendar .rdp-weekday {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.month-calendar .rdp-month {
+  gap: 0.75rem;
+}
+
+.month-calendar .rdp-week {
+  margin-block-start: var(--week-gap, 0.5rem);
+}
+
+.month-calendar .rdp-selected button {
+  font-weight: 500;
+}
+
+/* Dates that come with the chosen one, such as the same day in the next weeks. */
+.calendar-also button,
+td.calendar-also {
+  border-radius: 0.5rem;
+  background-color: var(--brand-soft);
+  color: var(--brand-soft-foreground);
+  font-weight: 500;
+  opacity: 1;
+}
+
+.time-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 0.5rem;
+}
+
+.time-list button {
+  width: 100%;
+}
+
+.time-picker {
+  display: flex;
+  gap: 1.5rem;
+}
+
+.time-picker-times {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  max-height: 19rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  padding: 0.25rem;
+  margin: -0.25rem;
+}
+
+@media (max-width: 39.99rem) {
+  .time-picker {
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .time-picker-times {
+    width: 100%;
+    max-height: none;
+  }
+}
+
+/* A mouse finds the button to take a file off when it's over the file. Touch and the keyboard always have it. */
+@media (hover: hover) {
+  [data-slot="attachment"]:not(:hover, :focus-within) .file-remove {
+    opacity: 0;
+  }
+}

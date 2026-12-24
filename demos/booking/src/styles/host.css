@@ -1,0 +1,738 @@
+/* The calendar */
+.calendar-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.calendar-header h1 {
+  margin-inline-end: 0.75rem;
+}
+
+.calendar-host {
+  width: 9.375rem;
+}
+
+.week {
+  --hour: 3.4375rem;
+  --day-header: 2.75rem;
+  display: grid;
+  grid-template-columns: 3.5625rem minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background-color: var(--card);
+}
+
+.week-hours {
+  padding-block-start: var(--day-header);
+}
+
+.week-hours li {
+  height: var(--hour);
+  padding: 0.0625rem 0 0 0.75rem;
+  font-size: var(--text-xs);
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.week-days > li {
+  position: relative;
+}
+
+.week-days h2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--day-header);
+  font-size: var(--text-sm);
+  line-height: 1.25rem;
+}
+
+.week-days h2 span {
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.5rem;
+}
+
+.week-days [data-today] h2 span {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* A line at the start of each hour. The last 10 pixels leave the last hour room. */
+.week-entries {
+  position: relative;
+  height: calc(var(--hours) * var(--hour) + 0.625rem);
+  padding-block-end: 0.625rem;
+  border-inline-start: 1px solid var(--border);
+  background-image: linear-gradient(var(--border) 1px, transparent 1px);
+  background-size: 100% var(--hour);
+  background-clip: content-box;
+}
+
+.week-entry {
+  position: absolute;
+  inset-block-start: calc(var(--start) * var(--hour) + 1px);
+  inset-inline-start: calc(100% * var(--lane) / var(--lanes) + 2px);
+  width: calc(100% / var(--lanes) - 5px);
+  height: max(1.5rem, calc(var(--length) * var(--hour) - 2px));
+}
+
+.week-entry a {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
+  font-size: var(--text-xs);
+  line-height: 1rem;
+}
+
+.week-entry a:has([data-hidden]) {
+  padding-block: 0.1875rem;
+}
+
+.week-entry a > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.week-entry [data-hidden],
+.entry-time,
+.week-empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.week-entry[data-look="appointment"] a {
+  background-color: var(--brand-soft);
+  color: var(--brand-soft-foreground);
+}
+
+.week-entry[data-look="class"] a {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.week-entry[data-look="past"] a {
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.week-entry[data-look="request"] a {
+  border: 1px dashed var(--primary);
+  padding: 0.125rem 0.4375rem;
+  background-color: var(--background);
+}
+
+.week-entry a:hover {
+  filter: brightness(0.97);
+}
+
+.week-now {
+  position: absolute;
+  inset-block-start: calc(var(--day-header) + var(--start) * var(--hour));
+  inset-inline: 0;
+  height: 2px;
+  background-color: var(--destructive);
+  pointer-events: none;
+}
+
+@media (max-width: 63.99rem) {
+  .week {
+    display: block;
+  }
+
+  .week-hours,
+  .week-now {
+    display: none;
+  }
+
+  .week-days {
+    display: block;
+  }
+
+  .week-days > li {
+    padding: 0.75rem;
+  }
+
+  .week-days > li + li {
+    border-block-start: 1px solid var(--border);
+  }
+
+  .week-days h2 {
+    justify-content: flex-start;
+    height: auto;
+    margin-block-end: 0.5rem;
+  }
+
+  .week-days h2 span {
+    padding-inline: 0;
+  }
+
+  .week-days [data-today] h2 span {
+    padding-inline: 0.625rem;
+  }
+
+  .week-entries {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    height: auto;
+    border: 0;
+    background: none;
+  }
+
+  .week-entry {
+    position: static;
+    width: 100%;
+    height: auto;
+  }
+
+  .week-entry a,
+  .week-entry a:has([data-hidden]) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 0.75rem;
+    padding: 0.5rem 0.75rem;
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
+  }
+
+  .week-entry .entry-time {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .week-entry [data-hidden],
+  .week-entry .entry-time,
+  .week-empty {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .week-empty {
+    color: var(--muted-foreground);
+  }
+}
+
+/* Bookings */
+.bookings-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bookings-search {
+  width: 13.75rem;
+}
+
+.booking-sheet[data-slot="sheet-content"] {
+  gap: 1.25rem;
+  width: min(27rem, 100vw);
+  max-width: none;
+  overflow-y: auto;
+  padding: 1.5rem;
+}
+
+.booking-sheet [data-slot="sheet-header"],
+.booking-sheet [data-slot="sheet-footer"] {
+  padding: 0;
+}
+
+.booking-sheet .person {
+  padding-inline-end: 2rem;
+  font-size: var(--text-sm);
+  line-height: 1.25rem;
+  font-weight: 400;
+}
+
+.booking-dates li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+}
+
+.booking-dates li + li {
+  min-height: calc(2.75rem + 1px);
+}
+
+.booking-dates li[data-off] > span:first-child {
+  color: var(--muted-foreground);
+}
+
+.booking-no-menu {
+  width: 2rem;
+}
+
+.booking-waiting {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.625rem;
+  background-color: var(--muted);
+}
+
+.booking-waiting svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.booking-waiting .stack {
+  gap: 0.125rem;
+}
+
+.booking-files {
+  gap: 0.625rem;
+}
+
+.booking-sheet .booking-actions {
+  flex-direction: row;
+  gap: 0.5rem;
+}
+
+.booking-actions > * {
+  flex: 1;
+}
+
+.time-dialog[data-slot="dialog-content"] {
+  max-width: 35rem;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+@media (max-width: 47.99rem) {
+  .bookings-toolbar > * {
+    width: 100%;
+  }
+
+  .bookings-toolbar [role="tablist"] {
+    width: 100%;
+    justify-content: flex-start;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+
+  .bookings-search {
+    flex: 1;
+    width: auto;
+  }
+}
+
+/* Event types */
+.section-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.item-name {
+  font-weight: 500;
+}
+
+.host-names {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.event-type-columns {
+  --first-column: 0 1 35rem;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.option-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.host-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.25rem;
+}
+
+.booking-settings {
+  gap: 1rem;
+}
+
+.setting label {
+  font-weight: 500;
+}
+
+.setting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+/* Classes */
+.class-columns {
+  --first-column: 0 1 34.25rem;
+}
+
+.class-form-columns {
+  --first-column: 0 1 37.5rem;
+}
+
+.seats-bar {
+  flex: none;
+  width: 7.5rem;
+}
+
+.class-date [data-slot="card-content"],
+.class-people {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.class-seat {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+}
+
+.class-place {
+  width: 0.625rem;
+  color: var(--muted-foreground);
+}
+
+.card-buttons {
+  gap: 0.5rem;
+}
+
+.card-buttons > * {
+  flex: 1;
+}
+
+.class-days[data-slot="toggle-group"] {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.class-days [data-slot="toggle-group-item"] {
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
+}
+
+.class-days [data-slot="toggle-group-item"][data-pressed] {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.picker-button[data-slot] {
+  width: 100%;
+  justify-content: flex-start;
+  font-weight: 400;
+}
+
+.picker-button > span {
+  flex: 1;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+}
+
+.picker-button > svg {
+  color: var(--muted-foreground);
+}
+
+.picker-button[data-empty] > span {
+  color: var(--muted-foreground);
+}
+
+.picker-content[data-slot] {
+  width: auto;
+  min-width: 14rem;
+}
+
+.class-months {
+  display: flex;
+  justify-content: center;
+}
+
+.class-months .month-calendar {
+  margin-inline: auto;
+}
+
+.class-months .rdp-months {
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.class-months .rdp-day {
+  display: flex;
+  flex: none;
+  width: var(--cell-size);
+  height: var(--cell-size);
+  align-items: center;
+  justify-content: center;
+}
+
+.class-months .rdp-today {
+  background: none;
+}
+
+.class-months .rdp-day.calendar-on {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 500;
+}
+
+.calendar-off {
+  color: var(--muted-foreground);
+  opacity: 0.5;
+}
+
+.move-date {
+  display: flex;
+  justify-content: center;
+}
+
+/* Check-in, which people do standing up with a phone. */
+.check-in {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 100%;
+  max-width: 32rem;
+}
+
+.check-in h1 {
+  font-size: var(--text-xl);
+  line-height: 1.75rem;
+}
+
+.check-in header p {
+  margin-block-start: 0.25rem;
+}
+
+.check-in li label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+}
+
+.check-in footer {
+  position: sticky;
+  inset-block-end: 0;
+  margin-inline: -1rem;
+  padding: 0.75rem 1rem 1.75rem;
+  border-block-start: 1px solid var(--border);
+  background-color: var(--background);
+}
+
+.check-in footer button {
+  width: 100%;
+}
+
+/* On a phone the button stays at the bottom of the screen. */
+@media (max-width: 47.99rem) {
+  .check-in {
+    flex: 1;
+    padding-block-start: 0.25rem;
+  }
+
+  .check-in footer {
+    margin-block: auto -1rem;
+  }
+}
+
+@media (min-width: 48rem) {
+  .check-in footer {
+    position: static;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .check-in footer button {
+    width: auto;
+  }
+}
+
+/* Availability */
+.availability-columns {
+  --first-column: 0 1 40rem;
+}
+
+.availability-person {
+  width: 11.25rem;
+}
+
+.day-hours {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.75rem;
+}
+
+.lined > .day-hours + .day-hours,
+.lined > .hours-change + .hours-change {
+  min-height: calc(3.75rem + 1px);
+}
+
+.day-name {
+  width: 5.625rem;
+  font-weight: 500;
+}
+
+.day-ranges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.time-field[data-slot="input"] {
+  width: 5.5rem;
+}
+
+.hours-change {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.75rem;
+}
+
+@media (max-width: 47.99rem) {
+  .day-hours {
+    flex-wrap: wrap;
+    padding-block: 0.75rem;
+  }
+
+  .day-name {
+    flex: 1;
+  }
+
+  .day-ranges {
+    order: 1;
+    width: 100%;
+  }
+
+  .availability-person {
+    flex: 1;
+  }
+}
+
+/* Links */
+.link-address {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 47.99rem) {
+  .link-address {
+    font-size: var(--text-xs);
+  }
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Domains */
+.domain[data-slot="card"] {
+  gap: 1.25rem;
+  padding: 1.5rem;
+}
+
+.domain-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.domain-header > .stack {
+  flex: 1;
+  gap: 0.375rem;
+}
+
+.domain-name {
+  gap: 0.375rem 0.625rem;
+}
+
+.domain-name h2 {
+  overflow-wrap: anywhere;
+}
+
+.domain-loading {
+  height: 6.25rem;
+  border-radius: 0.875rem;
+}
+
+.copy-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.copy-value > .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.domain-dialog[data-slot="dialog-content"] {
+  max-width: 30rem;
+}
+
+.option.domain-option {
+  padding: 0.9375rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1rem;
+}
+
+.domain-kind {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+@media (max-width: 47.99rem) {
+  .domain-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .copy-value > .mono {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
