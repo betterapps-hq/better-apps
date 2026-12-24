@@ -20,11 +20,12 @@ import type { Parsed } from "./inputs.js"
 import { longestEvent } from "./limits.js"
 import { hostsIn, isBooked, peopleIn, readDirectory, type LoadedEvent } from "./load.js"
 import { minute, readLocalTime } from "./localTime.js"
-import { aboutEvent, statusBefore } from "./messages.js"
-import { isWaitingForTime, refuse } from "./notice.js"
+import { aboutBooking, aboutEvent, statusBefore } from "./messages.js"
+import { isStillOpen, isWaitingForTime, refuse } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { addHost, clearRequest, giveTurnsFor, hostIds, occupy, release, takeOffHosts, takeTurnsBack } from "./places.js"
 import type { Overlap, ScheduledEvent, Viewer } from "./records.js"
+import { confirmPlace } from "./requests.js"
 import { canManage, runHook } from "./rules.js"
 import { attendeeModel, type AttendeeRow, type EventRow, type EventSettings } from "./schema.js"
 import { setTimer } from "./timers.js"
@@ -87,8 +88,8 @@ function readStart(startTime: Date | string, timeZone: string): Date {
         refuseInput("That time doesn't exist on that day, since the clocks change.", ["startTime"]))
 }
 
-const hasSomeoneIn = async (engine: Engine, { event, place, booking }: LoadedEvent) =>
-  booking !== null && place?.status === "confirmed" && isStillTheirs(engine, booking, event.orgId)
+const hasSomeoneIn = async (engine: Engine, loaded: LoadedEvent) =>
+  isBooked(loaded) && isStillOpen(loaded) && isStillTheirs(engine, loaded.booking, loaded.event.orgId)
 
 type EventFields = Pick<EventRow, "title" | "description" | "timeZone" | "data" | "startTime" | "endTime" | "status"> &
   EventSettings
@@ -126,10 +127,12 @@ async function addHosts(draft: Draft, opened: OpenEvent, added: readonly string[
   if (!added.every((userId) => members.has(userId))) {
     refuseInput("Every host has to be a member of the organization.", ["hosts"])
   }
-  const rows = added.map((userId) => {
-    const before = earlier.find((row) => row.userId === userId)
-    return addHost(draft, event, userId, before)
-  })
+  const rows = added.map((userId) =>
+    addHost(draft, event, userId, {
+      earlier: earlier.find((row) => row.userId === userId),
+      answerBy: loaded.place?.answerBy ?? null
+    })
+  )
   loaded.hosts = hostsIn([...loaded.hosts, ...rows])
   if (!(await canManage(engine, { event: toEvent(loaded, opened.directory) }, hostIds(loaded)))) {
     requireActor(engine)
@@ -171,6 +174,7 @@ export async function updateEvent(
       data: data === undefined ? undefined : await checkData(config.options.data?.event, data, "data")
     })
     const before = fieldsOf(event)
+    const statusThen = isBooked(loaded) ? statusBefore(loaded) : null
     const { previousLocation, ...times } = {
       previousStartTime: event.startTime,
       previousEndTime: event.endTime,
@@ -203,6 +207,11 @@ export async function updateEvent(
       ...(isBack ? { status: "scheduled", endedBy: null, endedById: null } : {})
     })
     takeOffHosts(draft, loaded, removed)
+    const asked = isSetAgain && isBooked(loaded) && loaded.place.status !== "confirmed" ? loaded : null
+    if (asked) {
+      // A host agrees to a time by picking it.
+      confirmPlace(draft, asked)
+    }
     if (isSetAgain) {
       clearRequest(draft, loaded)
       occupy(draft, loaded, { isByBooker: false })
@@ -243,6 +252,11 @@ export async function updateEvent(
         rescheduledBy: toEndedBy(directory, loaded.booking, draft.by.changedBy, draft.by.userId)
       })
     }
+    if (asked) {
+      const { booking } = asked
+      const events = [{ loaded: asked, before: statusThen ?? {} }]
+      send(draft, "booking.confirmed", aboutBooking(engine, { booking, events: [asked] }, directory, events))
+    }
     if (isSwapped) {
       // Someone who took themselves off isn't its host any more.
       const [standing] = await standingsIn(engine, [loaded], directory)
@@ -282,13 +296,19 @@ export async function cancelEvent(config: Config, context: Context, asked: Parse
         refuse({ code: "CLOSED", message: "This has already started, so it can't be cancelled." })
       }
       const previous = isBooked(loaded) ? statusBefore(loaded) : {}
+      const isTold = isBooked(loaded) && isStillOpen(loaded)
       const { changedBy, userId } = draft.by
-      changeEvent(draft, row, { status: "cancelled", reason, endedBy: changedBy, endedById: userId })
+      const ending = { reason, endedBy: changedBy, endedById: userId }
+      changeEvent(draft, row, { status: "cancelled", ...ending })
+      if (isTold && loaded.place.status !== "confirmed") {
+        // They never had a place, so they don't get one when this comes back.
+        changePlace(draft, loaded.place, { status: "cancelled", ...ending })
+      }
       clearRequest(draft, loaded)
       await release(draft, [loaded])
       logEvent(draft, row, "cancelled")
       setTimer(draft, row)
-      const { event: record, people } = aboutEvent(engine, loaded, directory)
+      const { event: record, people } = aboutEvent(engine, loaded, directory, () => isTold)
       send(draft, "event.cancelled", {
         event: record,
         people: people.map((person) => ({ ...person, ...previous })),

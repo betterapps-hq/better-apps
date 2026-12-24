@@ -38,8 +38,8 @@ These are still to come:
 | `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })` | `attendees`, a page at a time, and `counts`     | `mark`, `promote`                                    |
 | `useAttendees({ seriesId }, { status?, search? })`                          | The same                                        | `promote`                                            |
 
-So are `book` and `invite` in `useEvent`, `create` in `useEvents`, and `confirm`, `decline` and `promote`. They come
-with [the parts they're for](spec.md#build-order).
+So are `book` and `invite` in `useEvent`, `create` in `useEvents`, and `promote`. They come with
+[the parts they're for](spec.md#build-order).
 
 What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `additionalFields`:
 

@@ -2,6 +2,7 @@ import type { FeatureSchema } from "better-apps"
 import type {
   Answer,
   AvailabilityMethod,
+  BookingStatus,
   DateOverride,
   EndingRule,
   EventStatus,
@@ -142,6 +143,10 @@ export const schedulingSchema = {
       proposedStartTime: optionalDate,
       proposedEndTime: optionalDate,
       answeredAt: optionalDate,
+      /** The last request it was part of. An answer names it, so nobody says yes to a time they haven't seen. */
+      requestId: optionalText,
+      /** When a request ends by itself. Its hosts have it too, since that's how long it holds their time. */
+      answerBy: optionalDate,
       reason: optionalText,
       endedBy: optionalText,
       endedById: optionalText,
@@ -293,7 +298,7 @@ export type AttendeeRow = {
   eventTypeId: string | null
   role: "host" | "attendee"
   /** A host who was taken off is `replaced`. Their row only keeps its number. */
-  status: "confirmed" | "cancelled" | "replaced"
+  status: BookingStatus | "replaced"
   userId: string | null
   email: string | null
   answer: Answer | null
@@ -301,6 +306,8 @@ export type AttendeeRow = {
   proposedStartTime: Date | null
   proposedEndTime: Date | null
   answeredAt: Date | null
+  requestId: string | null
+  answerBy: Date | null
   reason: string | null
   endedBy: ChangedBy | null
   endedById: string | null

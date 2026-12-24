@@ -67,6 +67,8 @@ export function numberRow(userId: string, busyNumber: number, now: Date): Attend
     proposedStartTime: null,
     proposedEndTime: null,
     answeredAt: null,
+    requestId: null,
+    answerBy: null,
     reason: null,
     endedBy: null,
     endedById: null,

@@ -1,102 +1,32 @@
-import type { StandardSchemaV1 } from "better-apps"
-import {
-  isStaff,
-  openBooking,
-  showBooking,
-  whoActs,
-  type OpenBooking,
-  type ShownBooking,
-  type Standing
-} from "./access.js"
+import { isStaff, whoActs, type ShownBooking } from "./access.js"
 import { isFree, readOverlaps, teamAt, withBreaks, type Host } from "./availability.js"
 import { checkAdditionalFields } from "./book.js"
-import { byStaff, changeBooking, changeEvent, changePlace, logEvent, makeChange, send, type Draft } from "./change.js"
+import { byForDate, changeOpened, dateIn, isTheirs, requireTheirs } from "./bookingChange.js"
+import { byStaff, changeBooking, changeEvent, changePlace, logEvent, send } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { withoutUndefined, type Config } from "./config.js"
-import { engineOf, isPresent, requireActor, unique, type Context, type Engine } from "./engine.js"
+import { endPlaces } from "./endPlaces.js"
+import { engineOf, isPresent, requireActor, unique, type Context } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
-import { bookableOf, eventIn, hostsOf, readHostDays } from "./getAvailability.js"
+import { bookableOf, hostsOf, readHostDays } from "./getAvailability.js"
 import { randomKey } from "./ids.js"
 import type { Parsed } from "./inputs.js"
 import { longestEvent } from "./limits.js"
-import { requestIn, type BookedEvent } from "./load.js"
+import { isIn, requestIn } from "./load.js"
 import { minute } from "./localTime.js"
 import { aboutBooking, statusBefore } from "./messages.js"
-import { isWaitingForTime, refuse, whyNotCancel, whyNotReschedule } from "./notice.js"
+import { isStillOpen, isWaitingForTime, refuse, whyNotCancel, whyNotReschedule } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { clearRequest, giveTurnsFor, hostIds, occupy, release } from "./places.js"
 import type { Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
-import { requireStaff, runHook } from "./rules.js"
+import { askHost, confirmPlace, endInTheWay } from "./requests.js"
+import { requireStaff } from "./rules.js"
 import { setTimer } from "./timers.js"
-import { toBooking, toBookingEvent, toEndedBy } from "./views.js"
-
-type AboutBooking = { bookingId: string; key?: string | undefined }
-
-type Change<Input> = {
-  /** Refuses someone who can't do this, before the app's hook runs, and again on what's there when it's saved. */
-  allow: (opened: OpenBooking, input: Input) => void
-  /** Who does it, for the log and the messages. */
-  by: (opened: OpenBooking, input: Input) => Draft["by"]
-  work: (draft: Draft, opened: OpenBooking, input: Input) => Promise<Overlap[] | void> | Overlap[] | void
-}
-
-type Changed = { shown: ShownBooking; overlaps: Overlap[]; opened: OpenBooking; previousKey: string }
-
-/**
- * Opens a booking, checks who may change it, asks the app's hook, and then works the change out. When something else
- * changed one of its events meanwhile, it's opened again.
- */
-async function changeOpened<Input extends AboutBooking>(
-  engine: Engine,
-  name: string,
-  asked: Input,
-  schema: StandardSchemaV1<unknown, Input>,
-  { allow, by, work }: Change<Input>
-): Promise<Changed> {
-  const before = await openBooking(engine, asked)
-  allow(before, asked)
-  const input = await runHook(engine, name, asked, schema, {
-    booking: toBooking(before),
-    events: before.events.map((event) => toBookingEvent(event, before.directory, { now: engine.now }))
-  })
-  const previousKey = before.booking.key
-  let first: OpenBooking | null = before
-  return makeChange(
-    engine,
-    async (draft) => {
-      const opened = first ?? (await openBooking(engine, asked))
-      first = null
-      allow(opened, input)
-      const overlaps = (await work(draft, opened, input)) ?? []
-      return { shown: showBooking(engine, opened), overlaps, opened, previousKey }
-    },
-    by(before, asked)
-  )
-}
-
-/** One date of a booking, and what the caller is to it. */
-function dateIn(opened: OpenBooking, eventId: string): { loaded: BookedEvent; standing: Standing } {
-  const { loaded, index } = eventIn(opened, eventId)
-  return { loaded, standing: opened.standings[index]! }
-}
-
-const byForDate =
-  (engine: Engine) =>
-  (opened: OpenBooking, { eventId }: { eventId: string }) =>
-    whoActs(engine, opened.booking, dateIn(opened, eventId).standing)
-
-function requireTheirs(engine: Engine, isTheirs: boolean): void {
-  if (!isTheirs) {
-    requireActor(engine)
-    forbid("Only whoever booked this and its hosts can change it.")
-  }
-}
+import { toEndedBy, toPlaceStatus } from "./views.js"
 
 /** Whether every host is still there, and has nothing on. */
 const areFree = (hosts: readonly Host[], time: Range) => hosts.every((host) => host.isMember && isFree(host, time))
-
-const isTheirs = (standing: Standing) => standing.isBooker || isStaff(standing)
 
 /** Keeps what a host changed on this event alone. A time that whoever booked picked themselves isn't. */
 const withStartTime = (changedAlone: readonly string[], isByBooker: boolean) =>
@@ -121,7 +51,7 @@ export async function rescheduleBooking(
       const { event, hosts, place, booking } = loaded
       const start = startTime.getTime()
       const isStaffAsking = isStaff(standing)
-      if (event.status === "scheduled" && place.status === "confirmed" && start === event.startTime.getTime()) {
+      if (event.status === "scheduled" && isIn(place) && start === event.startTime.getTime()) {
         return []
       }
       const refusal = whyNotReschedule(loaded, { now, isStaff: isStaffAsking })
@@ -138,13 +68,13 @@ export async function rescheduleBooking(
         isProposed && request.proposedEndTime
           ? request.proposedEndTime.getTime()
           : start + bookable.durationMinutes * minute
+      const busy = withBreaks(start, end, event.settings)
       await readNumbers(draft, [...hostIds(loaded), booking.userId].filter(isPresent))
-      const current = await readHostDays(
-        engine,
-        { orgId: event.orgId, hosts: await hostsOf(engine, loaded) },
-        { start, end },
-        event
-      )
+      const refs = { orgId: event.orgId, hosts: await hostsOf(engine, loaded) }
+      let current = await readHostDays(engine, refs, { start, end }, event)
+      while (!(await endInTheWay(draft, current, busy))) {
+        current = await readHostDays(engine, refs, { start, end }, event)
+      }
       const team = { fixed: current, groups: [] }
       const asking = { now, isStaff: isStaffAsking }
       if (allowConflicts) {
@@ -155,7 +85,7 @@ export async function rescheduleBooking(
         }
       } else if (isProposed) {
         // A time that a host proposed can be outside their hours. It still has to be free.
-        if (!areFree(current, withBreaks(start, end, event.settings))) {
+        if (!areFree(current, busy)) {
           refuse({ code: "TAKEN", message: "The time the host proposed was just taken. Pick another one." })
         }
       } else {
@@ -165,12 +95,15 @@ export async function rescheduleBooking(
         }
       }
       const isByBooker = draft.by.changedBy === "attendee"
+      // A host agrees to a time by picking or proposing it.
+      const needsAnswer = event.settings.requiresConfirmation && !isStaffAsking && !isProposed
+      const wasCancelled = event.status === "cancelled"
+      const status = statusBefore(loaded)
       const before = {
         previousEventId: event.id,
         previousStartTime: event.startTime,
         previousEndTime: event.endTime
       }
-      const changed = [...(event.status === "cancelled" ? ["status"] : []), "startTime", "endTime"]
       changeEvent(draft, event, {
         status: "scheduled",
         startTime,
@@ -181,25 +114,36 @@ export async function rescheduleBooking(
         changedAlone: withStartTime(event.changedAlone, isByBooker)
       })
       clearRequest(draft, loaded)
+      if (needsAnswer) {
+        askHost(draft, loaded)
+      } else {
+        confirmPlace(draft, loaded)
+      }
       occupy(draft, loaded, { isByBooker: true })
-      if (changed.includes("status")) {
+      if (wasCancelled) {
         await giveTurnsFor(draft, loaded, hostIds(loaded))
       }
       changePlace(draft, place, { reason })
       logEvent(draft, event, "rescheduled", { bookingId: booking.id })
       setTimer(draft, event)
-      const about = aboutBooking(engine, opened, opened.directory, [{ loaded, before }])
       const { directory } = opened
+      const about = aboutBooking(engine, opened, directory, [{ loaded, before: {} }])
+      const isNewStatus = toPlaceStatus(loaded).status !== status.previousStatus
       send(draft, "booking.updated", {
-        ...aboutBooking(engine, opened, directory, [{ loaded, before: {} }]),
-        changed,
+        ...about,
+        changed: [...(isNewStatus ? ["status"] : []), "startTime", "endTime"],
         reason
       })
       send(draft, "booking.rescheduled", {
-        ...about,
+        ...aboutBooking(engine, opened, directory, [{ loaded, before }]),
         reason,
         rescheduledBy: toEndedBy(directory, booking, draft.by.changedBy, draft.by.userId)
       })
+      if (needsAnswer) {
+        send(draft, "booking.requested", about)
+      } else if (status.previousStatus === "pending" || status.previousStatus === "declined") {
+        send(draft, "booking.confirmed", aboutBooking(engine, opened, directory, [{ loaded, before: status }]))
+      }
       return allowConflicts ? readOverlaps(engine, event, { start, end }, current) : []
     }
   })
@@ -229,7 +173,7 @@ export async function requestReschedule(
         length: event.endTime.getTime() - event.startTime.getTime()
       })
       const waiting = requestIn(hosts)
-      if (place.status === "cancelled" || (event.status === "cancelled" && !isWaitingForTime(loaded))) {
+      if (!isStillOpen(loaded) || (event.status === "cancelled" && !isWaitingForTime(loaded))) {
         throw new SchedulingError("CONFLICT", "This was cancelled, so there's nothing to move.")
       }
       if (event.status === "cancelled" && answer !== "no") {
@@ -266,16 +210,13 @@ export async function requestReschedule(
           answeredAt: now
         })
       }
+      const ending = { reason: null, endedBy: draft.by.changedBy, endedById: draft.by.userId }
+      // A place stays theirs without the time. Someone who only asked for one is told no.
+      changePlace(draft, place, answer === "no" && place.status === "pending" ? { status: "declined", ...ending } : {})
       if (answer === "no" && event.status === "scheduled") {
-        changeEvent(draft, event, {
-          status: "cancelled",
-          reason: null,
-          endedBy: draft.by.changedBy,
-          endedById: draft.by.userId
-        })
+        changeEvent(draft, event, { status: "cancelled", ...ending })
         await release(draft, [loaded])
       }
-      changePlace(draft, place, {})
       logEvent(draft, event, "rescheduleRequested", { bookingId: booking.id })
       setTimer(draft, event)
       send(draft, "booking.rescheduleRequested", {
@@ -330,7 +271,7 @@ export async function answerBookingEvent(
     work: (draft, opened, { eventId, answer, comment = null, timeZone }) => {
       const { loaded } = dateIn(opened, eventId)
       const { event, hosts, place, booking } = loaded
-      if (event.status === "cancelled" || place.status === "cancelled") {
+      if (event.status === "cancelled" || !isIn(place)) {
         throw new SchedulingError("CONFLICT", "That time is already free. Pick another one.")
       }
       if (event.startTime <= now) {
@@ -357,35 +298,6 @@ export async function answerBookingEvent(
   return shown
 }
 
-/** Gives up a booking's place on some dates. A call that nobody else booked is cancelled with it. */
-export async function giveUp(
-  draft: Draft,
-  opened: Pick<OpenBooking, "booking" | "events" | "directory">,
-  dates: readonly BookedEvent[],
-  reason: string | null
-): Promise<void> {
-  const { by } = draft
-  const { directory, booking } = opened
-  const events = dates.map((loaded) => ({ loaded, before: statusBefore(loaded) }))
-  const ending = { reason, endedBy: by.changedBy, endedById: by.userId }
-  for (const loaded of dates) {
-    const { event, place } = loaded
-    if (event.status === "scheduled") {
-      changeEvent(draft, event, { status: "cancelled", ...ending })
-    }
-    clearRequest(draft, loaded)
-    changePlace(draft, place, { status: "cancelled", ...ending })
-    logEvent(draft, event, "cancelled", { bookingId: booking.id })
-    setTimer(draft, event)
-  }
-  await release(draft, dates)
-  send(draft, "booking.cancelled", {
-    ...aboutBooking(draft.engine, opened, directory, events),
-    reason,
-    endedBy: toEndedBy(directory, booking, by.changedBy, by.userId)
-  })
-}
-
 export async function cancelBooking(
   config: Config,
   context: Context,
@@ -399,7 +311,7 @@ export async function cancelBooking(
     work: async (draft, opened, { reason = null }) => {
       const dates = opened.events
         .map((loaded, index) => ({ loaded, standing: opened.standings[index]! }))
-        .filter(({ loaded, standing }) => loaded.place.status === "confirmed" && isTheirs(standing))
+        .filter(({ loaded, standing }) => isStillOpen(loaded) && isTheirs(standing))
         .map(({ loaded, standing }) => ({ loaded, refusal: whyNotCancel(loaded, { now, isStaff: isStaff(standing) }) }))
       const open = dates.filter(({ refusal }) => refusal === null)
       const refusal = dates[0]?.refusal
@@ -407,12 +319,8 @@ export async function cancelBooking(
         refuse(refusal)
       }
       if (open.length > 0) {
-        await giveUp(
-          draft,
-          opened,
-          open.map(({ loaded }) => loaded),
-          reason
-        )
+        const ending = { ...opened, dates: open.map(({ loaded }) => loaded) }
+        await endPlaces(draft, [ending], { status: "cancelled", reason })
       }
     }
   })
@@ -431,14 +339,14 @@ export async function cancelBookingEvent(
     by: byForDate(engine),
     work: async (draft, opened, { eventId, reason = null }) => {
       const { loaded, standing } = dateIn(opened, eventId)
-      if (loaded.place.status === "cancelled") {
+      if (!isStillOpen(loaded)) {
         return
       }
       const refusal = whyNotCancel(loaded, { now, isStaff: isStaff(standing) })
       if (refusal) {
         refuse(refusal)
       }
-      await giveUp(draft, opened, [loaded], reason)
+      await endPlaces(draft, [{ ...opened, dates: [loaded] }], { status: "cancelled", reason })
     }
   })
   return shown

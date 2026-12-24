@@ -2,6 +2,7 @@
 import type { ShownBooking } from "./access.js"
 import type {
   AnswerBookingEventInput,
+  AnswerRequestInput,
   BookInput,
   BookingRef,
   CancelBookingInput,
@@ -85,6 +86,7 @@ export type SchedulingCalls<
   requestReschedule: Call<RequestRescheduleInput, BookingAnswer<Data, Fields>>
   cancelBookingEvent: Call<CancelBookingInput & { eventId: string }, BookingAnswer<Data, Fields>>
   answerBookingEvent: Call<AnswerBookingEventInput, BookingAnswer<Data, Fields>>
+  answerRequest: Call<AnswerRequestInput, BookingAnswer<Data, Fields>>
   listSchedules: Call<{ userId?: string | undefined } | undefined, { schedules: Schedule[]; canManage: boolean }>
   createSchedule: Call<CreateScheduleInput, { schedule: Schedule }>
   getSchedule: Call<{ scheduleId: string }, { schedule: Schedule; canManage: boolean }>

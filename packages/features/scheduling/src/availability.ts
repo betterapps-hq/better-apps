@@ -2,6 +2,7 @@ import { findIn, isPresent, unique, type Engine } from "./engine.js"
 import { byTurn, everyoneIn, type Team } from "./hosting.js"
 import { openRanges, originOf, slotStarts } from "./hours.js"
 import { longestBreak, longestEvent } from "./limits.js"
+import { hasRunOut } from "./load.js"
 import { addDays, dateAt, dayLength, minute, startOfDay } from "./localTime.js"
 import type { Refusal } from "./notice.js"
 import { isClear, merge, overlaps, subtract, type Range } from "./ranges.js"
@@ -19,13 +20,15 @@ import {
 /** A host's hours: the schedule they're booked by, and their default one, whose days off and total count too. */
 export type HostSchedules = { schedule: ScheduleRow | null; defaultSchedule: ScheduleRow | null }
 
-const busyFields = ["userId", "eventId", "eventTypeId", "role", "startTime", "busyFrom", "busyTo"] as const
+const busyFields = ["userId", "eventId", "eventTypeId", "role", "startTime", "answerBy", "busyFrom", "busyTo"] as const
 type BusyRow = Pick<AttendeeRow, (typeof busyFields)[number]>
 
 /** What a host has on around some time. */
 export type HostDays = {
   /** Events they host or said yes to. */
   rows: BusyRow[]
+  /** Requests that nobody answered in time, whose timer hasn't run yet. They don't keep anyone busy. */
+  ranOut: BusyRow[]
   /** What the app says they're busy with. */
   outside: Range[]
   /** All of it, in as few ranges as possible. */
@@ -127,9 +130,12 @@ export async function readDays(
   const own = leaveOut ? [{ start: leaveOut.startTime.getTime(), end: leaveOut.endTime.getTime() }] : []
   const [rowsOf, outsideOf] = [byUser(rows), byUser(outside)]
   return (userId) => {
-    const theirs = (rowsOf.get(userId) ?? []).filter(({ eventId }) => eventId !== leaveOut?.id)
+    const found = (rowsOf.get(userId) ?? []).filter(({ eventId }) => eventId !== leaveOut?.id)
+    const theirs = found.filter((row) => !hasRunOut(row, engine.now))
+    const ranOut = found.filter((row) => hasRunOut(row, engine.now))
     const others = (outsideOf.get(userId) ?? []).flatMap(({ start, end }) => subtract([{ start, end }], own))
-    return { rows: theirs, outside: others, busy: merge([...theirs.map(busyRange).filter(isPresent), ...others]) }
+    const busy = merge([...theirs.map(busyRange).filter(isPresent), ...others])
+    return { rows: theirs, ranOut, outside: others, busy }
   }
 }
 
@@ -146,8 +152,17 @@ function byUser<Item extends { userId: string | null }>(items: readonly Item[]):
   return found
 }
 
-const busyRange = ({ busyFrom, busyTo }: BusyRow): Range | null =>
+type Busy = Pick<AttendeeRow, "busyFrom" | "busyTo">
+
+export const busyRange = ({ busyFrom, busyTo }: Busy): Range | null =>
   busyFrom && busyTo ? { start: busyFrom.getTime(), end: busyTo.getTime() } : null
+
+/** The rows that keep someone busy in a stretch of time. */
+export const rowsInTheWay = <Row extends Busy>(rows: readonly Row[], time: Range): Row[] =>
+  rows.filter((row) => {
+    const busy = busyRange(row)
+    return busy !== null && overlaps(busy, time)
+  })
 
 /** An event's time with its breaks. */
 export function withBreaks(start: number, end: number, settings: Bookable["settings"]): Range {
@@ -155,15 +170,10 @@ export function withBreaks(start: number, end: number, settings: Bookable["setti
 }
 
 /** What's in the way of a host at a time, breaks included. */
-function inTheWay({ rows, outside }: HostDays, time: Range) {
-  return {
-    rows: rows.filter((row) => {
-      const busy = busyRange(row)
-      return busy !== null && overlaps(busy, time)
-    }),
-    outside: outside.filter((busy) => overlaps(busy, time))
-  }
-}
+const inTheWay = ({ rows, outside }: HostDays, time: Range) => ({
+  rows: rowsInTheWay(rows, time),
+  outside: outside.filter((busy) => overlaps(busy, time))
+})
 
 export const isFree = ({ busy }: Pick<HostDays, "busy">, time: Range): boolean => isClear(busy, time)
 

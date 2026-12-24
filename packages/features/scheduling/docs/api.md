@@ -1,11 +1,11 @@
 # Scheduling API
 
-23 calls a browser can make, as a RESTful API, and 15 more that are [still to come](#calls-still-to-come). Pages use the
+24 calls a browser can make, as a RESTful API, and 14 more that are [still to come](#calls-still-to-come). Pages use the
 [hooks](hooks.md) or `client.scheduling`, and server code uses `app.api.scheduling`. All of them reach the same calls.
 
 The user chose a RESTful API on 2026-12-23, and [core learned it for this](#what-core-needs). It's built
-[a part at a time](spec.md#build-order). Classes, invitations, requests, waitlists and resources aren't there yet.
-Neither are their inputs on the calls that are, such as `resourceIds` in `book`.
+[a part at a time](spec.md#build-order). Classes, invitations, waitlists and resources aren't there yet. Neither are
+their inputs on the calls that are, such as `resourceIds` in `book`.
 
 ## The calls
 
@@ -27,6 +27,7 @@ Paths start at `/api/apps/scheduling`.
 | `GET /bookings/:bookingId`                                    | `getBooking`         | Whoever can see it                                                                                                                                            | `booking`, `events`, `viewer`                                                        |
 | `PATCH /bookings/:bookingId`                                  | `updateBooking`      | Whoever booked, hosts and managers                                                                                                                            | The same, and the new `key` when the `email` changed and the caller used the old one |
 | `PUT /bookings/:bookingId/cancellation`                       | `cancelBooking`      | Whoever booked, hosts and managers                                                                                                                            | The same                                                                             |
+| `PUT /bookings/:bookingId/decision`                           | `answerRequest`      | Its hosts and managers                                                                                                                                        | The same                                                                             |
 | `PUT /bookings/:bookingId/events/:eventId/time`               | `rescheduleBooking`  | Whoever booked, hosts and managers                                                                                                                            | The same, and the `overlaps`                                                         |
 | `PUT /bookings/:bookingId/events/:eventId/reschedule-request` | `requestReschedule`  | Its hosts and managers                                                                                                                                        | The same                                                                             |
 | `PUT /bookings/:bookingId/events/:eventId/cancellation`       | `cancelBookingEvent` | Whoever booked, hosts and managers                                                                                                                            | The same                                                                             |
@@ -54,7 +55,6 @@ Five more are for server code only: `getBookingKeys`, `moveUser`, `removeUser`, 
 | `POST /series/:seriesId/invitations`                 | `inviteToSeries`      | Its hosts and managers                                            | 201, `bookings`, `alreadyIn`           |
 | `GET /series/:seriesId/attendees`                    | `listSeriesAttendees` | Its hosts and managers                                            | `attendees`, `counts`, `cursor`        |
 | `POST /series/:seriesId/attendees`                   | `addSeriesAttendees`  | Its hosts and managers                                            | 201, `bookings`, `alreadyIn`, `noRoom` |
-| `PUT /bookings/:bookingId/decision`                  | `answerRequest`       | Its hosts and managers                                            | The same                               |
 | `PUT /bookings/:bookingId/promotion`                 | `promoteBooking`      | Its hosts and managers                                            | The same                               |
 | `PUT /bookings/:bookingId/answer`                    | `answerInvitation`    | Whoever the booking is for                                        | The same                               |
 | `PUT /bookings/:bookingId/events/:eventId/promotion` | `promoteBookingEvent` | Its hosts and managers                                            | The same                               |

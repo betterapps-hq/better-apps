@@ -62,6 +62,10 @@ export type AvailabilityMethod = "collective" | "maxAvailability" | "maxFairness
 
 /** Settings that an event type and its events have. An event keeps its own copy. */
 export type SharedSettings = {
+  /** Whether a booking waits for a host to say yes. */
+  requiresConfirmation: boolean
+  /** The minutes a host has to answer. Without it, a request waits until the start. */
+  confirmWithin: number | null
   minimumRescheduleNotice: number
   minimumCancellationNotice: number
   disableRescheduling: boolean
@@ -108,10 +112,11 @@ export type EndedBy = {
 }
 
 /** The rules that end something nobody cancelled. */
-export type EndingRule = "removed"
+export type EndingRule = "noAnswer" | "removed"
 
 export type EventStatus = "scheduled" | "cancelled"
-export type BookingStatus = "confirmed" | "cancelled"
+/** Where a booking stands on a date. It's `pending` until a host says yes, and `declined` when they don't. */
+export type BookingStatus = "confirmed" | "pending" | "declined" | "cancelled"
 
 /** What someone answered. */
 export type Answer = "yes" | "no" | "maybe"
@@ -122,7 +127,10 @@ export type ProposedTime = { startTime: Date; endTime: Date }
 export type Booking<AdditionalFields = unknown> = {
   id: string
   orgId: string | null
+  /** The first of `confirmed`, `pending`, `declined` and `cancelled` that any of its dates has. */
   status: BookingStatus
+  /** What an answer names, while a host still has to confirm it. */
+  requestId: string | null
   userId: string | null
   name: string | null
   email: string | null
@@ -164,6 +172,8 @@ export type ScheduledEvent<Data = unknown, AdditionalFields = unknown> = EventRe
 /** One of a booking's events. Its `status`, `reason` and `endedBy` are the booking's. */
 export type BookingEvent<Data = unknown> = EventRecord<Data> & {
   status: BookingStatus
+  /** Until when a host can confirm it. `null` when nobody has to. */
+  answerBy: Date | null
   reason: string | null
   endedBy: EndedBy | null
   answer: Answer | null
@@ -198,6 +208,8 @@ export type Viewer = {
   canManage: boolean
   canReschedule: boolean
   canCancel: boolean
+  /** Whether they can confirm or decline a request that's waiting. */
+  canDecide: boolean
   /** Whether something waits for their answer, such as a host who asks for another time. */
   mustAnswer: boolean
 }

@@ -1,6 +1,7 @@
 import type { Actor, Share } from "better-apps"
 import type {
   AnswerBookingEventInput,
+  AnswerRequestInput,
   BookInput,
   CancelBookingInput,
   CreateEventTypeInput,
@@ -78,6 +79,10 @@ export type EventTypeDefaults = {
   maxPerDay?: number | null | undefined
   /** The hours it can be booked, inside each host's own. */
   hours?: WeeklyHours | null | undefined
+  /** Whether a booking waits for a host to say yes. It doesn't, without one. */
+  requiresConfirmation?: boolean | undefined
+  /** The minutes a host has to answer. A request waits until the start, without one. */
+  confirmWithin?: number | null | undefined
   minimumRescheduleNotice?: number | undefined
   minimumCancellationNotice?: number | undefined
   disableRescheduling?: boolean | undefined
@@ -123,6 +128,7 @@ export type BeforeHooks<
   cancelBooking?: Hook<CancelBookingInput, AboutBooking<Data, Fields>> | undefined
   cancelBookingEvent?: Hook<CancelBookingInput & { eventId: string }, AboutBooking<Data, Fields>> | undefined
   answerBookingEvent?: Hook<AnswerBookingEventInput, AboutBooking<Data, Fields>> | undefined
+  answerRequest?: Hook<AnswerRequestInput, AboutBooking<Data, Fields>> | undefined
 }
 
 type AboutBooking<Data extends MaybeSchema, Fields extends MaybeSchema> = {

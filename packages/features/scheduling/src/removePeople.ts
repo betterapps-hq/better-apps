@@ -1,12 +1,12 @@
 // Clearing what's kept about someone, a part at a time, so each part fits in one request on Cloudflare D1's free plan.
 import type { Where, WriteOperation } from "better-apps"
 import { changeBooking, changePlace, logEvent, makeChange } from "./change.js"
-import { giveUp } from "./changeBooking.js"
 import type { Config } from "./config.js"
+import { endPlaces } from "./endPlaces.js"
 import { engineOf, isPresent, unique, type Context, type Engine } from "./engine.js"
 import type { Parsed } from "./inputs.js"
 import { loadBooking, readDirectory, type BookedEvent } from "./load.js"
-import { isWaitingForTime } from "./notice.js"
+import { isStillOpen, isWaitingForTime } from "./notice.js"
 import { numberRow } from "./numbers.js"
 import {
   attendeeModel,
@@ -71,7 +71,30 @@ const emptyPlace = {
 const idIn = (ids: readonly string[], field = "id"): Where => ({ field, operator: "in", value: ids })
 
 /** Whether a host called it off, and isn't waiting for another time. Everyone in it has heard that. */
-const isCalledOff = (loaded: BookedEvent) => loaded.event.status === "cancelled" && !isWaitingForTime(loaded)
+const isCalledOff = (loaded: BookedEvent) =>
+  loaded.event.status === "cancelled" && !loaded.ranOut && !isWaitingForTime(loaded)
+
+/** What they have on a date: a place, a request, or a host's no that asks for another time. */
+const waysToBeIn = (now: Date): Where[][] => {
+  const isIn: Where = { field: "status", operator: "in", value: ["confirmed", "pending"] }
+  const isCancelled: Where = { field: "status", value: "cancelled" }
+  const hasNo: Where = {
+    from: attendeeModel,
+    field: "eventId",
+    matches: [
+      { field: "role", value: "host" },
+      { field: "answer", value: "no" }
+    ]
+  }
+  return [
+    [isIn, { field: "startTime", operator: "gt", value: now }],
+    [isIn, { field: "eventId", matches: [isCancelled] }],
+    [
+      { field: "status", value: "declined" },
+      { field: "eventId", matches: [isCancelled, hasNo] }
+    ]
+  ]
+}
 
 /**
  * Cancels their bookings that are still ahead. Hosts hear about it, without a name. They also give up their place in
@@ -81,16 +104,8 @@ async function cancelPlaces(engine: Engine, who: Removal): Promise<boolean> {
   const { db, now } = engine
   const theirs = await db.findMany<AttendeeRow>({
     model: attendeeModel,
-    where: [
-      ...whereThey(who),
-      ...inOrg(who),
-      { field: "role", value: "attendee" },
-      { field: "status", value: "confirmed" }
-    ],
-    matchAny: [
-      [{ field: "startTime", operator: "gt", value: now }],
-      [{ field: "eventId", matches: [{ field: "status", value: "cancelled" }] }]
-    ],
+    where: [...whereThey(who), ...inOrg(who), { field: "role", value: "attendee" }],
+    matchAny: waysToBeIn(now),
     limit: cancelledAtOnce
   })
   await Promise.all(
@@ -98,12 +113,12 @@ async function cancelPlaces(engine: Engine, who: Removal): Promise<boolean> {
       makeChange(
         engine,
         async (draft) => {
-          const loaded = await loadBooking(db, bookingId)
+          const loaded = await loadBooking(engine, bookingId)
           const open = loaded?.events.filter(
-            ({ event, place }) =>
-              place.status === "confirmed" &&
-              (event.startTime > now || event.status === "cancelled") &&
-              (who.orgId === null || event.orgId === who.orgId)
+            (date) =>
+              (isStillOpen(date) || date.ranOut) &&
+              (date.event.startTime > now || date.event.status === "cancelled") &&
+              (who.orgId === null || date.event.orgId === who.orgId)
           )
           if (!loaded || !open) {
             return
@@ -125,7 +140,7 @@ async function cancelPlaces(engine: Engine, who: Removal): Promise<boolean> {
             // The rest of the row is emptied with their others, which finds them by it.
             changePlace(draft, place, { comment: null })
           }
-          await giveUp(draft, { ...loaded, directory }, dates, null)
+          await endPlaces(draft, [{ ...loaded, directory, dates }], { status: "cancelled", reason: null })
         },
         { changedBy: "removed", userId: null }
       )

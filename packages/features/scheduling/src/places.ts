@@ -3,7 +3,7 @@ import type { WriteOperation } from "better-apps"
 import { withBreaks } from "./availability.js"
 import { change, changePlace, create, type Draft } from "./change.js"
 import { findIn, isPresent, unique, type Engine } from "./engine.js"
-import type { LoadedEvent } from "./load.js"
+import { isIn, type LoadedEvent } from "./load.js"
 import { takeNextNumbers, takeNumber } from "./numbers.js"
 import { attendeeModel, eventTypeHostModel, type AttendeeRow, type EventRow, type EventTypeHostRow } from "./schema.js"
 
@@ -25,6 +25,8 @@ export function newRow({ id, orgId, startTime, eventTypeId }: EventRow, place: N
     proposedStartTime: null,
     proposedEndTime: null,
     answeredAt: null,
+    requestId: null,
+    answerBy: null,
     reason: null,
     endedBy: null,
     endedById: null,
@@ -34,8 +36,20 @@ export function newRow({ id, orgId, startTime, eventTypeId }: EventRow, place: N
   }
 }
 
-/** Adds a host to an event. They take a number. Someone who was taken off before gets their own row back. */
-export function addHost(draft: Draft, event: EventRow, userId: string, earlier?: AttendeeRow): AttendeeRow {
+type Joining = {
+  /** Their own row, when they were taken off before. */
+  earlier?: AttendeeRow | undefined
+  /** Until when their time is held, while the event is a request. */
+  answerBy?: Date | null
+}
+
+/** Adds a host to an event. They take a number. */
+export function addHost(
+  draft: Draft,
+  event: EventRow,
+  userId: string,
+  { earlier, answerBy = null }: Joining = {}
+): AttendeeRow {
   const { now } = draft.engine
   const { startTime, endTime, settings, status } = event
   const busy = status === "scheduled" ? withBreaks(startTime.getTime(), endTime.getTime(), settings) : null
@@ -43,10 +57,10 @@ export function addHost(draft: Draft, event: EventRow, userId: string, earlier?:
   if (!earlier) {
     const busyNumber = takeNumber(draft, userId)
     const place: NewPlace = { role: "host", bookingId: null, userId, email: null, ...time, busyNumber }
-    return create(draft, attendeeModel, newRow(event, place, now))
+    return create(draft, attendeeModel, { ...newRow(event, place, now), answerBy })
   }
   takeNextNumbers(draft, [userId])
-  changePlace(draft, earlier, { ...time, startTime, status: "confirmed", createdAt: now })
+  changePlace(draft, earlier, { ...time, answerBy, startTime, status: "confirmed", createdAt: now })
   return earlier
 }
 
@@ -56,7 +70,7 @@ export function takeOffHosts(draft: Draft, loaded: LoadedEvent, userIds: readonl
   const gone = loaded.hosts.filter(isGone)
   clearRequest(draft, { hosts: gone })
   for (const row of gone) {
-    changePlace(draft, row, { status: "replaced", busyFrom: null, busyTo: null })
+    changePlace(draft, row, { status: "replaced", busyFrom: null, busyTo: null, answerBy: null })
   }
   loaded.hosts = loaded.hosts.filter((row) => !isGone(row))
 }
@@ -80,11 +94,11 @@ export function occupy(
     })
   }
   if (place) {
-    const hasPlace = place.status === "confirmed"
+    const isBusy = isIn(place)
     changePlace(draft, place, {
       startTime,
-      busyFrom: hasPlace ? startTime : null,
-      busyTo: hasPlace ? endTime : null
+      busyFrom: isBusy ? startTime : null,
+      busyTo: isBusy ? endTime : null
     })
   }
   takeNextNumbers(draft, [...hostIds({ hosts }), ...(isByBooker && place ? [place.userId] : [])].filter(isPresent))
@@ -97,7 +111,7 @@ export function occupy(
 export async function release(draft: Draft, events: readonly LoadedEvent[]): Promise<void> {
   for (const { hosts, place } of events) {
     for (const row of [...hosts, ...(place ? [place] : [])]) {
-      changePlace(draft, row, { busyFrom: null, busyTo: null })
+      changePlace(draft, row, { busyFrom: null, busyTo: null, answerBy: null })
     }
   }
   await takeTurnsBack(draft, events)

@@ -1,6 +1,7 @@
 export type { ShownBooking } from "./access.js"
 export type {
   AnswerBookingEventInput,
+  AnswerRequestInput,
   BookInput,
   BookingRef,
   CancelBookingInput,

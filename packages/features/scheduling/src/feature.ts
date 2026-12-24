@@ -1,4 +1,5 @@
 import { defineAction, defineFeature, type StandardSchemaV1 } from "better-apps"
+import { answerRequest } from "./answerRequest.js"
 import { book } from "./book.js"
 import type { SchedulingCalls } from "./calls.js"
 import {
@@ -23,6 +24,7 @@ import { moveUser } from "./moveUser.js"
 import type { SchedulingOptions } from "./options.js"
 import { removeOrganization } from "./removeOrganization.js"
 import { continueRemoval, removePerson, removeUser } from "./removePeople.js"
+import { expireRequest } from "./requests.js"
 import { createSchedule, deleteSchedule, getSchedule, listSchedules, updateSchedule } from "./schedules.js"
 import { schedulingSchema } from "./schema.js"
 import { schedulingSubjects } from "./subjects.js"
@@ -76,6 +78,9 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
         "event.due": async (event, context) => {
           await runTimer(engineFor(config, event, context), event.data as SchedulingEventData["event.due"])
         },
+        "request.expire": async (event, context) => {
+          await expireRequest(engineFor(config, event, context), event.data as SchedulingEventData["request.expire"])
+        },
         "removal.continue": async (event, context) => {
           await continueRemoval(
             engineFor(config, event, context),
@@ -103,6 +108,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       requestReschedule: action("requestReschedule", inputs.requestReschedule, requestReschedule),
       cancelBookingEvent: action("cancelBookingEvent", inputs.cancelBookingEvent, cancelBookingEvent),
       answerBookingEvent: action("answerBookingEvent", inputs.answerBookingEvent, answerBookingEvent),
+      answerRequest: action("answerRequest", inputs.answerRequest, answerRequest),
       listSchedules: action("listSchedules", inputs.listSchedules, listSchedules),
       createSchedule: action("createSchedule", inputs.createSchedule, createSchedule),
       getSchedule: action("getSchedule", inputs.schedule, getSchedule),

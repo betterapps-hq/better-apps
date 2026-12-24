@@ -1,6 +1,6 @@
 // What the app hears, made of the same records the calls return, with everything in them.
 import type { Engine } from "./engine.js"
-import { isBooked, type BookedEvent, type Directory, type LoadedBooking, type LoadedEvent } from "./load.js"
+import { isBooked, isIn, type BookedEvent, type Directory, type LoadedBooking, type LoadedEvent } from "./load.js"
 import type { BookingStatus, Person } from "./records.js"
 import { toBooking, toBookingEvent, toEvent, toPlaceStatus } from "./views.js"
 
@@ -21,10 +21,15 @@ function toPerson({ now }: Engine, loaded: BookedEvent, directory: Directory): P
 }
 
 /** What a message about an event has: the event, and everyone to tell besides its hosts. */
-export function aboutEvent(engine: Engine, loaded: LoadedEvent, directory: Directory) {
+export function aboutEvent(
+  engine: Engine,
+  loaded: LoadedEvent,
+  directory: Directory,
+  isToldTo: (loaded: BookedEvent) => boolean = ({ place }) => isIn(place)
+) {
   return {
     event: toEvent(loaded, directory),
-    people: isBooked(loaded) && loaded.place.status === "confirmed" ? [toPerson(engine, loaded, directory)] : []
+    people: isBooked(loaded) && isToldTo(loaded) ? [toPerson(engine, loaded, directory)] : []
   }
 }
 

@@ -28,6 +28,8 @@ export type ModelEventType = {
   availableDaysInFuture: number
   maxPerDay: number | null
   hours: WeeklyHours | null
+  requiresConfirmation: boolean
+  confirmWithin: number | null
   hosts: readonly ModelHost[]
 }
 
@@ -39,6 +41,8 @@ export type ModelEvent = {
   /** Whoever booked it, when they have an account. */
   bookedBy: string | null
   start: number
+  /** When it's over unless a host confirms it, in milliseconds. */
+  answerBy: number | null
 }
 
 export type ModelBusy = { userId: string; start: number; end: number }

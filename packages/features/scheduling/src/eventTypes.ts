@@ -233,6 +233,7 @@ function toShown(engine: Engine, opened: OpenEventType): ShownEventType {
       canManage: opened.isManager,
       canReschedule: false,
       canCancel: false,
+      canDecide: false,
       mustAnswer: false
     }
   }

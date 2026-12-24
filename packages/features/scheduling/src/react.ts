@@ -59,6 +59,9 @@ type Field<App, Name extends ReadName, Key extends string> =
 /** Something from a list, or only its id. */
 type Listed = { id: string }
 
+/** A booking that's shown. Its `requestId` says which request the answer is about. */
+type Requested = Listed & { requestId: string | null }
+
 type Ids = string | readonly string[]
 
 type Showing = {
@@ -133,11 +136,19 @@ export type SchedulingHooks<App = BetterApp> = {
       answer(
         input: Omit<InputOf<App, "answerBookingEvent">, "bookingId" | "key" | "eventId"> & OneDate
       ): Written<App, "answerBookingEvent">
+      /** Says yes to the request that's shown. For hosts and managers. */
+      confirm(): Written<App, "answerRequest">
+      /** Says no to it. */
+      decline(input?: { reason?: string | undefined }): Written<App, "answerRequest">
     }
   /** The bookings that the caller hosts, made or can see. */
   useBookings(filter?: ReadInput<App, "listBookings"> | null): PagedResult &
     WriteResult & {
       bookings: Field<App, "listBookings", "bookings">
+      /** Says yes to the request that a booking is shown with. For hosts and managers. */
+      confirm(booking: Requested): Written<App, "answerRequest">
+      /** Says no to it. */
+      decline(booking: Requested, input?: { reason?: string | undefined }): Written<App, "answerRequest">
       cancel(booking: Listed, input?: { reason?: string | undefined }): Written<App, "cancelBooking">
     }
   /** One event, with what the caller can do. */
@@ -202,6 +213,7 @@ const nobody: ShownViewer = {
   canManage: false,
   canReschedule: false,
   canCancel: false,
+  canDecide: false,
   mustAnswer: false
 }
 const none: never[] = []
@@ -319,6 +331,20 @@ function useWrites(scheduling: SchedulingClient, about: string, ids: readonly st
   return { write, refuse, writes: { writeError: refused?.about === about ? refused.error : null, isPending } }
 }
 
+/** Answers the request that's on screen, so nobody says yes to a time they haven't seen. */
+function useDecide({ write, refuse }: Pick<ReturnType<typeof useWrites>, "write" | "refuse">) {
+  return useCallback(
+    async (
+      { id, requestId }: Requested,
+      answer: { status: "confirmed" | "declined"; reason?: string | undefined }
+    ): Written<BetterApp, "answerRequest"> =>
+      requestId === null
+        ? refuse(new BetterAppsClientError("CONFLICT", "Nothing waits for an answer here.", { status: 0 }))
+        : write("answerRequest", { bookingId: id, requestId, ...answer }),
+    [write, refuse]
+  )
+}
+
 type AnyInput = Record<string, unknown>
 
 function useAvailability(input: AvailabilityInput | PeopleAvailabilityInput | null) {
@@ -377,6 +403,8 @@ function useBooking(target: BookingTarget | null) {
   const events: BookingEvents = data?.events ?? none
   const [only, another] = events
   const onlyId = another === undefined ? only?.id : undefined
+  const decide = useDecide({ write, refuse })
+  const requestId = data?.booking?.requestId ?? null
   const calls = useMemo(() => {
     /** Makes a change to one of the dates: the one that's named, or the only one. */
     const change = async (
@@ -398,25 +426,34 @@ function useBooking(target: BookingTarget | null) {
       cancel: async ({ eventId, ...input }: OneDate & AnyInput = {}) =>
         eventId === undefined
           ? write("cancelBooking", { ...ref, ...input })
-          : write("cancelBookingEvent", { ...ref, eventId, ...input })
+          : write("cancelBookingEvent", { ...ref, eventId, ...input }),
+      confirm: async () => decide({ id: bookingId, requestId }, { status: "confirmed" }),
+      decline: async (input: { reason?: string | undefined } = {}) =>
+        decide({ id: bookingId, requestId }, { status: "declined", ...input })
     }
-  }, [write, refuse, ref, bookingId, onlyId])
+  }, [write, refuse, decide, ref, bookingId, requestId, onlyId])
   return { booking: data?.booking ?? null, events, viewer: data?.viewer ?? nobody, ...result, ...calls, ...writes }
 }
 
 function useBookings(filter: ReadInput<BetterApp, "listBookings"> | null = {}) {
   const { scheduling, about, data, result } = usePages("listBookings", filter)
   const bookings = data?.bookings ?? none
-  const { write, writes } = useWrites(
+  const { write, refuse, writes } = useWrites(
     scheduling,
     about,
     bookings.map(({ booking }) => booking.id)
   )
-  const cancel = useCallback(
-    async ({ id }: Listed, input: AnyInput = {}) => write("cancelBooking", { bookingId: id, ...input }),
-    [write]
+  const decide = useDecide({ write, refuse })
+  const calls = useMemo(
+    () => ({
+      cancel: async ({ id }: Listed, input: AnyInput = {}) => write("cancelBooking", { bookingId: id, ...input }),
+      confirm: async (booking: Requested) => decide(booking, { status: "confirmed" }),
+      decline: async (booking: Requested, input: { reason?: string | undefined } = {}) =>
+        decide(booking, { status: "declined", ...input })
+    }),
+    [write, decide]
   )
-  return { bookings, ...result, cancel, ...writes }
+  return { bookings, ...result, ...calls, ...writes }
 }
 
 function useEvent(eventId: string | null) {

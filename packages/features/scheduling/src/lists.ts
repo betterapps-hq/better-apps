@@ -10,8 +10,9 @@ import type { Parsed } from "./inputs.js"
 import { longestEvent } from "./limits.js"
 import { isBooked, loadAround, peopleIn, readDirectory } from "./load.js"
 import { minute } from "./localTime.js"
-import type { ScheduledEvent, Viewer } from "./records.js"
+import type { BookingStatus, EventStatus, ScheduledEvent, Viewer } from "./records.js"
 import { attendeeModel, eventModel, type AttendeeRow, type EventRow } from "./schema.js"
+import { toPlaceStatus } from "./views.js"
 
 type ListInput = Parsed<"listBookings"> | Parsed<"listEvents">
 
@@ -88,7 +89,8 @@ export async function listEvents(config: Config, context: Context, input: Parsed
     ...(updatedAfter ? [{ field: "updatedAt", operator: "gt" as const, value: updatedAfter }] : []),
     ...(search ? containsIn(["title", "description"], search) : [])
   ])
-  const loaded = await loadAround(engine.db, page)
+  // A request that ran out is over, also before its timer has saved that.
+  const loaded = (await loadAround(engine, page)).filter(({ event }) => status.includes(event.status))
   const directory = await readDirectory(engine, peopleIn(loaded))
   const standings = await standingsIn(engine, loaded, directory)
   return {
@@ -100,20 +102,29 @@ export async function listEvents(config: Config, context: Context, input: Parsed
   }
 }
 
-/** The status someone has on a date: their own, or that of a whole event that was cancelled. */
-function whereStatus(status: readonly string[] | undefined): Where[] {
-  if (status === undefined || status.length > 1) {
+/**
+ * The status someone has on a date: their own, or `cancelled` when they were still in a whole event that was. Written as
+ * what has to be true of every row, and one list of which something has to be.
+ */
+function whereStatus(status: readonly BookingStatus[] | undefined): Where[] {
+  if (status === undefined) {
     return []
   }
-  return status[0] === "confirmed"
-    ? [
-        { field: "status", value: "confirmed" },
-        { field: "eventId", matches: [{ field: "status", value: "scheduled" }] }
-      ]
-    : [
-        { field: "status", value: "cancelled", connector: "OR" },
-        { field: "eventId", matches: [{ field: "status", value: "cancelled" }], connector: "OR" }
-      ]
+  const eventIs = (value: EventStatus): Where => ({ field: "eventId", matches: [{ field: "status", value }] })
+  const either = (...where: Where[]): Where[] => where.map((one) => ({ ...one, connector: "OR" }))
+  const isAsked = (one: BookingStatus) => status.includes(one)
+  if (!isAsked("cancelled")) {
+    const isIn = isAsked("confirmed") || isAsked("pending")
+    const isOn = isAsked("declined")
+      ? either({ field: "status", value: "declined" }, eventIs("scheduled"))
+      : [eventIs("scheduled")]
+    return [{ field: "status", operator: "in", value: status }, ...(isIn ? isOn : [])]
+  }
+  const others = (["confirmed", "pending"] as const).filter((one) => !isAsked(one))
+  return [
+    ...(isAsked("declined") ? [] : [{ field: "status", operator: "ne" as const, value: "declined" }]),
+    ...(others.length > 0 ? either({ field: "status", operator: "not_in", value: others }, eventIs("cancelled")) : [])
+  ]
 }
 
 export type BookingPage = { bookings: ShownBooking[]; cursor: string | null }
@@ -149,7 +160,10 @@ export async function listBookings(
     "id",
     page.map((place) => place.eventId).filter(isPresent)
   )
-  const loaded = (await loadAround(engine.db, events)).filter(isBooked)
+  const loaded = (await loadAround(engine, events))
+    .filter(isBooked)
+    // One that ran out is declined, also before its timer has saved that.
+    .filter((event) => status?.includes(toPlaceStatus(event).status) ?? true)
   const directory = await readDirectory(engine, peopleIn(loaded))
   const standings = await standingsIn(engine, loaded, directory)
   return {

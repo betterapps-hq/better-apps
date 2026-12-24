@@ -6,8 +6,7 @@ is never booked twice. Scheduling decides which times are open and what happens 
 who may do what, sends the emails and draws the screens.
 
 **So far, people book calls and appointments, one at a time.** The [spec](docs/spec.md) covers the whole design, and its
-[build order](docs/spec.md#build-order) says what's still to come: requests a host confirms, classes, repeating,
-waitlists and rooms.
+[build order](docs/spec.md#build-order) says what's still to come: classes, repeating, waitlists and rooms.
 
 ## Usage
 
@@ -137,6 +136,7 @@ await client.scheduling.createEventType({
 | `rescheduleBooking`  | Whoever booked, or hosts | Moves it to another open time                                                            |
 | `requestReschedule`  | Hosts                    | Asks whoever booked to move: `maybe` keeps the time until they answer, and `no` frees it |
 | `answerBookingEvent` | Whoever booked           | Keeps the time, after a host asked for another                                           |
+| `answerRequest`      | Hosts                    | Confirms or declines a booking that [waits for an answer](#when-a-host-has-to-confirm)   |
 | `cancelBooking`      | Whoever booked, or hosts | Cancels all of it. `cancelBookingEvent` cancels one date                                 |
 
 - **Managers can do what hosts can.** `canManage` says who they are.
@@ -146,6 +146,22 @@ await client.scheduling.createEventType({
   `status: "scheduled"` brings back a cancelled one.
 - `listEvents` and `listBookings` find them by time, host, event type, status, text, or the app's own data.
 - `book` with an `idempotencyKey` can be sent twice and books once. The hooks do that by themselves.
+
+### When a host has to confirm
+
+With `requiresConfirmation` on the event type, a booking is `pending` until a host answers. Its time is held meanwhile:
+
+```ts
+await client.scheduling.answerRequest({ bookingId: booking.id, requestId: booking.requestId, status: "confirmed" })
+```
+
+- **A request waits until the start**, or for as many minutes as `confirmWithin` says, and is then declined. The time is
+  open again at that moment, also before the timer has run.
+- **Moving it asks again when whoever booked moves it**, with a new `requestId`. An answer to the old one is a
+  `CONFLICT`, so nobody confirms a time they haven't seen.
+- **A host who moves it, or books it for someone, has agreed.** It's confirmed at once.
+- An approval or a payment can decide instead of a host. The
+  [spec has an example](docs/spec.md#when-a-host-has-to-confirm) with the approvals feature.
 
 ### People without an account
 
@@ -179,18 +195,18 @@ function BookCall({ eventTypeId, month }: BookCallProps) {
 }
 ```
 
-| Hook                                                                            | Reads                                           | Does                                                               |
-| ------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------ |
-| `useAvailability({ eventTypeId, from, to, timeZone?, hostId?, bookingId?, … })` | `slots` and `days`                              | `book`                                                             |
-| `useAvailability({ userIds, from, to, timeZone?, durationMinutes? })`           | `slots` and `days`, when they're all free       |                                                                    |
-| `useBooking({ bookingId, key? })`                                               | `booking`, `events` and `viewer`                | `reschedule`, `requestReschedule`, `update`, `cancel` and `answer` |
-| `useBookings({ from?, to?, search?, status?, … })`                              | `bookings`, a page at a time                    | `cancel`                                                           |
-| `useEvent(eventId)`                                                             | `event` and `viewer`                            | `update` and `cancel`                                              |
-| `useEvents({ from?, to?, search?, data?, … })`                                  | `events`, all of them with `from` and `to`      | `update` and `cancel`                                              |
-| `useEventType(eventTypeId)`                                                     | `eventType` and `viewer`                        | `update`                                                           |
-| `useEventTypes({ isArchived? })`                                                | `eventTypes`, a page at a time, and `canCreate` | `create`                                                           |
-| `useSchedules(userId?)`                                                         | `schedules` and `canManage`                     | `create`, `update` and `remove`                                    |
-| `useSchedule(scheduleId)`                                                       | `schedule` and `canManage`                      | `update` and `remove`                                              |
+| Hook                                                                            | Reads                                           | Does                                                                                     |
+| ------------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `useAvailability({ eventTypeId, from, to, timeZone?, hostId?, bookingId?, … })` | `slots` and `days`                              | `book`                                                                                   |
+| `useAvailability({ userIds, from, to, timeZone?, durationMinutes? })`           | `slots` and `days`, when they're all free       |                                                                                          |
+| `useBooking({ bookingId, key? })`                                               | `booking`, `events` and `viewer`                | `reschedule`, `requestReschedule`, `update`, `cancel`, `confirm`, `decline` and `answer` |
+| `useBookings({ from?, to?, search?, status?, … })`                              | `bookings`, a page at a time                    | `confirm`, `decline` and `cancel`                                                        |
+| `useEvent(eventId)`                                                             | `event` and `viewer`                            | `update` and `cancel`                                                                    |
+| `useEvents({ from?, to?, search?, data?, … })`                                  | `events`, all of them with `from` and `to`      | `update` and `cancel`                                                                    |
+| `useEventType(eventTypeId)`                                                     | `eventType` and `viewer`                        | `update`                                                                                 |
+| `useEventTypes({ isArchived? })`                                                | `eventTypes`, a page at a time, and `canCreate` | `create`                                                                                 |
+| `useSchedules(userId?)`                                                         | `schedules` and `canManage`                     | `create`, `update` and `remove`                                                          |
+| `useSchedule(scheduleId)`                                                       | `schedule` and `canManage`                      | `update` and `remove`                                                                    |
 
 - **Reading** gives `state` (`idle`, `loading`, `ready` or `error`), `error`, `isRefreshing` and `refresh`. Passing
   `null` waits. When someone goes to another month, the last one stays on screen until the next is there.
@@ -250,7 +266,9 @@ Scheduling sends no emails. It tells the app what happened, with everything an e
 
 | Message                                                       | When                                                                                                                                                  |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `booking.confirmed`                                           | Someone booked                                                                                                                                        |
+| `booking.requested`                                           | Someone booked or moved something that a host has to confirm                                                                                          |
+| `booking.confirmed`                                           | Someone booked, or a host confirmed a request                                                                                                         |
+| `booking.declined`                                            | A host said no to a request, or nobody answered in time. `endedBy` says which                                                                         |
 | `booking.updated`                                             | Anything about it changed. `changed` says what                                                                                                        |
 | `booking.rescheduled`                                         | It moved. This comes besides `booking.updated`                                                                                                        |
 | `booking.rescheduleRequested`                                 | A host asked whoever booked to move                                                                                                                   |

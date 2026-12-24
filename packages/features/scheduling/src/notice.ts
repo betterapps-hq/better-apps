@@ -1,6 +1,6 @@
 // Whether a booking can still be moved or cancelled. The same answer is behind a button and the call it makes.
 import { SchedulingError, type SchedulingErrorCode } from "./errors.js"
-import { requestIn, type BookedEvent } from "./load.js"
+import { isIn, requestIn, type BookedEvent } from "./load.js"
 import { minute } from "./localTime.js"
 
 export type Refusal = { code: SchedulingErrorCode; message: string }
@@ -24,12 +24,17 @@ const isTooLate = ({ event }: BookedEvent, notice: number, now: Date) =>
 export const isWaitingForTime = ({ event, hosts }: Pick<BookedEvent, "event" | "hosts">) =>
   event.status === "cancelled" && requestIn(hosts)?.answer === "no"
 
+/** Whether a booking still has something on a date: a place, a request, or a host's no that asks for another time. */
+export const isStillOpen = (loaded: BookedEvent): boolean =>
+  isIn(loaded.place) || (loaded.place.status === "declined" && isWaitingForTime(loaded))
+
 /** Why someone can't move a booking, or `null` when they can. */
 export function whyNotReschedule(loaded: BookedEvent, { now, isStaff }: Asking): Refusal | null {
   const { event, hosts, place } = loaded
   const { disableRescheduling, minimumRescheduleNotice } = event.settings
-  if (place.status === "cancelled") {
-    return { code: "CONFLICT", message: "This booking was cancelled, so it can't be moved." }
+  if (!isStillOpen(loaded)) {
+    const what = place.status === "declined" ? "declined" : "cancelled"
+    return { code: "CONFLICT", message: `This booking was ${what}, so it can't be moved.` }
   }
   if (isWaitingForTime(loaded)) {
     return null

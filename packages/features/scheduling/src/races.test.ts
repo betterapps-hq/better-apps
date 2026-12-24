@@ -13,6 +13,7 @@ import {
   visitor,
   type TestApp
 } from "../test/app.js"
+import type { Overlap } from "./index.js"
 
 stopTheClock()
 
@@ -35,6 +36,7 @@ type Place = {
   busyFrom: number | null
   busyTo: number | null
   busyNumber: number | null
+  answerBy: number | null
   orgId: string
   eventTypeId: string | null
   createdAt: number
@@ -113,10 +115,19 @@ function checkEverything(test: Pick<TestApp, "database">, { all, over }: PutOn =
       problems.push(`${place.userId} is still busy with an event they were taken off`)
     }
   }
+  const waiting = new Map(
+    places.filter(({ status }) => status === "pending").map(({ eventId, answerBy }) => [eventId, answerBy])
+  )
+  for (const { role, eventId, answerBy, status } of places) {
+    const expected = status === "replaced" ? null : (waiting.get(eventId) ?? null)
+    if (answerBy !== expected) {
+      problems.push(`the ${role} is held until ${answerBy}, and not ${expected}`)
+    }
+  }
   for (const place of places.filter(({ status }) => status !== "replaced")) {
     const event = events.get(place.eventId)!
     const settings = JSON.parse(event.settings) as { bufferBefore: number; bufferAfter: number }
-    const isOn = event.status === "scheduled" && place.status === "confirmed"
+    const isOn = event.status === "scheduled" && ["confirmed", "pending"].includes(place.status)
     const [before, after] = place.role === "host" ? [settings.bufferBefore, settings.bufferAfter] : [0, 0]
     const expected = {
       startTime: event.startTime,
@@ -586,6 +597,172 @@ describe("at the same moment", () => {
       checkEverything(test)
     }
   )
+
+  /** Asks Maya for a call, and says what's needed to answer it. */
+  async function ask(test: TestApp, eventTypeId: string, startTime: Date) {
+    const { booking, events, key } = await test.api.book({ eventTypeId, startTime, ...visitor }, guest)
+    const requestId = booking.requestId!
+    const answer = async (status: "confirmed" | "declined") =>
+      test.api.answerRequest({ bookingId: booking.id, requestId, status }, test.as("maya"))
+    const statusNow = async () => (await test.api.getBooking({ bookingId: booking.id })).booking.status
+    return { about: { bookingId: booking.id, eventId: events[0]!.id, key: key ?? "" }, answer, statusNow }
+  }
+
+  it("takes one answer to a request when two hosts give different ones", async () => {
+    const test = setup({}, { isShuffled: true }) as TestApp
+    const { id: eventTypeId } = await openForBooking(test, { requiresConfirmation: true })
+    for (let day = 5; day < 9; day += 1) {
+      const { answer, statusNow } = await ask(test, eventTypeId, at(`2027-01-0${day}T10:00`))
+      await test.forget()
+      const results = await Promise.allSettled([answer("confirmed"), answer("declined"), answer("confirmed")])
+      const isConfirmed = codeOf(results[1]) !== "ok"
+      const [yes, no] = isConfirmed ? ["ok", "CONFLICT"] : ["CONFLICT", "ok"]
+      expect(results.map(codeOf)).toEqual([yes, no, yes])
+      expect(await statusNow()).toBe(isConfirmed ? "confirmed" : "declined")
+      expect(await test.sent()).toMatchObject([{ type: isConfirmed ? "booking.confirmed" : "booking.declined" }])
+    }
+    checkEverything(test)
+  })
+
+  it("never confirms a time that whoever booked has just left", async () => {
+    const test = setup({}, { isShuffled: true }) as TestApp
+    const { id: eventTypeId } = await openForBooking(test, { requiresConfirmation: true })
+    for (let day = 5; day < 9; day += 1) {
+      const moved = await ask(test, eventTypeId, at(`2027-01-0${day}T10:00`))
+      const [yes] = await Promise.allSettled([
+        moved.answer("confirmed"),
+        test.api.rescheduleBooking({ ...moved.about, startTime: at(`2027-01-0${day}T11:00`) }, guest)
+      ])
+      expect(["ok", "CONFLICT"]).toContain(codeOf(yes))
+      // Whichever came first, nobody has said yes to eleven.
+      expect(await moved.statusNow()).toBe("pending")
+
+      const { about, answer, statusNow } = await ask(test, eventTypeId, at(`2027-01-0${day}T14:00`))
+      const { bookingId, key } = about
+      const results = await Promise.allSettled([answer("confirmed"), test.api.cancelBooking({ bookingId, key }, guest)])
+      expect(["ok", "CONFLICT"]).toContain(codeOf(results[0]))
+      expect(codeOf(results[1])).toBe("ok")
+      expect(await statusNow()).toBe("cancelled")
+    }
+    checkEverything(test)
+  })
+
+  it("gives the time to one of two when a yes comes at the last moment and someone books right after it", async () => {
+    const test = setup({}, { isShuffled: true }) as TestApp
+    const { id: eventTypeId } = await openForBooking(test, { requiresConfirmation: true, confirmWithin: 60 })
+    for (let round = 0; round < 24; round += 1) {
+      const day = String(5 + Math.floor(round / 6)).padStart(2, "0")
+      const startTime = at(`2027-01-${day}T${9 + (round % 6)}:00`.replace("T9:", "T09:"))
+      const { answer, statusNow } = await ask(test, eventTypeId, startTime)
+      await test.forget()
+      const began = Date.now()
+      vi.setSystemTime(began + 60 * 60_000 - 1)
+      const yes = answer("confirmed")
+      for (let turns = round % 8; turns > 0; turns -= 1) {
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+      vi.setSystemTime(began + 60 * 60_000)
+      const next = test.api.book({ eventTypeId, startTime, name: "Next", email: "next@client.test" }, guest)
+      const timer = round % 2 === 0 ? test.app.deliverEvents() : null
+      const [first, second] = await Promise.allSettled([yes, next, timer])
+      expect([
+        ["ok", "TAKEN", "confirmed"],
+        ["CLOSED", "ok", "declined"]
+      ]).toContainEqual([codeOf(first), codeOf(second), await statusNow()])
+      checkEverything(test)
+      vi.setSystemTime(began)
+      await test.forget()
+    }
+    expect(test.errors).toEqual([])
+  })
+
+  it("tells the app once that a request ran out, whoever saves it", async () => {
+    const test = setup({}, { isShuffled: true }) as TestApp
+    const { id: eventTypeId } = await openForBooking(test, { requiresConfirmation: true, confirmWithin: 60 })
+    const { about } = await ask(test, eventTypeId, ten)
+    await test.forget()
+    vi.setSystemTime(at("2027-01-04T09:00"))
+    const results = await Promise.allSettled([
+      test.app.deliverEvents(),
+      ...["a", "b", "c"].map(async (name) =>
+        test.api.book({ eventTypeId, startTime: ten, name, email: `${name}@client.test` }, guest)
+      )
+    ])
+    expect(results.slice(1).map(codeOf).sort()).toEqual(["TAKEN", "TAKEN", "ok"])
+    expect(await test.sent("booking.declined")).toMatchObject([{ data: { booking: { id: about.bookingId } } }])
+    checkEverything(test)
+  })
+
+  it("keeps a team's calendar right while requests are answered, moved, taken back and run out", async () => {
+    const test = await setupTeam(undefined, {}, { isShuffled: true })
+    const asks = { requiresConfirmation: true, confirmWithin: 60 }
+    const eventTypeIds = [
+      await openTeam(test, hostedBy("ann", "ben", "cat"), { availabilityMethod: "maxAvailability", ...asks }),
+      await openTeam(test, hostedBy("ann", "ben"), { availabilityMethod: "collective", bufferAfter: 15, ...asks }),
+      await openTeam(test, hostedBy("cat", "ben"), { availabilityMethod: "maxAvailability", durationMinutes: 45 })
+    ]
+    const booked: { bookingId: string; eventId: string; key: string }[] = []
+    const pick = <Item>(list: readonly Item[]): Item => list[Math.floor(Math.random() * list.length)]!
+    const anyTime = () =>
+      new Date(at(`2027-01-0${pick([5, 6])}T09:00`).getTime() + Math.floor(Math.random() * 16) * halfHour)
+    const book = async () => {
+      const { booking, events, key } = await test.api.book(
+        { eventTypeId: pick(eventTypeIds), startTime: anyTime(), ...visitor },
+        guest
+      )
+      booked.push({ bookingId: booking.id, eventId: events[0]!.id, key: key ?? "" })
+    }
+    const decide = async (bookingId: string, status: "confirmed" | "declined") => {
+      const { booking } = await test.api.getBooking({ bookingId })
+      return booking.requestId && test.api.answerRequest({ bookingId, requestId: booking.requestId, status })
+    }
+    const change = async (): Promise<unknown> => {
+      if (booked.length === 0) {
+        return book()
+      }
+      const { bookingId, eventId, key } = pick(booked.slice(-8))
+      const [startTime, hosts] = [anyTime(), hostedBy(pick(["ann", "ben", "cat"]))]
+      return pick([
+        async () => decide(bookingId, "confirmed"),
+        async () => decide(bookingId, "confirmed"),
+        async () => decide(bookingId, "declined"),
+        async () => test.api.rescheduleBooking({ bookingId, eventId, key, startTime }, guest),
+        async () => test.api.rescheduleBooking({ bookingId, eventId, startTime }),
+        async () => test.api.cancelBooking({ bookingId, key }, guest),
+        async () => test.api.cancelEvent({ eventId }),
+        async () => test.api.requestReschedule({ bookingId, eventId, answer: pick(["yes", "no", "maybe"] as const) }),
+        async () => test.api.updateEvent({ eventId, title: `Call ${Math.random()}` }),
+        async () => test.api.updateEvent({ eventId, hosts }),
+        async () => test.app.deliverEvents()
+      ])()
+    }
+    const codes = new Set<string | undefined>()
+    const over = new Set<string>()
+    await Promise.all(
+      Array.from({ length: 8 }, async () => {
+        for (let step = 0; step < 25; step += 1) {
+          // Time goes on, so some requests run out while others are at work on them.
+          vi.setSystemTime(Date.now() + Math.floor(Math.random() * 90_000))
+          const [result] = await Promise.allSettled([Math.random() < 0.5 ? book() : change()])
+          codes.add(codeOf(result))
+          const answer = (result.status === "fulfilled" ? result.value : null) as { overlaps?: Overlap[] } | null
+          answer?.overlaps?.forEach(({ forEventId }) => over.add(forEventId))
+        }
+      })
+    )
+    expect([...codes].filter((code) => !["ok", "TAKEN", "CLOSED", "CONFLICT"].includes(code ?? ""))).toEqual([])
+    const putOn = { all: new Set(booked.map(({ eventId }) => eventId)), over }
+    checkEverything(test, putOn)
+    // Every request that's left runs out, and nothing holds anyone's time after it.
+    await test.goTo(at("2027-01-08T12:00"))
+    checkEverything(test, putOn)
+    const statuses = await Promise.all(
+      booked.map(async ({ bookingId }) => (await test.api.getBooking({ bookingId })).booking.status)
+    )
+    expect(statuses).not.toContain("pending")
+    expect(new Set(statuses).size).toBe(3)
+    expect(test.errors).toEqual([])
+  })
 
   it("never has anyone in two places after 200 random bookings, moves and cancellations", async () => {
     const test = setup({}, { isShuffled: true })
