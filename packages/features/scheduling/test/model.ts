@@ -364,5 +364,3 @@ export function modelOf(first: number, last: number, defaults: ReadonlyMap<strin
     }
   }
 }
-
-export type Model = ReturnType<typeof modelOf>
