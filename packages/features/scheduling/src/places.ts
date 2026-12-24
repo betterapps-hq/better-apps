@@ -1,8 +1,9 @@
 // What a change does to the rows of everyone in an event: when they're busy, and what a host asks.
 import { withBreaks } from "./availability.js"
-import { changePlace, takeNumber, type Draft } from "./change.js"
+import { changePlace, type Draft } from "./change.js"
 import { isPresent } from "./engine.js"
 import type { LoadedEvent } from "./load.js"
+import { takeNextNumbers } from "./numbers.js"
 
 export const hostIds = ({ hosts }: Pick<LoadedEvent, "hosts">): string[] =>
   hosts.map(({ userId }) => userId).filter(isPresent)
@@ -22,8 +23,7 @@ export function occupy(
     changePlace(draft, host, {
       startTime,
       busyFrom: new Date(busy.start),
-      busyTo: new Date(busy.end),
-      ...(host.userId === null ? {} : { busyNumber: takeNumber(draft, host.userId) })
+      busyTo: new Date(busy.end)
     })
   }
   if (place) {
@@ -31,10 +31,10 @@ export function occupy(
     changePlace(draft, place, {
       startTime,
       busyFrom: hasPlace ? startTime : null,
-      busyTo: hasPlace ? endTime : null,
-      ...(isByBooker && place.userId !== null ? { busyNumber: takeNumber(draft, place.userId) } : {})
+      busyTo: hasPlace ? endTime : null
     })
   }
+  takeNextNumbers(draft, [...hostIds({ hosts }), ...(isByBooker && place ? [place.userId] : [])].filter(isPresent))
 }
 
 /** Frees everyone in an event. Each row keeps its number, or a slower change could take it and land on the same time. */

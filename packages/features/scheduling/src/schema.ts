@@ -110,7 +110,7 @@ export const schedulingSchema = {
   },
   [attendeeModel]: {
     fields: {
-      /** Empty on a row that only keeps someone's last number. */
+      /** Empty on a row that only keeps one of someone's numbers. */
       eventId: { ...optionalText, references: { model: eventModel, field: "id", onDelete: "cascade" }, index: true },
       /** Empty for a host. */
       bookingId: { ...optionalText, references: { model: bookingModel, field: "id", onDelete: "cascade" } },
@@ -133,7 +133,7 @@ export const schedulingSchema = {
       endedById: optionalText,
       busyFrom: optionalDate,
       busyTo: optionalDate,
-      /** The number of their last change. Nobody has one twice, so two changes can't take the same time. */
+      /** What a change that sets when they're busy takes. Nobody has one twice, so two changes can't take the same time. */
       busyNumber: optionalNumber,
       createdAt: date,
       updatedAt: date

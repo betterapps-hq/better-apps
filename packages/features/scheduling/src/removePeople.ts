@@ -6,6 +6,7 @@ import type { Config } from "./config.js"
 import { engineOf, isPresent, unique, type Context, type Engine } from "./engine.js"
 import type { Parsed } from "./inputs.js"
 import { loadBooking, readDirectory } from "./load.js"
+import { numberRow } from "./numbers.js"
 import {
   attendeeModel,
   bookingModel,
@@ -67,28 +68,6 @@ const emptyPlace = {
 } satisfies Partial<AttendeeRow>
 
 const idIn = (ids: readonly string[], field = "id"): Where => ({ field, operator: "in", value: ids })
-
-/** A row that only keeps the last number of someone who's still there, so it never goes back down. */
-export function numberRow(userId: string, busyNumber: number, now: Date): AttendeeRow {
-  return {
-    id: crypto.randomUUID(),
-    eventId: null,
-    bookingId: null,
-    orgId: "",
-    startTime: now,
-    eventTypeId: null,
-    role: "host",
-    status: "cancelled",
-    answer: null,
-    answeredAt: null,
-    endedBy: null,
-    createdAt: now,
-    updatedAt: now,
-    ...emptyPlace,
-    userId,
-    busyNumber
-  }
-}
 
 /** Cancels their next bookings that are still ahead. Hosts hear about it, without a name. */
 async function cancelAhead(engine: Engine, who: Removal): Promise<boolean> {

@@ -1,12 +1,15 @@
 import type { WriteOperation } from "better-apps"
 import type { Config } from "./config.js"
-import { engineOf, findIn, isPresent, unique, type Context, type Engine } from "./engine.js"
+import { engineOf, findIn, isPresent, pagesOf, unique, type Context, type Engine } from "./engine.js"
 import type { Parsed } from "./inputs.js"
-import { numberRow, type RemovalStep } from "./removePeople.js"
+import { numberRow, onlyNumbers } from "./numbers.js"
+import type { RemovalStep } from "./removePeople.js"
 import { attendeeModel, bookingModel, eventModel, eventTypeModel, type AttendeeRow } from "./schema.js"
 
 /** The rows a part deletes, and what goes with them. */
 const deletedAtOnce = 20
+/** The rows that only keep a number and go in one statement. D1 takes 100 values in it. */
+const forgottenAtOnce = 80
 
 /** The rows that keep people's last numbers, once these are gone. Someone can still be booked somewhere else. */
 async function keepNumbers({ db, now }: Engine, gone: readonly AttendeeRow[]): Promise<WriteOperation[]> {
@@ -15,7 +18,7 @@ async function keepNumbers({ db, now }: Engine, gone: readonly AttendeeRow[]): P
     attendeeModel,
     "userId",
     gone.map(({ userId }) => userId).filter(isPresent),
-    [{ field: "eventId", value: null }]
+    onlyNumbers
   )
   const highest = new Map<string, number>()
   for (const { userId, busyNumber } of [...gone, ...kept]) {
@@ -25,17 +28,13 @@ async function keepNumbers({ db, now }: Engine, gone: readonly AttendeeRow[]): P
   }
   const isHighest = ({ userId, busyNumber }: AttendeeRow) => busyNumber === highest.get(userId ?? "")
   const missing = [...highest].filter(([userId]) => !kept.some((row) => row.userId === userId && isHighest(row)))
-  const old = kept.filter((row) => !isHighest(row))
+  const old = kept.filter((row) => !isHighest(row)).map(({ id }) => id)
   return [
-    ...(old.length > 0
-      ? [
-          {
-            type: "deleteMany" as const,
-            model: attendeeModel,
-            where: [{ field: "id", operator: "in" as const, value: old.map(({ id }) => id) }]
-          }
-        ]
-      : []),
+    ...pagesOf(old, forgottenAtOnce).map((value) => ({
+      type: "deleteMany" as const,
+      model: attendeeModel,
+      where: [{ field: "id", operator: "in" as const, value }]
+    })),
     ...(missing.length > 0
       ? [
           {
