@@ -24,6 +24,8 @@ interface Busy {
   start: string
   end: string
   itemId: string
+  /** Minutes the hosts stay free afterwards. */
+  breakAfter: number
 }
 
 /** The hours someone can be booked on a date. The last change that covers a date counts. */
@@ -34,19 +36,19 @@ export function hoursOn(schedule: Schedule | undefined, date: string): readonly 
 
 /** Everything that keeps hosts busy. A request that's waiting for an answer holds its time. */
 export function busyTimes({ bookings, classes, eventTypes }: Studio): Busy[] {
-  const appointments = new Set(eventTypes.map(({ id }) => id))
+  const breaks = new Map(eventTypes.map(({ id, breakAfter }) => [id, breakAfter]))
   return [
     ...bookings
-      .filter(({ itemId }) => appointments.has(itemId))
+      .filter(({ itemId }) => breaks.has(itemId))
       .flatMap(({ dates, hostIds, itemId }) =>
         dates
           .filter(({ status }) => status === "confirmed" || status === "pending")
-          .map(({ id, start, end }) => ({ id, start, end, hostIds, itemId }))
+          .map(({ id, start, end }) => ({ id, start, end, hostIds, itemId, breakAfter: breaks.get(itemId) ?? 0 }))
       ),
     ...classes.flatMap(({ dates, hostId, id: itemId }) =>
       dates
         .filter(({ isCancelled }) => !isCancelled)
-        .map(({ id, start, end }) => ({ id, start, end, hostIds: [hostId], itemId }))
+        .map(({ id, start, end }) => ({ id, start, end, hostIds: [hostId], itemId, breakAfter: 0 }))
     )
   ]
 }
@@ -108,7 +110,7 @@ export function findOpenTimes(studio: Studio, eventType: EventType, options: Ope
       return Array.from({ length: count }, (_, index) => at(date, timeAt(minutesOf(opens) + index * step))).filter(
         (start) => {
           const freeAgain = addMinutes(start, durationMinutes + breakAfter)
-          return own.every((other) => freeAgain <= other.start || start >= addMinutes(other.end, breakAfter))
+          return own.every((other) => freeAgain <= other.start || start >= addMinutes(other.end, other.breakAfter))
         }
       )
     })

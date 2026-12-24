@@ -413,15 +413,19 @@ export const deleteItem = hostChange.validator(z.object({ id })).handler(({ data
   outcomeOf(async () => {
     requireManager(host)
     const studio = await loadStudio(host.orgId)
+    const item = findItem(studio, data.id)
+    if (!item) {
+      throw new RefusedError("This isn’t there anymore.")
+    }
     const now = localNow()
     const upcoming = studio.bookings
-      .filter(({ itemId }) => itemId === data.id)
+      .filter(({ itemId }) => itemId === item.id)
       .flatMap(({ dates }) => dates)
       .filter((date) => isOn(date) && date.end > now)
     if (upcoming.length) {
       throw new RefusedError("People have booked this. Cancel their bookings first, or turn it off.")
     }
-    await removeRecord(data.id)
+    await removeRecord(host.orgId, item.id)
     return null
   })
 )
@@ -532,7 +536,14 @@ export const updateClass = hostChange
       const studio = await loadStudio(host.orgId)
       const series = requireClass(studio, data.id)
       requireEdit(host, series)
-      await saveRecords(host.orgId, [{ ...series, ...data, question: data.question || null }])
+      // Whoever hosts the class hosts everyone's booking in it too.
+      const rehosted =
+        data.hostId === series.hostId
+          ? []
+          : studio.bookings
+              .filter(({ itemId }) => itemId === series.id)
+              .map((booking) => ({ ...booking, hostIds: [data.hostId] }))
+      await saveRecords(host.orgId, [{ ...series, ...data, question: data.question || null }, ...rehosted])
       // A bigger class has room for people who are waiting.
       const waited = upcomingDates(series, localNow()).filter((date) => waitingOn(studio, series.id, date.id).length)
       const dateIds = waited.map((date) => date.id)
@@ -569,7 +580,7 @@ export const giveSeatTo = hostChange
   .handler(({ data, context: { host } }) =>
     outcomeOf(async () => {
       await editClass(host, data.classId)
-      await giveSeat(host.orgId, data.bookingId, data.dateId)
+      await giveSeat(host.orgId, data)
       return null
     })
   )

@@ -5,8 +5,12 @@ import type { BookedDate, Booking, ClassDate, ClassSeries, EventType, Studio } f
 /** What people can book: an event type or a class. */
 export type Item = EventType | ClassSeries
 
-export const findItem = ({ eventTypes, classes }: Studio, idOrSlug: string): Item | undefined =>
-  [...eventTypes, ...classes].find(({ id, slug }) => id === idOrSlug || slug === idOrSlug)
+export const findItem = ({ eventTypes, classes }: Studio, itemId: string): Item | undefined =>
+  [...eventTypes, ...classes].find(({ id }) => id === itemId)
+
+/** The event type or class at an address on the booking page. */
+export const findBySlug = ({ eventTypes, classes }: Studio, path: string): Item | undefined =>
+  [...eventTypes, ...classes].find(({ slug }) => slug === path)
 
 /** Whether a booked date still counts: it's on, or it's waiting for an answer. */
 export const isOn = ({ status }: BookedDate) => status === "confirmed" || status === "pending"

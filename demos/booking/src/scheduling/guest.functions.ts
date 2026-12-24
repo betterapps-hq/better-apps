@@ -11,10 +11,11 @@ import { count, firstName } from "../lib/words"
 import { api, app, identity } from "../server/app.server"
 import { findOrganization } from "../server/organizations.server"
 import { listPeople } from "../server/people.server"
-import { findItem, inOrder, seatsLeftInClass, seatsLeftOn, upcomingDates, type Item } from "./bookings"
+import { findBySlug, findItem, inOrder, seatsLeftInClass, seatsLeftOn, upcomingDates, type Item } from "./bookings"
 import { localNow } from "./clock.server"
 import { subjectTypes } from "./feature"
 import { findOpenTimes } from "./openTimes"
+import { canEditRecord } from "./records.server"
 import { bookAppointment, cancelDates, keepTime, moveAppointment, signUp } from "./scheduling.server"
 import { findRecord, loadStudio, saveRecords } from "./store.server"
 import type { Booking, ClassSeries, Studio } from "./types"
@@ -91,7 +92,7 @@ export const getStudio = guestFn.validator(z.object({ org })).handler(async ({ d
 
 /** An event type or a class that guests can book. */
 function requirePublic(studio: Studio, path: string): Item {
-  const item = findItem(studio, path)
+  const item = findBySlug(studio, path)
   if (!item?.isPublic) {
     throw notFound()
   }
@@ -257,6 +258,12 @@ async function requireOpenBooking(bookingId: string) {
   const opened = await openBooking(bookingId)
   if (!opened) {
     throw new RefusedError("Open the link in your booking email to change this.")
+  }
+  // Everyone in the organization can see a booking, but only its guest, its hosts and managers can change it.
+  const { orgId, booking, actor } = opened
+  const isMember = actor !== null && !actor.anonymous && actor.orgId === orgId
+  if (isMember && !booking.userIds.includes(actor.userId) && !canEditRecord(actor, orgId, booking)) {
+    throw new RefusedError("Ask an owner or admin to change this.")
   }
   return opened
 }

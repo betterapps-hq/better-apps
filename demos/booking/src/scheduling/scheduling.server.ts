@@ -275,15 +275,21 @@ export async function fillSeats(orgId: string, itemId: string, dateIds: readonly
     }
     const next = waitingOn(studio, item.id, dateId).slice(0, seatsLeftOn(studio, item, dateId))
     for (const { booking } of next) {
-      await giveSeat(orgId, booking.id, dateId)
+      await giveSeat(orgId, { classId: item.id, bookingId: booking.id, dateId })
     }
   }
 }
 
 /** Moves someone from a class date's waitlist to a seat, even past the class's size when a host says so. */
-export async function giveSeat(orgId: string, bookingId: string, dateId: string): Promise<void> {
+export async function giveSeat(
+  orgId: string,
+  { classId, bookingId, dateId }: { classId: string; bookingId: string; dateId: string }
+): Promise<void> {
   const studio = await loadStudio(orgId)
-  const booking = requireBooking(studio, bookingId)
+  const booking = waitingOn(studio, classId, dateId).find((seat) => seat.booking.id === bookingId)?.booking
+  if (!booking) {
+    throw new RefusedError("They aren’t on the waitlist anymore.")
+  }
   const [changed] = await changeDates(orgId, booking, [dateId], (date) => ({
     ...date,
     status: "confirmed",
@@ -295,8 +301,12 @@ export async function giveSeat(orgId: string, bookingId: string, dateId: string)
   }
 }
 
-/** Refuses a time that the booking's hosts don't have free. */
+/** Refuses a date that can't move anymore, and a time that the booking's hosts don't have free. */
 function requireOpenTime(studio: Studio, booking: Booking, dateId: string, start: string): EventType {
+  const moving = booking.dates.find(({ id }) => id === dateId)
+  if (!moving || !isOn(moving) || moving.end <= localNow()) {
+    throw new RefusedError("This date is over or cancelled already.")
+  }
   const eventType = requireEventType(studio, booking.itemId)
   const date = dateOf(start)
   const [day] = findOpenTimes(studio, eventType, {

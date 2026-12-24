@@ -1,5 +1,5 @@
 import { schedulingStandIn } from "@schema"
-import { db, eq } from "void/db"
+import { and, db, eq } from "void/db"
 import type { StandInRecord, Studio } from "./types"
 
 /** Reads everything an organization has. */
@@ -39,19 +39,23 @@ export async function findRecord(id: string): Promise<{ orgId: string; data: Sta
   return row ?? null
 }
 
-/** Adds records or replaces the ones with the same ids, all of them or none. */
+/** Adds records or replaces the organization's own with the same ids, all of them or none. */
 export async function saveRecords(orgId: string, records: readonly StandInRecord[]): Promise<void> {
   const [first, ...rest] = records.map((data) =>
     db
       .insert(schedulingStandIn)
       .values({ id: data.id, orgId, data })
-      .onConflictDoUpdate({ target: schedulingStandIn.id, set: { data } })
+      .onConflictDoUpdate({
+        target: schedulingStandIn.id,
+        set: { data },
+        setWhere: eq(schedulingStandIn.orgId, orgId)
+      })
   )
   if (first) {
     await db.batch([first, ...rest])
   }
 }
 
-export async function removeRecord(id: string): Promise<void> {
-  await db.delete(schedulingStandIn).where(eq(schedulingStandIn.id, id))
+export async function removeRecord(orgId: string, id: string): Promise<void> {
+  await db.delete(schedulingStandIn).where(and(eq(schedulingStandIn.orgId, orgId), eq(schedulingStandIn.id, id)))
 }
