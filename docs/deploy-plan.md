@@ -114,9 +114,10 @@ So event delivery could run on `void/live`, with clients reloading on a gap.
 - **Void platform:** it takes no custom Durable Objects from framework apps, so the rooms run in a small native Void app
   beside the main one, which uses `defineDurableObject`.
 
-[`demos/collab-editor`](../demos/collab-editor/README.md) and [`apps/presence-rooms`](../apps/presence-rooms/README.md)
-run both setups locally. The first one also ran on a Cloudflare account; the second hasn't been deployed yet. The
-presence spec has [the results, and what's still open](../packages/features/presence/docs/spec.md#whats-been-checked).
+[`demos/collab-editor`](../demos/collab-editor/README.md) and
+[`demos/presence-rooms`](../demos/presence-rooms/README.md) run both setups locally. The first one also ran on a
+Cloudflare account; the second hasn't been deployed yet. The presence spec has
+[the results, and what's still open](../packages/features/presence/docs/spec.md#whats-been-checked).
 
 A deploy to a Cloudflare account adds the account's id to `void.lock.json`. In a public repository, leave that change
 out of commits: Void 1.18.1 finds the account again from whoever is signed in.

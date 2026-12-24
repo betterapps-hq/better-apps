@@ -1,6 +1,6 @@
 import { defineHandler } from "void"
-import { letterOf } from "../../../../demos/collab-editor/src/letters"
-import { connectTo } from "../../../../demos/collab-editor/src/text/rooms"
+import { letterOf } from "../../../collab-editor/src/letters"
+import { connectTo } from "../../../collab-editor/src/text/rooms"
 import letterRoom from "../../durable-objects/letter-room"
 import env from "../../env"
 import { isFromApp } from "../../is-from-app"

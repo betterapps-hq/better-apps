@@ -1,15 +1,15 @@
 # Presence rooms app
 
-The rooms of the [collaborative editor](../../demos/collab-editor/README.md) in a [Void](https://void.cloud) app of
-their own, for platforms that don't run Durable Objects from a framework app. It has a class in `durable-objects/` and a
-route in `routes/` for each kind of room:
+The rooms of the [collaborative editor](../collab-editor/README.md) in a [Void](https://void.cloud) app of their own,
+for platforms that don't run Durable Objects from a framework app. It has a class in `durable-objects/` and a route in
+`routes/` for each kind of room:
 
 - `presence-room.ts` shows who has a letter open. Its route hands over every request that no other route takes. What the
   room sends is in the editor's `src/room-rules.ts`.
 - `letter-room.ts` keeps a letter's text. The class is the editor's, in `src/text`. The main app's server gets a page in
   with the secret, and the page connects with the ticket it's given.
 
-Put a secret of at least 32 characters in `apps/presence-rooms/.env`:
+Put a secret of at least 32 characters in `demos/presence-rooms/.env`:
 
 ```sh
 PRESENCE_SECRET=any-text-with-at-least-32-characters
