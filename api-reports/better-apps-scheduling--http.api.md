@@ -130,6 +130,10 @@ export const schedulingHttp: {
             readonly key: "booking-key";
         };
     };
+    readonly answerRequest: {
+        readonly method: "PUT";
+        readonly path: "/bookings/:bookingId/decision";
+    };
     readonly listSchedules: {
         readonly method: "GET";
         readonly path: "/schedules";

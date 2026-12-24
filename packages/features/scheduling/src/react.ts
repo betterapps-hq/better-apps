@@ -339,7 +339,7 @@ function useDecide({ write, refuse }: Pick<ReturnType<typeof useWrites>, "write"
       answer: { status: "confirmed" | "declined"; reason?: string | undefined }
     ): Written<BetterApp, "answerRequest"> =>
       requestId === null
-        ? refuse(new BetterAppsClientError("CONFLICT", "Nothing waits for an answer here.", { status: 0 }))
+        ? refuse(new BetterAppsClientError("CONFLICT", "This isn't waiting for an answer any more.", { status: 0 }))
         : write("answerRequest", { bookingId: id, requestId, ...answer }),
     [write, refuse]
   )

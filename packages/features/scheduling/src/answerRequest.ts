@@ -33,14 +33,17 @@ export async function answerRequest(
         ({ place }, index) => place.requestId === requestId && isStaff(standings[index]!)
       )
       if (asking.length === 0) {
-        throw new SchedulingError("CONFLICT", "This booking has changed since. Look at it again before you answer.")
+        throw new SchedulingError(
+          "CONFLICT",
+          "This booking changed after you opened it. Look at it again, then answer."
+        )
       }
       const dates = asking.filter(({ place }) => place.status === "pending")
       if (dates.length === 0 && asking.some(({ place }) => place.endedBy === "noAnswer")) {
-        refuse({ code: "CLOSED", message: "Nobody answered this in time, so it was declined." })
+        refuse({ code: "CLOSED", message: "Nobody answered in time, so this was declined." })
       }
       if (dates.length === 0 && asking.some((loaded) => toPlaceStatus(loaded).status !== status)) {
-        throw new SchedulingError("CONFLICT", "This doesn't wait for an answer any more.")
+        throw new SchedulingError("CONFLICT", "This isn't waiting for an answer any more.")
       }
       if (dates.length === 0) {
         return
