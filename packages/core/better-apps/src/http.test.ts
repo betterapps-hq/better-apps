@@ -234,6 +234,10 @@ describe("the client of an action with an http", () => {
     expect(requests[0]?.method).toBe("GET")
     expect(requests[0]?.url).not.toContain("secret")
     expect((await client.events.list({ userIds: [] })).input).toEqual({ userIds: [] })
+    expect((await client.events.list({ userIds: ["", "ada"] })).input).toEqual({ userIds: ["", "ada"] })
+    for (const limit of [1e21, 1e-7, -2.5e-9, 0]) {
+      expect((await client.events.list({ limit })).input).toEqual({ limit })
+    }
     expect((await client.events.get({ eventId: "a/b c" })).input).toEqual({ eventId: "a/b c" })
     expect((await client.events.cancel({ eventId: "e1", reason: "Snow", key: "secret" })).input).toEqual({
       eventId: "e1",
@@ -259,6 +263,7 @@ describe("the client of an action with an http", () => {
     expect(await refused(client.events.get({} as { eventId: string }))).toEqual(["INVALID_INPUT", ["eventId"]])
     expect(await refused(client.events.list({ search: { any: 1 } as never }))).toEqual(["INVALID_INPUT", ["search"]])
     expect(await refused(client.events.list({ key: "a\nb" }))).toEqual(["INVALID_INPUT", ["key"]])
+    expect(await refused(client.events.list({ userIds: [""] }))).toEqual(["INVALID_INPUT", ["userIds"]])
     expect(requests).toHaveLength(0)
   })
 

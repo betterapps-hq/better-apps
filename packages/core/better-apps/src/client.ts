@@ -177,6 +177,9 @@ function toTexts(field: string, value: unknown, kind: QueryKind | undefined): st
   }
   if (kind === "list" && Array.isArray(value)) {
     // An empty list is sent as an empty value, so a filter that lets nothing through isn't taken for no filter.
+    if (value.length === 1 && value[0] === "") {
+      throw refuse(field, `"${field}" can't be a list with only empty text.`)
+    }
     return value.length > 0 ? value.map((item: unknown) => toText(field, item)) : [""]
   }
   return [toText(field, value)]

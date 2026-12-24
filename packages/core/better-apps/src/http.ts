@@ -155,7 +155,7 @@ function readField(field: string, texts: readonly string[], kind: QueryKind | un
   switch (kind) {
     case "number":
       // Text that isn't a number stays text, so the action's own schema says what's wrong with it.
-      return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : text
+      return /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(text) ? Number(text) : text
     case "boolean":
       return text === "true" || text === "false" ? text === "true" : text
     case "json":
