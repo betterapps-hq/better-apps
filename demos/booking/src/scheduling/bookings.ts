@@ -21,20 +21,22 @@ export interface Seat {
   date: BookedDate
 }
 
-const seatsWith = (studio: Studio, classId: string, dateId: string, status: BookedDate["status"]): Seat[] =>
+const seatsWith = (studio: Studio, classId: string, dateIds: readonly string[], status: BookedDate["status"]): Seat[] =>
   studio.bookings
     .filter(({ itemId }) => itemId === classId)
     .flatMap((booking) =>
-      booking.dates.filter((date) => date.id === dateId && date.status === status).map((date) => ({ booking, date }))
+      booking.dates
+        .filter((date) => dateIds.includes(date.id) && date.status === status)
+        .map((date) => ({ booking, date }))
     )
 
 /** Who's coming to a class date. */
 export const peopleOn = (studio: Studio, classId: string, dateId: string) =>
-  seatsWith(studio, classId, dateId, "confirmed")
+  seatsWith(studio, classId, [dateId], "confirmed")
 
-/** Who's waiting for a seat on a class date, first in line first. */
-export const waitingOn = (studio: Studio, classId: string, dateId: string) =>
-  seatsWith(studio, classId, dateId, "waitlisted").toSorted((one, other) =>
+/** Who's waiting for a seat on any of these class dates, whoever has waited longest first. */
+export const waitingOn = (studio: Studio, classId: string, ...dateIds: readonly string[]) =>
+  seatsWith(studio, classId, dateIds, "waitlisted").toSorted((one, other) =>
     (one.date.waitingSince ?? "").localeCompare(other.date.waitingSince ?? "")
   )
 

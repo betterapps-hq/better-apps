@@ -285,7 +285,7 @@ export async function fillSeats(orgId: string, itemId: string, dateIds: readonly
   const open = upcomingDates(item, now).map(({ id }) => id)
   if (item.bookedAsWhole) {
     // A place in the class takes a free seat on every date that's left.
-    const waiting = new Set(open.flatMap((id) => waitingOn(studio, item.id, id).map(({ booking }) => booking.id)))
+    const waiting = new Set(waitingOn(studio, item.id, ...open).map(({ booking }) => booking.id))
     for (const bookingId of [...waiting].slice(0, seatsLeftInClass(studio, item, now))) {
       await giveSeat(orgId, { classId: item.id, bookingId })
     }
