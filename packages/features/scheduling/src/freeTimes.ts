@@ -61,12 +61,11 @@ export async function freeTimes(engine: Engine, { userIds, from, to, durationMin
   const free = userIds
     .map((userId) => {
       const { schedule, defaultSchedule } = schedulesOf({ userId, scheduleId: null })
-      const { rows, outside } = daysOf(userId)
-      const busy = [...rows, ...bookedByAddress(userId)].map(toRange).filter(isPresent)
+      const { busy } = daysOf(userId)
       const open = schedule
         ? intersect(openRanges({ schedule, defaultSchedule, hours: null }, asked), [asked])
         : [asked]
-      return subtract(open, merge([...busy, ...outside]))
+      return subtract(open, merge([...busy, ...bookedByAddress(userId).map(toRange).filter(isPresent)]))
     })
     .reduce(intersect)
   const length = durationMinutes === undefined ? null : durationMinutes * minute

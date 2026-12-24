@@ -113,11 +113,17 @@ export async function findIn<Row extends Record<string, unknown>>(
   model: string,
   field: string,
   values: Iterable<string>,
-  where: readonly Where[] = []
+  where: readonly Where[] = [],
+  /** Only these fields, where there are many rows. */
+  select?: readonly (keyof Row & string)[]
 ): Promise<Row[]> {
   const pages = await Promise.all(
     pagesOf(unique(values), listSize).map(async (value) =>
-      db.findMany<Row>({ model, where: [{ field, operator: "in", value }, ...where] })
+      db.findMany<Row>({
+        model,
+        where: [{ field, operator: "in", value }, ...where],
+        ...(select ? { select: [...select] } : {})
+      })
     )
   )
   return pages.flat()

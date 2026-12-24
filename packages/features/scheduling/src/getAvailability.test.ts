@@ -1,5 +1,5 @@
 import type { Actor } from "better-apps"
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it, vi } from "vite-plus/test"
 import {
   at,
   guest,
@@ -253,6 +253,28 @@ describe("getAvailability", () => {
     expect(ten.queries).toBe(one.queries)
     expect(one.queries).toBeLessThanOrEqual(6)
     expect(ten.result.slots).toHaveLength(one.result.slots.length * 10)
+  })
+
+  it("finds everything by an index, and only what's on around that time, so years of events don't slow it down", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const { sqlite } = test.database
+    const prepare = vi.spyOn(sqlite, "prepare")
+    await test.api.getAvailability({ eventTypeId, ...tuesday }, guest)
+    await test.api.getAvailability({ userIds: ["maya", "theo"], ...tuesday }, test.as("maya"))
+    const asked = prepare.mock.calls.map(([sql]) => sql)
+    prepare.mockRestore()
+    const plans = asked.map((sql) =>
+      sqlite
+        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .all()
+        .map(({ detail }) => String(detail))
+        .join(", ")
+    )
+    expect(plans.filter((plan) => !plan.includes("USING INDEX") || plan.includes("SCAN"))).toEqual([])
+    const people = plans.filter((plan) => plan.includes("eventAttendee"))
+    expect(people).toHaveLength(3)
+    expect(people.filter((plan) => !plan.includes("startTime>? AND startTime<?"))).toEqual([])
   })
 
   it("is open day and night when the hours are", async () => {

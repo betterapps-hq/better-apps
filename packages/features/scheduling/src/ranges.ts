@@ -17,6 +17,21 @@ export function merge(ranges: readonly Range[]): Range[] {
   return merged
 }
 
+/** Whether none of some merged ranges overlaps a time. Halves the list each step, since a month has many slots to ask for. */
+export function isClear(ranges: readonly Range[], time: Range): boolean {
+  let [low, high] = [0, ranges.length]
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2)
+    if (ranges[middle]!.end > time.start) {
+      high = middle
+    } else {
+      low = middle + 1
+    }
+  }
+  const next = ranges[low]
+  return next === undefined || next.start >= time.end
+}
+
 /** The time that's in both. Each list has to be merged. */
 export function intersect(a: readonly Range[], b: readonly Range[]): Range[] {
   const shared: Range[] = []

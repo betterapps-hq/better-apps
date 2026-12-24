@@ -4,7 +4,7 @@ import { openRanges, originOf, slotStarts } from "./hours.js"
 import { longestBreak, longestEvent } from "./limits.js"
 import { addDays, dateAt, dayLength, minute, startOfDay } from "./localTime.js"
 import type { Refusal } from "./notice.js"
-import { overlaps, subtract, type Range } from "./ranges.js"
+import { isClear, merge, overlaps, subtract, type Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import {
   attendeeModel,
@@ -19,8 +19,18 @@ import {
 /** A host's hours: the schedule they're booked by, and their default one, whose days off and total count too. */
 export type HostSchedules = { schedule: ScheduleRow | null; defaultSchedule: ScheduleRow | null }
 
-/** What a host has on around some time: events they host or said yes to, and what the app says they're busy with. */
-export type HostDays = { rows: AttendeeRow[]; outside: Range[] }
+const busyFields = ["userId", "eventId", "eventTypeId", "role", "startTime", "busyFrom", "busyTo"] as const
+type BusyRow = Pick<AttendeeRow, (typeof busyFields)[number]>
+
+/** What a host has on around some time. */
+export type HostDays = {
+  /** Events they host or said yes to. */
+  rows: BusyRow[]
+  /** What the app says they're busy with. */
+  outside: Range[]
+  /** All of it, in as few ranges as possible. */
+  busy: Range[]
+}
 
 /** Someone who'd host, with all it takes to say when they can, and whose turn it is. */
 export type Host = HostSchedules &
@@ -72,13 +82,15 @@ async function readBusyTimes({ config }: Engine, userIds: readonly string[], win
   const times = getBusyTimes
     ? await getBusyTimes({ userIds, from: new Date(window.start), to: new Date(window.end) })
     : []
-  return times.map(({ userId, startTime, endTime }) => {
-    const [start, end] = [new Date(startTime).getTime(), new Date(endTime).getTime()]
-    if (Number.isNaN(start) || Number.isNaN(end)) {
-      throw new Error("`getBusyTimes` returned a time that isn't a date.")
-    }
-    return { userId, start, end }
-  })
+  return times
+    .map(({ userId, startTime, endTime }) => {
+      const [start, end] = [new Date(startTime).getTime(), new Date(endTime).getTime()]
+      if (Number.isNaN(start) || Number.isNaN(end)) {
+        throw new Error("`getBusyTimes` returned a time that isn't a date.")
+      }
+      return { userId, start, end }
+    })
+    .filter(({ start, end }) => start < end)
 }
 
 /** What some people have on around a stretch of time, in as many queries for one of them as for fifty. */
@@ -92,29 +104,49 @@ export async function readDays(
   const ids = unique(userIds)
   const window = { start: asked.start - margin, end: asked.end + margin }
   const [rows, outside] = await Promise.all([
-    findIn<AttendeeRow>(engine.db, attendeeModel, "userId", ids, [
-      // By when they start, so a day doesn't read everything that comes after it.
-      {
-        field: "startTime",
-        operator: "gte",
-        value: new Date(window.start - (longestEvent + longestBreak) * minute)
-      },
-      { field: "startTime", operator: "lt", value: new Date(window.end) },
-      { field: "busyTo", operator: "gt", value: new Date(window.start) }
-    ]),
+    findIn<BusyRow>(
+      engine.db,
+      attendeeModel,
+      "userId",
+      ids,
+      [
+        // By when they start, so a day doesn't read everything that comes after it.
+        {
+          field: "startTime",
+          operator: "gte",
+          value: new Date(window.start - (longestEvent + longestBreak) * minute)
+        },
+        { field: "startTime", operator: "lt", value: new Date(window.end) },
+        { field: "busyTo", operator: "gt", value: new Date(window.start) }
+      ],
+      busyFields
+    ),
     readBusyTimes(engine, ids, window)
   ])
   // An app can copy events to a calendar and read that back, so what moves is in there too.
   const own = leaveOut ? [{ start: leaveOut.startTime.getTime(), end: leaveOut.endTime.getTime() }] : []
-  return (userId) => ({
-    rows: rows.filter((row) => row.userId === userId && row.eventId !== leaveOut?.id),
-    outside: outside
-      .filter((time) => time.userId === userId)
-      .flatMap(({ start, end }) => subtract([{ start, end }], own))
-  })
+  const [rowsOf, outsideOf] = [byUser(rows), byUser(outside)]
+  return (userId) => {
+    const theirs = (rowsOf.get(userId) ?? []).filter(({ eventId }) => eventId !== leaveOut?.id)
+    const others = (outsideOf.get(userId) ?? []).flatMap(({ start, end }) => subtract([{ start, end }], own))
+    return { rows: theirs, outside: others, busy: merge([...theirs.map(busyRange).filter(isPresent), ...others]) }
+  }
 }
 
-const busyRange = ({ busyFrom, busyTo }: AttendeeRow): Range | null =>
+function byUser<Item extends { userId: string | null }>(items: readonly Item[]): Map<string | null, Item[]> {
+  const found = new Map<string | null, Item[]>()
+  for (const item of items) {
+    const theirs = found.get(item.userId)
+    if (theirs) {
+      theirs.push(item)
+    } else {
+      found.set(item.userId, [item])
+    }
+  }
+  return found
+}
+
+const busyRange = ({ busyFrom, busyTo }: BusyRow): Range | null =>
   busyFrom && busyTo ? { start: busyFrom.getTime(), end: busyTo.getTime() } : null
 
 /** An event's time with its breaks. */
@@ -133,13 +165,10 @@ function inTheWay({ rows, outside }: HostDays, time: Range) {
   }
 }
 
-export const isFree = (days: HostDays, time: Range): boolean => {
-  const { rows, outside } = inTheWay(days, time)
-  return rows.length === 0 && outside.length === 0
-}
+export const isFree = ({ busy }: Pick<HostDays, "busy">, time: Range): boolean => isClear(busy, time)
 
 /** Says for a local date whether a host has reached a limit of events that day. */
-function dailyLimit(rows: readonly AttendeeRow[], most: number | null, timeZone: string): (start: number) => boolean {
+function dailyLimit(rows: readonly BusyRow[], most: number | null, timeZone: string): (start: number) => boolean {
   if (most === null) {
     return () => false
   }

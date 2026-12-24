@@ -386,7 +386,8 @@ It's the call every visitor makes, so it asks the database the same few question
   rooms pays for one lookup.
 - **Each is one query for everyone**, never one for each host, room or event type. The app's `getBusyTimes` and its
   identity provider are also asked once, with all the ids.
-- **A test counts them**, with 1 host and with 50, and fails when the numbers differ.
+- **A test counts them**, with 1 host and with 50, and fails when the numbers differ. Another fails when one of them
+  reads events from outside the time that's asked about, so it doesn't get slower as the years go by.
 - Moving a booking reads that booking too, and asking when people are free only reads the third and the fourth, and the
   fourth again by address for someone who has booked without signing in. Asking when a resource is free only reads the
   resource, its schedule and its events.
@@ -478,8 +479,20 @@ reads and writes of different people mixed up at random:
 | Someone's address and name are corrected at once                     | Both are saved, on the booking and on its place                 |
 | 200 random bookings, moves and cancellations                         | No one is ever in two places, and every copy matches its source |
 | A list where the app's rule lets few through                         | Nothing is left out or shown twice                              |
+| 300 people book a team of 10 at once                                 | About 270 get in, and the rest are told to try again            |
 | Every call on D1's free plan                                         | 45 queries at most, and as many for 50 events as for 1          |
 | Someone or an organization is removed, a part at a time              | Each part stays under 50 queries                                |
+
+**How long open times take**, on SQLite with 142,800 events and 1.6 million rows of people, on one computer. With half
+as much history it takes just as long:
+
+| Open times of            | A day | A month |
+| ------------------------ | ----- | ------- |
+| 1 host                   | 2 ms  | 3 ms    |
+| 10 hosts who take turns  | 4 ms  | 15 ms   |
+| 50 hosts who take turns  | 16 ms | 67 ms   |
+| 10 hosts who all attend  |       | 22 ms   |
+| 20 people, when all free |       | 27 ms   |
 
 **Before that, a prototype** made all of these but `eventSeriesHost`, `resource` and the three that link to it, and ran
 the same kind of test for what comes later.
