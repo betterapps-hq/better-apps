@@ -111,6 +111,16 @@ describe("hosts who take turns", () => {
     expect(await refusal(bookAt(test, id, "09:00"))).toBe("TAKEN")
   })
 
+  it("gives a slot to whoever's turn it is, also between two of their own", async () => {
+    const test = await setupTeam(nineToTwelve)
+    const { schedules } = await test.api.listSchedules({ userId: "ben" }, test.as("ben"))
+    await test.api.updateSchedule({ scheduleId: schedules[0]!.id, hours: { TU: [["09:15", "12:00"]] } }, test.as("ben"))
+    const id = await openTeam(test, hostedBy("ann", "ben"))
+    expect(await times(test, id)).toEqual(["09:00", "09:15", "10:00", "10:15", "11:00"])
+    expect((await bookAt(test, id, "09:15")).hosts).toEqual(["ann"])
+    expect(await times(test, id)).toEqual(["09:15", "10:15", "11:00"])
+  })
+
   it("lets a call that's cancelled, or goes to someone else, not count as a turn", async () => {
     const test = await setupTeam()
     const id = await openTeam(test, hostedBy("ann", "ben"))
@@ -257,6 +267,29 @@ describe("booking over a conflict with several hosts", () => {
     expect(await refusal(move("11:00", "ann"))).toBe("TAKEN")
     expect((await move("10:00", "ann")).overlaps).toMatchObject([{ userId: "ann" }])
     expect((await move("11:00", "ada")).overlaps).toMatchObject([{ userId: "ben" }])
+  })
+})
+
+describe("a time that a host proposed with another length", () => {
+  it("has to be free for the other host all the way, also over a conflict", async () => {
+    const test = await setupTeam()
+    const settings = { durationMinutes: 30 }
+    const together = await openTeam(test, hostedBy("ann", "ben"), { ...settings, availabilityMethod: "collective" })
+    const bens = await openTeam(test, hostedBy("ben"), settings)
+    const { booking, events } = await test.api.book(
+      { eventTypeId: together, startTime: at("2027-01-05T10:00"), ...visitor },
+      guest
+    )
+    const move = { bookingId: booking.id, eventId: events[0]!.id }
+    const longer = { startTime: at("2027-01-05T11:00"), endTime: at("2027-01-05T12:30") }
+    await test.api.requestReschedule({ ...move, answer: "maybe", proposedTime: longer }, test.as("ann"))
+    // Ben has something on in its second half by then.
+    await test.api.book({ eventTypeId: bens, startTime: at("2027-01-05T11:30"), ...visitor }, guest)
+    const over = { ...move, startTime: longer.startTime, allowConflicts: true }
+    expect(await refusal(test.api.rescheduleBooking(over, test.as("ann")))).toBe("TAKEN")
+    const moved = await test.api.rescheduleBooking(over, test.as("ada"))
+    expect(moved.events[0]).toMatchObject(longer)
+    expect(moved.overlaps).toMatchObject([{ userId: "ben" }])
   })
 })
 

@@ -1,7 +1,7 @@
 // What an app sets up: its hooks, its calendar, its rules, and the mistakes it can make with them.
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
-import { at, guest, openForBooking, refusal, setup, stopTheClock, visitor } from "../test/app.js"
+import { at, guest, openForBooking, refusal, setup, stopTheClock, visitor, weekdays } from "../test/app.js"
 import { SchedulingError } from "./index.js"
 
 stopTheClock()
@@ -77,6 +77,71 @@ describe("before hooks", () => {
       "cancelBookingEvent",
       "cancelBooking"
     ])
+  })
+
+  it("have the app's own fields as its schema returned them, and can change those too", async () => {
+    const minutes = z.object({ minutes: z.string().transform(Number), source: z.string().default("web") })
+    type Minutes = { data?: { minutes: number; source: string } | undefined }
+    const longer = <Input extends Minutes>({ input }: { input: Input }): Input => ({
+      ...input,
+      data: input.data && { ...input.data, minutes: Number(input.data.minutes.toFixed()) + 1 }
+    })
+    const test = setup({
+      additionalFields: z.object({ seats: z.string().transform(Number), source: z.string().default("web") }),
+      data: { eventType: minutes, event: minutes },
+      hooks: {
+        before: {
+          createEventType: longer,
+          updateEventType: longer,
+          updateEvent: longer,
+          book: ({ input }) => {
+            if ((input.additionalFields?.seats ?? 0) > 4) {
+              throw new SchedulingError("FORBIDDEN", "Four at most.")
+            }
+            return input
+          },
+          updateBooking: ({ input: { additionalFields, ...input } }) => ({
+            ...input,
+            additionalFields: additionalFields && { ...additionalFields, seats: additionalFields.seats * 2 }
+          })
+        }
+      }
+    })
+    const maya = test.as("maya")
+    await test.api.createSchedule(
+      { name: "Mornings", timeZone: "Europe/London", hours: weekdays, isDefault: true },
+      maya
+    )
+    const made = await test.api.createEventType({ title: "Call", isPublic: true, data: { minutes: "5" } }, maya)
+    const eventTypeId = made.eventType.id
+    const typeData = async () => (await test.api.getEventType({ eventTypeId }, maya)).eventType.data
+    expect(await typeData()).toEqual({ minutes: 6, source: "web" })
+    await test.api.updateEventType({ eventTypeId, data: { minutes: "8", source: "desk" } }, maya)
+    expect(await typeData()).toEqual({ minutes: 9, source: "desk" })
+    const input = { eventTypeId, startTime: ten, ...visitor }
+    const book = async (fields: object) => test.api.book({ ...input, additionalFields: fields as never }, guest)
+    expect(await refusal(book({ seats: "5" }))).toBe("FORBIDDEN")
+    expect(await refusal(book({ seats: 2 }))).toBe("INVALID_INPUT")
+    const { booking, events, key } = await book({ seats: "2" })
+    expect(booking.additionalFields).toEqual({ seats: 2, source: "web" })
+    const about = { bookingId: booking.id, key: key ?? "" }
+    const changed = await test.api.updateBooking({ ...about, additionalFields: { seats: "3" } }, guest)
+    expect(changed.booking.additionalFields).toEqual({ seats: 6, source: "web" })
+    // What isn't sent stays as it is, and no hook doubles it again.
+    const renamed = await test.api.updateBooking({ ...about, name: "Victor" }, guest)
+    expect(renamed.booking).toMatchObject({ name: "Victor", additionalFields: { seats: 6 } })
+    const { event } = await test.api.updateEvent({ eventId: events[0]!.id, data: { minutes: "1" } }, maya)
+    expect(event.data).toEqual({ minutes: 2, source: "web" })
+  })
+
+  it("have to return the app's own fields as JSON", async () => {
+    const test = setup({
+      additionalFields: z.object({ goal: z.string() }),
+      hooks: { before: { book: ({ input }) => ({ ...input, additionalFields: { goal: new Date() } as never }) } }
+    })
+    const { id: eventTypeId } = await openForBooking(test)
+    const input = { eventTypeId, startTime: ten, ...visitor, additionalFields: { goal: "Learn" } }
+    await expect(test.api.book(input, guest)).rejects.toThrow("as an object of JSON")
   })
 
   it("can narrow what someone finds, also while a booking moves", async () => {

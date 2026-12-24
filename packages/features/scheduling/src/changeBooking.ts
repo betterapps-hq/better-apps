@@ -1,6 +1,6 @@
 import { isStaff, whoActs, type ShownBooking } from "./access.js"
 import { isFree, readOverlaps, teamAt, withBreaks, type Host } from "./availability.js"
-import { checkAdditionalFields } from "./book.js"
+import { checkAdditionalFields, keptAdditionalFields } from "./book.js"
 import { byForDate, changeOpened, dateIn, isTheirs, requireTheirs } from "./bookingChange.js"
 import { byStaff, changeBooking, changeEvent, changePlace, logEvent, send } from "./change.js"
 import { changesIn } from "./changesIn.js"
@@ -63,11 +63,12 @@ export async function rescheduleBooking(
       }
       const request = requestIn(hosts)
       const isProposed = request?.proposedStartTime?.getTime() === start
-      const bookable = bookableOf(event)
+      const usual = bookableOf(event)
       const end =
         isProposed && request.proposedEndTime
           ? request.proposedEndTime.getTime()
-          : start + bookable.durationMinutes * minute
+          : start + usual.durationMinutes * minute
+      const bookable = { ...usual, durationMinutes: (end - start) / minute }
       const busy = withBreaks(start, end, event.settings)
       await readNumbers(draft, [...hostIds(loaded), booking.userId].filter(isPresent))
       const refs = { orgId: event.orgId, hosts: await hostsOf(engine, loaded) }
@@ -215,7 +216,7 @@ export async function requestReschedule(
       changePlace(draft, place, answer === "no" && place.status === "pending" ? { status: "declined", ...ending } : {})
       if (answer === "no" && event.status === "scheduled") {
         changeEvent(draft, event, { status: "cancelled", ...ending })
-        await release(draft, [loaded])
+        release(draft, [loaded])
       }
       logEvent(draft, event, "rescheduleRequested", { bookingId: booking.id })
       setTimer(draft, event)
@@ -320,7 +321,7 @@ export async function cancelBooking(
       }
       if (open.length > 0) {
         const ending = { ...opened, dates: open.map(({ loaded }) => loaded) }
-        await endPlaces(draft, [ending], { status: "cancelled", reason })
+        endPlaces(draft, [ending], { status: "cancelled", reason })
       }
     }
   })
@@ -346,7 +347,7 @@ export async function cancelBookingEvent(
       if (refusal) {
         refuse(refusal)
       }
-      await endPlaces(draft, [{ ...opened, dates: [loaded] }], { status: "cancelled", reason })
+      endPlaces(draft, [{ ...opened, dates: [loaded] }], { status: "cancelled", reason })
     }
   })
   return shown
@@ -367,13 +368,14 @@ export async function updateBooking(
       // It changes who's coming on every date, so it takes the right to each of them.
       allow: ({ standings }) => requireTheirs(engine, standings.length > 0 && standings.every(isTheirs)),
       by: ({ booking, standings }) => whoActs(engine, booking, standings[0]!),
-      work: async (draft, current, { bookingId: _, key: _key, additionalFields, ...fields }) => {
+      check: async (input) => (input.additionalFields === undefined ? input : checkAdditionalFields(config, input)),
+      work: (draft, current, { bookingId: _, key: _key, additionalFields, ...fields }) => {
         const { booking, events, directory } = current
         const update = withoutUndefined({
           ...fields,
           ...(additionalFields === undefined
             ? {}
-            : { additionalFields: await checkAdditionalFields(config, additionalFields) })
+            : { additionalFields: keptAdditionalFields(config, additionalFields) })
         })
         const changed = changesIn(booking, update)
         if (changed.length === 0) {

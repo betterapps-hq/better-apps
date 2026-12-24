@@ -35,14 +35,14 @@ export function confirmPlace(draft: Draft, { hosts, place }: Pick<BookedEvent, "
 }
 
 /** Saves which dates of some bookings ran out, as their timers would, and tells the app. */
-async function endRunOut(draft: Draft, bookings: readonly Omit<Ending, "dates">[]): Promise<void> {
+function endRunOut(draft: Draft, bookings: readonly Omit<Ending, "dates">[]): void {
   const endings = bookings
     .map((opened) => ({ ...opened, dates: opened.events.filter(({ ranOut }) => ranOut) }))
     .filter(({ dates }) => dates.length > 0)
   if (endings.length > 0) {
     // Nobody did this, whoever makes the change it's part of.
     const byRule: Draft = { ...draft, by: { changedBy: "noAnswer", userId: null } }
-    await endPlaces(byRule, endings, { status: "declined", reason: null })
+    endPlaces(byRule, endings, { status: "declined", reason: null })
   }
 }
 
@@ -51,7 +51,7 @@ export async function expireRequest(engine: Engine, { bookingId }: { bookingId: 
   await makeChange(engine, async (draft) => {
     const loaded = await loadBooking(engine, bookingId)
     if (loaded?.events.some(({ ranOut }) => ranOut)) {
-      await endRunOut(draft, [{ ...loaded, directory: await readDirectory(engine, peopleIn(loaded.events)) }])
+      endRunOut(draft, [{ ...loaded, directory: await readDirectory(engine, peopleIn(loaded.events)) }])
     }
   })
 }
@@ -89,7 +89,7 @@ export async function endInTheWay(
     return false
   }
   const directory = await readDirectory(engine, peopleIn(events))
-  await endRunOut(
+  endRunOut(
     draft,
     bookings.map((loaded) => ({ ...loaded, directory }))
   )

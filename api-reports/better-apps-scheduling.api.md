@@ -806,10 +806,10 @@ export type When = Date | string;
 // dist/calls.d.ts:56:9 - (ae-forgotten-export) The symbol "BookingAnswer" needs to be exported by the entry point index.d.ts
 // dist/groupByDay.d.ts:12:5 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:27:5 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:78:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:104:5 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:128:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:134:5 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:81:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:107:5 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:131:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:137:5 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

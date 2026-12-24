@@ -202,8 +202,13 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
   const writes = new Map<string, Promise<Answer>>()
   /** The id that each booking was sent with, until there's an answer to it. */
   const idempotencyKeys = new Map<string, string>()
-  /** Which key opens a booking now, by the one it had before its address changed. */
+  /** The key a booking got when its address changed, by the one it had before. */
   const newKeys = new Map<string, string>()
+  /** The key that opens a booking now. A page that still has its first one can be several behind. */
+  const currentKey = (key: string): string => {
+    const next = newKeys.get(key)
+    return next === undefined ? key : currentKey(next)
+  }
 
   const readAt = (key: string) => store.getSnapshot().reads[key]
   const put = (key: string, change: Partial<Read>) =>
@@ -215,7 +220,7 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
   /** Makes a call, with the key that opens the booking now. */
   const send = async (name: CallName, input: Answer, signal: AbortSignal) => {
     const key = input.key as string | undefined
-    const answer = await api[name](key === undefined ? input : { ...input, key: newKeys.get(key) ?? key }, { signal })
+    const answer = await api[name](key === undefined ? input : { ...input, key: currentKey(key) }, { signal })
     return toShown(answer)
   }
 
@@ -300,11 +305,12 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
       idempotencyKeys.set(key, crypto.randomUUID())
     }
     const idempotencyKey = idempotencyKeys.get(key)
+    const sentKey = typeof input.key === "string" ? currentKey(input.key) : null
     try {
       const answer = await send(name, { ...(idempotencyKey ? { idempotencyKey } : {}), ...input }, signal)
       idempotencyKeys.delete(key)
-      if (typeof answer.key === "string" && typeof input.key === "string") {
-        newKeys.set(input.key, answer.key)
+      if (typeof answer.key === "string" && sentKey !== null && answer.key !== sentKey) {
+        newKeys.set(sentKey, answer.key)
       }
       outdate(answer)
       return answer

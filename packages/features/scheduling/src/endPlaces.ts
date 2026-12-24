@@ -13,11 +13,11 @@ export type Ending = Pick<OpenBooking, "booking" | "events" | "directory"> & { d
  * Ends what bookings have on some dates, because it was given up or a host said no. A call that nobody else booked is
  * cancelled with it. Each booking has a message of its own.
  */
-export async function endPlaces(
+export function endPlaces(
   draft: Draft,
   endings: readonly Ending[],
   { status, reason }: { status: "cancelled" | "declined"; reason: string | null }
-): Promise<void> {
+): void {
   const { changedBy, userId } = draft.by
   const ending = { reason, endedBy: changedBy, endedById: userId }
   const ended = endings.map(({ dates, ...opened }) => ({
@@ -40,7 +40,7 @@ export async function endPlaces(
       setTimer(draft, event)
     }
   }
-  await release(
+  release(
     draft,
     endings.flatMap(({ dates }) => dates)
   )

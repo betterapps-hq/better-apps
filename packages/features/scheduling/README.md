@@ -242,7 +242,8 @@ starts with, and `limits` the most of everything.
 ### Checks before a call
 
 `hooks.before` has one for every call that changes something, and for `getAvailability`. It returns the input, changed
-or not, or throws to refuse:
+or not, or throws to refuse. It gets `data` and `additionalFields` as your schemas returned them, and what it makes of
+them is saved without going through the schemas again:
 
 ```ts
 scheduling({

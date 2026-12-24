@@ -25,6 +25,8 @@ type Change<Input> = {
   allow: (opened: OpenBooking, input: Input) => void
   /** Who does it, for the log and the messages. */
   by: (opened: OpenBooking, input: Input) => Draft["by"]
+  /** Checks what the app keeps with it by the app's own schema, before the hook gets it. */
+  check?: (asked: Input) => Promise<Input>
   work: (draft: Draft, opened: OpenBooking, input: Input) => Promise<Overlap[] | void> | Overlap[] | void
 }
 
@@ -39,11 +41,11 @@ export async function changeOpened<Input extends OfBooking>(
   name: string,
   asked: Input,
   schema: StandardSchemaV1<unknown, Input>,
-  { allow, by, work }: Change<Input>
+  { allow, by, check, work }: Change<Input>
 ): Promise<Changed> {
   const before = await openBooking(engine, asked)
   allow(before, asked)
-  const input = await runHook(engine, name, asked, schema, {
+  const input = await runHook(engine, name, check ? await check(asked) : asked, schema, {
     booking: toBooking(before),
     events: before.events.map((event) => toBookingEvent(event, before.directory, { now: engine.now }))
   })

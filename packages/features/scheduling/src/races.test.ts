@@ -83,8 +83,15 @@ function named<Row>(row: Record<string, unknown>): Row {
 /** Events that hosts were put on, which nothing refuses. `over` are the ones that the answer said were in the way. */
 type PutOn = { all: Set<string>; over: Set<string> }
 
-/** Fails when someone is in two places, or when a value that's kept twice isn't the same in both. */
-function checkEverything(test: Pick<TestApp, "database">, { all, over }: PutOn = { all: new Set(), over: new Set() }) {
+/**
+ * Fails when someone is in two places, or when a value that's kept twice isn't the same in both. A turn that's given back
+ * is settled just after it's saved, so while other calls are still going that isn't looked at.
+ */
+function checkEverything(
+  test: Pick<TestApp, "database">,
+  { all, over }: PutOn = { all: new Set(), over: new Set() },
+  { isStillGoing = false } = {}
+) {
   const { places: placeRows, events: eventRows, log, typeHosts, bookings } = tables(test)
   // The others only keep a number.
   const places = placeRows.map((row) => named<Place>(row)).filter(({ eventId }) => eventId !== null)
@@ -146,8 +153,13 @@ function checkEverything(test: Pick<TestApp, "database">, { all, over }: PutOn =
     named<{ userId: string; eventTypeId: string; lastTurnAt: number | null }>(row)
   )) {
     const turns = busy.filter((place) => place.userId === userId && place.eventTypeId === eventTypeId)
-    if (turns.some(({ createdAt }) => createdAt > (lastTurnAt ?? 0))) {
+    const newest = Math.max(0, ...turns.map(({ createdAt }) => createdAt))
+    if (newest > (lastTurnAt ?? 0)) {
       problems.push(`${userId} had a turn that doesn't count`)
+    }
+    // Turns that are given in the same millisecond get one after the other.
+    if (!isStillGoing && (lastTurnAt ?? 0) > newest + 1000) {
+      problems.push(`${userId} gave a turn back that still counts`)
     }
   }
   const entries = log.map((row) => named<{ eventId: string; logKey: string }>(row))
@@ -463,6 +475,28 @@ describe("at the same moment", () => {
     checkEverything(test)
   })
 
+  it("gives every turn back when several of a host's calls are cancelled at once", async () => {
+    const test = await setupTeam(undefined, {}, { isShuffled: true })
+    const eventTypeId = await openTeam(test, hostedBy("ann", "ben"))
+    const bookAt = async (hour: number) => {
+      test.goTo(new Date(at("2027-01-04T08:00").getTime() + hour * 60 * 60_000))
+      const input = { eventTypeId, startTime: new Date(ten.getTime() + hour * 60 * 60_000), hostId: "ann" }
+      return test.api.book({ ...input, ...visitor }, test.as("ada"))
+    }
+    for (let round = 0; round < 8; round += 1) {
+      const booked = [await bookAt(0), await bookAt(1), await bookAt(2), await bookAt(3)]
+      await Promise.all(
+        booked.slice(1).map(async ({ booking }) => test.api.cancelBooking({ bookingId: booking.id }, test.as("ada")))
+      )
+      checkEverything(test)
+      await test.api.cancelBooking({ bookingId: booked[0]!.booking.id }, test.as("ada"))
+      checkEverything(test)
+      expect(await test.api.getBooking({ bookingId: booked[0]!.booking.id })).toMatchObject({
+        booking: { status: "cancelled" }
+      })
+    }
+  })
+
   it("books once when it's sent five times, whoever's turn it is by then", async () => {
     const test = await setupTeam(undefined, {}, { isShuffled: true })
     const eventTypeId = await openTeam(test, hostedBy("ann", "ben", "cat", "dan"), {
@@ -581,13 +615,15 @@ describe("at the same moment", () => {
       await Promise.all(
         Array.from({ length: 8 }, async () => {
           for (let round = 0; round < 12; round += 1) {
+            // Two people never book in the same millisecond, or it can't be told whose turn was last.
+            vi.setSystemTime(Date.now() + 1)
             const made = await run(test.api.book({ eventTypeId, startTime: anyTime(), ...visitor }, guest))
             if (made) {
               const bookingId = made.booking.id
               const move = { bookingId, eventId: made.events[0]!.id, key: made.key ?? "" }
               await run(test.api.rescheduleBooking({ ...move, startTime: anyTime() }, guest))
               await run(test.api.rescheduleBooking({ ...move, startTime: anyTime() }, guest))
-              checkEverything(test)
+              checkEverything(test, undefined, { isStillGoing: true })
               await run(test.api.cancelBooking({ bookingId, key: move.key }, guest))
             }
           }

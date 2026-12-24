@@ -2,7 +2,7 @@ import type { Actor, SubjectRef, Where } from "better-apps"
 import type { EventTypeHostInput } from "./callInputs.js"
 import { byStaff, change, claim, create, logEventType, makeChange, send } from "./change.js"
 import { changesIn } from "./changesIn.js"
-import { checkData, withoutUndefined, type Config } from "./config.js"
+import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
 import { decodeCursor, pageLimit, toPage } from "./cursor.js"
 import {
   engineOf,
@@ -380,18 +380,23 @@ function withSettings(before: EventTypeSettings, { opensAt, closesAt, ...others 
   return settings
 }
 
-async function prepare(
+/** Checks what the app keeps with it by the app's own schema, before the hook gets it. */
+async function checkOwn<Input extends { data?: unknown }>({ options }: Config, input: Input): Promise<Input> {
+  return { ...input, data: (await checkData(options.data?.eventType, input.data, "data")) ?? undefined }
+}
+
+function prepare(
   engine: Engine,
   { title, hosts, data, orgId, ...settings }: Parsed<"createEventType">,
   actor: Actor | null
-): Promise<{ row: EventTypeRow; hosts: EventTypeHostRow[] }> {
+): { row: EventTypeRow; hosts: EventTypeHostRow[] } {
   const { config, now } = engine
   const row: EventTypeRow = {
     id: crypto.randomUUID(),
     orgId: orgId ?? orgOf(actor),
     title,
     settings: withSettings(config.eventTypeSettings, settings as SettingsInput),
-    data: await checkData(config.options.data?.eventType, data, "data"),
+    data: keptData(config.options.data?.eventType, data, "data"),
     createdBy: actor?.userId ?? null,
     archivedAt: null,
     lastNumber: 0,
@@ -431,13 +436,14 @@ export async function createEventType(
   if (!engine.trusted && asked.orgId !== undefined) {
     refuseInput("Only the app's server can say which organization it's for.", ["orgId"])
   }
-  const wanted = await prepare(engine, asked, actor)
+  const checked = await checkOwn(config, asked)
+  const wanted = prepare(engine, checked, actor)
   const record = toEventType(wanted.row, wanted.hosts, await readDirectory(engine, idsOf(wanted.hosts)))
   if (!(await canManage(engine, { eventType: { ...record, id: null } }, idsOf(wanted.hosts)))) {
     forbid("You can't make this event type.")
   }
-  const input = await runHook(engine, "createEventType", asked, config.inputs.createEventType)
-  const { row, hosts } = await prepare(engine, input, actor)
+  const input = await runHook(engine, "createEventType", checked, config.inputs.createEventType)
+  const { row, hosts } = prepare(engine, input, actor)
   requireTeam(engine, row, hosts)
   await requireHosts(engine, row.orgId, hosts)
   const eventType = toEventType(row, hosts, await readDirectory(engine, idsOf(hosts)))
@@ -499,7 +505,8 @@ export async function updateEventType(
     return opened
   }
   const before = await open()
-  const input = await runHook(engine, "updateEventType", asked, config.inputs.updateEventType, {
+  const checked = asked.data === undefined ? asked : await checkOwn(config, asked)
+  const input = await runHook(engine, "updateEventType", checked, config.inputs.updateEventType, {
     eventType: before.record
   })
   await makeChange(
@@ -513,7 +520,7 @@ export async function updateEventType(
       const update = {
         title: title ?? row.title,
         settings: withSettings(row.settings, settings as SettingsInput),
-        data: data === undefined ? row.data : await checkData(config.options.data?.eventType, data, "data"),
+        data: data === undefined ? row.data : keptData(config.options.data?.eventType, data, "data"),
         archivedAt: isArchived === undefined ? row.archivedAt : archivedAt
       }
       const directory = named ? await readDirectory(engine, idsOf(hosts)) : noDirectory

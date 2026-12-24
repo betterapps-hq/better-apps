@@ -3,7 +3,7 @@ import { showBooking, standingsIn, type OpenBooking } from "./access.js"
 import { readOverlaps, teamAt, withBreaks, type Host } from "./availability.js"
 import { byStaff, claim, create, logEvent, makeChange, send, type Draft } from "./change.js"
 import { toText } from "./changesIn.js"
-import { checkData, type Config } from "./config.js"
+import { checkData, keptData, type Config } from "./config.js"
 import { engineOf, membersAmong, type Context, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
 import { isOpenNow, isStaffOf, openEventType, readHosts, type OpenEventType } from "./eventTypes.js"
@@ -45,9 +45,18 @@ export type Booked = {
 
 type BookInput = Parsed<"book">
 
-/** The size of what an app's form asked, as it's saved. */
-export async function checkAdditionalFields(config: Config, value: unknown): Promise<Record<string, unknown> | null> {
-  const fields = await checkData(config.options.additionalFields, value, "additionalFields")
+/** What an app's form asked, before the app's hook gets it. */
+export async function checkAdditionalFields<Input extends { additionalFields?: unknown }>(
+  { options }: Config,
+  input: Input
+): Promise<Input> {
+  const fields = await checkData(options.additionalFields, input.additionalFields, "additionalFields")
+  return { ...input, additionalFields: fields ?? undefined }
+}
+
+/** The same as it's saved, after the hook. */
+export function keptAdditionalFields(config: Config, value: unknown): Record<string, unknown> | null {
+  const fields = keptData(config.options.additionalFields, value, "additionalFields")
   const most = config.limits.additionalFieldsSize
   if (fields && new TextEncoder().encode(JSON.stringify(fields)).length > most) {
     refuseInput(`The \`additionalFields\` can be ${most} bytes at most.`, ["additionalFields"])
@@ -334,9 +343,10 @@ export async function book(config: Config, context: Context, asked: BookInput): 
     opened.isManager || !asked.allowConflicts || (asked.hostId ?? ownId) === ownId,
     "Only a manager can book over something in someone else's calendar."
   )
-  const input = await runHook(engine, "book", asked, config.inputs.book, { eventType: opened.record })
+  const checked = await checkAdditionalFields(config, asked)
+  const input = await runHook(engine, "book", checked, config.inputs.book, { eventType: opened.record })
   const { hostId = ownId, startTime, allowConflicts = false } = input
-  const additionalFields = await checkAdditionalFields(config, input.additionalFields)
+  const additionalFields = keptAdditionalFields(config, input.additionalFields)
   const { row } = opened
   const booker = await readBooker(engine, input, row.orgId)
   if (hostId !== undefined && !opened.hosts.some(({ userId }) => userId === hostId)) {

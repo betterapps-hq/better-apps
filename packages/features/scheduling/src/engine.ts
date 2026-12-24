@@ -20,6 +20,8 @@ export type Engine = {
   identity: Identity
   subjects: Subjects
   emit: Context["emit"]
+  /** Reports what failed once a change was saved, since the change itself went through. */
+  reportError: Context["reportError"]
   now: Date
   /** Who's asking, or `null` for a visitor, the app's server and a timer. */
   actor: Actor | null
@@ -47,13 +49,14 @@ export async function readVerifiedEmail(identity: Identity, actor: Actor | null)
 }
 
 export function engineOf(config: Config, context: Context): Engine {
-  const { db, identity, subjects, emit, now, actor, request, trusted } = context
+  const { db, identity, subjects, emit, reportError, now, actor, request, trusted } = context
   return {
     config,
     db,
     identity,
     subjects,
     emit,
+    reportError,
     now,
     actor,
     request,
@@ -72,6 +75,10 @@ export function engineFor(config: Config, _event: BetterAppsEvent, context: Even
     identity,
     subjects,
     emit,
+    // Core reports what a subscriber throws and gives it the event again, which then finds nothing left to change.
+    reportError: (error) => {
+      throw error
+    },
     now: new Date(),
     actor: null,
     request: null,

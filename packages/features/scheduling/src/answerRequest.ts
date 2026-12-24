@@ -49,7 +49,7 @@ export async function answerRequest(
         return
       }
       if (status === "declined") {
-        await endPlaces(draft, [{ ...opened, dates }], { status, reason })
+        endPlaces(draft, [{ ...opened, dates }], { status, reason })
         return
       }
       const events = dates.map((loaded) => ({ loaded, before: statusBefore(loaded) }))

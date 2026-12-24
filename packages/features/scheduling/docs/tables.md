@@ -207,9 +207,10 @@ erDiagram
   `userId` and no `orgId`. A location's has no `userId`.
 - **`lastTurnAt` is when a host was last picked.** Round robin reads it for turns, `maxFairness` for who shows no slots,
   and groups for their own turns. When a call is cancelled or goes to another host, it's set back to when the host got
-  the newest one they still have of that type, which is one lookup in `eventAttendee`. That's only saved when it hasn't
-  changed since it was read, so a booking at that moment still counts. An event type's `availabilityMethod`,
-  `hideHostEmail` and `showAttendees` are in its `settings`.
+  the newest one they still have of that type, which is one lookup in `eventAttendee`. That happens right after the
+  cancellation is saved, so when two are cancelled at the same moment, neither goes back to the other. It's only saved
+  when it hasn't changed since it was read, so a booking at that moment still counts. An event type's
+  `availabilityMethod`, `hideHostEmail` and `showAttendees` are in its `settings`.
 - **When a host asks to move a call, their `answer`, `comment` and proposed time are in their own `eventAttendee` row**,
   as an attendee's are in theirs. When a manager asks, they're in the first host's.
 - **`answeredAt` says which time an answer was about.** When an event moves, earlier answers are shown as
@@ -337,8 +338,8 @@ each is there for a search or a check that would be slow or wrong without it:
 
 - **`logKey` and `defaultKey` aren't copies.** A `logKey` has the number a change took, which is nowhere else, and only
   a default schedule has a `defaultKey`.
-- **Each is written in the same write as what it copies**, so the two never differ. A test compares them after hundreds
-  of random changes.
+- **Each is written in the same write as what it copies**, so the two never differ. Only a `lastTurnAt` that goes back
+  is written just after it. A test compares them after hundreds of random changes.
 - **An event's own `title`, `description`, `timeZone` and `settings` aren't copies to keep up.** They're what was
   booked, and stay as they were when the event type changes. Neither are an event's own resources and hosts, which start
   as its class's and can change alone.
