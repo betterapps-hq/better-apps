@@ -1,9 +1,10 @@
 // What a change does to the rows of everyone in an event: when they're busy, what a host asks, and whose turn it was.
 import type { WriteOperation } from "better-apps"
 import { withBreaks } from "./availability.js"
-import { change, changePlace, create, takeNumber, type Draft } from "./change.js"
+import { change, changePlace, create, type Draft } from "./change.js"
 import { findIn, isPresent, unique, type Engine } from "./engine.js"
 import type { LoadedEvent } from "./load.js"
+import { takeNextNumbers, takeNumber } from "./numbers.js"
 import { attendeeModel, eventTypeHostModel, type AttendeeRow, type EventRow, type EventTypeHostRow } from "./schema.js"
 
 export const hostIds = ({ hosts }: Pick<LoadedEvent, "hosts">): string[] =>
@@ -38,18 +39,13 @@ export function addHost(draft: Draft, event: EventRow, userId: string, earlier?:
   const { now } = draft.engine
   const { startTime, endTime, settings, status } = event
   const busy = status === "scheduled" ? withBreaks(startTime.getTime(), endTime.getTime(), settings) : null
-  const time = {
-    busyFrom: busy && new Date(busy.start),
-    busyTo: busy && new Date(busy.end),
-    busyNumber: takeNumber(draft, userId)
-  }
+  const time = { busyFrom: busy && new Date(busy.start), busyTo: busy && new Date(busy.end) }
   if (!earlier) {
-    return create(
-      draft,
-      attendeeModel,
-      newRow(event, { role: "host", bookingId: null, userId, email: null, ...time }, now)
-    )
+    const busyNumber = takeNumber(draft, userId)
+    const place: NewPlace = { role: "host", bookingId: null, userId, email: null, ...time, busyNumber }
+    return create(draft, attendeeModel, newRow(event, place, now))
   }
+  takeNextNumbers(draft, [userId])
   changePlace(draft, earlier, { ...time, startTime, status: "confirmed", createdAt: now })
   return earlier
 }
@@ -80,8 +76,7 @@ export function occupy(
     changePlace(draft, host, {
       startTime,
       busyFrom: new Date(busy.start),
-      busyTo: new Date(busy.end),
-      ...(host.userId === null ? {} : { busyNumber: takeNumber(draft, host.userId) })
+      busyTo: new Date(busy.end)
     })
   }
   if (place) {
@@ -89,10 +84,10 @@ export function occupy(
     changePlace(draft, place, {
       startTime,
       busyFrom: hasPlace ? startTime : null,
-      busyTo: hasPlace ? endTime : null,
-      ...(isByBooker && place.userId !== null ? { busyNumber: takeNumber(draft, place.userId) } : {})
+      busyTo: hasPlace ? endTime : null
     })
   }
+  takeNextNumbers(draft, [...hostIds({ hosts }), ...(isByBooker && place ? [place.userId] : [])].filter(isPresent))
 }
 
 /**

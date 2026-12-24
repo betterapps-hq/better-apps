@@ -1,7 +1,7 @@
 import type { Where, WriteOperation } from "better-apps"
 import { toJson } from "./config.js"
 import type { Engine } from "./engine.js"
-import { isPresent, pagesOf, unique } from "./engine.js"
+import { isPresent, pagesOf } from "./engine.js"
 import { SchedulingError } from "./errors.js"
 import {
   attendeeModel,
@@ -126,41 +126,6 @@ export function logEvent(
   const lastNumber = event.lastNumber + 1
   change(draft, eventModel, event, { lastNumber })
   log(draft, `event:${event.id}:${lastNumber}`, { type, eventId: event.id, bookingId, details })
-}
-
-/** Reads the last number of everyone whose time a change sets. It has to come before what the change is decided by. */
-export async function readNumbers(draft: Draft, userIds: readonly string[]): Promise<void> {
-  const { db } = draft.engine
-  await Promise.all(
-    unique(userIds).map(async (userId) => {
-      const [last] = await db.findMany<Pick<AttendeeRow, "busyNumber">>({
-        model: attendeeModel,
-        where: [
-          { field: "userId", value: userId },
-          { field: "busyNumber", operator: "ne", value: null }
-        ],
-        sortBy: { field: "busyNumber", direction: "desc" },
-        limit: 1,
-        select: ["busyNumber"]
-      })
-      draft.numbers.set(userId, last?.busyNumber ?? 0)
-    })
-  )
-}
-
-/** Someone's next number, for the row that says when they're busy. */
-export function takeNumber(draft: Draft, userId: string): number {
-  const last = draft.numbers.get(userId)
-  if (last === undefined) {
-    throw new Error("A number was taken before it was read.")
-  }
-  const busyNumber = last + 1
-  draft.numbers.set(userId, busyNumber)
-  claim(draft, attendeeModel, [
-    { field: "userId", value: userId },
-    { field: "busyNumber", value: busyNumber }
-  ])
-  return busyNumber
 }
 
 /** Adds a message for the app, or an internal one for scheduling itself. */

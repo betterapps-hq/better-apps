@@ -203,5 +203,5 @@ the filters on `data`, and an event's `booking`.
 
 **The hooks for calls and appointments are built**: `useAvailability` for event types and for people, `useBooking`,
 `useBookings`, `useEvent`, `useEvents`, `useEventType`, `useEventTypes`, `useSchedules` and `useSchedule`. Their tests
-run them in React against the real calls. The others, and what's about classes, requests, waitlists and rooms, haven't
-been tried.
+run them in React against the real calls. The others aren't built yet, and neither is what these do for classes,
+requests, waitlists and rooms.

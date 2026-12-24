@@ -73,10 +73,13 @@ const links = defineFeature({
   }
 })
 
-/** Lets every read and write wait a random number of turns, so what different people do is mixed up. */
+/**
+ * Lets every read and write wait a random number of turns, so what different people do is mixed up. Now and then one is
+ * held up for so long that others get several things done meanwhile.
+ */
 export function shuffled(database: DatabaseAdapterFactory): DatabaseAdapterFactory {
   const wait = async () => {
-    for (let turns = Math.floor(Math.random() * 4); turns > 0; turns -= 1) {
+    for (let turns = Math.floor(Math.random() * (Math.random() < 0.02 ? 400 : 4)); turns > 0; turns -= 1) {
       await new Promise((resolve) => setImmediate(resolve))
     }
   }

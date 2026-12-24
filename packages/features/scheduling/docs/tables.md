@@ -443,14 +443,16 @@ Five details make it work:
   to be off, and it's on by default.
 - **Numbers never go back down while someone has an account.** Rows stay when an event is cancelled or a host is swapped
   out. When `removeOrganization` deletes the row with someone's last number, or `removeUser` with an `orgId` empties it,
-  one row stays with only their `userId` and `busyNumber`, and no event. `moveUser` gives each booking it moves the new
+  they get a row with only their `userId` and `busyNumber`, and no event. `moveUser` gives each booking it moves the new
   account's next number. When someone is removed altogether, their numbers go too, since those are kept with their id.
 - **What ran out is over at its `answerBy`.** Reading someone's day or a room's, or counting places, leaves it out. A
   change that needs that time or place ends it first, in the same change and with its message, when the timer hasn't
   yet.
 - **A number that was taken stays taken.** When someone's time changes, such as a call that moves or a second yes, their
-  row takes the next number, and a row without times keeps the old one, as for a host who was swapped out. Otherwise a
-  slower booking could take the old number and land on the same time.
+  row keeps the number it has, and the next one goes on a row without an event. A row without times keeps its number
+  too, as for a host who was swapped out. If a number came free again, a booking that was held up could take it, without
+  having seen what was booked and moved in the meantime, and land on the same time. Rows that only keep a number go
+  after an hour, once there's a later one.
 
 ## What was tested
 
@@ -477,6 +479,7 @@ reads and writes of different people mixed up at random:
 | An event is moved while its reminder is being sent                   | The reminder for the new time is sent too                       |
 | Three managers give an event type to someone else at once            | One of the three has it                                         |
 | Someone's address and name are corrected at once                     | Both are saved, on the booking and on its place                 |
+| 8 people book one day, move and cancel, and some are held up         | No host is ever in two places, alone or in a team               |
 | 200 random bookings, moves and cancellations                         | No one is ever in two places, and every copy matches its source |
 | A list where the app's rule lets few through                         | Nothing is left out or shown twice                              |
 | 300 people book a team of 10 at once                                 | About 270 get in, and the rest are told to try again            |

@@ -4,8 +4,8 @@
 [hooks](hooks.md) or `client.scheduling`, and server code uses `app.api.scheduling`. All of them reach the same calls.
 
 The user chose a RESTful API on 2026-12-23, and [core learned it for this](#what-core-needs). It's built
-[a part at a time](spec.md#build-order). What this page says about classes, invitations, requests, waitlists and
-resources isn't there yet, also where it's about a call that is, such as `resourceIds` in `book`.
+[a part at a time](spec.md#build-order). Classes, invitations, requests, waitlists and resources aren't there yet.
+Neither are their inputs on the calls that are, such as `resourceIds` in `book`.
 
 ## The calls
 
