@@ -1,0 +1,254 @@
+// What people do at the same moment, with the reads and writes of each mixed up at random.
+import { describe, expect, it } from "vite-plus/test"
+import { at, guest, openForBooking, setup, stopTheClock, visitor, type TestApp } from "../test/app.js"
+
+stopTheClock()
+
+const ten = at("2027-01-05T10:00")
+const eleven = at("2027-01-05T11:00")
+const halfHour = 30 * 60_000
+
+const codeOf = (result: PromiseSettledResult<unknown>) =>
+  result.status === "fulfilled" ? "ok" : (result.reason as { code?: string }).code
+
+type Place = {
+  id: string
+  eventId: string
+  role: string
+  status: string
+  userId: string | null
+  email: string | null
+  startTime: number
+  busyFrom: number | null
+  busyTo: number | null
+  busyNumber: number | null
+  orgId: string
+  eventTypeId: string | null
+}
+
+type EventRow = {
+  id: string
+  status: string
+  startTime: number
+  endTime: number
+  orgId: string
+  eventTypeId: string | null
+  settings: string
+  lastNumber: number
+}
+
+function tables({ database }: Pick<TestApp, "database">) {
+  const names = database.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
+    name: string
+  }[]
+  const all = <Row>(ending: RegExp) => {
+    const name = names.find((table) => ending.test(table.name))!.name
+    return database.sqlite.prepare(`SELECT * FROM "${name}"`).all() as Row[]
+  }
+  return {
+    places: all<Record<string, unknown>>(/attendee/i),
+    events: all<Record<string, unknown>>(/event$/i),
+    log: all<Record<string, unknown>>(/log$/i)
+  }
+}
+
+/** Columns by the name the code gives them, whatever the database calls them. */
+function named<Row>(row: Record<string, unknown>): Row {
+  return Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [
+      key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()),
+      value
+    ])
+  ) as Row
+}
+
+/** Fails when someone is in two places, or when a value that's kept twice isn't the same in both. */
+function checkEverything(test: Pick<TestApp, "database">) {
+  const { places: placeRows, events: eventRows, log } = tables(test)
+  const places = placeRows.map((row) => named<Place>(row))
+  const events = new Map(eventRows.map((row) => named<EventRow>(row)).map((event) => [event.id, event]))
+  const problems: string[] = []
+  const busy = places.filter((row) => row.busyFrom !== null && row.role === "host")
+  for (const [index, one] of busy.entries()) {
+    for (const other of busy.slice(index + 1)) {
+      if (one.userId === other.userId && one.busyFrom! < other.busyTo! && one.busyTo! > other.busyFrom!) {
+        problems.push(`${one.userId} is in two places`)
+      }
+    }
+  }
+  for (const place of places) {
+    const event = events.get(place.eventId)!
+    const settings = JSON.parse(event.settings) as { bufferBefore: number; bufferAfter: number }
+    const isOn = event.status === "scheduled" && place.status === "confirmed"
+    const [before, after] = place.role === "host" ? [settings.bufferBefore, settings.bufferAfter] : [0, 0]
+    const expected = {
+      startTime: event.startTime,
+      orgId: event.orgId,
+      eventTypeId: event.eventTypeId,
+      busyFrom: isOn ? event.startTime - before * 60_000 : null,
+      busyTo: isOn ? event.endTime + after * 60_000 : null
+    }
+    for (const [name, value] of Object.entries(expected)) {
+      if (place[name as keyof Place] !== value) {
+        problems.push(`the ${place.role}'s ${name} is ${place[name as keyof Place]}, and not ${value}`)
+      }
+    }
+  }
+  const entries = log.map((row) => named<{ eventId: string; logKey: string }>(row))
+  for (const event of events.values()) {
+    const count = entries.filter(({ logKey }) => new RegExp(`^event:${event.id}:\\d+$`).test(logKey)).length
+    if (count !== event.lastNumber) {
+      problems.push(`an event has ${count} entries, and its last number is ${event.lastNumber}`)
+    }
+  }
+  expect(problems).toEqual([])
+}
+
+describe("at the same moment", () => {
+  it("gives one time to one of 40 people", async () => {
+    const test = setup({}, { isShuffled: true })
+    const { id: eventTypeId } = await openForBooking(test)
+    const results = await Promise.allSettled(
+      Array.from({ length: 40 }, async (_, index) =>
+        test.api.book({ eventTypeId, startTime: ten, name: `Person ${index}`, email: `p${index}@client.test` }, guest)
+      )
+    )
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
+    expect(new Set(results.map(codeOf))).toEqual(new Set(["ok", "TAKEN"]))
+    checkEverything(test)
+  })
+
+  it("gives a host's time once when it's booked for two event types", async () => {
+    const test = setup({}, { isShuffled: true })
+    const [long, short] = [await openForBooking(test, { durationMinutes: 60 }), await openForBooking(test)]
+    for (let day = 5; day < 9; day += 1) {
+      const results = await Promise.allSettled([
+        test.api.book({ eventTypeId: long.id, startTime: at(`2027-01-0${day}T10:00`), ...visitor }, guest),
+        test.api.book({ eventTypeId: short.id, startTime: at(`2027-01-0${day}T10:30`), ...visitor }, guest)
+      ])
+      expect(results.map(codeOf).sort()).toEqual(["TAKEN", "ok"])
+    }
+    checkEverything(test)
+  })
+
+  it("lets one of two through when a call moves to a time someone books", async () => {
+    const test = setup({}, { isShuffled: true })
+    const { id: eventTypeId } = await openForBooking(test)
+    for (let day = 5; day < 9; day += 1) {
+      const time = (hour: string) => at(`2027-01-0${day}T${hour}`)
+      const { booking, events, key } = await test.api.book({ eventTypeId, startTime: time("10:00"), ...visitor }, guest)
+      const results = await Promise.allSettled([
+        test.api.rescheduleBooking(
+          { bookingId: booking.id, eventId: events[0]!.id, key: key ?? "", startTime: time("11:00") },
+          guest
+        ),
+        test.api.book({ eventTypeId, startTime: time("11:00"), name: "Other", email: "other@client.test" }, guest)
+      ])
+      expect(results.map(codeOf).sort()).toEqual(["TAKEN", "ok"])
+    }
+    checkEverything(test)
+  })
+
+  it("ends a call that's moved twice at one of the two times", async () => {
+    const test = setup({}, { isShuffled: true })
+    const { id: eventTypeId } = await openForBooking(test)
+    const { booking, events, key } = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
+    const move = { bookingId: booking.id, eventId: events[0]!.id, key: key ?? "" }
+    const results = await Promise.allSettled([
+      test.api.rescheduleBooking({ ...move, startTime: eleven }, guest),
+      test.api.rescheduleBooking({ ...move, startTime: at("2027-01-05T12:00") }, guest),
+      test.api.book(
+        { eventTypeId, startTime: at("2027-01-05T12:00"), name: "Other", email: "other@client.test" },
+        guest
+      )
+    ])
+    expect(results[0]).toMatchObject({ status: "fulfilled" })
+    checkEverything(test)
+  })
+
+  it("never takes a time from someone while a host says no to it and they move it", async () => {
+    const test = setup({}, { isShuffled: true })
+    const { id: eventTypeId } = await openForBooking(test)
+    for (let day = 5; day < 9; day += 1) {
+      const startTime = at(`2027-01-0${day}T10:00`)
+      const { booking, events, key } = await test.api.book({ eventTypeId, startTime, ...visitor }, guest)
+      const about = { bookingId: booking.id, eventId: events[0]!.id }
+      const results = await Promise.allSettled([
+        test.api.requestReschedule({ ...about, answer: "no" }, test.as("maya")),
+        test.api.rescheduleBooking(
+          { ...about, key: key ?? "", startTime: new Date(startTime.getTime() + 2 * halfHour) },
+          guest
+        )
+      ])
+      expect(results.map(codeOf)).toEqual(["ok", "ok"])
+    }
+    checkEverything(test)
+  })
+
+  it("sends a booking once when it's sent five times", async () => {
+    const test = setup({}, { isShuffled: true })
+    const { id: eventTypeId } = await openForBooking(test)
+    const input = { eventTypeId, startTime: ten, ...visitor, idempotencyKey: crypto.randomUUID() }
+    const results = await Promise.all(Array.from({ length: 5 }, async () => test.api.book(input, guest)))
+    expect(new Set(results.map(({ booking }) => booking.id)).size).toBe(1)
+    expect(await test.sent("booking.confirmed")).toHaveLength(1)
+    checkEverything(test)
+  })
+
+  it("cancels once when it's cancelled from both sides", async () => {
+    const test = setup({}, { isShuffled: true })
+    const { id: eventTypeId } = await openForBooking(test)
+    const { booking, events, key } = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
+    const results = await Promise.allSettled([
+      test.api.cancelBooking({ bookingId: booking.id, key: key ?? "" }, guest),
+      test.api.cancelEvent({ eventId: events[0]!.id }, test.as("maya")),
+      test.api.cancelBooking({ bookingId: booking.id }, test.as("maya"))
+    ])
+    expect(results.map(codeOf)).toEqual(["ok", "ok", "ok"])
+    checkEverything(test)
+  })
+
+  it("never has anyone in two places after 200 random bookings, moves and cancellations", async () => {
+    const test = setup({}, { isShuffled: true })
+    const eventTypes = [
+      await openForBooking(test, { bufferAfter: 15 }),
+      await openForBooking(test, { durationMinutes: 60, bufferBefore: 10 }),
+      await openForBooking(test, { durationMinutes: 45 }, { hostId: "theo" })
+    ]
+    const booked: { bookingId: string; eventId: string; key: string }[] = []
+    const pick = <Item>(list: readonly Item[]): Item => list[Math.floor(Math.random() * list.length)]!
+    const anyTime = () =>
+      new Date(at(`2027-01-0${pick([5, 6, 7])}T09:00`).getTime() + Math.floor(Math.random() * 16) * halfHour)
+    const book = async () => {
+      const { booking, events, key } = await test.api.book(
+        { eventTypeId: pick(eventTypes).id, startTime: anyTime(), ...visitor },
+        guest
+      )
+      booked.push({ bookingId: booking.id, eventId: events[0]!.id, key: key ?? "" })
+    }
+    const change = async (): Promise<unknown> => {
+      if (booked.length === 0) {
+        return book()
+      }
+      const { bookingId, eventId, key } = pick(booked)
+      const startTime = anyTime()
+      return pick([
+        async () => test.api.rescheduleBooking({ bookingId, eventId, key, startTime }, guest),
+        async () => test.api.cancelBooking({ bookingId, key }, guest),
+        async () => test.api.requestReschedule({ bookingId, eventId, answer: pick(["yes", "no", "maybe"] as const) }),
+        async () => test.api.answerBookingEvent({ bookingId, eventId, key, answer: "yes" }, guest),
+        async () => test.api.updateEvent({ eventId, title: `Call ${Math.random()}` })
+      ])()
+    }
+    const codes = new Set<string | undefined>()
+    for (let round = 0; round < 20; round += 1) {
+      const results = await Promise.allSettled(
+        Array.from({ length: 10 }, async () => (Math.random() < 0.5 ? book() : change()))
+      )
+      results.map(codeOf).forEach((code) => codes.add(code))
+    }
+    expect([...codes].filter((code) => !["ok", "TAKEN", "CLOSED", "CONFLICT"].includes(code ?? ""))).toEqual([])
+    expect(booked.length).toBeGreaterThan(20)
+    checkEverything(test)
+  })
+})

@@ -1,0 +1,316 @@
+// Clearing what's kept about someone, a part at a time, so each part fits in one request on Cloudflare D1's free plan.
+import type { Where, WriteOperation } from "better-apps"
+import { changeBooking, changePlace, makeChange } from "./change.js"
+import { giveUp } from "./changeBooking.js"
+import type { Config } from "./config.js"
+import { engineOf, isPresent, unique, type Context, type Engine } from "./engine.js"
+import type { Parsed } from "./inputs.js"
+import { loadBooking, readDirectory } from "./load.js"
+import {
+  attendeeModel,
+  bookingModel,
+  eventModel,
+  eventTypeHostModel,
+  eventTypeModel,
+  logModel,
+  scheduleModel,
+  type AttendeeRow,
+  type BookingRow,
+  type LogRow
+} from "./schema.js"
+
+/** Whose data goes: an account's, or an address's, in one organization or in all of them. */
+export type Removal = { userId: string | null; email: string | null; orgId: string | null }
+
+export type RemovalStep = {
+  /** Whether that was the last part. Call it again until it is. */
+  done: boolean
+}
+
+/** The bookings ahead that a part cancels. Each is a change of its own, with a message. */
+const cancelledAtOnce = 2
+/** The rows a part empties, in a statement that takes 100 values on D1. */
+const emptiedAtOnce = 80
+
+const inOrg = ({ orgId }: Removal): Where[] => (orgId === null ? [] : [{ field: "orgId", value: orgId }])
+
+/** What identifies them on a row: their account, or their address when they booked without one. */
+function whereThey({ userId, email }: Removal): Where[] {
+  return userId === null
+    ? [
+        { field: "userId", value: null },
+        { field: "email", value: email }
+      ]
+    : [{ field: "userId", value: userId }]
+}
+
+const emptyBooking = {
+  userId: null,
+  name: null,
+  email: null,
+  timeZone: null,
+  additionalFields: null
+} satisfies Partial<BookingRow>
+
+/** What someone said, and who they are. The row stays, so counts and other people's bookings are right. */
+const emptyPlace = {
+  userId: null,
+  email: null,
+  comment: null,
+  reason: null,
+  endedById: null,
+  proposedStartTime: null,
+  proposedEndTime: null,
+  busyFrom: null,
+  busyTo: null,
+  busyNumber: null
+} satisfies Partial<AttendeeRow>
+
+const idIn = (ids: readonly string[], field = "id"): Where => ({ field, operator: "in", value: ids })
+
+/** A row that only keeps the last number of someone who's still there, so it never goes back down. */
+export function numberRow(userId: string, busyNumber: number, now: Date): AttendeeRow {
+  return {
+    id: crypto.randomUUID(),
+    eventId: null,
+    bookingId: null,
+    orgId: "",
+    startTime: now,
+    eventTypeId: null,
+    role: "host",
+    status: "cancelled",
+    answer: null,
+    answeredAt: null,
+    endedBy: null,
+    createdAt: now,
+    updatedAt: now,
+    ...emptyPlace,
+    userId,
+    busyNumber
+  }
+}
+
+/** Cancels their next bookings that are still ahead. Hosts hear about it, without a name. */
+async function cancelAhead(engine: Engine, who: Removal): Promise<boolean> {
+  const { db, now } = engine
+  const ahead = await db.findMany<AttendeeRow>({
+    model: attendeeModel,
+    where: [
+      ...whereThey(who),
+      ...inOrg(who),
+      { field: "role", value: "attendee" },
+      { field: "status", value: "confirmed" },
+      { field: "startTime", operator: "gt", value: now },
+      { field: "eventId", matches: [{ field: "status", value: "scheduled" }] }
+    ],
+    limit: cancelledAtOnce
+  })
+  await Promise.all(
+    unique(ahead.map(({ bookingId }) => bookingId).filter(isPresent)).map(async (bookingId) =>
+      makeChange(
+        engine,
+        async (draft) => {
+          const loaded = await loadBooking(db, bookingId)
+          const dates = loaded?.events.filter(
+            ({ event, place }) =>
+              event.status === "scheduled" &&
+              event.startTime > now &&
+              place.status === "confirmed" &&
+              (who.orgId === null || event.orgId === who.orgId)
+          )
+          if (!loaded || !dates || dates.length === 0) {
+            return
+          }
+          const directory = await readDirectory(
+            engine,
+            dates.flatMap(({ hosts }) => hosts.map(({ userId }) => userId))
+          )
+          changeBooking(draft, loaded.booking, emptyBooking)
+          for (const { place } of dates) {
+            // The rest of the row is emptied with their others, which finds them by it.
+            changePlace(draft, place, { comment: null })
+          }
+          giveUp(draft, { ...loaded, directory }, dates, null)
+        },
+        { changedBy: "removed", userId: null }
+      )
+    )
+  )
+  return ahead.length < cancelledAtOnce
+}
+
+/** Empties a part of what they booked and hosted. */
+async function emptyRows({ db, now }: Engine, who: Removal): Promise<boolean> {
+  const { userId, orgId } = who
+  const [rows, [last]] = await Promise.all([
+    db.findMany<AttendeeRow>({
+      model: attendeeModel,
+      where: [...whereThey(who), ...inOrg(who), { field: "eventId", operator: "ne", value: null }],
+      limit: emptiedAtOnce
+    }),
+    userId === null || orgId === null
+      ? []
+      : db.findMany<AttendeeRow>({
+          model: attendeeModel,
+          where: [
+            { field: "userId", value: userId },
+            { field: "busyNumber", operator: "ne", value: null }
+          ],
+          sortBy: { field: "busyNumber", direction: "desc" },
+          limit: 1
+        })
+  ])
+  if (rows.length === 0) {
+    return true
+  }
+  const places = rows.map(({ id }) => id)
+  const booked = rows.filter(({ bookingId }) => bookingId !== null)
+  const bookings = unique(booked.map(({ bookingId }) => bookingId).filter(isPresent))
+  const events = unique(booked.map(({ eventId }) => eventId).filter(isPresent))
+  const isLastEmptied = last !== undefined && places.includes(last.id)
+  await db.batch([
+    { type: "updateMany", model: attendeeModel, where: [idIn(places)], update: { ...emptyPlace, updatedAt: now } },
+    ...(bookings.length === 0
+      ? []
+      : ([
+          {
+            type: "updateMany",
+            model: bookingModel,
+            where: [idIn(bookings)],
+            update: { ...emptyBooking, updatedAt: now }
+          },
+          { type: "updateMany", model: logModel, where: [idIn(bookings, "bookingId")], update: { details: null } },
+          // What was typed when it moved or was cancelled is from them, or about them.
+          { type: "updateMany", model: eventModel, where: [idIn(events)], update: { reason: null } }
+        ] satisfies WriteOperation[])),
+    ...(isLastEmptied && userId !== null
+      ? ([
+          { type: "createMany", model: attendeeModel, data: [numberRow(userId, last.busyNumber ?? 0, now)] }
+        ] satisfies WriteOperation[])
+      : [])
+  ])
+  return rows.length < emptiedAtOnce
+}
+
+/** An address that someone with an account typed for a booking. Only that goes, since the booking isn't the address's. */
+async function clearTypedAddress({ db, now }: Engine, { email, orgId }: Removal): Promise<boolean> {
+  const bookings = await db.findMany<BookingRow>({
+    model: bookingModel,
+    where: [
+      { field: "email", value: email },
+      ...(orgId === null
+        ? []
+        : [{ from: attendeeModel, field: "bookingId", matches: [{ field: "orgId", value: orgId }] }])
+    ],
+    limit: emptiedAtOnce
+  })
+  if (bookings.length > 0) {
+    await db.updateMany({
+      model: bookingModel,
+      where: [idIn(bookings.map(({ id }) => id))],
+      update: { email: null, updatedAt: now }
+    })
+  }
+  return bookings.length < emptiedAtOnce
+}
+
+/** Takes them off event types, and deletes their hours when they're gone altogether. */
+async function takeOff({ db }: Engine, { userId, orgId }: Removal & { userId: string }): Promise<void> {
+  await db.batch([
+    {
+      type: "deleteMany",
+      model: eventTypeHostModel,
+      where: [
+        { field: "userId", value: userId },
+        ...(orgId === null ? [] : [{ field: "eventTypeId", matches: [{ field: "orgId", value: orgId }] }])
+      ]
+    },
+    {
+      type: "updateMany",
+      model: eventTypeModel,
+      where: [{ field: "createdBy", value: userId }, ...(orgId === null ? [] : [{ field: "orgId", value: orgId }])],
+      update: { createdBy: null }
+    },
+    ...(orgId === null
+      ? ([
+          { type: "deleteMany", model: scheduleModel, where: [{ field: "userId", value: userId }] },
+          // By now, only rows that keep a number are left.
+          { type: "deleteMany", model: attendeeModel, where: [{ field: "userId", value: userId }] }
+        ] satisfies WriteOperation[])
+      : [])
+  ])
+}
+
+async function removePart(engine: Engine, who: Removal): Promise<RemovalStep> {
+  if (!(await cancelAhead(engine, who)) || !(await emptyRows(engine, who))) {
+    return { done: false }
+  }
+  if (who.userId === null) {
+    if (!(await clearTypedAddress(engine, who))) {
+      return { done: false }
+    }
+    engine.emit("person.removed", { id: who.email, orgId: who.orgId })
+    return { done: true }
+  }
+  await takeOff(engine, { ...who, userId: who.userId })
+  // What's left is scheduling's own log, which nobody can read.
+  engine.emit("removal.continue", { userId: who.userId, orgId: who.orgId }, { author: null })
+  return { done: true }
+}
+
+export async function removeUser(
+  config: Config,
+  context: Context,
+  { userId, orgId }: Parsed<"removeUser">
+): Promise<RemovalStep> {
+  return removePart(engineOf(config, context), { userId, email: null, orgId: orgId ?? null })
+}
+
+export async function removePerson(
+  config: Config,
+  context: Context,
+  { id, orgId }: Parsed<"removePerson">
+): Promise<RemovalStep> {
+  return removePart(engineOf(config, context), { userId: null, email: id, orgId: orgId ?? null })
+}
+
+/** Clears someone's id from the log, and from what the log says they ended. */
+export async function continueRemoval(
+  { db, emit }: Engine,
+  { userId, orgId }: { userId: string; orgId: string | null }
+): Promise<void> {
+  const entries = await db.findMany<LogRow>({
+    model: logModel,
+    where: [
+      { field: "userId", value: userId },
+      ...(orgId === null ? [] : [{ field: "eventId", matches: [{ field: "orgId", value: orgId }] }])
+    ],
+    limit: emptiedAtOnce
+  })
+  if (entries.length === 0) {
+    emit("user.removed", { userId, orgId })
+    return
+  }
+  const events = unique(entries.map(({ eventId }) => eventId).filter(isPresent))
+  const isTheirs: Where = { field: "endedById", value: userId }
+  await db.batch([
+    ...(events.length === 0
+      ? []
+      : ([
+          { type: "updateMany", model: eventModel, where: [idIn(events), isTheirs], update: { endedById: null } },
+          {
+            type: "updateMany",
+            model: attendeeModel,
+            where: [idIn(events, "eventId"), isTheirs],
+            update: { endedById: null }
+          }
+        ] satisfies WriteOperation[])),
+    {
+      type: "updateMany",
+      model: logModel,
+      where: [idIn(entries.map(({ id }) => id))],
+      update: { userId: null, details: null }
+    }
+  ])
+  emit("removal.continue", { userId, orgId }, { author: null })
+}

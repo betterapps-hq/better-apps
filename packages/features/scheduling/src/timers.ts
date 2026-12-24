@@ -1,0 +1,54 @@
+import { changeEvent, log, makeChange, send, type Draft } from "./change.js"
+import type { Engine } from "./engine.js"
+import { loadEvent, peopleIn, readDirectory } from "./load.js"
+import { minute } from "./localTime.js"
+import { aboutEvent } from "./messages.js"
+import type { Reminder } from "./records.js"
+import type { EventRow } from "./schema.js"
+
+type Timed = Pick<EventRow, "startTime" | "endTime" | "settings">
+
+const momentOfReminder = ({ startTime, endTime }: Timed, reminder: Reminder) =>
+  reminder.minutesBeforeEvent === undefined
+    ? endTime.getTime() + reminder.minutesAfterEvent * minute
+    : startTime.getTime() - reminder.minutesBeforeEvent * minute
+
+/** When the next reminder of an event is due, after some moment. */
+function nextReminder(event: Timed, after: number): Date | null {
+  const ahead = event.settings.reminders.map((one) => momentOfReminder(event, one)).filter((time) => time > after)
+  return ahead.length === 0 ? null : new Date(Math.min(...ahead))
+}
+
+/** Sets an event's one timer for whatever is due first. One that was set before does nothing once this says otherwise. */
+export function setTimer(draft: Draft, event: EventRow, after: Date = draft.engine.now): void {
+  const nextDueAt = event.status === "scheduled" ? nextReminder(event, after.getTime()) : null
+  if (nextDueAt?.getTime() === event.nextDueAt?.getTime()) {
+    return
+  }
+  changeEvent(draft, event, { nextDueAt, updatedAt: event.updatedAt })
+  if (nextDueAt) {
+    send(draft, "event.due", { eventId: event.id, dueAt: nextDueAt }, { availableAt: nextDueAt, isInternal: true })
+  }
+}
+
+/** Sends the reminders that are due, and sets the timer for the next one. */
+export async function runTimer(engine: Engine, { eventId, dueAt }: { eventId: string; dueAt: string }): Promise<void> {
+  const due = new Date(dueAt)
+  await makeChange(engine, async (draft) => {
+    const loaded = await loadEvent(engine.db, eventId)
+    if (loaded?.event.status !== "scheduled" || loaded.event.nextDueAt?.getTime() !== due.getTime()) {
+      return
+    }
+    const { event } = loaded
+    log(draft, `event:${event.id}:due:${due.toISOString()}`, { type: "due", eventId: event.id })
+    const directory = await readDirectory(engine, peopleIn([loaded]))
+    for (const reminder of event.settings.reminders) {
+      const isDue = momentOfReminder(event, reminder) === due.getTime()
+      // Nobody needs to hear that something is about to start once it has.
+      if (isDue && (reminder.minutesBeforeEvent === undefined || event.startTime > engine.now)) {
+        send(draft, "event.reminder", { ...aboutEvent(engine, loaded, directory), reminder })
+      }
+    }
+    setTimer(draft, event, due)
+  })
+}

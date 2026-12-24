@@ -1,0 +1,257 @@
+import { findIn, isPresent, unique, type Engine } from "./engine.js"
+import { openRanges, slotStarts } from "./hours.js"
+import { longestBreak, longestEvent } from "./limits.js"
+import { addDays, dateAt, dayLength, minute, startOfDay } from "./localTime.js"
+import type { Refusal } from "./notice.js"
+import { overlaps, subtract, type Range } from "./ranges.js"
+import type { Overlap } from "./records.js"
+import {
+  attendeeModel,
+  eventModel,
+  scheduleModel,
+  type AttendeeRow,
+  type EventRow,
+  type EventSettings,
+  type ScheduleRow
+} from "./schema.js"
+
+/** A host's hours: the schedule they're booked by, and their default one, whose days off and total count too. */
+export type HostSchedules = { schedule: ScheduleRow | null; defaultSchedule: ScheduleRow | null }
+
+/** What a host has on around some time: events they host or said yes to, and what the app says they're busy with. */
+export type HostDays = { rows: AttendeeRow[]; outside: Range[] }
+
+/** Someone who'd host, with all it takes to say when they can. */
+export type Host = HostSchedules & HostDays & { userId: string }
+
+/** What decides when something can be booked. An event has its own copy. */
+export type Bookable = {
+  eventTypeId: string | null
+  settings: Omit<EventSettings, "location">
+  durationMinutes: number
+}
+
+type Asking = {
+  now: Date
+  /** Hosts and managers aren't held to when booking is open, or how far ahead. */
+  isStaff: boolean
+}
+
+/** The schedules that some hosts are booked by, by user id. One names a schedule, or it's their default. */
+export async function readSchedules(
+  { db }: Engine,
+  hosts: readonly { userId: string; scheduleId: string | null }[]
+): Promise<(host: { userId: string; scheduleId: string | null }) => HostSchedules> {
+  const rows = await findIn<ScheduleRow>(
+    db,
+    scheduleModel,
+    "userId",
+    hosts.map(({ userId }) => userId)
+  )
+  return ({ userId, scheduleId }) => {
+    const defaultSchedule = rows.find(({ defaultKey }) => defaultKey === userId) ?? null
+    return {
+      defaultSchedule,
+      schedule: scheduleId === null ? defaultSchedule : (rows.find(({ id }) => id === scheduleId) ?? defaultSchedule)
+    }
+  }
+}
+
+/** A daily limit counts the whole day in the host's own zone, which can start this long before the time asked about. */
+const margin = 2 * dayLength
+
+async function readBusyTimes({ config }: Engine, userIds: readonly string[], window: Range) {
+  const { getBusyTimes } = config.options
+  const times = getBusyTimes
+    ? await getBusyTimes({ userIds, from: new Date(window.start), to: new Date(window.end) })
+    : []
+  return times.map(({ userId, startTime, endTime }) => {
+    const [start, end] = [new Date(startTime).getTime(), new Date(endTime).getTime()]
+    if (Number.isNaN(start) || Number.isNaN(end)) {
+      throw new Error("`getBusyTimes` returned a time that isn't a date.")
+    }
+    return { userId, start, end }
+  })
+}
+
+/** What some people have on around a stretch of time, in as many queries for one of them as for fifty. */
+export async function readDays(
+  engine: Engine,
+  userIds: readonly string[],
+  asked: Range,
+  /** An event that moves, so its own time doesn't stand in its way. */
+  leaveOut?: Pick<EventRow, "id" | "startTime" | "endTime">
+): Promise<(userId: string) => HostDays> {
+  const ids = unique(userIds)
+  const window = { start: asked.start - margin, end: asked.end + margin }
+  const [rows, outside] = await Promise.all([
+    findIn<AttendeeRow>(engine.db, attendeeModel, "userId", ids, [
+      // By when they start, so a day doesn't read everything that comes after it.
+      {
+        field: "startTime",
+        operator: "gte",
+        value: new Date(window.start - (longestEvent + longestBreak) * minute)
+      },
+      { field: "startTime", operator: "lt", value: new Date(window.end) },
+      { field: "busyTo", operator: "gt", value: new Date(window.start) }
+    ]),
+    readBusyTimes(engine, ids, window)
+  ])
+  // An app can copy events to a calendar and read that back, so what moves is in there too.
+  const own = leaveOut ? [{ start: leaveOut.startTime.getTime(), end: leaveOut.endTime.getTime() }] : []
+  return (userId) => ({
+    rows: rows.filter((row) => row.userId === userId && row.eventId !== leaveOut?.id),
+    outside: outside
+      .filter((time) => time.userId === userId)
+      .flatMap(({ start, end }) => subtract([{ start, end }], own))
+  })
+}
+
+const busyRange = ({ busyFrom, busyTo }: AttendeeRow): Range | null =>
+  busyFrom && busyTo ? { start: busyFrom.getTime(), end: busyTo.getTime() } : null
+
+/** An event's time with its breaks. */
+export function withBreaks(start: number, end: number, settings: Bookable["settings"]): Range {
+  return { start: start - settings.bufferBefore * minute, end: end + settings.bufferAfter * minute }
+}
+
+/** What's in the way of a host at a time, breaks included. */
+function inTheWay({ rows, outside }: HostDays, time: Range) {
+  return {
+    rows: rows.filter((row) => {
+      const busy = busyRange(row)
+      return busy !== null && overlaps(busy, time)
+    }),
+    outside: outside.filter((busy) => overlaps(busy, time))
+  }
+}
+
+export const isFree = (days: HostDays, time: Range): boolean => {
+  const { rows, outside } = inTheWay(days, time)
+  return rows.length === 0 && outside.length === 0
+}
+
+/** Says for a local date whether a host has reached a limit of events that day. */
+function dailyLimit(rows: readonly AttendeeRow[], most: number | null, timeZone: string): (start: number) => boolean {
+  if (most === null) {
+    return () => false
+  }
+  const counts = new Map<string, number>()
+  for (const row of rows) {
+    if (row.role === "host" && row.busyFrom !== null) {
+      const date = dateAt(row.startTime.getTime(), timeZone)
+      counts.set(date, (counts.get(date) ?? 0) + 1)
+    }
+  }
+  return (start) => (counts.get(dateAt(start, timeZone)) ?? 0) >= most
+}
+
+/** The first and last moment someone can book for, or `null` when booking isn't open. */
+function openWindow({ settings }: Bookable, host: HostSchedules, { now, isStaff }: Asking): Range | null {
+  const time = now.getTime()
+  if (isStaff) {
+    return { start: time + 1, end: Infinity }
+  }
+  const { opensAt, closesAt, minimumBookingNotice, availableDaysInFuture } = settings
+  if ((opensAt !== null && time < Date.parse(opensAt)) || (closesAt !== null && time >= Date.parse(closesAt))) {
+    return null
+  }
+  const timeZone = host.schedule?.timeZone ?? "UTC"
+  // The whole last day is open, and not only until the time it is now.
+  const lastDate = addDays(dateAt(time, timeZone), availableDaysInFuture)
+  return {
+    start: Math.max(time + 1, time + minimumBookingNotice * minute),
+    end: startOfDay(addDays(lastDate, 1), timeZone)
+  }
+}
+
+/** When a host can start an event in a stretch of time. The page that shows the times and the call that books one agree. */
+export function openStarts(bookable: Bookable, host: Host, asked: Range, asking: Asking): number[] {
+  const { schedule, defaultSchedule, rows } = host
+  const { eventTypeId, settings, durationMinutes } = bookable
+  const open = openWindow(bookable, host, asking)
+  const window = open && { start: Math.max(asked.start, open.start), end: Math.min(asked.end, open.end) }
+  if (!schedule || !window || window.start >= window.end) {
+    return []
+  }
+  const duration = durationMinutes * minute
+  const { timeZone } = schedule
+  const ranges = openRanges(
+    { schedule, defaultSchedule, hours: settings.hours },
+    { start: window.start, end: window.end + duration }
+  )
+  const isFullOfThese = dailyLimit(
+    rows.filter((row) => eventTypeId !== null && row.eventTypeId === eventTypeId),
+    settings.maxPerDay,
+    timeZone
+  )
+  const isFullOfAnything = dailyLimit(rows, defaultSchedule?.maxPerDay ?? null, defaultSchedule?.timeZone ?? timeZone)
+  return slotStarts(ranges, window, {
+    duration,
+    interval: (settings.intervalMinutes ?? durationMinutes) * minute,
+    timeZone
+  }).filter(
+    (start) =>
+      !isFullOfThese(start) && !isFullOfAnything(start) && isFree(host, withBreaks(start, start + duration, settings))
+  )
+}
+
+/** Why a time can't be booked, or `null` when it can. */
+export function whyNotOpen(bookable: Bookable, host: Host, start: number, asking: Asking): Refusal | null {
+  const open = openWindow(bookable, host, asking)
+  if (!open || start < open.start || start >= open.end) {
+    return { code: "CLOSED", message: "That time can't be booked now." }
+  }
+  return openStarts(bookable, host, { start, end: start + 1 }, asking).includes(start)
+    ? null
+    : { code: "TAKEN", message: "That time isn't open. Pick another one." }
+}
+
+/** What some hosts already have at an event's time. What's from another organization stays unnamed. */
+export async function readOverlaps(
+  { db, actor }: Engine,
+  event: Pick<EventRow, "id" | "orgId">,
+  time: Range,
+  hosts: readonly (HostDays & { userId: string })[]
+): Promise<Overlap[]> {
+  const found = hosts.map((host) => ({ userId: host.userId, ...inTheWay(host, time) }))
+  const events = new Map(
+    (
+      await findIn<EventRow>(
+        db,
+        eventModel,
+        "id",
+        found.flatMap(({ rows }) => rows.map(({ eventId }) => eventId)).filter(isPresent)
+      )
+    ).map((other) => [other.id, other])
+  )
+  return found
+    .flatMap(({ userId, rows, outside }) => [
+      ...rows.flatMap(({ eventId }): Overlap[] => {
+        const other = events.get(eventId ?? "")
+        const isNamed = other && (other.orgId === event.orgId || userId === actor?.userId)
+        // A break in the way isn't something they have on.
+        return other && overlaps({ start: other.startTime.getTime(), end: other.endTime.getTime() }, time)
+          ? [
+              {
+                userId,
+                startTime: other.startTime,
+                endTime: other.endTime,
+                eventId: isNamed ? other.id : null,
+                title: isNamed ? other.title : null,
+                forEventId: event.id
+              }
+            ]
+          : []
+      }),
+      ...outside.map(({ start, end }): Overlap => ({
+        userId,
+        startTime: new Date(start),
+        endTime: new Date(end),
+        eventId: null,
+        title: null,
+        forEventId: event.id
+      }))
+    ])
+    .sort((a, b) => a.startTime.getTime() - b.startTime.getTime())
+}

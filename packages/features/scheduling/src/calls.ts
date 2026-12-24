@@ -1,0 +1,99 @@
+// What each call takes and answers, typed by the app's own schemas.
+import type { ShownBooking } from "./access.js"
+import type {
+  AnswerBookingEventInput,
+  BookInput,
+  BookingRef,
+  CancelBookingInput,
+  CreateEventTypeInput,
+  CreateScheduleInput,
+  GetAvailabilityInput,
+  ListBookingsInput,
+  ListEventsInput,
+  ListEventTypesInput,
+  RequestRescheduleInput,
+  RescheduleBookingInput,
+  UpdateBookingInput,
+  UpdateEventInput,
+  UpdateEventTypeInput,
+  UpdateScheduleInput
+} from "./callInputs.js"
+import type { DataInput, DataOf, MaybeSchema } from "./data.js"
+import type { Booking, BookingEvent, EventType, Overlap, Schedule, ScheduledEvent, Slot, Viewer } from "./records.js"
+import type { RemovalStep } from "./removePeople.js"
+
+type BookingAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = Omit<ShownBooking, "booking" | "events"> & {
+  booking: Booking<DataOf<Fields>>
+  /** The booking's dates, the soonest first. */
+  events: BookingEvent<DataOf<Data>>[]
+}
+
+type EventAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+  event: ScheduledEvent<DataOf<Data>, DataOf<Fields>>
+  viewer: Viewer
+}
+
+type EventTypeAnswer<TypeData extends MaybeSchema> = { eventType: EventType<DataOf<TypeData>>; viewer: Viewer }
+
+type Call<Input, Output> = { input: Input; output: Output }
+
+export type SchedulingCalls<
+  TypeData extends MaybeSchema = MaybeSchema,
+  Data extends MaybeSchema = MaybeSchema,
+  Fields extends MaybeSchema = MaybeSchema
+> = {
+  listEventTypes: Call<
+    ListEventTypesInput | undefined,
+    { eventTypes: EventType<DataOf<TypeData>>[]; canCreate: boolean; cursor: string | null }
+  >
+  createEventType: Call<CreateEventTypeInput<DataInput<TypeData, "data">>, { eventType: EventType<DataOf<TypeData>> }>
+  getEventType: Call<{ eventTypeId: string }, EventTypeAnswer<TypeData>>
+  updateEventType: Call<UpdateEventTypeInput<DataInput<TypeData, "data">>, EventTypeAnswer<TypeData>>
+  getAvailability: Call<GetAvailabilityInput, { slots: Slot[] }>
+  listEvents: Call<
+    ListEventsInput<Data> | undefined,
+    { events: (ScheduledEvent<DataOf<Data>, DataOf<Fields>> & { viewer: Viewer })[]; cursor: string | null }
+  >
+  getEvent: Call<{ eventId: string }, EventAnswer<Data, Fields>>
+  updateEvent: Call<UpdateEventInput<DataInput<Data, "data">>, EventAnswer<Data, Fields> & { overlaps: Overlap[] }>
+  cancelEvent: Call<{ eventId: string; reason?: string | undefined }, EventAnswer<Data, Fields>>
+  listBookings: Call<
+    ListBookingsInput<Data, Fields> | undefined,
+    { bookings: BookingAnswer<Data, Fields>[]; cursor: string | null }
+  >
+  book: Call<
+    BookInput<DataInput<Fields, "additionalFields">>,
+    {
+      booking: Booking<DataOf<Fields>>
+      events: BookingEvent<DataOf<Data>>[]
+      /** Opens the booking without an account. `null` when a host or manager booked for someone else. */
+      key: string | null
+      /** What a host or manager booked over. */
+      overlaps: Overlap[]
+    }
+  >
+  getBooking: Call<BookingRef, BookingAnswer<Data, Fields>>
+  updateBooking: Call<
+    UpdateBookingInput<DataInput<Fields, "additionalFields">>,
+    BookingAnswer<Data, Fields> & {
+      /** The new one, when another address replaced the key that was sent. */
+      key?: string
+    }
+  >
+  cancelBooking: Call<CancelBookingInput, BookingAnswer<Data, Fields>>
+  rescheduleBooking: Call<RescheduleBookingInput, BookingAnswer<Data, Fields> & { overlaps: Overlap[] }>
+  requestReschedule: Call<RequestRescheduleInput, BookingAnswer<Data, Fields>>
+  cancelBookingEvent: Call<CancelBookingInput & { eventId: string }, BookingAnswer<Data, Fields>>
+  answerBookingEvent: Call<AnswerBookingEventInput, BookingAnswer<Data, Fields>>
+  listSchedules: Call<{ userId?: string | undefined } | undefined, { schedules: Schedule[]; canManage: boolean }>
+  createSchedule: Call<CreateScheduleInput, { schedule: Schedule }>
+  getSchedule: Call<{ scheduleId: string }, { schedule: Schedule; canManage: boolean }>
+  updateSchedule: Call<UpdateScheduleInput, { schedule: Schedule }>
+  deleteSchedule: Call<{ scheduleId: string }, void>
+  getBookingKeys: Call<{ bookingIds: readonly string[] }, { keys: Record<string, string> }>
+  moveUser: Call<{ fromUserId: string; toUserId: string }, RemovalStep>
+  removeUser: Call<{ userId: string; orgId?: string | undefined }, RemovalStep>
+  /** The address, as `id`. */
+  removePerson: Call<{ id: string; orgId?: string | undefined }, RemovalStep>
+  removeOrganization: Call<{ orgId: string }, RemovalStep>
+}

@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vite-plus/test"
+import { z } from "zod"
+import { at, guest, limitQueries, openForBooking, refusal, setup, stopTheClock, visitor } from "../test/app.js"
+
+stopTheClock()
+
+const dayAt = (day: number, time = "10:00") => at(`2027-01-${String(day).padStart(2, "0")}T${time}`)
+
+describe("listBookings", () => {
+  it("lists what's ahead for its hosts, the soonest first, a page at a time", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    for (const day of [8, 5, 7, 6]) {
+      await test.api.book({ eventTypeId, startTime: dayAt(day), ...visitor }, guest)
+    }
+    const page = async (input: object = {}) => test.api.listBookings({ limit: 3, ...input }, test.as("maya"))
+    const first = await page()
+    const days = ({ bookings }: Awaited<ReturnType<typeof page>>) =>
+      bookings.map(({ events }) => events[0]!.startTime.getUTCDate())
+    expect(days(first)).toEqual([5, 6, 7])
+    expect(first.bookings[0]).toMatchObject({ booking: { name: "Vic Visitor" }, viewer: { role: "host" } })
+    const second = await page({ cursor: first.cursor })
+    expect(days(second)).toEqual([8])
+    expect(second.cursor).toBeNull()
+    expect(days(await page({ direction: "desc", limit: 10 }))).toEqual([8, 7, 6, 5])
+    expect(days(await page({ from: dayAt(6), to: dayAt(7) }))).toEqual([6])
+  })
+
+  it("shows what's on now, and what's over only when it's asked for", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test, { durationMinutes: 60 })
+    await test.api.book({ eventTypeId, startTime: dayAt(5), ...visitor }, guest)
+    const count = async (input: object = {}) => (await test.api.listBookings(input, test.as("maya"))).bookings.length
+    await test.goTo(dayAt(5, "10:30"))
+    expect(await count()).toBe(1)
+    await test.goTo(dayAt(5, "11:00"))
+    expect(await count()).toBe(0)
+    expect(await count({ from: dayAt(4) })).toBe(1)
+    expect(await count({ direction: "desc" })).toBe(1)
+  })
+
+  it("finds bookings by status, by who's coming, by event type and by what changed", async () => {
+    const test = setup()
+    const first = await openForBooking(test)
+    const second = await openForBooking(test)
+    const kept = await test.api.book({ eventTypeId: first.id, startTime: dayAt(5), ...visitor }, guest)
+    const gone = await test.api.book(
+      { eventTypeId: second.id, startTime: dayAt(6), name: "Kim_Lee", email: "kim@client.test" },
+      guest
+    )
+    await test.goTo(dayAt(4, "09:00"))
+    await test.api.cancelBooking({ bookingId: gone.booking.id }, test.as("maya"))
+    const ids = async (input: object) =>
+      (await test.api.listBookings(input, test.as("maya"))).bookings.map(({ booking }) => booking.id)
+    expect(await ids({ status: "confirmed" })).toEqual([kept.booking.id])
+    expect(await ids({ status: "cancelled" })).toEqual([gone.booking.id])
+    expect(await ids({ status: ["confirmed", "cancelled"] })).toHaveLength(2)
+    expect(await ids({ status: [] })).toEqual([])
+    expect(await ids({ search: "kim_" })).toEqual([gone.booking.id])
+    expect(await ids({ search: "VIC@" })).toEqual([kept.booking.id])
+    expect(await ids({ eventTypeId: [first.id] })).toEqual([kept.booking.id])
+    expect(await ids({ eventId: gone.events[0]!.id })).toEqual([gone.booking.id])
+    expect(await ids({ updatedAfter: dayAt(4, "08:30") })).toEqual([gone.booking.id])
+    expect(await ids({ hostId: "theo" })).toEqual([])
+  })
+
+  it("lets the app's rule show some bookings, and shows the same ones when they're opened", async () => {
+    const test = setup({
+      additionalFields: z.object({ studio: z.string() }),
+      canViewBooking: ({ actor }) =>
+        actor.roles.includes("desk") && [{ additionalFields: { studio: ["north"] } }, { hostId: "theo" }]
+    })
+    const { id: eventTypeId } = await openForBooking(test)
+    const { id: withTheo } = await openForBooking(test, {}, { hostId: "theo" })
+    const book = async (id: string, day: number, studio: string) =>
+      (await test.api.book({ eventTypeId: id, startTime: dayAt(day), ...visitor, additionalFields: { studio } }, guest))
+        .booking.id
+    const north = await book(eventTypeId, 5, "north")
+    const south = await book(eventTypeId, 6, "south")
+    const theos = await book(withTheo, 7, "south")
+    const { bookings } = await test.api.listBookings({}, test.as("priya"))
+    expect(bookings.map(({ booking }) => booking.id)).toEqual([north, theos])
+    expect(bookings[0]).toMatchObject({ viewer: { role: null, canManage: false, canCancel: false } })
+    const open = async (bookingId: string) => test.api.getBooking({ bookingId }, test.as("priya"))
+    expect((await open(theos)).booking.id).toBe(theos)
+    expect(await refusal(open(south))).toBe("NOT_FOUND")
+    expect((await test.api.listBookings({ mine: true }, test.as("priya"))).bookings).toEqual([])
+    expect(
+      (await test.api.listBookings({ additionalFields: { studio: "south" } }, test.as("priya"))).bookings
+    ).toHaveLength(1)
+    expect((await test.api.listEvents({}, test.as("priya"))).events).toHaveLength(2)
+  })
+
+  it("shows people what they booked anywhere, and never another organization's", async () => {
+    const test = setup({ canViewBooking: () => true })
+    const atStudio = await openForBooking(test)
+    const alone = await openForBooking(test, {}, { hostId: "hal" })
+    await test.api.book({ eventTypeId: atStudio.id, startTime: dayAt(5) }, test.as("sam"))
+    await test.api.book({ eventTypeId: alone.id, startTime: dayAt(6) }, test.as("sam"))
+    const count = async (userId: string, input: object = {}) =>
+      (await test.api.listBookings(input, test.as(userId))).bookings.length
+    expect(await count("sam")).toBe(2)
+    expect(await count("sam", { orgId: "acme" })).toBe(1)
+    expect(await count("ada")).toBe(1)
+    expect(await count("gus")).toBe(0)
+    expect(await count("gus", { orgId: "acme" })).toBe(0)
+    expect(await refusal(test.api.listBookings({}, guest))).toBe("UNAUTHENTICATED")
+    expect((await test.api.listBookings({ orgId: "acme" })).bookings).toHaveLength(1)
+  })
+
+  it("leaves nothing out and shows nothing twice when a rule lets a few through", async () => {
+    const test = setup({
+      additionalFields: z.object({ vip: z.boolean() }),
+      canViewBooking: () => ({ additionalFields: { vip: true } })
+    })
+    const { id: eventTypeId } = await openForBooking(test)
+    const vips: string[] = []
+    for (let index = 0; index < 48; index += 1) {
+      const vip = index % 7 === 0
+      const startTime = new Date(dayAt(5 + Math.floor(index / 16), "09:00").getTime() + (index % 16) * 30 * 60_000)
+      const { booking } = await test.api.book({ eventTypeId, startTime, ...visitor, additionalFields: { vip } }, guest)
+      vips.push(...(vip ? [booking.id] : []))
+    }
+    const found: string[] = []
+    let cursor: string | null | undefined
+    while (cursor !== null) {
+      const page = await test.api.listBookings({ limit: 2, ...(cursor ? { cursor } : {}) }, test.as("priya"))
+      found.push(...page.bookings.map(({ booking }) => booking.id))
+      cursor = page.cursor
+    }
+    expect(found).toEqual(vips)
+  })
+})
+
+describe("listEvents", () => {
+  it("lists what someone hosts or attends, and finds it by its words", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test, { title: "Epee lesson", description: "Bring a mask" })
+    const { events } = await test.api.book({ eventTypeId, startTime: dayAt(5) }, test.as("sam"))
+    const eventId = events[0]!.id
+    const ids = async (userId: string, input: object = {}) =>
+      (await test.api.listEvents(input, test.as(userId))).events.map(({ id }) => id)
+    expect(await ids("maya")).toEqual([eventId])
+    expect(await ids("sam")).toEqual([eventId])
+    expect(await ids("theo")).toEqual([])
+    expect(await ids("maya", { search: "MASK" })).toEqual([eventId])
+    expect(await ids("maya", { search: "foil" })).toEqual([])
+    await test.api.cancelEvent({ eventId }, test.as("maya"))
+    expect(await ids("maya")).toEqual([])
+    expect(await ids("maya", { status: "cancelled" })).toEqual([eventId])
+    expect(await refusal(test.api.listEvents({ cursor: "nonsense" }, test.as("maya")))).toBe("INVALID_INPUT")
+  })
+
+  it("takes as few queries for fifty events as for one", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test, { durationMinutes: 15 })
+    const startTime = (index: number) =>
+      new Date(dayAt(5 + Math.floor(index / 30), "09:00").getTime() + (index % 30) * 15 * 60_000)
+    await test.api.book({ eventTypeId, startTime: startTime(0), ...visitor }, guest)
+    const counted = limitQueries(test.database)
+    const list = async () => counted(async () => test.api.listEvents({}, test.as("maya")))
+    const one = await list()
+    for (let index = 1; index < 50; index += 1) {
+      await test.api.book({ eventTypeId, startTime: startTime(index), ...visitor }, guest)
+    }
+    const fifty = await list()
+    expect(fifty.result.events).toHaveLength(50)
+    expect(fifty.queries).toBe(one.queries)
+  })
+})

@@ -1,0 +1,517 @@
+// React hooks over the scheduling store, with no UI: apps bring their own calendars, buttons and lists.
+import { useBetterApps, useStore } from "@better-apps/react"
+import type { BetterApp } from "better-apps"
+import { BetterAppsClientError } from "better-apps/client"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import {
+  createSchedulingClient,
+  groupByDay,
+  readKey,
+  type InputOf,
+  type OutputOf,
+  type PagedName,
+  type Read,
+  type ReadInput,
+  type ReadName,
+  type SchedulingClient,
+  type ShownViewer,
+  type SlotDay,
+  type WriteName
+} from "./client.js"
+
+/** Where a read stands. */
+export type ReadResult = {
+  /**
+   * `ready` once there's something to show, also while it loads again. `idle` when the hook was given `null`. After an
+   * `error`, what was there stays, unless they can't see it any more.
+   */
+  state: "idle" | "loading" | "ready" | "error"
+  /** Why it last failed. */
+  error: Error | null
+  /** Whether something newer is loading behind what's on screen, such as another month. */
+  isRefreshing: boolean
+  /** Loads it again. A failure is in `error`. */
+  refresh(): Promise<void>
+}
+
+/** A list that comes a page at a time. */
+export type PagedResult = ReadResult & {
+  hasMore: boolean
+  /** Adds the next page. A failure is in `error`. */
+  loadMore(): Promise<void>
+}
+
+/** Where the hook's own changes stand. Each one returns what changed, or `null` when it was refused. */
+export type WriteResult = {
+  /** Why the latest was refused, until the next one. */
+  writeError: Error | null
+  /** Whether a change is on its way. In a list, an id says it for one of them. */
+  isPending(id?: string): boolean
+}
+
+type Written<App, Name extends WriteName> = Promise<OutputOf<App, Name> | null>
+type Row<App, Name extends ReadName, Rows extends string> =
+  OutputOf<App, Name> extends { [Each in Rows]: (infer One)[] } ? One : never
+type Field<App, Name extends ReadName, Key extends string> =
+  OutputOf<App, Name> extends { [Each in Key]: infer Value } ? Value : never
+
+/** Something from a list, or only its id. */
+type Listed = { id: string }
+
+type Ids = string | readonly string[]
+
+export type AvailabilityInput<App, EventTypeId extends Ids = Ids> = Omit<
+  ReadInput<App, "getAvailability">,
+  "eventTypeId"
+> & {
+  /** One event type, or a list of them, such as a lesson at each of two locations. */
+  eventTypeId: EventTypeId
+  /** Whose dates `days` has. The browser's, unless it's given. */
+  timeZone?: string | undefined
+  /** Loads the times again when someone comes back to the page. */
+  refreshOnFocus?: boolean | undefined
+}
+
+/** What's booked. With a list of event types, it says which one, as the slot that was picked does. */
+export type BookSlotInput<App, EventTypeId extends Ids = Ids> = Omit<
+  InputOf<App, "book">,
+  "eventTypeId" | "hostId" | "idempotencyKey"
+> &
+  (EventTypeId extends string ? { eventTypeId?: string | undefined } : { eventTypeId: string })
+
+/** A booking to open. Someone without an account needs its `key`. */
+export type BookingTarget = { bookingId: string; key?: string | undefined }
+
+type OneDate = {
+  /** Which of the booking's dates it's about. */
+  eventId?: string | undefined
+}
+
+export type SchedulingHooks<App = BetterApp> = {
+  /** The times that are open to book. */
+  useAvailability<const EventTypeId extends Ids>(
+    input: AvailabilityInput<App, EventTypeId> | null
+  ): ReadResult &
+    WriteResult & {
+      /** The soonest first. */
+      slots: Field<App, "getAvailability", "slots">
+      /** Every date from `from` to `to`, each with its slots. */
+      days: SlotDay<Row<App, "getAvailability", "slots">>[]
+      /** Books one of the slots. A double click, or another try after the connection dropped, books it once. */
+      book(input: BookSlotInput<App, EventTypeId>): Written<App, "book">
+    }
+  /** One booking, with its dates and what the caller can do. */
+  useBooking(target: BookingTarget | null): ReadResult &
+    WriteResult & {
+      booking: Field<App, "getBooking", "booking"> | null
+      /** The booking's dates, the soonest first. */
+      events: Field<App, "getBooking", "events">
+      viewer: ShownViewer
+      reschedule(
+        input: Omit<InputOf<App, "rescheduleBooking">, "bookingId" | "key" | "eventId"> & OneDate
+      ): Written<App, "rescheduleBooking">
+      /** Asks whoever booked to move. For hosts and managers. */
+      requestReschedule(
+        input: Omit<InputOf<App, "requestReschedule">, "bookingId" | "eventId"> & OneDate
+      ): Written<App, "requestReschedule">
+      /** Changes what they typed. After another `email`, the answer has the booking's new `key`. */
+      update(input: Omit<InputOf<App, "updateBooking">, "bookingId" | "key">): Written<App, "updateBooking">
+      /** Cancels the booking, or one date of it. */
+      cancel(input?: { reason?: string | undefined } & OneDate): Written<App, "cancelBooking">
+      answer(
+        input: Omit<InputOf<App, "answerBookingEvent">, "bookingId" | "key" | "eventId"> & OneDate
+      ): Written<App, "answerBookingEvent">
+    }
+  /** The bookings that the caller hosts, made or can see. */
+  useBookings(filter?: ReadInput<App, "listBookings"> | null): PagedResult &
+    WriteResult & {
+      bookings: Field<App, "listBookings", "bookings">
+      cancel(booking: Listed, input?: { reason?: string | undefined }): Written<App, "cancelBooking">
+    }
+  /** One event, with what the caller can do. */
+  useEvent(eventId: string | null): ReadResult &
+    WriteResult & {
+      event: Field<App, "getEvent", "event"> | null
+      viewer: ShownViewer
+      update(input: Omit<InputOf<App, "updateEvent">, "eventId">): Written<App, "updateEvent">
+      cancel(input?: { reason?: string | undefined }): Written<App, "cancelEvent">
+    }
+  /** The events that the caller hosts, attends or can see. With `from` and `to`, it has everything in that time. */
+  useEvents(filter?: ReadInput<App, "listEvents"> | null): PagedResult &
+    WriteResult & {
+      events: Field<App, "listEvents", "events">
+      update(event: Listed, input: Omit<InputOf<App, "updateEvent">, "eventId">): Written<App, "updateEvent">
+      cancel(event: Listed, input?: { reason?: string | undefined }): Written<App, "cancelEvent">
+    }
+  /** Something people can book, such as "Intro call". */
+  useEventType(eventTypeId: string | null): ReadResult &
+    WriteResult & {
+      eventType: Field<App, "getEventType", "eventType"> | null
+      viewer: ShownViewer
+      update(input: Omit<InputOf<App, "updateEventType">, "eventTypeId">): Written<App, "updateEventType">
+    }
+  useEventTypes(filter?: ReadInput<App, "listEventTypes"> | null): PagedResult &
+    WriteResult & {
+      eventTypes: Field<App, "listEventTypes", "eventTypes">
+      /** Whether the caller can make one that they host. */
+      canCreate: boolean
+      create(input: InputOf<App, "createEventType">): Written<App, "createEventType">
+    }
+  /** Someone's schedules, or the caller's own. */
+  useSchedules(userId?: string | null): ReadResult &
+    WriteResult & {
+      schedules: Field<App, "listSchedules", "schedules">
+      canManage: boolean
+      create(input: Omit<InputOf<App, "createSchedule">, "userId">): Written<App, "createSchedule">
+      update(
+        schedule: Listed,
+        input: Omit<InputOf<App, "updateSchedule">, "scheduleId">
+      ): Written<App, "updateSchedule">
+      /** Returns the id of the one that's gone. */
+      remove(schedule: Listed): Promise<{ scheduleId: string } | null>
+    }
+  useSchedule(scheduleId: string | null): ReadResult &
+    WriteResult & {
+      schedule: Field<App, "getSchedule", "schedule"> | null
+      canManage: boolean
+      update(input: Omit<InputOf<App, "updateSchedule">, "scheduleId">): Written<App, "updateSchedule">
+      /** Returns the id of the one that's gone. */
+      remove(): Promise<{ scheduleId: string } | null>
+    }
+}
+
+const useSchedulingClient = (): SchedulingClient => createSchedulingClient(useBetterApps())
+
+const nobody: ShownViewer = {
+  bookingId: null,
+  role: null,
+  isHost: false,
+  canBook: false,
+  canManage: false,
+  canReschedule: false,
+  canCancel: false,
+  mustAnswer: false
+}
+const none: never[] = []
+
+const browserTimeZone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone
+
+type Kept = { about: string; person: number; key: string; data: unknown }
+
+/**
+ * Keeps a read current while it's on screen. When it's asked for another time, such as the next month, or for other
+ * words, the last answer stays until the next one is there.
+ */
+function useRead<Name extends ReadName>(name: Name, input: ReadInput<BetterApp, Name> | null) {
+  const scheduling = useSchedulingClient()
+  const key = input === null ? null : readKey(name, input)
+  const read = useStore(scheduling.store, ({ reads }) => (key === null ? undefined : reads[key])) as
+    | Read<OutputOf<BetterApp, Name>>
+    | undefined
+  const person = useStore(scheduling.store, (state) => state.person)
+  const { from: _from, to: _to, search: _search, ...rest } = (input ?? {}) as Record<string, unknown>
+  const about = readKey(name, rest)
+  const [last, setLast] = useState<Kept | null>(null)
+  if (key !== null && read?.data && (last?.data !== read.data || last.key !== key)) {
+    setLast({ about, person, key, data: read.data })
+  }
+  useEffect(() => {
+    if (key === null) {
+      return undefined
+    }
+    const [, given] = JSON.parse(key) as [Name, ReadInput<BetterApp, Name>]
+    return scheduling.show(name, given)
+  }, [scheduling, name, key])
+  const refresh = useCallback(async () => {
+    if (key !== null) {
+      await scheduling.load(name, (JSON.parse(key) as [Name, ReadInput<BetterApp, Name>])[1])
+    }
+  }, [scheduling, name, key])
+
+  // After a refusal there's nothing left that they can see.
+  const canKeep =
+    last?.about === about && last.person === person && !(read?.error && !read.data && isRefused(read.error))
+  const kept = canKeep ? last : null
+  const held = read?.data ? { key, data: read.data } : kept
+  const isLoading = key !== null && (!read || read.isLoading || read.isStale)
+  return {
+    scheduling,
+    key,
+    /** Changes when a hook is about something else, or someone else. */
+    about: `${person}${about}`,
+    data: key === null ? null : ((held?.data ?? null) as OutputOf<BetterApp, Name> | null),
+    /** What was asked for the answer that's shown. */
+    shownInput: key !== null && held?.key ? (JSON.parse(held.key) as [Name, ReadInput<BetterApp, Name>])[1] : null,
+    result: {
+      state: stateOf(key, read, held !== null),
+      error: read?.error ?? null,
+      isRefreshing: isLoading && held !== null,
+      refresh
+    }
+  }
+}
+
+function stateOf(key: string | null, read: Read | undefined, hasSomething: boolean): ReadResult["state"] {
+  if (key === null) {
+    return "idle"
+  }
+  if (read?.state === "error") {
+    return "error"
+  }
+  return hasSomething ? "ready" : "loading"
+}
+
+const isRefused = (error: Error) =>
+  error instanceof BetterAppsClientError && ["UNAUTHENTICATED", "FORBIDDEN", "NOT_FOUND"].includes(error.code)
+
+function usePages<Name extends PagedName>(name: Name, input: ReadInput<BetterApp, Name> | null) {
+  const { scheduling, key, result, ...rest } = useRead(name, input)
+  const loadMore = useCallback(async () => {
+    if (key !== null) {
+      await scheduling.loadMore(name, (JSON.parse(key) as [Name, ReadInput<BetterApp, Name>])[1])
+    }
+  }, [scheduling, name, key])
+  const { cursor = null } = (rest.data ?? {}) as { cursor?: string | null }
+  return { scheduling, key, ...rest, result: { ...result, hasMore: cursor !== null, loadMore } }
+}
+
+const isAborted = (error: unknown) => error instanceof BetterAppsClientError && error.code === "ABORTED"
+
+/** Makes changes, and remembers why the latest was refused for as long as the hook is about the same thing. */
+function useWrites(scheduling: SchedulingClient, about: string, ids: readonly string[]) {
+  const [refused, setRefused] = useState<{ about: string; error: Error } | null>(null)
+  const pending = useStore(scheduling.store, (state) => state.pending)
+  const refuse = useCallback(
+    (error: unknown) => {
+      // A call that a reset cancelled was someone else's.
+      if (!isAborted(error)) {
+        setRefused({ about, error: error instanceof Error ? error : new Error(String(error)) })
+      }
+      return null
+    },
+    [about]
+  )
+  const write = useCallback(
+    async <Name extends WriteName>(name: Name, input: unknown): Written<BetterApp, Name> => {
+      setRefused(null)
+      return scheduling.write(name, input as InputOf<BetterApp, Name>).catch(refuse)
+    },
+    [scheduling, refuse]
+  )
+  const joined = ids.join("\n")
+  const isPending = useCallback(
+    (id?: string) =>
+      id === undefined ? joined.split("\n").some((own) => pending.includes(own)) : pending.includes(id),
+    [pending, joined]
+  )
+  return { write, refuse, writes: { writeError: refused?.about === about ? refused.error : null, isPending } }
+}
+
+type AnyInput = Record<string, unknown>
+
+function useAvailability(input: AvailabilityInput<BetterApp> | null) {
+  const { timeZone, refreshOnFocus = false, ...asked } = input ?? ({} as Partial<AvailabilityInput<BetterApp>>)
+  const { scheduling, about, data, shownInput, result } = useRead(
+    "getAvailability",
+    input && (asked as ReadInput<BetterApp, "getAvailability">)
+  )
+  const { eventTypeId = none, hostId } = asked
+  const eventTypeIds = typeof eventTypeId === "string" ? [eventTypeId] : eventTypeId
+  const [only, another] = eventTypeIds
+  const { write, writes } = useWrites(scheduling, about, eventTypeIds)
+
+  const { refresh } = result
+  useEffect(() => {
+    if (!refreshOnFocus) {
+      return undefined
+    }
+    const onReturn = () => {
+      if (document.visibilityState === "visible") {
+        void refresh()
+      }
+    }
+    document.addEventListener("visibilitychange", onReturn)
+    return () => document.removeEventListener("visibilitychange", onReturn)
+  }, [refreshOnFocus, refresh])
+
+  const slots = data?.slots ?? none
+  const { from, to } = shownInput ?? {}
+  const days = useMemo(
+    () => (data && from && to ? groupByDay(slots, { from, to, timeZone: timeZone ?? browserTimeZone() }) : none),
+    [data, slots, from, to, timeZone]
+  )
+  const own = another === undefined ? only : undefined
+  const book = useCallback(
+    async (booked: AnyInput) =>
+      write("book", {
+        eventTypeId: own,
+        ...(hostId === undefined ? {} : { hostId }),
+        // Someone else's time zone isn't this browser's.
+        ...(booked.person ? {} : { timeZone: timeZone ?? browserTimeZone() }),
+        ...booked
+      }),
+    [write, own, hostId, timeZone]
+  )
+  return { slots, days, ...result, book, ...writes }
+}
+
+type BookingEvents = NonNullable<Field<BetterApp, "getBooking", "events">>
+
+function useBooking(target: BookingTarget | null) {
+  const { bookingId = "", key } = target ?? {}
+  const ref = useMemo(() => ({ bookingId, ...(key === undefined ? {} : { key }) }), [bookingId, key])
+  const { scheduling, about, data, result } = useRead("getBooking", target && ref)
+  const { write, refuse, writes } = useWrites(scheduling, about, [bookingId])
+  const events: BookingEvents = data?.events ?? none
+  const [only, another] = events
+  const onlyId = another === undefined ? only?.id : undefined
+  const calls = useMemo(() => {
+    /** Makes a change to one of the dates: the one that's named, or the only one. */
+    const change = async (
+      name: "rescheduleBooking" | "requestReschedule" | "answerBookingEvent",
+      { eventId = onlyId, ...input }: OneDate & AnyInput
+    ) => {
+      if (eventId === undefined) {
+        const message = "Say which date it's about, with its `eventId`."
+        return refuse(new BetterAppsClientError("INVALID_INPUT", message, { status: 0 }))
+      }
+      return write(name, { ...(name === "requestReschedule" ? { bookingId } : ref), eventId, ...input })
+    }
+    return {
+      reschedule: async (input: OneDate & AnyInput) => change("rescheduleBooking", input),
+      requestReschedule: async (input: OneDate & AnyInput) => change("requestReschedule", input),
+      answer: async (input: OneDate & AnyInput) =>
+        change("answerBookingEvent", { timeZone: browserTimeZone(), ...input }),
+      update: async (input: AnyInput) => write("updateBooking", { ...ref, ...input }),
+      cancel: async ({ eventId, ...input }: OneDate & AnyInput = {}) =>
+        eventId === undefined
+          ? write("cancelBooking", { ...ref, ...input })
+          : write("cancelBookingEvent", { ...ref, eventId, ...input })
+    }
+  }, [write, refuse, ref, bookingId, onlyId])
+  return { booking: data?.booking ?? null, events, viewer: data?.viewer ?? nobody, ...result, ...calls, ...writes }
+}
+
+function useBookings(filter: ReadInput<BetterApp, "listBookings"> | null = {}) {
+  const { scheduling, about, data, result } = usePages("listBookings", filter)
+  const bookings = data?.bookings ?? none
+  const { write, writes } = useWrites(
+    scheduling,
+    about,
+    bookings.map(({ booking }) => booking.id)
+  )
+  const cancel = useCallback(
+    async ({ id }: Listed, input: AnyInput = {}) => write("cancelBooking", { bookingId: id, ...input }),
+    [write]
+  )
+  return { bookings, ...result, cancel, ...writes }
+}
+
+function useEvent(eventId: string | null) {
+  const { scheduling, about, data, result } = useRead("getEvent", eventId === null ? null : { eventId })
+  const { write, writes } = useWrites(scheduling, about, [eventId ?? ""])
+  const calls = useMemo(
+    () => ({
+      update: async (input: AnyInput) => write("updateEvent", { eventId, ...input }),
+      cancel: async (input: AnyInput = {}) => write("cancelEvent", { eventId, ...input })
+    }),
+    [write, eventId]
+  )
+  return { event: data?.event ?? null, viewer: data?.viewer ?? nobody, ...result, ...calls, ...writes }
+}
+
+function useEvents(filter: ReadInput<BetterApp, "listEvents"> | null = {}) {
+  const { scheduling, about, data, result } = usePages("listEvents", filter)
+  const events = data?.events ?? none
+  const { write, writes } = useWrites(
+    scheduling,
+    about,
+    events.map(({ id }) => id)
+  )
+  const calls = useMemo(
+    () => ({
+      update: async ({ id }: Listed, input: AnyInput) => write("updateEvent", { eventId: id, ...input }),
+      cancel: async ({ id }: Listed, input: AnyInput = {}) => write("cancelEvent", { eventId: id, ...input })
+    }),
+    [write]
+  )
+  return { events, ...result, ...calls, ...writes }
+}
+
+function useEventType(eventTypeId: string | null) {
+  const { scheduling, about, data, result } = useRead("getEventType", eventTypeId === null ? null : { eventTypeId })
+  const { write, writes } = useWrites(scheduling, about, [eventTypeId ?? ""])
+  const update = useCallback(
+    async (input: AnyInput) => write("updateEventType", { eventTypeId, ...input }),
+    [write, eventTypeId]
+  )
+  return { eventType: data?.eventType ?? null, viewer: data?.viewer ?? nobody, ...result, update, ...writes }
+}
+
+function useEventTypes(filter: ReadInput<BetterApp, "listEventTypes"> | null = {}) {
+  const { scheduling, about, data, result } = usePages("listEventTypes", filter)
+  const { write, writes } = useWrites(scheduling, about, ["createEventType"])
+  const create = useCallback(async (input: unknown) => write("createEventType", input), [write])
+  return {
+    eventTypes: data?.eventTypes ?? none,
+    canCreate: data?.canCreate ?? false,
+    ...result,
+    create,
+    ...writes
+  }
+}
+
+function useSchedules(userId?: string | null) {
+  const { scheduling, about, data, result } = useRead("listSchedules", userId === null ? null : { userId })
+  const schedules = data?.schedules ?? none
+  const { write, writes } = useWrites(scheduling, about, ["createSchedule", ...schedules.map(({ id }) => id)])
+  const calls = useMemo(
+    () => ({
+      create: async (input: AnyInput) =>
+        write("createSchedule", { ...(userId === undefined || userId === null ? {} : { userId }), ...input }),
+      update: async ({ id }: Listed, input: AnyInput) => write("updateSchedule", { scheduleId: id, ...input }),
+      remove: async ({ id }: Listed) =>
+        (await write("deleteSchedule", { scheduleId: id })) ? { scheduleId: id } : null
+    }),
+    [write, userId]
+  )
+  return { schedules, canManage: data?.canManage ?? false, ...result, ...calls, ...writes }
+}
+
+function useSchedule(scheduleId: string | null) {
+  const { scheduling, about, data, result } = useRead("getSchedule", scheduleId === null ? null : { scheduleId })
+  const { write, writes } = useWrites(scheduling, about, [scheduleId ?? ""])
+  const calls = useMemo(
+    () => ({
+      update: async (input: AnyInput) => write("updateSchedule", { scheduleId, ...input }),
+      remove: async () => ((await write("deleteSchedule", { scheduleId })) ? { scheduleId } : null)
+    }),
+    [write, scheduleId]
+  )
+  return { schedule: data?.schedule ?? null, canManage: data?.canManage ?? false, ...result, ...calls, ...writes }
+}
+
+const hooks = {
+  useAvailability,
+  useBooking,
+  useBookings,
+  useEvent,
+  useEvents,
+  useEventType,
+  useEventTypes,
+  useSchedules,
+  useSchedule
+}
+
+/**
+ * Makes the hooks for an app. Call it once, outside any component, with `typeof app` for the app's own schemas, and
+ * export what it returns:
+ *
+ * `export const { useAvailability, useBooking } = createSchedulingHooks<typeof app>()`
+ *
+ * Only the type comes from the app, so nothing from its server reaches the page.
+ */
+export function createSchedulingHooks<App = BetterApp>(): SchedulingHooks<App> {
+  // They're the same for every app. What one keeps with its bookings is only in the types.
+  return hooks as unknown as SchedulingHooks<App>
+}

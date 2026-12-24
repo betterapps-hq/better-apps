@@ -1,0 +1,448 @@
+// @vitest-environment happy-dom
+// The hooks in a page that talks to a real app.
+import { BetterAppsProvider } from "@better-apps/react"
+import { act, renderHook, waitFor } from "@testing-library/react"
+import { StrictMode, type ReactNode } from "react"
+import { describe, expect, expectTypeOf, it } from "vite-plus/test"
+import { z } from "zod"
+import { at, guest, openForBooking, setup, stopTheClock, visitor, type TestApp } from "../test/app.js"
+import { browser } from "../test/browser.js"
+import { createSchedulingHooks } from "./react.js"
+
+stopTheClock()
+
+const hooks = createSchedulingHooks<TestApp["app"]>()
+const january = { from: "2027-01-01T00:00:00Z", to: "2027-02-01T00:00:00Z", timeZone: "Europe/London" }
+const february = { from: "2027-02-01T00:00:00Z", to: "2027-03-01T00:00:00Z", timeZone: "Europe/London" }
+const day = (date: string) => ({ from: `${date}T00:00:00Z`, to: `${date}T23:59:00Z`, timeZone: "Europe/London" })
+const ten = "2027-01-05T10:00:00.000Z"
+const eleven = "2027-01-05T11:00:00.000Z"
+
+function page(test: Parameters<typeof browser>[0], userId: string | null = null) {
+  const server = browser(test, userId)
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <StrictMode>
+      <BetterAppsProvider client={server.client}>{children}</BetterAppsProvider>
+    </StrictMode>
+  )
+  /** Shows a hook until it has loaded. */
+  const show = async <Result extends { state: string }, Props = undefined>(
+    hook: (props: Props) => Result,
+    initialProps?: NoInfer<Props>
+  ) => {
+    const view = renderHook(hook, { wrapper, ...(initialProps === undefined ? {} : { initialProps }) })
+    await waitFor(() => expect(view.result.current.state).not.toBe("loading"))
+    return view
+  }
+  return { ...server, show }
+}
+
+/** Waits until nothing newer is on its way. */
+const settled = async ({ result }: { result: { current: { isRefreshing: boolean } } }) =>
+  waitFor(() => expect(result.current.isRefreshing).toBe(false))
+
+const startsOf = (slots: readonly { startTime: string }[]) => slots.map(({ startTime }) => startTime)
+
+describe("useAvailability", () => {
+  it("shows a month by day, and books a slot", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const { show, asked } = page(test)
+    const view = await show(() => hooks.useAvailability({ eventTypeId, ...january }))
+    const { result } = view
+    // Strict mode shows everything twice, and it's still asked for once.
+    expect(asked()).toEqual(["GET /availability"])
+    expect(result.current.days).toHaveLength(31)
+    expect(result.current.days[1]).toEqual({ date: "2027-01-02", slots: [] })
+    expect(result.current.days[4]?.slots[2]?.startTime).toBe(ten)
+    const booked = await act(async () => result.current.book({ startTime: ten, ...visitor }))
+    expect(booked).toMatchObject({ booking: { status: "confirmed", name: "Vic Visitor" }, key: expect.any(String) })
+    expect(booked?.booking.timeZone).toBe("Europe/London")
+    await settled(view)
+    expect(startsOf(result.current.slots)).not.toContain(ten)
+    expect(result.current).toMatchObject({ state: "ready", writeError: null })
+  })
+
+  it("keeps the last month on screen while the next one loads, and not another event type's", async () => {
+    const test = setup()
+    const first = await openForBooking(test)
+    const second = await openForBooking(test)
+    const { show, hold } = page(test)
+    type Input = { eventTypeId: string; from: string; to: string; timeZone: string } | null
+    const view = await show<ReturnType<typeof hooks.useAvailability>, Input>((input) => hooks.useAvailability(input), {
+      eventTypeId: first.id,
+      ...january
+    })
+    const release = hold("GET /availability")
+    view.rerender({ eventTypeId: first.id, ...february })
+    expect(view.result.current).toMatchObject({ state: "ready", isRefreshing: true })
+    expect(view.result.current.days[0]?.date).toBe("2027-01-01")
+    act(release)
+    await settled(view)
+    expect(view.result.current.days[0]?.date).toBe("2027-02-01")
+    view.rerender({ eventTypeId: second.id, ...february })
+    expect(view.result.current).toMatchObject({ state: "loading", days: [], slots: [], isRefreshing: false })
+    view.rerender(null)
+    expect(view.result.current).toMatchObject({ state: "idle", days: [], slots: [] })
+  })
+
+  it("books once for a double click, and for another try after the connection dropped", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const { show, dropped, asked } = page(test)
+    const view = await show(() => hooks.useAvailability({ eventTypeId, ...january }))
+    const book = async (startTime: string) => view.result.current.book({ startTime, ...visitor })
+    asked()
+    const [once, twice] = await act(async () => Promise.all([book(ten), book(ten)]))
+    expect(twice?.booking.id).toBe(once?.booking.id)
+    expect(asked().filter((request) => request === "POST /bookings")).toHaveLength(1)
+    // The server booked this one, and the answer got lost.
+    dropped.after = 1
+    await act(async () => expect(await book(eleven)).toBeNull())
+    expect(view.result.current.writeError).toMatchObject({ code: "NETWORK_ERROR" })
+    const again = await act(async () => book(eleven))
+    expect(again?.events[0]?.startTime).toBe(eleven)
+    expect(view.result.current.writeError).toBeNull()
+    expect((await test.api.listBookings({ orgId: "acme" })).bookings).toHaveLength(2)
+  })
+
+  it("says that a slot is taken, and shows what's left", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const { show, hold } = page(test)
+    const view = await show(() => hooks.useAvailability({ eventTypeId, ...january }))
+    await test.api.book({ eventTypeId, startTime: ten, name: "Kim Lee", email: "kim@client.test" }, guest)
+    expect(startsOf(view.result.current.slots)).toContain(ten)
+    const release = hold("POST /bookings")
+    let answer: Promise<unknown> = Promise.resolve()
+    act(() => void (answer = view.result.current.book({ startTime: ten, ...visitor })))
+    expect(view.result.current.isPending()).toBe(true)
+    release()
+    await act(async () => expect(await answer).toBeNull())
+    expect(view.result.current.isPending()).toBe(false)
+    expect(view.result.current.writeError).toMatchObject({ code: "TAKEN" })
+    await settled(view)
+    expect(startsOf(view.result.current.slots)).not.toContain(ten)
+  })
+
+  it("loads again when someone comes back to the page, only if the app asks for it", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const { show, asked } = page(test)
+    const comeBack = () => act(() => void document.dispatchEvent(new Event("visibilitychange")))
+    const view = await show(
+      (refreshOnFocus: boolean) => hooks.useAvailability({ eventTypeId, ...january, refreshOnFocus }),
+      false
+    )
+    comeBack()
+    expect(asked()).toHaveLength(1)
+    view.rerender(true)
+    comeBack()
+    expect(view.result.current.isRefreshing).toBe(true)
+    await settled(view)
+    expect(asked()).toHaveLength(1)
+  })
+
+  it("books the event type of the slot that was picked, for someone at the front desk", async () => {
+    const test = setup()
+    const [first, second] = [await openForBooking(test), await openForBooking(test)]
+    const { show } = page(test, "ada")
+    const { result } = await show(() =>
+      hooks.useAvailability({ eventTypeId: [first.id, second.id], hostId: "maya", ...january })
+    )
+    const { eventTypeId, startTime } = result.current.slots.find((slot) => slot.eventTypeId === second.id)!
+    const booked = await act(async () => result.current.book({ eventTypeId, startTime, person: { name: "Kim Lee" } }))
+    expect(result.current.writeError).toBeNull()
+    expect(booked).toMatchObject({ booking: { name: "Kim Lee", timeZone: null }, events: [{ eventTypeId: second.id }] })
+  })
+})
+
+describe("useBooking", () => {
+  async function booked(startTime = ten) {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const { booking, events, key } = await test.api.book({ eventTypeId, startTime, ...visitor }, guest)
+    return { test, eventTypeId, target: { bookingId: booking.id, key: key ?? "" }, eventId: events[0]!.id }
+  }
+
+  it("moves, changes and cancels, and shows each at once", async () => {
+    const { test, target } = await booked()
+    const { show } = page(test)
+    const view = await show(() => hooks.useBooking(target))
+    const { result } = view
+    expect(result.current).toMatchObject({
+      viewer: { canReschedule: true, isHost: false },
+      events: [{ startTime: ten }]
+    })
+    await act(async () => result.current.reschedule({ startTime: eleven, reason: "Running late" }))
+    expect(result.current.events[0]).toMatchObject({ startTime: eleven, reason: "Running late" })
+    await act(async () => result.current.update({ name: "Victor" }))
+    expect(result.current.booking?.name).toBe("Victor")
+    await act(async () => result.current.cancel({ reason: "Ill" }))
+    expect(result.current).toMatchObject({ booking: { status: "cancelled" }, viewer: { canCancel: false } })
+    await settled(view)
+    expect(result.current).toMatchObject({ state: "ready", events: [{ reason: "Ill" }] })
+    expect(await act(async () => result.current.reschedule({ startTime: ten }))).toBeNull()
+    expect(result.current.writeError).not.toBeNull()
+  })
+
+  it("goes on with the new key after another address, in every hook that has the old one", async () => {
+    const { test, target } = await booked()
+    const { show } = page(test)
+    const view = await show(() => hooks.useBooking(target))
+    const changed = await act(async () => view.result.current.update({ email: "vic@work.test" }))
+    expect(changed?.key).toEqual(expect.any(String))
+    expect(changed?.key).not.toBe(target.key)
+    await settled(view)
+    expect(view.result.current).toMatchObject({ state: "ready", booking: { email: "vic@work.test" } })
+    await act(async () => view.result.current.cancel())
+    expect(view.result.current.booking?.status).toBe("cancelled")
+  })
+
+  it("lets a host ask for another time, and whoever booked keep theirs", async () => {
+    const { test, target } = await booked()
+    const host = page(test, "maya")
+    const asking = await host.show(() => hooks.useBooking({ bookingId: target.bookingId }))
+    expect(asking.result.current.viewer.isHost).toBe(true)
+    await act(async () =>
+      asking.result.current.requestReschedule({
+        answer: "maybe",
+        comment: "Could we?",
+        proposedTime: { startTime: eleven }
+      })
+    )
+    const { result } = await page(test).show(() => hooks.useBooking(target))
+    expect(result.current).toMatchObject({
+      viewer: { mustAnswer: true },
+      events: [{ rescheduleRequest: { comment: "Could we?", proposedTime: { startTime: eleven } } }]
+    })
+    await act(async () => result.current.answer({ answer: "yes", comment: "I'd rather not." }))
+    expect(result.current).toMatchObject({
+      viewer: { mustAnswer: false },
+      events: [{ rescheduleRequest: null, comment: "I'd rather not." }]
+    })
+  })
+
+  it("loads the open times again when a move is refused", async () => {
+    const { test, target, eventTypeId } = await booked()
+    const { show } = page(test)
+    const view = await show(() => {
+      const times = hooks.useAvailability({ eventTypeId, ...day("2027-01-05"), ...target })
+      return { ...times, moving: hooks.useBooking(target) }
+    })
+    await waitFor(() => expect(view.result.current.moving.state).toBe("ready"))
+    await test.api.book({ eventTypeId, startTime: eleven, name: "Kim Lee", email: "kim@client.test" }, guest)
+    expect(startsOf(view.result.current.slots)).toContain(eleven)
+    await act(async () => expect(await view.result.current.moving.reschedule({ startTime: eleven })).toBeNull())
+    expect(view.result.current.moving.writeError).toMatchObject({ code: "TAKEN" })
+    await settled(view)
+    expect(startsOf(view.result.current.slots)).toContain(ten)
+    expect(startsOf(view.result.current.slots)).not.toContain(eleven)
+  })
+
+  it("has nothing for someone who can't see it, and says why", async () => {
+    const { test, target } = await booked()
+    const { result } = await page(test).show(() => hooks.useBooking({ ...target, key: "wrong" }))
+    expect(result.current).toMatchObject({
+      state: "error",
+      error: { code: "NOT_FOUND" },
+      booking: null,
+      viewer: { role: null, canCancel: false }
+    })
+    expect(await act(async () => result.current.reschedule({ startTime: ten }))).toBeNull()
+    expect(result.current.writeError).toMatchObject({ code: "INVALID_INPUT" })
+  })
+
+  it("keeps what was there when loading it again fails", async () => {
+    const { test, target } = await booked()
+    const { show, dropped } = page(test)
+    const { result } = await show(() => hooks.useBooking(target))
+    dropped.before = 1
+    await act(async () => result.current.refresh())
+    expect(result.current).toMatchObject({
+      state: "error",
+      error: { code: "NETWORK_ERROR" },
+      booking: { name: "Vic Visitor" }
+    })
+    await act(async () => result.current.refresh())
+    expect(result.current).toMatchObject({ state: "ready", error: null })
+  })
+})
+
+describe("lists", () => {
+  async function busy(count: number) {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test, { durationMinutes: 15 })
+    for (let index = 0; index < count; index += 1) {
+      const startTime = new Date(at(`2027-01-0${5 + Math.floor(index / 30)}T09:00`).getTime() + (index % 30) * 900_000)
+      await test.api.book({ eventTypeId, startTime, ...visitor }, guest)
+    }
+    return test
+  }
+
+  it("adds pages, keeps them when something changes, and says which one is on its way", async () => {
+    const { show, hold } = page(await busy(5), "maya")
+    const view = await show(() => hooks.useBookings({ limit: 2, status: "confirmed" }))
+    const { result } = view
+    expect(result.current).toMatchObject({ hasMore: true, bookings: [{ viewer: { isHost: true } }, {}] })
+    await act(async () => result.current.loadMore())
+    expect(result.current.bookings).toHaveLength(4)
+    const [first, second] = result.current.bookings.map(({ booking }) => booking)
+    const release = hold("PUT /bookings/:id/cancellation")
+    let answer: Promise<unknown> = Promise.resolve()
+    act(() => void (answer = result.current.cancel(first!, { reason: "Ill" })))
+    expect([result.current.isPending(first!.id), result.current.isPending(second!.id)]).toEqual([true, false])
+    release()
+    await act(async () => expect(await answer).toMatchObject({ booking: { status: "cancelled" } }))
+    expect(result.current.isPending()).toBe(false)
+    await settled(view)
+    expect(result.current.bookings).toHaveLength(4)
+    expect(result.current.hasMore).toBe(false)
+    expect(result.current.bookings[0]?.booking.id).toBe(second!.id)
+  })
+
+  it("has a whole week before it's ready, and lets a host drag something in it", async () => {
+    const { show } = page(await busy(52), "maya")
+    const view = await show(() => hooks.useEvents({ from: "2027-01-04T00:00:00Z", to: "2027-01-11T00:00:00Z" }))
+    const { result } = view
+    expect(result.current).toMatchObject({ hasMore: false, isRefreshing: false })
+    expect(result.current.events).toHaveLength(52)
+    const dragged = result.current.events[51]!
+    expect(dragged.viewer).toMatchObject({ role: "host", isHost: true })
+    await act(async () => result.current.update(dragged, { startTime: "2027-01-08T15:00:00Z" }))
+    expect(result.current.events.find(({ id }) => id === dragged.id)).toMatchObject({
+      startTime: "2027-01-08T15:00:00.000Z",
+      endTime: "2027-01-08T15:15:00.000Z",
+      viewer: { isHost: true }
+    })
+    await act(async () => result.current.cancel(dragged))
+    await settled(view)
+    expect(result.current.events).toHaveLength(51)
+  })
+})
+
+describe("the other hooks", () => {
+  it("shows one event, and changes and cancels it", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const { events } = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
+    const { result } = await page(test, "maya").show(() => hooks.useEvent(events[0]!.id))
+    await act(async () => result.current.update({ location: "Room 4" }))
+    expect(result.current).toMatchObject({ event: { location: "Room 4" }, viewer: { isHost: true } })
+    await act(async () => result.current.cancel({ reason: "Closed" }))
+    expect(result.current.event).toMatchObject({ status: "cancelled", reason: "Closed" })
+  })
+
+  it("makes an event type and changes it", async () => {
+    const test = setup()
+    const { show } = page(test, "maya")
+    const list = await show(() => hooks.useEventTypes())
+    expect(list.result.current).toMatchObject({ canCreate: true, eventTypes: [] })
+    const made = await act(async () => list.result.current.create({ title: "Lesson" }))
+    await waitFor(() => expect(list.result.current.eventTypes).toHaveLength(1))
+    const one = await show(() => hooks.useEventType(made!.eventType.id))
+    await act(async () => one.result.current.update({ title: "Long lesson" }))
+    expect(one.result.current).toMatchObject({ eventType: { title: "Long lesson" }, viewer: { canManage: true } })
+    // Hooks that show the same thing say the same.
+    expect(list.result.current.eventTypes[0]?.title).toBe("Long lesson")
+  })
+
+  it("makes, changes and deletes someone's hours", async () => {
+    const test = setup()
+    const { show } = page(test, "maya")
+    const list = await show(() => hooks.useSchedules())
+    const hours = { name: "Evenings", timeZone: "Europe/London", hours: { MO: [["18:00", "21:00"]] } } as const
+    const made = await act(async () => list.result.current.create({ ...hours, isDefault: false }))
+    const { schedule } = made!
+    await waitFor(() =>
+      expect(list.result.current).toMatchObject({ canManage: true, schedules: [{ id: schedule.id }] })
+    )
+    const one = await show(() => hooks.useSchedule(schedule.id))
+    await act(async () => one.result.current.update({ name: "Late" }))
+    expect(one.result.current).toMatchObject({ schedule: { name: "Late" }, canManage: true })
+    expect(list.result.current.schedules[0]?.name).toBe("Late")
+    await act(async () => list.result.current.update(schedule, { name: "Later" }))
+    expect(one.result.current.schedule?.name).toBe("Later")
+    await act(async () => expect(await list.result.current.remove(schedule)).toEqual({ scheduleId: schedule.id }))
+    await waitFor(() => expect(list.result.current.schedules).toEqual([]))
+    await waitFor(() => expect(one.result.current).toMatchObject({ state: "error", schedule: null }))
+    expect(await act(async () => one.result.current.remove())).toBeNull()
+  })
+})
+
+describe("someone else signing in", () => {
+  it("leaves nothing of the last person, and drops the answers to them", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    await test.api.book({ eventTypeId, startTime: ten }, test.as("sam"))
+    const { show, scheduling, session, hold } = page(test, "sam")
+    const view = await show(() => hooks.useBookings())
+    expect(view.result.current.bookings).toHaveLength(1)
+    const release = hold("GET /bookings")
+    act(() => void view.result.current.refresh())
+    session.userId = "nina"
+    act(() => scheduling.reset())
+    expect(view.result.current).toMatchObject({ state: "loading", bookings: [] })
+    act(release)
+    await waitFor(() => expect(view.result.current.state).toBe("ready"))
+    expect(view.result.current.bookings).toEqual([])
+  })
+
+  it("loads everything on screen again after a live update", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const { show, scheduling } = page(test)
+    const view = await show(() => hooks.useAvailability({ eventTypeId, ...january }))
+    await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
+    act(() => scheduling.refresh())
+    await settled(view)
+    expect(startsOf(view.result.current.slots)).not.toContain(ten)
+  })
+})
+
+describe("an app with its own schemas", () => {
+  it("types what goes in and what comes back", async () => {
+    const test = setup({
+      data: { event: z.object({ level: z.string() }), eventType: z.object({ color: z.string() }) },
+      additionalFields: z.object({ topic: z.string(), seats: z.number().default(1) })
+    })
+    const own = createSchedulingHooks<typeof test.app>()
+    const { id: eventTypeId } = await openForBooking(
+      { as: test.as, api: test.api as never },
+      { data: { color: "red" } as never }
+    )
+    const { result } = await page(test).show(() => own.useAvailability({ eventTypeId, ...january }))
+    const { book } = result.current
+    const booked = await act(async () => book({ startTime: ten, ...visitor, additionalFields: { topic: "Epee" } }))
+    expect(booked?.booking.additionalFields).toEqual({ topic: "Epee", seats: 1 })
+
+    type Hooks = typeof own
+    type Booked = NonNullable<ReturnType<Hooks["useBooking"]>["booking"]>
+    expectTypeOf<Booked["additionalFields"]>().toEqualTypeOf<{ topic: string; seats: number } | null>()
+    expectTypeOf<Booked["createdAt"]>().toEqualTypeOf<string>()
+    type Listed = ReturnType<Hooks["useEvents"]>["events"][number]
+    expectTypeOf<Listed["data"]>().toEqualTypeOf<{ level: string } | null>()
+    expectTypeOf<Listed["viewer"]["isHost"]>().toEqualTypeOf<boolean>()
+    type Typed = NonNullable<ReturnType<Hooks["useEventType"]>["eventType"]>
+    expectTypeOf<Typed["data"]>().toEqualTypeOf<{ color: string }>()
+    type Filter = NonNullable<NonNullable<Parameters<Hooks["useEvents"]>[0]>["data"]>
+    expectTypeOf<Filter["level"]>().toEqualTypeOf<string | readonly string[] | undefined>()
+    type Plain = NonNullable<ReturnType<(typeof hooks)["useBooking"]>["booking"]>
+    expectTypeOf<Plain["additionalFields"]>().toEqualTypeOf<null>()
+
+    const ofTwo = own.useAvailability<string[]>
+    const mistakes = (twoTypes: { current: ReturnType<typeof ofTwo> }) => [
+      // @ts-expect-error The schema needs a topic.
+      result.current.book({ startTime: ten, additionalFields: {} }),
+      // @ts-expect-error A slot needs its time.
+      result.current.book({ additionalFields: { topic: "Epee" } }),
+      // @ts-expect-error With a list, it says which one was picked.
+      twoTypes.current.book({ startTime: ten, additionalFields: { topic: "" } }),
+      // @ts-expect-error A filter compares what the schema has.
+      own.useEvents({ data: { color: "red" } }),
+      // @ts-expect-error This app keeps nothing with its bookings.
+      hooks.useBooking(null).update({ additionalFields: { topic: "Epee" } })
+    ]
+    expect(mistakes).toBeTypeOf("function")
+  })
+})

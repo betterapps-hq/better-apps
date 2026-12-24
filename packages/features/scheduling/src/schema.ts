@@ -1,0 +1,294 @@
+import type { FeatureSchema } from "better-apps"
+import type { Answer, DateOverride, EndingRule, EventStatus, SharedSettings, WeeklyHours } from "./records.js"
+
+export const scheduleModel = "schedule"
+export const eventTypeModel = "eventType"
+export const eventTypeHostModel = "eventTypeHost"
+export const eventModel = "scheduledEvent"
+export const bookingModel = "booking"
+export const attendeeModel = "eventAttendee"
+export const logModel = "eventLog"
+
+const text = { type: "string", required: true } as const
+const optionalText = { type: "string", required: false } as const
+const date = { type: "date", required: true } as const
+const optionalDate = { type: "date", required: false } as const
+const json = { type: "json", required: true } as const
+const optionalJson = { type: "json", required: false } as const
+const number = { type: "number", required: true } as const
+const optionalNumber = { type: "number", required: false } as const
+
+export const schedulingSchema = {
+  [scheduleModel]: {
+    fields: {
+      userId: text,
+      name: text,
+      timeZone: text,
+      hours: json,
+      overrides: json,
+      maxPerDay: optionalNumber,
+      /** Their user id on their default schedule. Unique, so they have one at most. */
+      defaultKey: { ...optionalText, unique: true },
+      createdAt: date
+    },
+    indexes: [{ fields: ["userId"] }]
+  },
+  [eventTypeModel]: {
+    fields: {
+      /** `""` without an organization, so an index finds those too. */
+      orgId: text,
+      title: text,
+      settings: json,
+      data: optionalJson,
+      createdBy: optionalText,
+      archivedAt: optionalDate,
+      createdAt: date,
+      updatedAt: date
+    },
+    indexes: [{ fields: ["orgId", "createdAt"] }]
+  },
+  [eventTypeHostModel]: {
+    fields: {
+      eventTypeId: { ...text, references: { model: eventTypeModel, field: "id", onDelete: "cascade" } },
+      userId: text,
+      /** Empty for their default schedule. */
+      scheduleId: {
+        ...optionalText,
+        references: { model: scheduleModel, field: "id", onDelete: "set null" },
+        index: true
+      },
+      createdAt: date
+    },
+    indexes: [{ fields: ["eventTypeId", "userId"], unique: true }, { fields: ["userId"] }]
+  },
+  [eventModel]: {
+    fields: {
+      orgId: text,
+      eventTypeId: { ...optionalText, references: { model: eventTypeModel, field: "id", onDelete: "set null" } },
+      status: text,
+      title: text,
+      description: optionalText,
+      startTime: date,
+      endTime: date,
+      /** The one it was set in. */
+      timeZone: text,
+      /** Its own copy, so a change to its event type never reaches it. */
+      settings: json,
+      data: optionalJson,
+      reason: optionalText,
+      /** `attendee`, `user`, `app`, or the rule that ended it. */
+      endedBy: optionalText,
+      endedById: optionalText,
+      /** What a host changed on this event alone. */
+      changedAlone: { type: "string[]", required: true },
+      /** When its timer runs. */
+      nextDueAt: optionalDate,
+      /** The number of its last entry in the log. */
+      lastNumber: number,
+      createdAt: date,
+      updatedAt: date
+    },
+    indexes: [{ fields: ["orgId", "startTime"] }, { fields: ["eventTypeId", "startTime"] }]
+  },
+  [bookingModel]: {
+    fields: {
+      /** Opens it without an account. */
+      key: { ...text, unique: true },
+      /** Sent twice with this, it's booked once. */
+      idempotencyKey: { ...optionalText, unique: true },
+      userId: optionalText,
+      name: optionalText,
+      email: optionalText,
+      timeZone: optionalText,
+      additionalFields: optionalJson,
+      createdAt: date,
+      updatedAt: date
+    },
+    indexes: [{ fields: ["userId"] }, { fields: ["email"] }]
+  },
+  [attendeeModel]: {
+    fields: {
+      /** Empty on a row that only keeps someone's last number. */
+      eventId: { ...optionalText, references: { model: eventModel, field: "id", onDelete: "cascade" }, index: true },
+      /** Empty for a host. */
+      bookingId: { ...optionalText, references: { model: bookingModel, field: "id", onDelete: "cascade" } },
+      // The event's own, since an index can't cover two tables.
+      orgId: text,
+      startTime: date,
+      eventTypeId: optionalText,
+      role: text,
+      status: text,
+      userId: optionalText,
+      /** The address of someone without an account. */
+      email: optionalText,
+      answer: optionalText,
+      comment: optionalText,
+      proposedStartTime: optionalDate,
+      proposedEndTime: optionalDate,
+      answeredAt: optionalDate,
+      reason: optionalText,
+      endedBy: optionalText,
+      endedById: optionalText,
+      busyFrom: optionalDate,
+      busyTo: optionalDate,
+      /** The number of their last change. Nobody has one twice, so two changes can't take the same time. */
+      busyNumber: optionalNumber,
+      createdAt: date,
+      updatedAt: date
+    },
+    indexes: [
+      { fields: ["userId", "startTime"] },
+      { fields: ["email", "startTime"] },
+      { fields: ["orgId", "startTime"] },
+      { fields: ["bookingId", "startTime"] },
+      { fields: ["userId", "busyNumber"], unique: true }
+    ]
+  },
+  [logModel]: {
+    fields: {
+      eventId: { ...optionalText, references: { model: eventModel, field: "id", onDelete: "cascade" }, index: true },
+      bookingId: {
+        ...optionalText,
+        references: { model: bookingModel, field: "id", onDelete: "cascade" },
+        index: true
+      },
+      /** What the entry is about and its number, such as `event:{id}:3`. Unique, so two changes can't follow the same one. */
+      logKey: { ...text, unique: true },
+      /** `attendee`, `user`, `app`, or the rule that did it. */
+      changedBy: text,
+      userId: { ...optionalText, index: true },
+      type: text,
+      details: optionalJson,
+      createdAt: date
+    }
+  }
+} as const satisfies FeatureSchema
+
+/** What an event type keeps in `settings`, with dates as text. */
+export type EventTypeSettings = SharedSettings & {
+  description: string | null
+  location: string | null
+  durationMinutes: number
+  intervalMinutes: number | null
+  bufferBefore: number
+  bufferAfter: number
+  minimumBookingNotice: number
+  availableDaysInFuture: number
+  maxPerDay: number | null
+  hours: WeeklyHours | null
+  opensAt: string | null
+  closesAt: string | null
+  isPublic: boolean
+  isPaused: boolean
+}
+
+/** What an event keeps in `settings`: its event type's, without what the event says itself. */
+export type EventSettings = Omit<EventTypeSettings, "description" | "durationMinutes" | "isPaused">
+
+export type ScheduleRow = {
+  id: string
+  userId: string
+  name: string
+  timeZone: string
+  hours: WeeklyHours
+  overrides: DateOverride[]
+  maxPerDay: number | null
+  defaultKey: string | null
+  createdAt: Date
+}
+
+export type EventTypeRow = {
+  id: string
+  orgId: string
+  title: string
+  settings: EventTypeSettings
+  data: Record<string, unknown> | null
+  createdBy: string | null
+  archivedAt: Date | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+export type EventTypeHostRow = {
+  id: string
+  eventTypeId: string
+  userId: string
+  scheduleId: string | null
+  createdAt: Date
+}
+
+/** Who did something, as it's kept: a kind of person, the app, or a rule. */
+export type ChangedBy = "attendee" | "user" | "app" | EndingRule
+
+export type EventRow = {
+  id: string
+  orgId: string
+  eventTypeId: string | null
+  status: EventStatus
+  title: string
+  description: string | null
+  startTime: Date
+  endTime: Date
+  timeZone: string
+  settings: EventSettings
+  data: Record<string, unknown> | null
+  reason: string | null
+  endedBy: ChangedBy | null
+  endedById: string | null
+  changedAlone: string[]
+  nextDueAt: Date | null
+  lastNumber: number
+  createdAt: Date
+  updatedAt: Date
+}
+
+export type BookingRow = {
+  id: string
+  key: string
+  idempotencyKey: string | null
+  userId: string | null
+  name: string | null
+  email: string | null
+  timeZone: string | null
+  additionalFields: Record<string, unknown> | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+export type AttendeeRow = {
+  id: string
+  eventId: string | null
+  bookingId: string | null
+  orgId: string
+  startTime: Date
+  eventTypeId: string | null
+  role: "host" | "attendee"
+  status: "confirmed" | "cancelled"
+  userId: string | null
+  email: string | null
+  answer: Answer | null
+  comment: string | null
+  proposedStartTime: Date | null
+  proposedEndTime: Date | null
+  answeredAt: Date | null
+  reason: string | null
+  endedBy: ChangedBy | null
+  endedById: string | null
+  busyFrom: Date | null
+  busyTo: Date | null
+  busyNumber: number | null
+  createdAt: Date
+  updatedAt: Date
+}
+
+export type LogRow = {
+  id: string
+  eventId: string | null
+  bookingId: string | null
+  logKey: string
+  changedBy: ChangedBy
+  userId: string | null
+  type: string
+  details: Record<string, unknown> | null
+  createdAt: Date
+}

@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vite-plus/test"
+import { z } from "zod"
+import {
+  at,
+  guest,
+  limitQueries,
+  openForBooking,
+  refusal,
+  setup,
+  stopTheClock,
+  visitor,
+  type TestApp
+} from "../test/app.js"
+
+stopTheClock()
+
+const dayAt = (day: number, time = "10:00") => at(`2027-01-${String(day).padStart(2, "0")}T${time}`)
+
+/** Everything in the database, as text, to look for someone in. */
+function everything({ database }: Pick<TestApp, "database">): string {
+  const names = database.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
+    name: string
+  }[]
+  return JSON.stringify(names.map(({ name }) => database.sqlite.prepare(`SELECT * FROM "${name}"`).all()))
+}
+
+/** Calls it until it's done, each time with D1's 50 queries. */
+async function finish(test: Pick<TestApp, "database">, part: () => Promise<{ done: boolean }>): Promise<number> {
+  const counted = limitQueries(test.database)
+  for (let calls = 1; ; calls += 1) {
+    if ((await counted(part)).result.done) {
+      return calls
+    }
+  }
+}
+
+describe("removeUser", () => {
+  it("cancels what's ahead, and clears everything that says who they were", async () => {
+    const test = setup({ additionalFields: z.object({ goal: z.string() }) })
+    const { id: eventTypeId } = await openForBooking(test)
+    const book = async (day: number) =>
+      test.api.book(
+        {
+          eventTypeId,
+          startTime: dayAt(day),
+          additionalFields: { goal: "Secret plan" },
+          idempotencyKey: crypto.randomUUID()
+        },
+        test.as("sam")
+      )
+    const past = await book(5)
+    const [ahead, ...others] = [await book(7), await book(8), await book(11), await book(12), await book(13)]
+    const { booking, events } = await book(14)
+    await test.api.cancelBooking({ bookingId: booking.id, reason: "A private reason" }, test.as("sam"))
+    await test.api.answerBookingEvent(
+      { bookingId: past.booking.id, eventId: past.events[0]!.id, answer: "yes", comment: "A private comment" },
+      test.as("sam")
+    )
+    await test.goTo(dayAt(6))
+    await test.forget()
+    await finish(test, async () => test.api.removeUser({ userId: "sam" }))
+    const sent = await test.sent()
+    const cancelled = sent.filter(({ type }) => type === "booking.cancelled")
+    expect(cancelled).toHaveLength(1 + others.length)
+    expect(cancelled[0]?.data).toMatchObject({
+      booking: { userId: null, name: null, email: null },
+      endedBy: { type: "system", rule: "removed", userId: null, name: null },
+      events: [{ hosts: [{ userId: "maya" }] }]
+    })
+    expect(sent.at(-1)).toMatchObject({ type: "user.removed", data: { userId: "sam", orgId: null } })
+    // Messages that were delivered are core's to keep, so only scheduling's own rows are looked at.
+    const rows = JSON.stringify(await test.api.listBookings({ orgId: "acme", from: dayAt(1) }))
+    expect(rows).not.toMatch(/sam|Reyes|Secret|private/i)
+    expect(await refusal(test.api.getBooking({ bookingId: ahead!.booking.id }, test.as("sam")))).toBe("NOT_FOUND")
+    expect((await test.api.getEvent({ eventId: events[0]!.id }, test.as("maya"))).event).toMatchObject({
+      status: "cancelled",
+      reason: null,
+      booking: { name: null }
+    })
+    // Their time is free again.
+    expect(
+      (await test.api.book({ eventTypeId, startTime: dayAt(7), ...visitor, additionalFields: { goal: "x" } }, guest))
+        .events
+    ).toHaveLength(1)
+  })
+
+  it("takes a host off event types and deletes their hours, and their events stay", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const { events } = await test.api.book({ eventTypeId, startTime: dayAt(5), ...visitor }, guest)
+    await finish(test, async () => test.api.removeUser({ userId: "maya" }))
+    await test.app.deliverEvents()
+    expect((await test.api.getEventType({ eventTypeId })).eventType.hosts).toEqual([])
+    expect((await test.api.listSchedules({ userId: "maya" })).schedules).toEqual([])
+    expect((await test.api.getEvent({ eventId: events[0]!.id })).event).toMatchObject({
+      status: "scheduled",
+      hosts: []
+    })
+    expect(everything(test).replace(/"payload":"(?:[^"\\]|\\.)*"/g, "")).not.toContain("maya")
+  })
+
+  it("keeps what's in other organizations, and never gives a number out twice", async () => {
+    const people = [{ id: "both", name: "Both", email: "both@acme.test", orgId: "acme" }]
+    const test = setup({}, { people })
+    const atStudio = await openForBooking(test, {}, { hostId: "both" })
+    await test.api.book({ eventTypeId: atStudio.id, startTime: dayAt(5), ...visitor }, guest)
+    await finish(test, async () => test.api.removeUser({ userId: "both", orgId: "acme" }))
+    expect((await test.api.listSchedules({ userId: "both" })).schedules).toHaveLength(1)
+    const again = await openForBooking(test, {}, { hostId: "both" })
+    const { events } = await test.api.book({ eventTypeId: again.id, startTime: dayAt(5), ...visitor }, guest)
+    expect(events[0]?.hosts[0]?.userId).toBe("both")
+    const attendees = everything(test)
+    expect(attendees).toMatch(/"busy_?[nN]umber":2/)
+  })
+})
+
+describe("removePerson", () => {
+  it("clears an address that booked without an account, and one that was typed for an account", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const first = await test.api.book({ eventTypeId, startTime: dayAt(5), ...visitor }, guest)
+    const second = await test.api.book({ eventTypeId, startTime: dayAt(6), email: visitor.email }, test.as("sam"))
+    await finish(test, async () => test.api.removePerson({ id: " Vic@client.test" }))
+    expect((await test.api.getBooking({ bookingId: first.booking.id })).booking).toMatchObject({
+      status: "cancelled",
+      name: null,
+      email: null
+    })
+    expect((await test.api.getBooking({ bookingId: second.booking.id })).booking).toMatchObject({
+      status: "confirmed",
+      name: "Sam Reyes",
+      email: null
+    })
+    expect(await test.sent("person.removed")).toMatchObject([{ data: { id: "vic@client.test" } }])
+  })
+})
+
+describe("removeOrganization", () => {
+  it("deletes everything it has, and says so for each", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const alone = await openForBooking(test, {}, { hostId: "hal" })
+    for (let index = 0; index < 25; index += 1) {
+      const startTime = new Date(dayAt(5 + Math.floor(index / 15), "09:00").getTime() + (index % 15) * 30 * 60_000)
+      await test.api.book({ eventTypeId, startTime, ...visitor }, index % 2 === 0 ? guest : test.as("sam"))
+    }
+    await test.api.book({ eventTypeId: alone.id, startTime: dayAt(8) }, test.as("sam"))
+    await test.forget()
+    expect(await finish(test, async () => test.api.removeOrganization({ orgId: "acme" }))).toBe(3)
+    const types = (await test.sent()).map(({ type }) => type)
+    const count = (type: string) => types.filter((other) => other === type).length
+    expect([count("event.removed"), count("booking.removed"), count("eventType.removed")]).toEqual([25, 25, 1])
+    expect(count("organization.removed")).toBe(1)
+    expect((await test.api.listBookings({}, test.as("sam"))).bookings).toHaveLength(1)
+    // Sam's next number is still the next one.
+    const { booking } = await test.api.book({ eventTypeId: alone.id, startTime: dayAt(7) }, test.as("sam"))
+    expect(booking.status).toBe("confirmed")
+  })
+})

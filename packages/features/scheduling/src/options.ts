@@ -1,0 +1,165 @@
+import type { Actor, Share } from "better-apps"
+import type {
+  AnswerBookingEventInput,
+  BookInput,
+  CancelBookingInput,
+  CreateEventTypeInput,
+  CreateScheduleInput,
+  GetAvailabilityInput,
+  RequestRescheduleInput,
+  RescheduleBookingInput,
+  UpdateBookingInput,
+  UpdateEventInput,
+  UpdateEventTypeInput,
+  UpdateScheduleInput
+} from "./callInputs.js"
+import type { CheckedData, DataFilter, DataOf, DataSchema, MaybeSchema, OneOrMore } from "./data.js"
+import type { SchedulingLimits } from "./limits.js"
+import type { Booking, BookingEvent, EventType, Reminder, Schedule, ScheduledEvent, WeeklyHours } from "./records.js"
+
+type Check<Args> = (args: Args) => boolean | Promise<boolean>
+
+/** Everything, nothing, or what matches the filter, or one of several. The database applies it. */
+export type Seen<Filter> = boolean | Filter | readonly Filter[]
+type Sees<Args, Filter> = (args: Args) => Seen<Filter> | Promise<Seen<Filter>>
+
+/** What's there has to match, and a list matches any of its values. An empty one matches nothing. */
+export type EventFilter<Data extends MaybeSchema = MaybeSchema> = {
+  hostId?: OneOrMore<string>
+  eventTypeId?: OneOrMore<string>
+  data?: DataFilter<Data>
+}
+
+export type BookingFilter<
+  Data extends MaybeSchema = MaybeSchema,
+  Fields extends MaybeSchema = MaybeSchema
+> = EventFilter<Data> & { additionalFields?: DataFilter<Fields> }
+
+/** One that's being made has no `id` yet. */
+type OrNew<Record extends { id: string }> = Omit<Record, "id"> & { id: string | null }
+
+/** What a rule is asked about: exactly one of these. */
+export type SchedulingSubject<
+  TypeData extends MaybeSchema = MaybeSchema,
+  Data extends MaybeSchema = MaybeSchema,
+  Fields extends MaybeSchema = MaybeSchema
+> =
+  | { eventType: OrNew<EventType<DataOf<TypeData>>>; event?: undefined }
+  | { eventType?: undefined; event: ScheduledEvent<DataOf<Data>, DataOf<Fields>> }
+
+/** A time someone is busy, as a `Date` or ISO text. */
+export type BusyTime = { userId: string; startTime: Date | string; endTime: Date | string }
+
+/** What a setting of an event type is when whoever makes it leaves it out. Lengths are in minutes. */
+export type EventTypeDefaults = {
+  location?: string | null | undefined
+  /** `30` without one. */
+  durationMinutes?: number | undefined
+  /** The gap between start times. The `durationMinutes`, without one. */
+  intervalMinutes?: number | null | undefined
+  bufferBefore?: number | undefined
+  bufferAfter?: number | undefined
+  /** `60` without one. */
+  minimumBookingNotice?: number | undefined
+  /** `60` without one. */
+  availableDaysInFuture?: number | undefined
+  /** How many of these a host takes in a day. No limit, without one. */
+  maxPerDay?: number | null | undefined
+  /** The hours it can be booked, inside each host's own. */
+  hours?: WeeklyHours | null | undefined
+  minimumRescheduleNotice?: number | undefined
+  minimumCancellationNotice?: number | undefined
+  disableRescheduling?: boolean | undefined
+  disableCancelling?: boolean | undefined
+  reminders?: readonly Reminder[] | undefined
+  isPublic?: boolean | undefined
+  hideHostEmail?: boolean | undefined
+}
+
+/** Returns the input, changed or not, or throws to refuse. */
+type Hook<Input, About = unknown> = (
+  args: { input: Input; actor: Actor | null; request: Request | null } & About
+) => Input | Promise<Input>
+
+/** Checks and changes before a call, or refuses it by throwing. What a hook returns is checked again. */
+export type BeforeHooks<
+  TypeData extends MaybeSchema = MaybeSchema,
+  Data extends MaybeSchema = MaybeSchema,
+  Fields extends MaybeSchema = MaybeSchema
+> = {
+  createSchedule?: Hook<CreateScheduleInput> | undefined
+  updateSchedule?: Hook<UpdateScheduleInput, { schedule: Schedule }> | undefined
+  deleteSchedule?: Hook<{ scheduleId: string }, { schedule: Schedule }> | undefined
+  createEventType?: Hook<CreateEventTypeInput<CheckedData<TypeData, "data">, Date>> | undefined
+  updateEventType?:
+    | Hook<UpdateEventTypeInput<CheckedData<TypeData, "data">, Date>, { eventType: EventType<DataOf<TypeData>> }>
+    | undefined
+  getAvailability?: Hook<GetAvailabilityInput<Date>, { eventTypes: readonly EventType<DataOf<TypeData>>[] }> | undefined
+  updateEvent?:
+    | Hook<UpdateEventInput<CheckedData<Data, "data">, Date>, { event: ScheduledEvent<DataOf<Data>, DataOf<Fields>> }>
+    | undefined
+  cancelEvent?:
+    | Hook<{ eventId: string; reason?: string | undefined }, { event: ScheduledEvent<DataOf<Data>, DataOf<Fields>> }>
+    | undefined
+  book?:
+    | Hook<BookInput<CheckedData<Fields, "additionalFields">, Date>, SchedulingSubject<TypeData, Data, Fields>>
+    | undefined
+  updateBooking?:
+    | Hook<UpdateBookingInput<CheckedData<Fields, "additionalFields">>, AboutBooking<Data, Fields>>
+    | undefined
+  rescheduleBooking?: Hook<RescheduleBookingInput<Date>, AboutBooking<Data, Fields>> | undefined
+  requestReschedule?: Hook<RequestRescheduleInput<Date>, AboutBooking<Data, Fields>> | undefined
+  cancelBooking?: Hook<CancelBookingInput, AboutBooking<Data, Fields>> | undefined
+  cancelBookingEvent?: Hook<CancelBookingInput & { eventId: string }, AboutBooking<Data, Fields>> | undefined
+  answerBookingEvent?: Hook<AnswerBookingEventInput, AboutBooking<Data, Fields>> | undefined
+}
+
+type AboutBooking<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+  booking: Booking<DataOf<Fields>>
+  events: readonly BookingEvent<DataOf<Data>>[]
+}
+
+/** How scheduling is set up in an app. All of it is optional. */
+export type SchedulingOptions<
+  TypeData extends MaybeSchema = MaybeSchema,
+  Data extends MaybeSchema = MaybeSchema,
+  Fields extends MaybeSchema = MaybeSchema
+> = {
+  /** What the app keeps with each of these, checked by its own schemas. */
+  data?: { eventType?: (TypeData & DataSchema) | undefined; event?: (Data & DataSchema) | undefined } | undefined
+  /** The questions someone answers when they book. */
+  additionalFields?: (Fields & DataSchema) | undefined
+  /** Who makes and changes event types and events. A signed-in person who's their only host, by default. */
+  canManage?:
+    | Check<
+        { actor: Actor; orgId: string | null; hosts: readonly string[] } & SchedulingSubject<TypeData, Data, Fields>
+      >
+    | undefined
+  /** What someone sees of the private event types. All of it for the organization's members, by default. */
+  canView?: Sees<{ actor: Actor | null; orgId: string | null; type: "eventType" }, EventFilter<TypeData>> | undefined
+  /** Which bookings someone sees, besides their own and those they host. No others, by default. */
+  canViewBooking?: Sees<{ actor: Actor; orgId: string | null }, BookingFilter<Data, Fields>> | undefined
+  /** Who can book it. Anyone who sees it by the app's rules, by default. */
+  canBook?: Check<{ actor: Actor | null } & SchedulingSubject<TypeData, Data, Fields>> | undefined
+  /** Whether a shared link lets someone book. It doesn't, by default. */
+  canBookWhenShared?:
+    | Check<{ actor: Actor | null; share: Share } & SchedulingSubject<TypeData, Data, Fields>>
+    | undefined
+  /** Who sees someone's hours. That person, and whoever can change them, by default. */
+  canViewSchedules?: Check<{ actor: Actor; userId: string; scheduleId: string | null }> | undefined
+  /** Who sets someone's hours. That person, by default. New ones have no `scheduleId` yet. */
+  canManageSchedules?: Check<{ actor: Actor; userId: string; scheduleId: string | null }> | undefined
+  /** When people are busy outside the app. Someone who isn't in the list is free. Nobody is busy, by default. */
+  getBusyTimes?:
+    | ((args: {
+        userIds: readonly string[]
+        from: Date
+        to: Date
+      }) => readonly BusyTime[] | Promise<readonly BusyTime[]>)
+    | undefined
+  /** What a setting is when whoever makes something leaves it out. */
+  defaults?: { eventType?: EventTypeDefaults | undefined } | undefined
+  /** The most of everything. */
+  limits?: Partial<SchedulingLimits> | undefined
+  hooks?: { before?: BeforeHooks<TypeData, Data, Fields> | undefined } | undefined
+}
