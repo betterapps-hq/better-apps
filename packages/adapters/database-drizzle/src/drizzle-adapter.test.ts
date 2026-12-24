@@ -527,13 +527,14 @@ describe.each(databases)("drizzleAdapter on $name", ({ connect, dispose, unavail
       expect(found).toEqual(direction === "asc" ? all : all.reverse())
     })
 
-    it("takes a limit with an offset, or without an order", async () => {
+    it("takes a limit with an offset, or either alone", async () => {
       const matchAny = [mine, pinned]
       const sortBy = { field: "id", direction: "asc" } as const
       expect(ids(await adapter.findMany({ model: "comment", matchAny, sortBy, limit: 2, offset: 1 }))).toEqual([
         "b",
         "d"
       ])
+      expect(ids(await adapter.findMany({ model: "comment", matchAny, sortBy, offset: 2 }))).toEqual(["d", "e", "f"])
       expect(await adapter.findMany({ model: "comment", matchAny, limit: 3 })).toHaveLength(3)
     })
 
