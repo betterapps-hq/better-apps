@@ -280,6 +280,10 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     )
   }
 
+  // SQLite and MySQL accept OFFSET only after LIMIT.
+  const limitFor = (limit: number | undefined, offset: number | undefined) =>
+    limit ?? (offset !== undefined && provider !== "pg" ? Number.MAX_SAFE_INTEGER : undefined)
+
   const order = (key: ColumnSort, column: Column | SQL) => (key.direction === "desc" ? desc : asc)(column)
 
   // The ids of the rows that match any of several clauses, as a UNION of a query for each. Written as one query with OR,
@@ -310,17 +314,17 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       }
       return sql`select * from ${query as unknown as SQL} as ${sql.identifier(`part${index}`)}`
     })
-    const page =
-      last === undefined
-        ? undefined
-        : sql`${
-            sortBy.length
-              ? sql` order by ${sql.join(
-                  sortBy.map((key, index) => order(key, sql`${sql.identifier(`key${index}`)}`)),
-                  sql`, `
-                )}`
-              : undefined
-          } limit ${limit}${offset === undefined ? undefined : sql` offset ${offset}`}`
+    const most = limitFor(limit, offset)
+    const sorted =
+      sortBy.length && (limit !== undefined || offset !== undefined)
+        ? sql` order by ${sql.join(
+            sortBy.map((key, index) => order(key, sql`${sql.identifier(`key${index}`)}`)),
+            sql`, `
+          )}`
+        : undefined
+    const page = sql`${sorted}${most === undefined ? undefined : sql` limit ${most}`}${
+      offset === undefined ? undefined : sql` offset ${offset}`
+    }`
     const union = sql`${sql.join(parts, sql` union `)}${page}`
     return sql`${id} in (select ${sql.identifier("id")} from (${union}) as ${sql.identifier("found")})`
   }
@@ -504,11 +508,9 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         if (sortBy.length) {
           query = query.orderBy(...sortBy.map((key) => order(key, getColumn(table, name, key.column))))
         }
-        if (limit !== undefined) {
-          query = query.limit(limit)
-        } else if (offset !== undefined && provider !== "pg") {
-          // SQLite and MySQL accept OFFSET only after LIMIT.
-          query = query.limit(Number.MAX_SAFE_INTEGER)
+        const most = limitFor(limit, offset)
+        if (most !== undefined) {
+          query = query.limit(most)
         }
         if (offset !== undefined) {
           query = query.offset(offset)
