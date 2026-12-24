@@ -1,5 +1,5 @@
 import type { Actor, SubjectRef, Where } from "better-apps"
-import { change, claim, create, makeChange, send } from "./change.js"
+import { byStaff, change, claim, create, logEventType, makeChange, send } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { checkData, withoutUndefined, type Config } from "./config.js"
 import { decodeCursor, pageLimit, toPage } from "./cursor.js"
@@ -147,12 +147,18 @@ function membershipOf(engine: Engine): (orgId: string) => Promise<boolean> {
 }
 
 /** Opens event types for whoever can see them, in the order they're asked for. */
-export async function openEventTypes(engine: Engine, eventTypeIds: readonly string[]): Promise<OpenEventType[]> {
+export async function openEventTypes(
+  engine: Engine,
+  eventTypeIds: readonly string[],
+  /** To change it, its hosts are read after its number. Otherwise a change that lands in between could be missed. */
+  { isForChange = false }: { isForChange?: boolean } = {}
+): Promise<OpenEventType[]> {
   const ids = unique(eventTypeIds)
-  const [found, allHosts] = await Promise.all([
-    findIn<EventTypeRow>(engine.db, eventTypeModel, "id", ids),
-    readHosts(engine, ids)
-  ])
+  const finding = findIn<EventTypeRow>(engine.db, eventTypeModel, "id", ids)
+  if (isForChange) {
+    await finding
+  }
+  const [found, allHosts] = await Promise.all([finding, readHosts(engine, ids)])
   const rows = ids.map((id) => found.find((row) => row.id === id) ?? notFound("event type"))
   const [seen, directory] = await Promise.all([
     seenEventTypes(engine, rows),
@@ -172,8 +178,12 @@ export async function openEventTypes(engine: Engine, eventTypeIds: readonly stri
   )
 }
 
-export async function openEventType(engine: Engine, eventTypeId: string): Promise<OpenEventType> {
-  const [opened] = await openEventTypes(engine, [eventTypeId])
+export async function openEventType(
+  engine: Engine,
+  eventTypeId: string,
+  options?: { isForChange?: boolean }
+): Promise<OpenEventType> {
+  const [opened] = await openEventTypes(engine, [eventTypeId], options)
   return opened ?? notFound("event type")
 }
 
@@ -245,6 +255,7 @@ async function canCreateIn(engine: Engine, orgId: string): Promise<boolean> {
     data: config.options.data?.eventType ? {} : null,
     createdBy: actor.userId,
     archivedAt: null,
+    lastNumber: 0,
     createdAt: now,
     updatedAt: now
   }
@@ -373,6 +384,7 @@ async function prepare(
     data: await checkData(config.options.data?.eventType, data, "data"),
     createdBy: actor?.userId ?? null,
     archivedAt: null,
+    lastNumber: 0,
     createdAt: now,
     updatedAt: now
   }
@@ -401,11 +413,16 @@ export async function createEventType(
   const { row, hosts } = await prepare(engine, input, actor)
   await requireHosts(engine, row.orgId, hosts)
   const eventType = toEventType(row, hosts, await readDirectory(engine, idsOf(hosts)))
-  await makeChange(engine, async (draft) => {
-    create(draft, eventTypeModel, row)
-    hosts.forEach((host) => create(draft, eventTypeHostModel, host))
-    send(draft, "eventType.created", { eventType })
-  })
+  await makeChange(
+    engine,
+    async (draft) => {
+      create(draft, eventTypeModel, row)
+      hosts.forEach((host) => create(draft, eventTypeHostModel, host))
+      logEventType(draft, row, "created")
+      send(draft, "eventType.created", { eventType })
+    },
+    byStaff(engine)
+  )
   return { eventType }
 }
 
@@ -444,48 +461,57 @@ export async function updateEventType(
   asked: Parsed<"updateEventType">
 ): Promise<ShownEventType> {
   const engine = engineOf(config, context)
-  const before = await openEventType(engine, asked.eventTypeId)
-  if (!before.isManager) {
-    requireActor(engine)
-    forbid("You can't change this event type.")
+  const open = async () => {
+    const opened = await openEventType(engine, asked.eventTypeId, { isForChange: true })
+    if (!opened.isManager) {
+      requireActor(engine)
+      forbid("You can't change this event type.")
+    }
+    return opened
   }
+  const before = await open()
   const input = await runHook(engine, "updateEventType", asked, config.inputs.updateEventType, {
     eventType: before.record
   })
-  await makeChange(engine, async (draft) => {
-    const opened = await openEventType(engine, asked.eventTypeId)
-    const { eventTypeId: _, hosts: named, title, data, isArchived, ...settings } = input
-    const row = { ...opened.row }
-    const hosts = named?.map((host) => hostRow(engine, row, host)) ?? opened.hosts
-    const archivedAt = isArchived ? (row.archivedAt ?? engine.now) : null
-    const update = {
-      title: title ?? row.title,
-      settings: withSettings(row.settings, settings as SettingsInput),
-      data: data === undefined ? row.data : await checkData(config.options.data?.eventType, data, "data"),
-      archivedAt: isArchived === undefined ? row.archivedAt : archivedAt
-    }
-    const directory = named ? await readDirectory(engine, idsOf(hosts)) : noDirectory
-    const after = toEventType({ ...row, ...update }, hosts, directory)
-    const { hosts: _hosts, ...fields } = after
-    const changed = [
-      ...changesIn(opened.record, withoutUndefined(fields)),
-      ...(named ? changesIn({ hosts: opened.record.hosts }, { hosts: after.hosts }) : [])
-    ]
-    if (changed.length === 0) {
-      return
-    }
-    if (named) {
-      if (!(await canManage(engine, { eventType: after }, idsOf(hosts)))) {
-        forbid("You can't give this event type to those hosts.")
+  await makeChange(
+    engine,
+    async (draft) => {
+      const opened = await open()
+      const { eventTypeId: _, hosts: named, title, data, isArchived, ...settings } = input
+      const row = { ...opened.row }
+      const hosts = named?.map((host) => hostRow(engine, row, host)) ?? opened.hosts
+      const archivedAt = isArchived ? (row.archivedAt ?? engine.now) : null
+      const update = {
+        title: title ?? row.title,
+        settings: withSettings(row.settings, settings as SettingsInput),
+        data: data === undefined ? row.data : await checkData(config.options.data?.eventType, data, "data"),
+        archivedAt: isArchived === undefined ? row.archivedAt : archivedAt
       }
-      await requireHosts(engine, row.orgId, hosts)
-      changeHosts(draft, row, opened.hosts, hosts)
-    }
-    change(draft, eventTypeModel, row, { ...update, updatedAt: engine.now })
-    send(draft, "eventType.updated", {
-      eventType: { ...after, hosts: named ? after.hosts : opened.record.hosts, updatedAt: engine.now },
-      changed
-    })
-  })
+      const directory = named ? await readDirectory(engine, idsOf(hosts)) : noDirectory
+      const after = toEventType({ ...row, ...update }, hosts, directory)
+      const { hosts: _hosts, ...fields } = after
+      const changed = [
+        ...changesIn(opened.record, withoutUndefined(fields)),
+        ...(named ? changesIn({ hosts: opened.record.hosts }, { hosts: after.hosts }) : [])
+      ]
+      if (changed.length === 0) {
+        return
+      }
+      if (named) {
+        if (!(await canManage(engine, { eventType: after }, idsOf(hosts)))) {
+          forbid("You can't give this event type to those hosts.")
+        }
+        await requireHosts(engine, row.orgId, hosts)
+        changeHosts(draft, row, opened.hosts, hosts)
+      }
+      change(draft, eventTypeModel, row, { ...update, updatedAt: engine.now })
+      logEventType(draft, row, "updated")
+      send(draft, "eventType.updated", {
+        eventType: { ...after, hosts: named ? after.hosts : opened.record.hosts, updatedAt: engine.now },
+        changed
+      })
+    },
+    byStaff(engine)
+  )
   return toShown(engine, await openEventType(engine, asked.eventTypeId))
 }

@@ -11,6 +11,7 @@ import {
 import { isFree, readOverlaps, whyNotOpen, withBreaks } from "./availability.js"
 import { checkAdditionalFields } from "./book.js"
 import {
+  byStaff,
   changeBooking,
   changeEvent,
   changePlace,
@@ -211,8 +212,7 @@ export async function requestReschedule(
         forbid("Only a host or manager can ask to move this. Whoever booked can move it themselves.")
       }
     },
-    by: () =>
-      engine.trusted ? { changedBy: "app", userId: null } : { changedBy: "user", userId: actor?.userId ?? null },
+    by: () => byStaff(engine),
     work: async (draft, opened, { eventId, answer, comment = null, proposedTime }) => {
       const { loaded } = dateIn(opened, eventId)
       const { event, hosts, place, booking } = loaded
@@ -462,7 +462,9 @@ export async function updateBooking(
       // A link that went to a wrong address stops working.
       changeBooking(draft, booking, { ...update, ...(changed.includes("email") ? { key: randomKey() } : {}) })
       for (const { place } of events) {
-        changePlace(draft, place, place.userId === null ? { email: booking.email } : {})
+        // Only when it's what changes, or an older address could come back over one that was just typed.
+        const isTheirs = changed.includes("email") && place.userId === null
+        changePlace(draft, place, isTheirs ? { email: booking.email } : {})
       }
       send(draft, "booking.updated", {
         ...aboutBooking(

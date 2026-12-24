@@ -17,11 +17,12 @@ stopTheClock()
 const dayAt = (day: number, time = "10:00") => at(`2027-01-${String(day).padStart(2, "0")}T${time}`)
 
 /** Everything in the database, as text, to look for someone in. */
-function everything({ database }: Pick<TestApp, "database">): string {
+function everything({ database }: Pick<TestApp, "database">, tables = /./): string {
   const names = database.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
     name: string
   }[]
-  return JSON.stringify(names.map(({ name }) => database.sqlite.prepare(`SELECT * FROM "${name}"`).all()))
+  const wanted = names.filter(({ name }) => tables.test(name))
+  return JSON.stringify(wanted.map(({ name }) => database.sqlite.prepare(`SELECT * FROM "${name}"`).all()))
 }
 
 /** Calls it until it's done, each time with D1's 50 queries. */
@@ -103,8 +104,12 @@ describe("removeUser", () => {
     const people = [{ id: "both", name: "Both", email: "both@acme.test", orgId: "acme" }]
     const test = setup({}, { people })
     const atStudio = await openForBooking(test, {}, { hostId: "both" })
+    await test.api.updateEventType({ eventTypeId: atStudio.id, title: "Lesson" }, test.as("both"))
     await test.api.book({ eventTypeId: atStudio.id, startTime: dayAt(5), ...visitor }, guest)
     await finish(test, async () => test.api.removeUser({ userId: "both", orgId: "acme" }))
+    await test.forget()
+    expect(everything(test, /log$/i)).toContain('"updated"')
+    expect(everything(test, /log$/i)).not.toContain("both")
     expect((await test.api.listSchedules({ userId: "both" })).schedules).toHaveLength(1)
     const again = await openForBooking(test, {}, { hostId: "both" })
     const { events } = await test.api.book({ eventTypeId: again.id, startTime: dayAt(5), ...visitor }, guest)
