@@ -4,6 +4,7 @@ import type { CallInput, CallOutput } from "./action.js"
 import type { BetterApp } from "./app.js"
 import type { InputIssue } from "./errors.js"
 import type { BetterAppsFeature } from "./feature.js"
+import type { ActionHttp, FeatureHttp, QueryKind } from "./http.js"
 
 /** Any value JSON can carry. */
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
@@ -63,8 +64,28 @@ type HeadersInit = ConstructorParameters<typeof Headers>[0]
 
 type FeaturesOf<App> = App extends BetterApp<infer Features> ? Features : readonly BetterAppsFeature[]
 
+/** The `http` of each feature that has one, keyed by feature id. */
+type HttpOf<Features extends readonly BetterAppsFeature[]> = {
+  [Feature in Features[number] as Feature extends { http: FeatureHttp } ? Feature["id"] : never]: Feature extends {
+    http: infer Http extends FeatureHttp
+  }
+    ? Http
+    : never
+}
+
+/** The method and path of the app's calls. Required once a feature has an `http`, since the client only has its types. */
+export type ClientHttp<App = BetterApp> = keyof HttpOf<FeaturesOf<App>> extends never
+  ? { http?: Readonly<Record<string, FeatureHttp>> | undefined }
+  : {
+      /** Each feature's `http`, keyed by feature id, such as `{ scheduling: schedulingHttp }`. */
+      http: HttpOf<FeaturesOf<App>>
+    }
+
 /** How the client reaches `app.handler`. */
-export interface ClientOptions {
+export type ClientOptions<App = BetterApp> = ClientConnection & ClientHttp<App>
+
+/** Where the client sends calls, and what it sends with them. */
+export interface ClientConnection {
   /** The server's origin, such as `https://app.example.com`. The default is the page's own. */
   baseURL?: string | undefined
   /** Where `app.handler` is mounted. The default is `/api/apps`, like the server's. */
@@ -135,14 +156,97 @@ function readError(status: number, body: unknown): BetterAppsClientError {
   return new BetterAppsClientError("INTERNAL_ERROR", `The server answered ${status}.`, { status })
 }
 
+/** Refuses a call before it's sent, when an address can't carry its input. */
+const refuse = (field: string, message: string) =>
+  new BetterAppsClientError("INVALID_INPUT", message, { status: 0, issues: [{ message, path: [field] }] })
+
+function toText(field: string, value: unknown): string {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value)
+  }
+  if (value instanceof Date) {
+    return value.toISOString()
+  }
+  throw refuse(field, `"${field}" can't be sent in an address: use text, a number, true or false, or a date.`)
+}
+
+/** A field of a query as the texts to send, one for each item of a list. */
+function toTexts(field: string, value: unknown, kind: QueryKind | undefined): string[] {
+  if (kind === "json") {
+    return [JSON.stringify(value)]
+  }
+  if (kind === "list" && Array.isArray(value)) {
+    // An empty list is sent as an empty value, so a filter that lets nothing through isn't taken for no filter.
+    return value.length > 0 ? value.map((item: unknown) => toText(field, item)) : [""]
+  }
+  return [toText(field, value)]
+}
+
+/** A call as it's sent: its method, its path below the feature's, and its input as headers and a body. */
+interface Sent {
+  method: string
+  path: string
+  headers: Record<string, string>
+  body: string | null
+}
+
+function describeCall(action: string, input: unknown, http: ActionHttp | undefined): Sent {
+  const json = { "content-type": "application/json" }
+  if (!http) {
+    const body = input === undefined ? "" : JSON.stringify(input)
+    return { method: "POST", path: `/${encodeURIComponent(action)}`, headers: json, body }
+  }
+  const fields = new Map(Object.entries(input ?? {}).filter(([, value]) => value !== undefined))
+  const take = (field: string) => {
+    const value: unknown = fields.get(field)
+    fields.delete(field)
+    return value
+  }
+  const path = http.path.replace(/:([^/]+)/g, (_, field: string) => {
+    const text = toText(field, take(field) ?? "")
+    // The browser would read "." and ".." as steps to another address, and send the call there.
+    if (["", ".", ".."].includes(text)) {
+      throw refuse(field, `"${field}" can't be "${text}".`)
+    }
+    return encodeURIComponent(text)
+  })
+  const headers: Record<string, string> = {}
+  for (const [field, header] of Object.entries(http.headers ?? {})) {
+    const value = take(field)
+    if (value !== undefined) {
+      const text = toText(field, value)
+      if (!/^[\x21-\x7e]+$/.test(text)) {
+        throw refuse(field, `"${field}" has characters a header can't carry.`)
+      }
+      headers[header] = text
+    }
+  }
+  if (http.method !== "GET" && http.method !== "DELETE") {
+    const body = JSON.stringify(Object.fromEntries(fields))
+    return { method: http.method, path, headers: { ...json, ...headers }, body }
+  }
+  const query = new URLSearchParams()
+  for (const [field, value] of fields) {
+    for (const text of toTexts(field, value, http.query?.[field])) {
+      query.append(field, text)
+    }
+  }
+  return { method: http.method, path: query.size > 0 ? `${path}?${query}` : path, headers, body: null }
+}
+
 /**
  * Creates a client that calls the app's actions over HTTP. Outputs arrive as JSON, so dates are ISO strings; feature
  * clients turn the ones they know back into dates.
  */
-export function createBetterAppsClient<App = BetterApp>(options: ClientOptions = {}): BetterAppsClient<App> {
+export function createBetterAppsClient<App = BetterApp>(
+  ...args: ClientHttp<App> extends { http: unknown } ? [options: ClientOptions<App>] : [options?: ClientOptions<App>]
+): BetterAppsClient<App> {
+  const options: ClientOptions = args[0] ?? {}
   const baseURL = (options.baseURL ?? "").replace(/\/+$/, "")
   const basePath = `/${(options.basePath ?? "/api/apps").replace(/^\/+|\/+$/g, "")}`.replace(/^\/$/, "")
   const call = async (feature: string, action: string, input?: unknown, { signal }: CallOptions = {}) => {
+    const own = options.http && Object.hasOwn(options.http, feature) ? options.http[feature] : undefined
+    const sent = describeCall(action, input, own && Object.hasOwn(own, action) ? own[action] : undefined)
     const aborted = () =>
       new BetterAppsClientError("ABORTED", "The call was cancelled.", { status: 0, cause: signal?.reason })
     let headers: Headers
@@ -162,12 +266,14 @@ export function createBetterAppsClient<App = BetterApp>(options: ClientOptions =
     if (signal?.aborted) {
       throw aborted()
     }
-    headers.set("content-type", "application/json")
-    const url = `${baseURL}${basePath}/${encodeURIComponent(feature)}/${encodeURIComponent(action)}`
+    for (const [name, value] of Object.entries(sent.headers)) {
+      headers.set(name, value)
+    }
+    const url = `${baseURL}${basePath}/${encodeURIComponent(feature)}${sent.path}`
     const init: RequestInit = {
-      method: "POST",
+      method: sent.method,
       headers,
-      body: input === undefined ? "" : JSON.stringify(input),
+      body: sent.body,
       credentials: options.credentials ?? "same-origin",
       signal: signal ?? null
     }

@@ -3,10 +3,11 @@ import { createDatabaseAdapter, type DatabaseAdapter } from "./database.js"
 import { BetterAppsError } from "./errors.js"
 import type { BetterAppsEvent, EventDefinition } from "./events.js"
 import type { BetterAppsFeature } from "./feature.js"
+import { answer, compileActions, readInput, type ActionTarget } from "./http.js"
 import type { Actor, Author, Identity } from "./identity.js"
 import type { BetterAppsOptions } from "./options.js"
 import { createOutbox, type DeliverOptions, type DeliveryReport, type ErrorContext } from "./outbox.js"
-import { compileRoutes, matchRoute, type CompiledRoute } from "./route.js"
+import { compileEndpoints, matchEndpoint, overlap, type Endpoint, type RouteDefinition } from "./route.js"
 import type { StandardSchemaV1 } from "./standard-schema.js"
 import { createSubjects, type SubjectDefinition, type Subjects } from "./subjects.js"
 
@@ -102,8 +103,9 @@ export interface BetterApp<Features extends readonly BetterAppsFeature[] = reado
   /** Calls actions from server code, typed per feature, with options a browser can't send. */
   api: BetterAppsApi<Features>
   /**
-   * Answers `POST {basePath}/{feature}/{action}` with the action's JSON input as the body, and the features' routes, such
-   * as `GET /s/:code`. Works on any runtime with the Fetch API, such as Cloudflare Workers and Node.
+   * Answers the features' actions, at the method and path a feature's `http` gives them or at
+   * `POST {basePath}/{feature}/{action}`, and the features' routes, such as `GET /s/:code`. Works on any runtime with
+   * the Fetch API, such as Cloudflare Workers and Node.
    */
   handler(request: Request, context?: HandlerContext): Promise<Response>
   /** Delivers events left in the outbox by a crash or a failing subscriber. Call it from a scheduled job. */
@@ -115,6 +117,12 @@ export interface BetterApp<Features extends readonly BetterAppsFeature[] = reado
   options: CreateBetterAppsOptions<Features>
   /** Types for the client and for subscribers. Use them with `typeof app.$Infer`; the values are empty. */
   $Infer: { Api: BetterAppsApi<Features>; Events: BetterAppsEvents<Features> }
+}
+
+interface RouteTarget {
+  feature: BetterAppsFeature
+  name: string
+  route: RouteDefinition
 }
 
 interface Call {
@@ -155,43 +163,15 @@ async function handOff(
   await work
 }
 
-async function readBody(request: Request, limit: number): Promise<string> {
-  const tooLarge = () =>
-    new BetterAppsError("PAYLOAD_TOO_LARGE", `The request body is larger than ${limit} bytes.`, { status: 413 })
-  if (Number(request.headers.get("content-length") ?? 0) > limit) {
-    throw tooLarge()
-  }
-  if (!request.body) {
-    return ""
-  }
-  const reader = request.body.getReader()
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) {
-      break
-    }
-    size += value.byteLength
-    if (size > limit) {
-      await reader.cancel()
-      throw tooLarge()
-    }
-    chunks.push(value)
-  }
-  const body = new Uint8Array(size)
-  let offset = 0
-  for (const chunk of chunks) {
-    body.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return new TextDecoder().decode(body)
-}
-
-function errorResponse(error: BetterAppsError, allow = "POST"): Response {
-  const headers = error.status === 405 ? { allow } : undefined
+function errorResponse(error: BetterAppsError, headers: Record<string, string> = {}): Response {
   const body = { error: { code: error.code, message: error.message, ...(error.issues && { issues: error.issues }) } }
   return Response.json(body, { status: error.status, headers })
+}
+
+function methodNotAllowed(allowed: readonly string[]): Response {
+  const allow = allowed.join(", ")
+  const error = new BetterAppsError("METHOD_NOT_ALLOWED", `This address takes ${allow} requests.`, { status: 405 })
+  return errorResponse(error, { allow })
 }
 
 const internalError = () =>
@@ -270,33 +250,45 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
   })
   const outbox = createOutbox({ db, features, identity, subjects, onError })
 
-  const actions = new Map<string, Map<string, { feature: BetterAppsFeature; action: ActionDefinition }>>()
   for (const feature of features) {
     if (!urlSafeName.test(feature.id)) {
       throw new Error(`The feature id "${feature.id}" must start with a letter and use only letters, digits, _ and -.`)
     }
-    const byName = new Map<string, { feature: BetterAppsFeature; action: ActionDefinition }>()
-    for (const [name, action] of Object.entries(feature.actions ?? {})) {
+    for (const name of Object.keys(feature.actions ?? {})) {
       if (!urlSafeName.test(name)) {
         throw new Error(
           `The "${feature.id}" action "${name}" must start with a letter and use only letters, digits, _ and -.`
         )
       }
-      byName.set(name, { feature, action })
     }
-    actions.set(feature.id, byName)
   }
-  const routes = compileRoutes(
+  const actionEndpoints = new Map(features.map((feature) => [feature.id, compileActions(feature)]))
+  const routes = compileEndpoints(
     features.flatMap((feature) =>
       Object.entries(feature.routes ?? {}).map(([name, route]) => ({
-        owner: feature,
-        ownerId: feature.id,
-        name,
-        route
+        target: { feature, name, route },
+        label: `"${feature.id}" route "${name}"`,
+        method: route.method,
+        path: route.path
       }))
-    ),
-    basePath
+    )
   )
+  const base = basePath
+    .split("/")
+    .slice(1)
+    .map((literal) => ({ literal }))
+  for (const { target, segments } of routes) {
+    for (const [featureId, endpoints] of actionEndpoints) {
+      const hidden = endpoints.find((action) =>
+        overlap(segments, [...base, { literal: featureId }, ...action.segments])
+      )
+      if (hidden) {
+        throw new Error(
+          `The "${target.feature.id}" route "${target.name}" could match the address of the "${featureId}" action "${hidden.target.name}".`
+        )
+      }
+    }
+  }
 
   async function run(
     { feature, action, name }: { feature: BetterAppsFeature; action: ActionDefinition; name: string },
@@ -345,9 +337,9 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
   }
 
   const api: Record<string, Record<string, (input?: unknown, options?: ApiCallOptions) => Promise<unknown>>> = {}
-  for (const [featureId, byName] of actions) {
+  for (const feature of features) {
     const methods: (typeof api)[string] = {}
-    for (const [name, { feature, action }] of byName) {
+    for (const [name, action] of Object.entries(feature.actions ?? {})) {
       methods[name] = async (input, callOptions = {}) => {
         const { request, actor: given, author, createdAt, silent, waitUntil } = callOptions
         if (request && waitUntil) {
@@ -372,11 +364,11 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
         })
       }
     }
-    api[featureId] = methods
+    api[feature.id] = methods
   }
 
   async function serveRoute(
-    { owner: feature, name, route }: CompiledRoute<BetterAppsFeature>,
+    { target: { feature, name, route } }: Endpoint<RouteTarget>,
     params: Record<string, string>,
     request: Request,
     url: URL,
@@ -453,51 +445,42 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
     }
   }
 
-  async function handler(request: Request, context: HandlerContext = {}): Promise<Response> {
-    if (context.waitUntil) {
-      waitUntils.set(request, context.waitUntil.bind(context))
-    }
-    const url = new URL(request.url)
-    const { pathname } = url
-    if (routes.length > 0) {
-      const match = matchRoute(routes, request.method, pathname)
-      if (match.found) {
-        return serveRoute(match.found, match.params, request, url, context.waitUntil?.bind(context))
-      }
-      if (match.allowed.length > 0) {
-        const allow = [...new Set(match.allowed.flatMap((method) => (method === "GET" ? ["GET", "HEAD"] : [method])))]
-        return errorResponse(
-          new BetterAppsError("METHOD_NOT_ALLOWED", `This address takes ${allow.join(", ")} requests.`, {
-            status: 405
-          }),
-          allow.join(", ")
-        )
-      }
-    }
-    const [featureId, name, ...rest] = pathname.startsWith(`${basePath}/`)
-      ? pathname.slice(basePath.length + 1).split("/")
+  async function serveAction(
+    request: Request,
+    url: URL,
+    waitUntil: ((promise: Promise<unknown>) => void) | undefined
+  ): Promise<Response> {
+    const [featureId = "", ...parts] = url.pathname.startsWith(`${basePath}/`)
+      ? url.pathname.slice(basePath.length + 1).split("/")
       : []
-    const target = featureId && name ? actions.get(featureId)?.get(name) : undefined
+    const match = matchEndpoint(actionEndpoints.get(featureId) ?? [], request.method, parts)
+    if (!match.found) {
+      return match.allowed.length > 0
+        ? methodNotAllowed(match.allowed)
+        : errorResponse(new BetterAppsError("NOT_FOUND", "There is no such action."))
+    }
+    const { target } = match.found
+    const response = await answerAction(match.found, match.params, featureId, request, url, waitUntil)
+    if (target.http) {
+      // What someone may see changes with who they are, so a cache between them and the app never keeps an answer.
+      response.headers.set("cache-control", "private, no-store")
+    }
+    return request.method === "HEAD" ? new Response(null, response) : response
+  }
+
+  async function answerAction(
+    endpoint: Endpoint<ActionTarget>,
+    params: Record<string, string>,
+    featureId: string,
+    request: Request,
+    url: URL,
+    waitUntil: ((promise: Promise<unknown>) => void) | undefined
+  ): Promise<Response> {
+    const { target } = endpoint
     try {
-      if (!target || rest.length > 0 || target.action.serverOnly) {
-        throw new BetterAppsError("NOT_FOUND", "There is no such action.")
-      }
-      if (request.method !== "POST") {
-        throw new BetterAppsError("METHOD_NOT_ALLOWED", "Actions take POST requests.", { status: 405 })
-      }
-      // Requiring JSON keeps cross-site forms from calling actions, since browsers preflight JSON requests.
-      if (!/^application\/json\b/i.test(request.headers.get("content-type") ?? "")) {
-        throw new BetterAppsError("UNSUPPORTED_MEDIA_TYPE", "Send the input as application/json.", { status: 415 })
-      }
-      const body = await readBody(request, maxBodySize)
-      let input: unknown
-      try {
-        input = body.trim() === "" ? undefined : JSON.parse(body)
-      } catch (error) {
-        throw new BetterAppsError("INVALID_INPUT", "The request body isn't valid JSON.", { cause: error })
-      }
+      const input = await readInput(request, url, endpoint, params, maxBodySize)
       const actor = await identity.getActor(request)
-      const output = await run({ ...target, name }, input, {
+      const output = await run(target, input, {
         actor,
         author: actor ? { type: "user", userId: actor.userId } : null,
         now: new Date(),
@@ -505,16 +488,32 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
         source: "http",
         request,
         trusted: false,
-        waitUntil: context.waitUntil?.bind(context)
+        waitUntil
       })
-      return Response.json(output ?? null)
+      return answer(output, target.http, `${basePath}/${featureId}`)
     } catch (error) {
       if (error instanceof BetterAppsError) {
         return errorResponse(error)
       }
-      onError(error, { feature: featureId, action: name }, context.waitUntil?.bind(context))
+      onError(error, { feature: featureId, action: target.name }, waitUntil)
       return internalError()
     }
+  }
+
+  async function handler(request: Request, context: HandlerContext = {}): Promise<Response> {
+    if (context.waitUntil) {
+      waitUntils.set(request, context.waitUntil.bind(context))
+    }
+    const waitUntil = context.waitUntil?.bind(context)
+    const url = new URL(request.url)
+    const match = matchEndpoint(routes, request.method, url.pathname.slice(1).split("/"))
+    if (match.found) {
+      return serveRoute(match.found, match.params, request, url, waitUntil)
+    }
+    if (match.allowed.length > 0) {
+      return methodNotAllowed(match.allowed)
+    }
+    return serveAction(request, url, waitUntil)
   }
 
   return {

@@ -240,6 +240,28 @@ describe("client", () => {
     expect(await serve(request, undefined, () => client().tasks.add({ title: "Ship" }))).toHaveProperty("id")
   })
 
+  it("calls actions at the method and path their feature gives them", async () => {
+    const notes = defineFeature({
+      id: "notes",
+      actions: {
+        get: defineAction({
+          input: z.object({ noteId: z.string() }),
+          handler: async ({ input, request }) => ({ ...input, method: request?.method, url: request?.url })
+        })
+      },
+      http: { get: { method: "GET", path: "/notes/:noteId" } }
+    })
+    const { app } = createTestApp({ features: [notes] })
+    const { client } = createStartBindings(app)
+    expect(
+      await serve(new Request("https://app.test/"), undefined, () => client().notes.get({ noteId: "a b" }))
+    ).toEqual({
+      noteId: "a b",
+      method: "GET",
+      url: "https://app.test/api/apps/notes/notes/a%20b"
+    })
+  })
+
   it("throws the app's errors as client errors", async () => {
     const { app, identity } = setup()
     const { client } = createStartBindings(app)

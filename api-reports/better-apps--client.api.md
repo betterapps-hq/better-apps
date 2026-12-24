@@ -42,10 +42,7 @@ export type ClientApi<Features extends readonly BetterAppsFeature[]> = {
 };
 
 // @public
-export type ClientMethod<Input, Output> = undefined extends Input ? (input?: Input, options?: CallOptions) => Promise<Serialized<Output>> : (input: Input, options?: CallOptions) => Promise<Serialized<Output>>;
-
-// @public
-export interface ClientOptions {
+export interface ClientConnection {
     basePath?: string | undefined;
     baseURL?: string | undefined;
     credentials?: RequestInit["credentials"] | undefined;
@@ -54,8 +51,25 @@ export interface ClientOptions {
     headers?: HeadersInit_2 | (() => HeadersInit_2 | Promise<HeadersInit_2>) | undefined;
 }
 
+// Warning: (ae-forgotten-export) The symbol "HttpOf" needs to be exported by the entry point client.d.ts
+//
 // @public
-export function createBetterAppsClient<App = BetterApp>(options?: ClientOptions): BetterAppsClient<App>;
+export type ClientHttp<App = BetterApp> = keyof HttpOf<FeaturesOf<App>> extends never ? {
+    http?: Readonly<Record<string, FeatureHttp>> | undefined;
+} : {
+    http: HttpOf<FeaturesOf<App>>;
+};
+
+// @public
+export type ClientMethod<Input, Output> = undefined extends Input ? (input?: Input, options?: CallOptions) => Promise<Serialized<Output>> : (input: Input, options?: CallOptions) => Promise<Serialized<Output>>;
+
+// @public
+export type ClientOptions<App = BetterApp> = ClientConnection & ClientHttp<App>;
+
+// @public
+export function createBetterAppsClient<App = BetterApp>(...args: ClientHttp<App> extends {
+    http: unknown;
+} ? [options: ClientOptions<App>] : [options?: ClientOptions<App>]): BetterAppsClient<App>;
 
 // @public
 export function createStore<State>(initial: State): Store<State>;
@@ -88,6 +102,10 @@ export interface Store<State> {
     setState(update: State | ((state: State) => State)): void;
     subscribe(listener: () => void): () => void;
 }
+
+// Warnings were encountered during analysis:
+//
+// dist/client.d.ts:49:5 - (ae-forgotten-export) The symbol "FeatureHttp" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 
