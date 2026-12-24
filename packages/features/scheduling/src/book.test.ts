@@ -80,6 +80,14 @@ describe("book", () => {
     })
   })
 
+  it("takes an address with spaces around it and capitals in it, as people type them", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const typed = { name: " Vic Visitor ", email: " Vic@Client.test " }
+    const { booking } = await test.api.book({ eventTypeId, startTime: at("2027-01-05T10:00"), ...typed }, guest)
+    expect(booking).toMatchObject({ name: "Vic Visitor", email: "vic@client.test" })
+  })
+
   it("asks a name and an address of someone without an account, and of an anonymous one", async () => {
     const test = setup()
     const { id: eventTypeId } = await openForBooking(test)

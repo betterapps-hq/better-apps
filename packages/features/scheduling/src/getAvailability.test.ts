@@ -213,6 +213,34 @@ describe("getAvailability", () => {
     expect(await ask({ hostId: "maya" }, test.as("theo"))).toBe("FORBIDDEN")
   })
 
+  it("refuses a date too far away to work out, for a host too, and doesn't get stuck on it", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const [from, to] = ["9999-12-29T00:00:00Z", "9999-12-31T00:00:00Z"]
+    const maya = test.as("maya")
+    const person = { name: "Kim Lee" }
+    expect(await refusal(test.api.getAvailability({ eventTypeId, from, to }, maya))).toBe("INVALID_INPUT")
+    expect(await refusal(test.api.getAvailability({ userIds: ["maya"], from, to }, maya))).toBe("INVALID_INPUT")
+    expect(await refusal(test.api.book({ eventTypeId, startTime: from, person }, maya))).toBe("INVALID_INPUT")
+    expect(
+      await refusal(
+        test.api.createSchedule(
+          {
+            name: "Always",
+            timeZone: "UTC",
+            hours: {},
+            isDefault: false,
+            overrides: [{ from: "9999-12-01", to: "9999-12-31", hours: [] }]
+          },
+          maya
+        )
+      )
+    ).toBe("INVALID_INPUT")
+    // The furthest there is still works.
+    const last = { eventTypeId, from: "9000-12-29T00:00:00Z", to: "9000-12-31T23:59:00Z" }
+    expect((await test.api.getAvailability(last, maya)).slots).not.toEqual([])
+  })
+
   it("reads as few rows for ten event types and a busy host as for one", async () => {
     const test = setup()
     const first = await openForBooking(test)

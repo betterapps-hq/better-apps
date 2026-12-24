@@ -17,11 +17,33 @@ export function isTimeZone(timeZone: string): boolean {
   }
 }
 
-const midnightUtc = (date: string) => Date.parse(`${date}T00:00:00.000Z`)
-const dateOf = (time: number) => new Date(time).toISOString().slice(0, 10)
+/** Remembers what was worked out, since a month of times for many hosts asks for the same dates thousands of times. */
+function remembered<Key, Value>(work: (key: Key) => Value): (key: Key) => Value {
+  const known = new Map<Key, Value>()
+  return (key) => {
+    const before = known.get(key)
+    if (before !== undefined) {
+      return before
+    }
+    const value = work(key)
+    if (known.size >= 10_000) {
+      known.clear()
+    }
+    known.set(key, value)
+    return value
+  }
+}
+
+const midnightUtc = remembered((date: string) => Date.parse(`${date}T00:00:00.000Z`))
+const dateOfDay = remembered((day: number) => new Date(day * dayLength).toISOString().slice(0, 10))
+const dateOf = (time: number) => dateOfDay(Math.floor(time / dayLength))
+
+/** Whether a moment is in the years that dates here are worked out for, which are all written with four digits. */
+export const isInCalendar = (time: Date): boolean => time.getUTCFullYear() >= 1000 && time.getUTCFullYear() <= 9000
 
 export function isDate(text: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(midnightUtc(text)) && dateOf(midnightUtc(text)) === text
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(text) ? midnightUtc(text) : NaN
+  return !Number.isNaN(time) && isInCalendar(new Date(time)) && dateOf(time) === text
 }
 
 export function addDays(date: string, days: number): string {
@@ -32,28 +54,17 @@ export function weekdayOf(date: string): Weekday {
   return weekdays[new Date(midnightUtc(date)).getUTCDay()] ?? "SU"
 }
 
-// The offsets a day before and a day after each date's midnight, by zone and date. They're the same except around the
-// night the clocks change, and asking for one is slow enough to notice in two months of times for many hosts.
-const offsets = new Map<string, readonly [before: number, after: number]>()
-const mostOffsets = 10_000
-
-function offsetsAround(date: string, timeZone: string): readonly [before: number, after: number] {
-  const key = `${timeZone} ${date}`
-  const known = offsets.get(key)
-  if (known) {
-    return known
-  }
-  const midnight = midnightUtc(date)
-  const found = [
+/**
+ * The offsets a day before and a day after a date's midnight, by the date with the zone right behind it. They're the same
+ * except around the night the clocks change.
+ */
+const offsetsAround = remembered((dateAndZone: string): readonly [before: number, after: number] => {
+  const [midnight, timeZone] = [midnightUtc(dateAndZone.slice(0, 10)), dateAndZone.slice(10)]
+  return [
     tzOffset(timeZone, new Date(midnight - dayLength)) * minute,
     tzOffset(timeZone, new Date(midnight + 2 * dayLength)) * minute
-  ] as const
-  if (offsets.size >= mostOffsets) {
-    offsets.clear()
-  }
-  offsets.set(key, found)
-  return found
-}
+  ]
+})
 
 /**
  * The moment of a local time. On the night the clocks change, a time that comes twice is the first of the two, and one
@@ -61,7 +72,7 @@ function offsetsAround(date: string, timeZone: string): readonly [before: number
  */
 export function momentOf(date: string, minutes: number, timeZone: string): { time: number; exists: boolean } {
   const wall = midnightUtc(date) + minutes * minute
-  const [before, after] = offsetsAround(date, timeZone)
+  const [before, after] = offsetsAround(date + timeZone)
   if (before === after) {
     return { time: wall - before, exists: true }
   }
@@ -76,17 +87,14 @@ export const startOfDay = (date: string, timeZone: string) => momentOf(date, 0, 
 /** The calendar date it is somewhere at a moment. */
 export function dateAt(time: number, timeZone: string): string {
   const guess = dateOf(time)
-  const [before, after] = offsetsAround(guess, timeZone)
+  const [before, after] = offsetsAround(guess + timeZone)
   return dateOf(time + (before === after ? before : tzOffset(timeZone, new Date(time)) * minute))
 }
 
 /** Every date from one to another, both included. */
 export function datesBetween(from: string, to: string): string[] {
-  const dates: string[] = []
-  for (let date = from; date <= to; date = addDays(date, 1)) {
-    dates.push(date)
-  }
-  return dates
+  const days = Math.round((midnightUtc(to) - midnightUtc(from)) / dayLength) + 1
+  return Array.from({ length: Math.max(0, days) }, (_, index) => addDays(from, index))
 }
 
 /** The minutes after midnight in a time such as `09:30`, up to `24:00`, or `null` for anything else. */

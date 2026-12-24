@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { largestPage, longestBreak, longestEvent, type SchedulingLimits } from "./limits.js"
-import { addDays, datesBetween, isDate, isTimeZone, minutesOf } from "./localTime.js"
+import { addDays, datesBetween, isDate, isInCalendar, isTimeZone, minutesOf } from "./localTime.js"
 import type { Reminder } from "./records.js"
 
 // An id is whatever the app's identity provider or scheduling itself made.
@@ -9,13 +9,15 @@ const title = z.string().trim().min(1).max(200)
 const description = z.string().max(10_000)
 const location = z.string().max(2000)
 const personName = z.string().trim().min(1).max(200)
-const email = z.email().max(320).toLowerCase()
+const email = z.string().trim().max(320).toLowerCase().pipe(z.email())
 const timeZone = z.string().max(100).refine(isTimeZone, "Use a time zone such as Europe/London.")
 /** A moment: a `Date`, or ISO text with its offset. Not coerced, or a number would pass for one. */
 const moment = z.union(
   [z.date(), z.iso.datetime({ offset: true }).transform((text) => new Date(text))],
   "Use a date, or ISO text such as 2027-01-05T09:00:00Z."
 )
+/** A moment that something can be at. */
+const eventTime = moment.refine(isInCalendar, "Use a date between the years 1000 and 9000.")
 const localMoment = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:00(\.0+)?)?$/, "Use a moment, or a local time such as 2027-01-12T18:00.")
@@ -188,8 +190,8 @@ export function createInputs(limits: SchedulingLimits) {
           .max(limits.peoplePerSearch, `One call can ask about up to ${limits.peoplePerSearch} people.`)
           .optional(),
         durationMinutes: minutes(longestEvent, 1).optional(),
-        from: moment,
-        to: moment,
+        from: eventTime,
+        to: eventTime,
         hostId: id.optional(),
         bookingId: id.optional(),
         eventId: id.optional(),
@@ -219,7 +221,7 @@ export function createInputs(limits: SchedulingLimits) {
       }),
     book: z.strictObject({
       eventTypeId: id,
-      startTime: moment,
+      startTime: eventTime,
       hostId: id.optional(),
       name: personName.optional(),
       email: email.optional(),
@@ -239,13 +241,13 @@ export function createInputs(limits: SchedulingLimits) {
       timeZone: timeZone.optional(),
       additionalFields: z.unknown().optional()
     }),
-    rescheduleBooking: z.strictObject({ ...booking, eventId: id, startTime: moment, reason, allowConflicts }),
+    rescheduleBooking: z.strictObject({ ...booking, eventId: id, startTime: eventTime, reason, allowConflicts }),
     requestReschedule: z.strictObject({
       bookingId: id,
       eventId: id,
       answer: z.enum(["yes", "no", "maybe"]),
       comment: note.optional(),
-      proposedTime: z.strictObject({ startTime: moment, endTime: moment.optional() }).optional()
+      proposedTime: z.strictObject({ startTime: eventTime, endTime: eventTime.optional() }).optional()
     }),
     cancelBooking: z.strictObject({ ...booking, reason }),
     cancelBookingEvent: z.strictObject({ ...booking, eventId: id, reason }),
@@ -270,7 +272,7 @@ export function createInputs(limits: SchedulingLimits) {
         .max(limits.hostsPerEvent, `Up to ${limits.hostsPerEvent} hosts can attend one event.`)
         .refine(isOnce, "Name each host once.")
         .optional(),
-      startTime: z.union([moment, localMoment]).optional(),
+      startTime: z.union([eventTime, localMoment]).optional(),
       durationMinutes: minutes(longestEvent, 1).optional(),
       timeZone: timeZone.optional(),
       title: title.optional(),
