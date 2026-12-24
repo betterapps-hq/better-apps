@@ -1,6 +1,6 @@
 // Who can see and change bookings and the events they made. A list and a page ask the same way, so they never disagree.
 import type { Where } from "better-apps"
-import type { Draft } from "./change.js"
+import { byStaff, type Draft } from "./change.js"
 import { isPresent, membersAmong, orgOf, pagesOf, type Engine } from "./engine.js"
 import { notFound } from "./errors.js"
 import { hostedBy, ofEvent, waysOf } from "./filters.js"
@@ -123,14 +123,12 @@ export type Standing = {
 export const isStaff = ({ isHost, isManager }: Standing) => isHost || isManager
 
 /** Who does something to an event or a booking: the app, whoever booked, or a host or manager. */
-export function whoActs({ trusted, actor }: Engine, booking: BookingRow | null, standing: Standing): Draft["by"] {
-  if (trusted) {
-    return { changedBy: "app", userId: null }
-  }
-  const isOwn = booking !== null && standing.isBooker && (booking.userId === actor?.userId || !isStaff(standing))
-  return isOwn
-    ? { changedBy: "attendee", userId: booking.userId ?? (standing.hasAccount ? (actor?.userId ?? null) : null) }
-    : { changedBy: "user", userId: actor?.userId ?? null }
+export function whoActs(engine: Engine, booking: BookingRow | null, standing: Standing): Draft["by"] {
+  const userId = engine.actor?.userId ?? null
+  const isOwn = booking !== null && standing.isBooker && (booking.userId === userId || !isStaff(standing))
+  return !engine.trusted && isOwn
+    ? { changedBy: "attendee", userId: booking.userId ?? (standing.hasAccount ? userId : null) }
+    : byStaff(engine)
 }
 
 /** Whether a booking still counts. One that a host made for a user id ends when they leave the organization. */

@@ -7,8 +7,7 @@ React hooks with no UI. An app makes them once, from its own app's type, the way
 import { createSchedulingHooks } from "@better-apps/scheduling/react"
 import type { app } from "./server/app"
 
-export const { useAvailability, useBooking, useBookings, useEvent, useEvents, useSeries, useAttendees } =
-  createSchedulingHooks<typeof app>()
+export const { useAvailability, useBooking, useBookings, useEvent, useEvents } = createSchedulingHooks<typeof app>()
 ```
 
 `import type` means nothing from the server reaches the page. The app's client also gets scheduling's
@@ -19,19 +18,28 @@ export const { useAvailability, useBooking, useBookings, useEvent, useEvents, us
 | Hook                                                                                                                                      | Reads                                                                                     | Does                                                                                             |
 | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `useAvailability({ eventTypeId, from, to, timeZone?, hostId?, resourceIds?, attendeeIds?, bookingId?, eventId?, key?, refreshOnFocus? })` | `slots`, `days`                                                                           | `book`                                                                                           |
-| `useAvailability({ userIds?, resourceIds?, from, to, timeZone?, durationMinutes?, refreshOnFocus? })`                                     | `slots` and `days`, when those people and rooms are all free                              |                                                                                                  |
+| `useAvailability({ userIds, from, to, timeZone?, durationMinutes?, refreshOnFocus? })`                                                    | `slots` and `days`, when those people are all free                                        |                                                                                                  |
 | `useBooking({ bookingId, key? })`                                                                                                         | `booking`, `events`, `viewer`                                                             | `reschedule`, `requestReschedule`, `update`, `cancel`, `confirm`, `decline`, `promote`, `answer` |
 | `useBookings({ search?, status?, hostId?, direction?, … })`                                                                               | `bookings` with their `events` and `viewer`, a page at a time                             | `confirm`, `decline`, `cancel`                                                                   |
 | `useEvent(eventId)`                                                                                                                       | `event`, `viewer`                                                                         | `book`, `update`, `cancel`, `invite`                                                             |
 | `useEvents({ from?, to?, search?, data?, seriesId?, … })`                                                                                 | `events`, each with its `viewer`, and `canCreate`                                         | `create`, `update`, `cancel`                                                                     |
-| `useSeries(seriesId)`                                                                                                                     | `series`, `viewer`                                                                        | `book`, `update`, `cancel`, `invite`, `addAttendees`                                             |
-| `useSeriesList({ from?, search?, data?, … })`                                                                                             | `series`, a page at a time                                                                |                                                                                                  |
-| `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })`                                                               | `attendees`, a page at a time, and `counts`                                               | `mark`, `promote`                                                                                |
-| `useAttendees({ seriesId }, { status?, search? })`                                                                                        | The same                                                                                  | `promote`                                                                                        |
 | `useEventType(eventTypeId)`                                                                                                               | `eventType`, `viewer`                                                                     | `update`                                                                                         |
 | `useEventTypes({ orgId?, isArchived? })`                                                                                                  | `eventTypes`, a page at a time, and `canCreate`                                           | `create`                                                                                         |
 | `useSchedules(userId?)`                                                                                                                   | `schedules` and `canManage`                                                               | `create`, `update`, `remove`                                                                     |
 | `useSchedule(scheduleId)`                                                                                                                 | `schedule` and `canManage`, such as for [a location's hours](spec.md#hours-of-a-location) | `update`, `remove`                                                                               |
+
+These are still to come:
+
+| Hook                                                                        | Reads                                           | Does                                                 |
+| --------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------- |
+| `useAvailability({ resourceIds, … })`                                       | The same for rooms, on their own or with people |                                                      |
+| `useSeries(seriesId)`                                                       | `series`, `viewer`                              | `book`, `update`, `cancel`, `invite`, `addAttendees` |
+| `useSeriesList({ from?, search?, data?, … })`                               | `series`, a page at a time                      |                                                      |
+| `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })` | `attendees`, a page at a time, and `counts`     | `mark`, `promote`                                    |
+| `useAttendees({ seriesId }, { status?, search? })`                          | The same                                        | `promote`                                            |
+
+So are `book` and `invite` in `useEvent`, `create` in `useEvents`, and `confirm`, `decline` and `promote`. They come
+with [the parts they're for](spec.md#build-order).
 
 What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `additionalFields`:
 

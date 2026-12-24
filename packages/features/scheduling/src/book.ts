@@ -1,7 +1,7 @@
 import type { IdentityUser } from "better-apps"
 import { showBooking, standingsIn, type OpenBooking } from "./access.js"
 import { pickHosts, readOverlaps, whyNotOpen, type Host } from "./availability.js"
-import { claim, create, logEvent, makeChange, readNumbers, send, takeNumber, type Draft } from "./change.js"
+import { byStaff, claim, create, logEvent, makeChange, readNumbers, send, takeNumber, type Draft } from "./change.js"
 import { toText } from "./changesIn.js"
 import { checkData, type Config } from "./config.js"
 import { engineOf, membersAmong, type Context, type Engine } from "./engine.js"
@@ -231,10 +231,9 @@ function compose(draft: Draft, planned: Planned): BookedEvent {
 }
 
 /** Who books: the app, a host or manager for someone else, or whoever it's for. */
-function whoBooks({ trusted, actor }: Engine, isForPerson: boolean): Draft["by"] {
-  return trusted
-    ? { changedBy: "app", userId: null }
-    : { changedBy: isForPerson ? "user" : "attendee", userId: actor?.userId ?? null }
+function whoBooks(engine: Engine, isForPerson: boolean): Draft["by"] {
+  const by = byStaff(engine)
+  return engine.trusted || isForPerson ? by : { ...by, changedBy: "attendee" }
 }
 
 /** Up to this many hosts, all of their numbers are read before anyone is picked. */

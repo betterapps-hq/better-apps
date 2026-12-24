@@ -7,11 +7,13 @@ import {
   attendeeModel,
   bookingModel,
   eventModel,
+  eventTypeModel,
   logModel,
   type AttendeeRow,
   type BookingRow,
   type ChangedBy,
   type EventRow,
+  type EventTypeRow,
   type LogRow
 } from "./schema.js"
 
@@ -36,6 +38,11 @@ export type Draft = {
   claims: Claim[]
   /** The last number each person has, counting the ones this change takes. */
   numbers: Map<string, number>
+}
+
+/** Who does something as a host or manager: the app's own server code, or whoever is signed in. */
+export function byStaff({ trusted, actor }: Engine): Draft["by"] {
+  return trusted ? { changedBy: "app", userId: null } : { changedBy: "user", userId: actor?.userId ?? null }
 }
 
 export function newDraft(engine: Engine, by: Draft["by"] = { changedBy: "app", userId: null }): Draft {
@@ -86,11 +93,12 @@ export function claim(draft: Draft, model: string, where: Where[]): void {
 export function log(
   draft: Draft,
   logKey: string,
-  entry: Pick<LogRow, "type"> & Partial<Pick<LogRow, "eventId" | "bookingId" | "details">>
+  entry: Pick<LogRow, "type"> & Partial<Pick<LogRow, "eventTypeId" | "eventId" | "bookingId" | "details">>
 ): void {
   claim(draft, logModel, [{ field: "logKey", value: logKey }])
   create<LogRow>(draft, logModel, {
     id: crypto.randomUUID(),
+    eventTypeId: null,
     eventId: null,
     bookingId: null,
     details: null,
@@ -99,6 +107,13 @@ export function log(
     ...draft.by,
     createdAt: draft.engine.now
   })
+}
+
+/** Takes an event type's next number, so two people who change it at once can't mix up what each of them wanted. */
+export function logEventType(draft: Draft, row: EventTypeRow, type: string): void {
+  const lastNumber = row.lastNumber + 1
+  change(draft, eventTypeModel, row, { lastNumber })
+  log(draft, `eventType:${row.id}:${lastNumber}`, { type, eventTypeId: row.id })
 }
 
 /** Takes an event's next number, so a change that was worked out from an older one is refused. */

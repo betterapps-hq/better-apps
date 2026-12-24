@@ -29,6 +29,7 @@ type Place = {
   status: string
   userId: string | null
   email: string | null
+  bookingId: string | null
   startTime: number
   busyFrom: number | null
   busyTo: number | null
@@ -61,7 +62,8 @@ function tables({ database }: Pick<TestApp, "database">) {
     places: all<Record<string, unknown>>(/attendee/i),
     events: all<Record<string, unknown>>(/event$/i),
     log: all<Record<string, unknown>>(/log$/i),
-    typeHosts: all<Record<string, unknown>>(/type_?host$/i)
+    typeHosts: all<Record<string, unknown>>(/type_?host$/i),
+    bookings: all<Record<string, unknown>>(/booking$/i)
   }
 }
 
@@ -80,7 +82,7 @@ type PutOn = { all: Set<string>; over: Set<string> }
 
 /** Fails when someone is in two places, or when a value that's kept twice isn't the same in both. */
 function checkEverything(test: Pick<TestApp, "database">, { all, over }: PutOn = { all: new Set(), over: new Set() }) {
-  const { places: placeRows, events: eventRows, log, typeHosts } = tables(test)
+  const { places: placeRows, events: eventRows, log, typeHosts, bookings } = tables(test)
   const places = placeRows.map((row) => named<Place>(row))
   const events = new Map(eventRows.map((row) => named<EventRow>(row)).map((event) => [event.id, event]))
   const problems: string[] = []
@@ -97,6 +99,11 @@ function checkEverything(test: Pick<TestApp, "database">, { all, over }: PutOn =
       if (one.userId === other.userId && isOverlap && !pair.some((place) => over.has(place.eventId))) {
         problems.push(`${one.userId} is in two places`)
       }
+    }
+  }
+  for (const { id, email } of bookings.map((row) => named<{ id: string; email: string | null }>(row))) {
+    if (places.some((place) => place.bookingId === id && place.userId === null && place.email !== email)) {
+      problems.push(`a place isn't under its booking's address, ${email}`)
     }
   }
   for (const place of places.filter(({ status }) => status === "replaced")) {
@@ -288,6 +295,74 @@ describe("at the same moment", () => {
     expect(new Set(results.map(({ booking }) => booking.id)).size).toBe(1)
     expect(await test.sent("booking.confirmed")).toHaveLength(1)
     checkEverything(test)
+  })
+
+  it("keeps a new address when the name is corrected as well", async () => {
+    const test = setup({}, { isShuffled: true })
+    const { id: eventTypeId } = await openForBooking(test)
+    for (let day = 5; day < 9; day += 1) {
+      const startTime = at(`2027-01-0${day}T10:00`)
+      const { booking } = await test.api.book({ eventTypeId, startTime, ...visitor }, guest)
+      const update = async (change: { name: string } | { email: string }) =>
+        test.api.updateBooking({ bookingId: booking.id, ...change }, test.as("maya"))
+      await Promise.all([
+        update({ name: "Vic V." }),
+        update({ email: `new${day}@client.test` }),
+        update({ name: "Vic" })
+      ])
+      expect((await test.api.getBooking({ bookingId: booking.id })).booking.email).toBe(`new${day}@client.test`)
+    }
+    checkEverything(test)
+  })
+
+  it("gives an event type to one of two hosts that managers pick", async () => {
+    const test = setup({}, { isShuffled: true })
+    const { id: eventTypeId } = await openForBooking(test)
+    const give = async (userId: string) =>
+      test.api.updateEventType({ eventTypeId, hosts: [{ userId }] }, test.as("ada"))
+    for (let round = 0; round < 5; round += 1) {
+      await Promise.all([give("maya"), give("theo"), give("priya")])
+      expect((await test.api.getEventType({ eventTypeId })).eventType.hosts).toHaveLength(1)
+    }
+  })
+
+  it("keeps both settings when two people each change one", async () => {
+    const test = setup({}, { isShuffled: true })
+    const { id: eventTypeId } = await openForBooking(test)
+    const change = async (settings: object) => test.api.updateEventType({ eventTypeId, ...settings }, test.as("ada"))
+    for (const minutes of [5, 10, 15]) {
+      await Promise.all([change({ bufferBefore: minutes }), change({ bufferAfter: minutes })])
+      expect((await test.api.getEventType({ eventTypeId })).eventType).toMatchObject({
+        bufferBefore: minutes,
+        bufferAfter: minutes
+      })
+    }
+  })
+
+  it("sends the reminder of a call that's moved while an earlier one is being sent", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test, {
+      reminders: [{ recipient: "attendees", minutesBeforeEvent: 60 }]
+    })
+    const { events } = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
+    await test.forget()
+    const { getUsers } = test.identity
+    // The reminder looks its people up after it read the event, and that's when a host moves it.
+    let isMoved = false
+    test.identity.getUsers = async (userIds) => {
+      if (!isMoved) {
+        isMoved = true
+        await test.api.updateEvent({ eventId: events[0]!.id, startTime: at("2027-01-05T14:00") }, test.as("maya"))
+      }
+      return getUsers!(userIds)
+    }
+    await test.goTo(at("2027-01-05T09:00"))
+    expect(isMoved).toBe(true)
+    await test.forget()
+    await test.goTo(at("2027-01-05T13:00"))
+    expect(await test.sent("event.reminder")).toMatchObject([
+      { data: { event: { startTime: "2027-01-05T14:00:00.000Z" } } }
+    ])
   })
 
   it("cancels once when it's cancelled from both sides", async () => {

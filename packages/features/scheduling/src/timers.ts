@@ -4,7 +4,7 @@ import { loadEvent, peopleIn, readDirectory } from "./load.js"
 import { minute } from "./localTime.js"
 import { aboutEvent } from "./messages.js"
 import type { Reminder } from "./records.js"
-import type { EventRow } from "./schema.js"
+import { eventModel, type EventRow } from "./schema.js"
 
 type Timed = Pick<EventRow, "startTime" | "endTime" | "settings">
 
@@ -19,16 +19,20 @@ function nextReminder(event: Timed, after: number): Date | null {
   return ahead.length === 0 ? null : new Date(Math.min(...ahead))
 }
 
+function sendWhenDue(draft: Draft, { id }: EventRow, dueAt: Date | null): void {
+  if (dueAt) {
+    send(draft, "event.due", { eventId: id, dueAt }, { availableAt: dueAt, isInternal: true })
+  }
+}
+
 /** Sets an event's one timer for whatever is due first. One that was set before does nothing once this says otherwise. */
-export function setTimer(draft: Draft, event: EventRow, after: Date = draft.engine.now): void {
-  const nextDueAt = event.status === "scheduled" ? nextReminder(event, after.getTime()) : null
+export function setTimer(draft: Draft, event: EventRow): void {
+  const nextDueAt = event.status === "scheduled" ? nextReminder(event, draft.engine.now.getTime()) : null
   if (nextDueAt?.getTime() === event.nextDueAt?.getTime()) {
     return
   }
   changeEvent(draft, event, { nextDueAt, updatedAt: event.updatedAt })
-  if (nextDueAt) {
-    send(draft, "event.due", { eventId: event.id, dueAt: nextDueAt }, { availableAt: nextDueAt, isInternal: true })
-  }
+  sendWhenDue(draft, event, nextDueAt)
 }
 
 /** Sends the reminders that are due, and sets the timer for the next one. */
@@ -49,6 +53,17 @@ export async function runTimer(engine: Engine, { eventId, dueAt }: { eventId: st
         send(draft, "event.reminder", { ...aboutEvent(engine, loaded, directory), reminder })
       }
     }
-    setTimer(draft, event, due)
+    const next = nextReminder(event, due.getTime())
+    // Someone can move the event at this moment, and then the timer they set is the one that counts.
+    draft.first.push({
+      type: "updateMany",
+      model: eventModel,
+      where: [
+        { field: "id", value: event.id },
+        { field: "nextDueAt", value: due }
+      ],
+      update: { nextDueAt: next }
+    })
+    sendWhenDue(draft, event, next)
   })
 }

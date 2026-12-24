@@ -50,6 +50,8 @@ export const schedulingSchema = {
       data: optionalJson,
       createdBy: optionalText,
       archivedAt: optionalDate,
+      /** The number of its last change, which the next one follows. */
+      lastNumber: number,
       createdAt: date,
       updatedAt: date
     },
@@ -160,6 +162,11 @@ export const schedulingSchema = {
   },
   [logModel]: {
     fields: {
+      eventTypeId: {
+        ...optionalText,
+        references: { model: eventTypeModel, field: "id", onDelete: "cascade" },
+        index: true
+      },
       eventId: { ...optionalText, references: { model: eventModel, field: "id", onDelete: "cascade" }, index: true },
       bookingId: {
         ...optionalText,
@@ -223,6 +230,7 @@ export type EventTypeRow = {
   data: Record<string, unknown> | null
   createdBy: string | null
   archivedAt: Date | null
+  lastNumber: number
   createdAt: Date
   updatedAt: Date
 }
@@ -305,6 +313,7 @@ export type AttendeeRow = {
 
 export type LogRow = {
   id: string
+  eventTypeId: string | null
   eventId: string | null
   bookingId: string | null
   logKey: string

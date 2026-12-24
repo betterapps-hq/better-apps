@@ -279,14 +279,18 @@ export async function continueRemoval(
   { db, emit }: Engine,
   { userId, orgId }: { userId: string; orgId: string | null }
 ): Promise<void> {
-  const entries = await db.findMany<LogRow>({
-    model: logModel,
-    where: [
-      { field: "userId", value: userId },
-      ...(orgId === null ? [] : [{ field: "eventId", matches: [{ field: "orgId", value: orgId }] }])
-    ],
-    limit: emptiedAtOnce
-  })
+  const findEntries = async (about: Where[]) =>
+    db.findMany<LogRow>({
+      model: logModel,
+      where: [{ field: "userId", value: userId }, ...about],
+      limit: emptiedAtOnce
+    })
+  // An entry is about an event or an event type, and either one says which organization it's in.
+  const inOrg = (field: "eventId" | "eventTypeId"): Where[] => [{ field, matches: [{ field: "orgId", value: orgId }] }]
+  const found = await Promise.all(
+    orgId === null ? [findEntries([])] : [findEntries(inOrg("eventId")), findEntries(inOrg("eventTypeId"))]
+  )
+  const entries = found.flat().slice(0, emptiedAtOnce)
   if (entries.length === 0) {
     emit("user.removed", { userId, orgId })
     return

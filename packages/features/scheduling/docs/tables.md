@@ -13,6 +13,7 @@ erDiagram
   eventSeries |o--o{ booking : "has a place for"
   scheduledEvent |o--|{ eventAttendee : "has hosts and attendees"
   booking |o--|{ eventAttendee : "holds places for"
+  eventType |o--o{ eventLog : "remembers"
   scheduledEvent |o--o{ eventLog : "remembers"
   eventSeries |o--o{ eventLog : "remembers"
   booking |o--o{ eventLog : "is remembered in"
@@ -178,10 +179,11 @@ erDiagram
   }
   eventLog {
     string id PK
+    string eventTypeId FK
     string eventId FK
     string seriesId FK
     string bookingId FK "whose place it was about"
-    string logKey UK "event, series, booking or resource, and number"
+    string logKey UK "event, event type, series, booking or resource, and number"
     string changedBy "attendee, user, app or a rule"
     string userId "who did it"
     string type
@@ -303,7 +305,7 @@ Besides the primary keys and the unique columns in the diagram:
 | `eventTypeResource`   | `eventTypeId, resourceId`, which is unique, and `resourceId`                                                                                                                                           |
 | `eventSeriesResource` | `seriesId, resourceId`, which is unique, and `resourceId`                                                                                                                                              |
 | `eventResource`       | `eventId, resourceId`, which is unique, and `resourceId`                                                                                                                                               |
-| `eventLog`            | `eventId`, `seriesId`, `bookingId` and `userId`, so removing someone finds what the log says about them                                                                                                |
+| `eventLog`            | `eventTypeId`, `eventId`, `seriesId`, `bookingId` and `userId`, so removing someone finds what the log says about them                                                                                 |
 
 - **Busy times are found by when they start**, as in Cal.com, so asking about one day doesn't read everything after it.
   An event lasts 14 days at most, and a break one, so the search starts that long before `from` and compares `busyFrom`
@@ -314,8 +316,8 @@ Besides the primary keys and the unique columns in the diagram:
 - **Requests that wait for an answer have their own**, by `status`, since a host opens that page every morning.
 - **A person's bookings are shown by when they take place**, which their `eventAttendee` rows say. So the indexes of
   `booking` only find them.
-- **`createdBy` has none.** Removing someone finds what they made through their entries in `eventLog`. Event types
-  aren't in it, and there are few of those, so they're read whole.
+- **`createdBy` has none.** Removing someone finds what they made through their entries in `eventLog`. There are few
+  event types, so those are read whole.
 
 ### What's kept twice
 
@@ -350,7 +352,7 @@ unless a table says otherwise, so each of them says:
 | When this is deleted | This goes with it                                           | This stays, with an empty link           |
 | -------------------- | ----------------------------------------------------------- | ---------------------------------------- |
 | `schedule`           | Nothing                                                     | `eventTypeHost`, `eventType`, `resource` |
-| `eventType`          | `eventTypeHost`, `eventTypeResource`                        | `eventSeries`, `scheduledEvent`          |
+| `eventType`          | `eventTypeHost`, `eventTypeResource`, `eventLog`            | `eventSeries`, `scheduledEvent`          |
 | `eventSeries`        | `eventSeriesHost`, `eventSeriesResource`, `eventLog`        | `scheduledEvent`, `booking`              |
 | `scheduledEvent`     | `eventAttendee`, `eventResource`, `eventLog`                | Nothing                                  |
 | `booking`            | `eventAttendee`, `eventLog`                                 | Nothing                                  |
@@ -407,6 +409,8 @@ Two people can pick the same time at the same moment. D1 has no transactions to 
   waiting, leaving, answering an invitation, confirming or declining a request (also when nobody answered in time),
   moving, asking to move, promoting someone, swapping a host, cancelling, coming back and a new capacity. A place that
   opens is passed down the waitlist in that same change.
+- **An event type has its own number**, for every change to its settings or its hosts. So two managers who give it to
+  different people at once don't both get their way.
 - **A series has its own number**, for adding dates, for every change to the series, for a date of it that's cancelled
   or comes back, and for every change to the places, the waitlist or the settings of a class booked as a whole: joining,
   waiting, leaving, answering, confirming, declining, promoting someone, a new capacity, and an offer or request that
@@ -463,6 +467,9 @@ reads and writes of different people mixed up at random:
 | Open times for 1 host and for 50                                     | The same number of queries                                      |
 | The same booking sent five times at once, also with a team           | It's booked once, and all five get the same answer              |
 | An event is moved and moved back, or gets another reminder           | Each reminder is sent once                                      |
+| An event is moved while its reminder is being sent                   | The reminder for the new time is sent too                       |
+| Three managers give an event type to someone else at once            | One of the three has it                                         |
+| Someone's address and name are corrected at once                     | Both are saved, on the booking and on its place                 |
 | 200 random bookings, moves and cancellations                         | No one is ever in two places, and every copy matches its source |
 | A list where the app's rule lets few through                         | Nothing is left out or shown twice                              |
 | Every call on D1's free plan                                         | 45 queries at most, and as many for 50 events as for 1          |
