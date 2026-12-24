@@ -28,6 +28,54 @@ export function escapedLike(
   return sql`${column} LIKE ${pattern} ESCAPE ${escape}`
 }
 
+/**
+ * Finds text in a SQLite column without LIKE, whose pattern can only be 50 bytes long on Cloudflare D1. It also ignores
+ * the case of ASCII letters, even where it should count.
+ */
+export function sqliteTextMatch(
+  column: Column,
+  text: string,
+  position: "contains" | "starts_with" | "ends_with",
+  mode: "sensitive" | "insensitive"
+): SQL {
+  const inside = mode === "insensitive" ? sql`LOWER(${column})` : sql`${column}`
+  const wanted = mode === "insensitive" ? sql`LOWER(${text})` : sql`${text}`
+  switch (position) {
+    case "contains":
+      return sql`INSTR(${inside}, ${wanted}) > 0`
+    case "starts_with":
+      return sql`SUBSTR(${inside}, 1, LENGTH(${text})) = ${wanted}`
+    case "ends_with":
+      return sql`LENGTH(${column}) >= LENGTH(${text}) AND SUBSTR(${inside}, LENGTH(${column}) - LENGTH(${text}) + 1) = ${wanted}`
+  }
+}
+
+/** Compares a value at the top of a JSON column with some others, by type as well: `1` is neither `"1"` nor `true`. */
+export function jsonValueIn(
+  column: Column,
+  path: string,
+  values: readonly (string | number | boolean)[],
+  provider: Provider
+): SQL {
+  if (values.length === 0) {
+    return sql`false`
+  }
+  const texts = values.map((value) => JSON.stringify(value))
+  if (provider === "mysql") {
+    // MySQL's IN doesn't compare JSON values.
+    const found = sql`JSON_EXTRACT(${column}, ${`$."${path}"`})`
+    const equal = texts.map((text) => sql`${found} = CAST(${text} AS JSON)`)
+    return sql`(${sql.join(equal, sql` OR `)})`
+  }
+  if (provider === "pg") {
+    const wanted = texts.map((text) => sql`${text}::jsonb`)
+    return sql`(${column}::jsonb -> ${path}::text) IN (${sql.join(wanted, sql`, `)})`
+  }
+  // SQLite's -> returns a value's JSON text, which tells types apart. JSON_EXTRACT reads true as 1.
+  const wanted = texts.map((text) => sql`${text}`)
+  return sql`(${column} -> ${`$."${path}"`}) IN (${sql.join(wanted, sql`, `)})`
+}
+
 /** Case-insensitive IN for strings. */
 export function insensitiveInArray(column: Column, values: readonly string[]): SQL {
   if (values.length === 0) {

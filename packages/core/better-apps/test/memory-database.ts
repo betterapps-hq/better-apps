@@ -12,7 +12,11 @@ function compare(left: unknown, right: unknown): number {
 }
 
 function matches(row: Row, where: readonly Where[] = []): boolean {
-  return where.every(({ field, value, operator = "eq" }) => {
+  return where.every((condition) => {
+    if (condition.path !== undefined || condition.matches) {
+      throw new Error("The memory database only compares whole fields.")
+    }
+    const { field, value, operator = "eq" } = condition
     const actual = row[field] ?? null
     switch (operator) {
       case "eq":

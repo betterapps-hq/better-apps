@@ -13,7 +13,7 @@ checks skip the folder so they don't rewrite it.
 
 ## What the sync changes
 
-The script copies each listed file from the Better Auth tag and keeps its upstream path. Only two changes are made:
+The script copies each listed file from the Better Auth tag and keeps its upstream path. Only three changes are made:
 
 - A banner naming the release and source path is added to the top.
 - Imports are rewritten:
@@ -28,9 +28,11 @@ The script copies each listed file from the Better Auth tag and keeps its upstre
   - `prettier` goes to `src/replacements/prettier.ts`, which formats the output when Prettier is installed and returns
     it unchanged when it isn't.
   - Imports between vendored files get a `.js` extension.
+- The check in `database-index.ts` that refuses a unique index with an optional field is left out. It's there for SQL
+  Server, which lets only one row leave the field empty. SQLite, PostgreSQL and MySQL let any number of them.
 
-Node built-ins are kept. Any other import stops the sync. A rewrite that upstream no longer needs also stops it. Either
-case means upstream changed shape, so review it and update the file list or rewrites.
+Node built-ins are kept. Any other import stops the sync. So does a rewrite that upstream no longer needs, or code to
+leave out that isn't there. Each means upstream changed shape, so review it and update the script.
 
 ## Taking a new release
 

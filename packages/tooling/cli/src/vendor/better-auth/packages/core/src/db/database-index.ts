@@ -124,14 +124,6 @@ export function resolveDatabaseTableIndexes({
 				`Index on table "${tableName}" contains the same field more than once.`,
 			);
 		}
-		if (
-			index.unique &&
-			index.fields.some((fieldName) => fields[fieldName]?.required === false)
-		) {
-			throw new BetterAuthError(
-				`Unique index on table "${tableName}" can only include required fields so its behavior is consistent across databases.`,
-			);
-		}
 		const unsupportedField = index.fields.find((fieldName) => {
 			const fieldType = fields[fieldName]?.type;
 			return (

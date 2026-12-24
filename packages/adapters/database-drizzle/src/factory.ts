@@ -9,6 +9,9 @@ import type {
   DatabaseSchema,
   FieldAttribute,
   FieldValue,
+  JsonScalar,
+  JsonWhere,
+  RelatedWhere,
   Row,
   SortBy,
   Where,
@@ -18,13 +21,16 @@ import type {
 } from "better-apps"
 
 /** A condition with its field mapped to a column, and its value to what the driver stores. */
-export interface ColumnWhere {
-  column: string
-  value: unknown
-  operator: WhereOperator
-  connector: "AND" | "OR"
-  mode: "sensitive" | "insensitive"
-}
+export type ColumnWhere = { connector: "AND" | "OR"; column: string } & (
+  | { type: "field"; value: unknown; operator: WhereOperator; mode: "sensitive" | "insensitive" }
+  /** On a value inside a JSON column. Any of the `values` matches. */
+  | { type: "json"; path: string; values: readonly JsonScalar[] }
+  /**
+   * On a row of another table, whose `relatedColumn` has the same value as `column`. With `isPointedTo`, that's a row
+   * that references this one, and otherwise the one that this row references.
+   */
+  | { type: "related"; table: string; relatedColumn: string; isPointedTo: boolean; where: ColumnWhere[] }
+)
 
 /** A sort key mapped to its column. */
 export interface ColumnSort {
@@ -48,6 +54,8 @@ export interface AdapterDriver {
   findMany(input: {
     table: string
     where: ColumnWhere[]
+    /** Lists of conditions, each looked up by itself. A row has to match one of them. */
+    matchAny?: ColumnWhere[][] | undefined
     sortBy: ColumnSort[]
     /** The driver values of the sort keys from the previous page's last row. */
     after?: unknown[] | undefined
@@ -272,19 +280,75 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       return result
     }
 
+    function toJsonWhere(modelKey: string, { field: fieldName, path, ...condition }: JsonWhere): ColumnWhere {
+      const { value, operator = "eq", connector = "AND" } = condition
+      const [name, field] = getField(modelKey, fieldName)
+      if (field.type !== "json") {
+        throw new Error(`Only json fields have values to find by a path, and "${fieldName}" isn't one.`)
+      }
+      if (/["\\]/.test(path)) {
+        throw new Error(
+          `The path "${path}" on "${fieldName}" has a quote or a backslash, which a key can't be found by.`
+        )
+      }
+      const values = Array.isArray(value) ? (value as readonly JsonScalar[]) : [value as JsonScalar]
+      if ((operator === "in") !== Array.isArray(value)) {
+        throw new Error(
+          operator === "in"
+            ? `The "in" operator on "${fieldName}" needs a list of values.`
+            : `A list of values for "${path}" in "${fieldName}" needs the "in" operator.`
+        )
+      }
+      if (values.some((item) => !["string", "number", "boolean"].includes(typeof item))) {
+        throw new Error(`"${path}" in "${fieldName}" can only be compared with text, numbers and booleans.`)
+      }
+      return { type: "json", column: getColumn(name, field), connector, path, values }
+    }
+
+    function toRelatedWhere(modelKey: string, { field: fieldName, from, ...condition }: RelatedWhere): ColumnWhere {
+      const { matches, connector = "AND" } = condition
+      const owner = from === undefined ? modelKey : getModelKey(from)
+      const [name, field] = getField(owner, fieldName)
+      const target = field.references && getModelKey(field.references.model)
+      if (!field.references || !target || (from !== undefined && target !== modelKey)) {
+        const to = from === undefined ? "another row" : `the "${modelKey}" model`
+        throw new Error(`The "${fieldName}" field of the "${owner}" model doesn't reference ${to}.`)
+      }
+      const pointing = getColumn(name, field)
+      const pointedTo = getColumn(...getField(target, field.references.field))
+      const other = from === undefined ? target : owner
+      return {
+        type: "related",
+        connector,
+        table: getTableName(other),
+        column: from === undefined ? pointing : pointedTo,
+        relatedColumn: from === undefined ? pointedTo : pointing,
+        isPointedTo: from !== undefined,
+        where: toWhere(other, matches)
+      }
+    }
+
     function toWhere(modelKey: string, where: readonly Where[] = []): ColumnWhere[] {
       const table = getTableName(modelKey)
-      return where.map(({ field: fieldName, value, operator = "eq", connector = "AND", mode = "sensitive" }) => {
+      return where.map((item): ColumnWhere => {
+        if (item.path !== undefined) {
+          return toJsonWhere(modelKey, item)
+        }
+        if (item.matches) {
+          return toRelatedWhere(modelKey, item)
+        }
+        const { field: fieldName, value, operator = "eq", connector = "AND", mode = "sensitive" } = item
         const [name, field] = getField(modelKey, fieldName)
         const column = getColumn(name, field)
-        const convert = (item: unknown) => toStorage(table, column, field, coerce(field, item))
+        const convert = (one: unknown) => toStorage(table, column, field, coerce(field, one))
         if (operator === "in" || operator === "not_in") {
           if (!Array.isArray(value)) {
             throw new Error(`The "${operator}" operator on "${fieldName}" needs a list of values.`)
           }
-          return { column, operator, connector, mode, value: (value as readonly unknown[]).map(convert) }
+          const values = (value as readonly unknown[]).map(convert)
+          return { type: "field", column, operator, connector, mode, value: values }
         }
-        return { column, operator, connector, mode, value: convert(value) }
+        return { type: "field", column, operator, connector, mode, value: convert(value) }
       })
     }
 
@@ -404,6 +468,7 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       async findMany<T extends Row = Row>({
         model,
         where,
+        matchAny,
         sortBy,
         after,
         limit,
@@ -411,9 +476,13 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         select
       }: Parameters<DatabaseAdapter["findMany"]>[0]) {
         const modelKey = getModelKey(model)
+        if (matchAny?.length === 0) {
+          return []
+        }
         const rows = await driver.findMany({
           table: getTableName(modelKey),
           where: toWhere(modelKey, where),
+          matchAny: matchAny?.map((list) => toWhere(modelKey, list)),
           ...toSort(modelKey, sortBy, after),
           limit,
           offset,
