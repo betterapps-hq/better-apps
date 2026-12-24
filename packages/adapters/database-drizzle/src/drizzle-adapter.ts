@@ -98,6 +98,7 @@ interface Query extends PromiseLike<unknown> {
 
 interface Database {
   select(fields?: Record<string, unknown>): Query
+  selectDistinct(fields: Record<string, unknown>): Query
   insert(table: Table): Query
   update(table: Table): Query
   delete(table: Table): Query
@@ -266,6 +267,21 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     const all = where.filter((item) => item.connector === "AND").map((item) => condition(table, name, item, depth))
     const any = where.filter((item) => item.connector === "OR").map((item) => condition(table, name, item, depth))
     return and(...all, any.length ? or(...any) : undefined)
+  }
+
+  // MySQL can't change a table that a condition of the same write reads, which one on another row can lead back to. The
+  // rows are found first, and DISTINCT keeps MySQL from joining the two steps into one again.
+  function mysqlWriteClause(table: Table, name: string, where: readonly ColumnWhere[]): SQL | undefined {
+    const clause = whereClause(table, name, where)
+    if (!where.some(({ type }) => type === "related")) {
+      return clause
+    }
+    const id = getColumn(table, name, "id")
+    const found = root
+      .selectDistinct({ id: sql`${id}`.as("id") })
+      .from(table)
+      .where(clause) as unknown as SQL
+    return sql`${id} in (select ${sql.identifier("id")} from ${found} as ${sql.identifier("found")})`
   }
 
   // Rows after a cursor: for some sort key, every earlier key equals the cursor's value and this key passes it.
@@ -559,7 +575,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
             await database
               .update(table)
               .set(write.update)
-              .where(whereClause(table, write.table, write.where))
+              .where(mysqlWriteClause(table, write.table, write.where))
           )
         }
         return ((await writeQuery(database, { type: "updateMany", ...write })) as Row[]).length
@@ -575,7 +591,9 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       async deleteMany(write) {
         if (provider === "mysql") {
           const table = getTable(write.table)
-          return getAffectedRowCount(await database.delete(table).where(whereClause(table, write.table, write.where)))
+          return getAffectedRowCount(
+            await database.delete(table).where(mysqlWriteClause(table, write.table, write.where))
+          )
         }
         return ((await writeQuery(database, { type: "deleteMany", ...write })) as Row[]).length
       },
