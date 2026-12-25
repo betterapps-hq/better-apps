@@ -20,6 +20,7 @@ export {
 } from "./app.js"
 export {
   createDatabaseAdapter,
+  type AnyOfWhere,
   type CountGroup,
   type DatabaseAdapter,
   type DatabaseAdapterFactory,
