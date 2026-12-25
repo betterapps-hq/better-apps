@@ -70,10 +70,7 @@ function fakeBucket() {
       if (range && "suffix" in range) {
         part = bytes.slice(bytes.length - range.suffix)
       } else if (range) {
-        part = bytes.slice(
-          range.offset ?? 0,
-          range.length === undefined ? undefined : (range.offset ?? 0) + range.length
-        )
+        part = bytes.slice(range.offset, range.length === undefined ? undefined : range.offset + range.length)
       }
       return { ...object, body: new Response(part).body as ReadableStream<Uint8Array> }
     },
