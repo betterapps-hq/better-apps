@@ -143,6 +143,8 @@ function isKeptInJson(value: unknown): boolean {
   )
 }
 
+const unique = <T>(items: readonly T[]): T[] => [...new Set(items)]
+
 function chunk<T>(items: readonly T[], size: number): T[][] {
   const chunks: T[][] = []
   for (let index = 0; index < items.length; index += size) {
@@ -364,6 +366,29 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     )
   }
 
+  // Whether a row comes before another one in the order of the sort keys. A missing value has a place in it too, which is
+  // the last on PostgreSQL and the first on the others.
+  function comesBefore(earlier: Table, table: Table, name: string, keys: readonly ColumnSort[]) {
+    const columns = keys.map(({ column, direction }) => {
+      const [one, other] = [getColumn(earlier, name, column), getColumn(table, name, column)]
+      const isSmaller = (direction === "asc" ? lt : gt)(one, other)
+      if (other.notNull) {
+        return { isSame: eq(one, other), isBefore: isSmaller }
+      }
+      const isMissingFirst = (direction === "asc") === (provider !== "pg")
+      return {
+        isSame: or(eq(one, other), and(isNull(one), isNull(other))),
+        isBefore: or(
+          isSmaller,
+          isMissingFirst ? and(isNull(one), isNotNull(other)) : and(isNotNull(one), isNull(other))
+        )
+      }
+    })
+    return or(
+      ...columns.map(({ isBefore }, index) => and(...columns.slice(0, index).map(({ isSame }) => isSame), isBefore))
+    )
+  }
+
   // Keeps the first row for each value of a column, in the order of the sort keys. A row is left out when one before it
   // has the same value and matches too, wherever a page starts, so no value comes back on a later page.
   function firstOfEach(
@@ -379,7 +404,6 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     const earlier = aliasedTable(table, "earlier")
     const isSorted = sortBy.some((key) => key.column === "id")
     const keys: readonly ColumnSort[] = isSorted ? sortBy : [...sortBy, { column: "id", direction: "asc" }]
-    const place = keys.map((key) => getColumn(earlier, name, key.column))
     const matchesAll = !matchAny || matchAny.some((list) => list.length === 0)
     return notExists(
       root
@@ -388,7 +412,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         .where(
           and(
             eq(getColumn(earlier, name, column), getColumn(table, name, column)),
-            afterClause(table, name, keys, place),
+            comesBefore(earlier, table, name, keys),
             whereClause(earlier, name, where),
             matchesAll ? undefined : or(...matchAny.map((list) => whereClause(earlier, name, list)))
           )
@@ -565,16 +589,25 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   // An update that finds its rows by nothing but their ids, or `null` when it's another write or JSON can't hold it.
   function updateById(write: ColumnWrite): UpdateById | null {
     const [where, ...others] = write.type === "updateMany" ? write.where : []
-    if (write.type !== "updateMany" || where?.type !== "field" || where.column !== "id" || others.length > 0) {
+    if (
+      write.type !== "updateMany" ||
+      where?.type !== "field" ||
+      where.column !== "id" ||
+      where.mode === "insensitive" ||
+      others.length > 0 ||
+      // The next write can be about the id that this one gives a row, or take the unique number that it sets free.
+      write.setsKey
+    ) {
       return null
     }
-    const ids = where.operator === "in" ? where.value : where.operator === "eq" && [where.value]
+    const listed = where.operator === "in" ? where.value : where.operator === "eq" && [where.value]
+    const ids = Array.isArray(listed) ? unique(listed) : null
     const table = getTable(write.table)
     const set = Object.entries(write.update).filter(([, value]) => value !== undefined)
     const values = set.map(([name, value]) =>
       value === null ? null : getColumn(table, write.table, name).mapToDriverValue(value)
     )
-    if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string") || ![...ids, ...values].every(isKeptInJson)) {
+    if (!ids?.every((id) => typeof id === "string") || ![...ids, ...values].every(isKeptInJson)) {
       return null
     }
     return {
