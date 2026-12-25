@@ -214,6 +214,11 @@ describe("the queries of a list", () => {
       watched.stop()
       const queries = watched.queries.map(({ sql, params }) => ({ sql, params: params() as (string | number)[] }))
       expect(queries.length).toBeGreaterThan(0)
+      // A long list is one JSON text, so what's in it is looked at too.
+      const isOutsideAny = (param: string | number) =>
+        param === "" || (typeof param === "string" && param.startsWith("[") && JSON.parse(param).includes(""))
+      // Going through the values of such a list reads no links.
+      const isScan = (step: string) => step.startsWith("SCAN") && !step.startsWith("SCAN json_each ")
       /** The steps that read the whole table, or the organization index where it holds the links outside any. */
       const readingEveryones = () =>
         queries.flatMap(({ sql, params }) =>
@@ -221,7 +226,7 @@ describe("the queries of a list", () => {
             .prepare(`EXPLAIN QUERY PLAN ${sql}`)
             .all(...params)
             .map(({ detail }) => String(detail))
-            .filter((step) => step.startsWith("SCAN") || (step.includes("short_link_by_org") && params.includes("")))
+            .filter((step) => isScan(step) || (step.includes("short_link_by_org") && params.some(isOutsideAny)))
         )
       expect(readingEveryones()).toEqual([])
       // SQLite plans differently once it has statistics, as after `PRAGMA optimize`.
