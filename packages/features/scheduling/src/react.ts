@@ -20,7 +20,6 @@ import {
   type WriteName
 } from "./client.js"
 import { defaultLimits } from "./limits.js"
-import { pagesOf } from "./pagesOf.js"
 
 /** Where a read stands. */
 export type ReadResult = {
@@ -101,6 +100,12 @@ export type BookSlotInput<App, EventTypeId extends Ids = Ids> = Omit<
 export type BookEventInput<App> = Omit<
   Extract<InputOf<App, "book">, { eventId: string }>,
   "eventId" | "eventTypeId" | "startTime" | "hostId" | "attendeeIds" | "idempotencyKey"
+>
+
+/** What someone gives to sign up for every date that's left of the series that's shown. */
+export type BookSeriesInput<App> = Omit<
+  Extract<InputOf<App, "book">, { seriesId: string }>,
+  "seriesId" | "eventId" | "eventTypeId" | "startTime" | "hostId" | "attendeeIds" | "idempotencyKey"
 >
 
 /** An event whose people to show. Someone who's in it without an account needs their booking's `key`. */
@@ -188,6 +193,27 @@ export type SchedulingHooks<App = BetterApp> = {
       update(event: Listed, input: Omit<InputOf<App, "updateEvent">, "eventId">): Written<App, "updateEvent">
       cancel(event: Listed, input?: { reason?: string | undefined }): Written<App, "cancelEvent">
     }
+  /** Something that repeats, with what the caller can do. Its dates are in `useEvents({ seriesId })`. */
+  useSeries(seriesId: string | null): ReadResult &
+    WriteResult & {
+      series: Field<App, "getSeries", "series"> | null
+      viewer: ShownViewer
+      /** Signs up for every date that's left. A double click, or another try, signs up once. */
+      book(input?: BookSeriesInput<App>): Written<App, "book">
+      /** Invites a list of any length, in groups that fit, for every date that's ahead. For hosts and managers. */
+      invite(input: Omit<InputOf<App, "inviteToSeries">, "seriesId">): Written<App, "inviteToSeries">
+      /** Changes every date that's ahead, or those from a `fromEventId` on. */
+      update(input: Omit<InputOf<App, "updateSeries">, "seriesId">): Written<App, "updateSeries">
+      /** Cancels every date that's ahead, or those from a `fromEventId` on. */
+      cancel(input?: Omit<InputOf<App, "cancelSeries">, "seriesId">): Written<App, "cancelSeries">
+    }
+  /** What repeats, of what the caller hosts, attends or can see. A class is in it once, and not each of its dates. */
+  useSeriesList(filter?: ReadInput<App, "listSeries"> | null): PagedResult &
+    WriteResult & {
+      series: Field<App, "listSeries", "series">
+      update(series: Listed, input: Omit<InputOf<App, "updateSeries">, "seriesId">): Written<App, "updateSeries">
+      cancel(series: Listed, input?: Omit<InputOf<App, "cancelSeries">, "seriesId">): Written<App, "cancelSeries">
+    }
   /** Who's in an event. With `showAttendees`, its people see each other's names, and hosts and managers see it all. */
   useAttendees(
     target: AttendeesTarget | null,
@@ -252,7 +278,7 @@ const nobody: ShownViewer = {
 }
 const none: never[] = []
 
-/** The people in one call, when a hook gets a longer list. An app that lowers `peoplePerCall` sends its own groups. */
+/** The most people in one call, when a hook gets a longer list. */
 const peopleAtOnce = defaultLimits.peoplePerCall
 
 const browserTimeZone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -338,6 +364,53 @@ function usePages<Name extends PagedName>(name: Name, input: ReadInput<BetterApp
 
 const isAborted = (error: unknown) => error instanceof BetterAppsClientError && error.code === "ABORTED"
 
+type AnyInput = Record<string, unknown>
+
+/** Whether a call was refused for how long one of its lists is, and not for something in it. */
+const isTooLong = (error: unknown, field: string) =>
+  error instanceof BetterAppsClientError &&
+  error.code === "INVALID_INPUT" &&
+  (error.issues ?? []).some(({ path }) => path?.length === 1 && path[0] === field)
+
+/** The refusal of a group, with its `issues` about the place that each item has in the whole list. */
+function inWholeList(error: unknown, field: string, sent: number): unknown {
+  if (sent === 0 || !(error instanceof BetterAppsClientError) || !error.issues) {
+    return error
+  }
+  const { code, message, status, cause } = error
+  const issues = error.issues.map((issue) => {
+    const [name, index, ...rest] = issue.path ?? []
+    return name === field && typeof index === "number" ? { ...issue, path: [name, index + sent, ...rest] } : issue
+  })
+  return new BetterAppsClientError(code, message, { status, issues, cause })
+}
+
+/**
+ * Sends a long list in groups, one after the other, so those before a group that fails are in. How many fit goes by the
+ * app's limits and by how many dates a series has, so a group that's too long is halved.
+ */
+async function sendGroups<Item, Answer>(
+  items: readonly Item[],
+  field: string,
+  send: (group: Item[]) => Promise<Answer>
+): Promise<Answer[]> {
+  const answers: Answer[] = []
+  let size = peopleAtOnce
+  for (let sent = 0; sent < items.length;) {
+    const group = items.slice(sent, sent + size)
+    try {
+      answers.push(await send(group))
+      sent += group.length
+    } catch (error) {
+      if (group.length === 1 || !isTooLong(error, field)) {
+        throw inWholeList(error, field, sent)
+      }
+      size = Math.ceil(group.length / 2)
+    }
+  }
+  return answers
+}
+
 /** Makes changes, and remembers why the latest was refused for as long as the hook is about the same thing. */
 function useWrites(scheduling: SchedulingClient, about: string, ids: readonly string[]) {
   const [refused, setRefused] = useState<{ about: string; error: Error } | null>(null)
@@ -359,13 +432,33 @@ function useWrites(scheduling: SchedulingClient, about: string, ids: readonly st
     },
     [scheduling, refuse]
   )
+  /** Sends a list of any length, in one field of the input. Returns the answer to each group. */
+  const writeGroups = useCallback(
+    async <Name extends WriteName>(
+      name: Name,
+      field: string,
+      items: readonly unknown[],
+      input: AnyInput
+    ): Promise<OutputOf<BetterApp, Name>[] | null> => {
+      setRefused(null)
+      const send = async (group: unknown[]) =>
+        scheduling.write(name, { ...input, [field]: group } as unknown as InputOf<BetterApp, Name>)
+      return sendGroups(items, field, send).catch(refuse)
+    },
+    [scheduling, refuse]
+  )
   const joined = ids.join("\n")
   const isPending = useCallback(
     (id?: string) =>
       id === undefined ? joined.split("\n").some((own) => pending.includes(own)) : pending.includes(id),
     [pending, joined]
   )
-  return { write, refuse, writes: { writeError: refused?.about === about ? refused.error : null, isPending } }
+  return {
+    write,
+    writeGroups,
+    refuse,
+    writes: { writeError: refused?.about === about ? refused.error : null, isPending }
+  }
 }
 
 /** Answers the request that's on screen, so nobody says yes to a time they haven't seen. */
@@ -381,8 +474,6 @@ function useDecide({ write, refuse }: Pick<ReturnType<typeof useWrites>, "write"
     [write, refuse]
   )
 }
-
-type AnyInput = Record<string, unknown>
 
 function useAvailability(input: AvailabilityInput | PeopleAvailabilityInput | null) {
   const { timeZone, refreshOnFocus = false, ...asked } = input ?? ({} as Partial<AvailabilityInput>)
@@ -498,9 +589,17 @@ function useBookings(filter: ReadInput<BetterApp, "listBookings"> | null = {}) {
   return { bookings, ...result, ...calls, ...writes }
 }
 
+type Invited = Pick<OutputOf<BetterApp, "invite">, "bookings" | "alreadyIn">
+
+const joinInvited = (answers: readonly Invited[] | null): Invited | null =>
+  answers && {
+    bookings: answers.flatMap(({ bookings }) => bookings),
+    alreadyIn: answers.flatMap(({ alreadyIn }) => alreadyIn)
+  }
+
 function useEvent(eventId: string | null) {
   const { scheduling, about, data, result } = useRead("getEvent", eventId === null ? null : { eventId })
-  const { write, writes } = useWrites(scheduling, about, [eventId ?? ""])
+  const { write, writeGroups, writes } = useWrites(scheduling, about, [eventId ?? ""])
   const startTime = data?.event?.startTime
   const calls = useMemo(
     () => ({
@@ -512,23 +611,12 @@ function useEvent(eventId: string | null) {
           ...input,
           startTime
         }),
-      async invite({ people, ...input }: { people: readonly unknown[] } & AnyInput) {
-        const all: Pick<OutputOf<BetterApp, "invite">, "bookings" | "alreadyIn"> = { bookings: [], alreadyIn: [] }
-        for (const group of pagesOf(people, peopleAtOnce)) {
-          // One after the other, so those before a group that fails are in.
-          const invited = await write("invite", { eventId, people: group, ...input })
-          if (!invited) {
-            return null
-          }
-          all.bookings.push(...invited.bookings)
-          all.alreadyIn.push(...invited.alreadyIn)
-        }
-        return all
-      },
+      invite: async ({ people, ...input }: { people: readonly unknown[] } & AnyInput) =>
+        joinInvited(await writeGroups("invite", "people", people, { eventId, ...input })),
       update: async (input: AnyInput) => write("updateEvent", { eventId, ...input }),
       cancel: async (input: AnyInput = {}) => write("cancelEvent", { eventId, ...input })
     }),
-    [write, eventId, startTime]
+    [write, writeGroups, eventId, startTime]
   )
   return { event: data?.event ?? null, viewer: data?.viewer ?? nobody, ...result, ...calls, ...writes }
 }
@@ -548,24 +636,52 @@ function useEvents(filter: ReadInput<BetterApp, "listEvents"> | null = {}) {
   return { events, canCreate: data?.canCreate ?? false, ...result, ...calls, ...writes }
 }
 
+function useSeries(seriesId: string | null) {
+  const { scheduling, about, data, result } = useRead("getSeries", seriesId === null ? null : { seriesId })
+  const { write, writeGroups, writes } = useWrites(scheduling, about, [seriesId ?? ""])
+  const calls = useMemo(
+    () => ({
+      book: async (input: AnyInput = {}) =>
+        write("book", { seriesId, ...(input.person ? {} : { timeZone: browserTimeZone() }), ...input }),
+      invite: async ({ people, ...input }: { people: readonly unknown[] } & AnyInput) =>
+        joinInvited(await writeGroups("inviteToSeries", "people", people, { seriesId, ...input })),
+      update: async (input: AnyInput) => write("updateSeries", { seriesId, ...input }),
+      cancel: async (input: AnyInput = {}) => write("cancelSeries", { seriesId, ...input })
+    }),
+    [write, writeGroups, seriesId]
+  )
+  return { series: data?.series ?? null, viewer: data?.viewer ?? nobody, ...result, ...calls, ...writes }
+}
+
+function useSeriesList(filter: ReadInput<BetterApp, "listSeries"> | null = {}) {
+  const { scheduling, about, data, result } = usePages("listSeries", filter)
+  const series = data?.series ?? none
+  const { write, writes } = useWrites(
+    scheduling,
+    about,
+    series.map(({ id }) => id)
+  )
+  const calls = useMemo(
+    () => ({
+      update: async ({ id }: Listed, input: AnyInput) => write("updateSeries", { seriesId: id, ...input }),
+      cancel: async ({ id }: Listed, input: AnyInput = {}) => write("cancelSeries", { seriesId: id, ...input })
+    }),
+    [write]
+  )
+  return { series, ...result, ...calls, ...writes }
+}
+
 function useAttendees(target: AttendeesTarget | null, filter: AttendeesFilter = {}) {
   const { scheduling, about, data, result } = usePages("listAttendees", target && { ...filter, ...target })
   const { eventId = "" } = target ?? {}
-  const { write, writes } = useWrites(scheduling, about, [eventId])
+  const { writeGroups, writes } = useWrites(scheduling, about, [eventId])
   const mark = useCallback(
     async (named: Listed | readonly Listed[], attended: boolean | null) => {
-      const all: OutputOf<BetterApp, "markAttendance"> = { attendees: [] }
-      for (const group of pagesOf("id" in named ? [named] : named, peopleAtOnce)) {
-        const attendees = group.map(({ id }) => ({ id, attended }))
-        const marked = await write("markAttendance", { eventId, attendees })
-        if (!marked) {
-          return null
-        }
-        all.attendees.push(...marked.attendees)
-      }
-      return all
+      const people = ("id" in named ? [named] : named).map(({ id }) => ({ id, attended }))
+      const answers = await writeGroups("markAttendance", "attendees", people, { eventId })
+      return answers && { attendees: answers.flatMap(({ attendees }) => attendees) }
     },
-    [write, eventId]
+    [writeGroups, eventId]
   )
   return { attendees: data?.attendees ?? none, counts: data?.counts ?? null, ...result, mark, ...writes }
 }
@@ -629,6 +745,8 @@ const hooks = {
   useBookings,
   useEvent,
   useEvents,
+  useSeries,
+  useSeriesList,
   useAttendees,
   useEventType,
   useEventTypes,

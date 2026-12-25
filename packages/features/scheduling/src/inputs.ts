@@ -33,6 +33,9 @@ export const dataFilter = z.record(
   z.union([scalar.transform((value) => [value]), z.array(scalar).max(100)])
 )
 
+/** An `RRULE` value. What it says is checked where it's read. */
+const recurrence = z.string().trim().min(1).max(1000)
+
 const booking = { bookingId: id, key: z.string().max(200).optional() }
 const page = {
   cursor: z.string().max(500).optional(),
@@ -132,7 +135,12 @@ export function createInputs(limits: SchedulingLimits) {
     bufferAfter: minutes(longestBreak).optional(),
     availableDaysInFuture: z.int().min(1).max(1830).optional(),
     maxPerDay: z.int().min(1).max(1000).nullish(),
-    hours: hours.nullish()
+    hours: hours.nullish(),
+    maxOccurrences: z
+      .int()
+      .min(1)
+      .max(limits.datesPerSeries, `One booking can have up to ${limits.datesPerSeries} dates.`)
+      .optional()
   }
   const isOnce = (hosts: readonly { userId: string }[]) =>
     new Set(hosts.map(({ userId }) => userId)).size === hosts.length
@@ -153,6 +161,7 @@ export function createInputs(limits: SchedulingLimits) {
       .max(limits.hostsPerEventType, `An event type can have up to ${limits.hostsPerEventType} hosts.`)
       .refine(isOnce, "Name each host once.")
       .optional(),
+    recurrence: recurrence.nullish(),
     opensAt: moment.nullish(),
     closesAt: moment.nullish(),
     isPaused: z.boolean().optional(),
@@ -202,6 +211,11 @@ export function createInputs(limits: SchedulingLimits) {
       oneOrMore(z.enum(["yes", "no", "maybe"]))
     ])
     .optional()
+  const eventStatus = oneOrMore(z.enum(["scheduled", "cancelled"])).optional()
+  const invited = z
+    .array(z.union([z.strictObject({ userId: id }), z.strictObject({ name: personName.optional(), email })]))
+    .min(1, "Name someone to invite.")
+    .max(limits.peoplePerCall, `One call can invite up to ${limits.peoplePerCall} people.`)
   const attendeeStatus = z.enum(["confirmed", "pending", "invited", "declined", "cancelled"])
   const list = {
     ...page,
@@ -211,6 +225,7 @@ export function createInputs(limits: SchedulingLimits) {
     data: dataFilter.optional(),
     hostId: oneOrMore(id).optional(),
     eventTypeId: oneOrMore(id).optional(),
+    seriesId: oneOrMore(id).optional(),
     mine: z.boolean().optional(),
     updatedAfter: moment.optional(),
     orgId: id.optional(),
@@ -280,7 +295,10 @@ export function createInputs(limits: SchedulingLimits) {
       .strictObject({
         eventTypeId: id.optional(),
         eventId: id.optional(),
+        seriesId: id.optional(),
         startTime: eventTime.optional(),
+        skipTaken: z.boolean().optional(),
+        recurrenceCount: z.int().min(1).optional(),
         hostId: id.optional(),
         attendeeIds,
         name: personName.optional(),
@@ -291,19 +309,28 @@ export function createInputs(limits: SchedulingLimits) {
         allowConflicts,
         idempotencyKey: z.string().min(16, "Use a random key, such as a UUID.").max(200).optional()
       })
-      .refine(({ eventTypeId, eventId }) => (eventTypeId === undefined) !== (eventId === undefined), {
-        message: "Book either an `eventTypeId` or an `eventId`.",
-        path: ["eventTypeId"]
-      })
+      .refine(
+        ({ eventTypeId, eventId, seriesId }) =>
+          [eventTypeId, eventId, seriesId].filter((value) => value !== undefined).length === 1,
+        { message: "Book one of an `eventTypeId`, an `eventId` and a `seriesId`.", path: ["eventTypeId"] }
+      )
       .refine(({ eventTypeId, startTime }) => eventTypeId === undefined || startTime !== undefined, {
         message: "Say which slot with its `startTime`.",
         path: ["startTime"]
       })
+      .refine(({ seriesId, startTime }) => seriesId === undefined || startTime === undefined, {
+        message: "This books every date that's left. To book one of them, use its `eventId`.",
+        path: ["startTime"]
+      })
       .refine(
-        ({ eventId, hostId, attendeeIds: others }) =>
-          eventId === undefined || (hostId === undefined && others === undefined),
+        ({ eventTypeId, hostId, attendeeIds: others }) =>
+          eventTypeId !== undefined || (hostId === undefined && others === undefined),
         { message: "An event already has its hosts. To add others, invite them.", path: ["eventId"] }
-      ),
+      )
+      .refine(({ eventTypeId, recurrenceCount }) => eventTypeId !== undefined || recurrenceCount === undefined, {
+        message: "Only an open slot of an `eventTypeId` can be booked several times over.",
+        path: ["recurrenceCount"]
+      }),
     getBooking: z.strictObject(booking),
     updateBooking: z.strictObject({
       ...booking,
@@ -312,7 +339,19 @@ export function createInputs(limits: SchedulingLimits) {
       timeZone: timeZone.optional(),
       additionalFields: z.unknown().optional()
     }),
-    rescheduleBooking: z.strictObject({ ...booking, eventId: id, startTime: eventTime, reason, allowConflicts }),
+    rescheduleBooking: z
+      .strictObject({
+        ...booking,
+        eventId: id,
+        toEventId: id.optional(),
+        startTime: eventTime.optional(),
+        reason,
+        allowConflicts
+      })
+      .refine(({ toEventId, startTime }) => toEventId !== undefined || startTime !== undefined, {
+        message: "Say when with a `startTime`, or which date of a class with its `toEventId`.",
+        path: ["startTime"]
+      }),
     requestReschedule: z.strictObject({
       bookingId: id,
       eventId: id,
@@ -320,7 +359,7 @@ export function createInputs(limits: SchedulingLimits) {
       comment: note.optional(),
       proposedTime
     }),
-    cancelBooking: z.strictObject({ ...booking, reason }),
+    cancelBooking: z.strictObject({ ...booking, fromEventId: id.optional(), reason }),
     cancelBookingEvent: z.strictObject({ ...booking, eventId: id, reason }),
     answerBookingEvent: z.strictObject({ ...booking, ...answer, eventId: id }),
     answerInvitation: z.strictObject({ ...booking, ...answer }),
@@ -334,7 +373,12 @@ export function createInputs(limits: SchedulingLimits) {
       bookingIds: z.array(id).max(limits.peoplePerCall, `One call can ask for up to ${limits.peoplePerCall} keys.`)
     }),
     getEvent: z.strictObject({ eventId: id }),
-    createEvent: z.strictObject({ ...event, orgId: id.nullish() }),
+    createEvent: z.strictObject({
+      ...event,
+      recurrence: recurrence.optional(),
+      bookedAsWhole: z.boolean().optional(),
+      orgId: id.nullish()
+    }),
     updateEvent: z.strictObject({
       ...z.object(event).partial().shape,
       eventId: id,
@@ -342,14 +386,7 @@ export function createInputs(limits: SchedulingLimits) {
       reason
     }),
     cancelEvent: z.strictObject({ eventId: id, reason }),
-    invite: z.strictObject({
-      eventId: id,
-      people: z
-        .array(z.union([z.strictObject({ userId: id }), z.strictObject({ name: personName.optional(), email })]))
-        .min(1, "Name someone to invite.")
-        .max(limits.peoplePerCall, `One call can invite up to ${limits.peoplePerCall} people.`),
-      comment: note.optional()
-    }),
+    invite: z.strictObject({ eventId: id, people: invited, comment: note.optional() }),
     listAttendees: z.strictObject({
       ...page,
       eventId: id,
@@ -367,9 +404,23 @@ export function createInputs(limits: SchedulingLimits) {
         .max(limits.peoplePerCall, `One call can mark up to ${limits.peoplePerCall} people.`)
         .refine((list) => new Set(list.map(({ id: one }) => one)).size === list.length, "Mark each person once.")
     }),
-    listEvents: z
-      .strictObject({ ...list, status: oneOrMore(z.enum(["scheduled", "cancelled"])).optional() })
-      .default({}),
+    listEvents: z.strictObject({ ...list, status: eventStatus }).default({}),
+    listSeries: z.strictObject({ ...list, status: eventStatus }).default({}),
+    getSeries: z.strictObject({ seriesId: id }),
+    updateSeries: z.strictObject({
+      ...z.object(event).partial().shape,
+      seriesId: id,
+      fromEventId: id.optional(),
+      recurrence: recurrence.optional(),
+      reason
+    }),
+    cancelSeries: z.strictObject({ seriesId: id, fromEventId: id.optional(), reason }),
+    inviteToSeries: z.strictObject({
+      seriesId: id,
+      fromEventId: id.optional(),
+      people: invited,
+      comment: note.optional()
+    }),
     listBookings: z
       .strictObject({
         ...list,

@@ -1,16 +1,17 @@
 // Who a booking is for, and what the call that makes one answers.
 import { showBooking, standingsIn, type OpenBooking } from "./access.js"
-import { byStaff, claim, logEvent, type Draft } from "./change.js"
+import { byStaff, claim, logEvent, send, type Draft } from "./change.js"
 import { toText } from "./changesIn.js"
-import { membersAmong, type Engine } from "./engine.js"
+import { membersAmong, requireActor, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
 import type { Parsed } from "./inputs.js"
 import { loadBooking, readDirectory, type BookedEvent, type LoadedBooking, type LoadedEvent } from "./load.js"
 import { aboutBooking } from "./messages.js"
 import { addBooking, toBooker, type Booker } from "./newEvent.js"
+import type { Refusal } from "./notice.js"
 import { addPlace, holdHosts, holdOf } from "./places.js"
 import type { Booking, BookingEvent, Overlap } from "./records.js"
-import { askHost } from "./requests.js"
+import { askHosts } from "./requests.js"
 import { bookingModel, logModel, type BookingRow, type LogRow } from "./schema.js"
 
 export type Booked = {
@@ -111,6 +112,22 @@ export async function answerWith(
   return { booking, events, key: isForPerson && !engine.trusted ? null : loaded.booking.key, overlaps }
 }
 
+/** A date that can't be booked: its event, or its start when there's none yet. */
+type RefusedDate = { path: string; refusal: Refusal }
+
+/** Refuses the whole booking for some of its dates, and says which they are. */
+export function refuseDates(engine: Engine, refused: readonly RefusedDate[], isAll: boolean): never {
+  const { code, message } = refused[0]!.refusal
+  if (code === "FORBIDDEN" && !engine.trusted) {
+    requireActor(engine)
+  }
+  const isSame = refused.every(({ refusal }) => refusal.message === message)
+  const others = "Some of these dates can't be booked. Pick the others, or leave these out."
+  throw new SchedulingError(code, isAll && isSame ? message : others, {
+    issues: refused.map(({ path, refusal }) => ({ message: refusal.message, path: [path] }))
+  })
+}
+
 /** Who books: the app, a host or manager for someone else, or whoever it's for. */
 export function whoBooks(engine: Engine, isForPerson: boolean): Draft["by"] {
   const by = byStaff(engine)
@@ -126,55 +143,69 @@ export type NewBooking = {
   request: string | null
 }
 
-type Placing = {
+/** An event that a new booking gets a place in. */
+export type NewDate = {
+  loaded: LoadedEvent
   /** Whether the event is made for this booking. Otherwise others can be in it. */
   isNew: boolean
   /** Whether a host has to say yes. */
   isRequest: boolean
 }
 
-/** Makes a booking with a place in an event. */
+/** Makes a booking with a place in one or more events, and asks about all of them at once when a host has to say yes. */
 export function placeBooker(
   draft: Draft,
-  loaded: LoadedEvent,
-  { booker, additionalFields, idempotencyKey, request }: NewBooking,
-  { isNew, isRequest }: Placing
-): BookedEvent {
+  dates: readonly NewDate[],
+  { booker, additionalFields, idempotencyKey, request }: NewBooking
+): BookedEvent[] {
   const booking = addBooking(draft, { ...booker, additionalFields, idempotencyKey })
   if (idempotencyKey !== null) {
     claim(draft, bookingModel, [{ field: "idempotencyKey", value: idempotencyKey }])
   }
-  const booked = addPlace(draft, loaded, booking, { status: "confirmed", takesNumber: true })
-  if (isRequest) {
-    askHost(draft, booked, isNew ? null : holdOf(loaded))
-  } else {
-    holdHosts(draft, booked, "forGood")
+  const placed = dates.map(({ loaded, ...how }) => ({
+    ...how,
+    others: how.isNew ? null : holdOf(loaded),
+    loaded: addPlace(draft, loaded, booking, { status: "confirmed", takesNumber: true })
+  }))
+  askHosts(
+    draft,
+    placed.filter(({ isRequest }) => isRequest)
+  )
+  for (const { loaded, isRequest } of placed) {
+    if (!isRequest) {
+      holdHosts(draft, loaded, "forGood")
+    }
+    logEvent(draft, loaded.event, "booked", {
+      bookingId: booking.id,
+      details: request === null ? null : { request }
+    })
   }
-  logEvent(draft, loaded.event, "booked", {
-    bookingId: booking.id,
-    details: request === null ? null : { request }
-  })
-  return booked
+  return placed.map(({ loaded }) => loaded)
 }
 
-/** What the app hears about a booking that was made. */
-export function aboutNew(
-  engine: Engine,
-  booked: BookedEvent,
+/** Tells the app about a booking that was made. With some dates that a host has to confirm, those are apart. */
+export function sendNew(
+  draft: Draft,
+  events: BookedEvent[],
   directory: OpenBooking["directory"],
   others: readonly BookedEvent[] = []
-) {
-  const loaded: LoadedBooking = { booking: booked.booking, events: [booked], invitationComment: null }
-  const isAsked = booked.place.status === "pending"
-  return {
-    loaded,
-    type: isAsked ? "booking.requested" : "booking.confirmed",
-    data: aboutBooking(
-      engine,
+): LoadedBooking {
+  const loaded: LoadedBooking = { booking: events[0]!.booking, events, invitationComment: null }
+  const isAsked = ({ place }: BookedEvent) => place.status === "pending"
+  const about = (dates: readonly BookedEvent[], before: object) =>
+    aboutBooking(
+      draft.engine,
       loaded,
       directory,
-      [{ loaded: booked, before: isAsked ? {} : { previousStatus: null } }],
+      dates.map((date) => ({ loaded: date, before })),
       others
     )
+  const [asked, confirmed] = [events.filter(isAsked), events.filter((date) => !isAsked(date))]
+  if (confirmed.length > 0) {
+    send(draft, "booking.confirmed", about(confirmed, { previousStatus: null }))
   }
+  if (asked.length > 0) {
+    send(draft, "booking.requested", about(asked, {}))
+  }
+  return loaded
 }

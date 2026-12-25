@@ -8,11 +8,15 @@ import {
   eventModel,
   logModel,
   scheduleModel,
+  seriesHostModel,
+  seriesModel,
   type AttendeeRow,
   type BookingRow,
   type EventRow,
   type LogRow,
-  type ScheduleRow
+  type ScheduleRow,
+  type SeriesHostRow,
+  type SeriesRow
 } from "./schema.js"
 
 /** Someone's place in an event, with their booking. */
@@ -28,9 +32,14 @@ export type Crowd = {
   most: number
 }
 
+/** A series, with who hosts the dates that are added to it. */
+export type LoadedSeries = { series: SeriesRow; hostIds: string[] }
+
 /** An event with its hosts, and one place in it: that of the booking it was opened for, or the caller's own. */
 export type LoadedEvent = {
   event: EventRow
+  /** What it's a date of. */
+  series: LoadedSeries | null
   hosts: AttendeeRow[]
   crowd: Crowd
   /** Whoever booked it for themselves alone. Nobody did with a `capacity`, or when a host made it. */
@@ -49,7 +58,12 @@ export type LoadedBooking = {
   events: BookedEvent[]
   /** What a host wrote when they invited this person. */
   invitationComment: string | null
+  /** The other dates, when a list doesn't have them all. */
+  leftOut?: readonly DateLeftOut[]
 }
+
+/** What a booking still says about a date that a list leaves out. */
+type DateLeftOut = { status: BookingStatus; requestId: string | null; updatedAt: Date }
 
 export type BookedEvent = LoadedEvent & Placed
 
@@ -105,6 +119,22 @@ export function endIfRunOut(
     Object.assign(place, { status: "declined", answerBy: null, ...byNoAnswer } satisfies Partial<AttendeeRow>)
   }
   return isOver
+}
+
+/** What someone said or did about the time an event had before it moved. Their answer stays, as one from before. */
+export const forgetOldTime = {
+  proposedStartTime: null,
+  proposedEndTime: null,
+  answeredAt: null,
+  attended: null
+} as const satisfies Partial<AttendeeRow>
+
+/** Shows a place in a big class that moved as it will be, when the change hasn't reached that person yet. */
+function forgetIfBehind(place: AttendeeRow, { startTime, endTime }: Pick<EventRow, "startTime" | "endTime">): void {
+  const { startTime: known, busyTo } = place
+  if (known.getTime() !== startTime.getTime() || (busyTo !== null && busyTo.getTime() !== endTime.getTime())) {
+    Object.assign(place, forgetOldTime)
+  }
 }
 
 type Reader = Pick<Engine, "config" | "db" | "now">
@@ -217,19 +247,46 @@ export async function loadHosts(
   })
 }
 
+/** Reads who hosts the new dates of some series, by the series. The order is always the same. */
+export async function readSeriesHosts(
+  db: Reader["db"],
+  seriesIds: readonly string[]
+): Promise<(seriesId: string) => string[]> {
+  const rows = await findIn<SeriesHostRow>(db, seriesHostModel, "seriesId", seriesIds)
+  rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.userId < b.userId ? -1 : 1))
+  return (id) => rows.filter(({ seriesId }) => seriesId === id).map(({ userId }) => userId)
+}
+
+/** Loads some series by their ids, in any order. */
+export async function loadSeries(db: Reader["db"], seriesIds: readonly string[]): Promise<LoadedSeries[]> {
+  const [rows, hostsOf] = await Promise.all([
+    findIn<SeriesRow>(db, seriesModel, "id", seriesIds),
+    readSeriesHosts(db, seriesIds)
+  ])
+  return rows.map((series) => ({ series, hostIds: hostsOf(series.id) }))
+}
+
 /** What everyone who looks at an event gets. The same event is the same object, whichever of its places it's for. */
-type Frame = HostedEvent & Pick<LoadedEvent, "crowd">
+type Frame = HostedEvent & Pick<LoadedEvent, "crowd" | "series">
 
 async function loadFrames(reader: Reader, events: readonly EventRow[]): Promise<Map<string, Frame>> {
   const ids = events.map(({ id }) => id)
-  const [hosted, crowdOf] = await Promise.all([
+  const seriesIds = unique(events.map(({ seriesId }) => seriesId).filter(isPresent))
+  const [series, hosted, crowdOf] = await Promise.all([
+    loadSeries(reader.db, seriesIds),
     loadHosts(reader, events),
     countWhere(
       reader,
       pagesOf(ids, listSize).map((value): Where[] => [{ field: "eventId", operator: "in", value }])
     )
   ])
-  return new Map(hosted.map((one) => [one.event.id, { ...one, crowd: crowdOf(one.event.id) }]))
+  const seriesOf = new Map(series.map((one) => [one.series.id, one]))
+  return new Map(
+    hosted.map((one) => [
+      one.event.id,
+      { ...one, crowd: crowdOf(one.event.id), series: seriesOf.get(one.event.seriesId ?? "") ?? null }
+    ])
+  )
 }
 
 /** Puts a place in its event. A place that's read twice is one object, so a change to it shows everywhere. */
@@ -239,6 +296,9 @@ function placeIn(frame: Frame, maker: Placed | null, own: Placed | null, now: Da
     endIfRunOut(maker.place, frame.event, now)
   }
   const ranOut = mine !== null && endIfRunOut(mine.place, frame.event, now)
+  if (mine) {
+    forgetIfBehind(mine.place, frame.event)
+  }
   return { ...frame, maker, place: mine?.place ?? null, booking: mine?.booking ?? null, ranOut }
 }
 
@@ -281,18 +341,28 @@ export async function withBookings({ db }: Pick<Reader, "db">, places: readonly 
   })
 }
 
-/** Everyone in an event with one of some statuses, in the order they came. */
-export async function loadPeople(
+/** Everyone in some events with one of some statuses, by the event, in the order they came. */
+export async function loadPeopleIn(
   { db, now }: Pick<Reader, "db" | "now">,
-  { event, maker, place: own, booking }: LoadedEvent,
+  events: readonly LoadedEvent[],
   statuses: readonly BookingStatus[] = partOfIt
-): Promise<Placed[]> {
+): Promise<Map<string, Placed[]>> {
+  if (events.length === 0) {
+    return new Map()
+  }
   const where: Where[] = [
-    { field: "eventId", value: event.id },
+    { field: "eventId", operator: "in", value: events.map(({ event }) => event.id) },
     isAttendee,
     { field: "status", operator: "in", value: statuses }
   ]
-  const known = [...(own && booking ? [{ place: own, booking }] : []), ...(maker ? [maker] : [])]
+  const known = new Map(
+    events
+      .flatMap(({ maker, place, booking }) => [
+        ...(maker ? [maker] : []),
+        ...(place && booking ? [{ place, booking }] : [])
+      ])
+      .map((one) => [one.place.id, one])
+  )
   const rows = await db.findMany<AttendeeRow>({
     model: attendeeModel,
     where,
@@ -301,24 +371,36 @@ export async function loadPeople(
       { field: "id", direction: "asc" }
     ]
   })
-  const knownAs = ({ id }: AttendeeRow) => known.find((one) => one.place.id === id)
-  const bookings = rows.every(knownAs)
+  const bookings = rows.every(({ id }) => known.has(id))
     ? []
     : await db.findMany<BookingRow>({
         model: bookingModel,
         where: [{ from: attendeeModel, field: "bookingId", matches: where }]
       })
   const byId = new Map(bookings.map((one) => [one.id, one]))
-  return rows
-    .map((row) => {
-      const theirs = byId.get(row.bookingId ?? "")
-      return knownAs(row) ?? (theirs && { place: row, booking: theirs })
-    })
-    .filter(isPresent)
-    .filter((one) => !endIfRunOut(one.place, event, now) && statuses.some((status) => status === one.place.status))
+  const people = new Map(events.map(({ event }): [string, Placed[]] => [event.id, []]))
+  const eventOf = new Map(events.map(({ event }) => [event.id, event]))
+  for (const row of rows) {
+    const eventId = row.eventId ?? ""
+    const [event, theirs] = [eventOf.get(eventId), byId.get(row.bookingId ?? "")]
+    const one = known.get(row.id) ?? (theirs && { place: row, booking: theirs })
+    if (event && one && !endIfRunOut(one.place, event, now) && statuses.some((status) => status === one.place.status)) {
+      people.get(eventId)?.push(one)
+    }
+  }
+  return people
 }
 
-const byStart = (a: LoadedEvent, b: LoadedEvent) => a.event.startTime.getTime() - b.event.startTime.getTime()
+/** Everyone in an event with one of some statuses, in the order they came. */
+export async function loadPeople(
+  reader: Pick<Reader, "db" | "now">,
+  loaded: LoadedEvent,
+  statuses?: readonly BookingStatus[]
+): Promise<Placed[]> {
+  return (await loadPeopleIn(reader, [loaded], statuses)).get(loaded.event.id) ?? []
+}
+
+export const byStart = (a: LoadedEvent, b: LoadedEvent) => a.event.startTime.getTime() - b.event.startTime.getTime()
 
 /** What hosts wrote when they invited people, by booking. The last invitation counts. */
 async function readInvitations({ db }: Reader, bookings: readonly BookingRow[]): Promise<Map<string, string>> {
@@ -351,15 +433,112 @@ export async function loadBookings(reader: Reader, bookingIds: readonly string[]
   return joinPlaces(reader, { bookings, events }, async () => findIn(db, attendeeModel, "bookingId", bookingIds))
 }
 
-/** Loads the booking of each of some places, with that event only, for a list. */
-export async function loadPlaces(reader: Reader, places: readonly AttendeeRow[]): Promise<LoadedBooking[]> {
-  const { db } = reader
+/** Loads what someone can do with some places goes by: the event with its hosts, and nothing of who else is in it. */
+export async function loadLightly(reader: Reader, places: readonly AttendeeRow[]): Promise<BookedEvent[]> {
+  const { db, now } = reader
   const [bookings, events] = await Promise.all([
     findIn<BookingRow>(db, bookingModel, "id", places.map(({ bookingId }) => bookingId).filter(isPresent)),
     findIn<EventRow>(db, eventModel, "id", places.map(({ eventId }) => eventId).filter(isPresent))
   ])
-  const loaded = await joinPlaces(reader, { bookings, events }, async () => [...places])
-  return places.map(({ bookingId }) => loaded.find(({ booking }) => booking.id === bookingId)).filter(isPresent)
+  const hosted = new Map((await loadHosts(reader, events)).map((one) => [one.event.id, one]))
+  const byId = new Map(bookings.map((one) => [one.id, one]))
+  const crowd = { coming: 0, taken: 0, most: 0 }
+  return places
+    .flatMap((place): BookedEvent[] => {
+      const booking = byId.get(place.bookingId ?? "")
+      const one = hosted.get(place.eventId ?? "")
+      if (!booking || !one) {
+        return []
+      }
+      const ranOut = endIfRunOut(place, one.event, now)
+      forgetIfBehind(place, one.event)
+      return [{ ...one, series: null, crowd, maker: null, place, booking, ranOut }]
+    })
+    .sort(byStart)
+}
+
+/** How many of a booking's dates a list has. */
+const datesListed = 10
+
+/** What a date says about a booking when a list leaves the date out. */
+const summary = ["id", "bookingId", "eventId", "startTime", "status", "requestId", "answerBy", "updatedAt"] as const
+type Summary = Pick<AttendeeRow, (typeof summary)[number]>
+
+/** Works out what someone has on the dates that a list leaves out. */
+async function readLeftOut({ db, now }: Reader, rows: readonly Summary[]): Promise<(DateLeftOut & Summary)[]> {
+  const cancelled = await findIn<Pick<EventRow, "id" | "endedBy">>(
+    db,
+    eventModel,
+    "id",
+    rows.map(({ eventId }) => eventId).filter(isPresent),
+    [{ field: "status", value: "cancelled" }],
+    ["id", "endedBy"]
+  )
+  const endedBy = new Map(cancelled.map((event) => [event.id, event.endedBy]))
+  const statusOf = ({ eventId, status, answerBy }: Summary): BookingStatus => {
+    const isOver = endedBy.get(eventId ?? "") === "noAnswer" || hasRunOut({ answerBy }, now)
+    if (status === "pending" && isOver) {
+      return "declined"
+    }
+    const isCalledOff = endedBy.has(eventId ?? "") && isPartOfIt({ status })
+    return isCalledOff || status === "replaced" ? "cancelled" : status
+  }
+  return rows.map((row) => ({ ...row, status: statusOf(row) }))
+}
+
+/**
+ * Loads the booking of each of some places for a list. It has the date that was found first, then the ones that come
+ * after it in the list's order, and then the others, up to ten.
+ */
+export async function loadListed(
+  reader: Reader,
+  found: readonly AttendeeRow[],
+  { isLatestFirst }: { isLatestFirst: boolean }
+): Promise<LoadedBooking[]> {
+  const { db } = reader
+  const bookingIds = found.map(({ bookingId }) => bookingId).filter(isPresent)
+  const [bookings, rows] = await Promise.all([
+    findIn<BookingRow>(db, bookingModel, "id", bookingIds),
+    findIn<Summary>(db, attendeeModel, "bookingId", bookingIds, [], summary)
+  ])
+  const ofBooking = new Map<string | null, Summary[]>(found.map(({ bookingId }) => [bookingId, []]))
+  rows.forEach((row) => ofBooking.get(row.bookingId)?.push(row))
+  const isListed = new Map<string, number>()
+  for (const { id, bookingId, startTime } of found) {
+    const after = ({ startTime: time }: Summary) => (time.getTime() - startTime.getTime()) * (isLatestFirst ? -1 : 1)
+    const rank = (row: Summary) => (row.id === id ? -1 : Number(after(row) < 0))
+    const inOrder = (ofBooking.get(bookingId) ?? []).sort(
+      (a, b) => rank(a) - rank(b) || Math.abs(after(a)) - Math.abs(after(b))
+    )
+    inOrder.slice(0, datesListed).forEach((row, index) => isListed.set(row.id, index))
+  }
+  const known = new Set(found.map(({ id }) => id))
+  const [listed, leftOut] = [rows.filter(({ id }) => isListed.has(id)), rows.filter(({ id }) => !isListed.has(id))]
+  const [others, events, rest] = await Promise.all([
+    findIn<AttendeeRow>(
+      db,
+      attendeeModel,
+      "id",
+      listed.map(({ id }) => id).filter((id) => !known.has(id))
+    ),
+    findIn<EventRow>(db, eventModel, "id", listed.map(({ eventId }) => eventId).filter(isPresent)),
+    readLeftOut(reader, leftOut)
+  ])
+  const loaded = await joinPlaces(reader, { bookings, events }, async () => [...found, ...others])
+  return bookingIds.flatMap((bookingId): LoadedBooking[] => {
+    const one = loaded.find(({ booking }) => booking.id === bookingId)
+    if (!one) {
+      return []
+    }
+    const place = ({ place: { id } }: BookedEvent) => isListed.get(id) ?? datesListed
+    return [
+      {
+        ...one,
+        events: [...one.events].sort((a, b) => place(a) - place(b)),
+        leftOut: rest.filter((row) => row.bookingId === bookingId)
+      }
+    ]
+  })
 }
 
 async function joinPlaces(

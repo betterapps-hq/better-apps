@@ -4,14 +4,17 @@
 
 ```ts
 
+import type { ActionContext } from 'better-apps';
 import { ActionDefinition } from 'better-apps';
 import type { Actor } from 'better-apps';
 import type { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
+import type { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
+import type { Identity } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
 import type { Serialized } from 'better-apps/client';
@@ -19,6 +22,10 @@ import type { Share } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
 import { Store } from 'better-apps/client';
 import { SubjectDefinition } from 'better-apps';
+import type { Subjects } from 'better-apps';
+import type { Where } from 'better-apps';
+import type { WriteOperation } from 'better-apps';
+import { z } from 'zod';
 
 // @public
 export function createSchedulingClient<App = BetterApp>(client: BetterAppsClient<App>): SchedulingClient<App>;
@@ -50,7 +57,7 @@ export type OutputOf<App, Name extends CallName> = ApiOf<App> extends {
 }> : never;
 
 // @public
-export type PagedName = "listBookings" | "listEvents" | "listAttendees" | "listEventTypes";
+export type PagedName = "listBookings" | "listEvents" | "listAttendees" | "listSeries" | "listEventTypes";
 
 // @public
 export type Read<Answer = unknown> = {

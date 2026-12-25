@@ -6,8 +6,9 @@ an account, and move or cancel it later. An open time is never booked twice, and
 seats. Scheduling decides which times are open and what happens when something moves. The app decides who may do what,
 sends the emails and draws the screens.
 
-**So far, people book one time or one class at a time.** The [spec](docs/spec.md) covers the whole design, and its
-[build order](docs/spec.md#build-order) says what's still to come: repeating, waitlists and rooms.
+**Not all of it is built yet.** The [spec](docs/spec.md) covers the whole design, and its
+[build order](docs/spec.md#build-order) says what's still to come: classes that are only booked as a whole, waitlists
+and rooms.
 
 ## Usage
 
@@ -67,6 +68,8 @@ const { booking, events, key } = await client.scheduling.book({
 - The calls have [paths of their own](#a-restful-api), so the app's client gets their list once:
   `createBetterAppsClient<typeof app>({ http: { scheduling: schedulingHttp } })`.
 - Run `better-apps generate` to add scheduling's tables to your schema. [Tables](docs/tables.md) says what each is for.
+- **On SQLite and Cloudflare D1, run `PRAGMA optimize`** once the tables are there, and now and then as they fill up. It
+  counts what's in them, so the database picks the right index. PostgreSQL and MySQL do that by themselves.
 - Reminders need `app.deliverEvents()` [on a schedule](../../core/better-apps/README.md#events), such as every minute.
 - **Nobody starts with hours.** Someone can't be booked until they make a schedule and say whether it's their default.
 - **Limit how often a visitor can book.** Anyone can book a public event type, so check it in
@@ -174,6 +177,51 @@ const { bookings, alreadyIn } = await client.scheduling.invite({
 [Seats](docs/spec.md#seats), [invitations](docs/spec.md#invitations-and-answers) and
 [attendance](docs/spec.md#attendance) have the rest.
 
+## Classes that repeat
+
+With a `recurrence`, one call puts a whole series on the calendar. It's an `RRULE`, as in Google Calendar and Nylas:
+
+```ts
+const { seriesId } = await client.scheduling.createEvent({
+  title: "Beginner epee",
+  startTime: "2027-01-12T18:00",
+  timeZone: "Europe/London",
+  durationMinutes: 60,
+  recurrence: "FREQ=WEEKLY;BYDAY=TU,TH;COUNT=16",
+  capacity: 12,
+  isPublic: true
+})
+
+// Someone signs up for every date that's left. With an `eventId`, it's for one.
+await client.scheduling.book({ seriesId, name: "Sam Reyes", email: "sam@client.example" })
+```
+
+- **Each date is an event of its own**, with its own seats, attendees and hosts. `updateEvent` and `cancelEvent` change
+  only that one.
+- **`updateSeries` and `cancelSeries` change every date that's ahead**, or from one date on with a `fromEventId`. A date
+  that was moved or changed on its own keeps what's different about it.
+- **A new `startTime` moves the class with everyone in it.** Tuesdays and Thursdays at 18:00 can become Mondays and
+  Wednesdays at 19:00.
+- **Another `COUNT` or `UNTIL` ends it sooner or later.** Without either it goes on, and its next dates are added by
+  `app.deliverEvents()`, a year ahead.
+- **`inviteToSeries` asks people to all of it**, with one message each.
+- When some dates are full, `book` says which and books none. `skipTaken: true` books the others.
+
+**Appointments can repeat too**, such as six weekly sessions with the same trainer. The event type says how, with a
+`recurrence` of `FREQ=WEEKLY` and the `maxOccurrences`, and whoever books says how many:
+
+```ts
+await client.scheduling.book({
+  eventTypeId,
+  startTime,
+  recurrenceCount: 6,
+  name: "Sam Reyes",
+  email: "sam@client.example"
+})
+```
+
+[Repeating](docs/spec.md#repeating) has the rest.
+
 ## Bookings
 
 | Call                 | Who                      | Does                                                                                               |
@@ -192,7 +240,8 @@ const { bookings, alreadyIn } = await client.scheduling.invite({
 - **A host can book over a conflict** with `allowConflicts: true`. The answer lists the `overlaps`.
 - An event can also be changed as itself, such as its place, with `updateEvent` and `cancelEvent`. `updateEvent` with
   `status: "scheduled"` brings back a cancelled one.
-- `listEvents` and `listBookings` find them by time, host, event type, status, text, or the app's own data.
+- `listEvents`, `listSeries` and `listBookings` find them by time, host, event type, status, text, or the app's own
+  data.
 - `book` with an `idempotencyKey` can be sent twice and books once. The hooks do that by themselves.
 
 ### When a host has to confirm
@@ -251,6 +300,8 @@ function BookCall({ eventTypeId, month }: BookCallProps) {
 | `useBookings({ from?, to?, search?, status?, … })`                              | `bookings`, a page at a time                                | `confirm`, `decline` and `cancel`                                                        |
 | `useEvent(eventId)`                                                             | `event` and `viewer`                                        | `book`, `invite`, `update` and `cancel`                                                  |
 | `useEvents({ from?, to?, search?, data?, … })`                                  | `events`, all of them with `from` and `to`, and `canCreate` | `create`, `update` and `cancel`                                                          |
+| `useSeries(seriesId)`                                                           | `series` and `viewer`                                       | `book`, `invite`, `update` and `cancel`                                                  |
+| `useSeriesList({ from?, to?, search?, data?, … })`                              | `series`, a page at a time                                  | `update` and `cancel`                                                                    |
 | `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })`     | `attendees`, a page at a time, and `counts`                 | `mark`                                                                                   |
 | `useEventType(eventTypeId)`                                                     | `eventType` and `viewer`                                    | `update`                                                                                 |
 | `useEventTypes({ isArchived? })`                                                | `eventTypes`, a page at a time, and `canCreate`             | `create`                                                                                 |
@@ -275,8 +326,8 @@ All of these are optional. [Options](docs/options.md) has the type of everything
 
 | Rule                                     | Says                                                              | Without it                      |
 | ---------------------------------------- | ----------------------------------------------------------------- | ------------------------------- |
-| `canManage`                              | Who makes and changes event types and events                      | People, for what only they host |
-| `canView`                                | Who sees event types and events that aren't public                | The organization's members      |
+| `canManage`                              | Who makes and changes event types, events and series              | People, for what only they host |
+| `canView`                                | Who sees event types, events and series that aren't public        | The organization's members      |
 | `canViewBooking`                         | Which bookings someone sees besides their own and those they host | None                            |
 | `canBook`                                | Who can book it                                                   | Whoever sees it                 |
 | `canBookWhenShared`                      | Whether a [short link](../short-links/README.md) lets them book   | It doesn't                      |
@@ -328,10 +379,12 @@ Scheduling sends no emails. It tells the app what happened, with everything an e
 | `attendee.invited`                                            | A host invited someone. Each person has their own, with the host's `comment`                                                                          |
 | `attendance.marked`                                           | A host said who came                                                                                                                                  |
 | `event.updated`, `event.rescheduled`, `event.cancelled`       | A host changed the event itself. Bringing one back is an update, with `status` in `changed`. So is another host, with `addedHosts` and `removedHosts` |
+| `series.created`, `series.extended`                           | A class that repeats is on the calendar, or more dates of it are                                                                                      |
+| `series.updated`, `series.rescheduled`, `series.cancelled`    | A host changed the whole class, or from one date on. Each of `people` has the `eventIds` they're in                                                   |
 | `event.reminder`                                              | A reminder is due, from the event type's `reminders`                                                                                                  |
 | `eventType.created`, `eventType.updated`, `eventType.removed` | An event type changed                                                                                                                                 |
 | `schedule.created`, `schedule.updated`, `schedule.removed`    | Someone's hours changed                                                                                                                               |
-| `event.removed`, `booking.removed`                            | Its organization was removed                                                                                                                          |
+| `event.removed`, `series.removed`, `booking.removed`          | Its organization was removed                                                                                                                          |
 | `user.removed`, `person.removed`, `organization.removed`      | A removal is done                                                                                                                                     |
 
 ```ts
@@ -349,6 +402,7 @@ export const bookingEmails = defineFeature({
 - `people` is everyone to tell besides the hosts, who are in each event's `hosts`. A message never has a `key`.
 - A move sends two messages. An app that emails about both leaves out a `booking.updated` whose `changed` has
   `startTime` or `endTime`.
+- When a class that repeats has very many people in it, its message comes in parts, each with some of the `people`.
 
 ## A RESTful API
 
@@ -358,9 +412,9 @@ Server code calls `app.api.scheduling`.
 
 ## With the other features
 
-Event types, events and bookings are subject types: `scheduling.eventType`, `scheduling.event` and `scheduling.booking`.
-So people can comment on a booking, attach documents to it, or make a short link to an event type.
-`schedulingSubjectTypes` has the names.
+Event types, events, series and bookings are subject types: `scheduling.eventType`, `scheduling.event`,
+`scheduling.series` and `scheduling.booking`. So people can comment on a booking, attach documents to it, or make a
+short link to an event type. `schedulingSubjectTypes` has the names.
 
 ## Removing someone
 

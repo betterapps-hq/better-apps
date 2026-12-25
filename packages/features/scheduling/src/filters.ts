@@ -3,10 +3,10 @@ import type { Where } from "better-apps"
 import type { OneOrMore } from "./data.js"
 import type { BookingFilter, Seen } from "./options.js"
 import type { Answer } from "./records.js"
-import { attendeeModel, eventTypeHostModel } from "./schema.js"
+import { attendeeModel, eventModel, eventTypeHostModel, seriesHostModel } from "./schema.js"
 
 /** What the rows are that a condition is for. A place is a row of whoever booked. */
-export type FilteredRows = "eventType" | "event" | "place"
+export type FilteredRows = "eventType" | "event" | "series" | "place"
 
 type Scalar = string | number | boolean
 
@@ -24,6 +24,16 @@ export const hostedBy = (userIds: readonly string[], where: readonly Where[] = [
     ...where
   ]
 })
+
+/** A series that one of these people gets the new dates of. */
+export const seriesHostedBy = (userIds: readonly string[]): Where => ({
+  from: seriesHostModel,
+  field: "seriesId",
+  matches: [{ field: "userId", operator: "in", value: userIds }]
+})
+
+/** A series with a date that matches. */
+export const withDate = (...matches: Where[]): Where => ({ from: eventModel, field: "seriesId", matches })
 
 /** What someone answered, or that they haven't. */
 export const whereAnswer = (answer: "none" | readonly Answer[]): Where =>
@@ -53,11 +63,18 @@ const conditions: {
         { from: eventTypeHostModel, field: "eventTypeId", matches: [{ field: "userId", operator: "in", value: ids }] }
       ]
     }
+    if (rows === "series") {
+      return [seriesHostedBy(ids)]
+    }
     return [rows === "event" ? hostedBy(ids) : ofEvent(hostedBy(ids))]
   },
   eventTypeId: (value, rows) => [
     { field: rows === "eventType" ? "id" : "eventTypeId", operator: "in", value: asList(value) }
   ],
+  seriesId: (value, rows) => {
+    const where: Where = { field: rows === "series" ? "id" : "seriesId", operator: "in", value: asList(value) }
+    return [rows === "place" ? ofEvent(where) : where]
+  },
   data: (value, rows) => {
     const where = inJson("data", value, "data")
     return rows === "place" && where.length > 0 ? [ofEvent(...where)] : where
@@ -68,7 +85,15 @@ const conditions: {
       return []
     }
     const ofBooking: Where = { field: "bookingId", matches: where }
-    return [rows === "place" ? ofBooking : { from: attendeeModel, field: "eventId", matches: [ofBooking] }]
+    const inEvent: Where = { from: attendeeModel, field: "eventId", matches: [ofBooking] }
+    switch (rows) {
+      case "place":
+        return [ofBooking]
+      case "series":
+        return [withDate(inEvent)]
+      default:
+        return [inEvent]
+    }
   }
 }
 
@@ -78,7 +103,8 @@ const isEmptyList = (value: unknown) => Array.isArray(value) && value.length ===
 export function whereOf(filter: BookingFilter, rows: FilteredRows): Where[] | null {
   const where: Where[] = []
   for (const [name, value] of Object.entries(filter)) {
-    if (!Object.hasOwn(conditions, name) || (rows === "eventType" && name === "additionalFields")) {
+    const isForEvents = name === "additionalFields" || name === "seriesId"
+    if (!Object.hasOwn(conditions, name) || (rows === "eventType" && isForEvents)) {
       throw new Error(`A filter can't have \`${name}\`.`)
     }
     if (value === undefined) {

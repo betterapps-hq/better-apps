@@ -99,6 +99,10 @@ export type EventType<Data = unknown> = SharedSettings & {
   availableDaysInFuture: number
   maxPerDay: number | null
   hours: WeeklyHours | null
+  /** How someone's own appointments repeat, such as `FREQ=WEEKLY`. */
+  recurrence: string | null
+  /** How many dates someone can book at once, when it has a `recurrence`. */
+  maxOccurrences: number
   isPaused: boolean
   isArchived: boolean
   data: Data
@@ -156,6 +160,12 @@ type EventRecord<Data> = SharedSettings & {
   id: string
   orgId: string | null
   eventTypeId: string | null
+  /** The class it's a date of. `null` for something that doesn't repeat. */
+  seriesId: string | null
+  /** The start that the rule of its class gave it. It stays when only this date moves. */
+  originalStartTime: Date | null
+  /** Whether people sign up for the whole class, and not for a date. */
+  bookedAsWhole: boolean
   title: string
   description: string | null
   /** `null` for someone who only looks, or who gave up their place. */
@@ -183,6 +193,38 @@ export type ScheduledEvent<Data = unknown, AdditionalFields = unknown> = EventRe
   endedBy: EndedBy | null
   /** The booking that made it, for someone who can see it. `null` with a `capacity`, and when a host made it. */
   booking: Booking<AdditionalFields> | null
+}
+
+/** Something that repeats, such as a class on Tuesdays. Each of its dates is an event of its own. */
+export type EventSeries<Data = unknown> = SharedSettings & {
+  id: string
+  orgId: string | null
+  /** The event type of appointments that repeat. `null` for a class that a host made. */
+  eventTypeId: string | null
+  /** `cancelled` once every one of its dates is. */
+  status: EventStatus
+  title: string
+  description: string | null
+  /** `null` for someone who only looks. */
+  location: string | null
+  /** The `RRULE` that says on which days. */
+  recurrence: string
+  /** The start of the rule's first date. */
+  startTime: Date
+  timeZone: string
+  durationMinutes: number
+  /** Who hosts the dates that are added to it. Each date has its own hosts too. */
+  hosts: Host[]
+  /** Whether people sign up for all of it, and not for a date. */
+  bookedAsWhole: boolean
+  /** How many more people can get in. `null` when people book it by the date, since each has its own seats. */
+  seatsLeft: number | null
+  /** The start of its first and last date that's on. One with no end has its dates a year ahead. */
+  firstStartTime: Date
+  lastStartTime: Date
+  data: Data | null
+  createdAt: Date
+  updatedAt: Date
 }
 
 /** One of a booking's events. Its `status`, `reason` and `endedBy` are the booking's. */
@@ -219,6 +261,9 @@ export type Person<AdditionalFields = unknown> = {
   canReschedule: boolean
   canCancel: boolean
 }
+
+/** Someone to tell about a series, with the dates the message is about that they're in. */
+export type PersonInSeries<AdditionalFields = unknown> = Person<AdditionalFields> & { eventIds: string[] }
 
 /** Someone in an event. For anyone but its hosts and managers, there's only the `id` and the `name`. */
 export type Attendee = {

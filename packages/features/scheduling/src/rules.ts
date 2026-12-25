@@ -2,12 +2,15 @@ import { BetterAppsError, type Actor, type StandardSchemaV1 } from "better-apps"
 import { check } from "./config.js"
 import { membersAmong, orgOf, requireActor, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
-import type { EventType, ScheduledEvent } from "./records.js"
+import type { EventSeries, EventType, ScheduledEvent } from "./records.js"
 
-/** One event type or event that a rule is asked about. What's being made has no id yet. */
+type OrNew<Record> = Omit<Record, "id"> & { id: string | null }
+
+/** The one event type, event or series that a rule is asked about. What's being made has no id yet. */
 export type Subject =
-  | { eventType: Omit<EventType, "id"> & { id: string | null }; event?: undefined }
-  | { eventType?: undefined; event: Omit<ScheduledEvent, "id"> & { id: string | null } }
+  | { eventType: OrNew<EventType>; event?: undefined; series?: undefined }
+  | { eventType?: undefined; event: OrNew<ScheduledEvent>; series?: undefined }
+  | { eventType?: undefined; event?: undefined; series: OrNew<EventSeries> }
 
 /** Whether the caller manages something, which they only ever do in the organization they're acting in. */
 export async function canManage(
@@ -18,7 +21,7 @@ export async function canManage(
   if (trusted) {
     return true
   }
-  const { orgId } = subject.event ?? subject.eventType
+  const { orgId } = subject.event ?? subject.eventType ?? subject.series
   if (!actor || orgOf(actor) !== (orgId ?? "")) {
     return false
   }
@@ -72,19 +75,24 @@ export function requireStaff(isStaff: boolean, message: string): void {
   }
 }
 
-/** Refuses user ids of people who aren't in an organization. Without one, there are no members to check. */
+/**
+ * Refuses user ids of people who aren't in an organization. Without one, there are no members to check. With `pathOf`,
+ * the refusal is about the first one who isn't.
+ */
 export async function requireMembers(
   engine: Engine,
   userIds: readonly string[],
   orgId: string,
   {
     message = "Every host has to be a member of the organization.",
-    path = ["hosts"]
-  }: { message?: string; path?: string[] } = {}
+    path = ["hosts"],
+    pathOf = () => path
+  }: { message?: string; path?: string[]; pathOf?: (userId: string) => PropertyKey[] } = {}
 ): Promise<void> {
   const members = await membersAmong(engine, userIds, orgId)
-  if (!userIds.every((userId) => members.has(userId))) {
-    refuseInput(message, path)
+  const stranger = userIds.find((userId) => !members.has(userId))
+  if (stranger !== undefined) {
+    refuseInput(message, pathOf(stranger))
   }
 }
 
@@ -130,7 +138,7 @@ export async function runHook<Input extends Record<string, unknown>>(
     throw new SchedulingError("REJECTED_BY_HOOK", "This was refused.", { cause: error })
   }
   const result = await check(schema, changed, { message: "The input a hook returned isn't valid." })
-  for (const field of ["scheduleId", "eventTypeId", "eventId", "bookingId"]) {
+  for (const field of ["scheduleId", "eventTypeId", "seriesId", "eventId", "bookingId"]) {
     if (field in input && JSON.stringify(result[field]) !== JSON.stringify(input[field])) {
       throw new Error(`The scheduling hook \`${name}\` changed the \`${field}\`, which says what the call is about.`)
     }

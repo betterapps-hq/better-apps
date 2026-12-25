@@ -2,5 +2,6 @@
 export const schedulingSubjectTypes = {
   eventType: "scheduling.eventType",
   event: "scheduling.event",
+  series: "scheduling.series",
   booking: "scheduling.booking"
 } as const

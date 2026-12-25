@@ -108,18 +108,26 @@ type Extra = {
   people?: readonly TestUser[]
   /** The messages `audit` records. */
   audited?: readonly string[]
+  /** Runs while a message is delivered, so before the ones that come after it. */
+  onMessage?: (event: BetterAppsEvent) => Promise<void> | void
 }
 
-const ownMessages = ["event.due", "request.expire", "removal.continue"]
+const ownMessages = ["event.due", "series.due", "request.expire", "change.continue", "removal.continue"]
 
 export function setup<
   TypeData extends MaybeSchema = undefined,
   Data extends MaybeSchema = undefined,
   Fields extends MaybeSchema = undefined
->(options: SchedulingOptions<TypeData, Data, Fields> = {}, { isShuffled = false, people = [], audited }: Extra = {}) {
+>(
+  options: SchedulingOptions<TypeData, Data, Fields> = {},
+  { isShuffled = false, people = [], audited, onMessage }: Extra = {}
+) {
   const delivered: BetterAppsEvent[] = []
   const errors: unknown[] = []
-  const record: EventHandler = (event) => void delivered.push(event)
+  const record: EventHandler = async (event) => {
+    delivered.push(event)
+    await onMessage?.(event)
+  }
   const types = audited ?? Object.keys(schedulingEvents()).filter((type) => !ownMessages.includes(type))
   const audit = defineFeature({
     id: "audit",

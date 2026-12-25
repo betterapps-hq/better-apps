@@ -1,12 +1,12 @@
 // Moving a booking, and a host who asks for another time.
-import { isStaff, type OpenBooking, type ShownBooking } from "./access.js"
-import { placesOfOne, readSamePeople } from "./alreadyIn.js"
+import { isStaff, type ShownBooking } from "./access.js"
+import { accountOf, placesOfOne, readSamePeople } from "./alreadyIn.js"
 import { isFree, readOverlaps, teamAt, withBreaks, type Host } from "./availability.js"
 import { byForDate, changeOpened, dateIn, isTheirs, requireTheirs } from "./bookingChange.js"
 import { byStaff, changeEvent, changePlace, logEvent, send, type Draft } from "./change.js"
 import type { Config } from "./config.js"
 import { engineOf, findIn, isPresent, requireActor, unique, type Context, type Engine } from "./engine.js"
-import { forbid, SchedulingError } from "./errors.js"
+import { forbid, refuseInput, SchedulingError } from "./errors.js"
 import { bookableOf, hostsOf, readHostDays } from "./getAvailability.js"
 import type { Parsed } from "./inputs.js"
 import { sayYes } from "./joinEvent.js"
@@ -22,6 +22,7 @@ import {
 } from "./load.js"
 import { minute } from "./localTime.js"
 import { aboutBooking, statusBefore } from "./messages.js"
+import { moveToDate } from "./moveDate.js"
 import { addEvent } from "./newEvent.js"
 import { isStillOpen, isWaitingForTime, refuse, whyNotReschedule } from "./notice.js"
 import { readNumbers } from "./numbers.js"
@@ -43,9 +44,9 @@ import {
 import { isSameProposal, proposedIn, readProposal, toProposed } from "./proposal.js"
 import type { Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
-import { askHost, confirmPlace, endInTheWay } from "./requests.js"
+import { askHosts, confirmPlace, endInTheWay, othersIn } from "./requests.js"
 import { requireStaff } from "./rules.js"
-import { attendeeModel, eventModel, logModel, type BookingRow, type EventRow, type LogRow } from "./schema.js"
+import { attendeeModel, eventModel, logModel, type EventRow, type LogRow } from "./schema.js"
 import {
   findShared,
   hasSameHosts,
@@ -55,8 +56,8 @@ import {
   seatsToMove,
   type AlreadyThere
 } from "./seats.js"
+import { tellMoved } from "./tellMoved.js"
 import { setTimer } from "./timers.js"
-import { toEndedBy, toPlaceStatus } from "./views.js"
 
 /** Whether every host is still there, and has nothing on. */
 const areFree = (hosts: readonly Host[], time: Range) => hosts.every((host) => host.isMember && isFree(host, time))
@@ -66,12 +67,6 @@ const withStartTime = (changedAlone: readonly string[], isByBooker: boolean) =>
   isByBooker ? changedAlone.filter((name) => name !== "startTime") : unique([...changedAlone, "startTime"])
 
 type Asking = { now: Date; isStaff: boolean; allowConflicts: boolean }
-
-/** The account of whoever booked. One made without signing in is the caller's when it has their address. */
-async function accountOf({ actor, verifiedEmail }: Engine, { userId, email }: BookingRow): Promise<string | null> {
-  const isCallers = userId === null && email !== null && email === (await verifiedEmail())
-  return isCallers ? (actor?.userId ?? null) : userId
-}
 
 type Joining = {
   joined: LoadedEvent
@@ -181,7 +176,7 @@ async function moveEvent(draft: Draft, loaded: BookedEvent, move: Move): Promise
   clearRequest(draft, loaded)
   occupyHosts(draft, loaded)
   if (wasCancelled) {
-    await giveTurnsFor(draft, loaded, hostIds(loaded))
+    await giveTurnsFor(draft, [loaded], hostIds(loaded))
   }
   return loaded
 }
@@ -197,7 +192,7 @@ async function moveOut(draft: Draft, loaded: BookedEvent, move: Move): Promise<B
     const changedAlone = withStartTime(event.changedAlone, move.isByBooker)
     const copy = { eventTypeId, orgId, title, description, timeZone, settings, data, changedAlone, ...time }
     there = addEvent(draft, copy, hostIds(loaded))
-    await giveTurnsFor(draft, there, hostIds(there))
+    await giveTurnsFor(draft, [there], hostIds(there))
   }
   const joined = there
   const moved = movePlaces(draft, loaded, joined, { people, isThere, reason })
@@ -232,8 +227,16 @@ async function move(
       requireStaff(isStaff(standing) || !allowConflicts, "Only a host or manager can book over something else.")
     },
     by: byForDate(engine),
-    work: async (draft, opened, { eventId, startTime, reason = null, allowConflicts = false }) => {
+    work: async (draft, opened, input) => {
+      const { eventId, startTime, toEventId, reason = null, allowConflicts = false } = input
       const { loaded, standing } = dateIn(opened, eventId)
+      if (toEventId !== undefined) {
+        await moveToDate(draft, opened, { ...input, toEventId })
+        return []
+      }
+      if (startTime === undefined || (isMadeByHost(loaded.event) && loaded.event.seriesId !== null)) {
+        return refuseInput("Say which date of the class it moves to, with its `toEventId`.", ["toEventId"])
+      }
       const { event, hosts, place, booking } = loaded
       const start = startTime.getTime()
       const isStaffAsking = isStaff(standing)
@@ -272,9 +275,9 @@ async function move(
         const busy = withBreaks(start, end, event.settings)
         const refs = { orgId: event.orgId, hosts: await hostsOf(engine, loaded) }
         // While others keep the old event, its hosts still have that on.
-        const readCurrent = async () => readHostDays(engine, refs, time, isAlone ? event : undefined)
+        const readCurrent = async () => readHostDays(engine, refs, time, isAlone ? [event] : [])
         current = await readCurrent()
-        while (!(await endInTheWay(draft, current, busy))) {
+        while (!(await endInTheWay(draft, current, [busy]))) {
           current = await readCurrent()
         }
         const team = { fixed: current, groups: [] }
@@ -310,9 +313,9 @@ async function move(
       const { event: there } = moved
       // A host agrees to a time by picking or proposing it.
       const needsAnswer = there.settings.requiresConfirmation && !isStaffAsking && !isProposed
-      if (needsAnswer) {
-        askHost(draft, moved, toJoin && holdOf(toJoin))
-      } else {
+      const others = toJoin && holdOf(toJoin)
+      const asked = needsAnswer ? askHosts(draft, [{ loaded: moved, others }], othersIn(opened, loaded)) : []
+      if (!needsAnswer) {
         confirmPlace(draft, moved)
       }
       placeAt(draft, moved, { reason, isByBooker })
@@ -326,48 +329,16 @@ async function move(
       opened.events[opened.events.indexOf(loaded)] = moved
       // Whoever was invited there has their place on that booking now.
       const along = people.map((one) => invitations.get(one) ?? one)
-      tellMoved(draft, opened, { moved, before, status, needsAnswer, reason, people: along })
-      return allowConflicts && !toJoin ? readOverlaps(engine, there, time, current) : []
+      tellMoved(draft, opened, { moved, before, status, asked, reason, people: along })
+      return allowConflicts && !toJoin ? readOverlaps(engine, [{ event: there, time }], current) : []
     }
   })
-}
-
-type Told = {
-  moved: BookedEvent
-  before: { previousEventId: string; previousStartTime: Date; previousEndTime: Date }
-  status: ReturnType<typeof statusBefore>
-  needsAnswer: boolean
-  reason: string | null
-  people: readonly Placed[]
-}
-
-function tellMoved(draft: Draft, opened: OpenBooking, told: Told): void {
-  const { engine } = draft
-  const { directory, booking } = opened
-  const { moved: loaded, before, status, needsAnswer, reason } = told
-  const along = told.people.map((one) => as(loaded, one))
-  const isNewStatus = toPlaceStatus(loaded).status !== status.previousStatus
-  send(draft, "booking.updated", {
-    ...aboutBooking(engine, opened, directory, [{ loaded, before: {} }], along),
-    changed: [...(isNewStatus ? ["status"] : []), "startTime", "endTime"],
-    reason
-  })
-  send(draft, "booking.rescheduled", {
-    ...aboutBooking(engine, opened, directory, [{ loaded, before }], along),
-    reason,
-    rescheduledBy: toEndedBy(directory, booking, draft.by.changedBy, draft.by.userId)
-  })
-  if (needsAnswer) {
-    send(draft, "booking.requested", aboutBooking(engine, opened, directory, [{ loaded, before: {} }]))
-  } else if (status.previousStatus === "pending" || status.previousStatus === "declined") {
-    send(draft, "booking.confirmed", aboutBooking(engine, opened, directory, [{ loaded, before: status }]))
-  }
 }
 
 /** Where a booking went when this same move was made already, and that gave the date another event. */
 async function findMoved(
   { db }: Engine,
-  { bookingId, eventId, startTime }: Parsed<"rescheduleBooking">
+  { bookingId, eventId, toEventId, startTime }: Parsed<"rescheduleBooking">
 ): Promise<string | null> {
   const entries = await db.findMany<LogRow>({
     model: logModel,
@@ -377,11 +348,11 @@ async function findMoved(
     ]
   })
   const ids = entries
-    .filter(({ details }) => details?.["previousEventId"] === eventId)
+    .filter((entry) => entry.details?.["previousEventId"] === eventId && (toEventId ?? entry.eventId) === entry.eventId)
     .map((entry) => entry.eventId)
     .filter(isPresent)
   const events = await findIn<Pick<EventRow, "id">>(db, eventModel, "id", ids, [
-    { field: "startTime", value: startTime },
+    ...(startTime ? [{ field: "startTime", value: startTime }] : []),
     { from: attendeeModel, field: "eventId", matches: [{ field: "bookingId", value: bookingId }] }
   ])
   return events[0]?.id ?? null
@@ -443,7 +414,7 @@ export async function requestReschedule(
       }
       if (proposed) {
         const refs = { orgId: event.orgId, hosts: await hostsOf(engine, loaded) }
-        const current = await readHostDays(engine, refs, proposed, event)
+        const current = await readHostDays(engine, refs, proposed, [event])
         if (!areFree(current, withBreaks(proposed.start, proposed.end, event.settings))) {
           refuse({ code: "TAKEN", message: "That time isn't free. Propose another one." })
         }

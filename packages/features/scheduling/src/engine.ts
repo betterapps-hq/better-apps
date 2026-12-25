@@ -112,14 +112,23 @@ export const isPresent = <Value>(value: Value | null | undefined): value is Valu
 
 export const unique = <Value>(values: Iterable<Value>): Value[] => [...new Set(values)]
 
-/** The values in one list. D1 takes 100 in a statement, and a query has a few besides the list. */
-export const listSize = 90
+/** Items by what they have in common, in the order they came. */
+export function groupsOf<Key, Item>(items: readonly Item[], keyOf: (item: Item) => Key): Map<Key, Item[]> {
+  const groups = new Map<Key, Item[]>()
+  for (const item of items) {
+    const key = keyOf(item)
+    const group = groups.get(key)
+    if (group) {
+      group.push(item)
+    } else {
+      groups.set(key, [item])
+    }
+  }
+  return groups
+}
 
-/** The ids in a query for which of them someone can see. Each way to see something repeats them, and so do its values. */
-export const seenAtOnce = 15
-
-/** The ids in one query for a single way to see something, which has a few values of its own. */
-export const seenByOneWay = 75
+/** The values in one list. Where a statement takes few values, as on D1, the adapter sends a list as one. */
+export const listSize = 1000
 
 /** The rows whose field has any of these values, however many there are. */
 export async function findIn<Row extends Record<string, unknown>>(

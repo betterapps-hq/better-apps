@@ -49,6 +49,7 @@ export const schedulingHttp: {
             readonly data: "json";
             readonly hostId: "list";
             readonly eventTypeId: "list";
+            readonly seriesId: "list";
             readonly status: "list";
         };
     };
@@ -90,6 +91,35 @@ export const schedulingHttp: {
         readonly method: "PATCH";
         readonly path: "/events/:eventId/attendees";
     };
+    readonly listSeries: {
+        readonly method: "GET";
+        readonly path: "/series";
+        readonly query: {
+            readonly limit: "number";
+            readonly mine: "boolean";
+            readonly data: "json";
+            readonly hostId: "list";
+            readonly eventTypeId: "list";
+            readonly seriesId: "list";
+            readonly status: "list";
+        };
+    };
+    readonly getSeries: {
+        readonly method: "GET";
+        readonly path: "/series/:seriesId";
+    };
+    readonly updateSeries: {
+        readonly method: "PATCH";
+        readonly path: "/series/:seriesId";
+    };
+    readonly cancelSeries: {
+        readonly method: "PUT";
+        readonly path: "/series/:seriesId/cancellation";
+    };
+    readonly inviteToSeries: {
+        readonly method: "POST";
+        readonly path: "/series/:seriesId/invitations";
+    };
     readonly listBookings: {
         readonly method: "GET";
         readonly path: "/bookings";
@@ -99,6 +129,7 @@ export const schedulingHttp: {
             readonly data: "json";
             readonly hostId: "list";
             readonly eventTypeId: "list";
+            readonly seriesId: "list";
             readonly status: "list";
             readonly answer: "list";
             readonly additionalFields: "json";

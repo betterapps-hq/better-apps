@@ -91,10 +91,26 @@ export function dateAt(time: number, timeZone: string): string {
   return dateOf(time + (before === after ? before : tzOffset(timeZone, new Date(time)) * minute))
 }
 
+/** The local time of a moment, such as `2027-01-12T18:00`, as a rule and an input have it. */
+export const localTimeAt = (time: Date, timeZone: string): string =>
+  new Date(time.getTime() + tzOffset(timeZone, time) * minute).toISOString().slice(0, 16)
+
+/**
+ * The moment of a date in something that repeats, when someone picked one of them as a moment. On the night the clocks go
+ * back a local time comes twice, and then it's the one they picked.
+ */
+export const asPicked = (planned: Date, picked: Date, timeZone: string): Date =>
+  localTimeAt(planned, timeZone) === localTimeAt(picked, timeZone)
+    ? new Date(Math.floor(picked.getTime() / minute) * minute)
+    : planned
+
+/** How many days one date is after another. */
+export const daysAfter = (date: string, from: string): number =>
+  Math.round((midnightUtc(date) - midnightUtc(from)) / dayLength)
+
 /** Every date from one to another, both included. */
 export function datesBetween(from: string, to: string): string[] {
-  const days = Math.round((midnightUtc(to) - midnightUtc(from)) / dayLength) + 1
-  return Array.from({ length: Math.max(0, days) }, (_, index) => addDays(from, index))
+  return Array.from({ length: Math.max(0, daysAfter(to, from) + 1) }, (_, index) => addDays(from, index))
 }
 
 /** The minutes after midnight in a time such as `09:30`, up to `24:00`, or `null` for anything else. */
@@ -107,6 +123,10 @@ export function minutesOf(time: string): number | null {
   const total = hours * 60 + minutes
   return minutes < 60 && total <= 24 * 60 ? total : null
 }
+
+/** The moment of a local time that was checked before. */
+export const momentOfLocal = (text: string, timeZone: string): Date =>
+  new Date(momentOf(text.slice(0, 10), minutesOf(text.slice(11, 16)) ?? 0, timeZone).time)
 
 /** The moment of a local date and time without a zone, such as `2027-01-12T18:00`, or `null` for one that never comes. */
 export function readLocalTime(text: string, timeZone: string): Date | null {

@@ -56,7 +56,7 @@ const formats = new Map<string, Intl.DateTimeFormat>()
 const offsets = new Map<string, Map<number, number>>()
 
 /** The minutes a zone is ahead at a moment. Clocks only ever change on a quarter of an hour. */
-function offsetAt(timeZone: string, time: number): number {
+export function offsetAt(timeZone: string, time: number): number {
   const quarter = Math.floor(time / 15) * 15
   const found = offsets.get(timeZone) ?? new Map<number, number>()
   offsets.set(timeZone, found)
@@ -85,11 +85,11 @@ function offsetAt(timeZone: string, time: number): number {
 }
 
 /** A local date, as days since 1970. */
-const dateAt = (timeZone: string, time: number) => Math.floor((time + offsetAt(timeZone, time)) / day)
+export const dateAt = (timeZone: string, time: number) => Math.floor((time + offsetAt(timeZone, time)) / day)
 const textOf = (date: number) => new Date(date * day * 60_000).toISOString().slice(0, 10)
 
 /** The first moment a clock shows a time, or as long after a skipped hour as the time is into it. */
-function momentOf(timeZone: string, date: number, minutes: number): number {
+export function momentOf(timeZone: string, date: number, minutes: number): number {
   const wall = date * day + minutes
   for (let quarter = Math.floor((wall - 15 * 60) / 15) * 15; quarter < wall + 13 * 60; quarter += 15) {
     const time = wall - offsetAt(timeZone, quarter)

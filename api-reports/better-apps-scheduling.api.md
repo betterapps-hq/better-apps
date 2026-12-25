@@ -4,12 +4,15 @@
 
 ```ts
 
+import type { ActionContext } from 'better-apps';
 import { ActionDefinition } from 'better-apps';
 import type { Actor } from 'better-apps';
 import { BetterAppsError } from 'better-apps';
 import { BetterAppsEvent } from 'better-apps';
+import type { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
+import type { Identity } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
 import type { Serialized } from 'better-apps/client';
@@ -17,6 +20,10 @@ import type { Share } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
+import type { Subjects } from 'better-apps';
+import type { Where } from 'better-apps';
+import type { WriteOperation } from 'better-apps';
+import { z } from 'zod';
 
 // @public
 export type Answer = "yes" | "no" | "maybe";
@@ -105,6 +112,9 @@ export type BeforeHooks<TypeData extends MaybeSchema = MaybeSchema, Data extends
         reason?: string | undefined;
     }, AboutEvent_2<Data, Fields>> | undefined;
     invite?: Hook<InviteInput, AboutEvent_2<Data, Fields>> | undefined;
+    updateSeries?: Hook<UpdateSeriesInput<CheckedData<Data, "data">, Date | string>, AboutSeries_2<Data>> | undefined;
+    cancelSeries?: Hook<CancelSeriesInput, AboutSeries_2<Data>> | undefined;
+    inviteToSeries?: Hook<InviteToSeriesInput, AboutSeries_2<Data>> | undefined;
     markAttendance?: Hook<MarkAttendanceInput, AboutEvent_2<Data, Fields>> | undefined;
     book?: Hook<BookInput<CheckedData<Fields, "additionalFields">, Date>, SchedulingSubject<TypeData, Data, Fields>> | undefined;
     updateBooking?: Hook<UpdateBookingInput<CheckedData<Fields, "additionalFields">>, AboutBooking<Data, Fields>> | undefined;
@@ -173,11 +183,13 @@ export type BookingStatus = "confirmed" | "pending" | "invited" | "declined" | "
 
 // Warning: (ae-forgotten-export) The symbol "OpenSlot" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "PlaceInEvent" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "EveryDate" needs to be exported by the entry point index.d.ts
 //
 // @public
 export type BookInput<Fields = {
     additionalFields?: Record<string, unknown>;
-}, Time = When> = (OpenSlot<Time> | PlaceInEvent<Time>) & {
+}, Time = When> = (OpenSlot<Time> | PlaceInEvent<Time> | EveryDate) & {
+    skipTaken?: boolean | undefined;
     name?: string | undefined;
     email?: string | undefined;
     timeZone?: string | undefined;
@@ -193,8 +205,22 @@ export type BusyTime = {
     endTime: Date | string;
 };
 
+// @public
+export type CancelBookingEventInput = BookingRef & {
+    eventId: string;
+    reason?: string | undefined;
+};
+
 // @public (undocumented)
 export type CancelBookingInput = BookingRef & {
+    fromEventId?: string | undefined;
+    reason?: string | undefined;
+};
+
+// @public (undocumented)
+export type CancelSeriesInput = {
+    seriesId: string;
+    fromEventId?: string | undefined;
     reason?: string | undefined;
 };
 
@@ -209,6 +235,8 @@ export type CheckedData<Schema extends MaybeSchema, Key extends string> = {
 export type CreateEventInput<Data = {
     data?: Record<string, unknown>;
 }, Time = When> = EventInput<Time> & Data & {
+    recurrence?: string | undefined;
+    bookedAsWhole?: boolean | undefined;
     orgId?: string | null | undefined;
 };
 
@@ -303,7 +331,31 @@ export type EventDefaults = {
 export type EventFilter<Data extends MaybeSchema = MaybeSchema> = {
     hostId?: OneOrMore<string>;
     eventTypeId?: OneOrMore<string>;
+    seriesId?: OneOrMore<string>;
     data?: DataFilter<Data>;
+};
+
+// @public
+export type EventSeries<Data = unknown> = SharedSettings & {
+    id: string;
+    orgId: string | null;
+    eventTypeId: string | null;
+    status: EventStatus;
+    title: string;
+    description: string | null;
+    location: string | null;
+    recurrence: string;
+    startTime: Date;
+    timeZone: string;
+    durationMinutes: number;
+    hosts: Host[];
+    bookedAsWhole: boolean;
+    seatsLeft: number | null;
+    firstStartTime: Date;
+    lastStartTime: Date;
+    data: Data | null;
+    createdAt: Date;
+    updatedAt: Date;
 };
 
 // @public (undocumented)
@@ -325,6 +377,8 @@ export type EventType<Data = unknown> = SharedSettings & {
     availableDaysInFuture: number;
     maxPerDay: number | null;
     hours: WeeklyHours | null;
+    recurrence: string | null;
+    maxOccurrences: number;
     isPaused: boolean;
     isArchived: boolean;
     data: Data;
@@ -341,6 +395,7 @@ export type EventTypeDefaults = EventDefaults & {
     availableDaysInFuture?: number | undefined;
     maxPerDay?: number | null | undefined;
     hours?: WeeklyHours | null | undefined;
+    maxOccurrences?: number | undefined;
 };
 
 // @public
@@ -393,19 +448,17 @@ export type Host = {
     timeZone: string | null;
 };
 
+// Warning: (ae-forgotten-export) The symbol "Invitation" needs to be exported by the entry point index.d.ts
+//
 // @public (undocumented)
-export type InviteInput = {
+export type InviteInput = Invitation & {
     eventId: string;
-    people: readonly ({
-        userId: string;
-        name?: undefined;
-        email?: undefined;
-    } | {
-        userId?: undefined;
-        name?: string | undefined;
-        email: string;
-    })[];
-    comment?: string | undefined;
+};
+
+// @public
+export type InviteToSeriesInput = Invitation & {
+    seriesId: string;
+    fromEventId?: string | undefined;
 };
 
 // @public (undocumented)
@@ -438,6 +491,9 @@ export type ListEventTypesInput = PageInput & {
     isArchived?: boolean | undefined;
     orgId?: string | undefined;
 };
+
+// @public (undocumented)
+export type ListSeriesInput<Data extends MaybeSchema = MaybeSchema> = ListEventsInput<Data>;
 
 // @public (undocumented)
 export type MarkAttendanceInput = {
@@ -509,6 +565,11 @@ export type PersonInput = {
     email?: string | undefined;
 };
 
+// @public
+export type PersonInSeries<AdditionalFields = unknown> = Person<AdditionalFields> & {
+    eventIds: string[];
+};
+
 // @public (undocumented)
 export type ProposedTime = {
     startTime: Date;
@@ -543,13 +604,14 @@ export type RequestRescheduleInput<Time = When> = {
     } | undefined;
 };
 
+// Warning: (ae-forgotten-export) The symbol "NewTime" needs to be exported by the entry point index.d.ts
+//
 // @public (undocumented)
 export type RescheduleBookingInput<Time = When> = BookingRef & {
     eventId: string;
-    startTime: Time;
     reason?: string | undefined;
     allowConflicts?: boolean | undefined;
-};
+} & NewTime<Time>;
 
 // @public
 export type Schedule = {
@@ -600,6 +662,7 @@ export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data ext
         cursor: string | null;
     }>;
     createEvent: Call<CreateEventInput<DataInput<Data, "data">>, EventAnswer<Data, Fields> & {
+        seriesId: string | null;
         overlaps: Overlap[];
     }>;
     getEvent: Call<{
@@ -612,14 +675,25 @@ export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data ext
         eventId: string;
         reason?: string | undefined;
     }, EventAnswer<Data, Fields>>;
-    invite: Call<InviteInput, {
-        bookings: Booking<DataOf<Fields>>[];
-        alreadyIn: InviteInput["people"][number][];
-    }>;
+    invite: Call<InviteInput, InviteAnswer<Fields>>;
     listAttendees: Call<ListAttendeesInput, AttendeePage>;
     markAttendance: Call<MarkAttendanceInput, {
         attendees: Attendee[];
     }>;
+    listSeries: Call<ListSeriesInput<Data> | undefined, {
+        series: (EventSeries<DataOf<Data>> & {
+            viewer: Viewer;
+        })[];
+        cursor: string | null;
+    }>;
+    getSeries: Call<{
+        seriesId: string;
+    }, SeriesAnswer<Data>>;
+    updateSeries: Call<UpdateSeriesInput<DataInput<Data, "data">>, SeriesAnswer<Data> & {
+        overlaps: Overlap[];
+    }>;
+    cancelSeries: Call<CancelSeriesInput, SeriesAnswer<Data>>;
+    inviteToSeries: Call<InviteToSeriesInput, InviteAnswer<Fields>>;
     listBookings: Call<ListBookingsInput<Data, Fields> | undefined, {
         bookings: BookingAnswer<Data, Fields>[];
         cursor: string | null;
@@ -639,9 +713,7 @@ export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data ext
         overlaps: Overlap[];
     }>;
     requestReschedule: Call<RequestRescheduleInput, BookingAnswer<Data, Fields>>;
-    cancelBookingEvent: Call<CancelBookingInput & {
-        eventId: string;
-    }, BookingAnswer<Data, Fields>>;
+    cancelBookingEvent: Call<CancelBookingEventInput, BookingAnswer<Data, Fields>>;
     answerBookingEvent: Call<AnswerBookingEventInput, BookingAnswer<Data, Fields>>;
     answerInvitation: Call<AnswerInvitationInput, BookingAnswer<Data, Fields>>;
     answerRequest: Call<AnswerRequestInput, BookingAnswer<Data, Fields>>;
@@ -725,6 +797,9 @@ export type SchedulingLimits = {
     daysPerSearch: number;
     peoplePerSearch: number;
     peoplePerCall: number;
+    datesPerSeries: number;
+    daysPlannedAhead: number;
+    rowsPerChange: number;
     remindersPerEvent: number;
     overridesPerSchedule: number;
     rangesPerDay: number;
@@ -747,7 +822,7 @@ export type SchedulingOptions<TypeData extends MaybeSchema = MaybeSchema, Data e
     canView?: Sees<{
         actor: Actor | null;
         orgId: string | null;
-        type: "eventType" | "event";
+        type: "eventType" | "event" | "series";
     }, EventFilter> | undefined;
     canViewBooking?: Sees<{
         actor: Actor;
@@ -789,15 +864,22 @@ export type SchedulingOptions<TypeData extends MaybeSchema = MaybeSchema, Data e
 export type SchedulingSubject<TypeData extends MaybeSchema = MaybeSchema, Data extends MaybeSchema = MaybeSchema, Fields extends MaybeSchema = MaybeSchema> = {
     eventType: OrNew<EventType<DataOf<TypeData>>>;
     event?: undefined;
+    series?: undefined;
 } | {
     eventType?: undefined;
     event: OrNew<ScheduledEvent<DataOf<Data>, DataOf<Fields>>>;
+    series?: undefined;
+} | {
+    eventType?: undefined;
+    event?: undefined;
+    series: OrNew<EventSeries<DataOf<Data>>>;
 };
 
 // @public
 export const schedulingSubjectTypes: {
     readonly eventType: "scheduling.eventType";
     readonly event: "scheduling.event";
+    readonly series: "scheduling.series";
     readonly booking: "scheduling.booking";
 };
 
@@ -876,6 +958,16 @@ export type UpdateScheduleInput = {
     [Key in Exclude<keyof CreateScheduleInput, "userId">]?: CreateScheduleInput[Key] | undefined;
 };
 
+// @public (undocumented)
+export type UpdateSeriesInput<Data = {
+    data?: Record<string, unknown>;
+}, Time = When> = {
+    seriesId: string;
+    fromEventId?: string | undefined;
+    recurrence?: string | undefined;
+    reason?: string | undefined;
+} & Partial<EventInput<Time> & Data>;
+
 // @public
 export type Viewer = {
     bookingId: string | null;
@@ -898,17 +990,20 @@ export type When = Date | string;
 
 // Warnings were encountered during analysis:
 //
-// dist/calls.d.ts:25:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:33:5 - (ae-forgotten-export) The symbol "EventTypeAnswer" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:48:5 - (ae-forgotten-export) The symbol "EventAnswer" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:72:9 - (ae-forgotten-export) The symbol "BookingAnswer" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:34:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:42:5 - (ae-forgotten-export) The symbol "EventTypeAnswer" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:57:5 - (ae-forgotten-export) The symbol "EventAnswer" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:73:5 - (ae-forgotten-export) The symbol "InviteAnswer" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:84:5 - (ae-forgotten-export) The symbol "SeriesAnswer" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:94:9 - (ae-forgotten-export) The symbol "BookingAnswer" needs to be exported by the entry point index.d.ts
 // dist/groupByDay.d.ts:12:5 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:27:5 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:88:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:105:5 - (ae-forgotten-export) The symbol "AboutEvent_2" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:113:5 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:141:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:150:5 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:29:5 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:101:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:118:5 - (ae-forgotten-export) The symbol "AboutEvent_2" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:124:5 - (ae-forgotten-export) The symbol "AboutSeries_2" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:129:5 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:157:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:166:5 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

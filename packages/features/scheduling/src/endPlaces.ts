@@ -1,9 +1,9 @@
 import type { OpenBooking } from "./access.js"
 import { changeEvent, logEvent, send, type Draft } from "./change.js"
 import type { Engine } from "./engine.js"
-import { as, loadPeople, type BookedEvent, type Placed } from "./load.js"
+import { as, loadPeopleIn, type BookedEvent, type Placed } from "./load.js"
 import { aboutBooking, statusBefore } from "./messages.js"
-import { clearRequest, freeEveryone, freeHosts, holdHosts, holdWithout, setPlace } from "./places.js"
+import { clearRequest, freeEveryone, freeHosts, holdHosts, holdsWithout, setPlace, type Hold } from "./places.js"
 import { setTimer } from "./timers.js"
 import { toEndedBy } from "./views.js"
 
@@ -14,38 +14,56 @@ export type Ending = Pick<OpenBooking, "booking" | "events" | "invitationComment
 
 type How = { status: "cancelled" | "declined"; reason: string | null }
 
+/** Some places that end in one event, and what's read before they do. */
+type InOneEvent = {
+  dates: readonly [BookedEvent, ...BookedEvent[]]
+  /** Whether it's still on. */
+  isOn: boolean
+  /** How long the others in it keep its hosts' time. */
+  hold: Hold
+  /** Everyone who has to hear that it's over. */
+  people: readonly Placed[]
+}
+
 /**
- * Finds who came along to an event that nobody answered in time, and wasn't told yet. A booking that needs its time ends
- * such an event and frees its hosts. The rest is for the timer of the request.
+ * Whether people who came along to an event that nobody answered in time weren't told yet. A booking that needs its
+ * time ends such an event and frees its hosts. The rest is for the timer of the request.
  */
-async function leftBehind(engine: Engine, loaded: BookedEvent): Promise<Placed[]> {
-  const { event, place } = loaded
-  if (event.status !== "cancelled" || event.endedBy !== "noAnswer" || place.status !== "declined") {
-    return []
-  }
-  const people = await loadPeople(engine, loaded)
-  return people.filter((one) => one.place.busyFrom !== null || one.place.updatedAt < event.updatedAt)
+const hasLeftBehind = ({ event, place }: BookedEvent): boolean =>
+  event.status === "cancelled" && event.endedBy === "noAnswer" && place.status === "declined"
+
+/** Reads what ending some places goes by, in as many queries for a year of dates as for one. */
+async function readEvents(engine: Engine, all: readonly InOneEvent["dates"][]): Promise<InOneEvent[]> {
+  const isOn = ([{ event, hasEnded }]: InOneEvent["dates"]) => event.status === "scheduled" || hasEnded
+  const holds = await holdsWithout(
+    engine,
+    all.filter(isOn).map((dates) => ({ loaded: dates[0], gone: dates }))
+  )
+  const events = all.map((dates) => ({ dates, isOn: isOn(dates), hold: holds.get(dates[0].event.id) ?? null }))
+  const isBehind = ({ dates: [first], isOn: isStillOn }: (typeof events)[number]) => !isStillOn && hasLeftBehind(first)
+  const people = await loadPeopleIn(
+    engine,
+    events.filter((one) => (one.isOn && one.hold === null) || isBehind(one)).map(({ dates: [first] }) => first)
+  )
+  return events.map((one) => {
+    const { event } = one.dates[0]
+    const everyone = people.get(event.id) ?? []
+    const isUntold = ({ place }: Placed) => place.busyFrom !== null || place.updatedAt < event.updatedAt
+    return { ...one, people: isBehind(one) ? everyone.filter(isUntold) : everyone }
+  })
 }
 
 /** Ends the places that some bookings have in one event. Returns who else that's the end of the event for. */
-async function endIn(draft: Draft, dates: readonly BookedEvent[], { status, reason }: How): Promise<BookedEvent[]> {
-  const { engine, by } = draft
+function endIn(draft: Draft, { dates, isOn, hold, people }: InOneEvent, { status, reason }: How): BookedEvent[] {
+  const { by } = draft
   const [first] = dates
-  if (!first) {
-    return []
-  }
   const { event } = first
   const ending = { reason, endedBy: by.changedBy, endedById: by.userId }
-  const isOn = event.status === "scheduled" || first.hasEnded
-  const hold = isOn ? await holdWithout(engine, first, dates) : null
   const places = dates.map(({ place }) => place)
-  const isOver = isOn && hold === null
-  const everyone = isOver ? await loadPeople(engine, first) : await leftBehind(engine, first)
-  const others = everyone.filter(({ place }) => !places.includes(place))
-  if (isOver) {
+  const others = people.filter(({ place }) => !places.some(({ id }) => id === place.id))
+  if (isOn && hold === null) {
     // Nobody else booked this, so it's cancelled, also for the people who were asked along.
     changeEvent(draft, event, { status: "cancelled", ...ending })
-    freeHosts(draft, [first])
   }
   if (others.length > 0) {
     freeEveryone(draft, first, others, ending, places)
@@ -60,7 +78,7 @@ async function endIn(draft: Draft, dates: readonly BookedEvent[], { status, reas
     setPlace(draft, loaded, place, { status, busyFrom: null, busyTo: null, answerBy: null, ...ending })
     logEvent(draft, event, status, { bookingId: booking.id })
   }
-  if (hold !== null) {
+  if (isOn && hold !== null) {
     holdHosts(draft, first, hold)
   }
   setTimer(draft, event)
@@ -80,13 +98,17 @@ export async function endPlaces(draft: Draft, endings: readonly Ending[], how: H
       before: loaded.ranOut ? { previousStatus: "pending" as const } : statusBefore(loaded)
     }))
   }))
-  const byEvent = new Map<string, BookedEvent[]>()
+  const byEvent = new Map<string, [BookedEvent, ...BookedEvent[]]>()
   for (const loaded of endings.flatMap(({ dates }) => dates)) {
-    byEvent.set(loaded.event.id, [...(byEvent.get(loaded.event.id) ?? []), loaded])
+    const known = byEvent.get(loaded.event.id)
+    byEvent.set(loaded.event.id, known ? [...known, loaded] : [loaded])
   }
-  const others = new Map(
-    await Promise.all(Array.from(byEvent, async ([id, dates]) => [id, await endIn(draft, dates, how)] as const))
+  const events = await readEvents(engine, [...byEvent.values()])
+  freeHosts(
+    draft,
+    events.filter(({ isOn, hold }) => isOn && hold === null).map(({ dates: [first] }) => first)
   )
+  const others = new Map(events.map((one) => [one.dates[0].event.id, endIn(draft, one, how)]))
   for (const { dates, ...opened } of ended) {
     const { directory, booking } = opened
     // Someone who was asked along hears it once, also when several bookings ended with the event.

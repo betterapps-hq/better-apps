@@ -167,6 +167,21 @@ describe("listEvents", () => {
     expect(plans.some((plan) => plan.includes("(userId=? AND startTime>? AND startTime<?)"))).toBe(true)
   })
 
+  it("finds the bookings of a host from what they host, and not among everyone's", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    await test.api.book({ eventTypeId, startTime: dayAt(5), ...visitor }, guest)
+    await test.forget()
+    const plans = await plansOf(test.database, async () => {
+      const { bookings } = await test.api.listBookings({}, test.as("maya"))
+      expect(bookings).toHaveLength(1)
+    })
+    expect(plans.length).toBeGreaterThan(0)
+    expect(plans.filter((plan) => /SCAN (eventAttendee|scheduledEvent|booking)\b(?! USING)/.test(plan))).toEqual([])
+    // Not everything the organization has on.
+    expect(plans.filter((plan) => plan.includes("(orgId=? AND startTime"))).toEqual([])
+  })
+
   it("takes as many event types as one call allows, within what Cloudflare D1 binds", async () => {
     const test = setup()
     const { id } = await openForBooking(test)

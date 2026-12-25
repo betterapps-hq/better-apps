@@ -22,10 +22,12 @@ export async function cancelBooking(
   const { shown } = await changeOpened(engine, "cancelBooking", asked, config.inputs.cancelBooking, {
     allow: ({ standings }) => requireTheirs(engine, standings.some(isTheirs)),
     by: ({ booking, standings }) => whoActs(engine, booking, standings.find(isTheirs)!),
-    work: async (draft, opened, { reason = null }) => {
+    work: async (draft, opened, { fromEventId, reason = null }) => {
+      const from = fromEventId === undefined ? null : dateIn(opened, fromEventId).loaded.event.startTime
       const dates = opened.events
         .map((loaded, index) => ({ loaded, standing: opened.standings[index]! }))
         .filter(({ loaded, standing }) => isStillOpen(loaded) && isTheirs(standing))
+        .filter(({ loaded }) => from === null || loaded.event.startTime >= from)
         .map(({ loaded, standing }) => ({ loaded, refusal: whyNotCancel(loaded, { now, isStaff: isStaff(standing) }) }))
       const open = dates.filter(({ refusal }) => refusal === null)
       const refusal = dates[0]?.refusal

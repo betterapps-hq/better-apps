@@ -23,6 +23,8 @@ export const { useAvailability, useBooking, useBookings, useEvent, useEvents } =
 | `useBookings({ search?, status?, hostId?, direction?, … })`                                                                               | `bookings` with their `events` and `viewer`, a page at a time                             | `confirm`, `decline`, `cancel`                                                                   |
 | `useEvent(eventId)`                                                                                                                       | `event`, `viewer`                                                                         | `book`, `update`, `cancel`, `invite`                                                             |
 | `useEvents({ from?, to?, search?, data?, seriesId?, … })`                                                                                 | `events`, each with its `viewer`, and `canCreate`                                         | `create`, `update`, `cancel`                                                                     |
+| `useSeries(seriesId)`                                                                                                                     | `series`, `viewer`                                                                        | `book`, `update`, `cancel`, `invite`                                                             |
+| `useSeriesList({ from?, to?, search?, data?, … })`                                                                                        | `series`, each with its `viewer`, a page at a time                                        | `update`, `cancel`                                                                               |
 | `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })`                                                               | `attendees`, a page at a time, and `counts`                                               | `mark`                                                                                           |
 | `useEventType(eventTypeId)`                                                                                                               | `eventType`, `viewer`                                                                     | `update`                                                                                         |
 | `useEventTypes({ orgId?, isArchived? })`                                                                                                  | `eventTypes`, a page at a time, and `canCreate`                                           | `create`                                                                                         |
@@ -31,14 +33,12 @@ export const { useAvailability, useBooking, useBookings, useEvent, useEvents } =
 
 These are still to come:
 
-| Hook                                               | Reads                                            | Does                                                 |
-| -------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------- |
-| `useAvailability({ resourceIds, … })`              | The same for rooms, on their own or with people  |                                                      |
-| `useSeries(seriesId)`                              | `series`, `viewer`                               | `book`, `update`, `cancel`, `invite`, `addAttendees` |
-| `useSeriesList({ from?, search?, data?, … })`      | `series`, a page at a time                       |                                                      |
-| `useAttendees({ seriesId }, { status?, search? })` | The people in a class that repeats, and `counts` | `promote`                                            |
+| Hook                                               | Reads                                            | Does      |
+| -------------------------------------------------- | ------------------------------------------------ | --------- |
+| `useAvailability({ resourceIds, … })`              | The same for rooms, on their own or with people  |           |
+| `useAttendees({ seriesId }, { status?, search? })` | The people in a class that repeats, and `counts` | `promote` |
 
-So is `promote`, in `useBooking` and for one event in `useAttendees`. They come with
+So are `addAttendees` in `useSeries`, and `promote`, in `useBooking` and for one event in `useAttendees`. They come with
 [the parts they're for](spec.md#build-order).
 
 What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `additionalFields`:
@@ -71,7 +71,7 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
   week with 70 events would otherwise show an empty Friday. Without a `to`, it's a page at a time, as in other lists.
 - **In `useEvents`, `update` and `cancel` take an event from the list**, such as `update(event, { startTime })` when a
   host drags a class to 19:00, or `cancel(event, { reason })`. It keeps its length unless `durationMinutes` says
-  otherwise.
+  otherwise. In `useSeriesList` they take a series from the list, and change every date that's ahead.
 - **Hooks that ask for the same thing share one call and its answer**, such as a class's card and its button.
 - **With `refreshOnFocus: true`, `useAvailability` loads its times again when someone comes back to the page**, such as
   after lunch. The app decides, so without it nothing loads by itself. For anything else, such as every five minutes,
@@ -99,7 +99,9 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
 - **In `useBookings`, `confirm`, `decline` and `cancel` take a booking from the list**, such as `confirm(booking)` or
   `decline(booking, { reason })`. So a host answers a page of open requests without opening each one.
 - **`invite({ people, comment })` takes a list of any length.** It sends a long one in
-  [groups that fit](spec.md#big-changes), and returns everyone who was `alreadyIn`.
+  [groups that fit](spec.md#big-changes), and returns everyone who was `alreadyIn`. When a group is too long for a class
+  with many dates, or for the app's own limit, the hook makes the groups smaller. If one is refused, the people before
+  it are in, and sending the whole list again only adds the rest.
 - **`mark(attendees, attended)` takes one person from the list or many**, such as `mark(person, true)`, or
   `mark(attendees, true)` for everyone on the page. `null` takes a mark back.
 - **`addAttendees({ people })`** gives everyone in a list [a place at once](spec.md#adding-people-to-a-class), such as
@@ -203,7 +205,7 @@ Then, a booking's `additionalFields` were still called `data`. What came after a
 proposed times in answers, `requestReschedule`, `promote`, the hooks for a series and attendees, availability of people,
 the filters on `data`, and an event's `booking`.
 
-**The hooks for calls, appointments and single classes are built**: `useAvailability` for event types and for people,
-`useBooking`, `useBookings`, `useEvent`, `useEvents`, `useAttendees`, `useEventType`, `useEventTypes`, `useSchedules`
-and `useSchedule`. Their tests run them in React against the real calls. The others aren't built yet, and neither is
-what these do for series, waitlists and rooms.
+**The hooks for calls, appointments, classes and what repeats are built**: `useAvailability` for event types and for
+people, `useBooking`, `useBookings`, `useEvent`, `useEvents`, `useSeries`, `useSeriesList`, `useAttendees`,
+`useEventType`, `useEventTypes`, `useSchedules` and `useSchedule`. Their tests run them in React against the real calls.
+What they do for classes booked as a whole, waitlists and rooms isn't built yet.

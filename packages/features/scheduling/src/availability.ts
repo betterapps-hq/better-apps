@@ -1,4 +1,4 @@
-import { findIn, isPresent, unique, type Engine } from "./engine.js"
+import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
 import { byTurn, everyoneIn, type Team } from "./hosting.js"
 import { openRanges, originOf, slotStarts } from "./hours.js"
 import { longestBreak, longestEvent } from "./limits.js"
@@ -107,7 +107,7 @@ export async function readDays(
   engine: Engine,
   userIds: readonly string[],
   asked: Range,
-  leaveOut?: OwnTime
+  leaveOut: readonly OwnTime[] = []
 ): Promise<(userId: string) => HostDays> {
   const ids = unique(userIds)
   const window = { start: asked.start - margin, end: asked.end + margin }
@@ -133,12 +133,13 @@ export async function readDays(
   ])
   // An app can copy events to a calendar and read that back, so what moves is in there too.
   const ownOf = (userId: string) =>
-    leaveOut && !leaveOut.newHostIds?.includes(userId)
-      ? [{ start: leaveOut.startTime.getTime(), end: leaveOut.endTime.getTime() }]
-      : []
+    leaveOut
+      .filter(({ newHostIds }) => !newHostIds?.includes(userId))
+      .map(({ startTime, endTime }) => ({ start: startTime.getTime(), end: endTime.getTime() }))
+  const ownIds = new Set<string | null>(leaveOut.map(({ id }) => id))
   const [rowsOf, outsideOf] = [byUser(rows), byUser(outside)]
   return (userId) => {
-    const found = (rowsOf.get(userId) ?? []).filter(({ eventId }) => eventId !== leaveOut?.id)
+    const found = (rowsOf.get(userId) ?? []).filter(({ eventId }) => !ownIds.has(eventId))
     const theirs = found.filter((row) => !hasRunOut(row, engine.now))
     const ranOut = found.filter((row) => hasRunOut(row, engine.now))
     const others = (outsideOf.get(userId) ?? []).flatMap((one) => subtract([one], ownOf(userId)))
@@ -147,18 +148,8 @@ export async function readDays(
   }
 }
 
-function byUser<Item extends { userId: string | null }>(items: readonly Item[]): Map<string | null, Item[]> {
-  const found = new Map<string | null, Item[]>()
-  for (const item of items) {
-    const theirs = found.get(item.userId)
-    if (theirs) {
-      theirs.push(item)
-    } else {
-      found.set(item.userId, [item])
-    }
-  }
-  return found
-}
+const byUser = <Item extends { userId: string | null }>(items: readonly Item[]): Map<string | null, Item[]> =>
+  groupsOf(items, ({ userId }) => userId)
 
 type Busy = Pick<AttendeeRow, "busyFrom" | "busyTo">
 
@@ -185,15 +176,21 @@ const inTheWay = ({ rows, outside }: HostDays, time: Range) => ({
 
 export const isFree = ({ busy }: Pick<HostDays, "busy">, time: Range): boolean => isClear(busy, time)
 
-/** Says for a local date whether a host has reached a limit of events that day. */
-function dailyLimit(rows: readonly BusyRow[], most: number | null, timeZone: string): (start: number) => boolean {
+/** Says for a local date in a stretch of time whether a host has reached a limit of events that day. */
+function dailyLimit(
+  rows: readonly BusyRow[],
+  { start: from, end: to }: Range,
+  most: number | null,
+  timeZone: string
+): (start: number) => boolean {
   if (most === null) {
     return () => false
   }
   const counts = new Map<string, number>()
   for (const row of rows) {
-    if (row.role === "host" && row.busyFrom !== null) {
-      const date = dateAt(row.startTime.getTime(), timeZone)
+    const time = row.startTime.getTime()
+    if (row.role === "host" && row.busyFrom !== null && time >= from - margin && time < to + margin) {
+      const date = dateAt(time, timeZone)
       counts.set(date, (counts.get(date) ?? 0) + 1)
     }
   }
@@ -248,11 +245,17 @@ function timesOf(bookable: Bookable, host: Host, asked: Range, asking: Asking): 
     { start: window.start, end: window.end + duration }
   )
   const isFullOfThese = dailyLimit(
-    rows.filter((row) => eventTypeId !== null && row.eventTypeId === eventTypeId),
+    settings.maxPerDay === null ? [] : rows.filter((row) => eventTypeId !== null && row.eventTypeId === eventTypeId),
+    window,
     settings.maxPerDay,
     timeZone
   )
-  const isFullOfAnything = dailyLimit(rows, defaultSchedule?.maxPerDay ?? null, defaultSchedule?.timeZone ?? timeZone)
+  const isFullOfAnything = dailyLimit(
+    rows,
+    window,
+    defaultSchedule?.maxPerDay ?? null,
+    defaultSchedule?.timeZone ?? timeZone
+  )
   const known = new Map<number, number | null>()
   const findOrigin = (start: number) =>
     start < window.start ||
@@ -310,6 +313,14 @@ function startsOf(team: Team<Host>, times: Times): number[] {
 export const openStarts = (bookable: Bookable, team: Team<Host>, asked: Range, asking: Asking): number[] =>
   startsOf(team, timesIn(bookable, team, asked, asking))
 
+/** Whether a host is open and free at a moment, whatever the others in their team do. */
+export const canHostAt = (bookable: Bookable, host: Host, start: number, asking: Asking): boolean =>
+  timesOf(bookable, host, { start, end: start + 1 }, asking).originAt(start) !== null
+
+/** Whether one of a team's own slots starts at a moment, also when it's taken. */
+export const hasSlotAt = (bookable: Bookable, team: Team<Host>, start: number, asking: Asking): boolean =>
+  everyoneIn(team).some((host) => timesOf(bookable, host, { start, end: start + 1 }, asking).starts.includes(start))
+
 type Preference = {
   /** Who may be booked over a conflict. They always can, and are only picked when nobody else can. */
   isOver?: ((host: Host) => boolean) | undefined
@@ -359,14 +370,25 @@ export function teamAt<Member extends Host>(bookable: Bookable, team: Team<Membe
   }
 }
 
-/** What some hosts already have at an event's time. What's from another organization stays unnamed. */
+/** An event, and the time of it that something can be in the way of. */
+export type Placing = {
+  event: Pick<EventRow, "id" | "orgId">
+  time: Range
+  /** Which of the hosts it's about, when it isn't about all of them. */
+  userIds?: readonly string[]
+}
+
+/** What some hosts already have at the time of some events. What's from another organization stays unnamed. */
 export async function readOverlaps(
   { db, actor }: Engine,
-  event: Pick<EventRow, "id" | "orgId">,
-  time: Range,
+  placings: readonly Placing[],
   hosts: readonly (HostDays & { userId: string })[]
 ): Promise<Overlap[]> {
-  const found = hosts.map((host) => ({ userId: host.userId, ...inTheWay(host, time) }))
+  const found = placings.flatMap(({ event, time, userIds }) =>
+    hosts
+      .filter(({ userId }) => userIds?.includes(userId) ?? true)
+      .map((host) => ({ event, time, userId: host.userId, ...inTheWay(host, time) }))
+  )
   const events = new Map(
     (
       await findIn<EventRow>(
@@ -378,7 +400,7 @@ export async function readOverlaps(
     ).map((other) => [other.id, other])
   )
   return found
-    .flatMap(({ userId, rows, outside }) => [
+    .flatMap(({ event, time, userId, rows, outside }) => [
       ...rows.flatMap(({ eventId }): Overlap[] => {
         const other = events.get(eventId ?? "")
         const isNamed = other && (other.orgId === event.orgId || userId === actor?.userId)

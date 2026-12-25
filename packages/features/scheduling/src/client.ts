@@ -45,6 +45,8 @@ const reads = [
   "getEvent",
   "listEvents",
   "listAttendees",
+  "getSeries",
+  "listSeries",
   "getEventType",
   "listEventTypes",
   "listSchedules",
@@ -55,7 +57,7 @@ const reads = [
 export type ReadName = (typeof reads)[number]
 
 /** The lists that come a page at a time. */
-export type PagedName = "listBookings" | "listEvents" | "listAttendees" | "listEventTypes"
+export type PagedName = "listBookings" | "listEvents" | "listAttendees" | "listSeries" | "listEventTypes"
 
 /** The calls that change something. */
 export type WriteName = Exclude<CallName, ReadName>
@@ -81,7 +83,7 @@ export type Read<Answer = unknown> = {
 export type SchedulingState = {
   /** By `readKey`. */
   reads: Readonly<Record<string, Read>>
-  /** What's being changed or booked now, as the ids of the bookings, events, attendees, event types and schedules. */
+  /** What's being changed or booked now, as the ids of bookings, events, series, attendees, event types and schedules. */
   pending: readonly string[]
   /** Goes up with each `reset()`, when someone else signs in. */
   person: number
@@ -116,12 +118,13 @@ export function readKey(name: ReadName, input: object): string {
 
 type Answer = Record<string, unknown>
 type Row = { id?: string; viewer?: Viewer }
-type Rows = "bookings" | "events" | "attendees" | "eventTypes" | "schedules"
+type Rows = "bookings" | "events" | "attendees" | "series" | "eventTypes" | "schedules"
 
 const pagedRows: Partial<Record<ReadName, Rows>> = {
   listBookings: "bookings",
   listEvents: "events",
   listAttendees: "attendees",
+  listSeries: "series",
   listEventTypes: "eventTypes"
 }
 
@@ -132,11 +135,13 @@ const addIsHost = <Shown extends object>(shown: Shown): Shown => {
 
 /** Adds `isHost` to the answer's own `viewer`, or to the one of each row in a list. */
 function toShown(answer: unknown): Answer {
-  const { bookings, events, ...rest } = addIsHost((answer ?? {}) as Answer)
+  const { bookings, events, series, ...rest } = addIsHost((answer ?? {}) as Answer)
   return {
     ...rest,
     ...(Array.isArray(bookings) ? { bookings: bookings.map(addIsHost) } : {}),
-    ...(Array.isArray(events) ? { events: events.map(addIsHost) } : {})
+    ...(Array.isArray(events) ? { events: events.map(addIsHost) } : {}),
+    // One series, or a list of them.
+    ...(series === undefined ? {} : { series: Array.isArray(series) ? series.map(addIsHost) : series })
   }
 }
 
@@ -146,6 +151,7 @@ function follow(data: Answer, changed: Answer): Answer {
   for (const [one, many] of [
     ["booking", "bookings"],
     ["event", "events"],
+    ["series", "series"],
     ["eventType", "eventTypes"],
     ["schedule", "schedules"]
   ] as const) {
@@ -159,7 +165,7 @@ function follow(data: Answer, changed: Answer): Answer {
       Object.assign(next, { [one]: record }, viewer ? { viewer } : {}, one === "booking" ? { events } : {})
     }
     const rows = data[many]
-    if (Array.isArray(rows) && !data[one]) {
+    if (Array.isArray(rows) && (one === many || !data[one])) {
       next[many] = (rows as Answer[]).map((row) => {
         // A booking is beside its events in a list, and the others are the row itself.
         const isSame = (one === "booking" ? (row.booking as Row) : (row as Row)).id === record.id
@@ -190,7 +196,7 @@ const isUnanswered = (error: unknown) =>
 
 const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
 
-const idFields = ["eventId", "bookingId", "eventTypeId", "scheduleId"] as const
+const idFields = ["eventId", "seriesId", "bookingId", "eventTypeId", "scheduleId"] as const
 
 /** What a change is about, for `pending`. Something new has no id yet, so it goes by the name of its call. */
 function idsOf(name: WriteName, input: Answer): string[] {

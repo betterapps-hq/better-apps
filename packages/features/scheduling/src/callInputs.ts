@@ -55,6 +55,10 @@ type EventTypeInput<Time> = {
   availableDaysInFuture?: number | undefined
   maxPerDay?: number | null | undefined
   hours?: WeeklyHours | null | undefined
+  /** How someone's own appointments repeat, by an `RRULE` with no end, such as `FREQ=WEEKLY`. */
+  recurrence?: string | null | undefined
+  /** How many dates someone can book at once, when it has a `recurrence`. */
+  maxOccurrences?: number | undefined
   opensAt?: Time | null | undefined
   closesAt?: Time | null | undefined
   /** The most people at one time. Each time is for one booking, unless it's given. */
@@ -139,26 +143,44 @@ export type PersonInput =
 type OpenSlot<Time> = {
   eventTypeId: string
   eventId?: undefined
+  seriesId?: undefined
   startTime: Time
   hostId?: string | undefined
   /** Members of the organization who come along. Each of them gets a booking of their own. */
   attendeeIds?: readonly string[] | undefined
+  /** How many times over, when the event type has a `recurrence`. `startTime` is the first. */
+  recurrenceCount?: number | undefined
 }
 
 type PlaceInEvent<Time> = {
   eventId: string
   eventTypeId?: undefined
+  seriesId?: undefined
   /** The start that was shown, so nobody signs up for a time they haven't seen. */
   startTime?: Time | undefined
   hostId?: undefined
   attendeeIds?: undefined
+  recurrenceCount?: undefined
 }
 
-/** Books an open slot of an event type, or a place in an event that's on the calendar. */
+type EveryDate = {
+  seriesId: string
+  eventTypeId?: undefined
+  eventId?: undefined
+  startTime?: undefined
+  hostId?: undefined
+  attendeeIds?: undefined
+  recurrenceCount?: undefined
+}
+
+/** Books an open slot of an event type, a place in an event that's on the calendar, or every date of a class that's left. */
 export type BookInput<Fields = { additionalFields?: Record<string, unknown> }, Time = When> = (
   | OpenSlot<Time>
   | PlaceInEvent<Time>
+  | EveryDate
 ) & {
+  /** Books the other dates when some are taken or full. Without it, nothing is booked then. */
+  skipTaken?: boolean | undefined
   /** What a signed-in person's provider has, unless it's typed. Someone without an account has to type both. */
   name?: string | undefined
   email?: string | undefined
@@ -180,13 +202,17 @@ export type UpdateBookingInput<Fields = { additionalFields?: Record<string, unkn
   timeZone?: string | undefined
 } & Partial<Fields>
 
+/** Where a date moves to: another open slot, or another date of the same class, with the start that was shown. */
+export type NewTime<Time = When> =
+  | { startTime: Time; toEventId?: undefined }
+  | { toEventId: string; startTime?: Time | undefined }
+
 export type RescheduleBookingInput<Time = When> = BookingRef & {
   /** The date that moves, also when there's only one. */
   eventId: string
-  startTime: Time
   reason?: string | undefined
   allowConflicts?: boolean | undefined
-}
+} & NewTime<Time>
 
 export type RequestRescheduleInput<Time = When> = {
   bookingId: string
@@ -197,7 +223,14 @@ export type RequestRescheduleInput<Time = When> = {
   proposedTime?: { startTime: Time; endTime?: Time | undefined } | undefined
 }
 
-export type CancelBookingInput = BookingRef & { reason?: string | undefined }
+export type CancelBookingInput = BookingRef & {
+  /** Only this date and the later ones. Every date, unless it's given. */
+  fromEventId?: string | undefined
+  reason?: string | undefined
+}
+
+/** The same for one date. */
+export type CancelBookingEventInput = BookingRef & { eventId: string; reason?: string | undefined }
 
 export type AnswerInvitationInput<Time = When> = BookingRef & {
   answer: Answer
@@ -253,6 +286,10 @@ type EventInput<Time> = {
 /** An event for people to sign up for. Whoever makes it hosts it, unless `hosts` names others. */
 export type CreateEventInput<Data = { data?: Record<string, unknown> }, Time = When> = EventInput<Time> &
   Data & {
+    /** Repeats it by an `RRULE`, such as `FREQ=WEEKLY;BYDAY=TU,TH;COUNT=16`. Each date is an event of its own. */
+    recurrence?: string | undefined
+    /** Whether people sign up for all of its dates at once. By the date, unless it's given. */
+    bookedAsWhole?: boolean | undefined
     /** Which organization it's for. Only for the app's own server code. */
     orgId?: string | null | undefined
   }
@@ -264,8 +301,23 @@ export type UpdateEventInput<Data = { data?: Record<string, unknown> }, Time = W
   reason?: string | undefined
 } & Partial<EventInput<Time> & Data>
 
-export type InviteInput = {
-  eventId: string
+export type UpdateSeriesInput<Data = { data?: Record<string, unknown> }, Time = When> = {
+  seriesId: string
+  /** Only this date and the later ones. Every date that's ahead, unless it's given. */
+  fromEventId?: string | undefined
+  /** The same days with another end: a `COUNT` from the series' `startTime`, an `UNTIL`, or neither. */
+  recurrence?: string | undefined
+  reason?: string | undefined
+} & Partial<EventInput<Time> & Data>
+
+export type CancelSeriesInput = {
+  seriesId: string
+  /** Only this date and the later ones. Every date that's ahead, unless it's given. */
+  fromEventId?: string | undefined
+  reason?: string | undefined
+}
+
+type Invitation = {
   /** Members of the organization, or anyone with an address. */
   people: readonly (
     | { userId: string; name?: undefined; email?: undefined }
@@ -273,6 +325,15 @@ export type InviteInput = {
   )[]
   /** For everyone in this call. */
   comment?: string | undefined
+}
+
+export type InviteInput = Invitation & { eventId: string }
+
+/** Each of them is asked for every date that's ahead, with one booking. */
+export type InviteToSeriesInput = Invitation & {
+  seriesId: string
+  /** Only this date and the later ones. */
+  fromEventId?: string | undefined
 }
 
 export type ListAttendeesInput = PageInput & {
@@ -303,6 +364,8 @@ type ListInput<Data extends MaybeSchema> = PageInput & {
   data?: DataFilter<Data> | undefined
   hostId?: OneOrMore<string> | undefined
   eventTypeId?: OneOrMore<string> | undefined
+  /** The class it's a date of. */
+  seriesId?: OneOrMore<string> | undefined
   /** What the caller hosts or attends. */
   mine?: boolean | undefined
   updatedAfter?: When | undefined
@@ -316,6 +379,8 @@ export type ListEventsInput<Data extends MaybeSchema = MaybeSchema> = ListInput<
   /** `scheduled` unless it's given. */
   status?: OneOrMore<EventStatus> | undefined
 }
+
+export type ListSeriesInput<Data extends MaybeSchema = MaybeSchema> = ListEventsInput<Data>
 
 export type ListBookingsInput<
   Data extends MaybeSchema = MaybeSchema,
