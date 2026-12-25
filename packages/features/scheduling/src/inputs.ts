@@ -161,6 +161,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
   const eventType = {
     ...eventTypeDefaults,
     title,
+    scheduleId: id.nullish(),
     description: description.nullish(),
     hosts: z
       .array(
@@ -262,7 +263,21 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     eventDefaults: z.strictObject({ ...sharedDefaults, waitlist: waitlistDefaults.nullish() }),
     listSchedules: z.strictObject({ userId: id.optional() }).default({}),
     schedule: z.strictObject({ scheduleId: id }),
-    createSchedule: z.strictObject({ ...schedule, userId: id.optional() }),
+    createSchedule: z
+      .strictObject({
+        ...schedule,
+        isDefault: z.boolean().optional(),
+        userId: id.nullish(),
+        orgId: id.nullish()
+      })
+      .refine(({ userId, isDefault }) => userId === null || isDefault !== undefined, {
+        message: "Say whether it's their default schedule.",
+        path: ["isDefault"]
+      })
+      .refine(({ userId, orgId }) => userId === null || orgId === undefined, {
+        message: "Someone has the same hours in every organization. Only a location is in one.",
+        path: ["orgId"]
+      }),
     updateSchedule: z.strictObject({ ...z.object(schedule).partial().shape, scheduleId: id }),
     listEventTypes: z.strictObject({ ...page, isArchived: z.boolean().optional(), orgId: id.optional() }).default({}),
     eventType: z.strictObject({ eventTypeId: id }),

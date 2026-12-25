@@ -259,16 +259,11 @@ export type CreateEventTypeInput<Data = {
     orgId?: string | null | undefined;
 };
 
+// Warning: (ae-forgotten-export) The symbol "PersonScheduleInput" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "LocationScheduleInput" needs to be exported by the entry point index.d.ts
+//
 // @public (undocumented)
-export type CreateScheduleInput = {
-    name: string;
-    timeZone: string;
-    hours: WeeklyHours;
-    isDefault: boolean;
-    overrides?: readonly DateOverride[] | undefined;
-    maxPerDay?: number | null | undefined;
-    userId?: string | undefined;
-};
+export type CreateScheduleInput = PersonScheduleInput | LocationScheduleInput;
 
 // Warning: (ae-forgotten-export) The symbol "Scalar" needs to be exported by the entry point index.d.ts
 //
@@ -369,6 +364,7 @@ export type EventType<Data = unknown> = SharedSettings & {
     location: string | null;
     hosts: EventTypeHost[];
     availabilityMethod: AvailabilityMethod;
+    scheduleId: string | null;
     durationMinutes: number;
     intervalMinutes: number | null;
     bufferBefore: number;
@@ -625,7 +621,8 @@ export type RescheduleBookingInput<Time = When> = BookingRef & {
 // @public
 export type Schedule = {
     id: string;
-    userId: string;
+    userId: string | null;
+    orgId: string | null;
     name: string;
     timeZone: string;
     hours: WeeklyHours;
@@ -855,12 +852,12 @@ export type SchedulingOptions<TypeData extends MaybeSchema = MaybeSchema, Data e
     } & SchedulingSubject<TypeData, Data, Fields>> | undefined;
     canViewSchedules?: Check<{
         actor: Actor;
-        userId: string;
+        userId: string | null;
         scheduleId: string | null;
     }> | undefined;
     canManageSchedules?: Check<{
         actor: Actor;
-        userId: string;
+        userId: string | null;
         scheduleId: string | null;
     }> | undefined;
     getBusyTimes?: ((args: {
@@ -994,12 +991,10 @@ export type UpdateEventTypeInput<Data = {
     isArchived?: boolean | undefined;
 } & Partial<EventTypeInput<Time> & Data>;
 
-// @public (undocumented)
+// @public
 export type UpdateScheduleInput = {
     scheduleId: string;
-} & {
-    [Key in Exclude<keyof CreateScheduleInput, "userId">]?: CreateScheduleInput[Key] | undefined;
-};
+} & Partial<Omit<PersonScheduleInput, "userId" | "orgId">>;
 
 // @public (undocumented)
 export type UpdateSeriesInput<Data = {

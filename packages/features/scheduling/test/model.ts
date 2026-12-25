@@ -108,11 +108,21 @@ const isAbout = (override: DateOverride, date: string) =>
 const isDayOff = ({ overrides }: ModelSchedule, date: string) =>
   overrides.some((override) => override.hours.length === 0 && isAbout(override, date))
 
-/** Everything that happens between two moments, looked at a minute at a time. */
-export function modelOf(first: number, last: number, defaults: ReadonlyMap<string, ModelSchedule>) {
+/**
+ * Everything that happens between two moments, looked at a minute at a time. `locations` has the hours of the ones that
+ * event types are at now, by the ids of those.
+ */
+export function modelOf(
+  first: number,
+  last: number,
+  defaults: ReadonlyMap<string, ModelSchedule>,
+  locations: ReadonlyMap<string, ModelSchedule> = new Map()
+) {
   const events: ModelEvent[] = []
   const outside: ModelBusy[] = []
   const known = new Map<ModelEventType, Map<string, Uint8Array>>()
+  /** The same with a location's hours, by the hours of the host. */
+  const knownThere = new Map<ModelSchedule, Map<Uint8Array, Uint8Array>>()
 
   const mark = (minutes: Uint8Array, start: number, end: number, value: 0 | 1) =>
     void minutes.fill(value, Math.max(0, start - first), Math.max(0, end - first))
@@ -136,11 +146,15 @@ export function modelOf(first: number, last: number, defaults: ReadonlyMap<strin
 
   const weekly = (hours: WeeklyHours, date: number) => hours[weekdays[(((date + 4) % 7) + 7) % 7]!]
 
-  function openMinutes({ schedule, defaultSchedule }: Pick<ModelHost, "schedule" | "defaultSchedule">) {
-    const open = minutesIn(schedule.timeZone, (date) => {
+  /** The minutes that a schedule is open, by itself. */
+  const minutesOpen = (schedule: ModelSchedule) =>
+    minutesIn(schedule.timeZone, (date) => {
       const own = schedule.overrides.find((override) => isAbout(override, textOf(date)))
       return isDayOff(schedule, textOf(date)) ? [] : (own?.hours ?? weekly(schedule.hours, date))
     })
+
+  function openMinutes({ schedule, defaultSchedule }: Pick<ModelHost, "schedule" | "defaultSchedule">) {
+    const open = minutesOpen(schedule)
     if (schedule !== defaultSchedule) {
       eachDate(defaultSchedule.timeZone, (date) => {
         if (isDayOff(defaultSchedule, textOf(date))) {
@@ -172,6 +186,24 @@ export function modelOf(first: number, last: number, defaults: ReadonlyMap<strin
     }
     found.set(host.userId, open)
     return open
+  }
+
+  /** Which of those minutes the event type's location is open too. */
+  function openThere({ id }: ModelEventType, open: Uint8Array): Uint8Array {
+    const location = locations.get(id)
+    if (!location) {
+      return open
+    }
+    const found = knownThere.get(location) ?? new Map<Uint8Array, Uint8Array>()
+    knownThere.set(location, found)
+    const before = found.get(open)
+    if (before) {
+      return before
+    }
+    const there = minutesOpen(location)
+    const both = open.map((isOpen, index) => Math.min(isOpen, there[index]!))
+    found.set(open, both)
+    return both
   }
 
   /** What keeps someone from hosting: what they host with its breaks, what they booked, and what the app says. */
@@ -234,7 +266,7 @@ export function modelOf(first: number, last: number, defaults: ReadonlyMap<strin
     { now, isStaff, leaveOut = null }: Asking
   ): number | null {
     const { timeZone } = host.schedule
-    const open = openFor(eventType, host)
+    const open = openThere(eventType, openFor(eventType, host))
     const end = start + eventType.durationMinutes
     if (start < first || open.subarray(start - first, end - first).includes(0)) {
       return null

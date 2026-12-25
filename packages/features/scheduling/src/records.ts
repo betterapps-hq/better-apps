@@ -15,10 +15,13 @@ export type DateOverride = {
   | { date?: undefined; /** Both days are part of it. */ from: string; to: string }
 )
 
-/** The hours a person can be booked. */
+/** The hours a person can be booked, or when a location is open. */
 export type Schedule = {
   id: string
-  userId: string
+  /** Whose they are, or `null` for a location's. */
+  userId: string | null
+  /** A location's organization. `null` for a person's, which count in every organization they're in. */
+  orgId: string | null
   name: string
   timeZone: string
   hours: WeeklyHours
@@ -104,6 +107,8 @@ export type EventType<Data = unknown> = SharedSettings & {
   location: string | null
   hosts: EventTypeHost[]
   availabilityMethod: AvailabilityMethod
+  /** The hours of the location it's at. `null` without one, and for anyone but its hosts and managers. */
+  scheduleId: string | null
   durationMinutes: number
   intervalMinutes: number | null
   bufferBefore: number

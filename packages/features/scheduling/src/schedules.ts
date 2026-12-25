@@ -1,13 +1,13 @@
 import { change, claim, create, send } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { withoutUndefined, type Config } from "./config.js"
-import { engineOf, findById, requireActor, type Context, type Engine } from "./engine.js"
+import { engineOf, findById, orgOf, requireActor, type Context, type Engine } from "./engine.js"
 import { forbid, notFound, refuseInput, SchedulingError } from "./errors.js"
 import type { Parsed } from "./inputs.js"
 import { makeChange } from "./makeChange.js"
 import type { Schedule } from "./records.js"
-import { canManageSchedule, canViewSchedule, runHook } from "./rules.js"
-import { scheduleModel, type ScheduleRow } from "./schema.js"
+import { aboutSchedule, canManageSchedule, runHook, scheduleStanding } from "./rules.js"
+import { eventTypeModel, scheduleModel, type ScheduleRow } from "./schema.js"
 import { toSchedule } from "./views.js"
 
 export async function listSchedules(
@@ -18,8 +18,8 @@ export async function listSchedules(
   const engine = engineOf(config, context)
   const userId =
     input.userId ?? (engine.trusted ? refuseInput("Name whose they are.", ["userId"]) : requireActor(engine).userId)
-  const canManage = await canManageSchedule(engine, { userId, scheduleId: null })
-  if (!canManage && !(await canViewSchedule(engine, { userId, scheduleId: null }))) {
+  const { canView, canManage } = await scheduleStanding(engine, { userId, orgId: null, id: null })
+  if (!canView) {
     requireActor(engine)
     forbid("You can't see this person's hours.")
   }
@@ -31,17 +31,16 @@ export async function listSchedules(
       { field: "id", direction: "asc" }
     ]
   })
-  const seen = await Promise.all(rows.map(async ({ id }) => canViewSchedule(engine, { userId, scheduleId: id })))
-  const schedules = rows.filter((_, index) => seen[index]).map(toSchedule)
+  const standings = await Promise.all(rows.map(async (row) => scheduleStanding(engine, aboutSchedule(row))))
+  const schedules = rows.filter((_, index) => standings[index]?.canView).map(toSchedule)
   // The one that counts comes first.
   return { schedules: schedules.sort((a, b) => Number(b.isDefault) - Number(a.isDefault)), canManage }
 }
 
 async function openSchedule(engine: Engine, scheduleId: string): Promise<{ row: ScheduleRow; canManage: boolean }> {
   const row = (await findById<ScheduleRow>(engine.db, scheduleModel, scheduleId)) ?? notFound("schedule")
-  const about = { userId: row.userId, scheduleId }
-  const canManage = await canManageSchedule(engine, about)
-  return canManage || (await canViewSchedule(engine, about)) ? { row, canManage } : notFound("schedule")
+  const { canView, canManage } = await scheduleStanding(engine, aboutSchedule(row))
+  return canView ? { row, canManage } : notFound("schedule")
 }
 
 export async function getSchedule(
@@ -55,7 +54,17 @@ export async function getSchedule(
 
 async function openToChange(engine: Engine, scheduleId: string): Promise<ScheduleRow> {
   const { row, canManage } = await openSchedule(engine, scheduleId)
-  return canManage ? row : forbid("You can't change this person's hours.")
+  return canManage ? row : forbid("You can't change these hours.")
+}
+
+/** Refuses what's about one person for a location, which nobody books and which hosts nothing. */
+function requirePerson({ isDefault, maxPerDay }: Pick<Parsed<"updateSchedule">, "isDefault" | "maxPerDay">): void {
+  if (isDefault) {
+    refuseInput("A location's hours can't be someone's default schedule.", ["isDefault"])
+  }
+  if (typeof maxPerDay === "number") {
+    refuseInput("A location has no daily limit. It's for a person, or an event type.", ["maxPerDay"])
+  }
 }
 
 /** Nobody has two defaults, so the one they have stops being it before another becomes it. */
@@ -72,16 +81,27 @@ export async function createSchedule(
   asked: Parsed<"createSchedule">
 ): Promise<{ schedule: Schedule }> {
   const engine = engineOf(config, context)
-  const owner =
-    asked.userId ?? (engine.trusted ? refuseInput("Name whose it is.", ["userId"]) : requireActor(engine).userId)
-  if (!(await canManageSchedule(engine, { userId: owner, scheduleId: null }))) {
+  if (!engine.trusted && asked.orgId !== undefined) {
+    refuseInput("Only the app's server can say which organization it's for.", ["orgId"])
+  }
+  const nameOwner = () =>
+    engine.trusted
+      ? refuseInput("Name whose it is, or `null` for a location's.", ["userId"])
+      : requireActor(engine).userId
+  const owner = asked.userId === undefined ? nameOwner() : asked.userId
+  const orgId = asked.orgId ?? orgOf(engine.actor)
+  if (!(await canManageSchedule(engine, aboutSchedule({ userId: owner, orgId, id: null })))) {
     requireActor(engine)
-    forbid("You can't change this person's hours.")
+    forbid("You can't change these hours.")
   }
   const input = await runHook(engine, "createSchedule", { ...asked, userId: owner }, config.inputs.createSchedule)
+  const userId = input.userId === undefined ? owner : input.userId
+  if (userId === null) {
+    requirePerson(input)
+  }
   return makeChange(engine, async (draft) => {
-    const { name, timeZone, hours, overrides = [], maxPerDay = null, isDefault } = input
-    const userId = input.userId ?? owner
+    const { name, timeZone, hours, overrides = [], maxPerDay = null } = input
+    const isDefault = input.isDefault === true && userId !== null
     if (isDefault) {
       draft.first.push(clearDefault(userId))
       claim(draft, scheduleModel, [{ field: "defaultKey", value: userId }])
@@ -89,6 +109,7 @@ export async function createSchedule(
     const row = create<ScheduleRow>(draft, scheduleModel, {
       id: crypto.randomUUID(),
       userId,
+      orgId: userId === null ? (input.orgId ?? orgOf(engine.actor)) : null,
       name,
       timeZone,
       hours,
@@ -113,6 +134,9 @@ export async function updateSchedule(
   const input = await runHook(engine, "updateSchedule", asked, config.inputs.updateSchedule, {
     schedule: toSchedule(before)
   })
+  if (before.userId === null) {
+    requirePerson(input)
+  }
   return makeChange(engine, async (draft) => {
     const row = (await findById<ScheduleRow>(engine.db, scheduleModel, before.id)) ?? notFound("schedule")
     const { scheduleId: _, ...fields } = input
@@ -122,7 +146,7 @@ export async function updateSchedule(
       return { schedule: toSchedule(row) }
     }
     const { isDefault, ...columns } = update
-    if (isDefault === true && row.defaultKey === null) {
+    if (isDefault === true && row.defaultKey === null && row.userId !== null) {
       draft.first.push(clearDefault(row.userId))
       claim(draft, scheduleModel, [{ field: "defaultKey", value: row.userId }])
     }
@@ -136,18 +160,33 @@ export async function updateSchedule(
   })
 }
 
+/** Refuses to delete a location's hours while something goes by them, or it would be open day and night. */
+async function requireUnused({ db }: Engine, scheduleId: string): Promise<void> {
+  const where = [{ field: "scheduleId", value: scheduleId }]
+  if (await db.findOne({ model: eventTypeModel, where, select: ["id"] })) {
+    throw new SchedulingError("CONFLICT", "An event type goes by these hours. Give it others first.")
+  }
+}
+
 export async function deleteSchedule(config: Config, context: Context, asked: Parsed<"schedule">): Promise<void> {
   const engine = engineOf(config, context)
   const row = await openToChange(engine, asked.scheduleId)
   await runHook(engine, "deleteSchedule", asked, config.inputs.schedule, { schedule: toSchedule(row) })
+  await requireUnused(engine, row.id)
   // The condition is part of the delete, so a schedule that becomes the default meanwhile stays.
-  const deleted = await engine.db.deleteMany({
-    model: scheduleModel,
-    where: [
-      { field: "id", value: row.id },
-      { field: "defaultKey", value: null }
-    ]
-  })
+  const deleted = await engine.db
+    .deleteMany({
+      model: scheduleModel,
+      where: [
+        { field: "id", value: row.id },
+        { field: "defaultKey", value: null }
+      ]
+    })
+    .catch(async (error: unknown) => {
+      // The database keeps one that an event type started to use meanwhile.
+      await requireUnused(engine, row.id)
+      throw error
+    })
   if (deleted === 0) {
     throw new SchedulingError("CONFLICT", "This is the default schedule. Make another one the default first.")
   }
