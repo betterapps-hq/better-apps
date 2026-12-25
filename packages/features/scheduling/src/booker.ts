@@ -1,11 +1,11 @@
 // Who a booking is for, and what the call that makes one answers.
-import { showBooking, standingsIn, type OpenBooking } from "./access.js"
+import { showBooking, standingsIn, withClasses, type OpenBooking } from "./access.js"
 import { byStaff, claim, logEvent, send, type Draft } from "./change.js"
 import { toText } from "./changesIn.js"
 import { membersAmong, requireActor, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
 import type { Parsed } from "./inputs.js"
-import { loadBooking, readDirectory, type BookedEvent, type LoadedBooking, type LoadedEvent } from "./load.js"
+import { loadBooking, peopleIn, readDirectory, type BookedEvent, type LoadedBooking, type LoadedEvent } from "./load.js"
 import { aboutBooking } from "./messages.js"
 import { addBooking, toBooker, type Booker } from "./newEvent.js"
 import type { Refusal } from "./notice.js"
@@ -102,13 +102,10 @@ export async function answerWith(
   loaded: LoadedBooking,
   { isForPerson, overlaps = [] }: { isForPerson: boolean; overlaps?: Overlap[] }
 ): Promise<Booked> {
-  const directory = await readDirectory(
-    engine,
-    loaded.events.flatMap(({ hosts }) => hosts.map(({ userId }) => userId))
-  )
+  const directory = await readDirectory(engine, peopleIn(loaded.events))
   const standings = await standingsIn(engine, loaded.events, directory, { hasKey: !isForPerson })
-  const opened: OpenBooking = { ...loaded, directory, standings, hasKey: !isForPerson }
-  const { booking, events } = showBooking(engine, opened)
+  const [opened] = await withClasses(engine, [{ ...loaded, directory, standings }], directory)
+  const { booking, events } = showBooking(engine, opened!)
   return { booking, events, key: isForPerson && !engine.trusted ? null : loaded.booking.key, overlaps }
 }
 

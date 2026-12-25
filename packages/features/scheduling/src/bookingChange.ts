@@ -46,7 +46,7 @@ export async function changeOpened<Input extends OfBooking>(
   const before = await openBooking(engine, asked)
   allow(before, asked)
   const input = await runHook(engine, name, check ? await check(asked) : asked, schema, {
-    booking: toBooking(before),
+    booking: toBooking(before, before.directory),
     events: before.events.map((event) => toBookingEvent(event, before.directory, { now: engine.now }))
   })
   const previousKey = before.booking.key

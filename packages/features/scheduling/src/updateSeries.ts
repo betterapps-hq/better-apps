@@ -6,7 +6,6 @@ import {
   changeSeries,
   logEvent,
   logSeries,
-  send,
   settleSeries,
   type Draft
 } from "./change.js"
@@ -18,10 +17,10 @@ import { forbid, refuseInput } from "./errors.js"
 import { withSettings } from "./eventTypes.js"
 import { readHostDays } from "./getAvailability.js"
 import type { Parsed } from "./inputs.js"
-import { hostsIn, partOfIt, readDirectory, type HostedEvent, type LoadedEvent } from "./load.js"
+import { hostsIn, isMovedAlone, partOfIt, readDirectory, type HostedEvent, type LoadedEvent } from "./load.js"
 import { addDays, asPicked, dateAt, daysAfter, localTimeAt, minute, momentOfLocal } from "./localTime.js"
 import { aboutSeries } from "./messages.js"
-import { isWaitingForTime, refuse } from "./notice.js"
+import { isWaitingForTime, refuse, refuseClassSettings } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { addHost, clearRequest, giveTurnsFor, hostIds, occupyHosts, takeOffHosts, takeTurnsBack } from "./places.js"
 import type { Overlap } from "./records.js"
@@ -37,7 +36,16 @@ import {
 } from "./schema.js"
 import { addDates, addSeriesHosts, horizonOf, overlapsAmong, readLastPosition, setSeriesTimer } from "./series.js"
 import type { OpenSeries, ShownSeries } from "./seriesAccess.js"
-import { changeOpened, endDates, isOn, newReach, readReached, tellCancelled, type Reached } from "./seriesDates.js"
+import {
+  changeOpened,
+  endDates,
+  isOn,
+  newReach,
+  readReached,
+  tellCancelled,
+  tellExtended,
+  type Reached
+} from "./seriesDates.js"
 import { reachPeople, type Reach } from "./seriesPeople.js"
 import { endPlan, movePlan, plannedFrom, type Plan } from "./seriesTimes.js"
 import { setTimer } from "./timers.js"
@@ -82,9 +90,6 @@ type DateChange = {
   /** Until when the time of its hosts is held, while it's a request. */
   heldUntil: Date | null
 }
-
-const isMovedAlone = ({ startTime, originalStartTime }: EventRow) =>
-  originalStartTime !== null && startTime.getTime() !== originalStartTime.getTime()
 
 const lengthOf = ({ startTime, endTime }: Pick<EventRow, "startTime" | "endTime">) =>
   endTime.getTime() - startTime.getTime()
@@ -357,6 +362,9 @@ export async function updateSeries(
         "recurrence"
       ])
     }
+    if (series.bookedAsWhole && fromEventId !== undefined) {
+      refuseClassSettings(input)
+    }
     const reached = await readReached(engine, series, fromEventId)
     const { dates, ahead } = reached
     if (dates.length === 0 && recurrence === undefined) {
@@ -492,14 +500,12 @@ export async function updateSeries(
         update: { updatedAt: now }
       })
     }
-    await reachPeople(draft, reach, ahead)
+    await reachPeople(draft, reach, loaded, ahead)
     if (ended.length > 0) {
-      const ids = waiting.map(({ event }) => event.id)
-      await tellCancelled(draft, { loaded, directory, reason }, ended, ids)
+      const isOver = more.length === 0 && !ahead.some(isOn)
+      await tellCancelled(draft, { loaded, directory, reason }, ended, { waiting, isOver })
     }
-    if (more.length > 0) {
-      send(draft, "series.extended", aboutSeries(loaded, more, directory))
-    }
+    await tellExtended(draft, { loaded, directory }, more)
     return { overlaps: await overlapsOf(engine, series, changes, { added: more, ended }) }
   }
   const check = async (input: typeof asked) => {

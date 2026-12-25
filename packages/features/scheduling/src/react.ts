@@ -109,7 +109,13 @@ export type BookSeriesInput<App> = Omit<
 >
 
 /** An event whose people to show. Someone who's in it without an account needs their booking's `key`. */
-export type AttendeesTarget = { eventId: string; key?: string | undefined }
+export type AttendeesTarget = { eventId: string; seriesId?: undefined; key?: string | undefined }
+
+/** A class that's booked as a whole, whose people to show. */
+export type SeriesAttendeesTarget = { seriesId: string; eventId?: undefined; key?: undefined }
+
+/** Which of a class's people to show. */
+export type SeriesAttendeesFilter<App = BetterApp> = Omit<ReadInput<App, "listSeriesAttendees">, "seriesId">
 
 /** Which of an event's people to show. */
 export type AttendeesFilter<App = BetterApp> = Omit<ReadInput<App, "listAttendees">, "eventId" | "key">
@@ -202,6 +208,8 @@ export type SchedulingHooks<App = BetterApp> = {
       book(input?: BookSeriesInput<App>): Written<App, "book">
       /** Invites a list of any length, in groups that fit, for every date that's ahead. For hosts and managers. */
       invite(input: Omit<InputOf<App, "inviteToSeries">, "seriesId">): Written<App, "inviteToSeries">
+      /** Gives everyone in a list of any length a place at once, while there are seats. For hosts and managers. */
+      addAttendees(input: Omit<InputOf<App, "addSeriesAttendees">, "seriesId">): Written<App, "addSeriesAttendees">
       /** Changes every date that's ahead, or those from a `fromEventId` on. */
       update(input: Omit<InputOf<App, "updateSeries">, "seriesId">): Written<App, "updateSeries">
       /** Cancels every date that's ahead, or those from a `fromEventId` on. */
@@ -226,6 +234,15 @@ export type SchedulingHooks<App = BetterApp> = {
       /** Says whether some of them came. `null` takes that back. For hosts and managers. */
       mark(attendees: Listed | readonly Listed[], attended: boolean | null): Written<App, "markAttendance">
     }
+  /** Who's in a class that's booked as a whole, for its hosts and managers. */
+  useAttendees(
+    target: SeriesAttendeesTarget,
+    filter?: SeriesAttendeesFilter<App>
+  ): PagedResult & {
+    attendees: Field<App, "listSeriesAttendees", "attendees">
+    /** How many have each status, and gave each answer for its next date. */
+    counts: Field<App, "listSeriesAttendees", "counts">
+  }
   /** Something people can book, such as "Intro call". */
   useEventType(eventTypeId: string | null): ReadResult &
     WriteResult & {
@@ -589,13 +606,12 @@ function useBookings(filter: ReadInput<BetterApp, "listBookings"> | null = {}) {
   return { bookings, ...result, ...calls, ...writes }
 }
 
-type Invited = Pick<OutputOf<BetterApp, "invite">, "bookings" | "alreadyIn">
+type Invited<Person> = Pick<OutputOf<BetterApp, "invite">, "bookings"> & { alreadyIn: Person[] }
 
-const joinInvited = (answers: readonly Invited[] | null): Invited | null =>
-  answers && {
-    bookings: answers.flatMap(({ bookings }) => bookings),
-    alreadyIn: answers.flatMap(({ alreadyIn }) => alreadyIn)
-  }
+const joinInvited = <Person>(answers: readonly Invited<Person>[]): Invited<Person> => ({
+  bookings: answers.flatMap(({ bookings }) => bookings),
+  alreadyIn: answers.flatMap(({ alreadyIn }) => alreadyIn)
+})
 
 function useEvent(eventId: string | null) {
   const { scheduling, about, data, result } = useRead("getEvent", eventId === null ? null : { eventId })
@@ -611,8 +627,10 @@ function useEvent(eventId: string | null) {
           ...input,
           startTime
         }),
-      invite: async ({ people, ...input }: { people: readonly unknown[] } & AnyInput) =>
-        joinInvited(await writeGroups("invite", "people", people, { eventId, ...input })),
+      invite: async ({ people, ...input }: { people: readonly unknown[] } & AnyInput) => {
+        const answers = await writeGroups("invite", "people", people, { eventId, ...input })
+        return answers && joinInvited(answers)
+      },
       update: async (input: AnyInput) => write("updateEvent", { eventId, ...input }),
       cancel: async (input: AnyInput = {}) => write("cancelEvent", { eventId, ...input })
     }),
@@ -643,8 +661,14 @@ function useSeries(seriesId: string | null) {
     () => ({
       book: async (input: AnyInput = {}) =>
         write("book", { seriesId, ...(input.person ? {} : { timeZone: browserTimeZone() }), ...input }),
-      invite: async ({ people, ...input }: { people: readonly unknown[] } & AnyInput) =>
-        joinInvited(await writeGroups("inviteToSeries", "people", people, { seriesId, ...input })),
+      invite: async ({ people, ...input }: { people: readonly unknown[] } & AnyInput) => {
+        const answers = await writeGroups("inviteToSeries", "people", people, { seriesId, ...input })
+        return answers && joinInvited(answers)
+      },
+      addAttendees: async ({ people }: { people: readonly unknown[] }) => {
+        const answers = await writeGroups("addSeriesAttendees", "people", people, { seriesId })
+        return answers && { ...joinInvited(answers), noRoom: answers.flatMap(({ noRoom }) => noRoom) }
+      },
       update: async (input: AnyInput) => write("updateSeries", { seriesId, ...input }),
       cancel: async (input: AnyInput = {}) => write("cancelSeries", { seriesId, ...input })
     }),
@@ -671,8 +695,16 @@ function useSeriesList(filter: ReadInput<BetterApp, "listSeries"> | null = {}) {
   return { series, ...result, ...calls, ...writes }
 }
 
-function useAttendees(target: AttendeesTarget | null, filter: AttendeesFilter = {}) {
-  const { scheduling, about, data, result } = usePages("listAttendees", target && { ...filter, ...target })
+function useAttendees(
+  target: AttendeesTarget | SeriesAttendeesTarget | null,
+  filter: AttendeesFilter | SeriesAttendeesFilter = {}
+) {
+  // Both answer with a page of people, and take the same besides what they're about.
+  const name = (target?.seriesId === undefined ? "listAttendees" : "listSeriesAttendees") as "listAttendees"
+  const { scheduling, about, data, result } = usePages(
+    name,
+    target && ({ ...filter, ...target } as ReadInput<BetterApp, "listAttendees">)
+  )
   const { eventId = "" } = target ?? {}
   const { writeGroups, writes } = useWrites(scheduling, about, [eventId])
   const mark = useCallback(

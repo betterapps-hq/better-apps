@@ -22,7 +22,7 @@ export async function cancelSeries(
     config.inputs.cancelSeries,
     async (draft, { loaded, directory }, { fromEventId, reason = null }) => {
       const { series } = loaded
-      const { dates, from } = await readReached(engine, series, fromEventId)
+      const { dates, ahead, from } = await readReached(engine, series, fromEventId)
       const plan = stopPlan(series, from)
       const waiting = dates.filter(isWaitingForTime)
       const ending = dates.filter((date) => isOn(date) || waiting.includes(date))
@@ -38,8 +38,7 @@ export async function cancelSeries(
       logSeries(draft, series, "cancelled")
       setSeriesTimer(draft, series)
       await settleSeries(draft)
-      const ids = waiting.map(({ event }) => event.id)
-      await tellCancelled(draft, { loaded, directory, reason }, ending, ids)
+      await tellCancelled(draft, { loaded, directory, reason }, ending, { waiting, isOver: !ahead.some(isOn) })
       return {}
     }
   )

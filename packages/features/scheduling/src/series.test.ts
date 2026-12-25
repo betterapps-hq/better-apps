@@ -344,10 +344,17 @@ describe("who sees a class", () => {
   })
 
   it("closes its sign-up with the settings that its dates have", async () => {
-    const { test, see } = await open({ recurrence: "FREQ=WEEKLY;COUNT=2", closesAt: at("2027-01-06T00:00") })
+    const { test, dates, see } = await open({ recurrence: "FREQ=WEEKLY;COUNT=2", closesAt: at("2027-01-06T00:00") })
     expect((await see(guest)).viewer.canBook).toBe(true)
+    // Whoever was invited to a date can still say yes, also by booking it.
+    const next = (await dates())[1]!
+    await test.api.invite({ eventId: next.id, people: [{ userId: "theo" }] }, test.as("maya"))
     await test.goTo(at("2027-01-06T01:00"))
     expect((await see(guest)).viewer.canBook).toBe(false)
+    expect((await see(test.as("theo"))).viewer.canBook).toBe(true)
+    expect((await test.api.getEvent({ eventId: next.id }, test.as("theo"))).viewer.canBook).toBe(true)
+    await test.api.book({ eventId: next.id }, test.as("theo"))
+    expect((await see(test.as("theo"))).viewer.canBook).toBe(false)
   })
 
   it("can't be booked again by someone who has every date", async () => {

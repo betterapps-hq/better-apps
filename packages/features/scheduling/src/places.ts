@@ -6,10 +6,12 @@ import { findIn, isPresent, unique, type Engine } from "./engine.js"
 import {
   forgetOldTime,
   isIn,
+  isInWhole,
   isMadeByHost,
   notRunOut,
   partOfIt,
   type BookedEvent,
+  type Crowd,
   type HostedEvent,
   type LoadedEvent,
   type Placed
@@ -90,12 +92,14 @@ export function takeOffHosts(draft: Draft, loaded: Pick<LoadedEvent, "hosts">, u
 /** Someone's status as it changes, for how many people the event has. */
 type Status = AttendeeRow["status"] | null
 
-/** Counts someone who joins an event, leaves it, or gets their yes. */
-function count({ crowd }: Pick<LoadedEvent, "crowd">, before: Status, after: Status): void {
+/** Counts someone who joins an event or a class, leaves it, or gets their yes. */
+export function countIn(crowd: Crowd, before: Status, after: Status): void {
   const isTaken = (status: Status) => Number(status !== null && isIn({ status }))
   crowd.coming += Number(after === "confirmed") - Number(before === "confirmed")
   crowd.taken += isTaken(after) - isTaken(before)
 }
+
+const count = ({ crowd }: Pick<LoadedEvent, "crowd">, before: Status, after: Status) => countIn(crowd, before, after)
 
 /** Changes someone's place, and what the event says about how many are coming. */
 export function setPlace(draft: Draft, loaded: LoadedEvent, place: AttendeeRow, update: Partial<AttendeeRow>): void {
@@ -147,6 +151,8 @@ export function occupyHosts(draft: Draft, { event, hosts }: Pick<LoadedEvent, "e
 /**
  * Takes everyone in an event along to its own times. Those who wait for a host get their place, since a host agreed to
  * the time by picking it. None of them takes a number, so a class of 1,000 people moves in as many statements as a call.
+ * In a class that's booked as a whole, one date says nothing about who's in the class. So requests stay open there, and
+ * someone who said no to this date stays free.
  */
 export function bringEveryone(
   draft: Draft,
@@ -157,6 +163,22 @@ export function bringEveryone(
   const { startTime, endTime } = loaded.event
   const updatedAt = draft.engine.now
   const time = { startTime, reason, updatedAt, ...(isMoved ? forgetOldTime : {}) }
+  if (isInWhole(loaded)) {
+    const isComing: Where = { field: "answer", operator: "in", value: ["yes", "maybe"] }
+    const coming = people.filter((one) => one.place.answer !== "no")
+    changeEveryone(draft, loaded, people, { status: partOfIt }, time)
+    changeEveryone(
+      draft,
+      loaded,
+      coming,
+      { status: ["confirmed", "pending"], where: [isComing] },
+      { busyFrom: startTime, busyTo: endTime }
+    )
+    if (isMoved) {
+      changeEveryone(draft, loaded, people, { status: ["declined", "cancelled"] }, { startTime })
+    }
+    return
+  }
   const place = { status: "confirmed", endedBy: null, endedById: null } as const
   const waiting = people.filter((one) => one.place.status === "pending" && !except.includes(one.place)).length
   // One that ran out is over, also when nothing has saved that yet.
@@ -178,7 +200,10 @@ export function bringEveryone(
   loaded.crowd.coming += waiting
 }
 
-/** Frees everyone in an event that ends. Their rows say they were in it, so it can come back with them. */
+/**
+ * Frees everyone in an event that ends. Their rows say they were in it, so it can come back with them. For a class that's
+ * booked as a whole they're still in the class, also while they wait for a yes.
+ */
 export function freeEveryone(
   draft: Draft,
   loaded: LoadedEvent,
@@ -187,6 +212,10 @@ export function freeEveryone(
   except: readonly AttendeeRow[] = []
 ): void {
   const updatedAt = draft.engine.now
+  if (isInWhole(loaded)) {
+    changeEveryone(draft, loaded, people, { status: partOfIt }, { busyFrom: null, busyTo: null, updatedAt })
+    return
+  }
   const free = { busyFrom: null, busyTo: null, answerBy: null, updatedAt }
   const waiting = people.filter(({ place }) => place.status === "pending" && !except.includes(place)).length
   changeEveryone(draft, loaded, people, { status: ["confirmed", "invited"], except }, free)
@@ -300,6 +329,8 @@ export function addPlace(
   const { now } = draft.engine
   const { userId, email } = booking
   const isComing = status === "confirmed"
+  // A date of a class can be cancelled, and then they're in it for when it comes back.
+  const isBusy = isComing && event.status === "scheduled"
   const place = create(draft, attendeeModel, {
     ...newRow(
       event,
@@ -308,8 +339,8 @@ export function addPlace(
         bookingId: booking.id,
         userId,
         email: userId === null ? email : null,
-        busyFrom: isComing ? event.startTime : null,
-        busyTo: isComing ? event.endTime : null,
+        busyFrom: isBusy ? event.startTime : null,
+        busyTo: isBusy ? event.endTime : null,
         busyNumber: takesNumber && userId !== null ? takeNumber(draft, userId) : null
       },
       now
@@ -460,9 +491,13 @@ export const holdOf = ({ hosts }: Pick<LoadedEvent, "hosts">): Exclude<Hold, nul
 /** Takes the next number of someone who picks a time themselves, when they have an account. */
 export function takeOwnNumber(draft: Draft, place: AttendeeRow): void {
   const { userId, busyNumber } = place
-  if (userId !== null && busyNumber === null) {
+  // One is enough for all their dates, and rows that take none can all be saved in one statement.
+  if (userId === null || draft.numbered.has(userId)) {
+    return
+  }
+  if (busyNumber === null) {
     changePlace(draft, place, { busyNumber: takeNumber(draft, userId) })
-  } else if (userId !== null) {
+  } else {
     takeNextNumbers(draft, [userId])
   }
 }

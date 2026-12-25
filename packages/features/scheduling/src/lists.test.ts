@@ -108,6 +108,44 @@ describe("listBookings", () => {
     expect((await test.api.listBookings({ orgId: "acme" })).bookings).toHaveLength(1)
   })
 
+  it("keeps to the organization someone is in, with a status too", async () => {
+    const test = setup()
+    const { event } = await test.api.createEvent(
+      { title: "Open mat", startTime: dayAt(6), durationMinutes: 60, capacity: 5 },
+      test.as("maya")
+    )
+    await test.api.invite({ eventId: event.id, people: [{ userId: "theo" }] }, test.as("maya"))
+    const list = async (input: object, orgId: string) =>
+      (await test.api.listBookings(input, { actor: { ...test.identity.actor("theo"), orgId } })).bookings.length
+    for (const input of [{}, { status: "invited" }, { status: ["invited", "declined", "cancelled"] }]) {
+      expect(await list(input, "acme")).toBe(1)
+      expect(await list(input, "globex")).toBe(0)
+    }
+  })
+
+  it("asks for any statuses in a query that's short enough for Cloudflare D1", async () => {
+    const test = setup({
+      additionalFields: z.object({ studio: z.string() }),
+      canViewBooking: () => [{ additionalFields: { studio: ["north"] } }, { hostId: "theo" }, { hostId: "priya" }]
+    })
+    const { id: eventTypeId } = await openForBooking(test)
+    const { events } = await test.api.book(
+      { eventTypeId, startTime: dayAt(5), ...visitor, additionalFields: { studio: "north" } },
+      guest
+    )
+    const eventId = events[0]!.id
+    const all = ["confirmed", "pending", "invited", "declined", "cancelled"] as const
+    const counted = limitQueries(test.database)
+    for (let which = 1; which < 2 ** all.length; which += 1) {
+      const status = all.filter((_, index) => Math.floor(which / 2 ** index) % 2 === 1)
+      const about = { search: "vic", updatedAfter: dayAt(1), additionalFields: { studio: "north" }, eventId }
+      const { result } = await counted(async () =>
+        test.api.listBookings({ status, ...about, limit: 100 }, test.as("maya"))
+      )
+      expect(result.bookings).toHaveLength(status.includes("confirmed") ? 1 : 0)
+    }
+  })
+
   it("leaves nothing out and shows nothing twice when a rule lets a few through", async () => {
     const test = setup({
       additionalFields: z.object({ vip: z.boolean() }),
@@ -129,6 +167,48 @@ describe("listBookings", () => {
       cursor = page.cursor
     }
     expect(found).toEqual(vips)
+  })
+
+  it("has the same bookings whichever way it's paged, near and far ahead", async () => {
+    const test = setup()
+    const klass = { durationMinutes: 60, capacity: 20, isPublic: true, timeZone: "Europe/London" }
+    const ofMaya: string[] = []
+    // Some start this week, and others months from now.
+    for (const [index, day] of ["01-05", "01-08", "01-14", "02-20", "05-01"].entries()) {
+      const repeats = { recurrence: `FREQ=WEEKLY;COUNT=${3 + index}`, bookedAsWhole: index % 2 === 1 }
+      const { seriesId } = await test.api.createEvent(
+        { ...klass, title: day, startTime: `2027-${day}T1${index}:00`, hosts: [{ userId: "maya" }], ...repeats },
+        test.as("ada")
+      )
+      ofMaya.push(seriesId!)
+      for (const name of ["a", "b", "c", "d"].slice(index % 3)) {
+        await test.api.book({ seriesId: seriesId!, name, email: `${name}${day}@client.test` }, guest)
+      }
+    }
+    const list = async (input: object) => test.api.listBookings(input, test.as("maya"))
+    const times = { from: "2027-01-01T00:00:00Z", to: "2027-09-01T00:00:00Z" }
+    const filters = [
+      {},
+      times,
+      { seriesId: ofMaya[3]! },
+      { seriesId: ofMaya },
+      { hostId: "maya" },
+      { status: ["confirmed"] }
+    ]
+    for (const filter of filters) {
+      for (const direction of ["asc", "desc"] as const) {
+        const { bookings: all } = await list({ ...filter, direction, limit: 100 })
+        expect(all.length).toBeGreaterThan(1)
+        const paged: typeof all = []
+        let cursor: string | null | undefined
+        while (cursor !== null) {
+          const page = await list({ ...filter, direction, limit: 3, ...(cursor ? { cursor } : {}) })
+          paged.push(...page.bookings)
+          cursor = page.cursor
+        }
+        expect(paged.map(({ booking }) => booking.id)).toEqual(all.map(({ booking }) => booking.id))
+      }
+    }
   })
 })
 

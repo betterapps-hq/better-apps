@@ -4,12 +4,21 @@ import { rowsInTheWay, type HostDays } from "./availability.js"
 import { changeEvent, changePlace, logBooking, logEvent, makeChange, send, type Draft } from "./change.js"
 import { endPlaces } from "./endPlaces.js"
 import { findIn, isPresent, type Engine } from "./engine.js"
-import { loadBooking, loadHosts, peopleIn, readDirectory, type BookedEvent, type LoadedBooking } from "./load.js"
+import {
+  isWhole,
+  loadBooking,
+  loadHosts,
+  peopleIn,
+  readDirectory,
+  type BookedEvent,
+  type LoadedBooking
+} from "./load.js"
 import { minute } from "./localTime.js"
 import { freeHosts, holdHosts, setPlace, type Hold } from "./places.js"
 import type { Range } from "./ranges.js"
 import { eventModel, type EventRow } from "./schema.js"
 import { setTimer } from "./timers.js"
+import { endMember } from "./wholeClass.js"
 
 /** When a request ends by itself: at the start, or sooner when a host has less time to answer. */
 function lastMoment({ startTime, settings: { confirmWithin } }: EventRow, now: Date): Date {
@@ -73,6 +82,10 @@ export async function expireRequest(engine: Engine, { bookingId }: { bookingId: 
     const dates = loaded?.events.filter(({ ranOut }) => ranOut) ?? []
     if (loaded && dates.length > 0) {
       const directory = await readDirectory(engine, peopleIn(loaded.events))
+      if (isWhole(loaded.booking)) {
+        endMember(byRule(draft), { ...loaded, directory }, { status: "declined", reason: null })
+        return
+      }
       await endPlaces(byRule(draft), [{ ...loaded, directory, dates }], { status: "declined", reason: null })
     }
   })

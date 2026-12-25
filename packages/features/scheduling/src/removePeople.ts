@@ -1,11 +1,20 @@
 // Clearing what's kept about someone, a part at a time, so each part fits in one request on Cloudflare D1's free plan.
 import type { Where, WriteOperation } from "better-apps"
-import { changeBooking, changePlace, logEvent, makeChange } from "./change.js"
+import { changeBooking, changePlace, logEvent, makeChange, type Draft } from "./change.js"
 import type { Config } from "./config.js"
 import { endPlaces } from "./endPlaces.js"
 import { engineOf, isPresent, unique, type Context, type Engine } from "./engine.js"
 import type { Parsed } from "./inputs.js"
-import { loadBooking, partOfIt, readDirectory, type BookedEvent } from "./load.js"
+import {
+  classOf,
+  isPartOfIt,
+  loadBooking,
+  partOfIt,
+  readDirectory,
+  type BookedEvent,
+  type LoadedBooking,
+  type LoadedSeries
+} from "./load.js"
 import { isStillOpen, isWaitingForTime } from "./notice.js"
 import { keepNumbers } from "./numbers.js"
 import {
@@ -22,6 +31,7 @@ import {
   type BookingRow,
   type LogRow
 } from "./schema.js"
+import { endMember } from "./wholeClass.js"
 
 /** Whose data goes: an account's, or an address's, in one organization or in all of them. */
 export type Removal = { userId: string | null; email: string | null; orgId: string | null }
@@ -53,7 +63,9 @@ const emptyBooking = {
   name: null,
   email: null,
   timeZone: null,
-  additionalFields: null
+  additionalFields: null,
+  reason: null,
+  endedById: null
 } satisfies Partial<BookingRow>
 
 /** What someone said, and who they are. The row stays, so counts and other people's bookings are right. */
@@ -98,57 +110,100 @@ const waysToBeIn = (now: Date): Where[][] => {
   ]
 }
 
+/** Takes them out of a class that's booked as a whole, also of one that's over, which can still get more dates. */
+async function leaveClass(draft: Draft, loaded: LoadedBooking, { hostIds }: LoadedSeries): Promise<void> {
+  const { engine } = draft
+  const { booking, events } = loaded
+  if (isPartOfIt(booking) || events.some(({ ranOut }) => ranOut)) {
+    const directory = await readDirectory(engine, [
+      ...hostIds,
+      ...events.flatMap(({ hosts }) => hosts.map(({ userId }) => userId))
+    ])
+    changeBooking(draft, booking, emptyBooking)
+    endMember(draft, { ...loaded, directory }, { status: "cancelled", reason: null })
+  }
+}
+
+/** Ends what they have on the dates of a booking that are still ahead, or that a host cancelled. */
+async function leaveDates(draft: Draft, loaded: LoadedBooking, { orgId }: Removal): Promise<void> {
+  const { engine } = draft
+  const { booking, events } = loaded
+  const open = events.filter(
+    (date) =>
+      (isStillOpen(date) || date.ranOut) &&
+      (date.event.startTime > engine.now || date.event.status === "cancelled") &&
+      (orgId === null || date.event.orgId === orgId)
+  )
+  for (const { event, place } of open.filter(isCalledOff)) {
+    changePlace(draft, place, { status: "cancelled", endedBy: draft.by.changedBy })
+    logEvent(draft, event, "cancelled", { bookingId: booking.id })
+  }
+  const dates = open.filter((date) => !isCalledOff(date))
+  if (dates.length === 0) {
+    return
+  }
+  const directory = await readDirectory(
+    engine,
+    dates.flatMap(({ hosts }) => hosts.map(({ userId }) => userId))
+  )
+  changeBooking(draft, booking, emptyBooking)
+  for (const { place } of dates) {
+    // The rest of the row is emptied with their others, which finds them by it.
+    changePlace(draft, place, { comment: null })
+  }
+  await endPlaces(draft, [{ ...loaded, directory, dates }], { status: "cancelled", reason: null })
+}
+
 /**
  * Cancels their bookings that are still ahead. Hosts hear about it, without a name. They also give up their place in
  * what a host had cancelled, whenever it was, or they would be back in it when the host brings it back.
  */
 async function cancelPlaces(engine: Engine, who: Removal): Promise<boolean> {
   const { db, now } = engine
-  const theirs = await db.findMany<AttendeeRow>({
-    model: attendeeModel,
-    where: [...whereThey(who), ...inOrg(who), { field: "role", value: "attendee" }],
-    matchAny: waysToBeIn(now),
-    limit: cancelledAtOnce
-  })
+  const isIn: Where = { field: "status", operator: "in", value: partOfIt }
+  const [places, classes] = await Promise.all([
+    db.findMany<Pick<AttendeeRow, "bookingId">>({
+      model: attendeeModel,
+      where: [...whereThey(who), ...inOrg(who), { field: "role", value: "attendee" }],
+      matchAny: waysToBeIn(now),
+      limit: cancelledAtOnce,
+      select: ["bookingId"]
+    }),
+    db.findMany<Pick<BookingRow, "id">>({
+      model: bookingModel,
+      where: [
+        ...whereThey(who),
+        isIn,
+        who.orgId === null
+          ? { field: "seriesId", operator: "ne", value: null }
+          : { field: "seriesId", matches: [{ field: "orgId", value: who.orgId }] }
+      ],
+      limit: cancelledAtOnce,
+      select: ["id"]
+    })
+  ])
+  const bookingIds = unique([
+    ...classes.map(({ id }) => id),
+    ...places.map(({ bookingId }) => bookingId).filter(isPresent)
+  ])
   await Promise.all(
-    unique(theirs.map(({ bookingId }) => bookingId).filter(isPresent)).map(async (bookingId) =>
+    bookingIds.slice(0, cancelledAtOnce).map(async (bookingId) =>
       makeChange(
         engine,
         async (draft) => {
           const loaded = await loadBooking(engine, bookingId)
-          const open = loaded?.events.filter(
-            (date) =>
-              (isStillOpen(date) || date.ranOut) &&
-              (date.event.startTime > now || date.event.status === "cancelled") &&
-              (who.orgId === null || date.event.orgId === who.orgId)
-          )
-          if (!loaded || !open) {
-            return
+          const inClass = loaded && classOf(loaded)
+          if (inClass) {
+            await leaveClass(draft, loaded, inClass)
+          } else if (loaded) {
+            await leaveDates(draft, loaded, who)
           }
-          for (const { event, place } of open.filter(isCalledOff)) {
-            changePlace(draft, place, { status: "cancelled", endedBy: draft.by.changedBy })
-            logEvent(draft, event, "cancelled", { bookingId })
-          }
-          const dates = open.filter((date) => !isCalledOff(date))
-          if (dates.length === 0) {
-            return
-          }
-          const directory = await readDirectory(
-            engine,
-            dates.flatMap(({ hosts }) => hosts.map(({ userId }) => userId))
-          )
-          changeBooking(draft, loaded.booking, emptyBooking)
-          for (const { place } of dates) {
-            // The rest of the row is emptied with their others, which finds them by it.
-            changePlace(draft, place, { comment: null })
-          }
-          await endPlaces(draft, [{ ...loaded, directory, dates }], { status: "cancelled", reason: null })
         },
         { changedBy: "removed", userId: null }
       )
     )
   )
-  return theirs.length < cancelledAtOnce
+  return places.length < cancelledAtOnce && classes.length < cancelledAtOnce
 }
 
 /** Empties a part of what they booked and hosted. */
@@ -329,6 +384,19 @@ export async function continueRemoval(
             model: eventModel,
             where: [idIn(series, "seriesId"), isMadeByThem],
             update: { createdBy: null }
+          },
+          // Bookings of a class as a whole, whose places are found by them, so those go first.
+          {
+            type: "updateMany",
+            model: attendeeModel,
+            where: [isTheirs, { field: "bookingId", matches: [idIn(series, "seriesId"), isTheirs] }],
+            update: { endedById: null }
+          },
+          {
+            type: "updateMany",
+            model: bookingModel,
+            where: [idIn(series, "seriesId"), isTheirs],
+            update: { endedById: null }
           }
         ] satisfies WriteOperation[])),
     {

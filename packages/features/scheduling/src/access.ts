@@ -1,11 +1,13 @@
 // Who can see and change events and bookings. A list and a page ask the same way, so they never disagree.
 import type { Where } from "better-apps"
 import { byStaff, type Draft } from "./change.js"
-import { findIn, isPresent, listSize, membersAmong, orgOf, type Engine } from "./engine.js"
+import { findIn, isPresent, listSize, membersAmong, orgOf, unique, type Engine } from "./engine.js"
 import { notFound } from "./errors.js"
-import { hostedBy, ofEvent, seriesHostedBy, waysOf, withDate, type FilteredRows } from "./filters.js"
+import { hostedBy, inSomeOf, ofEvent, seriesHostedBy, waysOf, withDate, type FilteredRows } from "./filters.js"
 import {
+  classOf,
   isBooked,
+  isInWhole,
   isMadeByHost,
   isPartOfIt,
   loadBooking,
@@ -18,12 +20,21 @@ import {
   type Directory,
   type LoadedBooking,
   type LoadedEvent,
+  type LoadedSeries,
   type Placed,
   type ReadOwn
 } from "./load.js"
-import { isStillOpen, whyNotJoin, whyNotReschedule } from "./notice.js"
+import {
+  isStillOpen,
+  whyNotCome,
+  whyNotJoin,
+  whyNotLeave,
+  whyNotReschedule,
+  type Asking,
+  type Refusal
+} from "./notice.js"
 import { pagesOf } from "./pagesOf.js"
-import type { Booking, BookingEvent, EndedBy, ScheduledEvent, Viewer } from "./records.js"
+import type { Booking, BookingEvent, EndedBy, Host, ScheduledEvent, Viewer } from "./records.js"
 import { canManage } from "./rules.js"
 import {
   attendeeModel,
@@ -38,7 +49,7 @@ import {
   type SeriesRow
 } from "./schema.js"
 import { schedulingSubjectTypes } from "./subjectTypes.js"
-import { toBooking, toBookingEvent, toEvent, toRights } from "./views.js"
+import { toBooking, toBookingEvent, toEvent, toHost, toRights, toSeries } from "./views.js"
 
 const isPlace: Where = { field: "role", value: "attendee" }
 
@@ -114,12 +125,7 @@ export function ownPlacesIn(
         pages.map(async (value) =>
           db.findMany<AttendeeRow>({
             model: attendeeModel,
-            where: [
-              { field: "eventId", operator: "in", value },
-              { field: "status", operator: "in", value: partOfIt },
-              ...around,
-              ...where
-            ]
+            where: [inSomeOf(value), { field: "status", operator: "in", value: partOfIt }, ...around, ...where]
           })
         )
       )
@@ -151,15 +157,20 @@ async function waysToSeeOpen({ actor, config }: Engine, rows: "event" | "series"
  * What someone hosts in an organization. Whoever gets the new dates of a series is a host of all of it, and it's theirs
  * with one date. What says whose it is comes with what they host, so that's found first.
  */
-function hostedRows(userId: string, rows: SeenRows, { orgId, isMine }: { orgId: string; isMine: boolean }): Where[][] {
+function hostedRows(
+  userId: string,
+  rows: SeenRows,
+  { orgId, isMine, starts }: { orgId: string; isMine: boolean; starts: readonly Where[] }
+): Where[][] {
   const inOrg: Where = { field: "orgId", value: orgId }
   const hostedSeries = seriesHostedBy([userId])
   if (rows === "series") {
     return [hostedSeries, withDate(hostedBy([userId]))].map((where) => [inOrg, where])
   }
-  const hosted = hostedBy([userId], [inOrgOf(orgId)])
-  const events = isMine ? [hosted] : [hosted, { field: "seriesId", matches: [hostedSeries, inOrg] }]
-  return events.map((where) => (rows === "event" ? [where] : [isPlace, ofEvent(where)]))
+  // Someone's rows as a host and the events of their classes start when these do, so years of others aren't read.
+  const hosted = [hostedBy([userId], [...starts, inOrgOf(orgId)])]
+  const events = isMine ? [hosted] : [hosted, [{ field: "seriesId", matches: [hostedSeries, inOrg] }, ...starts]]
+  return events.map((where) => (rows === "event" ? where : [isPlace, ofEvent(...where)]))
 }
 
 /** What someone has a place in, out of the conditions that find their places. */
@@ -190,37 +201,43 @@ type Looking = {
 
 /**
  * Each way in which the caller can see an event, a series, or someone's place: they host it, they're in it, or the
- * app's rules let them. What a booking made is only for the people in it, and whoever can see the booking.
+ * app's rules let them. What a booking made is only for the people in it, and whoever can see the booking. The answer
+ * takes conditions on when the events start, which are the same for every way. It also takes conditions of which one
+ * has to match: the ways that go through a whole organization are looked up once for each of those, since they'd read
+ * all of its rows otherwise.
  */
 export async function waysToSee(
   engine: Engine,
   rows: SeenRows,
   { orgId, isMine = false, isNamed = false }: Looking = {}
-): Promise<Where[][]> {
+): Promise<(starts?: readonly Where[], split?: readonly Where[][]) => Where[][]> {
   const { actor, trusted, config } = engine
   const ofPlace = rows === "place" ? [isPlace] : []
   const ofOrg = (value: string): Where => (rows === "place" && isNamed ? inOrgOf(value) : { field: "orgId", value })
   if (trusted) {
-    return isMine ? [] : [[...ofPlace, ofOrg(orgId ?? "")]]
+    return (_starts, split = [[]]) => (isMine ? [] : split.map((where) => [...ofPlace, ofOrg(orgId ?? ""), ...where]))
   }
   const org = orgId ?? orgOf(actor)
   const open = rows !== "place" && !isMine ? await waysToSeeOpen(engine, rows, org) : []
   if (!actor) {
-    return open
+    return () => open
   }
   const isMember = (await membersAmong(engine, [actor.userId], org)).has(actor.userId)
   const own = await ownPlaces(engine, orgId, isMember)
   const rule = config.options.canViewBooking
   const seen = !isMine && rule && org === orgOf(actor) ? await rule({ actor, orgId: org || null }) : false
-  return [
-    ...(isMember ? hostedRows(actor.userId, rows, { orgId: org, isMine }) : []),
+  return (starts = [], split = [[]]) => [
+    ...(isMember ? hostedRows(actor.userId, rows, { orgId: org, isMine, starts }) : []),
     ...own.map((matches) => rowsWith(matches, rows)),
-    ...waysOf(seen, rows).map((where): Where[] => [
-      ...ofPlace,
-      ofOrg(org),
-      ...(rows === "place" ? [] : [{ field: "eventTypeId", operator: "ne" as const, value: null }]),
-      ...where
-    ]),
+    ...waysOf(seen, rows).flatMap((where) =>
+      split.map((part): Where[] => [
+        ...ofPlace,
+        ofOrg(org),
+        ...(rows === "place" ? [] : [{ field: "eventTypeId", operator: "ne" as const, value: null }]),
+        ...where,
+        ...part
+      ])
+    ),
     ...open
   ]
 }
@@ -329,7 +346,11 @@ const seesMaker = ({ maker, place }: LoadedEvent, standing: Standing) =>
  * Who ended something, for someone who isn't a host or manager. A `user` is named when they host it, so a front desk's
  * names stay inside, and an attendee when it's the caller, or someone whose booking they can see.
  */
-function showEndedBy(endedBy: EndedBy | null, hosts: ScheduledEvent["hosts"], seesWho: boolean): EndedBy | null {
+function showEndedBy(
+  endedBy: EndedBy | null,
+  hosts: readonly Pick<Host, "userId">[],
+  seesWho: boolean
+): EndedBy | null {
   const isHidden =
     endedBy?.type === "user" ? !hosts.some(({ userId }) => userId === endedBy.userId) : endedBy !== null && !seesWho
   return endedBy && isHidden ? { ...endedBy, userId: null, name: null } : endedBy
@@ -422,6 +443,16 @@ export function roleOf({ isHost, isBooker }: Pick<Standing, "isHost" | "isBooker
   return isBooker ? "attendee" : null
 }
 
+/** Why someone can't book an event they can see. With an invitation they get their place by booking too. */
+function whyNotBook(loaded: LoadedEvent, own: BookedEvent | null, asking: Asking): Refusal | null {
+  if (own === null || loaded.event.status === "cancelled") {
+    return whyNotJoin(loaded, asking)
+  }
+  return own.place.status === "invited"
+    ? whyNotCome(loaded, asking.now, { isByStaff: asking.isStaff })
+    : { code: "CONFLICT", message: "They have a place already." }
+}
+
 export function eventViewer(engine: Engine, { loaded, standing, canBook }: OpenEvent): Viewer {
   const { event, crowd } = loaded
   const asking = { now: engine.now, isStaff: isStaff(standing) }
@@ -430,32 +461,109 @@ export function eventViewer(engine: Engine, { loaded, standing, canBook }: OpenE
   return {
     bookingId: own?.booking.id ?? null,
     role: roleOf({ isHost: standing.isHost, isBooker: own !== null }),
-    // Someone who was asked to come gets their place by booking too.
-    canBook: canBook && (own === null || own.place.status === "invited") && whyNotJoin(loaded, asking) === null,
+    canBook: canBook && !isInWhole(loaded) && whyNotBook(loaded, own, asking) === null,
     canManage: isStaff(standing),
     canReschedule,
     canCancel,
-    canDecide: isStaff(standing) && event.status === "scheduled" && crowd.taken > crowd.coming,
+    canDecide: isStaff(standing) && !isInWhole(loaded) && event.status === "scheduled" && crowd.taken > crowd.coming,
     mustAnswer: own !== null && mustAnswer(engine, own, standing)
   }
 }
 
 /** A booking, and what the caller is to each of its events. */
-export type OpenBooking = LoadedBooking & { standings: Standing[]; directory: Directory; hasKey: boolean }
+export type OpenBooking = LoadedBooking & {
+  standings: Standing[]
+  /**
+   * What the caller is to the class, when it's booked as a whole. That counts for what's about the booking, so a
+   * stand-in who hosts one of its dates doesn't let people in or take them off.
+   */
+  inClass: Standing | null
+  directory: Directory
+  hasKey: boolean
+}
+
+/** What the caller is to everything a booking is for: the class as a whole, or each of its dates. */
+export const standingsFor = ({ inClass, standings }: Pick<OpenBooking, "inClass" | "standings">): Standing[] =>
+  inClass ? [inClass] : standings
+
+/** Works out what the caller is to some series, by their ids. */
+export async function seriesStandings(
+  engine: Engine,
+  all: readonly LoadedSeries[],
+  directory: Directory
+): Promise<Map<string, Pick<Standing, "isHost" | "isManager">>> {
+  const { actor } = engine
+  const isIn = ({ hostIds }: LoadedSeries) => actor !== null && hostIds.includes(actor.userId)
+  const orgIds = unique(all.filter(isIn).map(({ series }) => series.orgId))
+  const memberships = await Promise.all(
+    orgIds.map(async (orgId) => (await membersAmong(engine, [actor?.userId ?? ""], orgId)).size > 0)
+  )
+  const isMember = (orgId: string) => memberships[orgIds.indexOf(orgId)] === true
+  return new Map(
+    await Promise.all(
+      all.map(async (loaded) => {
+        const { id, orgId } = loaded.series
+        const isManager = await canManage(engine, { series: toSeries(loaded, directory) }, loaded.hostIds)
+        return [id, { isHost: isIn(loaded) && isMember(orgId), isManager }] as const
+      })
+    )
+  )
+}
+
+/** Adds what the caller is to the class that each of some bookings is for, when that's booked as a whole. */
+export async function withClasses<Opened extends Pick<OpenBooking, "booking" | "events" | "standings">>(
+  engine: Engine,
+  bookings: readonly Opened[],
+  directory: Directory
+): Promise<(Opened & Pick<OpenBooking, "inClass">)[]> {
+  const classes = new Map(bookings.map(classOf).flatMap((one) => (one ? [[one.series.id, one]] : [])))
+  const known = await seriesStandings(engine, [...classes.values()], directory)
+  return bookings.map((opened) => {
+    const [standing] = opened.standings
+    const inClass = known.get(classOf(opened)?.series.id ?? "")
+    return { ...opened, inClass: standing && inClass ? { ...standing, ...inClass } : null }
+  })
+}
 
 /** A booking as the caller sees it. */
 export type ShownBooking = { booking: Booking; events: BookingEvent[]; viewer: Viewer }
 
+/** What the caller can do with a booking of a class as a whole. Its dates only say what's about them. */
+function memberViewer(engine: Engine, { booking, events }: LoadedBooking, standing: Standing): Viewer {
+  const { isHost, isBooker } = standing
+  const isStaffHere = isStaff(standing)
+  const asking = { now: engine.now, isStaff: isStaffHere }
+  const series = events[0]?.series?.series
+  const isOpen = series?.status === "scheduled" && isPartOfIt(booking)
+  const canCancel = isOpen && whyNotLeave({ booking, series, events }, asking) === null
+  return {
+    bookingId: isBooker ? booking.id : null,
+    role: roleOf({ isHost, isBooker }),
+    canBook: false,
+    canManage: isStaffHere,
+    canReschedule: false,
+    canCancel: canCancel && (isBooker || isStaffHere),
+    canDecide: isOpen && isStaffHere && booking.status === "pending",
+    mustAnswer: events.some((event) => mustAnswer(engine, event, standing))
+  }
+}
+
 export function showBooking(
   engine: Engine,
-  { standings, directory, ...loaded }: Omit<OpenBooking, "hasKey">
+  { standings, inClass, directory, ...loaded }: Omit<OpenBooking, "hasKey">
 ): ShownBooking {
   const { booking } = loaded
   const events = loaded.events.map((event, index) => showBookingEvent(engine, event, directory, standings[index]!))
+  const record = toBooking(loaded, directory)
+  if (inClass) {
+    const hosts = (loaded.events[0]?.series?.hostIds ?? []).map((userId) => toHost(directory, userId))
+    const endedBy = isStaff(inClass) ? record.endedBy : showEndedBy(record.endedBy, hosts, true)
+    return { booking: { ...record, endedBy }, events, viewer: memberViewer(engine, loaded, inClass) }
+  }
   const has = (test: (standing: Standing, index: number) => boolean) => standings.some(test)
   const isBooker = has((standing) => standing.isBooker)
   return {
-    booking: toBooking(loaded),
+    booking: record,
     events,
     viewer: {
       bookingId: isBooker ? booking.id : null,
@@ -482,7 +590,9 @@ export async function openBooking(
     notFound("booking")
   }
   const directory = await readDirectory(engine, [...peopleIn(loaded.events), engine.actor?.userId ?? null])
-  return { ...loaded, directory, hasKey, standings: await standingsIn(engine, loaded.events, directory, { hasKey }) }
+  const standings = await standingsIn(engine, loaded.events, directory, { hasKey })
+  const [opened] = await withClasses(engine, [{ ...loaded, directory, hasKey, standings }], directory)
+  return opened!
 }
 
 export type OpenEvent = {
@@ -504,7 +614,7 @@ async function findSeen<Row extends Record<string, unknown>>(
   rows: SeenRows,
   { field, ids, orgId }: { field: string; ids: readonly string[]; orgId: string }
 ): Promise<Row[]> {
-  const matchAny = await waysToSee(engine, rows, { orgId })
+  const matchAny = (await waysToSee(engine, rows, { orgId }))()
   if (matchAny.length === 0) {
     return []
   }

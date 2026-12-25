@@ -115,6 +115,7 @@ export type BeforeHooks<TypeData extends MaybeSchema = MaybeSchema, Data extends
     updateSeries?: Hook<UpdateSeriesInput<CheckedData<Data, "data">, Date | string>, AboutSeries_2<Data>> | undefined;
     cancelSeries?: Hook<CancelSeriesInput, AboutSeries_2<Data>> | undefined;
     inviteToSeries?: Hook<InviteToSeriesInput, AboutSeries_2<Data>> | undefined;
+    addSeriesAttendees?: Hook<AddSeriesAttendeesInput<CheckedData<Fields, "additionalFields">>, AboutSeries_2<Data>> | undefined;
     markAttendance?: Hook<MarkAttendanceInput, AboutEvent_2<Data, Fields>> | undefined;
     book?: Hook<BookInput<CheckedData<Fields, "additionalFields">, Date>, SchedulingSubject<TypeData, Data, Fields>> | undefined;
     updateBooking?: Hook<UpdateBookingInput<CheckedData<Fields, "additionalFields">>, AboutBooking<Data, Fields>> | undefined;
@@ -135,6 +136,9 @@ export type Booking<AdditionalFields = unknown> = {
     orgId: string | null;
     status: BookingStatus;
     requestId: string | null;
+    answerBy: Date | null;
+    reason: string | null;
+    endedBy: EndedBy | null;
     userId: string | null;
     name: string | null;
     email: string | null;
@@ -694,6 +698,12 @@ export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data ext
     }>;
     cancelSeries: Call<CancelSeriesInput, SeriesAnswer<Data>>;
     inviteToSeries: Call<InviteToSeriesInput, InviteAnswer<Fields>>;
+    listSeriesAttendees: Call<ListSeriesAttendeesInput, SeriesAttendeePage>;
+    addSeriesAttendees: Call<AddSeriesAttendeesInput<DataInput<Fields, "additionalFields">>, {
+        bookings: Booking<DataOf<Fields>>[];
+        alreadyIn: AddedPerson[];
+        noRoom: AddedPerson[];
+    }>;
     listBookings: Call<ListBookingsInput<Data, Fields> | undefined, {
         bookings: BookingAnswer<Data, Fields>[];
         cursor: string | null;
@@ -886,6 +896,13 @@ export const schedulingSubjectTypes: {
 // @public
 export type Seen<Filter> = boolean | Filter | readonly Filter[];
 
+// @public (undocumented)
+export type SeriesAttendeePage = {
+    attendees: Attendee[];
+    counts: SeriesAttendeeCounts | null;
+    cursor: string | null;
+};
+
 // @public
 export type SharedSettings = {
     capacity: number | null;
@@ -990,20 +1007,24 @@ export type When = Date | string;
 
 // Warnings were encountered during analysis:
 //
+// dist/attendees.d.ts:16:5 - (ae-forgotten-export) The symbol "SeriesAttendeeCounts" needs to be exported by the entry point index.d.ts
 // dist/calls.d.ts:34:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
 // dist/calls.d.ts:42:5 - (ae-forgotten-export) The symbol "EventTypeAnswer" needs to be exported by the entry point index.d.ts
 // dist/calls.d.ts:57:5 - (ae-forgotten-export) The symbol "EventAnswer" needs to be exported by the entry point index.d.ts
 // dist/calls.d.ts:73:5 - (ae-forgotten-export) The symbol "InviteAnswer" needs to be exported by the entry point index.d.ts
 // dist/calls.d.ts:84:5 - (ae-forgotten-export) The symbol "SeriesAnswer" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:94:9 - (ae-forgotten-export) The symbol "BookingAnswer" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:93:5 - (ae-forgotten-export) The symbol "ListSeriesAttendeesInput" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:97:9 - (ae-forgotten-export) The symbol "AddedPerson" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:102:9 - (ae-forgotten-export) The symbol "BookingAnswer" needs to be exported by the entry point index.d.ts
 // dist/groupByDay.d.ts:12:5 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:29:5 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:101:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:118:5 - (ae-forgotten-export) The symbol "AboutEvent_2" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:124:5 - (ae-forgotten-export) The symbol "AboutSeries_2" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:129:5 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:157:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:166:5 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:127:5 - (ae-forgotten-export) The symbol "AddSeriesAttendeesInput" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:130:5 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:158:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:167:5 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

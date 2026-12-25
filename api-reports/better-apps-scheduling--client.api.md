@@ -57,7 +57,7 @@ export type OutputOf<App, Name extends CallName> = ApiOf<App> extends {
 }> : never;
 
 // @public
-export type PagedName = "listBookings" | "listEvents" | "listAttendees" | "listSeries" | "listEventTypes";
+export type PagedName = "listBookings" | "listEvents" | "listAttendees" | "listSeriesAttendees" | "listSeries" | "listEventTypes";
 
 // @public
 export type Read<Answer = unknown> = {

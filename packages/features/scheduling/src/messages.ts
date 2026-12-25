@@ -1,7 +1,9 @@
 // What the app hears, made of the same records the calls return, with everything in them.
-import type { Engine } from "./engine.js"
+import { isPresent, type Engine } from "./engine.js"
 import {
   as,
+  isWhole,
+  isPartOfIt,
   type BookedEvent,
   type Directory,
   type LoadedBooking,
@@ -9,6 +11,7 @@ import {
   type LoadedSeries,
   type Placed
 } from "./load.js"
+import { whyNotLeave } from "./notice.js"
 import type { BookingStatus, EventSeries, Person, PersonInSeries, ScheduledEvent } from "./records.js"
 import { firstStatus, toBooking, toBookingEvent, toEvent, toPlaceStatus, toRights, toSeries } from "./views.js"
 
@@ -27,6 +30,19 @@ function toPerson({ now }: Engine, loaded: BookedEvent): Person {
   }
 }
 
+/** The same for what's about someone's booking of a class as a whole, or about the class. They can give up all of it. */
+function toMember(engine: Engine, first: BookedEvent, events: readonly BookedEvent[]): Person {
+  const { booking } = first
+  const person = toPerson(engine, first)
+  const series = events.map((event) => event.series?.series).find(isPresent)
+  if (!isWhole(booking) || !series) {
+    return person
+  }
+  const isOpen = series.status === "scheduled" && isPartOfIt(booking)
+  const refusal = isOpen ? whyNotLeave({ booking, series, events }, { now: engine.now, isStaff: false }) : null
+  return { ...person, canCancel: isOpen && refusal === null }
+}
+
 /** What a message about an event has: the event, and everyone to tell besides its hosts. */
 export function aboutEvent(
   engine: Engine,
@@ -43,7 +59,7 @@ export function aboutEvent(
 /** Someone to tell about several dates of a series at once, with the ones they're in. */
 export function toPersonIn(engine: Engine, dates: readonly [BookedEvent, ...BookedEvent[]]): PersonInSeries {
   const [first, ...others] = dates
-  const [one, ...rest] = [toPerson(engine, first), ...others.map((date) => toPerson(engine, date))] as const
+  const [one, ...rest] = [toMember(engine, first, dates), ...others.map((date) => toPerson(engine, date))] as const
   const all = [one, ...rest]
   const status = firstStatus(all.map((person) => person.status))
   return {
@@ -76,12 +92,15 @@ export function aboutBooking<Before extends object>(
 ) {
   const [first] = events
   return {
-    booking: toBooking(loaded),
+    booking: toBooking(loaded, directory),
     events: events.map((event) => ({
       ...toBookingEvent(event.loaded, directory, { now: engine.now }),
       ...event.before
     })),
-    people: [...(first ? [first.loaded] : []), ...others].map((one) => toPerson(engine, one))
+    people: [
+      ...(first ? [toMember(engine, first.loaded, loaded.events)] : []),
+      ...others.map((one) => toPerson(engine, one))
+    ]
   }
 }
 

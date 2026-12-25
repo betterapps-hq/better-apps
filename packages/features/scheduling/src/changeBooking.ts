@@ -1,16 +1,41 @@
 // Giving up a booking, and correcting what it says about someone.
-import { isStaff, whoActs, type ShownBooking } from "./access.js"
+import { isStaff, standingsFor, whoActs, type OpenBooking, type ShownBooking } from "./access.js"
 import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields.js"
 import { byForDate, changeOpened, dateIn, isTheirs, requireTheirs } from "./bookingChange.js"
-import { changeBooking, changePlace, send } from "./change.js"
+import { changeBooking, changePlace, send, type Draft } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { withoutUndefined, type Config } from "./config.js"
 import { endPlaces } from "./endPlaces.js"
 import { engineOf, type Context } from "./engine.js"
+import { SchedulingError } from "./errors.js"
 import { randomKey } from "./ids.js"
 import type { Parsed } from "./inputs.js"
+import { classOf, isPartOfIt, isWhole, type LoadedSeries } from "./load.js"
 import { aboutBooking } from "./messages.js"
-import { isStillOpen, refuse, whyNotCancel } from "./notice.js"
+import { isStillOpen, refuse, whyNotCancel, whyNotLeave } from "./notice.js"
+import { endMember } from "./wholeClass.js"
+
+/** Gives up a place in a class as a whole: every date that's left, and those a host had cancelled. */
+function leaveClass(
+  draft: Draft,
+  opened: OpenBooking,
+  { series }: LoadedSeries,
+  { fromEventId, reason }: { fromEventId: string | undefined; reason: string | null }
+): void {
+  const { booking, events, inClass } = opened
+  if (fromEventId !== undefined) {
+    throw new SchedulingError("CONFLICT", "This class is booked as a whole, so nobody can give up a part of it.")
+  }
+  if (!isPartOfIt(booking)) {
+    return
+  }
+  const asking = { now: draft.engine.now, isStaff: inClass !== null && isStaff(inClass) }
+  const refusal = whyNotLeave({ booking, series, events }, asking)
+  if (refusal) {
+    refuse(refusal)
+  }
+  endMember(draft, opened, { status: "cancelled", reason })
+}
 
 export async function cancelBooking(
   config: Config,
@@ -20,9 +45,14 @@ export async function cancelBooking(
   const engine = engineOf(config, context)
   const { now } = engine
   const { shown } = await changeOpened(engine, "cancelBooking", asked, config.inputs.cancelBooking, {
-    allow: ({ standings }) => requireTheirs(engine, standings.some(isTheirs)),
-    by: ({ booking, standings }) => whoActs(engine, booking, standings.find(isTheirs)!),
+    allow: (opened) => requireTheirs(engine, standingsFor(opened).some(isTheirs)),
+    by: (opened) => whoActs(engine, opened.booking, standingsFor(opened).find(isTheirs)!),
     work: async (draft, opened, { fromEventId, reason = null }) => {
+      const loaded = classOf(opened)
+      if (loaded) {
+        leaveClass(draft, opened, loaded, { fromEventId, reason })
+        return
+      }
       const from = fromEventId === undefined ? null : dateIn(opened, fromEventId).loaded.event.startTime
       const dates = opened.events
         .map((loaded, index) => ({ loaded, standing: opened.standings[index]! }))
@@ -55,6 +85,12 @@ export async function cancelBookingEvent(
     by: byForDate(engine),
     work: async (draft, opened, { eventId, reason = null }) => {
       const { loaded, standing } = dateIn(opened, eventId)
+      if (isWhole(opened.booking)) {
+        throw new SchedulingError(
+          "CONFLICT",
+          "This class is booked as a whole. Say no to one date with `answerBookingEvent`, or cancel the booking."
+        )
+      }
       if (!isStillOpen(loaded)) {
         return
       }
@@ -81,8 +117,11 @@ export async function updateBooking(
     config.inputs.updateBooking,
     {
       // It changes who's coming on every date, so it takes the right to each of them.
-      allow: ({ standings }) => requireTheirs(engine, standings.length > 0 && standings.every(isTheirs)),
-      by: ({ booking, standings }) => whoActs(engine, booking, standings[0]!),
+      allow: (opened) => {
+        const standings = standingsFor(opened)
+        requireTheirs(engine, standings.length > 0 && standings.every(isTheirs))
+      },
+      by: (opened) => whoActs(engine, opened.booking, standingsFor(opened)[0]!),
       check: async (input) => (input.additionalFields === undefined ? input : checkAdditionalFields(config, input)),
       work: (draft, current, { bookingId: _, key: _key, additionalFields, ...fields }) => {
         const { booking, events, directory } = current

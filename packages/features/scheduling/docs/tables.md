@@ -300,7 +300,7 @@ Besides the primary keys and the unique columns in the diagram:
 | `eventSeries`         | `orgId, lastStartTime` and `eventTypeId`                                                                                                                                                                                         |
 | `eventSeriesHost`     | `seriesId, userId`, which is unique, and `userId`                                                                                                                                                                                |
 | `scheduledEvent`      | `seriesId, position`, which is unique, `orgId, startTime`, `eventTypeId, startTime` and `seriesId, startTime`                                                                                                                    |
-| `booking`             | `userId`, `email` and `seriesId, status`                                                                                                                                                                                         |
+| `booking`             | `userId`, `email` and `seriesId, status, answerBy`                                                                                                                                                                               |
 | `eventAttendee`       | `eventId`, `userId, startTime`, `email, startTime`, `orgId, startTime`, `orgId, status, startTime`, `bookingId, startTime`, `eventTypeId, startTime`, `eventTypeId, userId, createdAt` and `userId, busyNumber`, which is unique |
 | `resource`            | `orgId` and `scheduleId`                                                                                                                                                                                                         |
 | `eventTypeResource`   | `eventTypeId, resourceId`, which is unique, and `resourceId`                                                                                                                                                                     |
@@ -326,15 +326,16 @@ What can be worked out from other rows isn't saved: how many are coming, the sea
 how often someone came, and [who may see or do something](spec.md#what-someone-can-see). These are the only copies, and
 each is there for a search or a check that would be slow or wrong without it:
 
-| Kept                                                         | Can be worked out from                                        | Kept since                                                                                        |
-| ------------------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `orgId`, `startTime` and `eventTypeId` of an `eventAttendee` | Its event                                                     | An index can't cover two tables, and this one finds someone's next events and a host's day        |
-| `userId` and `email` of an `eventAttendee`                   | Its booking, unless it's a host                               | One search finds everything that keeps a person busy                                              |
-| `busyFrom` and `busyTo`                                      | Its event's times, and for a host its breaks                  | Overlaps are found by them                                                                        |
-| `orgId` and `eventTypeId` of a `scheduledEvent` in a series  | Its series                                                    | One index finds an organization's or an event type's events, in a series or not                   |
-| `firstStartTime` and `lastStartTime` of a series             | Its dates                                                     | A list of classes goes by the first, and leaves out the ones that are over                        |
-| `lastTurnAt`                                                 | The newest event the host has of that type                    | With 20,000 past calls, working it out took 48 ms on SQLite, for every visitor who opens the page |
-| `nextDueAt`                                                  | The start, the reminders and the other times something is due | A timer that was set before a move has to know that it's old                                      |
+| Kept                                                                                                                                               | Can be worked out from                                        | Kept since                                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `orgId`, `startTime` and `eventTypeId` of an `eventAttendee`                                                                                       | Its event                                                     | An index can't cover two tables, and this one finds someone's next events and a host's day        |
+| `userId` and `email` of an `eventAttendee`                                                                                                         | Its booking, unless it's a host                               | One search finds everything that keeps a person busy                                              |
+| What an `eventAttendee` says about a request or a place in a class booked as a whole: `status`, `requestId`, `answerBy`, `reason` and who ended it | Its booking, while the date is ahead                          | One search finds what keeps a person busy, and a date that's over keeps who was in it             |
+| `busyFrom` and `busyTo`                                                                                                                            | Its event's times, and for a host its breaks                  | Overlaps are found by them                                                                        |
+| `orgId` and `eventTypeId` of a `scheduledEvent` in a series                                                                                        | Its series                                                    | One index finds an organization's or an event type's events, in a series or not                   |
+| `firstStartTime` and `lastStartTime` of a series                                                                                                   | Its dates                                                     | A list of classes goes by the first, and leaves out the ones that are over                        |
+| `lastTurnAt`                                                                                                                                       | The newest event the host has of that type                    | With 20,000 past calls, working it out took 48 ms on SQLite, for every visitor who opens the page |
+| `nextDueAt`                                                                                                                                        | The start, the reminders and the other times something is due | A timer that was set before a move has to know that it's old                                      |
 
 - **`logKey` and `defaultKey` aren't copies.** A `logKey` has the number a change took, which is nowhere else, and only
   a default schedule has a `defaultKey`.
@@ -397,11 +398,12 @@ It's the call every visitor makes, so it asks the database the same few question
 
 Two people can pick the same time at the same moment. D1 has no transactions to hold one of them back, so numbers do it:
 
-- **Someone who's being booked takes their next number**, in `busyNumber`, and nobody has the same number twice: every
-  host whose time a change sets, whether they're picked, named, moved, swapped in, on a date that's added to a series,
-  or on one that comes back, the people in `attendeeIds`, and a signed-in person who books or says yes. `book` looks at
-  every host's day in one query, picks, reads the numbers of those it picked, and then their days again. If one is no
-  longer free, it starts over.
+- **Someone who's being booked takes their next number**, in `busyNumber`, and nobody has the same number twice. One
+  number covers every date in that change, so a class of 52 dates doesn't take 52. This goes for every host whose time a
+  change sets, whether they're picked, named, moved, swapped in, on a date that's added to a series, or on one that
+  comes back, the people in `attendeeIds`, and a signed-in person who books or says yes. `book` looks at every host's
+  day in one query, picks, reads the numbers of those it picked, and then their days again. If one is no longer free, it
+  starts over.
 - **A host who's [booked over a conflict](spec.md#booking-over-a-conflict) takes a number too.** Only the check is left
   out, so anyone who books an open slot at that moment still sees it.
 - **Other people's times change in one write, without a number**: attendees when a host moves an event or brings one
@@ -439,7 +441,8 @@ that host while they're free.
 Five details make it work:
 
 - **The number is read first, and everything the decision depends on after it.** The other way round, a change that
-  lands in between can be missed, and someone is booked twice.
+  lands in between can be missed, and someone is booked twice. For a class booked as a whole, that's the series' number,
+  so the series is read before its bookings, places and dates.
 - **Every read goes to the main database.** Nothing may answer from a cache or a copy, so Hyperdrive's query caching has
   to be off, and it's on by default.
 - **Numbers never go back down while someone has an account.** Rows stay when an event is cancelled or a host is swapped
@@ -459,61 +462,69 @@ Five details make it work:
 
 ## What was tested
 
-**The first four parts are built: one host, several, requests that a host confirms, and events that hosts make.** So is
-the fifth, but for classes booked as a whole. Their tests run real bookings on SQLite, with the reads and writes of
-different people mixed up at random:
+**The first five parts are built: one host, several, requests that a host confirms, events that hosts make, and what
+repeats.** Their tests run real bookings on SQLite, with the reads and writes of different people mixed up at random:
 
-| Case                                                                            | Result                                                                                                                                                             |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 40 people pick the same time                                                    | 1 gets it, 39 are told it was just taken                                                                                                                           |
-| Someone books the time another call is moving to                                | One of the two goes through                                                                                                                                        |
-| One call is moved twice at once                                                 | It ends in one place, and the other move is refused                                                                                                                |
-| Someone takes the time a host proposed, while someone else books it             | One of the two gets it                                                                                                                                             |
-| A host says no while whoever booked moves the call                              | One of the two counts, and the call is never in two places                                                                                                         |
-| A host books over a conflict, while someone books the open slot                 | Both are saved, and nothing else is double booked                                                                                                                  |
-| Two people book different event types with one place left in the day            | One of the two gets it                                                                                                                                             |
-| 12 people pick the same time with a team of 3, and with 2 groups                | 3 get it, and 2 do, each with hosts of their own                                                                                                                   |
-| A host is put on an event twice at once, while someone books them               | They're on it once, and an overlap is always in the answer                                                                                                         |
-| 60 people book a team of 5 at once, 5 for each of 12 times                      | All 60 get in, and no host is in two places                                                                                                                        |
-| 150 random bookings, swaps, moves and cancellations in a team                   | No one is in two places by accident, and no turn is forgotten                                                                                                      |
-| Two hosts answer the same request differently at once                           | One answer counts, and the other host hears that it was answered                                                                                                   |
-| A host says yes while whoever booked moves or cancels the call                  | Nobody is held to a time the host hasn't agreed to                                                                                                                 |
-| A yes at the last moment, a booking of the same time, and the timer             | One of the first two gets it, and one answer is sent                                                                                                               |
-| 200 random requests, answers, moves and cancellations in a team                 | No one is in two places by accident, and nothing is left waiting                                                                                                   |
-| 40 random teams, with time off, clock changes, daily limits and requests        | The same open times as a simple count, minute by minute                                                                                                            |
-| 80 people sign up for 12 places                                                 | 12 get in, and 68 are told it's full                                                                                                                               |
-| 100 people sign up at once for 100 places                                       | All of them get in, and nobody is told it's full. So do 300, unless the server is so busy that it takes over ten seconds. Then the last ones are told to try again |
-| Two people without an account say yes to the last seat                          | One of the two gets it                                                                                                                                             |
-| A host adds someone while others go for the last seat                           | Nobody gets a seat that isn't there                                                                                                                                |
-| Someone leaves while two want their seat                                        | One of the two gets it                                                                                                                                             |
-| People sign up while the class is cancelled, or its capacity drops              | They're refused, or told it's cancelled with everyone else                                                                                                         |
-| Someone says yes and no at once, while a class comes back with another host     | They're in it once, or not at all                                                                                                                                  |
-| Everyone is moved while someone signs up and someone leaves                     | Everyone in it is at the new time                                                                                                                                  |
-| A host makes an event, or brings one back, while someone books that time        | The event is always saved. The booking is either in its `overlaps`, or refused                                                                                     |
-| Two people ask the same colleague along to two calls at that time               | One of the two goes through                                                                                                                                        |
-| 40 people book one time of two hosts with 5 seats each                          | 10 get in                                                                                                                                                          |
-| 40 random sets of classes, seats, invitations and answers                       | The same people, seats and times as a second calculation                                                                                                           |
-| Open times for 1 host and for 50                                                | The same number of queries                                                                                                                                         |
-| The same booking sent five times at once, also with a team                      | It's booked once, and all five get the same answer                                                                                                                 |
-| An event is moved and moved back, or gets another reminder                      | Each reminder is sent once                                                                                                                                         |
-| An event is moved while its reminder is being sent                              | The reminder for the new time is sent too                                                                                                                          |
-| Three managers give an event type to someone else at once                       | One of the three has it                                                                                                                                            |
-| Someone's address and name are corrected at once                                | Both are saved, on the booking and on its place                                                                                                                    |
-| 8 people book one day, move and cancel, and some are held up                    | No host is ever in two places, alone or in a team                                                                                                                  |
-| 200 random bookings, moves and cancellations                                    | No one is ever in two places, and every copy matches its source                                                                                                    |
-| A list where the app's rule lets few through                                    | Nothing is left out or shown twice                                                                                                                                 |
-| 300 people book a team of 10 at once                                            | 270 to 300 get in, and the rest are told to try again                                                                                                              |
-| Every call on D1's free plan                                                    | 48 queries at most, also for 10 hosts and two requests that ran out. A list takes as many for 50 events as for 1                                                   |
-| Someone or an organization is removed, a part at a time                         | Each part stays under 50 queries                                                                                                                                   |
-| A class is cancelled, moves or ends sooner while people sign up and leave       | Everyone is in the dates that are left, at their new times, or free                                                                                                |
-| A class is cancelled while its next dates are added                             | None of its dates stay on                                                                                                                                          |
-| Two people change a class at once, and someone moves one date                   | One change follows the other, and that date stays where it was put                                                                                                 |
-| A class gets another host while someone books that host for the same time       | The class always gets them, and the booking is refused or was there first                                                                                          |
-| Two dates of one booking are given up while a host confirms it                  | Each date ends up confirmed or cancelled, never waiting                                                                                                            |
-| Two dates of one booking move while a host confirms it                          | Both wait for the host again, in one request                                                                                                                       |
-| Someone signs up while their account is moved, or their organization is removed | Nothing is left behind                                                                                                                                             |
-| 30 random classes, moved, changed, ended, cancelled and booked at random        | Every date, day and message is what a second calculation gives                                                                                                     |
-| A class of 52 dates and 45 people moves, or is cancelled, on D1's free plan     | Everyone hears of it once, over several runs, while others join and leave                                                                                          |
+| Case                                                                                         | Result                                                                                                                                                             |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 40 people pick the same time                                                                 | 1 gets it, 39 are told it was just taken                                                                                                                           |
+| Someone books the time another call is moving to                                             | One of the two goes through                                                                                                                                        |
+| One call is moved twice at once                                                              | It ends in one place, and the other move is refused                                                                                                                |
+| Someone takes the time a host proposed, while someone else books it                          | One of the two gets it                                                                                                                                             |
+| A host says no while whoever booked moves the call                                           | One of the two counts, and the call is never in two places                                                                                                         |
+| A host books over a conflict, while someone books the open slot                              | Both are saved, and nothing else is double booked                                                                                                                  |
+| Two people book different event types with one place left in the day                         | One of the two gets it                                                                                                                                             |
+| 12 people pick the same time with a team of 3, and with 2 groups                             | 3 get it, and 2 do, each with hosts of their own                                                                                                                   |
+| A host is put on an event twice at once, while someone books them                            | They're on it once, and an overlap is always in the answer                                                                                                         |
+| 60 people book a team of 5 at once, 5 for each of 12 times                                   | All 60 get in, and no host is in two places                                                                                                                        |
+| 150 random bookings, swaps, moves and cancellations in a team                                | No one is in two places by accident, and no turn is forgotten                                                                                                      |
+| Two hosts answer the same request differently at once                                        | One answer counts, and the other host hears that it was answered                                                                                                   |
+| A host says yes while whoever booked moves or cancels the call                               | Nobody is held to a time the host hasn't agreed to                                                                                                                 |
+| A yes at the last moment, a booking of the same time, and the timer                          | One of the first two gets it, and one answer is sent                                                                                                               |
+| 200 random requests, answers, moves and cancellations in a team                              | No one is in two places by accident, and nothing is left waiting                                                                                                   |
+| 40 random teams, with time off, clock changes, daily limits and requests                     | The same open times as a simple count, minute by minute                                                                                                            |
+| 80 people sign up for 12 places                                                              | 12 get in, and 68 are told it's full                                                                                                                               |
+| 100 people sign up at once for 100 places                                                    | All of them get in, and nobody is told it's full. So do 300, unless the server is so busy that it takes over ten seconds. Then the last ones are told to try again |
+| Two people without an account say yes to the last seat                                       | One of the two gets it                                                                                                                                             |
+| A host adds someone while others go for the last seat                                        | Nobody gets a seat that isn't there                                                                                                                                |
+| Someone leaves while two want their seat                                                     | One of the two gets it                                                                                                                                             |
+| People sign up while the class is cancelled, or its capacity drops                           | They're refused, or told it's cancelled with everyone else                                                                                                         |
+| Someone says yes and no at once, while a class comes back with another host                  | They're in it once, or not at all                                                                                                                                  |
+| Everyone is moved while someone signs up and someone leaves                                  | Everyone in it is at the new time                                                                                                                                  |
+| A host makes an event, or brings one back, while someone books that time                     | The event is always saved. The booking is either in its `overlaps`, or refused                                                                                     |
+| Two people ask the same colleague along to two calls at that time                            | One of the two goes through                                                                                                                                        |
+| 40 people book one time of two hosts with 5 seats each                                       | 10 get in                                                                                                                                                          |
+| 40 random sets of classes, seats, invitations and answers                                    | The same people, seats and times as a second calculation                                                                                                           |
+| Open times for 1 host and for 50                                                             | The same number of queries                                                                                                                                         |
+| The same booking sent five times at once, also with a team                                   | It's booked once, and all five get the same answer                                                                                                                 |
+| An event is moved and moved back, or gets another reminder                                   | Each reminder is sent once                                                                                                                                         |
+| An event is moved while its reminder is being sent                                           | The reminder for the new time is sent too                                                                                                                          |
+| Three managers give an event type to someone else at once                                    | One of the three has it                                                                                                                                            |
+| Someone's address and name are corrected at once                                             | Both are saved, on the booking and on its place                                                                                                                    |
+| 8 people book one day, move and cancel, and some are held up                                 | No host is ever in two places, alone or in a team                                                                                                                  |
+| 200 random bookings, moves and cancellations                                                 | No one is ever in two places, and every copy matches its source                                                                                                    |
+| A list where the app's rule lets few through                                                 | Nothing is left out or shown twice                                                                                                                                 |
+| 300 people book a team of 10 at once                                                         | 270 to 300 get in, and the rest are told to try again                                                                                                              |
+| Every call on D1's free plan                                                                 | 48 queries at most, also for 10 hosts and two requests that ran out. A list takes as many for 50 events as for 1                                                   |
+| Someone or an organization is removed, a part at a time                                      | Each part stays under 50 queries                                                                                                                                   |
+| A class is cancelled, moves or ends sooner while people sign up and leave                    | Everyone is in the dates that are left, at their new times, or free                                                                                                |
+| A class is cancelled while its next dates are added                                          | None of its dates stay on                                                                                                                                          |
+| Two people change a class at once, and someone moves one date                                | One change follows the other, and that date stays where it was put                                                                                                 |
+| A class gets another host while someone books that host for the same time                    | The class always gets them, and the booking is refused or was there first                                                                                          |
+| Two dates of one booking are given up while a host confirms it                               | Each date ends up confirmed or cancelled, never waiting                                                                                                            |
+| Two dates of one booking move while a host confirms it                                       | Both wait for the host again, in one request                                                                                                                       |
+| Someone signs up while their account is moved, or their organization is removed              | Nothing is left behind                                                                                                                                             |
+| 30 random classes, moved, changed, ended, cancelled and booked at random                     | Every date, day and message is what a second calculation gives                                                                                                     |
+| A class of 52 dates and 45 people moves, or is cancelled, on D1's free plan                  | Everyone hears of it once, over several runs, while others join and leave                                                                                          |
+| 11 people sign up at once for 5 places in a class booked as a whole, one of them three times | 5 get in, each on every date and once                                                                                                                              |
+| Someone leaves a full class booked as a whole while four want their place                    | One of the four gets it, or they're told it was full                                                                                                               |
+| A class booked as a whole moves, loses a date or gets more while people sign up and leave    | Whoever is in it is on every date that's left, at its new time, and nobody else is                                                                                 |
+| A class that was over gets more dates, and people sign up again before they have those       | They keep the booking they have, and get the dates on it                                                                                                           |
+| It's cancelled while people sign up, leave and wait for a yes                                | Nobody is left waiting, and each hears of it once                                                                                                                  |
+| A host says yes and no while whoever asked gives up                                          | They're out of the class and each of its dates, whichever comes first                                                                                              |
+| Someone who was invited and someone else go for its last place                               | One of the two gets it                                                                                                                                             |
+| 30 random classes booked as a whole, with requests, invitations and answers                  | The people, seats and answers are what a second calculation gives                                                                                                  |
+| Everything people and hosts do in such a class of 52 dates and 40 people, on D1's free plan  | Under 50 queries for each                                                                                                                                          |
 
 **How long open times take**, on SQLite with 142,800 events and 1.6 million rows of people, on one computer. With half
 as much history it takes just as long:
@@ -541,21 +552,34 @@ as much history it takes just as long:
 
 **And with classes that repeat**, on 2,500 of them with 130,000 dates and 1.4 million rows of people, in five years:
 
-| What                                                                            | Time               |
-| ------------------------------------------------------------------------------- | ------------------ |
-| The list of classes, 50 on a page                                               | 8 ms               |
-| All 52 dates of one class                                                       | 9 ms               |
-| A week of the timetable, 50 on a page                                           | 12 ms              |
-| The bookings of one class                                                       | 72 ms              |
-| Someone's own bookings, and those of a host with 5,200 people ahead             | 17 ms and 190 ms   |
-| Making a class of 52 dates, and one with no end and 260 dates in the first year | 23 ms and 69 ms    |
-| Signing up for all 52 dates                                                     | 13 ms              |
-| Inviting 19 people to 52 dates, which is one call                               | 95 ms              |
-| Moving 52 dates with their people, and cancelling them                          | 110 ms and 40 ms   |
-| Moving a class of 365 dates with 990 people in each, which is 361,000 rows      | 70 s, in 361 parts |
+| What                                                                | Time            |
+| ------------------------------------------------------------------- | --------------- |
+| Open times of 50 hosts who all teach classes, for a month           | 41 ms           |
+| The list of classes, 50 on a page                                   | 17 ms           |
+| All 52 dates of one class                                           | 12 ms           |
+| A week of the timetable, 50 on a page                               | 18 ms           |
+| Someone's own bookings, and those of a host with 5,200 people ahead | 13 ms and 73 ms |
+| Making a class of 52 dates                                          | 30 ms           |
+| Signing up for 52 dates, one by one and as a whole                  | 22 ms and 18 ms |
+| Letting someone into a class that's booked as a whole               | 35 ms           |
+| Inviting 12 people to 52 dates, and adding them                     | 80 ms and 86 ms |
+| Moving 52 dates with 10 people in each, and cancelling them         | 66 ms and 34 ms |
+
+**A class as large as the default limits allow**, with 365 dates and 990 people in each, is booked as a whole here. It
+has 361,000 rows:
+
+| What                                       | Time                                   |
+| ------------------------------------------ | -------------------------------------- |
+| The class, and 100 of its dates            | 6 ms and 17 ms                         |
+| Who's in it, 100 on a page with the counts | 25 ms                                  |
+| Its bookings, 50 on a page                 | 370 ms                                 |
+| Signing up for it, and leaving it          | 100 ms and 67 ms                       |
+| Cancelling one date, and moving one        | 76 ms and 103 ms                       |
+| Moving all of it                           | a minute, most of it in the background |
 
 That's with the database's statistics, which PostgreSQL and MySQL gather by themselves. SQLite and D1 only have them
-once `PRAGMA optimize` has run. Without them most calls take as long, and signing up for all 52 dates takes 170 ms.
+once `PRAGMA optimize` has run. Without them most calls take as long, and signing up for 52 dates one by one takes 130
+ms.
 
 **Before that, a prototype** made all of these but `eventSeriesHost`, `resource` and the three that link to it, and ran
 the same kind of test for what comes later.
@@ -582,9 +606,7 @@ All of these bookings ran on SQLite only, so Postgres and MySQL are still to be 
 pass the same kind of test in the pull request that builds it:
 
 - 80 people joining and leaving a waitlist at random, with nobody skipped who fits and no place lost
-- a class booked as a whole that fills up, and loses a date, while people join
 - a host raises the capacity of a class booked as a whole while someone joins its waitlist
-- a cancelled date that comes back while someone joins or leaves, for a class booked as a whole
 - a host who promotes someone while the last seat is being booked
 - 300 people who sign up at once for 300 places, on D1, with the time it takes
 - a class of 365 dates and 1,000 people that gets 100 more places, on D1, a part at a time, with someone booking or

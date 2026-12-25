@@ -4,9 +4,9 @@ import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields.
 import { placeBooker, readBooker, refuseDates, sendNew, whoBooks, type BookInput, type NewBooking } from "./booker.js"
 import { makeChange } from "./change.js"
 import { isPresent, type Engine } from "./engine.js"
-import { answerInvited, joinPlaces, readOwnOf, whyNotCome } from "./joinEvent.js"
+import { answerInvited, joinPlaces, readOwnOf } from "./joinEvent.js"
 import { isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent, type ReadOwn } from "./load.js"
-import { refuse, whyNotJoin, type Refusal } from "./notice.js"
+import { refuse, whyNotCome, whyNotJoin, type Refusal } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { hostIds } from "./places.js"
 import type { Overlap } from "./records.js"
@@ -15,6 +15,7 @@ import { eventModel, type EventRow } from "./schema.js"
 import { openSeries, type OpenSeries } from "./seriesAccess.js"
 import { setTimer } from "./timers.js"
 import { toSeries } from "./views.js"
+import { joinClass } from "./wholeClass.js"
 
 /** Reads the dates of a series that are still ahead and that the caller can see, the soonest first. */
 async function readDatesLeft(
@@ -87,6 +88,9 @@ export async function joinSeries(
       isRetry = true
       if (again) {
         return { loaded: again, overlaps: [] }
+      }
+      if (series.bookedAsWhole) {
+        return { loaded: await joinClass(draft, { opened, wanted, readOwn, lettingIn, isForPerson }), overlaps: [] }
       }
       const [dates] = await Promise.all([
         readDatesLeft(engine, opened, readOwn),

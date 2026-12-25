@@ -1,5 +1,6 @@
 import type { Actor, Share } from "better-apps"
 import type {
+  AddSeriesAttendeesInput,
   AnswerBookingEventInput,
   AnswerInvitationInput,
   AnswerRequestInput,
@@ -144,6 +145,9 @@ export type BeforeHooks<
   updateSeries?: Hook<UpdateSeriesInput<CheckedData<Data, "data">, Date | string>, AboutSeries<Data>> | undefined
   cancelSeries?: Hook<CancelSeriesInput, AboutSeries<Data>> | undefined
   inviteToSeries?: Hook<InviteToSeriesInput, AboutSeries<Data>> | undefined
+  addSeriesAttendees?:
+    | Hook<AddSeriesAttendeesInput<CheckedData<Fields, "additionalFields">>, AboutSeries<Data>>
+    | undefined
   markAttendance?: Hook<MarkAttendanceInput, AboutEvent<Data, Fields>> | undefined
   book?:
     | Hook<BookInput<CheckedData<Fields, "additionalFields">, Date>, SchedulingSubject<TypeData, Data, Fields>>

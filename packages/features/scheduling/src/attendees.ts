@@ -9,13 +9,22 @@ import { engineOf, findIn, isPresent, requireActor, type Context, type Engine } 
 import { forbid, SchedulingError } from "./errors.js"
 import { whereAnswer } from "./filters.js"
 import type { Parsed } from "./inputs.js"
-import { endIfRunOut, isBooked, isPartOfIt, partOfIt, withBookings } from "./load.js"
+import { endIfRunOut, isBooked, isPartOfIt, partOfIt, withBookings, withoutRunOut } from "./load.js"
 import { hasStarted, refuse } from "./notice.js"
 import { pagesOf } from "./pagesOf.js"
 import type { Attendee, AttendeeCounts, BookingStatus } from "./records.js"
 import { runHook } from "./rules.js"
-import { attendeeModel, type AttendeeRow, type EventRow } from "./schema.js"
-import { toAttendee, toEvent } from "./views.js"
+import {
+  attendeeModel,
+  bookingModel,
+  eventModel,
+  type AttendeeRow,
+  type BookingRow,
+  type EventRow,
+  type SeriesRow
+} from "./schema.js"
+import { openSeries } from "./seriesAccess.js"
+import { toAttendee, toEvent, toMember } from "./views.js"
 
 const inEvent = ({ id }: Pick<EventRow, "id">): Where[] => [
   { field: "eventId", value: id },
@@ -30,7 +39,10 @@ function savedAs(asked: readonly BookingStatus[], isCancelled: boolean): Booking
 }
 
 /** Tells the requests that ran out from everyone else. They're declined, also before their timer has saved that. */
-function splitByEnd({ status, endedBy }: EventRow, now: Date): { ranOut: Where[]; others: Where[] } {
+function splitByEnd(
+  { status, endedBy }: Pick<EventRow, "status" | "endedBy">,
+  now: Date
+): { ranOut: Where[]; others: Where[] } {
   const isWaiting: Where = { field: "status", value: "pending" }
   const isNotWaiting: Where = { field: "status", operator: "ne", value: "pending" }
   // The event ended because nobody answered, so everyone who still waited in it is declined.
@@ -46,6 +58,23 @@ function splitByEnd({ status, endedBy }: EventRow, now: Date): { ranOut: Where[]
     ]
   }
 }
+
+/** The ways that a row can have one of some statuses. There are none when nothing was asked for. */
+function waysToHave(statuses: readonly BookingStatus[], { ranOut, others }: ReturnType<typeof splitByEnd>): Where[][] {
+  return [
+    ...(statuses.length === 0 ? [] : [[{ field: "status", operator: "in" as const, value: statuses }, ...others]]),
+    ...(statuses.includes("declined") ? [ranOut] : [])
+  ]
+}
+
+/** Text in one of these fields. */
+const containsText = (fields: readonly string[], search: string): Where[] =>
+  fields.map((field) => ({ field, operator: "contains", value: search, mode: "insensitive", connector: "OR" }))
+
+const inOrder = [
+  { field: "createdAt", direction: "asc" },
+  { field: "id", direction: "asc" }
+] as const
 
 /** How many people have each status, gave each answer, and came. Everyone counts, whatever was asked for. */
 async function countAttendees({ db, now }: Engine, event: EventRow): Promise<AttendeeCounts> {
@@ -118,6 +147,16 @@ export type AttendeePage = {
   cursor: string | null
 }
 
+export type SeriesAttendeeCounts = Pick<AttendeeCounts, "status" | "answer">
+
+export type SeriesAttendeePage = {
+  /** Each person in the class once. Their `id` is their booking's, and what they answered is about its next date. */
+  attendees: Attendee[]
+  /** On the first page. Whether people came is about one date. */
+  counts: SeriesAttendeeCounts | null
+  cursor: string | null
+}
+
 export async function listAttendees(
   config: Config,
   context: Context,
@@ -131,18 +170,8 @@ export async function listAttendees(
   const isForStaff = isStaff(opened.standing)
   const after = cursor === undefined ? undefined : decodeCursor(cursor)
   const statuses = savedAs(isForStaff ? (status ?? partOfIt) : ["confirmed"], event.status === "cancelled")
-  const named: Where[] = (isForStaff ? ["name", "email"] : ["name"]).map((field) => ({
-    field,
-    operator: "contains",
-    value: search ?? "",
-    mode: "insensitive",
-    connector: "OR"
-  }))
-  const { ranOut, others } = splitByEnd(event, engine.now)
-  const ways = [
-    ...(statuses.length === 0 ? [] : [[{ field: "status", operator: "in" as const, value: statuses }, ...others]]),
-    ...(statuses.includes("declined") ? [ranOut] : [])
-  ]
+  const named = containsText(isForStaff ? ["name", "email"] : ["name"], search ?? "")
+  const ways = waysToHave(statuses, splitByEnd(event, engine.now))
   const readRows = async () =>
     ways.length === 0 || answer?.length === 0
       ? []
@@ -155,10 +184,7 @@ export async function listAttendees(
             ...(search ? [{ field: "bookingId", matches: named }] : [])
           ],
           matchAny: ways,
-          sortBy: [
-            { field: "createdAt", direction: "asc" },
-            { field: "id", direction: "asc" }
-          ],
+          sortBy: inOrder,
           after: after && { createdAt: after.time, id: after.id },
           limit: pageLimit(limit) + 1
         })
@@ -170,6 +196,115 @@ export async function listAttendees(
   page.forEach((row) => endIfRunOut(row, event, engine.now))
   const attendees = (await withBookings(engine, page)).map((one) => toAttendee(event, one))
   return { attendees: isForStaff ? attendees : attendees.map(nameOf), counts, cursor: next }
+}
+
+/** The date of a class that people's answers are about: the next one, or the last when all of them are over. */
+async function readAnsweredDate({ db, now }: Engine, seriesId: string): Promise<EventRow | null> {
+  const dates = await db.findMany<EventRow>({
+    model: eventModel,
+    where: [{ field: "seriesId", value: seriesId }],
+    sortBy: { field: "startTime", direction: "asc" }
+  })
+  const on = dates.filter(({ status }) => status === "scheduled")
+  const some = on.length > 0 ? on : dates
+  return some.find(({ startTime }) => startTime > now) ?? some.at(-1) ?? null
+}
+
+/** How many people in a class have each status, and gave each answer for one of its dates. */
+async function countInClass(
+  { db, now }: Engine,
+  { id, status: has }: SeriesRow,
+  answered: EventRow | null
+): Promise<SeriesAttendeeCounts> {
+  const inClass: Where = { field: "seriesId", value: id }
+  const { ranOut, others } = splitByEnd({ status: "scheduled", endedBy: null }, now)
+  const isIn: Where = { field: "status", operator: "in", value: partOfIt }
+  const [statuses, declined, answers] = await Promise.all([
+    db.countGroups({ model: bookingModel, where: [inClass, ...others], groupBy: ["status"] }),
+    db.count({ model: bookingModel, where: [inClass, ...ranOut] }),
+    answered
+      ? db.countGroups({ model: attendeeModel, where: [...inEvent(answered), isIn, ...others], groupBy: ["answer"] })
+      : []
+  ])
+  const counts: SeriesAttendeeCounts = {
+    status: { confirmed: 0, pending: 0, invited: 0, declined, cancelled: 0 },
+    answer: { yes: 0, no: 0, maybe: 0, none: 0 }
+  }
+  for (const { group, count } of statuses) {
+    const booking = group as Pick<AttendeeRow, "status">
+    counts.status[
+      booking.status === "replaced" || (has === "cancelled" && isPartOfIt(booking)) ? "cancelled" : booking.status
+    ] += count
+  }
+  for (const { group, count } of answers) {
+    counts.answer[(group as Pick<AttendeeRow, "answer">).answer ?? "none"] += count
+  }
+  return counts
+}
+
+export async function listSeriesAttendees(
+  config: Config,
+  context: Context,
+  input: Parsed<"listSeriesAttendees">
+): Promise<SeriesAttendeePage> {
+  const engine = engineOf(config, context)
+  const { seriesId, status = partOfIt, answer, search, cursor, limit } = input
+  const { loaded, standing } = await openSeries(engine, seriesId)
+  if (!isStaff(standing)) {
+    requireActor(engine)
+    forbid("Only its hosts and managers can see who's in this class.")
+  }
+  const { series } = loaded
+  if (!series.bookedAsWhole) {
+    throw new SchedulingError(
+      "CONFLICT",
+      "This class is booked by the date. Use `listAttendees` for one date, or `listBookings` with its `seriesId`."
+    )
+  }
+  const after = cursor === undefined ? undefined : decodeCursor(cursor)
+  const ways = waysToHave(
+    savedAs(status, series.status === "cancelled"),
+    splitByEnd({ status: "scheduled", endedBy: null }, engine.now)
+  )
+  const answered = await readAnsweredDate(engine, seriesId)
+  const hasAnswered = (about: EventRow, one: NonNullable<typeof answer>): Where => ({
+    from: attendeeModel,
+    field: "bookingId",
+    matches: [...inEvent(about), whereAnswer(one)]
+  })
+  const [rows, counts] = await Promise.all([
+    ways.length === 0 || answer?.length === 0
+      ? []
+      : engine.db.findMany<BookingRow>({
+          model: bookingModel,
+          where: [
+            { field: "seriesId", value: seriesId },
+            ...(answer && answered ? [hasAnswered(answered, answer)] : []),
+            ...(search ? containsText(["name", "email"], search) : [])
+          ],
+          matchAny: ways,
+          sortBy: inOrder,
+          after: after && { createdAt: after.time, id: after.id },
+          limit: pageLimit(limit) + 1
+        }),
+    cursor === undefined ? countInClass(engine, series, answered) : null
+  ])
+  const { page, cursor: next } = toPage(rows, limit, ({ createdAt }) => createdAt)
+  const places = answered
+    ? await findIn<AttendeeRow>(
+        engine.db,
+        attendeeModel,
+        "bookingId",
+        page.map(({ id }) => id),
+        [{ field: "eventId", value: answered.id }]
+      )
+    : []
+  const placeOf = new Map(places.map((place) => [place.bookingId, place]))
+  return {
+    attendees: page.map((booking) => toMember(series, withoutRunOut(booking, engine.now), placeOf.get(booking.id))),
+    counts,
+    cursor: next
+  }
 }
 
 export async function markAttendance(

@@ -14,6 +14,7 @@ import {
   type ModelDate,
   type ModelEnd
 } from "../test/seriesModel.js"
+import { checkStatuses } from "../test/statuses.js"
 import { SchedulingError } from "./errors.js"
 
 stopTheClock()
@@ -84,6 +85,8 @@ function overlapsOf(dates: readonly ModelDate[], { moved, joined, added }: Chang
 
 async function tryOut(seed: number, counts: Record<string, number>) {
   const random = chance(seed)
+  // Of its own, so what people and hosts do for a seed stays the same.
+  const looking = chance(seed + 500_000)
   const { near, timeZones } = random.pick(places)
   const began = Date.parse(`${near}:00.000Z`)
   vi.setSystemTime(began)
@@ -208,6 +211,10 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         }))
       )
     )
+    const eventIds = events.map(({ id }) => id)
+    if (eventIds.length > 0) {
+      await checkStatuses(test, looking, { seriesId, eventIds, isWhole: false })
+    }
   }
   await look(`seed ${seed}, at first`)
 
