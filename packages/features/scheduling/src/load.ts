@@ -1,5 +1,5 @@
 import type { IdentityUser, Where } from "better-apps"
-import { findById, findIn, isPresent, listSize, unique, type Engine } from "./engine.js"
+import { findById, findIn, groupsOf, isPresent, listSize, unique, type Engine } from "./engine.js"
 import { pagesOf } from "./pagesOf.js"
 import type { BookingStatus, EndingRule } from "./records.js"
 import {
@@ -461,7 +461,8 @@ export async function countAhead(
   waiting: readonly Waiting[],
   what: "event" | "class"
 ): Promise<(one: Waiting) => number> {
-  const [model, field] = what === "event" ? [attendeeModel, "eventId"] : [bookingModel, "seriesId"]
+  const isEvent = what === "event"
+  const [model, field] = isEvent ? [attendeeModel, "eventId"] : [bookingModel, "seriesId"]
   const ids = unique(waiting.map(({ id }) => id))
   const last = Math.max(...waiting.map(({ waitNumber }) => waitNumber))
   type Row = { waitNumber: number } & Record<string, unknown>
@@ -471,12 +472,14 @@ export async function countAhead(
     field,
     ids,
     [
+      ...(isEvent ? [{ field: "role", value: "attendee" }] : []),
       { field: "status", value: "waitlisted" },
       { field: "waitNumber", operator: "lt", value: last }
     ],
     [field, "waitNumber"]
   )
-  return ({ id, waitNumber }) => rows.filter((row) => row[field] === id && row.waitNumber < waitNumber).length
+  const byId = groupsOf(rows, (row) => String(row[field]))
+  return ({ id, waitNumber }) => (byId.get(id) ?? []).filter((row) => row.waitNumber < waitNumber).length
 }
 
 /** Works out how many people are ahead of each place that waits for its event or its class. */

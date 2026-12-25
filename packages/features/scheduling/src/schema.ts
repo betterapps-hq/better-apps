@@ -197,7 +197,11 @@ export const schedulingSchema = {
       createdAt: date,
       updatedAt: date
     },
-    indexes: [{ fields: ["userId"] }, { fields: ["email"] }, { fields: ["seriesId", "status", "answerBy"] }]
+    indexes: [
+      { fields: ["userId"] },
+      { fields: ["email"] },
+      { fields: ["seriesId", "status", "waitNumber", "answerBy"] }
+    ]
   },
   [attendeeModel]: {
     fields: {
@@ -241,7 +245,8 @@ export const schedulingSchema = {
       updatedAt: date
     },
     indexes: [
-      { fields: ["eventId", "role", "status"] },
+      // The last two are for counting who's in and who waits without reading any rows.
+      { fields: ["eventId", "role", "status", "waitNumber", "answerBy"] },
       { fields: ["userId", "startTime"] },
       { fields: ["email", "startTime"] },
       { fields: ["orgId", "startTime"] },

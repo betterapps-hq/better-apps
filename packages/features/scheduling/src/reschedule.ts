@@ -54,6 +54,7 @@ import {
   isInWindow,
   loadShared,
   readAlreadyThere,
+  roomIn,
   seatsToMove,
   type AlreadyThere
 } from "./seats.js"
@@ -134,11 +135,9 @@ async function findToJoin(
   if (joined?.place) {
     throw new SchedulingError("CONFLICT", "They already have a place at that time.")
   }
-  const { capacity } = joined?.event.settings ?? {}
-  const most = asking.allowConflicts ? joined?.crowd.most : capacity
   const { isThere, isOnlyInvited, count } = (await readAlreadyThere(engine, [roomy.event.id], people))(roomy.event.id)
   // It filled up or moved since it was found.
-  if (!joined || (most ?? 0) - joined.crowd.taken + count < seats) {
+  if (!joined || roomIn(joined, asking.allowConflicts === true) + count < seats) {
     return refuse({ code: "FULL", message: "That time is full. Pick another one." })
   }
   return { joined, isThere, invitations: await readInvitationsOf(engine, joined, people.filter(isOnlyInvited)) }

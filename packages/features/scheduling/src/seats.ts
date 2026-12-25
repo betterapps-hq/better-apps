@@ -6,11 +6,13 @@ import { findIn, isPresent, listSize, type Engine } from "./engine.js"
 import {
   countWhere,
   crowdOf,
+  freeOf,
   hasRunOut,
   isIn,
   loadEvent,
   requestIn,
   seatsLeft,
+  type HasSeats,
   type LoadedEvent,
   type Placed,
   type ReadOwn
@@ -100,13 +102,17 @@ export async function findShared(
               event,
               hostIds: theirs.map(({ userId }) => userId).filter(isPresent),
               seats: seatsLeft({ event, crowd }),
-              room: Math.max(0, crowd.most - crowd.taken)
+              room: roomIn({ event, crowd }, true)
             }
           ]
         : []
     })
     .sort((a, b) => a.event.createdAt.getTime() - b.event.createdAt.getTime() || (a.event.id < b.event.id ? -1 : 1))
 }
+
+/** How many more people can get into an event, or how many a host or manager can let in when it's full. */
+export const roomIn = (one: HasSeats, isOver: boolean): number =>
+  isOver ? freeOf(one.crowd, one.crowd.most) : seatsLeft(one)
 
 /** Whether someone can still book an event for its own time. */
 export function isInWindow({ event }: Pick<Shared, "event">, asking: Asking): boolean {

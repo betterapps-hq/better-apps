@@ -31,7 +31,7 @@ import { giveTurns, hostIds } from "./places.js"
 import { isWithin } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import { endInTheWay } from "./requests.js"
-import { findShared, isInWindow, loadShared, type Shared } from "./seats.js"
+import { findShared, isInWindow, loadShared, roomIn, type Shared } from "./seats.js"
 import {
   fewHosts,
   notAmong,
@@ -155,9 +155,7 @@ async function pickSeat(
   for (const one of [...theirs, ...open.filter(isFor), ...open.filter((one) => !isFor(one))]) {
     // One after the other, since the first is nearly always the one.
     const loaded = await loadShared(engine, one, readOwn)
-    const { capacity } = loaded?.event.settings ?? {}
-    const left = loaded ? (isOver ? loaded.crowd.most : (capacity ?? 0)) - loaded.crowd.taken : 0
-    if (loaded && (loaded.place || left >= seatsIn(hostIds(loaded)))) {
+    if (loaded && (loaded.place || roomIn(loaded, isOver) >= seatsIn(hostIds(loaded)))) {
       return loaded
     }
   }

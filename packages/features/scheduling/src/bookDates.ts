@@ -21,7 +21,7 @@ import type { Overlap } from "./records.js"
 import { plannedDates, withEnd } from "./recurrence.js"
 import { endInTheWay } from "./requests.js"
 import { eventModel, type EventRow } from "./schema.js"
-import { findShared, hasSameHosts, isInWindow, type Shared } from "./seats.js"
+import { findShared, hasSameHosts, isInWindow, roomIn, type Shared } from "./seats.js"
 import { addSeries, planSeries } from "./series.js"
 import {
   fewHosts,
@@ -419,10 +419,9 @@ async function loadJoined(
     if (found?.event.status !== "scheduled" || found.event.startTime.getTime() !== start) {
       return false
     }
-    const { crowd, event } = found
-    const most = input.allowConflicts ? crowd.most : (event.settings.capacity ?? 0)
     const seats = 1 + notAmong(others, userIds).length
-    return isOwn ? found.place !== null : hasSameHosts(hostIds(found), userIds) && most - crowd.taken >= seats
+    const isOpen = roomIn(found, input.allowConflicts === true) >= seats
+    return isOwn ? found.place !== null : hasSameHosts(hostIds(found), userIds) && isOpen
   }
   return shared.every(isAsItWas)
     ? new Map(shared.map((date) => [date.start, loaded.get(date.shared!.event.id)!]))
