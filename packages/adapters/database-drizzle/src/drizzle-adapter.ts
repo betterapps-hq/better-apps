@@ -109,6 +109,8 @@ interface Database {
 
 // Cloudflare D1 binds at most 100 parameters per statement, so multi-row SQLite inserts stay under it.
 const maxSqliteParameters = 100
+// A longer list of values is one parameter in SQLite, since a statement can hold the same list several times.
+const maxSqliteListed = 4
 const maxRowsPerInsert = 1000
 
 const isJsonField = (type: unknown) => type === "json" || type === "string[]" || type === "number[]"
@@ -213,6 +215,16 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     )
   }
 
+  // The values of an `in` or `not_in`, each its own parameter, or for a long list in SQLite one JSON text with them all.
+  function listed(column: Column, values: unknown[]): unknown[] | SQL {
+    if (provider !== "sqlite" || values.length <= maxSqliteListed) {
+      return values
+    }
+    const bound = values.map((value) => (value === null ? null : column.mapToDriverValue(value)))
+    const isPlain = bound.every((value) => value === null || typeof value === "string" || Number.isSafeInteger(value))
+    return isPlain ? sql`(select value from json_each(${JSON.stringify(bound)}))` : values
+  }
+
   function condition(table: Table, name: string, where: ColumnWhere, depth: number): SQL {
     const column = getColumn(table, name, where.column)
     if (where.type === "related") {
@@ -228,9 +240,13 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     const likeMode = insensitive ? "insensitive" : "sensitive"
     switch (operator) {
       case "in":
-        return insensitive ? insensitiveInArray(column, value as string[]) : inArray(column, value as unknown[])
+        return insensitive
+          ? insensitiveInArray(column, value as string[])
+          : inArray(column, listed(column, value as unknown[]) as SQL)
       case "not_in":
-        return insensitive ? insensitiveNotInArray(column, value as string[]) : notInArray(column, value as unknown[])
+        return insensitive
+          ? insensitiveNotInArray(column, value as string[])
+          : notInArray(column, listed(column, value as unknown[]) as SQL)
       case "contains":
       case "starts_with":
       case "ends_with": {
