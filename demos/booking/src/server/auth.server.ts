@@ -15,14 +15,15 @@ const month = 30 * 24 * 60 * 60
 export const auth = betterAuth({
   baseURL: appUrl.origin,
   secret: env.BETTER_AUTH_SECRET ?? localSecret("better-auth"),
-  // An organization's own domain can sign its guests in. It serves only pages of that organization.
+  // An organization's own domain can sign its guests in. It serves only pages of that organization. A proxy that takes
+  // HTTPS can hand requests on as HTTP, so the protocol is the app's own.
   trustedOrigins: async (request) => {
     const url = request && new URL(request.url)
     if (!url || url.hostname === appUrl.hostname) {
       return []
     }
     const { linkHosts } = await import("./app.server")
-    return (await linkHosts.hosts.resolve({ hostname: url.hostname })) ? [url.origin] : []
+    return (await linkHosts.hosts.resolve({ hostname: url.hostname })) ? [`${appUrl.protocol}//${url.host}`] : []
   },
   database: drizzleAdapter(db, { provider: "sqlite", schema }),
   emailAndPassword: { enabled: true },

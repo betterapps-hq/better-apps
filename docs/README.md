@@ -19,6 +19,7 @@
 - [Uploading through attachments with UploadCN](../packages/integrations/uploadcn/README.md)
 - [Domains spec, with the one-time Cloudflare for SaaS setup](../packages/features/domains/docs/spec.md)
 - [Presence spec: who's on a record, cursors, selected text, typing and custom values](../packages/features/presence/docs/spec.md)
+- [Demo addresses: HTTPS names for each demo and worktree](demo-addresses.md)
 - [Better Pages, a demo where people write pages together](../demos/collab-editor/README.md), and
   [its rooms app](../demos/presence-rooms/README.md)
 - [Better Booking spec: meetings and classes, booking pages on organizations' domains, short links and files](../demos/booking/docs/spec.md)

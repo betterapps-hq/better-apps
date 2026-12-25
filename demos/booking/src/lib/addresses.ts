@@ -3,7 +3,7 @@
 import type { LocationRewrite } from "@tanstack/react-router"
 
 /** Where the app answers. */
-const appUrl = new URL(import.meta.env.VITE_BOOKING_URL ?? "http://booking.localhost:4192")
+const appUrl = new URL(import.meta.env.VITE_BOOKING_URL ?? "https://booking.localhost")
 const appHostname = appUrl.hostname
 
 /**
