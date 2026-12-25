@@ -254,6 +254,7 @@ describe("signing up", () => {
   it("follows when sign-up is open, which its hosts aren't held to", async () => {
     const test = setup()
     const { id: eventId } = await openClass(test, {
+      capacity: 4,
       opensAt: at("2027-01-04T12:00"),
       closesAt: at("2027-01-05T09:00"),
       minimumBookingNotice: 120
@@ -267,6 +268,7 @@ describe("signing up", () => {
     vi.setSystemTime(at("2027-01-04T12:00"))
     expect(await canBook()).toBe(true)
     expect((await join(test, eventId, "Ann")).booking.status).toBe("confirmed")
+    await test.api.invite({ eventId, people: [{ userId: "priya" }] }, test.as("maya"))
     vi.setSystemTime(at("2027-01-05T08:01"))
     expect(await book()).toBe("CLOSED")
     vi.setSystemTime(at("2027-01-05T09:00"))
@@ -274,6 +276,10 @@ describe("signing up", () => {
     // Someone can walk in once it has started.
     vi.setSystemTime(at("2027-01-05T10:20"))
     expect((await add("Late")).events[0]).toMatchObject({ coming: 3 })
+    // So can someone who was invited and never answered, once a host lets them in.
+    expect(await refusal(test.api.book({ eventId }, test.as("priya")))).toBe("CLOSED")
+    const invited = await test.api.book({ eventId, person: { userId: "priya" } }, test.as("maya"))
+    expect(invited.events[0]).toMatchObject({ status: "confirmed", coming: 4 })
     checkEverything(test)
   })
 
@@ -651,6 +657,24 @@ describe("a time that several people book", () => {
     )
     expect(added.events[0]).toMatchObject({ id: events[0]!.id, coming: 2 })
     checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([events[0]!.id]) })
+  })
+
+  it("lets a host bring in a group that's larger than its seats", async () => {
+    const { test, eventTypeId, book } = await open({ capacity: 1 }, { limits: { peoplePerEvent: 3 } })
+    const { events } = await book("Ann")
+    const maya = test.as("maya")
+    const add = async (startTime: Date, attendeeIds: string[], more: object = { allowConflicts: true }) =>
+      test.api.book({ eventTypeId, startTime, person: { name: "Dee" }, attendeeIds, ...more }, maya)
+    expect(await refusal(add(ten, ["priya"], {}))).toBe("FULL")
+    expect(await refusal(add(ten, ["priya", "theo", "ada"]))).toBe("FULL")
+    const joined = await add(ten, ["priya"])
+    expect(joined.events[0]).toMatchObject({ id: events[0]!.id, coming: 3 })
+    // Nothing is there at eleven yet.
+    const made = await add(eleven, ["theo"])
+    expect(made.events[0]).toMatchObject({ coming: 2, capacity: 1, seatsLeft: 0 })
+    expect(await refusal(add(eleven, ["ada", "priya"]))).toBe("FULL")
+    const crowded = new Set([events[0]!.id, made.events[0]!.id])
+    checkEverything(test, { all: new Set(), over: new Set(), crowded })
   })
 
   it("waits for a host for each of them, and keeps the time as long as one still waits", async () => {
