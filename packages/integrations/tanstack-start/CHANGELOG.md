@@ -1,8 +1,16 @@
 # Change Log - @better-apps/tanstack-start
 
-<!-- This log was last generated on Fri, 25 Dec 2026 04:16:49 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 04:44:36 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.7.1
+
+Fri, 25 Dec 2026 04:44:36 GMT
+
+### Patches
+
+- Bump better-apps to v0.7.1
 
 ## 0.7.0
 
