@@ -272,8 +272,9 @@ export async function openTeam(
   return eventType.id
 }
 
-/** The values that Cloudflare D1 takes in one statement. */
+/** The values that Cloudflare D1 takes in one statement, and how long its text can be. */
 const mostValues = 100
+const mostText = 100_000
 
 /**
  * Refuses the queries a request makes past the 50 that Cloudflare D1 allows on its free plan, and one with more values
@@ -291,6 +292,9 @@ export function limitQueries({ sqlite }: Pick<TestDatabase, "sqlite">, most = 50
     const values = sql.split("?").length - 1
     if (left < Infinity && values > mostValues) {
       throw new Error(`${values} values in one statement: ${sql.slice(0, 200)}`)
+    }
+    if (left < Infinity && sql.length > mostText) {
+      throw new Error(`${sql.length} characters in one statement: ${sql.slice(0, 200)}`)
     }
     return prepare(sql)
   })

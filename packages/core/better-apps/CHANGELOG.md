@@ -1,8 +1,17 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Fri, 25 Dec 2026 04:16:49 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 10:55:20 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.8.0
+
+Fri, 25 Dec 2026 10:55:20 GMT
+
+### Minor changes
+
+- A database `where` can have several lists of conditions with `anyOf`, of which at least one has to match
+  (ajcraswell@gmail.com)
 
 ## 0.7.0
 

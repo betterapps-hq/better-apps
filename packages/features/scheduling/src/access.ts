@@ -205,18 +205,20 @@ type Looking = {
 /**
  * Each way in which the caller can see an event, a series, or someone's place: they host it, they're in it, or the
  * app's rules let them. What a booking made is only for the people in it, and whoever can see the booking. The answer
- * takes conditions on when the events start, which are the same for every way.
+ * takes conditions on when the events start, which are the same for every way. It also takes conditions of which one
+ * has to match: the ways that go through a whole organization are looked up once for each of those, since they'd read
+ * all of its rows otherwise.
  */
 export async function waysToSee(
   engine: Engine,
   rows: SeenRows,
   { orgId, isMine = false, isNamed = false }: Looking = {}
-): Promise<(starts?: readonly Where[]) => Where[][]> {
+): Promise<(starts?: readonly Where[], split?: readonly Where[][]) => Where[][]> {
   const { actor, trusted, config } = engine
   const ofPlace = rows === "place" ? [isPlace] : []
   const ofOrg = (value: string): Where => (rows === "place" && isNamed ? inOrgOf(value) : { field: "orgId", value })
   if (trusted) {
-    return () => (isMine ? [] : [[...ofPlace, ofOrg(orgId ?? "")]])
+    return (_starts, split = [[]]) => (isMine ? [] : split.map((where) => [...ofPlace, ofOrg(orgId ?? ""), ...where]))
   }
   const org = orgId ?? orgOf(actor)
   const open = rows !== "place" && !isMine ? await waysToSeeOpen(engine, rows, org) : []
@@ -227,15 +229,18 @@ export async function waysToSee(
   const own = await ownPlaces(engine, orgId, isMember)
   const rule = config.options.canViewBooking
   const seen = !isMine && rule && org === orgOf(actor) ? await rule({ actor, orgId: org || null }) : false
-  return (starts = []) => [
+  return (starts = [], split = [[]]) => [
     ...(isMember ? hostedRows(actor.userId, rows, { orgId: org, isMine, starts }) : []),
     ...own.map((matches) => rowsWith(matches, rows)),
-    ...waysOf(seen, rows).map((where): Where[] => [
-      ...ofPlace,
-      ofOrg(org),
-      ...(rows === "place" ? [] : [{ field: "eventTypeId", operator: "ne" as const, value: null }]),
-      ...where
-    ]),
+    ...waysOf(seen, rows).flatMap((where) =>
+      split.map((part): Where[] => [
+        ...ofPlace,
+        ofOrg(org),
+        ...(rows === "place" ? [] : [{ field: "eventTypeId", operator: "ne" as const, value: null }]),
+        ...where,
+        ...part
+      ])
+    ),
     ...open
   ]
 }

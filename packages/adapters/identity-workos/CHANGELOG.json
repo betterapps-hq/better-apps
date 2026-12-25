@@ -2,6 +2,36 @@
   "name": "@better-apps/identity-workos",
   "entries": [
     {
+      "date": "Fri, 25 Dec 2026 11:33:50 GMT",
+      "version": "0.8.1",
+      "tag": "@better-apps/identity-workos_v0.8.1",
+      "comments": {
+        "patch": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/identity-workos",
+            "comment": "Bump better-apps to v0.8.1",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
+      "date": "Fri, 25 Dec 2026 10:55:20 GMT",
+      "version": "0.8.0",
+      "tag": "@better-apps/identity-workos_v0.8.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/identity-workos",
+            "comment": "Bump better-apps to v0.8.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Fri, 25 Dec 2026 09:32:35 GMT",
       "version": "0.7.5",
       "tag": "@better-apps/identity-workos_v0.7.5",

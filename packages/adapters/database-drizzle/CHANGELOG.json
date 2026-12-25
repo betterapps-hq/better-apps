@@ -2,6 +2,48 @@
   "name": "@better-apps/database-drizzle",
   "entries": [
     {
+      "date": "Fri, 25 Dec 2026 11:33:50 GMT",
+      "version": "0.8.1",
+      "tag": "@better-apps/database-drizzle_v0.8.1",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "c8774acdc115a5b4885dffe56052e3e8e8b914e3",
+            "comment": "Fix `findMany` with a long `matchAny` on Cloudflare D1, which takes 5 queries in a `UNION` and 100 KB per statement, and on SQLite 3.54"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump better-apps to v0.8.1",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
+      "date": "Fri, 25 Dec 2026 10:55:20 GMT",
+      "version": "0.8.0",
+      "tag": "@better-apps/database-drizzle_v0.8.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "4c9b9c460439a943320585ef49589915f58d21a3",
+            "comment": "Support `anyOf` in a `where`, for several lists of conditions of which at least one has to match"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump better-apps to v0.8.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Fri, 25 Dec 2026 09:32:35 GMT",
       "version": "0.7.5",
       "tag": "@better-apps/database-drizzle_v0.7.5",

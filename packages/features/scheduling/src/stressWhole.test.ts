@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test"
 import { at, colleagues, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
 import { chance, compare } from "../test/random.js"
+import { checkStatuses } from "../test/statuses.js"
 import { SchedulingError } from "./errors.js"
 
 stopTheClock()
@@ -90,6 +91,8 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   const members: Member[] = []
   let dates: EventDate[] = []
   let guests = 0
+  // Of its own, so what people and hosts do for a seed stays the same.
+  const looking = chance(seed + 500_000)
 
   const readDates = async (): Promise<EventDate[]> => {
     const input = { seriesId, from: new Date(0), limit: 100, status: ["scheduled" as const, "cancelled" as const] }
@@ -242,6 +245,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         )
       )
     }
+    await checkStatuses(test, looking, { seriesId, eventIds: dates.map(({ id }) => id), isWhole: true })
     checkEverything(
       test,
       { all: new Set(), over: new Set(dates.map(({ id }) => id)), crowded: new Set() },
