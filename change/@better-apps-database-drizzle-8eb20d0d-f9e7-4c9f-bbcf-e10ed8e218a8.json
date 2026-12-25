@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Rows with empty fields take fewer statements to insert on SQLite and Cloudflare D1, and reading many rows is faster",
-  "packageName": "@better-apps/database-drizzle",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
