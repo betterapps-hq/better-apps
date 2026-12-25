@@ -655,8 +655,13 @@ async function readInvitations({ db }: Reader, bookings: readonly BookingRow[]):
 /**
  * Loads some bookings, in as many queries as for one. Who's in an event is read after it, as in `loadEvent`. In a class
  * as a whole it's the number of the class that says which change came last, so everything else is read after that.
+ * `known` is the class that all of them are in, when it was read already.
  */
-export async function loadBookings(reader: Reader, bookingIds: readonly string[]): Promise<LoadedBooking[]> {
+export async function loadBookings(
+  reader: Reader,
+  bookingIds: readonly string[],
+  known: LoadedSeries | null = null
+): Promise<LoadedBooking[]> {
   const { db } = reader
   const read = async () =>
     Promise.all([
@@ -664,8 +669,10 @@ export async function loadBookings(reader: Reader, bookingIds: readonly string[]
       findIn<Pick<AttendeeRow, "eventId">>(db, attendeeModel, "bookingId", bookingIds, [], ["eventId"])
     ])
   const first = await read()
-  const classes = await loadSeries(reader, unique(first[0].map(({ seriesId }) => seriesId).filter(isPresent)))
-  const [bookings, places] = classes.length === 0 ? first : await read()
+  const classes = known
+    ? [known]
+    : await loadSeries(reader, unique(first[0].map(({ seriesId }) => seriesId).filter(isPresent)))
+  const [bookings, places] = known !== null || classes.length === 0 ? first : await read()
   const events = await findIn<EventRow>(db, eventModel, "id", places.map(({ eventId }) => eventId).filter(isPresent))
   const readRows = async () => findIn<AttendeeRow>(db, attendeeModel, "bookingId", bookingIds)
   const loaded = new Map(

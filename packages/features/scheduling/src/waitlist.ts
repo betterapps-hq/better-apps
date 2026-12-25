@@ -198,9 +198,10 @@ const inTurn = [
 async function readInDraft(
   { engine, created, updated }: Draft,
   bookingIds: readonly string[],
-  dates: ReadonlyMap<string, LoadedEvent>
+  dates: ReadonlyMap<string, LoadedEvent>,
+  series: LoadedSeries | null = null
 ): Promise<LoadedBooking[]> {
-  const read = await loadBookings(engine, bookingIds)
+  const read = await loadBookings(engine, bookingIds, series)
   const rows = new Map<string, unknown>(
     [...updated.keys(), ...[...created.values()].flatMap((some) => [...some])].map((row) => [row.id, row])
   )
@@ -342,7 +343,7 @@ async function passOnClass(draft: Draft, loaded: LoadedSeries): Promise<void> {
   const wanted = Math.min(free, most)
   const found = await readWaiting(engine, loaded, ["waitlisted"], wanted + known.size)
   const next = found.filter((id) => !known.has(id)).slice(0, wanted)
-  const bookings = await readInDraft(draft, next, new Map())
+  const bookings = await readInDraft(draft, next, new Map(), loaded)
   const directory = await readDirectory(engine, [
     ...loaded.hostIds,
     ...peopleIn(bookings.flatMap(({ events }) => events))
@@ -413,9 +414,9 @@ export function endWaiting(draft: Draft, own: LoadedBooking, directory: Director
   }
 }
 
-async function endAll(draft: Draft, bookingIds: readonly string[]): Promise<void> {
+async function endAll(draft: Draft, bookingIds: readonly string[], series: LoadedSeries | null = null): Promise<void> {
   const { engine } = draft
-  const bookings = await loadBookings(engine, bookingIds)
+  const bookings = await loadBookings(engine, bookingIds, series)
   const directory = await readDirectory(engine, peopleIn(bookings.flatMap(({ events }) => events)))
   bookings.forEach((own) => endWaiting(draft, own, directory))
 }
@@ -453,7 +454,7 @@ export async function closeClass(draft: Draft, loaded: LoadedSeries): Promise<vo
   const { engine } = draft
   const limit = peopleAtOnce(engine, await countDates(engine, loaded))
   const bookingIds = await readWaiting(engine, loaded, onWaitlist, limit)
-  await endAll(draft, bookingIds)
+  await endAll(draft, bookingIds, loaded)
   if (bookingIds.length === limit) {
     send(draft, "waitlist.continue", { seriesId: loaded.series.id }, { isInternal: true })
   }

@@ -625,6 +625,69 @@ describe("a waitlist that closed a moment ago", () => {
   )
 })
 
+describe.each(["by the date", "as a whole"])("the waitlist of a class booked %s, on Cloudflare D1", (kind) => {
+  it("takes few enough queries for one request, with 52 dates and 40 people waiting", { timeout: 60_000 }, async () => {
+    const most: Record<string, number> = {}
+    const note = (name: string, queries: number) => {
+      most[name] = Math.max(most[name] ?? 0, queries)
+    }
+    let count = () => 0
+    let before = 0
+    const { test, maya, seriesId } = await open(
+      { timeZone: "UTC", capacity: 1, recurrence: "FREQ=WEEKLY;COUNT=52", bookedAsWhole: kind === "as a whole" },
+      {},
+      {
+        onMessage: ({ type }) => {
+          note(type, count() - before)
+          before = count()
+        }
+      }
+    )
+    const ref = { seriesId: seriesId! }
+    const counted = limitQueries(test.database, 50)
+    count = () => vi.mocked(test.database.sqlite.prepare).mock.calls.length
+    /** Makes a call as one request, and delivers what it sent after it. */
+    const call = async <Result>(name: string, work: (more: object) => Promise<Result>): Promise<Result> => {
+      let delivery: Promise<unknown> = Promise.resolve()
+      const { result, queries } = await counted(async () =>
+        work({ waitUntil: (promise: Promise<unknown>) => void (delivery = promise) })
+      )
+      note(name, queries)
+      before = count()
+      await delivery
+      await test.app.deliverEvents()
+      return result
+    }
+    const book = async (name: string) =>
+      call("join", async (more) => test.api.book({ ...ref, waitlist: true, ...typed(name) }, { ...guest, ...more }))
+    const see = async () => (await test.api.listEvents({ ...ref, limit: 100 }, maya)).events
+    const first = await book("First")
+    const waiting: Booked[] = []
+    for (let index = 0; index < 40; index++) {
+      waiting.push(await book(`P${index}`))
+    }
+    await call("leave", async (more) => test.api.cancelBooking(refOf(first), { ...guest, ...more }))
+    await call("promote", async (more) =>
+      test.api.promoteBooking({ bookingId: waiting[5]!.booking.id }, { ...maya, ...more })
+    )
+    await call("stop waiting", async (more) => test.api.cancelBooking(refOf(waiting[9]!), { ...guest, ...more }))
+    await call("add seats", async (more) => test.api.updateSeries({ ...ref, capacity: 20 }, { ...maya, ...more }))
+    await test.forget()
+    expect((await see()).every(({ coming, waitlisted }) => coming === 20 && waitlisted === 19)).toBe(true)
+    checkEverything(test, undefined, { isPassedOn: true })
+
+    // The waitlist ends, and everyone on it hears that once.
+    before = count()
+    await call("end it", async (more) => test.api.updateSeries({ ...ref, waitlist: null }, { ...maya, ...more }))
+    const gone = (await test.sent("waitlist.expired")).map(({ data }) => (data as Told).booking.name)
+    expect([gone.length, new Set(gone).size]).toEqual([19, 19])
+    expect((await see()).every(({ coming, waitlisted }) => coming === 20 && waitlisted === 0)).toBe(true)
+    checkEverything(test)
+    expect(test.errors).toEqual([])
+    expect(Object.entries(most).filter(([, queries]) => queries > 50)).toEqual([])
+  })
+})
+
 describe("a waitlist, on Cloudflare D1", () => {
   it("passes places on within what one request can do", async () => {
     const { test, join, leave, update, see } = await open({ capacity: 1, waitlist: { mustConfirm: false } })

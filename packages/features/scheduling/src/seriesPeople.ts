@@ -168,6 +168,9 @@ const withoutPlace = ["offered", "waitlisted", "invited"] as const satisfies rea
  * up their place at this moment doesn't get it back.
  */
 function bringPeople(draft: Draft, places: readonly OnDate[], { isWhole, reason, changedAt }: Reach): void {
+  if (places.length === 0) {
+    return
+  }
   const { now } = draft.engine
   const byEvent = new Map<string, { event: EventRow; ids: string[] }>()
   for (const { date, placed } of places) {
