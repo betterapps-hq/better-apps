@@ -118,6 +118,9 @@ interface Database {
 const maxSqliteText = 600_000
 const maxRowsPerInsert = 1000
 
+// A row without a value never matches one of these.
+const comparisons: ReadonlySet<string> = new Set(["eq", "lt", "lte", "gt", "gte"])
+
 const isJsonField = (type: unknown) => type === "json" || type === "string[]" || type === "number[]"
 
 /**
@@ -383,13 +386,28 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     )
   }
 
-  // Whether a row comes before another one in the order of the sort keys. A missing value has a place in it too, which is
-  // the last on PostgreSQL and the first on the others.
-  function comesBefore(earlier: Table, table: Table, name: string, keys: readonly ColumnSort[]) {
+  // Whether a row comes before another one in the order of the sort keys, when both match. A missing value has a place in
+  // it too, which is the last on PostgreSQL and the first on the others.
+  function comesBefore(
+    earlier: Table,
+    table: Table,
+    name: string,
+    { keys, where }: { keys: readonly ColumnSort[]; where: readonly ColumnWhere[] }
+  ) {
+    const isSet = (column: string) =>
+      getColumn(table, name, column).notNull ||
+      where.some(
+        (item) =>
+          item.type === "field" &&
+          item.connector === "AND" &&
+          item.column === column &&
+          item.value !== null &&
+          comparisons.has(item.operator)
+      )
     const columns = keys.map(({ column, direction }) => {
       const [one, other] = [getColumn(earlier, name, column), getColumn(table, name, column)]
       const isSmaller = (direction === "asc" ? lt : gt)(one, other)
-      if (other.notNull) {
+      if (isSet(column)) {
         return { isSame: eq(one, other), isBefore: isSmaller }
       }
       const isMissingFirst = (direction === "asc") === (provider !== "pg")
@@ -401,9 +419,16 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         )
       }
     })
-    return or(
+    const passes = or(
       ...columns.map(({ isBefore }, index) => and(...columns.slice(0, index).map(({ isSame }) => isSame), isBefore))
     )
+    // An index on the first key can only stop at the row with a condition on that key alone, and not with an OR.
+    const [first] = keys
+    if (!first || !isSet(first.column)) {
+      return passes
+    }
+    const [one, other] = [getColumn(earlier, name, first.column), getColumn(table, name, first.column)]
+    return and((first.direction === "asc" ? lte : gte)(one, other), passes)
   }
 
   // Keeps the first row for each value of a column, in the order of the sort keys. A row is left out when one before it
@@ -429,7 +454,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         .where(
           and(
             eq(getColumn(earlier, name, column), getColumn(table, name, column)),
-            comesBefore(earlier, table, name, keys),
+            comesBefore(earlier, table, name, { keys, where }),
             whereClause(earlier, name, where),
             matchesAll ? undefined : or(...matchAny.map((list) => whereClause(earlier, name, list)))
           )
