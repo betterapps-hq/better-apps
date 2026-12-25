@@ -1,8 +1,23 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Fri, 25 Dec 2026 03:41:00 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 04:16:49 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.7.0
+
+Fri, 25 Dec 2026 04:16:49 GMT
+
+### Minor changes
+
+- `findMany` takes `distinct`, which keeps the first row for each value of a field (ajcraswell@gmail.com)
+- Bump better-apps to v0.7.0
+
+### Patches
+
+- `createMany` inserts many rows on SQLite and Cloudflare D1 in one statement (ajcraswell@gmail.com)
+- Updates by `id` that follow each other in a `batch` run as one statement on SQLite and Cloudflare D1
+  (ajcraswell@gmail.com)
 
 ## 0.6.2
 

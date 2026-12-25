@@ -1,8 +1,16 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Fri, 25 Dec 2026 00:59:35 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 04:16:49 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.7.0
+
+Fri, 25 Dec 2026 04:16:49 GMT
+
+### Minor changes
+
+- `findMany` takes `distinct`, which keeps the first row for each value of a field (ajcraswell@gmail.com)
 
 ## 0.6.0
 
