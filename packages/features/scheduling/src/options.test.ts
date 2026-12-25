@@ -104,8 +104,7 @@ describe("before hooks", () => {
     await test.api.invite({ eventId, people: [{ userId: "sam" }] }, maya).catch(() => null)
     const { bookings } = await test.api.invite({ eventId, people: [{ userId: "priya" }] }, maya)
     await test.api.answerInvitation({ bookingId: bookings[0]!.id, answer: "yes" }, test.as("priya"))
-    const { attendees } = await test.api.listAttendees({ eventId }, maya)
-    await test.api.markAttendance({ eventId, attendees: [{ id: attendees[0]!.id, attended: true }] }, maya)
+    await test.api.markAttendance({ eventId, attendees: [{ bookingId: bookings[0]!.id, attended: true }] }, maya)
     await test.api.book({ eventId, person: visitor }, maya)
     expect(seen.filter((name, index) => seen.indexOf(name) === index)).toEqual([
       "createEvent",

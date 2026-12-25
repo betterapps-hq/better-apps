@@ -398,8 +398,8 @@ export type ListAttendeesInput = PageInput & {
 
 export type MarkAttendanceInput = {
   eventId: string
-  /** The `id` of each attendee, and whether they came. `null` takes a mark back. */
-  attendees: readonly { id: string; attended: boolean | null }[]
+  /** Each person's booking, and whether they came. `null` takes a mark back. */
+  attendees: readonly { bookingId: string; attended: boolean | null }[]
 }
 
 type ListInput<Data extends MaybeSchema> = PageInput & {

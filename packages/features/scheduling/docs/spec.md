@@ -1077,6 +1077,20 @@ event that repeats does that. It's chosen when the class is made, and can't be c
   call [adds everyone to the next](#adding-people-to-a-class).
 - A weekly meeting with the same people works the same way: make it `bookedAsWhole`, and invite them once.
 
+### Only people a host lets in
+
+People join a class such as "Beginner epee" for the season, and then it's closed to others. Whoever is in it keeps their
+place:
+
+- **Once it has filled, a host closes sign-up** with `updateSeries({ seriesId, closesAt: new Date() })`. People already
+  on its waitlist can still get in. A host can still add someone with `book({ seriesId, person })`, or ask them with
+  `inviteToSeries`.
+- **To choose who gets in, set `requiresConfirmation`.** People ask to join, and a host says yes or no.
+- **A rule of the app's own goes in [`canBook`](#the-apps-rules)**, such as who paid for the season. It doesn't hold for
+  hosts, or for people they invited.
+
+One event works the same way, with `updateEvent`, `book({ eventId, person })` and `invite`.
+
 ### An event of several days
 
 A three-day workshop is one event a day, booked as a whole. A host can still move or cancel a single day, and everyone
@@ -1280,9 +1294,9 @@ removed, or a setting, a default or a limit changes.
 - **Its first page has `counts`**, for hosts and managers: how many people have each `status`, gave each `answer`, and
   came or didn't. They're for everyone in the event, whatever was asked for, so a page with tabs such as "Requests 3"
   and "Maybe 5" needs one call. `listSeriesAttendees` has the first two.
-- **`markAttendance({ eventId, attendees: [{ id, attended }] })`** says who came and who didn't. Someone can be marked
-  as there before the start, such as at the door, and as missed once it has started. Moving the event takes its marks
-  off. It changes only the people it names, so two hosts can mark at once. `attended: null` takes a mark back.
+- **`markAttendance({ eventId, attendees: [{ bookingId, attended }] })`** says who came and who didn't. Someone can be
+  marked as there before the start, such as at the door, and as missed once it has started. Moving the event takes its
+  marks off. It changes only the people it names, so two hosts can mark at once. `attended: null` takes a mark back.
 - **`listSeriesAttendees({ seriesId })`** has each person in a [class booked as a whole](#a-class-booked-as-a-whole)
   once, for its hosts and managers. Whether they came is about one date, so `attended` is `null` there. In a class
   booked by the date, everyone can be in other dates, so it's a `CONFLICT`: `listAttendees` has who's in one date, and
@@ -1293,6 +1307,25 @@ removed, or a setting, a default or a limit changes.
 Marking sends `attendance.marked`, with who did it, so the app can charge for a missed appointment or give a
 certificate. Someone sees their own mark in their booking. **Reports are the app's**, such as 11 classes out of 12 or
 what someone missed this year. It adds those up from the messages.
+
+### At the front desk
+
+Some events are for whoever turns up, such as open fencing on Thursdays. A few people book ahead. A host or manager at
+the desk adds the others, while it's on or after it's over:
+
+```ts
+const { booking } = await client.scheduling.book({ eventId, person: { userId: "sam" } })
+await client.scheduling.markAttendance({ eventId, attendees: [{ bookingId: booking.id, attended: true }] })
+```
+
+- **A member who booked ahead keeps their booking**, so the desk does the same for every member.
+- **Someone without an account is looked for first**, by name or address, with `listAttendees({ eventId, search })`. An
+  address that nobody checked [never finds a booking on its own](#people-without-an-account), so `book` would give them
+  a second place.
+- **`allowConflicts: true` adds someone when it's full.**
+- **Adding someone sends `booking.confirmed`, as always.** Whether to email someone who's at the desk is up to the app.
+  The `startTime` of each of its `events` says whether it had started.
+- In a class booked as a whole, `listAttendees` has everyone's `bookingId`, and nobody can be added to a single date.
 
 ## Finding events
 

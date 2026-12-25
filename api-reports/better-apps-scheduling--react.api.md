@@ -167,7 +167,7 @@ export type SchedulingHooks<App = BetterApp> = {
     useAttendees(target: AttendeesTarget | null, filter?: AttendeesFilter<App>): PagedResult & WriteResult & {
         attendees: Field<App, "listAttendees", "attendees">;
         counts: Field<App, "listAttendees", "counts">;
-        mark(attendees: Listed | readonly Listed[], attended: boolean | null): Written<App, "markAttendance">;
+        mark(attendees: OfBooking | readonly OfBooking[], attended: boolean | null): Written<App, "markAttendance">;
         promote(attendee: OfBooking): Written<App, "promoteBookingEvent">;
     };
     useAttendees(target: SeriesAttendeesTarget, filter?: SeriesAttendeesFilter<App>): PagedResult & WriteResult & {
@@ -232,7 +232,7 @@ export type WriteResult = {
 // dist/react.d.ts:127:9 - (ae-forgotten-export) The symbol "OneDate" needs to be exported by the entry point react.d.ts
 // dist/react.d.ts:154:9 - (ae-forgotten-export) The symbol "Requested" needs to be exported by the entry point react.d.ts
 // dist/react.d.ts:159:9 - (ae-forgotten-export) The symbol "Listed" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:222:9 - (ae-forgotten-export) The symbol "OfBooking" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:220:9 - (ae-forgotten-export) The symbol "OfBooking" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 
