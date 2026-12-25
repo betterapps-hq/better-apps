@@ -40,7 +40,7 @@ export function Choice<Value extends string>({
         {icon}
         <SelectValue />
       </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false}>
+      <SelectContent align="start" alignItemWithTrigger={false}>
         {items.map((item) => (
           <SelectItem key={item.value} value={item.value}>
             {item.label}

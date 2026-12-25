@@ -13,9 +13,9 @@ import { useState, type FormEvent } from "react"
 import { SwitchSetting } from "../components/SwitchSetting"
 import { TextField } from "../components/TextField"
 import { formatRange } from "../lib/dates"
-import type { HoursChange } from "../scheduling/types"
+import type { HoursChange, TimeRange } from "../scheduling/types"
 import { fromCalendarDate, toCalendarDate } from "../times/calendarDates"
-import { TimeField } from "./TimeField"
+import { HoursRange } from "./HoursRange"
 
 interface AddChangeDialogProps {
   today: string
@@ -27,8 +27,7 @@ interface AddChangeDialogProps {
 export function AddChangeDialog({ today, onAdd, onClose }: AddChangeDialogProps) {
   const [dates, setDates] = useState<{ from: string; to: string } | null>(null)
   const [isOff, setOff] = useState(true)
-  const [from, setFrom] = useState("09:00")
-  const [to, setTo] = useState("12:30")
+  const [hours, setHours] = useState<TimeRange>(["09:00", "12:30"])
   const [note, setNote] = useState("")
   const [error, setError] = useState<string | null>(null)
 
@@ -38,10 +37,8 @@ export function AddChangeDialog({ today, onAdd, onClose }: AddChangeDialogProps)
     event.stopPropagation()
     if (!dates) {
       setError("Pick a date first.")
-    } else if (!isOff && to <= from) {
-      setError("The hours end before they start.")
     } else {
-      onAdd({ ...dates, hours: isOff ? [] : [[from, to]], note: note.trim() })
+      onAdd({ ...dates, hours: isOff ? [] : [hours], note: note.trim() })
     }
   }
 
@@ -75,9 +72,7 @@ export function AddChangeDialog({ today, onAdd, onClose }: AddChangeDialogProps)
             <SwitchSetting title="Off all day" isOn={isOff} onChange={setOff} />
             {!isOff && (
               <div className="row">
-                <TimeField label="From" value={from} onChange={setFrom} />
-                <span className="muted">to</span>
-                <TimeField label="To" value={to} onChange={setTo} />
+                <HoursRange label="Hours" hours={hours} onChange={setHours} />
               </div>
             )}
           </div>
