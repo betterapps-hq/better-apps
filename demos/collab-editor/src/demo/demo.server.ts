@@ -1,7 +1,7 @@
 import { mentionToken } from "@better-apps/mentions"
 import { demoSeed, member, organization, page, shortLink, user } from "@schema"
 import type { Actor } from "better-apps"
-import { and, db, eq, inArray } from "void/db"
+import { and, db, eq, inArray, isNull, lt } from "void/db"
 import { env } from "void/env"
 import { findWords } from "../comments/findWords"
 import { app } from "../server/app.server"
@@ -39,24 +39,49 @@ async function prepare(): Promise<void> {
   if (!isDemo) {
     return
   }
-  const [started] = await db
-    .insert(demoSeed)
-    .values({ id: "space", startedAt: new Date() })
-    .onConflictDoNothing()
-    .returning()
-  if (!started) {
-    return
+  while (!(await isAdded())) {
+    if (await claim()) {
+      await fill()
+    } else {
+      // Another server is adding it.
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
   }
+}
+
+async function isAdded(): Promise<boolean> {
+  const [seed] = await db.select().from(demoSeed)
+  return Boolean(seed?.finishedAt)
+}
+
+/** Whether it's this server's turn to add the sample space: nobody has started, or whoever did was cut off. */
+async function claim(): Promise<boolean> {
+  const now = Date.now()
+  const claimed = await db
+    .insert(demoSeed)
+    .values({ id: "space", startedAt: new Date(now) })
+    .onConflictDoUpdate({
+      target: demoSeed.id,
+      set: { startedAt: new Date(now) },
+      setWhere: and(isNull(demoSeed.finishedAt), lt(demoSeed.startedAt, new Date(now - minute)))
+    })
+    .returning()
+  return claimed.length > 0
+}
+
+async function fill(): Promise<void> {
   try {
+    await clearSamples()
     await addSamples()
     await db.update(demoSeed).set({ finishedAt: new Date() }).where(eq(demoSeed.id, "space"))
   } catch (error) {
     await clearSamples()
+    await db.delete(demoSeed)
     throw error
   }
 }
 
-/** Takes out what a failed start added, so the next request starts over. */
+/** Takes out what an unfinished start added, and nothing else. */
 async function clearSamples(): Promise<void> {
   for (const { id } of samplePages) {
     while (!(await app.api.comments.removeSubject(pageSubject(id))).done) {
@@ -73,8 +98,7 @@ async function clearSamples(): Promise<void> {
         user.email,
         demoPeople.map(({ email }) => email)
       )
-    ),
-    db.delete(demoSeed)
+    )
   ])
 }
 
