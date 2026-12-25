@@ -23,18 +23,19 @@ pnpm exec vp run --filter "@better-apps/booking^..." build
 pnpm --filter @better-apps/booking dev
 ```
 
-Open <http://booking.localhost:4192> and choose one of the sample accounts on the sign-in page. The first start fills an
+Open <https://booking.localhost> and choose one of the sample accounts on the sign-in page. The first start fills an
 empty database with a sample music studio, so its first page can take about a minute.
 
-Browsers send every address that ends in `.localhost` to your own machine, so domains work without any setup:
+Domains open below the app's address. See [demo addresses](../../docs/demo-addresses.md) for the first start and for
+worktrees:
 
-| Address                                                               | What's there                           |
-| --------------------------------------------------------------------- | -------------------------------------- |
-| <http://booking.localhost:4192>                                       | The app, for hosts                     |
-| <http://book.hollisstreet.example.com.booking.localhost:4192>         | The sample studio's booking page       |
-| <http://hollis-street.booking.localhost:4192>                         | The same page at the studio's free one |
-| <http://book.hollisstreet.example.com.booking.localhost:4192/s/intro> | A short link to the intro call         |
-| `http://btap.app.booking.localhost:4192/s/{code}`                     | Links of a studio without a domain     |
+| Address                                                           | What's there                           |
+| ----------------------------------------------------------------- | -------------------------------------- |
+| <https://booking.localhost>                                       | The app, for hosts                     |
+| <https://book.hollisstreet.example.com.booking.localhost>         | The sample studio's booking page       |
+| <https://hollis-street.booking.localhost>                         | The same page at the studio's free one |
+| <https://book.hollisstreet.example.com.booking.localhost/s/intro> | A short link to the intro call         |
+| `https://btap.app.booking.localhost/s/{code}`                     | Links of a studio without a domain     |
 
 ## What to try
 

@@ -15,8 +15,9 @@ pnpm exec vp run --filter "@better-apps/example^..." build
 pnpm --filter @better-apps/example dev
 ```
 
-Then open <http://better-invoices.localhost:4190>. `build` and `preview` run the production build at
-<http://better-invoices.localhost:4191>. Browsers send every address that ends in `.localhost` to your own machine.
+Then open <https://better-invoices.localhost>. `build` and `preview` run the production build at
+<https://better-invoices-preview.localhost>. See [demo addresses](../../docs/demo-addresses.md) for the first start and
+for worktrees.
 
 ## What's in it
 
@@ -82,17 +83,17 @@ Then open <http://better-invoices.localhost:4190>. `build` and `preview` run the
   off and on, or deleted. Under them, the last 30 days show on which domain the links were opened, from which country
   and referring site, and whether they gave access, through `clicksBy`. Countries come from Cloudflare, so they show as
   unknown on your machine. Links are shared on the workspace's primary domain once it's ready, such as
-  `acme.better-invoices.localhost:4190/s/{code}`, or else on its first ready domain, and on `btap.app` while none is
-  ready. On your machine `btap.app` opens at `btap.app.better-invoices.localhost:4190`, which is what **Copy** copies. A
-  ready domain opens the workspace's links, and any other host, such as a pending domain, opens none. The example has no
+  `acme.better-invoices.localhost/s/{code}`, or else on its first ready domain, and on `btap.app` while none is ready.
+  On your machine `btap.app` opens at `btap.app.better-invoices.localhost`, which is what **Copy** copies. A ready
+  domain opens the workspace's links, and any other host, such as a pending domain, opens none. The example has no
   organizations, so a code is unique across the app on every host. Invoices open on the app's own address, where people
   are signed in. A link that grants access sets a cookie for `better-invoices.localhost` and every name under it, so the
   invoice gets it whichever address the link is on. With `BETTER_AUTH_URL` set to an address that doesn't end in
   `.localhost`, a cookie from `btap.app` couldn't reach the app, so links open on the app's own address. Short links
   never import domains: `src/features.ts` gives short links `hosts` from domains' `domainHosts`, and
   `src/better-apps.server.ts` connects them once the app exists. Browsers can't reach a custom domain such as
-  `go.acme.com` on your machine, so it opens at `go.acme.com.better-invoices.localhost:4190`, where its links are shared
-  too. Invoices are for signed-in people, so the invoice page checks `app.subjects.canView(null, ref, { request })` for
+  `go.acme.com` on your machine, so it opens at `go.acme.com.better-invoices.localhost`, where its links are shared too.
+  Invoices are for signed-in people, so the invoice page checks `app.subjects.canView(null, ref, { request })` for
   signed-out visitors, which a link for anyone allows. Such a visitor also reads the invoice's comments, with their
   reactions and files, and sees no sidebar. Someone who opened a link that waits for sign-in goes to the sign-in page,
   which says that an invoice was shared with them, through `useNeedsSignIn`. The dialog is `src/invoice-share.tsx`, its

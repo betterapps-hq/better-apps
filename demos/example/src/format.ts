@@ -40,7 +40,7 @@ export const formatDay = (time: Date) =>
  * needs. A subdomain of the workspace's keeps its whole address.
  */
 export const shownAddress = (address: string) =>
-  address.replace(/^https?:\/\//, "").replace(/^(.+\.[^.]+)\.better-invoices\.localhost(:\d+)?(?=\/|$)/, "$1")
+  address.replace(/^https?:\/\//, "").replace(/^(.+\.[^.]+)\.[^.]+\.localhost(:\d+)?(?=\/|$)/, "$1")
 
 /** Totals amounts per currency, largest first, so mixed currencies are never added together. */
 export function totalsByCurrency(items: readonly { amount: number; currency: string }[]) {
