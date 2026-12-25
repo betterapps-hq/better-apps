@@ -1,9 +1,24 @@
+import { BetterAppsProvider } from "@better-apps/react"
 import { createRouter } from "@tanstack/react-router"
-import { Notice } from "./notice"
+import { createBetterAppsClient } from "better-apps/client"
+import type { App } from "./appTypes"
+import { ErrorMessage } from "./components/ErrorMessage"
+import { NotFound } from "./components/NotFound"
 import { routeTree } from "./routeTree.gen"
 
-export const getRouter = () =>
-  createRouter({ routeTree, defaultNotFoundComponent: () => <Notice title="Page not found" /> })
+export function getRouter() {
+  // A client per router. The server makes a router for each request, so what one person sees never reaches another.
+  const client = createBetterAppsClient<App>()
+  return createRouter({
+    routeTree,
+    scrollRestoration: true,
+    defaultPreload: "intent",
+    defaultPreloadStaleTime: 10_000,
+    defaultErrorComponent: ErrorMessage,
+    defaultNotFoundComponent: NotFound,
+    Wrap: ({ children }) => <BetterAppsProvider client={client}>{children}</BetterAppsProvider>
+  })
+}
 
 declare module "@tanstack/react-router" {
   interface Register {

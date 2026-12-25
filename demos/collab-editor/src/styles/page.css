@@ -1,23 +1,39 @@
+/* A page that's open: its bar, the desk with the text, and room for the comments beside it. */
+.stage {
+  --bar: 72px;
+  --comments: 0px;
+
+  background: var(--paper);
+}
+
 .top-bar {
   position: sticky;
-  z-index: 3;
+  z-index: 4;
   top: 0;
   display: flex;
   align-items: center;
   gap: 20px;
-  height: 72px;
-  padding: 0 32px;
+  height: var(--bar);
+  padding: 0 28px;
   background: var(--paper);
-  font-size: 15px;
+}
+
+.top-bar .group\/button.size-9 {
+  width: 40px;
+  height: 40px;
+}
+
+/* By what each button is, not by what's beside it: an open menu puts hidden elements around its button. */
+.top-bar > :is(.comments-button, .group\/button.size-9) {
+  margin-right: -10px;
 }
 
 .back {
   display: flex;
   align-items: center;
   gap: 6px;
-  border-radius: 6px;
+  border-radius: 8px;
   font-weight: 600;
-  text-decoration: none;
 }
 
 .back svg {
@@ -27,7 +43,7 @@
 
 .text-status,
 .people-status {
-  color: var(--muted);
+  color: var(--faded);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -41,100 +57,51 @@
   text-overflow: ellipsis;
 }
 
-.copy-link {
-  flex: none;
-  height: 40px;
-  padding: 0 18px;
-  border-radius: 20px;
-  background: var(--machine);
-  color: var(--on-machine);
-  font-weight: 600;
+.comments-button.group\/button {
+  min-width: 40px;
+  padding-inline: 12px;
 }
 
-.copy-link:hover {
-  background: var(--machine-raised);
+.top-bar [aria-expanded="true"].group\/button:not(.invite-button),
+.top-bar .group\/button.hover\:bg-muted:hover {
+  background: var(--pale);
+}
+
+.dark .in-light,
+:root:not(.dark) .in-dark {
+  display: none;
 }
 
 /* Holds the mouse cursors too, which are placed from its top left corner. */
-.desk {
+.page-desk {
   position: relative;
 }
 
 /* As wide and tall as the window, so a mouse anywhere is over it. */
-.page {
-  min-height: calc(100dvh - 72px);
-  padding: 16px max(32px, (100% - 760px) / 2) 40vh;
+.page-surface {
+  min-height: calc(100dvh - var(--bar));
+  padding: 16px max(32px, (100% - var(--comments) - 760px) / 2) 40vh;
+  padding-right: calc(var(--comments) + max(32px, (100% - var(--comments) - 760px) / 2));
 }
 
-.opening {
-  color: var(--muted);
-}
+@media (width > 40rem) {
+  .stage[data-comments] {
+    --comments: min(476px, 46vw);
+  }
 
-.notice,
-.letters {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 88px 24px;
-}
-
-.notice h1,
-.letters h1 {
-  margin: 0 0 24px;
-  font: 500 clamp(46px, 8vw, 84px) / 0.96 var(--letter-font);
-  letter-spacing: -0.03em;
-}
-
-.notice p,
-.letters > p {
-  margin: 0 0 24px;
-  font: 400 clamp(21px, 3vw, 26px) / 1.5 var(--letter-font);
-}
-
-.letters ul {
-  margin: 56px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.letters li {
-  padding: 28px 0;
-  border-top: 1px solid var(--line);
-}
-
-.letters h2 {
-  margin: 0 0 12px;
-  font: 600 clamp(26px, 4vw, 34px) / 1.15 var(--letter-font);
-  letter-spacing: -0.018em;
-}
-
-.letters h2 a {
-  text-decoration: none;
-}
-
-.letters h2 a:hover {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.15em;
-}
-
-.letters nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  color: var(--muted);
-  font-size: 15px;
-  font-weight: 500;
-}
-
-.letters nav a:hover {
-  color: var(--ink);
+  .stage[data-comments] .page-text h1 {
+    font-size: clamp(48px, 5.4vw, 84px);
+  }
 }
 
 @media (width <= 40rem) {
+  .stage {
+    --bar: 56px;
+  }
+
   .top-bar {
-    gap: 8px;
-    height: 56px;
-    padding: 0 16px 0 10px;
+    gap: 6px;
+    padding: 0 14px 0 6px;
   }
 
   .back {
@@ -149,7 +116,6 @@
   }
 
   .back-label,
-  .copy-link-label,
   .people-status {
     position: absolute;
     width: 1px;
@@ -163,22 +129,15 @@
     visibility: hidden;
   }
 
-  .copy-link {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border-radius: 22px;
+  .top-bar > :is(.comments-button, .group\/button.size-9) {
+    margin-right: 0;
   }
 
-  .page {
-    min-height: calc(100dvh - 56px);
+  .top-bar .group\/button.on-desktop {
+    display: none;
+  }
+
+  .page-surface {
     padding: 16px 24px 40vh;
-  }
-
-  .notice,
-  .letters {
-    padding-top: 56px;
   }
 }

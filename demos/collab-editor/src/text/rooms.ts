@@ -1,67 +1,92 @@
-// How the app's server reaches the letters' rooms, wherever they run.
-import { letterOf } from "../letters"
+// How the app's server reaches the pages' rooms, wherever they run.
+import type { PageOutline } from "./outline"
+import type { Pass } from "./pageRoom"
 
-/** What a letter's room does for a server. */
-export interface LetterRoomStub {
-  admit(): Promise<string>
+/** What a page's room does for a server. */
+export interface PageRoomStub {
+  admit(pass: Pass): Promise<string>
+  outline(): Promise<PageOutline>
+  recheck(): Promise<void>
+  clear(): Promise<void>
   fetch(request: Request): Promise<Response>
 }
 
-export interface LetterRooms {
-  /** Lets one page into a letter's room, and returns the ticket it connects with. */
-  admit(letterId: string): Promise<string>
-  /** Where pages connect to a letter's room. */
-  addressOf(letterId: string): string
-  /** Hands a page's WebSocket to its letter's room. Rooms in an app of their own take theirs directly. */
-  connect?(request: Request, letterId: string): Promise<Response>
+export interface PageRooms {
+  /** Lets one tab into a page's room, and returns the ticket it connects with. */
+  admit(pageId: string, pass: Pass): Promise<string>
+  /** Reads a page's title and words. */
+  outline(pageId: string): Promise<PageOutline>
+  /** Has every tab that has a page open ask again whether it may. */
+  recheck(pageId: string): Promise<void>
+  /** Deletes a page's text. */
+  clear(pageId: string): Promise<void>
+  /** Where tabs connect to a page's room. */
+  addressOf(pageId: string): string
+  /** Hands a tab's WebSocket to its page's room. Rooms in an app of their own take theirs directly. */
+  connect?(request: Request, pageId: string): Promise<Response>
 }
 
-/** Hands a page's WebSocket to its letter's room. A made-up letter doesn't get one. */
-export async function connectTo(room: (letterId: string) => LetterRoomStub, request: Request, letterId: string) {
-  if (!letterOf(letterId)) {
-    return new Response(null, { status: 404 })
-  }
+/** Hands a tab's WebSocket to its page's room, which only takes one with a ticket. */
+export async function connectTo(room: PageRoomStub, request: Request): Promise<Response> {
   const isSocket = request.headers.get("upgrade")?.toLowerCase() === "websocket"
-  return isSocket ? room(letterId).fetch(request) : new Response(null, { status: 426 })
+  return isSocket ? room.fetch(request) : new Response(null, { status: 426 })
 }
 
-/** Rooms in this app, which exports their class and binds it as `LETTER_ROOM`. `path` is where it takes WebSockets. */
-export function ownRooms(path: string): LetterRooms {
-  // Found when a letter is first opened, so tools that read the app's configuration in Node can load it.
-  const roomFinder = async () => {
+/** What the rooms app does when the app's server asks it to, as the last part of the address it asks at. */
+export const questions = {
+  admit: async (room: PageRoomStub, { canWrite }: Partial<Pass>) => room.admit({ canWrite: canWrite === true }),
+  outline: async (room: PageRoomStub) => room.outline(),
+  recheck: async (room: PageRoomStub) => room.recheck(),
+  clear: async (room: PageRoomStub) => room.clear()
+} satisfies Record<string, (room: PageRoomStub, given: Partial<Pass>) => Promise<unknown>>
+
+/** Rooms in this app, which exports their class and binds it as `PAGE_ROOM`. `path` is where it takes WebSockets. */
+export function ownRooms(path: string): PageRooms {
+  // Found when a page is first opened, so tools that read the app's configuration in Node can load it.
+  const roomOf = async (pageId: string) => {
     const { env } = (await import("cloudflare:workers")) as {
-      env: { LETTER_ROOM?: { getByName(name: string): LetterRoomStub } }
+      env: { PAGE_ROOM?: { getByName(name: string): PageRoomStub } }
     }
-    return (letterId: string) => {
-      if (!env.LETTER_ROOM) {
-        throw new Error("Letters need a room. Set DEPLOY_TARGET=cloudflare, or PRESENCE_ROOMS_URL for the rooms app.")
-      }
-      return env.LETTER_ROOM.getByName(letterId)
+    if (!env.PAGE_ROOM) {
+      throw new Error("Pages need a room. Set DEPLOY_TARGET=cloudflare, or PRESENCE_ROOMS_URL for the rooms app.")
     }
+    return env.PAGE_ROOM.getByName(pageId)
   }
   return {
-    admit: async (letterId) => (await roomFinder())(letterId).admit(),
-    addressOf: (letterId) => `${path}/${encodeURIComponent(letterId)}`,
-    connect: async (request, letterId) => connectTo(await roomFinder(), request, letterId)
+    admit: async (pageId, pass) => (await roomOf(pageId)).admit(pass),
+    outline: async (pageId) => (await roomOf(pageId)).outline(),
+    recheck: async (pageId) => (await roomOf(pageId)).recheck(),
+    clear: async (pageId) => (await roomOf(pageId)).clear(),
+    addressOf: (pageId) => `${path}/${encodeURIComponent(pageId)}`,
+    connect: async (request, pageId) => connectTo(await roomOf(pageId), request)
   }
 }
 
 /** Rooms in the rooms app, at its address. Both apps have the same secret. */
-export function roomsAppAt(url: string, secret: string | undefined): LetterRooms {
-  const addressOf = (letterId: string) => `${url.replace(/\/+$/, "")}/letters/${encodeURIComponent(letterId)}`
+export function roomsAppAt(url: string, secret: string | undefined): PageRooms {
+  const addressOf = (pageId: string) => `${url.replace(/\/+$/, "")}/pages/${encodeURIComponent(pageId)}`
+  const ask = async (pageId: string, question: keyof typeof questions, given: Partial<Pass> = {}) => {
+    const response = await fetch(`${addressOf(pageId)}/${question}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${secret ?? ""}`, "content-type": "application/json" },
+      body: JSON.stringify(given),
+      // Following one would send the secret wherever it points.
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000)
+    })
+    if (!response.ok) {
+      throw new Error(`The rooms app answered ${response.status} when asked to ${question} a page.`)
+    }
+    return response.json() as unknown
+  }
   return {
-    async admit(letterId) {
-      const response = await fetch(addressOf(letterId), {
-        method: "POST",
-        headers: { authorization: `Bearer ${secret ?? ""}` },
-        // Following one would send the secret wherever it points.
-        redirect: "manual",
-        signal: AbortSignal.timeout(10_000)
-      })
-      if (!response.ok) {
-        throw new Error(`The rooms app answered ${response.status} when a page asked to open a letter.`)
-      }
-      return response.text()
+    admit: async (pageId, pass) => (await ask(pageId, "admit", pass)) as string,
+    outline: async (pageId) => (await ask(pageId, "outline")) as PageOutline,
+    recheck: async (pageId) => {
+      await ask(pageId, "recheck")
+    },
+    clear: async (pageId) => {
+      await ask(pageId, "clear")
     },
     addressOf
   }

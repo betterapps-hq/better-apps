@@ -1,0 +1,312 @@
+/* The shadcn components, in the shapes of Better Pages: buttons are pills, fields are soft boxes. */
+.group\/button {
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.group\/button:focus-visible,
+[data-slot="tabs-trigger"]:focus-visible,
+[data-slot="switch"]:focus-visible,
+[data-slot="select-trigger"]:focus-visible,
+[data-slot="sidebar-menu-button"]:focus-visible {
+  border-color: transparent;
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* `h-9` is the default size, `h-10` the large one and `h-8` the small one. */
+.group\/button.h-9 {
+  height: 40px;
+  padding-inline: 18px;
+  gap: 8px;
+}
+
+.group\/button.h-10 {
+  height: 46px;
+  padding-inline: 22px;
+  gap: 10px;
+}
+
+.group\/button.h-8 {
+  height: 34px;
+  padding-inline: 14px;
+  gap: 7px;
+  font-size: 14px;
+}
+
+.group\/button.h-9 svg,
+.group\/button.h-10 svg,
+.group\/button.size-9 svg,
+.group\/button.size-8 svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* An outlined button is a piece of paper, also on the desk. */
+.group\/button.border-border {
+  border: 1.5px solid var(--line);
+  background: var(--sheet);
+}
+
+.group\/button.border-border:hover {
+  border-color: var(--faded);
+}
+
+.group\/button[aria-disabled="true"] {
+  opacity: 0.55;
+}
+
+[data-slot="input"],
+[data-slot="input-group"] {
+  height: 46px;
+  border: 1.5px solid var(--input);
+  border-radius: 12px;
+  background: var(--sheet);
+  font-size: 15px;
+}
+
+[data-slot="input"] {
+  padding-inline: 14px;
+}
+
+[data-slot="input-group"] [data-slot="input-group-control"] {
+  height: 100%;
+  border: 0;
+  background: none;
+  font-size: 15px;
+}
+
+[data-slot="input"]:focus-visible,
+[data-slot="input-group"]:has(:focus-visible) {
+  border-color: var(--blue);
+  outline: 1.5px solid var(--blue);
+  outline-offset: 0;
+  box-shadow: none;
+}
+
+[data-slot="input-group"] :focus-visible {
+  outline: none;
+}
+
+[data-slot="input"][aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+[data-slot="field-label"] {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+[data-slot="field-error"] {
+  color: var(--destructive);
+  font-size: 15px;
+}
+
+/* On is green, so it says more than a darker gray would. */
+[data-slot="switch"] {
+  width: 44px;
+  height: 26px;
+}
+
+[data-slot="switch"][data-checked] {
+  background: var(--teal);
+}
+
+[data-slot="switch"][data-unchecked] {
+  background: light-dark(#b9c4de, #46548c);
+}
+
+[data-slot="switch-thumb"] {
+  width: 20px;
+  height: 20px;
+  background: light-dark(#fff, #131a33);
+}
+
+[data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
+  translate: 20px 0;
+}
+
+[data-slot="switch"][data-unchecked] [data-slot="switch-thumb"] {
+  translate: 2px 0;
+  background: #fff;
+}
+
+/* A choice in a row of text, with nothing around it until it's pointed at. */
+[data-slot="select-trigger"] {
+  gap: 8px;
+  width: auto;
+  height: 36px;
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+[data-slot="select-trigger"]:hover {
+  background: var(--pale);
+}
+
+[data-slot="select-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="popover-content"] {
+  padding: 6px;
+  border: 0;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--lifted);
+}
+
+[data-slot="select-item"],
+[data-slot="dropdown-menu-item"],
+[data-slot="dropdown-menu-radio-item"] {
+  min-height: 38px;
+  padding-inline-start: 10px;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+[data-slot="dropdown-menu-label"],
+[data-slot="select-label"] {
+  color: var(--faded);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+[data-slot="dropdown-menu-content"] {
+  min-width: 220px;
+}
+
+[data-slot="dialog-overlay"],
+[data-slot="alert-dialog-overlay"],
+[data-slot="drawer-overlay"] {
+  background: light-dark(#1a224766, #05081499);
+  backdrop-filter: none;
+}
+
+[data-slot="dialog-content"],
+[data-slot="alert-dialog-content"] {
+  border: 0;
+  border-radius: 24px;
+  background: var(--sheet);
+  box-shadow: var(--lifted);
+}
+
+[data-slot="dialog-title"],
+[data-slot="alert-dialog-title"],
+[data-slot="drawer-title"] {
+  font: 500 32px / 1.1 var(--page-font);
+  letter-spacing: -0.018em;
+}
+
+[data-slot="alert-dialog-title"] {
+  font-size: 26px;
+}
+
+[data-slot="alert-dialog-description"] {
+  font-size: 15px;
+}
+
+[data-slot="alert-dialog-footer"] {
+  border: 0;
+  background: none;
+}
+
+[data-slot="drawer-popup"][data-swipe-direction="down"] {
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  background: var(--sheet);
+}
+
+[data-slot="drawer-swipe-handle"]::after {
+  background: var(--line);
+}
+
+/* Tabs as pills. The one that's open is ink. */
+[data-slot="tabs-list"] {
+  gap: 2px;
+  height: auto;
+  padding: 0;
+  background: none;
+}
+
+[data-slot="tabs-trigger"] {
+  height: 34px;
+  padding: 0 14px;
+  gap: 8px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+[data-slot="tabs-trigger"]:hover {
+  background: var(--pale);
+}
+
+[data-slot="tabs-trigger"][data-active] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+[data-slot="tabs-trigger"]::after {
+  display: none;
+}
+
+[data-slot="tooltip-content"] {
+  border-radius: 8px;
+  background: var(--machine);
+  color: var(--on-machine);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+[data-slot="empty-title"] {
+  font: 500 32px / 1.1 var(--page-font);
+  letter-spacing: -0.018em;
+}
+
+[data-slot="empty-description"] {
+  font-size: 16px;
+}
+
+.whole-screen {
+  min-height: 100dvh;
+}
+
+/* Over a dialog, since some changes are made in one. */
+[data-slot="toast-viewport"] {
+  z-index: 55;
+}
+
+[data-slot="toast-icon"] > svg {
+  width: 20px;
+  height: 20px;
+}
+
+[data-slot="toast"][data-type="success"] [data-slot="toast-icon"] {
+  color: var(--teal);
+}
+
+.alerts {
+  position: fixed;
+  z-index: 40;
+  top: 16px;
+  left: 50%;
+  width: min(520px, calc(100vw - 32px));
+  transform: translateX(-50%);
+}
+
+.alerts [data-slot="alert"] {
+  border: 0;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--lifted);
+}

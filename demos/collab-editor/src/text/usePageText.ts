@@ -1,0 +1,38 @@
+import { useBetterApps } from "@better-apps/react"
+import type { BetterAppsClient } from "better-apps/client"
+import { useEffect, useState } from "react"
+import { Doc } from "yjs"
+import type { App } from "../appTypes"
+import { connectText, type TextStatus } from "./textConnection"
+
+export interface PageText {
+  /** This tab's copy of the page. */
+  doc: Doc
+  status: TextStatus
+  /** Whether the viewer may change it. The room takes nothing from anyone else. */
+  canWrite: boolean
+}
+
+/** A page's text in this tab, kept in step with everyone else's. */
+export function usePageText(pageId: string): PageText {
+  const client = useBetterApps<BetterAppsClient<App>>()
+  const [doc] = useState(() => new Doc())
+  const [status, setStatus] = useState<TextStatus>("opening")
+  const [canWrite, setCanWrite] = useState(false)
+
+  useEffect(
+    () =>
+      connectText({
+        doc,
+        open: async (signal) => {
+          const opened = await client.texts.open({ pageId }, { signal })
+          setCanWrite(opened.canWrite)
+          return opened
+        },
+        onStatus: setStatus
+      }),
+    [client, doc, pageId]
+  )
+
+  return { doc, status, canWrite }
+}

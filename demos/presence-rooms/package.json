@@ -1,7 +1,7 @@
 {
   "name": "@better-apps/presence-rooms",
   "private": true,
-  "description": "The collaborative editor's rooms, for platforms that don't run its Durable Objects inside the app.",
+  "description": "The rooms of Better Pages, for platforms that don't run its Durable Objects inside the app.",
   "license": "MIT",
   "type": "module",
   "engines": {

@@ -1,71 +1,107 @@
+/*
+ * Better Pages' colors and typefaces, and the shadcn tokens made from them. `light-dark()` follows the color scheme,
+ * which the theme sets on the document, so there's one value to change for each color.
+ */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
+  /* What pages are made of: the paper people write on, sheets of it, and the desk they lie on. */
   --paper: light-dark(#fbfcfe, #131a33);
+  --sheet: light-dark(#fff, #1a2247);
+  --desk: light-dark(#ecf0fa, #0c1128);
   --ink: light-dark(#1a2247, #edf1fc);
-  --muted: light-dark(#566089, #a6b1d6);
+  --faded: light-dark(#566089, #a6b1d6);
   --line: light-dark(#dce3f1, #2c3860);
+  --pale: light-dark(#e8edf8, #28336a);
+
+  /* The dark tools that float over a page. */
   --machine: light-dark(#1a2247, #2b376b);
   --machine-raised: light-dark(#303b6b, #40508f);
   --on-machine: #f4f7ff;
-  --on-machine-muted: light-dark(#b4bfe3, #c3ccec);
-  /* The shadow of what floats over the letter. */
-  --lifted: 0 8px 24px #0c143433;
+  --on-machine-faded: light-dark(#b4bfe3, #c3ccec);
 
+  /* The colors people write in, in the order they join a space. */
   --on-person: light-dark(#fff, #131a33);
-  --ada: light-dark(#c2255c, #ff8fb8);
-  --ada-tint: light-dark(#fbd9e5, #5e2a49);
-  --grace: light-dark(#00796a, #4fd8be);
-  --grace-tint: light-dark(#c6eee5, #14544f);
-  --alan: light-dark(#bc3f0a, #ffa366);
-  --alan-tint: light-dark(#ffe0cc, #5e3826);
-  --katherine: light-dark(#1d62d1, #82b8ff);
-  --katherine-tint: light-dark(#d5e6ff, #22467a);
-  --guest-plum: light-dark(#7b3fa0, #d3a6f5);
-  --guest-plum-tint: light-dark(#ebdcf6, #4a2e63);
-  --guest-olive: light-dark(#6b6100, #d9cc5c);
-  --guest-olive-tint: light-dark(#efe9bd, #4a4415);
-  --guest-slate: light-dark(#4a5878, #b5c3e3);
-  --guest-slate-tint: light-dark(#dce3f0, #39456a);
+  --rose: light-dark(#c2255c, #ff8fb8);
+  --rose-tint: light-dark(#fbd9e5, #5e2a49);
+  --teal: light-dark(#00796a, #4fd8be);
+  --teal-tint: light-dark(#c6eee5, #14544f);
+  --orange: light-dark(#bc3f0a, #ffa366);
+  --orange-tint: light-dark(#ffe0cc, #5e3826);
+  --blue: light-dark(#1d62d1, #82b8ff);
+  --blue-tint: light-dark(#d5e6ff, #22467a);
+  --plum: light-dark(#7b3fa0, #d3a6f5);
+  --plum-tint: light-dark(#ebdcf6, #4a2e63);
+  --olive: light-dark(#6b6100, #d9cc5c);
+  --olive-tint: light-dark(#efe9bd, #4a4415);
+  --slate: light-dark(#4a5878, #b5c3e3);
+  --slate-tint: light-dark(#dce3f0, #39456a);
 
-  --letter-font: "Petrona", Georgia, serif;
-  --ui-font: "Hanken Grotesk", system-ui, sans-serif;
+  --page-font: "Petrona", Georgia, serif;
 
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--ui-font);
-  line-height: 1.2;
+  /* The shadows of a sheet on the desk, and of what floats over a page. */
+  --resting: 0 10px 30px light-dark(#1a22470f, #0000004d);
+  --lifted: 0 8px 24px light-dark(#0c143433, #00000080);
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--sheet);
+  --card-foreground: var(--ink);
+  --popover: var(--sheet);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: light-dark(#f4f7ff, #131a33);
+  --secondary: var(--pale);
+  --secondary-foreground: var(--ink);
+  --muted: var(--desk);
+  --muted-foreground: var(--faded);
+  --accent: var(--pale);
+  --accent-foreground: var(--ink);
+  --destructive: light-dark(#b8193a, #ff93a4);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--blue);
+  --sidebar: var(--paper);
+  --sidebar-foreground: var(--ink);
+  --sidebar-accent: var(--pale);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--blue);
+  --radius: 0.75rem;
+
+  /* The generated theme stops at `text-lg` and has no shadows. */
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: var(--lifted);
+  --shadow-lg: var(--lifted);
+
+  --font-sans: "Hanken Grotesk", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", Menlo, monospace;
 }
 
-*,
-::before,
-::after {
-  box-sizing: border-box;
+.dark {
+  color-scheme: dark;
+}
+
+* {
+  scrollbar-color: light-dark(#b9c4de, #46548c) transparent;
 }
 
 body {
-  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
 }
 
 button,
-input {
-  font: inherit;
-}
-
-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
+[role="button"] {
   cursor: pointer;
 }
 
-a {
-  color: inherit;
-}
-
 :focus-visible {
-  outline: 3px solid var(--katherine);
+  outline: 3px solid var(--blue);
   outline-offset: 2px;
 }
 
@@ -76,6 +112,45 @@ a {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.skip-link {
+  position: fixed;
+  z-index: 60;
+  top: 12px;
+  left: 12px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+}
+
+/* Moving there from the skip link needs no outline around the whole screen. */
+#main:focus {
+  outline: none;
+}
+
+.text-link {
+  border-radius: 4px;
+  color: var(--blue);
+  font-weight: 600;
+}
+
+.text-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* A headline in the typeface pages are written in. */
+.title {
+  font: 500 clamp(34px, 4vw, 44px) / 1.05 var(--page-font);
+  letter-spacing: -0.022em;
+  text-wrap: balance;
 }
 
 .on-phone {
@@ -89,5 +164,11 @@ a {
 
   .on-desktop {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
   }
 }
