@@ -321,7 +321,9 @@ async function bookSlot(
         }
         return { loaded: await joinPlace(draft, joined, wanted), overlaps: [] }
       }
-      if (attendeeIds.length > 0 && !isWithin(await freeRanges(engine, attendeeIds, time), time)) {
+      // A host can have made the event longer than its event type says.
+      const there = joined ? { start: joined.event.startTime.getTime(), end: joined.event.endTime.getTime() } : time
+      if (attendeeIds.length > 0 && !isWithin(await freeRanges(engine, attendeeIds, there), there)) {
         refuse({ code: "TAKEN", message: "Someone who comes along isn't free then. Pick another time." })
       }
       const hosts = "hosts" in place ? place.hosts : []

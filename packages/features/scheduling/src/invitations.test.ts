@@ -368,6 +368,28 @@ describe("people who come along with a booking", () => {
     checkEverything(test)
   })
 
+  it("have to be free for all of an event that a host made longer", async () => {
+    const { test, book, isOpen } = await open({ capacity: 4 })
+    const { events } = await book([])
+    const eventId = events[0]!.id
+    await test.api.updateEvent({ eventId, durationMinutes: 90 }, test.as("ann"))
+    // Theo has something on in its last half hour.
+    await test.api.createEvent({ title: "Class", startTime: eleven, durationMinutes: 30 }, test.as("theo"))
+    const join = async (userId: string) =>
+      test.api.book({ eventTypeId: events[0]!.eventTypeId!, startTime: ten, attendeeIds: [userId] }, test.as("ada"))
+    expect(await isOpen(["theo"])).toBe(false)
+    expect(await refusal(join("theo"))).toBe("TAKEN")
+    // Asked about only the moment it starts, all of it still counts.
+    const { eventTypeId } = events[0]!
+    const { slots } = await test.api.getAvailability(
+      { eventTypeId: eventTypeId!, from: ten, to: new Date(ten.getTime() + 1), attendeeIds: ["priya"] },
+      test.as("maya")
+    )
+    expect(slots).toMatchObject([{ startTime: ten, endTime: at("2027-01-05T11:30") }])
+    expect((await join("priya")).events[0]).toMatchObject({ id: eventId, coming: 3 })
+    checkEverything(test)
+  })
+
   it("can say no, and go with the event when it moves or ends", async () => {
     const { test, book } = await open()
     const { booking, events } = await book(["priya", "theo"])

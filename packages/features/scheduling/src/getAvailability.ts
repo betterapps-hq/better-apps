@@ -189,7 +189,7 @@ async function slotsToBook(
   const whole = { start: time.start, end: time.end + longest * minute }
   const withSeats = open.filter(({ row }) => row.settings.capacity !== null).map(({ row }) => row.id)
   const seats = 1 + attendeeIds.filter((userId) => userId !== engine.actor?.userId).length
-  const [schedulesOf, daysOf, shared, free, ...members] = await Promise.all([
+  const [schedulesOf, daysOf, shared, freeAtFirst, ...members] = await Promise.all([
     readSchedules(
       engine,
       open.flatMap(({ hosts }) => hosts)
@@ -205,6 +205,12 @@ async function slotsToBook(
       )
     )
   ])
+  // A host can have made an event longer than its event type says, and then it can end after all of that.
+  const lastEnd = Math.max(whole.end, ...shared.map(({ event }) => event.endTime.getTime()))
+  const free =
+    freeAtFirst && lastEnd > whole.end
+      ? await freeRanges(engine, attendeeIds, { start: whole.start, end: lastEnd })
+      : freeAtFirst
   return open.flatMap((eventType, index) => {
     const { row } = eventType
     const bookable = bookableAs(row)
