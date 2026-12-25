@@ -950,6 +950,40 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(await find({ limit: 5, after: { score: 1, id: "a1" } })).toEqual(["b1"])
     })
 
+    it("takes any text in far more ways than fit in one statement on D1", async () => {
+      const texts = ["it's", 'a "b"', "x'); drop table comment; --", "100%", "\\", "élan", "line\nbreak", "a:b.c-d", ""]
+      for (const [index, body] of texts.entries()) {
+        await add(`a${index}`, `s${index % 4}`, index, { body })
+      }
+      const others = Array.from({ length: 21 }, (_, index) => `other ${index}`)
+      const matchAny = [...texts, ...others].map((body): Where[] => [
+        { field: "body", value: body },
+        { field: "score", operator: "gte", value: -1 },
+        { field: "subjectId", operator: "in", value: ["s0", "s1", "s2", "s3"] }
+      ])
+      const find = async (more: object) =>
+        ids(await adapter.findMany({ model: "comment", matchAny, sortBy: byScore, ...more }))
+      expect(await find({})).toEqual(texts.map((_, index) => `a${index}`))
+      expect(await find({ limit: 3, offset: 2 })).toEqual(["a2", "a3", "a4"])
+      expect(await find({ distinct: "subjectId" })).toEqual(["a0", "a1", "a2", "a3"])
+      expect(await find({ distinct: "subjectId", limit: 2, after: { score: 1, id: "a1" } })).toEqual(["a2", "a3"])
+      const latest = byScore.map(({ field }) => ({ field, direction: "desc" as const }))
+      expect(await find({ distinct: "subjectId", sortBy: latest })).toEqual(["a8", "a7", "a6", "a5"])
+    })
+
+    it("takes any number of values that can't be written into a query", async () => {
+      await add("a1", "a", 1, { body: "é1" })
+      await add("a2", "a", 2, { body: "é1" })
+      await add("b1", "b", 3, { body: "é2" })
+      const page = { model: "comment", sortBy: byScore, limit: 2, offset: 0 }
+      for (const count of [12, 47, 48, 49, 50, 51, 95, 96, 97]) {
+        const matchAny = Array.from({ length: count }, (_, index): Where[] => [{ field: "body", value: `é${index}` }])
+        expect(ids(await adapter.findMany({ ...page, matchAny }))).toEqual(["a1", "a2"])
+      }
+      const some = Array.from({ length: 12 }, (_, index): Where[] => [{ field: "body", value: `é${index}` }])
+      expect(ids(await adapter.findMany({ ...page, matchAny: some, distinct: "subjectId" }))).toEqual(["a1", "b1"])
+    })
+
     it("sorts by a field that some rows leave empty", async () => {
       await add("a1", "a", 1)
       await add("a2", "a", 2)

@@ -39,7 +39,6 @@ import {
 } from "./factory.js"
 import { fromDriverJson, toDriverJson } from "./json-columns.js"
 import {
-  bindOnce,
   escapedLike,
   escapeLikePattern,
   insensitiveEq,
@@ -50,6 +49,9 @@ import {
   maxSqliteListed,
   maxSqliteParameters,
   sqliteTextMatch,
+  unionOf,
+  withinSqlite,
+  written,
   type Dialect
 } from "./query-builders.js"
 
@@ -476,18 +478,15 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
 
   const order = (key: ColumnSort, column: Column | SQL) => (key.direction === "desc" ? desc : asc)(column)
 
-  // The ids of the rows that match any of several clauses, as a UNION of a query for each. Written as one query with OR,
-  // databases tend to read far more rows than match. Each query stops at the page's last row, and so does the union.
+  // Finds the ids of the rows that match any of several clauses, as a UNION of a query for each. Written as one query
+  // with OR, databases tend to read far more rows than match. Each query stops at the page's last row, and so does the
+  // union. SQLite gets more than one of them when they don't fit in a statement.
   function idsOfAny(
     table: Table,
     name: string,
     clauses: readonly (SQL | undefined)[],
-    {
-      sortBy,
-      limit,
-      offset
-    }: { sortBy: readonly ColumnSort[]; limit?: number | undefined; offset?: number | undefined }
-  ): SQL {
+    { sortBy, last }: { sortBy: readonly ColumnSort[]; last: number | undefined }
+  ): SQL[] {
     const id = getColumn(table, name, "id")
     // Sort keys are selected under positional names, which the union can sort by.
     const keys = sortBy.map((key, index) => [`key${index}`, getColumn(table, name, key.column)] as const)
@@ -495,7 +494,6 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       id: sql`${id}`.as("id"),
       ...Object.fromEntries(keys.map(([alias, column]) => [alias, sql`${column}`.as(alias)]))
     }
-    const last = limit === undefined ? undefined : limit + (offset ?? 0)
     const parts = clauses.map((clause, index) => {
       let query = root.select(fields).from(table).where(clause)
       if (last !== undefined) {
@@ -504,20 +502,23 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       }
       return sql`select * from ${query as unknown as SQL} as ${sql.identifier(`part${index}`)}`
     })
-    const most = limitFor(limit, offset)
     const sorted =
-      sortBy.length && (limit !== undefined || offset !== undefined)
+      sortBy.length && last !== undefined
         ? sql` order by ${sql.join(
             sortBy.map((key, index) => order(key, sql`${sql.identifier(`key${index}`)}`)),
             sql`, `
           )}`
         : undefined
-    const page = sql`${sorted}${most === undefined ? undefined : sql` limit ${most}`}${
-      offset === undefined ? undefined : sql` offset ${offset}`
-    }`
-    const union = sql`${sql.join(parts, sql` union `)}${page}`
+    const union = sql`${unionOf(parts)}${sorted}${last === undefined ? undefined : sql` limit ${last}`}`
     const found = sql`select ${sql.identifier("id")} from (${union}) as ${sql.identifier("found")}`
-    return sql`${id} in (${provider === "sqlite" ? bindOnce(root.dialect, found) : found})`
+    const { query, fits } = provider === "sqlite" ? withinSqlite(root.dialect, found) : { query: found, fits: true }
+    if (fits || clauses.length === 1) {
+      return [query]
+    }
+    const half = Math.ceil(clauses.length / 2)
+    return [clauses.slice(0, half), clauses.slice(half)].flatMap((some) =>
+      idsOfAny(table, name, some, { sortBy, last })
+    )
   }
 
   function selection(table: Table, name: string, select: readonly string[] | undefined) {
@@ -819,21 +820,36 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         // It reads other rows for each row, so SQLite gets it last and only does that for rows that match.
         const isFirst =
           distinct === undefined ? undefined : firstOfEach(table, name, distinct, { where, matchAny, sortBy })
+        let found = and(clause, matchAny?.[0] && whereClause(table, name, matchAny[0]), isFirst)
         if (matchAny && matchAny.length > 1) {
-          const clauses = matchAny.map((list) => and(clause, whereClause(table, name, list), isFirst))
-          const found = idsOfAny(table, name, clauses, { sortBy, limit, offset })
-          const query = database
-            .select(selection(table, name, select))
-            .from(table)
-            .where(found)
-          return (await (sortBy.length
-            ? query.orderBy(...sortBy.map((key) => order(key, getColumn(table, name, key.column))))
-            : query)) as Row[]
+          // Each of the queries has these.
+          const [matches, first] = [clause, isFirst].map((part) =>
+            part && provider === "sqlite" ? written(root.dialect, part) : part
+          )
+          const clauses = matchAny.map((list) => and(matches, whereClause(table, name, list), first))
+          const last = limit === undefined ? undefined : limit + (offset ?? 0)
+          const id = getColumn(table, name, "id")
+          const queries = idsOfAny(table, name, clauses, { sortBy, last })
+          if (queries.length === 1) {
+            found = sql`${id} in (${queries[0]})`
+          } else {
+            const pages = await Promise.all(
+              queries.map(
+                async (query) =>
+                  (await database
+                    .select({ id })
+                    .from(table)
+                    .where(sql`${id} in (${query})`)) as Row[]
+              )
+            )
+            const ids = unique(pages.flatMap((rows) => rows.map((row) => row.id)))
+            found = inArray(id, listed(id, ids) as SQL)
+          }
         }
         let query = database
           .select(selection(table, name, select))
           .from(table)
-          .where(and(clause, matchAny?.[0] && whereClause(table, name, matchAny[0]), isFirst))
+          .where(found)
         if (sortBy.length) {
           query = query.orderBy(...sortBy.map((key) => order(key, getColumn(table, name, key.column))))
         }

@@ -16,31 +16,78 @@ export interface Dialect {
   escapeParam(index: number, value: unknown): string
 }
 
-const given = sql.identifier("given_values")
+/** How long a statement can be on D1, with room for the query around the one that's measured. */
+const maxSqliteText = 95_000
+
+/** How many values it can have, with room for the limit and the offset of the query around it. */
+const maxSqliteValues = maxSqliteParameters - 2
+
+/** Cloudflare D1 takes at most 5 queries in a UNION. */
+const maxSqliteUnion = 5
 
 /**
- * Binds each value in a SQLite query once when it has more than one statement takes. A query with several alternatives
- * has the same conditions in each of them.
+ * Whether a value can be written into a query as it is. In SQLite, only a quote ends such text, so plain ASCII without
+ * one is always just text.
  */
-export function bindOnce(dialect: Dialect, query: SQL): SQL {
-  const names = new Map<unknown, string>()
-  let bound = 0
-  const naming = Object.create(dialect, {
-    escapeParam: {
-      value: (_index: number, value: unknown) => {
-        bound += 1
-        const name = names.get(value) ?? `value${names.size}`
-        names.set(value, name)
-        return `(select "${name}" from "given_values")`
-      }
-    }
+const isPlain = (value: unknown): value is string | number =>
+  Number.isSafeInteger(value) || (typeof value === "string" && /^[ -&(-~]{0,64}$/.test(value))
+
+const literalOf = (value: string | number) => (typeof value === "string" ? `'${value}'` : String(value))
+
+/** The text of a query, split where each of its values goes. */
+function textOf(dialect: Dialect, query: SQL): { texts: string[]; values: unknown[] } {
+  const values: unknown[] = []
+  // No text of a query has this character.
+  const mark = "\0"
+  const marking = Object.create(dialect, {
+    escapeParam: { value: (_index: number, value: unknown) => (values.push(value), mark) }
   }) as Dialect
-  const text = naming.sqlToQuery(query).sql
-  if (bound <= maxSqliteParameters) {
-    return query
+  return { texts: marking.sqlToQuery(query).sql.split(mark), values }
+}
+
+const joined = (texts: readonly string[], values: readonly SQL[]): SQL =>
+  sql.join(texts.flatMap((text, index) => [sql.raw(text), ...(values[index] ? [values[index]] : [])]))
+
+/** Writes a query's text, so that it can be a part of several others without the work of writing it for each. */
+export function written(dialect: Dialect, query: SQL): SQL {
+  const { texts, values } = textOf(dialect, query)
+  return joined(
+    texts,
+    values.map((value) => sql`${value}`)
+  )
+}
+
+/**
+ * Writes numbers and simple text into a SQLite query when it has more values than one statement takes. A query with
+ * several alternatives has the same conditions in each of them. Says whether it `fits` in a statement after that.
+ */
+export function withinSqlite(dialect: Dialect, query: SQL): { query: SQL; fits: boolean } {
+  const { texts, values } = textOf(dialect, query)
+  const isLong = values.length > maxSqliteValues
+  const literals = values.map((value) => (isLong && isPlain(value) ? literalOf(value) : null))
+  const length = [...texts, ...literals].reduce((sum, text) => sum + (text?.length ?? 1), 0)
+  const bound = literals.filter((literal) => literal === null).length
+  return {
+    query: joined(
+      texts,
+      literals.map((literal, index) => (literal === null ? sql`${values[index]}` : sql.raw(literal)))
+    ),
+    fits: length <= maxSqliteText && bound <= maxSqliteValues
   }
-  const values = [...names].map(([value, name]) => sql`${value} as ${sql.identifier(name)}`)
-  return sql`with ${given} as (select ${sql.join(values, sql`, `)}) ${sql.raw(text)}`
+}
+
+/** A UNION of queries, in groups of groups when there are more than one can have. */
+export function unionOf(queries: readonly SQL[]): SQL {
+  if (queries.length <= maxSqliteUnion) {
+    return sql.join([...queries], sql` union `)
+  }
+  const size = Math.ceil(queries.length / maxSqliteUnion)
+  const groups = Array.from({ length: Math.ceil(queries.length / size) }, (_, index) =>
+    queries.slice(index * size, (index + 1) * size)
+  )
+  return unionOf(
+    groups.map((group, index) => sql`select * from (${unionOf(group)}) as ${sql.identifier(`group${index}`)}`)
+  )
 }
 
 /** Escapes LIKE wildcards so a value matches literally. */
