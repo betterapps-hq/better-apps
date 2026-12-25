@@ -3,13 +3,13 @@ import { longestEvent } from "./limits.js"
 import { minute } from "./localTime.js"
 import type { Range } from "./ranges.js"
 import type { Answer } from "./records.js"
-import type { AttendeeRow } from "./schema.js"
+import type { AttendeeRow, EventRow } from "./schema.js"
 
 /** The time someone proposes in place of an event's, as long as the event unless they say. */
 export function readProposal(
   answer: Answer,
   time: { startTime: Date; endTime?: Date | undefined } | undefined,
-  { now, event }: { now: Date; event: { startTime: Date; endTime: Date } }
+  { now, event }: { now: Date; event: Pick<EventRow, "startTime" | "endTime" | "status"> }
 ): Range | null {
   if (!time) {
     return null
@@ -24,6 +24,9 @@ export function readProposal(
   }
   if (end <= start || end - start > longestEvent * minute) {
     refuseInput("The time has to end after it starts, and 14 days later at most.", ["proposedTime", "endTime"])
+  }
+  if (event.status === "scheduled" && start === event.startTime.getTime() && end === event.endTime.getTime()) {
+    refuseInput("That's the time it has already. Propose another one.", ["proposedTime"])
   }
   return { start, end }
 }

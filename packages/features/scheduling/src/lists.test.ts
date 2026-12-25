@@ -167,6 +167,18 @@ describe("listEvents", () => {
     expect(plans.some((plan) => plan.includes("(userId=? AND startTime>? AND startTime<?)"))).toBe(true)
   })
 
+  it("takes as many event types as one call allows, within what Cloudflare D1 binds", async () => {
+    const test = setup()
+    const { id } = await openForBooking(test)
+    await test.api.book({ eventTypeId: id, startTime: dayAt(5), ...visitor }, guest)
+    const eventTypeId = [id, ...Array.from({ length: 99 }, (_, index) => `other${index}`)]
+    const limited = limitQueries(test.database)
+    const { result } = await limited(async () => test.api.listEvents({ eventTypeId }, test.as("maya")))
+    expect(result.events).toHaveLength(1)
+    const bookings = await limited(async () => test.api.listBookings({ eventTypeId }, test.as("maya")))
+    expect(bookings.result.bookings).toHaveLength(1)
+  })
+
   it("takes as few queries for fifty events as for one", async () => {
     const test = setup()
     const { id: eventTypeId } = await openForBooking(test, { durationMinutes: 15 })

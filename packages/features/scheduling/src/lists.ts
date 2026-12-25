@@ -14,7 +14,7 @@ import {
 import { withoutUndefined, type Config } from "./config.js"
 import { canCreateEvent } from "./createEvent.js"
 import { decodeCursor, pageLimit, toPage } from "./cursor.js"
-import { engineOf, orgOf, requireActor, type Context, type Engine } from "./engine.js"
+import { engineOf, orgOf, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { whereAnswer, whereOf, type FilteredRows } from "./filters.js"
 import type { Parsed } from "./inputs.js"
 import { longestEvent } from "./limits.js"
@@ -122,27 +122,45 @@ export async function listEvents(config: Config, context: Context, input: Parsed
 }
 
 /**
- * The status someone has on a date: their own, or `cancelled` when they were still in a whole event that was. Written as
- * what has to be true of every row, and one list of which something has to be.
+ * The status someone has on a date: their own, or `cancelled` when they were still in a whole event that was. A request
+ * that ran out is `declined`, also before that's saved. Written as what has to be true of every row, and one list of
+ * which something has to be.
  */
-function whereStatus(status: readonly BookingStatus[] | undefined): Where[] {
+function whereStatus(status: readonly BookingStatus[] | undefined, now: Date): Where[] {
   if (status === undefined) {
     return []
+  }
+  const ranOut: Where = { field: "answerBy", operator: "lte", value: now }
+  const nobodyAnswered: Where = {
+    field: "eventId",
+    matches: [
+      { field: "status", value: "cancelled" },
+      { field: "endedBy", value: "noAnswer" }
+    ]
   }
   const eventIs = (value: EventStatus): Where => ({ field: "eventId", matches: [{ field: "status", value }] })
   const either = (...where: Where[]): Where[] => where.map((one) => ({ ...one, connector: "OR" }))
   const isAsked = (one: BookingStatus) => status.includes(one)
   if (!isAsked("cancelled")) {
     const isIn = partOfIt.some(isAsked)
-    const isOn = isAsked("declined")
-      ? either({ field: "status", value: "declined" }, eventIs("scheduled"))
-      : [eventIs("scheduled")]
-    return [{ field: "status", operator: "in", value: status }, ...(isIn ? isOn : [])]
+    const isOn = isIn ? [eventIs("scheduled")] : []
+    return isAsked("declined")
+      ? [
+          { field: "status", operator: "in", value: unique([...status, "pending"]) },
+          ...either({ field: "status", value: "declined" }, ranOut, nobodyAnswered, ...isOn)
+        ]
+      : [{ field: "status", operator: "in", value: status }, ...isOn]
   }
   const others = partOfIt.filter((one) => !isAsked(one))
   return [
     ...(isAsked("declined") ? [] : [{ field: "status", operator: "ne" as const, value: "declined" }]),
-    ...(others.length > 0 ? either({ field: "status", operator: "not_in", value: others }, eventIs("cancelled")) : [])
+    ...(others.length > 0
+      ? either(
+          { field: "status", operator: "not_in", value: others },
+          eventIs("cancelled"),
+          ...(isAsked("declined") ? [ranOut] : [])
+        )
+      : [])
   ]
 }
 
@@ -168,7 +186,7 @@ export async function listBookings(
     ...starts,
     ...(ends.length > 0 ? [{ field: "eventId", matches: ends }] : []),
     ...(eventId === undefined ? [] : [{ field: "eventId", value: eventId }]),
-    ...whereStatus(status),
+    ...whereStatus(status, engine.now),
     ...(answer ? [whereAnswer(answer)] : []),
     ...filters,
     ...(updatedAfter ? [{ field: "updatedAt", operator: "gt" as const, value: updatedAfter }] : []),

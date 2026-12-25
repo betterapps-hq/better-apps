@@ -1,6 +1,6 @@
 {
   "type": "minor",
-  "comment": "Find rows by a value inside a `json` field, by another row, or in any of several ways, and search for text longer than 50 bytes on Cloudflare D1",
+  "comment": "Find rows by a value inside a `json` field, by another row, or in any of several ways, and search for longer text and by longer lists than Cloudflare D1 takes on its own",
   "packageName": "@better-apps/database-drizzle",
   "email": "ajcraswell@gmail.com",
   "dependentChangeType": "patch"

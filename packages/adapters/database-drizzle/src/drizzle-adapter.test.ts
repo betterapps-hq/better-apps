@@ -235,6 +235,23 @@ describe.each(databases)("drizzleAdapter on $name", ({ connect, dispose, unavail
       expect(await findText("ends_with", `Much more before it. From ${address} today`)).toEqual([])
     })
 
+    it("finds the same with a long list of values", async () => {
+      const find = async (field: string, operator: "in" | "not_in", value: (string | number | Date)[]) => {
+        const where: Where[] = [{ field, operator, value }]
+        return ids(await adapter.findMany({ model: "comment", where, sortBy: { field: "id", direction: "asc" } }))
+      }
+      const others = Array.from({ length: 150 }, (_, index) => `it's "${index}"`)
+      expect(await find("subjectId", "in", ["x", ...others, "z"])).toEqual(["a", "b", "e"])
+      expect(await find("subjectId", "not_in", ["x", ...others, "z"])).toEqual(["c", "d"])
+      expect(await find("score", "in", [2, 3, 4, 5, 6, 7])).toEqual(["c", "d", "e"])
+      const { createdAt } = (await adapter.findOne({ model: "comment", where: [{ field: "id", value: "a" }] })) as {
+        createdAt: Date
+      }
+      const times = [1, 2, 3, 4, 5].map((hours) => new Date(createdAt.getTime() + hours * 3_600_000))
+      expect(await find("createdAt", "in", times)).toEqual([])
+      expect(await find("createdAt", "in", [...times, createdAt])).toContain("a")
+    })
+
     it("needs a list for in and not_in", async () => {
       await expect(
         adapter.findMany({ model: "comment", where: [{ field: "subjectId", operator: "in", value: "x" }] })
@@ -506,6 +523,16 @@ describe.each(databases)("drizzleAdapter on $name", ({ connect, dispose, unavail
     const at = (day: number) => new Date(Date.UTC(2026, 0, day))
     const mine: Where[] = [{ field: "authorName", value: "Ada" }]
     const pinned: Where[] = [{ field: "pinned", value: true }]
+
+    it("takes a long list for every way, within what D1 binds", async () => {
+      const subjects = ["y", ...Array.from({ length: 60 }, (_, index) => `subject${index}`)]
+      const rows = await adapter.findMany({
+        model: "comment",
+        where: [{ field: "subjectId", operator: "in", value: subjects }],
+        matchAny: [mine, pinned, [{ field: "body", value: "6" }]]
+      })
+      expect(ids(rows)).toEqual(["f"])
+    })
 
     beforeEach(async () => {
       await adapter.createMany({

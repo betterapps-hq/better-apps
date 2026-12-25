@@ -55,6 +55,8 @@ const adapter = createDatabaseAdapter({
   in one `batch()` call. Other drivers run them in a transaction. sqlite-proxy without a batch callback still has a
   `batch()` that fails, so pass `batch: false` to use transactions there. better-sqlite3 and Bun's SQLite driver only
   have synchronous transactions, so batches of more than one write fail on them.
+- On SQLite, an `in` or `not_in` with more than 4 values is one bound parameter, as JSON, so a long list fits D1's limit
+  of 100, also when `matchAny` repeats it.
 - `createMany` inserts rows in chunks, atomically like `batch`. SQLite statements stay under D1's limit of 100 bound
   parameters. Other databases take up to 1,000 rows per statement. A `createMany` inside a `batch` is chunked the same
   way, and returns how many rows it made.

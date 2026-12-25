@@ -207,7 +207,16 @@ async function move(
       const { event, hosts, place, booking } = loaded
       const start = startTime.getTime()
       const isStaffAsking = isStaff(standing)
-      if (event.status === "scheduled" && isIn(place) && start === event.startTime.getTime()) {
+      const request = requestIn(hosts)
+      const isProposed = request?.proposedStartTime?.getTime() === start
+      const usual = bookableOf(event)
+      const end =
+        isProposed && request.proposedEndTime
+          ? request.proposedEndTime.getTime()
+          : start + usual.durationMinutes * minute
+      // A host can propose another length at the same start.
+      const isThere = start === event.startTime.getTime() && (!isProposed || end === event.endTime.getTime())
+      if (event.status === "scheduled" && isIn(place) && isThere) {
         return []
       }
       const refusal = whyNotReschedule(loaded, { now, isStaff: isStaffAsking })
@@ -217,13 +226,6 @@ async function move(
       if (start <= now.getTime()) {
         refuse({ code: "CLOSED", message: "That time has passed." })
       }
-      const request = requestIn(hosts)
-      const isProposed = request?.proposedStartTime?.getTime() === start
-      const usual = bookableOf(event)
-      const end =
-        isProposed && request.proposedEndTime
-          ? request.proposedEndTime.getTime()
-          : start + usual.durationMinutes * minute
       const time = { start, end }
       const asking = { now, isStaff: isStaffAsking, allowConflicts }
       await readNumbers(draft, [...hostIds(loaded), booking.userId].filter(isPresent))

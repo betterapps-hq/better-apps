@@ -183,6 +183,17 @@ describe("requestReschedule", () => {
     })
   })
 
+  it("can propose another length at the same start", async () => {
+    const { test, about, key } = await booked()
+    const longer = { startTime: ten, endTime: at("2027-01-05T11:30") }
+    await test.api.requestReschedule({ ...about, answer: "maybe", proposedTime: longer }, test.as("maya"))
+    const take = async () => test.api.rescheduleBooking({ ...about, key, startTime: ten }, guest)
+    expect((await take()).events[0]).toMatchObject({ ...longer, rescheduleRequest: null })
+    // Sent again, it changes nothing.
+    expect((await take()).events[0]).toMatchObject(longer)
+    expect(await test.sent("booking.rescheduled")).toHaveLength(1)
+  })
+
   it("frees the old time after a no, and the booking comes back at the new one", async () => {
     const { test, about, key, eventTypeId } = await booked()
     const asked = await test.api.requestReschedule({ ...about, answer: "no" }, test.as("maya"))
@@ -241,6 +252,7 @@ describe("requestReschedule", () => {
     expect(await propose(eleven)).toBe("TAKEN")
     expect(await propose(at("2027-01-04T07:00"))).toBe("INVALID_INPUT")
     expect(await propose(evening, ten)).toBe("INVALID_INPUT")
+    expect(await propose(ten)).toBe("INVALID_INPUT")
     expect(await refusal(test.api.requestReschedule({ ...about, answer: "maybe" }, test.as("theo")))).toBe("NOT_FOUND")
     expect(await refusal(test.api.requestReschedule({ ...about, key, answer: "no" } as never, guest))).toBe(
       "INVALID_INPUT"
