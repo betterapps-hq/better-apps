@@ -3,19 +3,20 @@ import { LoadError } from "../components/LoadError"
 import { Person } from "../components/Person"
 import { announce } from "../lib/announce"
 import { useAttendees, useSeries, type Attendee } from "../lib/scheduling"
+import { useEveryPage } from "../lib/useEveryPage"
 import { useRefusal } from "../lib/useRefusal"
 
 const waiting = { status: ["offered", "waitlisted"], limit: 100 } as const
 
 /** Who's waiting for a seat on one date. */
 export function DateWaitlist({ eventId, canPromote }: { eventId: string; canPromote: boolean }) {
-  const list = useAttendees({ eventId }, waiting)
+  const list = useEveryPage(useAttendees({ eventId }, waiting))
   return <Waitlist {...list} canPromote={canPromote} />
 }
 
 /** Who's waiting for a seat in a class that people sign up for as a whole. */
 export function ClassWaitlist({ seriesId }: { seriesId: string }) {
-  const list = useAttendees({ seriesId }, waiting)
+  const list = useEveryPage(useAttendees({ seriesId }, waiting))
   const { viewer } = useSeries(seriesId)
   return <Waitlist {...list} canPromote={viewer.canManage} />
 }

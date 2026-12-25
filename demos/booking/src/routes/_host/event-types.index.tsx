@@ -11,6 +11,7 @@ import { EventTypeActions } from "../../eventTypes/EventTypeActions"
 import { formatMinutes } from "../../eventTypes/limitChoices"
 import { formatSpan, formatTime } from "../../lib/dates"
 import { useEventTypes, useSeriesList, type EventType } from "../../lib/scheduling"
+import { useEveryPage } from "../../lib/useEveryPage"
 import { useRefusal } from "../../lib/useRefusal"
 import { useViewer } from "../../session/useViewer"
 
@@ -69,9 +70,9 @@ function EventTypesTable({ list: { eventTypes, state, error, refresh }, label, e
 
 function EventTypesPage() {
   const orgId = useViewer().organization.id
-  const eventTypes = useEventTypes({ orgId, limit: 100 })
-  const archived = useEventTypes({ orgId, limit: 100, isArchived: true })
-  const classes = useSeriesList({ orgId, limit: 100 })
+  const eventTypes = useEveryPage(useEventTypes({ orgId, limit: 100 }))
+  const archived = useEveryPage(useEventTypes({ orgId, limit: 100, isArchived: true }))
+  const classes = useEveryPage(useSeriesList({ orgId, limit: 100 }))
   useRefusal(classes.writeError)
   return (
     <>

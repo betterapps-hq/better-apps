@@ -4,6 +4,7 @@ import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { handoutsType } from "../files/handoutsType"
 import { api, app } from "../server/app.server"
+import { everyPage } from "../server/everyPage"
 import { findOrganization } from "../server/organizations.server"
 import { orNotFound } from "../server/orNotFound"
 
@@ -31,11 +32,16 @@ export const getOffers = createServerFn({ method: "GET" })
     // This page is the same for everyone, so it has what a signed-out visitor sees. The organization's own people would
     // get its private ones too.
     const visitor = { actor: null }
-    const [{ eventTypes }, { series: classes }] = await Promise.all([
-      app.api.scheduling.listEventTypes({ orgId, limit: 100 }, visitor),
-      app.api.scheduling.listSeries({ orgId, limit: 100 }, visitor)
+    const { scheduling } = app.api
+    const [eventTypes, classes] = await Promise.all([
+      everyPage((cursor) => scheduling.listEventTypes({ orgId, limit: 100, cursor }, visitor)),
+      everyPage((cursor) => scheduling.listSeries({ orgId, limit: 100, cursor }, visitor))
     ])
-    return { name, eventTypes, classes }
+    return {
+      name,
+      eventTypes: eventTypes.flatMap((page) => page.eventTypes),
+      classes: classes.flatMap(({ series }) => series)
+    }
   })
 
 export type OfferedClass = Awaited<ReturnType<typeof getOffers>>["classes"][number]
@@ -47,11 +53,11 @@ export const getBookable = createServerFn({ method: "GET" })
     const { id: orgId } = await openOrganization(host)
     // The app looks up the address. Whether this visitor can see what's there is up to scheduling, below.
     const { scheduling } = app.api
-    const [{ eventTypes }, { series }] = await Promise.all([
-      scheduling.listEventTypes({ orgId, limit: 100 }),
+    const [pages, { series }] = await Promise.all([
+      everyPage((cursor) => scheduling.listEventTypes({ orgId, limit: 100, cursor })),
       scheduling.listSeries({ orgId, data: { slug } })
     ])
-    const eventTypeId = eventTypes.find(({ data }) => data.slug === slug)?.id
+    const eventTypeId = pages.flatMap(({ eventTypes }) => eventTypes).find(({ data }) => data.slug === slug)?.id
     if (eventTypeId) {
       const { eventType } = await orNotFound(api.scheduling.getEventType({ eventTypeId }))
       return { kind: "eventType" as const, title: eventType.title, eventType }

@@ -16,6 +16,7 @@ import { announce } from "../lib/announce"
 import { formatLongDate, formatShortDate, formatTime, formatTimes } from "../lib/dates"
 import { hostNames } from "../lib/hosts"
 import { useEvents, type BookingEvent, type useBooking } from "../lib/scheduling"
+import { useEveryPage } from "../lib/useEveryPage"
 import { count } from "../lib/words"
 import { TimePicker } from "../times/TimePicker"
 import { useTimes } from "../times/useTimes"
@@ -117,11 +118,13 @@ function MoveToTime(props: MoveProps) {
 
 function MoveToDate(props: MoveProps) {
   const { event, open, timeZone, onClose } = props
-  const { events, state, error, refresh } = useEvents({
-    orgId: open.booking?.orgId ?? undefined,
-    seriesId: event.seriesId ?? undefined,
-    limit: 50
-  })
+  const { events, state, error, refresh } = useEveryPage(
+    useEvents({
+      orgId: open.booking?.orgId ?? undefined,
+      seriesId: event.seriesId ?? undefined,
+      limit: 100
+    })
+  )
   const [pickedId, setPickedId] = useState<string | null>(null)
   const move = useMove(props)
   const others = events.filter(({ id, viewer }) => id !== event.id && viewer.canBook)

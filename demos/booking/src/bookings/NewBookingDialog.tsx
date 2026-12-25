@@ -14,6 +14,7 @@ import { useAppForm } from "../forms/useAppForm"
 import { announce } from "../lib/announce"
 import { formatShortDate, formatTime } from "../lib/dates"
 import { useEventType, useEventTypes } from "../lib/scheduling"
+import { useEveryPage } from "../lib/useEveryPage"
 import { useViewer } from "../session/useViewer"
 import { OtherWeeks } from "../times/OtherWeeks"
 import { repeatChoices } from "../times/repeatChoices"
@@ -45,7 +46,9 @@ export function NewBookingDialog({ isOpen, onClose }: NewBookingDialogProps) {
 function NewBookingForm({ onClose }: { onClose: () => void }) {
   const viewer = useViewer()
   const timeZone = useHostTimeZone()
-  const { eventTypes, state, error, refresh } = useEventTypes({ orgId: viewer.organization.id, limit: 100 })
+  const { eventTypes, state, error, refresh } = useEveryPage(
+    useEventTypes({ orgId: viewer.organization.id, limit: 100 })
+  )
   const [eventTypeId, setEventTypeId] = useState<string | null>(null)
   const [weeks, setWeeks] = useState("1")
   const eventType = eventTypes.find(({ id }) => id === eventTypeId) ?? eventTypes[0] ?? null

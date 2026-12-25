@@ -24,6 +24,7 @@ import { useToConfirm } from "../../bookings/useToConfirm"
 import { LoadError } from "../../components/LoadError"
 import { PageHeader } from "../../components/PageHeader"
 import { useBookings, useEventTypes } from "../../lib/scheduling"
+import { useEveryPage } from "../../lib/useEveryPage"
 import { useNow } from "../../lib/useNow"
 import { useRefusal } from "../../lib/useRefusal"
 import { useViewer } from "../../session/useViewer"
@@ -57,10 +58,12 @@ function useFoundBookings({ q, type, host, via }: Search, tabId: string) {
   // When the page opened, so the list isn't asked for again each moment.
   const [openedAt] = useState(() => new Date().toISOString())
   const orgId = useViewer().organization.id
-  const current = useEventTypes({ orgId, limit: 100 })
-  const archived = useEventTypes({ orgId, limit: 100, isArchived: true })
-  const isReady = current.state === "ready" && archived.state === "ready"
+  const current = useEveryPage(useEventTypes({ orgId, limit: 100 }))
+  const archived = useEveryPage(useEventTypes({ orgId, limit: 100, isArchived: true }))
+  const isReady = [current, archived].every(({ state, hasMore }) => state === "ready" && !hasMore)
   const all = [...current.eventTypes, ...archived.eventTypes].map(({ id }) => id)
+  // Scheduling takes up to 100 of them. Past that, the list has places in classes too.
+  const appointments = all.length > 100 ? undefined : all
   const tab = bookingTabs.find(({ id }) => id === tabId)!
   const isLatestFirst = tabId === "past" || tabId === "cancelled"
   const list = useBookings(
@@ -68,7 +71,7 @@ function useFoundBookings({ q, type, host, via }: Search, tabId: string) {
       ? {
           status: tab.status,
           search: q?.trim() || undefined,
-          eventTypeId: type ?? (via === undefined ? all : undefined),
+          eventTypeId: type ?? (via === undefined ? appointments : undefined),
           hostId: host,
           additionalFields: via === undefined ? undefined : { via },
           ...(tabId === "past" ? { to: openedAt } : {}),

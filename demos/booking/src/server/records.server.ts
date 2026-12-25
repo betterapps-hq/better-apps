@@ -4,6 +4,7 @@ import type { ApiCallOptions, SubjectRef } from "better-apps"
 import { deburr, kebabCase } from "es-toolkit"
 import { db, eq } from "void/db"
 import { handoutsType } from "../files/handoutsType"
+import { everyPage } from "./everyPage"
 import type { RecordRules } from "./features"
 
 /** The app, once it's made: it takes the rules below to make it. */
@@ -64,16 +65,22 @@ export const records: RecordRules = {
   }
 }
 
-/** The addresses an organization's event types and classes have. */
-async function usedSlugs(orgId: string): Promise<Set<string>> {
+/** Which of some addresses an organization's event types and classes have already. */
+async function usedSlugs(orgId: string, slugs: string[]): Promise<Set<string>> {
   const { scheduling } = (await readApp()).api
   const [current, archived, classes] = await Promise.all([
-    scheduling.listEventTypes({ orgId, limit: 100 }),
-    scheduling.listEventTypes({ orgId, limit: 100, isArchived: true }),
-    scheduling.listSeries({ orgId, limit: 100, from: new Date(0), status: ["scheduled", "cancelled"] })
+    everyPage((cursor) => scheduling.listEventTypes({ orgId, limit: 100, cursor })),
+    everyPage((cursor) => scheduling.listEventTypes({ orgId, limit: 100, cursor, isArchived: true })),
+    scheduling.listSeries({
+      orgId,
+      data: { slug: slugs },
+      limit: 100,
+      from: new Date(0),
+      status: ["scheduled", "cancelled"]
+    })
   ])
   return new Set([
-    ...[...current.eventTypes, ...archived.eventTypes].map(({ data }) => data.slug),
+    ...[...current, ...archived].flatMap(({ eventTypes }) => eventTypes.map(({ data }) => data.slug)),
     ...classes.series.flatMap(({ data }) => data?.slug ?? [])
   ])
 }
@@ -81,12 +88,8 @@ async function usedSlugs(orgId: string): Promise<Set<string>> {
 /** An address for something from its title, such as `piano-lesson`, with a number when the organization has that one. */
 export async function freeSlug(orgId: string, title: string): Promise<string> {
   const base = kebabCase(deburr(title)).slice(0, 60) || "booking"
-  const used = await usedSlugs(orgId)
+  const slugs = Array.from({ length: 50 }, (_, index) => (index ? `${base}-${index + 1}` : base))
   // "bookings" is where a guest's own bookings are.
-  used.add("bookings")
-  let slug = base
-  for (let next = 2; used.has(slug); next += 1) {
-    slug = `${base}-${next}`
-  }
-  return slug
+  const used = (await usedSlugs(orgId, slugs)).add("bookings")
+  return slugs.find((slug) => !used.has(slug)) ?? `${base}-${crypto.randomUUID().slice(0, 8)}`
 }

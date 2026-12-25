@@ -8,6 +8,7 @@ import { Person } from "../../components/Person"
 import { formatDay, formatTime } from "../../lib/dates"
 import { useAttendees, useEvent, useSeries } from "../../lib/scheduling"
 import { getClassTitle } from "../../lib/titles.functions"
+import { useEveryPage } from "../../lib/useEveryPage"
 import { useNow } from "../../lib/useNow"
 import { useRefusal } from "../../lib/useRefusal"
 
@@ -23,7 +24,7 @@ function CheckInPage() {
   const now = useNow()
   const date = useEvent(dateId)
   const series = useSeries(id)
-  const people = useAttendees({ eventId: dateId }, { status: "confirmed", limit: 100 })
+  const people = useEveryPage(useAttendees({ eventId: dateId }, { status: "confirmed", limit: 100 }))
   const [isAdding, setAdding] = useState(false)
   useRefusal(people.writeError)
   const { event, viewer } = date
