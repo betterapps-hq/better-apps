@@ -2,23 +2,28 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem
 } from "@buildkitgg/shadcn"
-import { ChevronsUpDownIcon } from "lucide-react"
+import { ChevronsUpDownIcon, PlusIcon } from "lucide-react"
+import { useState } from "react"
 import { BrandMark } from "../components/BrandMark"
 import { authRequest } from "../session/authRequest"
 import { useViewer } from "../session/useViewer"
 import { alerts } from "../ui"
+import { NewOrganizationDialog } from "./NewOrganizationDialog"
 
-/** The studio someone is in, and the others they can switch to. */
+/** The organization someone is in, the others they can switch to, and a way to make another. */
 export function OrganizationMenu() {
   const { organization, organizations } = useViewer()
+  const [isAdding, setAdding] = useState(false)
 
   async function switchTo(organizationId: string) {
     const failure = await authRequest("organization/set-active", { organizationId })
@@ -26,7 +31,7 @@ export function OrganizationMenu() {
       alerts.error({ id: "organization", title: failure })
       return
     }
-    // A full load, so nothing loaded for the other studio stays in the browser.
+    // A full load, so nothing loaded for the other organization stays in the browser.
     window.location.assign("/")
   }
 
@@ -34,7 +39,9 @@ export function OrganizationMenu() {
     <SidebarMenu>
       <SidebarMenuItem>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" aria-label={`Studio: ${organization.name}`} />}>
+          <DropdownMenuTrigger
+            render={<SidebarMenuButton size="lg" aria-label={`Organization: ${organization.name}`} />}
+          >
             <BrandMark />
             <span className="shell-names">
               <strong>{organization.name}</strong>
@@ -44,7 +51,7 @@ export function OrganizationMenu() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuGroup>
-              <DropdownMenuLabel>Your studios</DropdownMenuLabel>
+              <DropdownMenuLabel>Your organizations</DropdownMenuLabel>
               <DropdownMenuRadioGroup value={organization.id} onValueChange={(id) => void switchTo(String(id))}>
                 {organizations.map(({ id, name }) => (
                   <DropdownMenuRadioItem key={id} value={id}>
@@ -53,8 +60,14 @@ export function OrganizationMenu() {
                 ))}
               </DropdownMenuRadioGroup>
             </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setAdding(true)}>
+              <PlusIcon />
+              New organization
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {isAdding && <NewOrganizationDialog onClose={() => setAdding(false)} />}
       </SidebarMenuItem>
     </SidebarMenu>
   )
