@@ -1,7 +1,7 @@
 // What a change does to the rows of everyone in an event: when they're busy, what a host asks, and whose turn it was.
 import type { Where } from "better-apps"
 import { withBreaks } from "./availability.js"
-import { change, changePlace, create, type Draft } from "./change.js"
+import { change, changeForEveryone, changePlace, create, type Draft } from "./change.js"
 import { findIn, isPresent, unique, type Engine } from "./engine.js"
 import {
   isIn,
@@ -111,8 +111,8 @@ type Everyone = {
 }
 
 /**
- * Changes the rows of everyone in an event with some statuses, in one statement however many there are. It runs before
- * the changes to single rows. `people` are the ones that were read, which show the change too.
+ * Changes the rows of everyone in an event with some statuses, however many there are. It runs before the changes to
+ * single rows. `people` are the ones that were read, which show the change too.
  */
 function changeEveryone(
   draft: Draft,
@@ -121,16 +121,9 @@ function changeEveryone(
   { status, except = [], where = [] }: Everyone,
   update: Partial<AttendeeRow>
 ): void {
-  draft.first.push({
-    type: "updateMany",
-    model: attendeeModel,
-    where: [
-      { field: "eventId", value: event.id },
-      { field: "role", value: "attendee" },
-      { field: "status", operator: "in", value: status },
-      ...(except.length === 0 ? [] : [{ field: "id", operator: "not_in" as const, value: except.map(({ id }) => id) }]),
-      ...where
-    ],
+  changeForEveryone(draft, event.id, {
+    where: [{ field: "status", operator: "in", value: status }, ...where],
+    except: except.map(({ id }) => id),
     update
   })
   for (const { place } of people) {
@@ -232,35 +225,60 @@ export function freeHosts(draft: Draft, events: readonly Pick<HostedEvent, "even
  */
 export type Hold = "forGood" | Date | null
 
+/** An event, with the bookings that leave it. */
+export type Leaving = { loaded: LoadedEvent; gone: readonly Placed[] }
+
+/** Works out how long some events are kept without some of the bookings in them, by the event. */
+export async function holdsWithout({ db, now }: Engine, all: readonly Leaving[]): Promise<Map<string, Hold>> {
+  const holds = new Map<string, Hold>()
+  const shared: Leaving[] = []
+  for (const { loaded, gone } of all) {
+    const { event, crowd } = loaded
+    if (crowd.taken > gone.filter(({ place }) => isIn(place)).length && !isMadeByHost(event)) {
+      shared.push({ loaded, gone })
+    } else {
+      holds.set(event.id, isMadeByHost(event) ? "forGood" : null)
+    }
+  }
+  const othersIn = (some: readonly Leaving[]): Where[] => [
+    { field: "eventId", operator: "in", value: some.map(({ loaded }) => loaded.event.id) },
+    { field: "role", value: "attendee" },
+    { field: "id", operator: "not_in", value: some.flatMap(({ gone }) => gone.map(({ place }) => place.id)) },
+    { field: "bookingId", matches: [{ field: "isInvited", value: false }] }
+  ]
+  const kept =
+    shared.length === 0
+      ? []
+      : await db.countGroups({
+          model: attendeeModel,
+          where: [...othersIn(shared), { field: "status", value: "confirmed" }],
+          groupBy: ["eventId"]
+        })
+  const isKept = new Set(kept.map(({ group }) => group["eventId"]))
+  const asked = shared.filter(({ loaded }) => !isKept.has(loaded.event.id))
+  const requests =
+    asked.length === 0
+      ? []
+      : await db.findMany<Pick<AttendeeRow, "eventId" | "answerBy">>({
+          model: attendeeModel,
+          where: [
+            ...othersIn(asked),
+            { field: "status", value: "pending" },
+            { field: "answerBy", operator: "gt", value: now }
+          ],
+          select: ["eventId", "answerBy"]
+        })
+  for (const { event } of shared.map(({ loaded }) => loaded)) {
+    const ends = requests.flatMap(({ eventId, answerBy }) => (eventId === event.id && answerBy ? [+answerBy] : []))
+    const last = ends.length === 0 ? null : new Date(Math.max(...ends))
+    holds.set(event.id, isKept.has(event.id) ? "forGood" : last)
+  }
+  return holds
+}
+
 /** Works out how long an event is kept without some of the bookings in it. */
-export async function holdWithout({ db, now }: Engine, loaded: LoadedEvent, gone: readonly Placed[]): Promise<Hold> {
-  const { event, crowd } = loaded
-  if (isMadeByHost(event)) {
-    return "forGood"
-  }
-  if (crowd.taken <= gone.filter(({ place }) => isIn(place)).length) {
-    return null
-  }
-  const [other] = await db.findMany<Pick<AttendeeRow, "status" | "answerBy">>({
-    model: attendeeModel,
-    where: [
-      { field: "eventId", value: event.id },
-      { field: "role", value: "attendee" },
-      { field: "status", operator: "in", value: ["confirmed", "pending"] },
-      { field: "bookingId", operator: "not_in", value: gone.map(({ booking }) => booking.id) },
-      { field: "bookingId", matches: [{ field: "isInvited", value: false }] }
-    ],
-    sortBy: [
-      { field: "status", direction: "asc" },
-      { field: "answerBy", direction: "desc" }
-    ],
-    limit: 1,
-    select: ["status", "answerBy"]
-  })
-  if (other?.status === "confirmed") {
-    return "forGood"
-  }
-  return other?.answerBy && other.answerBy > now ? other.answerBy : null
+export async function holdWithout(engine: Engine, loaded: LoadedEvent, gone: readonly Placed[]): Promise<Hold> {
+  return (await holdsWithout(engine, [{ loaded, gone }])).get(loaded.event.id) ?? null
 }
 
 /** Keeps the time of an event's hosts, and of the people they asked along, as long as someone else needs it. */

@@ -29,6 +29,14 @@ type NewMessage = {
   isNobodys: boolean
 }
 
+/** The same change to the rows of everyone in some events who has one of some statuses, besides a few. */
+type ForEveryone = {
+  eventIds: Set<string>
+  except: Set<string>
+  where: readonly Where[]
+  update: Partial<AttendeeRow>
+}
+
 /** Something nobody else may have, such as a number. When someone took it first, a change is worked out again. */
 type Claim = { model: string; where: Where[] }
 
@@ -43,6 +51,8 @@ export type Draft = {
   updated: Map<AnyRow, { model: string; update: Record<string, unknown> }>
   /** Writes that aren't about one row, and come before the others. */
   first: WriteOperation[]
+  /** What changes for everyone in some events, however many they are. These come right after the first ones. */
+  forEveryone: ForEveryone[]
   /** What needs to see what others saved at the same moment too, so it runs once this is saved. */
   after: (() => Promise<void>)[]
   messages: NewMessage[]
@@ -69,6 +79,7 @@ export function newDraft(engine: Engine, by: Draft["by"] = { changedBy: "app", u
     created: new Map(),
     updated: new Map(),
     first: [],
+    forEveryone: [],
     after: [],
     messages: [],
     claims: [],
@@ -113,6 +124,41 @@ export function changePlace(draft: Draft, row: AttendeeRow, update: Partial<Atte
 export function changeBooking(draft: Draft, booking: BookingRow, update: Partial<BookingRow>): void {
   change(draft, bookingModel, booking, { ...update, updatedAt: draft.engine.now })
 }
+
+/**
+ * Changes the rows of everyone in an event that some conditions find. Events that change in the same way share a
+ * statement, so a class with a date each week is cancelled in as many as a call.
+ */
+export function changeForEveryone(
+  draft: Draft,
+  eventId: string,
+  { where, except, update }: { where: readonly Where[]; except: readonly string[]; update: Partial<AttendeeRow> }
+): void {
+  const { forEveryone } = draft
+  const keyOf = (one: Pick<ForEveryone, "where" | "update">) => JSON.stringify([one.where, one.update])
+  const key = keyOf({ where, update })
+  // What's done to one event stays in its order.
+  const from = Math.max(-1, ...forEveryone.map((one, index) => (one.eventIds.has(eventId) ? index : -1)))
+  const same = forEveryone.find((one, index) => index >= from && keyOf(one) === key)
+  if (same) {
+    same.eventIds.add(eventId)
+    except.forEach((id) => same.except.add(id))
+  } else {
+    forEveryone.push({ eventIds: new Set([eventId]), except: new Set(except), where, update })
+  }
+}
+
+const toStatement = ({ eventIds, except, where, update }: ForEveryone): WriteOperation => ({
+  type: "updateMany",
+  model: attendeeModel,
+  where: [
+    { field: "eventId", operator: "in", value: [...eventIds] },
+    { field: "role", value: "attendee" },
+    ...(except.size === 0 ? [] : [{ field: "id", operator: "not_in" as const, value: [...except] }]),
+    ...where
+  ],
+  update
+})
 
 /** Says that a value is this change's alone, such as an idempotency key. */
 export function claim(draft: Draft, model: string, where: Where[]): void {
@@ -296,7 +342,11 @@ function toUpdates(updated: Draft["updated"]): WriteOperation[] {
     group.ids.push(id)
     groups.set(key, group)
   }
-  return [...groups.values()].flatMap(({ ids, model, update }) =>
+  // The database can make updates of the same fields that follow each other in one statement.
+  const fieldsOf = ({ model, update }: { model: string; update: Record<string, unknown> }) =>
+    `${model} ${Object.keys(update).join()}`
+  const inOrder = [...groups.values()].sort((a, b) => (fieldsOf(a) < fieldsOf(b) ? -1 : 1))
+  return inOrder.flatMap(({ ids, model, update }) =>
     pagesOf(ids, updatedAtOnce).map((value): WriteOperation => ({
       type: "updateMany",
       model,
@@ -316,6 +366,7 @@ export async function save(draft: Draft): Promise<void> {
   const models = [...order, ...[...created.keys()].filter((model) => !order.includes(model))]
   await engine.db.batch([
     ...draft.first,
+    ...draft.forEveryone.map(toStatement),
     ...models.flatMap((model): WriteOperation[] => {
       const rows = created.get(model)
       return rows ? [{ type: "createMany", model, data: [...rows] }] : []
@@ -336,8 +387,8 @@ async function finish({ engine, after }: Draft): Promise<void> {
   }
 }
 
-const isEmpty = ({ created, updated, first, messages }: Draft) =>
-  created.size + updated.size + first.length + messages.length === 0
+const isEmpty = ({ created, updated, first, forEveryone, messages }: Draft) =>
+  created.size + updated.size + first.length + forEveryone.length + messages.length === 0
 
 /** Whether another change took something this one wanted. A change to many events claims a number of each. */
 async function wasBeaten({ engine: { db }, claims }: Draft): Promise<boolean> {

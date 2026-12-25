@@ -322,18 +322,28 @@ export async function withBookings({ db }: Pick<Reader, "db">, places: readonly 
   })
 }
 
-/** Everyone in an event with one of some statuses, in the order they came. */
-export async function loadPeople(
+/** Everyone in some events with one of some statuses, by the event, in the order they came. */
+export async function loadPeopleIn(
   { db, now }: Pick<Reader, "db" | "now">,
-  { event, maker, place: own, booking }: LoadedEvent,
+  events: readonly LoadedEvent[],
   statuses: readonly BookingStatus[] = partOfIt
-): Promise<Placed[]> {
+): Promise<Map<string, Placed[]>> {
+  if (events.length === 0) {
+    return new Map()
+  }
   const where: Where[] = [
-    { field: "eventId", value: event.id },
+    { field: "eventId", operator: "in", value: events.map(({ event }) => event.id) },
     isAttendee,
     { field: "status", operator: "in", value: statuses }
   ]
-  const known = [...(own && booking ? [{ place: own, booking }] : []), ...(maker ? [maker] : [])]
+  const known = new Map(
+    events
+      .flatMap(({ maker, place, booking }) => [
+        ...(maker ? [maker] : []),
+        ...(place && booking ? [{ place, booking }] : [])
+      ])
+      .map((one) => [one.place.id, one])
+  )
   const rows = await db.findMany<AttendeeRow>({
     model: attendeeModel,
     where,
@@ -342,21 +352,33 @@ export async function loadPeople(
       { field: "id", direction: "asc" }
     ]
   })
-  const knownAs = ({ id }: AttendeeRow) => known.find((one) => one.place.id === id)
-  const bookings = rows.every(knownAs)
+  const bookings = rows.every(({ id }) => known.has(id))
     ? []
     : await db.findMany<BookingRow>({
         model: bookingModel,
         where: [{ from: attendeeModel, field: "bookingId", matches: where }]
       })
   const byId = new Map(bookings.map((one) => [one.id, one]))
-  return rows
-    .map((row) => {
-      const theirs = byId.get(row.bookingId ?? "")
-      return knownAs(row) ?? (theirs && { place: row, booking: theirs })
-    })
-    .filter(isPresent)
-    .filter((one) => !endIfRunOut(one.place, event, now) && statuses.some((status) => status === one.place.status))
+  const people = new Map(events.map(({ event }): [string, Placed[]] => [event.id, []]))
+  const eventOf = new Map(events.map(({ event }) => [event.id, event]))
+  for (const row of rows) {
+    const eventId = row.eventId ?? ""
+    const [event, theirs] = [eventOf.get(eventId), byId.get(row.bookingId ?? "")]
+    const one = known.get(row.id) ?? (theirs && { place: row, booking: theirs })
+    if (event && one && !endIfRunOut(one.place, event, now) && statuses.some((status) => status === one.place.status)) {
+      people.get(eventId)?.push(one)
+    }
+  }
+  return people
+}
+
+/** Everyone in an event with one of some statuses, in the order they came. */
+export async function loadPeople(
+  reader: Pick<Reader, "db" | "now">,
+  loaded: LoadedEvent,
+  statuses?: readonly BookingStatus[]
+): Promise<Placed[]> {
+  return (await loadPeopleIn(reader, [loaded], statuses)).get(loaded.event.id) ?? []
 }
 
 export const byStart = (a: LoadedEvent, b: LoadedEvent) => a.event.startTime.getTime() - b.event.startTime.getTime()
