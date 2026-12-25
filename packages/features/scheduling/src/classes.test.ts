@@ -554,6 +554,34 @@ describe("a time that several people book", () => {
     checkEverything(test)
   })
 
+  it("gives someone who was invited by their address that place", async () => {
+    const { test, eventTypeId, book, seatsAt } = await open()
+    const { events } = await book("Ann")
+    const eventId = events[0]!.id
+    const { bookings } = await test.api.invite({ eventId, people: [{ email: "sam@client.test" }] }, test.as("maya"))
+    const own = await test.api.book({ eventTypeId, startTime: ten }, test.as("sam"))
+    expect(own.booking).toMatchObject({ id: bookings[0]!.id, status: "confirmed" })
+    expect(await seatsAt(ten)).toBe(1)
+    // An address that nobody checked could be anyone's.
+    const other = await test.api.book({ eventTypeId, startTime: ten }, test.as("eve"))
+    expect(other.booking.id).not.toBe(own.booking.id)
+    checkEverything(test)
+  })
+
+  it("is for one booking again once a host clears the seats, and whoever is there stays", async () => {
+    const { test, eventTypeId, book, seatsAt } = await open()
+    const { events } = await book("Ann")
+    const eventId = events[0]!.id
+    await test.api.updateEventType({ eventTypeId, capacity: null }, test.as("maya"))
+    expect(await seatsAt(ten)).toBeUndefined()
+    expect(await refusal(book("Bo"))).toBe("TAKEN")
+    const { bookings } = await test.api.invite({ eventId, people: [{ email: "bo@client.test" }] }, test.as("maya"))
+    expect(bookings).toHaveLength(1)
+    const { event } = await test.api.getEvent({ eventId }, test.as("maya"))
+    expect(event).toMatchObject({ status: "scheduled", capacity: 3, coming: 1 })
+    checkEverything(test)
+  })
+
   it("keeps the length it had when it was first booked", async () => {
     const { test, eventTypeId, book, slots } = await open()
     await book("Ann")
