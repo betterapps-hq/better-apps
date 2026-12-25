@@ -291,8 +291,16 @@ async function bookSlot(
       return { joined }
     }
     // An event that's there already keeps its own seats, also when its event type has fewer now.
-    if (capacity !== null && capacity <= notAmong(others, always).length) {
-      refuse({ code: "FULL", message: "That's more people than fit." })
+    const along = notAmong(others, always).length
+    if (capacity !== null && capacity <= along) {
+      // A host can let in more people than it has seats for, into what's there before anything new.
+      const over = allowConflicts ? await pickSeat(engine, found, seating, true) : null
+      if (over) {
+        return { joined: over }
+      }
+      if (!allowConflicts || config.limits.peoplePerEvent <= along) {
+        refuse({ code: "FULL", message: "That's more people than fit." })
+      }
     }
     try {
       // With a full event at that time, a host lets them into that one rather than have two at once.
@@ -343,9 +351,9 @@ async function bookSlot(
         }
         const invited = along.filter((userId) => placeOf(userId)?.place.status === "invited")
         await requireFree(invited)
-        const loaded = await joinPlace(draft, joined, wanted, allowConflicts)
+        const loaded = await joinPlace(draft, joined, wanted, { isByStaff, allowConflicts })
         for (const placed of invited.map(placeOf).filter(isPresent)) {
-          await joinPlace(draft, as(joined, placed), { additionalFields: null }, allowConflicts)
+          await joinPlace(draft, as(joined, placed), { additionalFields: null }, { isByStaff, allowConflicts })
         }
         return { loaded, overlaps: [] }
       }
