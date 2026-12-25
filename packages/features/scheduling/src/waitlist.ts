@@ -193,7 +193,8 @@ const inTurn = [
 
 /**
  * Reads some bookings in the middle of a change, with what it did to them and their dates so far. A row that it changed
- * is the same object here, so nothing is saved from an older one.
+ * is the same object here, so nothing is saved from an older one. A date whose seats were counted before keeps the row
+ * that was read before those. With a newer one, the change would take a number that came after what it counted.
  */
 async function readInDraft(
   { engine, created, updated }: Draft,
@@ -210,9 +211,10 @@ async function readInDraft(
     const booking = same(own.booking)
     const events = own.events.map((loaded): BookedEvent => {
       const place = same(loaded.place)
-      const event = same(loaded.event)
+      const counted = dates.get(loaded.event.id)
+      const event = counted?.event ?? same(loaded.event)
       forgetIfBehind(place, event)
-      const frame = dates.get(event.id) ?? { ...loaded, hosts: loaded.hosts.map(same) }
+      const frame = counted ?? { ...loaded, hosts: loaded.hosts.map(same) }
       return { ...frame, event, place, booking, ahead: loaded.ahead, ranOut: loaded.ranOut }
     })
     return { ...own, booking, events }

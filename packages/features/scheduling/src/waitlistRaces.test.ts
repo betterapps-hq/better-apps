@@ -40,9 +40,9 @@ const repeated = (scene: (kind: Kind, round: number) => Promise<void>) => async 
 }
 
 /** Something on Tuesday at 18:00, or on three Tuesdays, with one seat unless it says so. */
-async function open(kind: Kind, settings: Partial<NewEvent> = {}) {
+async function open(kind: Kind, settings: Partial<NewEvent> = {}, limits: { rowsPerChange?: number } = {}) {
   vi.setSystemTime(at("2027-01-04T08:00"))
-  const test = setup({}, { isShuffled: true })
+  const test = setup({ limits }, { isShuffled: true })
   const maya = test.as("maya")
   const isOne = kind === "one event"
   const isWhole = kind === "a class as a whole"
@@ -159,6 +159,42 @@ describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
     await check()
     expect(new Set(await heard())).toEqual(new Set([1]))
   })
+
+  it("places are given away a few at a time while people leave and join", { timeout: 60_000 }, async () =>
+    repeated(async () => {
+      const { settle, join, leave, update, dates, namesWith, check, heard } = await open(
+        kind,
+        {},
+        { rowsPerChange: 12 }
+      )
+      const people: Joined[] = []
+      for (const index of listOf(24, (i) => i)) {
+        people.push(await join(index))
+      }
+      const gone = shuffled(people.slice(1, 12)).slice(0, 6)
+      const results = await atOnce([
+        async () => update({ capacity: 8 }),
+        // One after the other, so some of them come between two parts.
+        async () => {
+          for (const one of gone) {
+            await leave(one)
+          }
+        },
+        async () => {
+          for (const index of listOf(3, (i) => i)) {
+            await join(`late${index}`)
+          }
+        }
+      ])
+      expect(new Set(results)).toEqual(new Set(["ok"]))
+      await settle()
+      for (const { id } of await dates()) {
+        expect([namesWith("confirmed", id).length, namesWith("waitlisted", id).length]).toEqual([8, 24 - 6 + 3 - 8])
+      }
+      await check()
+      expect(new Set(await heard())).toEqual(new Set([1]))
+    })(kind)
+  )
 
   it("a host adds seats while people join and leave", async () =>
     repeated(async (_, round) => {
