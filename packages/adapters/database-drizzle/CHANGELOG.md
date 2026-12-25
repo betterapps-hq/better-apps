@@ -1,8 +1,18 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Fri, 25 Dec 2026 10:55:20 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 11:33:50 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.8.1
+
+Fri, 25 Dec 2026 11:33:50 GMT
+
+### Patches
+
+- Fix `findMany` with a long `matchAny` on Cloudflare D1, which takes 5 queries in a `UNION` and 100 KB per statement,
+  and on SQLite 3.54 (ajcraswell@gmail.com)
+- Bump better-apps to v0.8.1
 
 ## 0.8.0
 

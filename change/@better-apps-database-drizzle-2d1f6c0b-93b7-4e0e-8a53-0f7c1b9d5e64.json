@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Fix `findMany` with a long `matchAny` on Cloudflare D1, which takes 5 queries in a `UNION` and 100 KB per statement, and on SQLite 3.54",
-  "packageName": "@better-apps/database-drizzle",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
