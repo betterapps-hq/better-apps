@@ -501,14 +501,17 @@ describe("people who come along with a booking", () => {
     checkEverything(test)
   })
 
-  it("keep the one place they have where the booking moves to", async () => {
-    const { test, eventTypeId, book } = await open({ capacity: 4 })
+  it("keep the one place they have where the booking moves to, also when that has one seat left", async () => {
+    const { test, eventTypeId, book } = await open({ capacity: 3 })
     const later = await test.api.book({ eventTypeId, startTime: eleven, attendeeIds: ["priya"] }, test.as("theo"))
     const { booking, events } = await book(["priya"])
     const eventId = events[0]!.id
+    const asked = { eventTypeId, ...tuesday, bookingId: booking.id, eventId }
+    const { slots } = await test.api.getAvailability(asked, test.as("maya"))
+    expect(slots).toContainEqual(expect.objectContaining({ startTime: eleven, seatsLeft: 1 }))
     const move = { bookingId: booking.id, eventId, startTime: eleven }
     const moved = await test.api.rescheduleBooking(move, test.as("maya"))
-    expect(moved.events[0]).toMatchObject({ id: later.events[0]!.id, coming: 3, seatsLeft: 1 })
+    expect(moved.events[0]).toMatchObject({ id: later.events[0]!.id, coming: 3, seatsLeft: 0 })
     const { attendees } = await test.api.listAttendees({ eventId: later.events[0]!.id }, test.as("ann"))
     expect(attendees.map(({ userId }) => userId).sort()).toEqual(["maya", "priya", "theo"])
     checkEverything(test)
