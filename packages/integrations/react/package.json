@@ -1,6 +1,6 @@
 {
   "name": "@better-apps/react",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": "Binds a Better Apps client and its stores to React, for any React app, with or without server rendering.",
   "license": "MIT",
   "type": "module",

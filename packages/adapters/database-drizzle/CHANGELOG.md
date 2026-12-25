@@ -1,8 +1,18 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Fri, 25 Dec 2026 06:29:33 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 09:32:35 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.7.5
+
+Fri, 25 Dec 2026 09:32:35 GMT
+
+### Patches
+
+- Look only at the rows before each one for `distinct`, when a list is sorted by a time that every row has
+  (ajcraswell@gmail.com)
+- Bump better-apps to v0.7.5
 
 ## 0.7.4
 
