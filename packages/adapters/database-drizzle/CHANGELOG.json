@@ -2,6 +2,27 @@
   "name": "@better-apps/database-drizzle",
   "entries": [
     {
+      "date": "Fri, 25 Dec 2026 06:29:33 GMT",
+      "version": "0.7.4",
+      "tag": "@better-apps/database-drizzle_v0.7.4",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "cee9d87261c1681b3512b3d9a2d234e4a05df1fb",
+            "comment": "Check a condition on a referenced row before the costly check that `distinct` needs, which newer versions of SQLite ran the other way around"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump better-apps to v0.7.4",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Fri, 25 Dec 2026 06:12:30 GMT",
       "version": "0.7.3",
       "tag": "@better-apps/database-drizzle_v0.7.3",

@@ -1,8 +1,18 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Fri, 25 Dec 2026 06:12:30 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 06:29:33 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.7.4
+
+Fri, 25 Dec 2026 06:29:33 GMT
+
+### Patches
+
+- Check a condition on a referenced row before the costly check that `distinct` needs, which newer versions of SQLite
+  ran the other way around (ajcraswell@gmail.com)
+- Bump better-apps to v0.7.4
 
 ## 0.7.3
 
