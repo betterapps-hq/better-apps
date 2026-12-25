@@ -783,6 +783,69 @@ describe("a class with very many people", () => {
     checkEverything(test)
   })
 
+  it("keeps an answer to the new time that someone gives before they're reached", async () => {
+    let meanwhile: (() => Promise<unknown>) | null = null
+    const { test, ids, update } = await open(
+      { disableCancelling: true },
+      { limits: { rowsPerChange: 8 } },
+      {
+        onMessage: async () => {
+          const run = meanwhile
+          meanwhile = null
+          await run?.()
+        }
+      }
+    )
+    const people = ["theo", "priya", "sam", "eve", "nina"]
+    const booked = await Promise.all(
+      people.map(async (name) => ({ name, ...(await test.api.book({ eventId: ids[7]! }, test.as(name))) }))
+    )
+    await Promise.all(
+      Array.from({ length: 7 }, async (_, index) => test.api.book({ eventId: ids[index]! }, test.as("theo")))
+    )
+    await test.forget()
+    meanwhile = async () => {
+      vi.setSystemTime(at("2027-01-04T08:01"))
+      for (const { name, booking } of booked) {
+        const input = { bookingId: booking.id, eventId: ids[7]!, answer: "yes" as const }
+        await test.api.answerBookingEvent(input, test.as(name))
+      }
+    }
+    await update({ startTime: at("2027-01-05T17:00") })
+    await test.sent()
+    for (const { name, booking } of booked) {
+      const { events } = await test.api.getBooking({ bookingId: booking.id }, test.as(name))
+      expect([events[0]!.startTime, events[0]!.canCancel]).toEqual([at("2027-01-28T17:00"), false])
+    }
+    checkEverything(test)
+  })
+
+  it("takes along people who join while the change is being worked out", async () => {
+    let meanwhile: (() => Promise<unknown>) | null = null
+    const { test, dates, join, update } = await open(
+      {},
+      {
+        limits: { rowsPerChange: 8 },
+        hooks: {
+          before: {
+            updateSeries: async ({ input }) => {
+              await meanwhile?.()
+              return input
+            }
+          }
+        }
+      }
+    )
+    meanwhile = async () => {
+      vi.setSystemTime(at("2027-01-04T08:01"))
+      await Promise.all(names.map(async (name) => join(name)))
+    }
+    await update({ startTime: at("2027-01-05T17:00") })
+    await test.sent()
+    expect((await dates()).every(({ coming }) => coming === names.length)).toBe(true)
+    checkEverything(test)
+  })
+
   it("confirms every request, also when it would have run out before it's reached", async () => {
     let meanwhile: (() => void) | null = null
     const { test, maya, ids, join, update } = await open(

@@ -5,6 +5,7 @@ import { changeForEveryone, log, logSeries, makeChange, send, type Draft } from 
 import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
 import {
   endIfRunOut,
+  forgetOldTime,
   isPartOfIt,
   loadAround,
   loadHosts,
@@ -17,7 +18,6 @@ import {
   type Placed
 } from "./load.js"
 import { aboutBooking, toPersonIn } from "./messages.js"
-import { forgetOldTime } from "./places.js"
 import type { BookingStatus } from "./records.js"
 import { attendeeModel, eventModel, logModel, type AttendeeRow, type EventRow } from "./schema.js"
 import { firstStatus, toPlaceStatus } from "./views.js"
@@ -37,7 +37,7 @@ export type Reach = {
   waiting: string[]
   /** What the people in some of the dates hear, without the people. */
   messages: { type: string; eventIds: string[]; data: Record<string, unknown> }[]
-  /** When it was made. Someone who joins a date after that has the new one already. */
+  /** When it was made. Someone who joins a date after that has the new one already, and an answer is about that one. */
   changedAt: string
   /** The last booking whose dates were all reached. */
   after: string | null
@@ -115,7 +115,7 @@ type OnDate = { date: HostedEvent; placed: Placed }
  * Gives people the times their dates have now. What a row says is looked at again when it's saved, so someone who gives
  * up their place at this moment doesn't get it back.
  */
-function bringPeople(draft: Draft, places: readonly OnDate[], reason: string | null): void {
+function bringPeople(draft: Draft, places: readonly OnDate[], { reason, changedAt }: Reach): void {
   const { now } = draft.engine
   const byEvent = new Map<string, { event: EventRow; ids: string[] }>()
   for (const { date, placed } of places) {
@@ -131,7 +131,10 @@ function bringPeople(draft: Draft, places: readonly OnDate[], reason: string | n
     where: [{ field: "id", operator: "in", value: ids }, ...where],
     update
   })
-  const time = { ...forgetOldTime, reason, updatedAt: now }
+  const time = { attended: null, reason, updatedAt: now }
+  const { proposedStartTime, proposedEndTime, answeredAt } = forgetOldTime
+  const forgotten = { proposedStartTime, proposedEndTime, answeredAt }
+  const since = new Date(changedAt)
   draft.first.push(
     ...all.map(({ event: { startTime }, ids }) => change(ids, [], { startTime })),
     ...on.map(({ event: { startTime, endTime }, ids }) =>
@@ -145,7 +148,15 @@ function bringPeople(draft: Draft, places: readonly OnDate[], reason: string | n
         busyTo: endTime
       })
     ),
-    ...on.map(({ ids }) => change(ids, [{ field: "status", value: "invited" }], time))
+    ...on.map(({ ids }) => change(ids, [{ field: "status", value: "invited" }], time)),
+    change(
+      on.flatMap(({ ids }) => ids),
+      [
+        { field: "status", operator: "in", value: ["confirmed", "invited"] },
+        { field: "answeredAt", operator: "lte", value: since }
+      ],
+      forgotten
+    )
   )
   for (const { date, placed } of places) {
     const { place } = placed
@@ -153,7 +164,8 @@ function bringPeople(draft: Draft, places: readonly OnDate[], reason: string | n
     const isIn = place.status === "confirmed" || place.status === "pending"
     Object.assign(place, { startTime: event.startTime })
     if (event.status === "scheduled" && (isIn || place.status === "invited")) {
-      Object.assign(place, time, isIn ? { status: "confirmed", answerBy: null } : {})
+      const isBefore = place.answeredAt !== null && place.answeredAt <= since
+      Object.assign(place, time, isIn ? { status: "confirmed", answerBy: null } : {}, isBefore ? forgotten : {})
     }
   }
 }
@@ -243,7 +255,7 @@ async function tellConfirmed(draft: Draft, places: readonly OnDate[]): Promise<v
 /** Does what a change to a series means for the next people in its dates, and leaves the others for another run. */
 export async function reachPeople(draft: Draft, reach: Reach, dates: readonly HostedEvent[]): Promise<void> {
   const { engine } = draft
-  const { messages, moved, isCancelled, waiting, reason } = reach
+  const { messages, moved, isCancelled, waiting } = reach
   const isFirst = reach.after === null
   const byId = new Map(dates.map((date) => [date.event.id, date]))
   const eventIds = unique([...moved, ...messages.flatMap((message) => message.eventIds)]).filter((id) => byId.has(id))
@@ -264,7 +276,7 @@ export async function reachPeople(draft: Draft, reach: Reach, dates: readonly Ho
     bringPeople(
       draft,
       places.filter(({ date }) => moved.includes(date.event.id)),
-      reason
+      reach
     )
   }
 

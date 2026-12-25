@@ -121,6 +121,22 @@ export function endIfRunOut(
   return isOver
 }
 
+/** What someone said or did about the time an event had before it moved. Their answer stays, as one from before. */
+export const forgetOldTime = {
+  proposedStartTime: null,
+  proposedEndTime: null,
+  answeredAt: null,
+  attended: null
+} as const satisfies Partial<AttendeeRow>
+
+/** Shows a place in a big class that moved as it will be, when the change hasn't reached that person yet. */
+function forgetIfBehind(place: AttendeeRow, { startTime, endTime }: Pick<EventRow, "startTime" | "endTime">): void {
+  const { startTime: known, busyTo } = place
+  if (known.getTime() !== startTime.getTime() || (busyTo !== null && busyTo.getTime() !== endTime.getTime())) {
+    Object.assign(place, forgetOldTime)
+  }
+}
+
 type Reader = Pick<Engine, "config" | "db" | "now">
 
 /** Who hosts an event, always in the same order. Someone who was taken off isn't one of them. */
@@ -280,6 +296,9 @@ function placeIn(frame: Frame, maker: Placed | null, own: Placed | null, now: Da
     endIfRunOut(maker.place, frame.event, now)
   }
   const ranOut = mine !== null && endIfRunOut(mine.place, frame.event, now)
+  if (mine) {
+    forgetIfBehind(mine.place, frame.event)
+  }
   return { ...frame, maker, place: mine?.place ?? null, booking: mine?.booking ?? null, ranOut }
 }
 
@@ -432,6 +451,7 @@ export async function loadLightly(reader: Reader, places: readonly AttendeeRow[]
         return []
       }
       const ranOut = endIfRunOut(place, one.event, now)
+      forgetIfBehind(place, one.event)
       return [{ ...one, series: null, crowd, maker: null, place, booking, ranOut }]
     })
     .sort(byStart)

@@ -4,6 +4,7 @@ import { withBreaks } from "./availability.js"
 import { change, changeForEveryone, changePlace, create, type Draft } from "./change.js"
 import { findIn, isPresent, unique, type Engine } from "./engine.js"
 import {
+  forgetOldTime,
   isIn,
   isMadeByHost,
   notRunOut,
@@ -142,14 +143,6 @@ export function occupyHosts(draft: Draft, { event, hosts }: Pick<LoadedEvent, "e
   }
   takeNextNumbers(draft, hostIds({ hosts }))
 }
-
-/** What someone said or did about the time an event had before it moved. Their answer stays, as one from before. */
-export const forgetOldTime = {
-  proposedStartTime: null,
-  proposedEndTime: null,
-  answeredAt: null,
-  attended: null
-} as const satisfies Partial<AttendeeRow>
 
 /**
  * Takes everyone in an event along to its own times. Those who wait for a host get their place, since a host agreed to

@@ -126,7 +126,8 @@ export const newReach = (draft: Draft, { id }: SeriesRow, reason: string | null)
   isCancelled: false,
   waiting: [],
   messages: [],
-  changedAt: draft.engine.now.toISOString(),
+  // The call's own time is from before someone who made it start over.
+  changedAt: new Date().toISOString(),
   after: null,
   ahead: []
 })
