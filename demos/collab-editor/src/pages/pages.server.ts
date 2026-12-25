@@ -49,16 +49,23 @@ export async function copyText({ userId, orgId }: Editor, pageId: string): Promi
 /** Deletes a page for good, with its text and its comments. */
 export async function removePage(orgId: string, pageId: string): Promise<void> {
   const { app, rooms } = await import("../server/app.server")
-  const deleted = await db
+  // The page goes first, so nobody gets back in while the rest does.
+  const [deleted] = await db
     .delete(page)
     .where(and(eq(page.id, pageId), eq(page.orgId, orgId)))
-    .returning({ id: page.id })
-  if (deleted.length === 0) {
+    .returning()
+  if (!deleted) {
     return
   }
-  await rooms.clear(pageId)
-  // Comments' files and reactions go with them.
-  while (!(await app.api.comments.removeSubject(pageSubject(pageId))).done) {
-    // Each call removes some of them.
+  try {
+    // Comments' files and reactions go with them.
+    while (!(await app.api.comments.removeSubject(pageSubject(pageId))).done) {
+      // Each call removes some of them.
+    }
+    await rooms.clear(pageId)
+  } catch (error) {
+    // Back in the lists, so whoever deleted it can do it again and take out what's left.
+    await db.insert(page).values(deleted)
+    throw error
   }
 }
