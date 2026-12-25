@@ -537,7 +537,7 @@ repeats.** Their tests run real bookings on SQLite, with the reads and writes of
 | Someone says yes twice to a held place while it's taken back, or the event moves             | They have the place or not, and hear of it once at most                                                                                                            |
 | A host adds someone to a full class while a place goes to someone waiting                    | The first in line gets the place, or keeps their turn                                                                                                              |
 | 20 random events and classes with a waitlist                                                 | Who's in, who waits, their turns and every message are what a second calculation gives                                                                             |
-| A class of 52 dates with 40 people waiting, on D1's free plan                                | Under 50 queries for each call and each message                                                                                                                    |
+| 40 people wait for a class of 52 dates, and it gets more places, on D1's free plan           | Under 50 queries for each call and each message, also while someone leaves and someone joins                                                                       |
 
 **How long open times take**, on SQLite with 142,800 events and 1.6 million rows of people, on one computer. With half
 as much history it takes just as long:
@@ -590,6 +590,28 @@ has 361,000 rows:
 | Cancelling one date, and moving one        | 76 ms and 103 ms                       |
 | Moving all of it                           | a minute, most of it in the background |
 
+**And with waitlists**, on 2,500 full classes in five years, with 130,000 dates and 4 million rows of people. Each has
+20 seats and 10 people waiting:
+
+| What                                          | As a whole | By the date |
+| --------------------------------------------- | ---------- | ----------- |
+| Joining the waitlist of all 52 dates          | 12 ms      | 17 ms       |
+| Someone leaves, and the first in line gets in | 20 ms      | 27 ms       |
+| Giving someone a place                        | 11 ms      | 14 ms       |
+| Five more seats, with everyone told           | 81 ms      | 113 ms      |
+| Ending the waitlist, with everyone told       | 69 ms      | 66 ms       |
+
+For one date, joining the waitlist takes 4 ms and giving someone a place takes 2 ms. Open times of 50 hosts who all
+teach these classes take 32 ms for a month, and a week of the timetable takes 13 ms.
+
+A class with 500 seats and 950 people waiting takes longer, since the first in line is found among all who wait:
+
+| What                                                  | As a whole | By the date | One date |
+| ----------------------------------------------------- | ---------- | ----------- | -------- |
+| Joining the waitlist                                  | 13 ms      | 29 ms       | 4 ms     |
+| Someone leaves, and the first in line gets in         | 18 ms      | 172 ms      | 6 ms     |
+| 400 more seats, with everyone told, in the background | 4 s        | 13 s        | 0.2 s    |
+
 That's with the database's statistics, which PostgreSQL and MySQL gather by themselves. SQLite and D1 only have them
 once `PRAGMA optimize` has run. Without them most calls take as long, and signing up for 52 dates one by one takes 130
 ms.
@@ -619,8 +641,6 @@ All of these bookings ran on SQLite only, so Postgres and MySQL are still to be 
 pass the same kind of test in the pull request that builds it:
 
 - 300 people who sign up at once for 300 places, on D1, with the time it takes
-- a class of 365 dates and 1,000 people that gets 100 more places, on D1, a part at a time, with someone booking or
-  leaving meanwhile
 - 100 people invited to 365 dates, in groups, when one group fails
 - lists for someone whose rule lets through 3 of 12,000 bookings, or none, with the time it takes
 - busy times next to an event of 14 days

@@ -633,12 +633,16 @@ describe.each(["by the date", "as a whole"])("the waitlist of a class booked %s,
     }
     let count = () => 0
     let before = 0
+    let meanwhile: (() => Promise<unknown>) | null = null
     const { test, maya, seriesId } = await open(
       { timeZone: "UTC", capacity: 1, recurrence: "FREQ=WEEKLY;COUNT=52", bookedAsWhole: kind === "as a whole" },
       {},
       {
-        onMessage: ({ type }) => {
+        onMessage: async ({ type }) => {
           note(type, count() - before)
+          const work = meanwhile
+          meanwhile = null
+          await work?.()
           before = count()
         }
       }
@@ -671,6 +675,12 @@ describe.each(["by the date", "as a whole"])("the waitlist of a class booked %s,
       test.api.promoteBooking({ bookingId: waiting[5]!.booking.id }, { ...maya, ...more })
     )
     await call("stop waiting", async (more) => test.api.cancelBooking(refOf(waiting[9]!), { ...guest, ...more }))
+    // Someone who has a place leaves and someone new joins, while the new places are given away a part at a time.
+    const later = { ...guest, waitUntil: () => undefined }
+    meanwhile = async () => {
+      await test.api.cancelBooking(refOf(waiting[5]!), later)
+      await test.api.book({ ...ref, waitlist: true, ...typed("New") }, later)
+    }
     await call("add seats", async (more) => test.api.updateSeries({ ...ref, capacity: 20 }, { ...maya, ...more }))
     await test.forget()
     expect((await see()).every(({ coming, waitlisted }) => coming === 20 && waitlisted === 19)).toBe(true)
