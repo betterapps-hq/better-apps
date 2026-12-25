@@ -277,7 +277,7 @@ async function bookSlot(
     idempotencyKey: input.idempotencyKey ?? null,
     request
   }
-  const readOwn = readOwnOf(engine, input, { userId: booker.userId, orgId: row.orgId })
+  const readOwn = readOwnOf(engine, input, booker, row.orgId)
   const seating: Seating = { startTime, isByStaff, hostId, seats: 1 + others.length, readOwn }
   const picking: Picking = { startTime, isByStaff, hostId, isOver, looks: 0 }
 
