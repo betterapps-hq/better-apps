@@ -367,6 +367,8 @@ await client.notes.add({ text: "Hi" })
 - Once written, events are delivered to every subscriber, starting as soon as the action finishes. With a `waitUntil`,
   such as a Worker's execution context, the response doesn't wait for delivery, and `waitUntil` keeps it running after
   the response is sent. Without one, or if `waitUntil` throws, the call waits for delivery.
+- A long run of deliveries lets other work in every few milliseconds. With a database in the same process, such as
+  SQLite in Node, other requests would otherwise wait until the run is done.
 - An event every subscriber handled is removed from the outbox. One a subscriber failed on stays, reported through
   `onError`, and `app.deliverEvents()` retries it after a backoff: 30 seconds, doubling up to an hour. Call it from a
   scheduled job. Delivery is at least once, so subscribers skip event ids they've already handled.
