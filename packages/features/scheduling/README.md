@@ -68,6 +68,8 @@ const { booking, events, key } = await client.scheduling.book({
 - The calls have [paths of their own](#a-restful-api), so the app's client gets their list once:
   `createBetterAppsClient<typeof app>({ http: { scheduling: schedulingHttp } })`.
 - Run `better-apps generate` to add scheduling's tables to your schema. [Tables](docs/tables.md) says what each is for.
+- **On SQLite and Cloudflare D1, run `PRAGMA optimize`** once the tables are there, and now and then as they fill up. It
+  counts what's in them, so the database picks the right index. PostgreSQL and MySQL do that by themselves.
 - Reminders need `app.deliverEvents()` [on a schedule](../../core/better-apps/README.md#events), such as every minute.
 - **Nobody starts with hours.** Someone can't be booked until they make a schedule and say whether it's their default.
 - **Limit how often a visitor can book.** Anyone can book a public event type, so check it in

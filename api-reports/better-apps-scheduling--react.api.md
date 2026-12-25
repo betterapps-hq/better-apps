@@ -4,20 +4,27 @@
 
 ```ts
 
+import type { ActionContext } from 'better-apps';
 import { ActionDefinition } from 'better-apps';
 import type { Actor } from 'better-apps';
 import type { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
+import type { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
+import type { Identity } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
 import type { Serialized } from 'better-apps/client';
 import type { Share } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
+import type { Subjects } from 'better-apps';
+import type { Where } from 'better-apps';
+import type { WriteOperation } from 'better-apps';
+import { z } from 'zod';
 
 // Warning: (ae-forgotten-export) The symbol "ReadInput" needs to be exported by the entry point react.d.ts
 //
@@ -51,6 +58,11 @@ export type BookingTarget = {
     bookingId: string;
     key?: string | undefined;
 };
+
+// @public
+export type BookSeriesInput<App> = Omit<Extract<InputOf<App, "book">, {
+    seriesId: string;
+}>, "seriesId" | "eventId" | "eventTypeId" | "startTime" | "hostId" | "attendeeIds" | "idempotencyKey">;
 
 // @public
 export type BookSlotInput<App, EventTypeId extends Ids = Ids> = Omit<Extract<InputOf<App, "book">, {
@@ -136,6 +148,19 @@ export type SchedulingHooks<App = BetterApp> = {
             reason?: string | undefined;
         }): Written<App, "cancelEvent">;
     };
+    useSeries(seriesId: string | null): ReadResult & WriteResult & {
+        series: Field<App, "getSeries", "series"> | null;
+        viewer: ShownViewer;
+        book(input?: BookSeriesInput<App>): Written<App, "book">;
+        invite(input: Omit<InputOf<App, "inviteToSeries">, "seriesId">): Written<App, "inviteToSeries">;
+        update(input: Omit<InputOf<App, "updateSeries">, "seriesId">): Written<App, "updateSeries">;
+        cancel(input?: Omit<InputOf<App, "cancelSeries">, "seriesId">): Written<App, "cancelSeries">;
+    };
+    useSeriesList(filter?: ReadInput<App, "listSeries"> | null): PagedResult & WriteResult & {
+        series: Field<App, "listSeries", "series">;
+        update(series: Listed, input: Omit<InputOf<App, "updateSeries">, "seriesId">): Written<App, "updateSeries">;
+        cancel(series: Listed, input?: Omit<InputOf<App, "cancelSeries">, "seriesId">): Written<App, "cancelSeries">;
+    };
     useAttendees(target: AttendeesTarget | null, filter?: AttendeesFilter<App>): PagedResult & WriteResult & {
         attendees: Field<App, "listAttendees", "attendees">;
         counts: Field<App, "listAttendees", "counts">;
@@ -178,14 +203,14 @@ export type WriteResult = {
 
 // Warnings were encountered during analysis:
 //
-// dist/react.d.ts:96:5 - (ae-forgotten-export) The symbol "Times" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:96:5 - (ae-forgotten-export) The symbol "SlotOf" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:100:9 - (ae-forgotten-export) The symbol "Written" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:106:9 - (ae-forgotten-export) The symbol "Field" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:109:9 - (ae-forgotten-export) The symbol "ShownViewer" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:110:9 - (ae-forgotten-export) The symbol "OneDate" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:132:9 - (ae-forgotten-export) The symbol "Requested" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:137:9 - (ae-forgotten-export) The symbol "Listed" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:100:5 - (ae-forgotten-export) The symbol "Times" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:100:5 - (ae-forgotten-export) The symbol "SlotOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:104:9 - (ae-forgotten-export) The symbol "Written" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:110:9 - (ae-forgotten-export) The symbol "Field" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:113:9 - (ae-forgotten-export) The symbol "ShownViewer" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:114:9 - (ae-forgotten-export) The symbol "OneDate" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:136:9 - (ae-forgotten-export) The symbol "Requested" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:141:9 - (ae-forgotten-export) The symbol "Listed" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 
