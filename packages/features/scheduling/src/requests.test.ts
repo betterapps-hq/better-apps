@@ -289,6 +289,34 @@ describe("a request nobody answers", () => {
     expect((await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)).booking.status).toBe("pending")
   })
 
+  it("is listed as declined, also before its timer has run", async () => {
+    const { test, booking, eventTypeId } = await asked({ confirmWithin: 60 })
+    const later = await test.api.book({ eventTypeId, startTime: eleven, ...visitor }, guest)
+    const listed = async (...status: ("confirmed" | "pending" | "declined" | "cancelled")[]) => {
+      const { bookings } = await test.api.listBookings({ status }, test.as("maya"))
+      return bookings.map((one) => [one.booking.id, one.booking.status])
+    }
+    const [first, second] = [booking.id, later.booking.id]
+    expect(await listed("declined")).toEqual([])
+    await test.api.answerRequest(
+      { bookingId: second, requestId: later.booking.requestId!, status: "confirmed" },
+      test.as("maya")
+    )
+    vi.setSystemTime(at("2027-01-04T09:00"))
+    const check = async () => {
+      expect(await listed("declined")).toEqual([[first, "declined"]])
+      expect(await listed("declined", "cancelled")).toEqual([[first, "declined"]])
+      expect(await listed("confirmed", "declined")).toEqual([
+        [first, "declined"],
+        [second, "confirmed"]
+      ])
+      expect(await listed("pending", "cancelled")).toEqual([])
+    }
+    await check()
+    await test.app.deliverEvents()
+    await check()
+  })
+
   it("ends in the same change when someone takes its time before the timer has run", async () => {
     const { test, open, eventTypeId, booking } = await asked({ confirmWithin: 60 })
     vi.setSystemTime(at("2027-01-04T09:30"))

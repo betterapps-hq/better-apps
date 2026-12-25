@@ -1207,7 +1207,9 @@ These four rules are the only ones that end something nobody cancelled:
 - **Each message has everyone to tell.** `booking.declined` and `booking.cancelled` have whoever booked in `people`, and
   `waitlist.expired` has them in the `booking`. The events have the `hosts`.
 - **It's over at that moment**, for everyone who looks or books. The message follows when the app next runs
-  `deliverEvents()`, such as within a minute, or sooner when someone takes the time.
+  `deliverEvents()`, such as within a minute, or sooner when someone takes the time. Only `listEvents` with
+  `status: "cancelled"` waits for that too: until then the call is in neither of its lists, and `listBookings` has it as
+  `declined`.
 - **When a call loses its only booking, the call is cancelled too**, with the same `endedBy` and no message of its own.
   A class stays on the calendar.
 
