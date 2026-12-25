@@ -32,6 +32,8 @@ export const schedulingHttp: {
         readonly path: "/availability";
         readonly query: {
             readonly eventTypeId: "list";
+            readonly userIds: "list";
+            readonly durationMinutes: "number";
         };
         readonly headers: {
             readonly key: "booking-key";

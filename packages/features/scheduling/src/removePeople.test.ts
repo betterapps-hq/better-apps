@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from "vite-plus/test"
 import { z } from "zod"
 import {
   at,
+  giveHours,
   guest,
+  hostedBy,
   limitQueries,
   openForBooking,
+  openTeam,
   refusal,
   setup,
   stopTheClock,
@@ -116,6 +119,37 @@ describe("removeUser", () => {
     expect(events[0]?.hosts[0]?.userId).toBe("both")
     const attendees = everything(test)
     expect(attendees).toMatch(/"busy_?[nN]umber":2/)
+  })
+})
+
+describe("removing someone who booked a whole team", () => {
+  it("gives ten hosts their turns back in one request", async () => {
+    const ids = Array.from({ length: 10 }, (_, index) => `host${index}`)
+    const people = ids.map((id) => ({ id, name: id, email: `${id}@acme.test`, orgId: "acme" }))
+    const test = setup({}, { people })
+    await giveHours(test, ids)
+    const together = async () => openTeam(test, hostedBy(...ids), { availabilityMethod: "collective" })
+    const [demo, review] = [await together(), await together()]
+    const book = async (eventTypeId: string, startTime: Date, as: typeof guest | ReturnType<typeof test.as>) => {
+      await test.goTo(new Date(Date.now() + 60_000))
+      return test.api.book({ eventTypeId, startTime, ...("request" in as ? visitor : {}) }, as)
+    }
+    // Each host had their last turn at another time.
+    for (const [index, id] of ids.entries()) {
+      for (const eventTypeId of [demo, review]) {
+        const { events } = await book(
+          eventTypeId,
+          dayAt(5 + (index % 4), `${9 + (index % 7)}:00`.padStart(5, "0")),
+          guest
+        )
+        await test.api.updateEvent({ eventId: events[0]!.id, hosts: hostedBy(id) })
+        await test.api.updateEvent({ eventId: events[0]!.id, startTime: dayAt(15 + index) })
+      }
+    }
+    await book(demo, dayAt(11), test.as("sam"))
+    await book(review, dayAt(12), test.as("sam"))
+    await finish(test, async () => test.api.removeUser({ userId: "sam" }))
+    expect(await test.sent("booking.cancelled")).toHaveLength(2)
   })
 })
 

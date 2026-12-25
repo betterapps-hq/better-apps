@@ -3,6 +3,7 @@ import { useBetterApps, useStore } from "@better-apps/react"
 import type { BetterApp } from "better-apps"
 import { BetterAppsClientError } from "better-apps/client"
 import { useCallback, useEffect, useMemo, useState } from "react"
+import type { EventTypeTimesInput, PeopleTimesInput } from "./callInputs.js"
 import {
   createSchedulingClient,
   groupByDay,
@@ -60,16 +61,28 @@ type Listed = { id: string }
 
 type Ids = string | readonly string[]
 
-export type AvailabilityInput<App, EventTypeId extends Ids = Ids> = Omit<
-  ReadInput<App, "getAvailability">,
-  "eventTypeId"
-> & {
-  /** One event type, or a list of them, such as a lesson at each of two locations. */
-  eventTypeId: EventTypeId
+type Showing = {
   /** Whose dates `days` has. The browser's, unless it's given. */
   timeZone?: string | undefined
   /** Loads the times again when someone comes back to the page. */
   refreshOnFocus?: boolean | undefined
+}
+
+export type AvailabilityInput<EventTypeId extends Ids = Ids> = Omit<EventTypeTimesInput, "eventTypeId"> &
+  Showing & {
+    /** One event type, or a list of them, such as a lesson at each of two locations. */
+    eventTypeId: EventTypeId
+  }
+
+/** Whose free time to show, such as to find a time for a meeting. */
+export type PeopleAvailabilityInput = PeopleTimesInput & Showing
+
+type SlotOf<App> = Row<App, "getAvailability", "slots">
+type Times<Slot> = {
+  /** The soonest first. */
+  slots: Slot[]
+  /** Every date from `from` to `to`, each with its slots. */
+  days: SlotDay<Slot>[]
 }
 
 /** What's booked. With a list of event types, it says which one, as the slot that was picked does. */
@@ -90,16 +103,15 @@ type OneDate = {
 export type SchedulingHooks<App = BetterApp> = {
   /** The times that are open to book. */
   useAvailability<const EventTypeId extends Ids>(
-    input: AvailabilityInput<App, EventTypeId> | null
+    input: AvailabilityInput<EventTypeId> | null
   ): ReadResult &
-    WriteResult & {
-      /** The soonest first. */
-      slots: Field<App, "getAvailability", "slots">
-      /** Every date from `from` to `to`, each with its slots. */
-      days: SlotDay<Row<App, "getAvailability", "slots">>[]
+    WriteResult &
+    Times<SlotOf<App> & { eventTypeId: string }> & {
       /** Books one of the slots. A double click, or another try after the connection dropped, books it once. */
       book(input: BookSlotInput<App, EventTypeId>): Written<App, "book">
     }
+  /** When some people are all free. There's nothing to book. */
+  useAvailability(input: PeopleAvailabilityInput | null): ReadResult & Times<SlotOf<App>>
   /** One booking, with its dates and what the caller can do. */
   useBooking(target: BookingTarget | null): ReadResult &
     WriteResult & {
@@ -309,8 +321,8 @@ function useWrites(scheduling: SchedulingClient, about: string, ids: readonly st
 
 type AnyInput = Record<string, unknown>
 
-function useAvailability(input: AvailabilityInput<BetterApp> | null) {
-  const { timeZone, refreshOnFocus = false, ...asked } = input ?? ({} as Partial<AvailabilityInput<BetterApp>>)
+function useAvailability(input: AvailabilityInput | PeopleAvailabilityInput | null) {
+  const { timeZone, refreshOnFocus = false, ...asked } = input ?? ({} as Partial<AvailabilityInput>)
   const { scheduling, about, data, shownInput, result } = useRead(
     "getAvailability",
     input && (asked as ReadInput<BetterApp, "getAvailability">)

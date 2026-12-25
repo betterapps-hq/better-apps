@@ -1,9 +1,10 @@
 import { findIn, isPresent, unique, type Engine } from "./engine.js"
-import { openRanges, slotStarts } from "./hours.js"
+import { byTurn, everyoneIn, type Team } from "./hosting.js"
+import { openRanges, originOf, slotStarts } from "./hours.js"
 import { longestBreak, longestEvent } from "./limits.js"
 import { addDays, dateAt, dayLength, minute, startOfDay } from "./localTime.js"
 import type { Refusal } from "./notice.js"
-import { overlaps, subtract, type Range } from "./ranges.js"
+import { isClear, merge, overlaps, subtract, type Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import {
   attendeeModel,
@@ -18,11 +19,27 @@ import {
 /** A host's hours: the schedule they're booked by, and their default one, whose days off and total count too. */
 export type HostSchedules = { schedule: ScheduleRow | null; defaultSchedule: ScheduleRow | null }
 
-/** What a host has on around some time: events they host or said yes to, and what the app says they're busy with. */
-export type HostDays = { rows: AttendeeRow[]; outside: Range[] }
+const busyFields = ["userId", "eventId", "eventTypeId", "role", "startTime", "busyFrom", "busyTo"] as const
+type BusyRow = Pick<AttendeeRow, (typeof busyFields)[number]>
 
-/** Someone who'd host, with all it takes to say when they can. */
-export type Host = HostSchedules & HostDays & { userId: string }
+/** What a host has on around some time. */
+export type HostDays = {
+  /** Events they host or said yes to. */
+  rows: BusyRow[]
+  /** What the app says they're busy with. */
+  outside: Range[]
+  /** All of it, in as few ranges as possible. */
+  busy: Range[]
+}
+
+/** Someone who'd host, with all it takes to say when they can, and whose turn it is. */
+export type Host = HostSchedules &
+  HostDays & {
+    userId: string
+    /** Whether they're still in the organization. */
+    isMember: boolean
+    lastTurnAt: Date | null
+  }
 
 /** What decides when something can be booked. An event has its own copy. */
 export type Bookable = {
@@ -65,13 +82,21 @@ async function readBusyTimes({ config }: Engine, userIds: readonly string[], win
   const times = getBusyTimes
     ? await getBusyTimes({ userIds, from: new Date(window.start), to: new Date(window.end) })
     : []
-  return times.map(({ userId, startTime, endTime }) => {
-    const [start, end] = [new Date(startTime).getTime(), new Date(endTime).getTime()]
-    if (Number.isNaN(start) || Number.isNaN(end)) {
-      throw new Error("`getBusyTimes` returned a time that isn't a date.")
-    }
-    return { userId, start, end }
-  })
+  return times
+    .map(({ userId, startTime, endTime }) => {
+      const [start, end] = [new Date(startTime).getTime(), new Date(endTime).getTime()]
+      if (Number.isNaN(start) || Number.isNaN(end)) {
+        throw new Error("`getBusyTimes` returned a time that isn't a date.")
+      }
+      return { userId, start, end }
+    })
+    .filter(({ start, end }) => start < end)
+}
+
+/** An event that moves, so the time it had doesn't stand in the way of the hosts who had it on. */
+export type OwnTime = Pick<EventRow, "id" | "startTime" | "endTime"> & {
+  /** Hosts who are new to it. What their calendar has at that time is something else. */
+  newHostIds?: readonly string[]
 }
 
 /** What some people have on around a stretch of time, in as many queries for one of them as for fifty. */
@@ -79,35 +104,57 @@ export async function readDays(
   engine: Engine,
   userIds: readonly string[],
   asked: Range,
-  /** An event that moves, so its own time doesn't stand in its way. */
-  leaveOut?: Pick<EventRow, "id" | "startTime" | "endTime">
+  leaveOut?: OwnTime
 ): Promise<(userId: string) => HostDays> {
   const ids = unique(userIds)
   const window = { start: asked.start - margin, end: asked.end + margin }
   const [rows, outside] = await Promise.all([
-    findIn<AttendeeRow>(engine.db, attendeeModel, "userId", ids, [
-      // By when they start, so a day doesn't read everything that comes after it.
-      {
-        field: "startTime",
-        operator: "gte",
-        value: new Date(window.start - (longestEvent + longestBreak) * minute)
-      },
-      { field: "startTime", operator: "lt", value: new Date(window.end) },
-      { field: "busyTo", operator: "gt", value: new Date(window.start) }
-    ]),
+    findIn<BusyRow>(
+      engine.db,
+      attendeeModel,
+      "userId",
+      ids,
+      [
+        // By when they start, so a day doesn't read everything that comes after it.
+        {
+          field: "startTime",
+          operator: "gte",
+          value: new Date(window.start - (longestEvent + longestBreak) * minute)
+        },
+        { field: "startTime", operator: "lt", value: new Date(window.end) },
+        { field: "busyTo", operator: "gt", value: new Date(window.start) }
+      ],
+      busyFields
+    ),
     readBusyTimes(engine, ids, window)
   ])
   // An app can copy events to a calendar and read that back, so what moves is in there too.
-  const own = leaveOut ? [{ start: leaveOut.startTime.getTime(), end: leaveOut.endTime.getTime() }] : []
-  return (userId) => ({
-    rows: rows.filter((row) => row.userId === userId && row.eventId !== leaveOut?.id),
-    outside: outside
-      .filter((time) => time.userId === userId)
-      .flatMap(({ start, end }) => subtract([{ start, end }], own))
-  })
+  const ownOf = (userId: string) =>
+    leaveOut && !leaveOut.newHostIds?.includes(userId)
+      ? [{ start: leaveOut.startTime.getTime(), end: leaveOut.endTime.getTime() }]
+      : []
+  const [rowsOf, outsideOf] = [byUser(rows), byUser(outside)]
+  return (userId) => {
+    const theirs = (rowsOf.get(userId) ?? []).filter(({ eventId }) => eventId !== leaveOut?.id)
+    const others = (outsideOf.get(userId) ?? []).flatMap((busy) => subtract([busy], ownOf(userId)))
+    return { rows: theirs, outside: others, busy: merge([...theirs.map(busyRange).filter(isPresent), ...others]) }
+  }
 }
 
-const busyRange = ({ busyFrom, busyTo }: AttendeeRow): Range | null =>
+function byUser<Item extends { userId: string | null }>(items: readonly Item[]): Map<string | null, Item[]> {
+  const found = new Map<string | null, Item[]>()
+  for (const item of items) {
+    const theirs = found.get(item.userId)
+    if (theirs) {
+      theirs.push(item)
+    } else {
+      found.set(item.userId, [item])
+    }
+  }
+  return found
+}
+
+const busyRange = ({ busyFrom, busyTo }: BusyRow): Range | null =>
   busyFrom && busyTo ? { start: busyFrom.getTime(), end: busyTo.getTime() } : null
 
 /** An event's time with its breaks. */
@@ -126,13 +173,10 @@ function inTheWay({ rows, outside }: HostDays, time: Range) {
   }
 }
 
-export const isFree = (days: HostDays, time: Range): boolean => {
-  const { rows, outside } = inTheWay(days, time)
-  return rows.length === 0 && outside.length === 0
-}
+export const isFree = ({ busy }: Pick<HostDays, "busy">, time: Range): boolean => isClear(busy, time)
 
 /** Says for a local date whether a host has reached a limit of events that day. */
-function dailyLimit(rows: readonly AttendeeRow[], most: number | null, timeZone: string): (start: number) => boolean {
+function dailyLimit(rows: readonly BusyRow[], most: number | null, timeZone: string): (start: number) => boolean {
   if (most === null) {
     return () => false
   }
@@ -165,14 +209,21 @@ function openWindow({ settings }: Bookable, host: HostSchedules, { now, isStaff 
   }
 }
 
-/** When a host can start an event in a stretch of time. The page that shows the times and the call that books one agree. */
-export function openStarts(bookable: Bookable, host: Host, asked: Range, asking: Asking): number[] {
-  const { schedule, defaultSchedule, rows } = host
+/** One host's own times: where their slots start, and what's open for them at any other moment. */
+type OwnTimes = {
+  /** When their own slots start, also the ones that are taken. */
+  starts: number[]
+  /** Where their slots count from at a time, or `null` when they can't host then. */
+  originAt: (start: number) => number | null
+}
+
+function timesOf(bookable: Bookable, host: Host, asked: Range, asking: Asking): OwnTimes {
+  const { schedule, defaultSchedule, rows, isMember } = host
   const { eventTypeId, settings, durationMinutes } = bookable
-  const open = openWindow(bookable, host, asking)
+  const open = isMember ? openWindow(bookable, host, asking) : null
   const window = open && { start: Math.max(asked.start, open.start), end: Math.min(asked.end, open.end) }
   if (!schedule || !window || window.start >= window.end) {
-    return []
+    return { starts: [], originAt: () => null }
   }
   const duration = durationMinutes * minute
   const { timeZone } = schedule
@@ -186,25 +237,110 @@ export function openStarts(bookable: Bookable, host: Host, asked: Range, asking:
     timeZone
   )
   const isFullOfAnything = dailyLimit(rows, defaultSchedule?.maxPerDay ?? null, defaultSchedule?.timeZone ?? timeZone)
-  return slotStarts(ranges, window, {
-    duration,
-    interval: (settings.intervalMinutes ?? durationMinutes) * minute,
-    timeZone
-  }).filter(
-    (start) =>
-      !isFullOfThese(start) && !isFullOfAnything(start) && isFree(host, withBreaks(start, start + duration, settings))
-  )
+  const known = new Map<number, number | null>()
+  const findOrigin = (start: number) =>
+    start < window.start ||
+    start >= window.end ||
+    isFullOfThese(start) ||
+    isFullOfAnything(start) ||
+    !isFree(host, withBreaks(start, start + duration, settings))
+      ? null
+      : originOf(ranges, { start, end: start + duration }, timeZone)
+  return {
+    starts: slotStarts(ranges, window, {
+      duration,
+      interval: (settings.intervalMinutes ?? durationMinutes) * minute,
+      timeZone
+    }),
+    originAt: (start) => {
+      const before = known.get(start)
+      const origin = before === undefined ? findOrigin(start) : before
+      known.set(start, origin)
+      return origin
+    }
+  }
 }
 
-/** Why a time can't be booked, or `null` when it can. */
-export function whyNotOpen(bookable: Bookable, host: Host, start: number, asking: Asking): Refusal | null {
-  const open = openWindow(bookable, host, asking)
-  if (!open || start < open.start || start >= open.end) {
-    return { code: "CLOSED", message: "That time can't be booked now." }
+type Times = ReadonlyMap<Host, OwnTimes>
+
+const timesIn = (bookable: Bookable, team: Team<Host>, asked: Range, asking: Asking): Times =>
+  new Map(everyoneIn(team).map((host) => [host, timesOf(bookable, host, asked, asking)]))
+
+function startsOf(team: Team<Host>, times: Times): number[] {
+  const found = new Set<number>()
+  for (const host of everyoneIn(team)) {
+    const { starts, originAt } = times.get(host)!
+    const fixed = team.fixed.filter((other) => other !== host)
+    const groups = team.groups.filter((group) => !group.includes(host))
+    for (const start of starts) {
+      const origin = found.has(start) ? null : originAt(start)
+      const isOpenToo = (other: Host) => {
+        const own = times.get(other)!.originAt(start)
+        return own !== null && origin !== null && own <= origin
+      }
+      if (origin !== null && fixed.every(isOpenToo) && groups.every((group) => group.some(isOpenToo))) {
+        found.add(start)
+      }
+    }
   }
-  return openStarts(bookable, host, { start, end: start + 1 }, asking).includes(start)
-    ? null
-    : { code: "TAKEN", message: "That time isn't open. Pick another one." }
+  return [...found].sort((a, b) => a - b)
+}
+
+/**
+ * When enough of a team can start an event in a stretch of time. Slots count from the start of the time that everyone
+ * who'd attend shares, which is where the hours of one of them start. So each host's own slots are looked at, with
+ * others who were already open where those count from. The page that shows the times and the call that books one agree.
+ */
+export const openStarts = (bookable: Bookable, team: Team<Host>, asked: Range, asking: Asking): number[] =>
+  startsOf(team, timesIn(bookable, team, asked, asking))
+
+type Preference = {
+  /** Who may be booked over a conflict. They always can, and are only picked when nobody else can. */
+  isOver?: ((host: Host) => boolean) | undefined
+  /** While many people book at once, they're picked from the first few in line, and not all the same one. */
+  among?: number
+  /** Whoever was picked a moment ago stays picked if they still can. */
+  before?: ReadonlySet<string>
+}
+
+/** A team at one moment. */
+export function teamAt<Member extends Host>(bookable: Bookable, team: Team<Member>, start: number, asking: Asking) {
+  const times = timesIn(bookable, team, { start, end: start + 1 }, asking)
+  const canHost = (host: Host) => times.get(host)?.originAt(start) !== null
+  return {
+    /** Why it can't be booked then, or `null` when it can. */
+    whyNotOpen(): Refusal | null {
+      const isInWindow = (host: Host) => {
+        const open = openWindow(bookable, host, asking)
+        return open !== null && start >= open.start && start < open.end
+      }
+      if (!everyoneIn(team).some(isInWindow)) {
+        return { code: "CLOSED", message: "That time can't be booked now." }
+      }
+      return startsOf(team, times).includes(start)
+        ? null
+        : { code: "TAKEN", message: "That time isn't open. Pick another one." }
+    },
+    /**
+     * Picks who attends: the fixed hosts, and whoever of each group was booked longest ago and can. `null` when nobody
+     * can.
+     */
+    pick({ isOver = () => false, among = 1, before = new Set() }: Preference = {}): Member[] | null {
+      const canBeOver = (host: Host) => host.isMember && isOver(host)
+      const picked = team.groups.map((group) => {
+        const inTurn = byTurn(group)
+        const able = inTurn.filter(canHost)
+        return (
+          able.find(({ userId }) => before.has(userId)) ??
+          able[Math.floor(Math.random() * Math.min(among, able.length))] ??
+          inTurn.find(canBeOver)
+        )
+      })
+      return team.fixed.every((host) => canBeOver(host) || canHost(host)) && picked.every(isPresent)
+        ? [...team.fixed, ...picked]
+        : null
+    }
+  }
 }
 
 /** What some hosts already have at an event's time. What's from another organization stays unnamed. */

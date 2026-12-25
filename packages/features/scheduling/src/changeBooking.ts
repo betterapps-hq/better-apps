@@ -8,14 +8,14 @@ import {
   type ShownBooking,
   type Standing
 } from "./access.js"
-import { isFree, readOverlaps, whyNotOpen, withBreaks } from "./availability.js"
+import { isFree, readOverlaps, teamAt, withBreaks, type Host } from "./availability.js"
 import { checkAdditionalFields, keptAdditionalFields } from "./book.js"
 import { byStaff, changeBooking, changeEvent, changePlace, logEvent, makeChange, send, type Draft } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { withoutUndefined, type Config } from "./config.js"
 import { engineOf, isPresent, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
-import { bookableOf, eventIn, hostsOf, readFreeHosts } from "./getAvailability.js"
+import { bookableOf, eventIn, hostsOf, readHostDays } from "./getAvailability.js"
 import { randomKey } from "./ids.js"
 import type { Parsed } from "./inputs.js"
 import { longestEvent } from "./limits.js"
@@ -24,7 +24,8 @@ import { minute } from "./localTime.js"
 import { aboutBooking, statusBefore } from "./messages.js"
 import { isWaitingForTime, refuse, whyNotCancel, whyNotReschedule } from "./notice.js"
 import { readNumbers } from "./numbers.js"
-import { clearRequest, hostIds, occupy, release } from "./places.js"
+import { clearRequest, giveTurnsFor, hostIds, occupy, release } from "./places.js"
+import type { Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import { requireStaff, runHook } from "./rules.js"
 import type { EventRow } from "./schema.js"
@@ -43,9 +44,12 @@ type Change<Input> = {
   work: (draft: Draft, opened: OpenBooking, input: Input) => Promise<Overlap[] | void> | Overlap[] | void
 }
 
-type Changed = { shown: ShownBooking; overlaps: Overlap[]; opened: OpenBooking; before: OpenBooking }
+type Changed = { shown: ShownBooking; overlaps: Overlap[]; opened: OpenBooking; previousKey: string }
 
-/** Opens a booking, checks who may change it, asks the app's hook, and then works the change out on what's there now. */
+/**
+ * Opens a booking, checks who may change it, asks the app's hook, and then works the change out. When something else
+ * changed one of its events meanwhile, it's opened again.
+ */
 async function changeOpened<Input extends AboutBooking>(
   engine: Engine,
   name: string,
@@ -59,13 +63,16 @@ async function changeOpened<Input extends AboutBooking>(
     booking: toBooking(before),
     events: before.events.map((event) => toBookingEvent(event, before.directory, { now: engine.now }))
   })
+  const previousKey = before.booking.key
+  let first: OpenBooking | null = before
   return makeChange(
     engine,
     async (draft) => {
-      const opened = await openBooking(engine, asked)
+      const opened = first ?? (await openBooking(engine, asked))
+      first = null
       allow(opened, input)
       const overlaps = (await work(draft, opened, input)) ?? []
-      return { shown: showBooking(engine, opened), overlaps, opened, before }
+      return { shown: showBooking(engine, opened), overlaps, opened, previousKey }
     },
     by(before, asked)
   )
@@ -88,6 +95,9 @@ function requireTheirs(engine: Engine, isTheirs: boolean): void {
     forbid("Only whoever booked this and its hosts can change it.")
   }
 }
+
+/** Whether every host is still there, and has nothing on. */
+const areFree = (hosts: readonly Host[], time: Range) => hosts.every((host) => host.isMember && isFree(host, time))
 
 const isTheirs = (standing: Standing) => standing.isBooker || isStaff(standing)
 
@@ -116,11 +126,12 @@ export async function rescheduleBooking(
       const isStaffAsking = isStaff(standing)
       const request = requestIn(hosts)
       const isProposed = request?.proposedStartTime?.getTime() === start
-      const bookable = bookableOf(event)
+      const usual = bookableOf(event)
       const end =
         isProposed && request.proposedEndTime
           ? request.proposedEndTime.getTime()
-          : start + bookable.durationMinutes * minute
+          : start + usual.durationMinutes * minute
+      const bookable = { ...usual, durationMinutes: (end - start) / minute }
       // A host can propose another length at the same start.
       const isThere = start === event.startTime.getTime() && (!isProposed || end === event.endTime.getTime())
       if (event.status === "scheduled" && place.status === "confirmed" && isThere) {
@@ -134,25 +145,29 @@ export async function rescheduleBooking(
         refuse({ code: "CLOSED", message: "That time has passed." })
       }
       await readNumbers(draft, [...hostIds(loaded), booking.userId].filter(isPresent))
-      const free = await readFreeHosts(
+      const current = await readHostDays(
         engine,
         { orgId: event.orgId, hosts: await hostsOf(engine, loaded) },
         { start, end },
         event
       )
-      if (!allowConflicts) {
-        if (free.length < hosts.length) {
-          refuse({ code: "TAKEN", message: "That time isn't open. Pick another one." })
+      const team = { fixed: current, groups: [] }
+      const asking = { now, isStaff: isStaffAsking }
+      if (allowConflicts) {
+        // Someone who only hosts it can go over their own calendar, and not over another host's.
+        const isOver = ({ userId }: Host) => standing.isManager || userId === engine.actor?.userId
+        if (!teamAt(bookable, team, start, asking).pick({ isOver })) {
+          refuse({ code: "TAKEN", message: "Someone else who hosts this isn't free then. Pick another time." })
         }
-        for (const host of free) {
-          // A time that a host proposed can be outside their hours. It still has to be free.
-          if (isProposed && !isFree(host, withBreaks(start, end, event.settings))) {
-            refuse({ code: "TAKEN", message: "The time the host proposed was just taken. Pick another one." })
-          }
-          const whyNot = isProposed ? null : whyNotOpen(bookable, host, start, { now, isStaff: isStaffAsking })
-          if (whyNot) {
-            refuse(whyNot)
-          }
+      } else if (isProposed) {
+        // A time that a host proposed can be outside their hours. It still has to be free.
+        if (!areFree(current, withBreaks(start, end, event.settings))) {
+          refuse({ code: "TAKEN", message: "The time the host proposed was just taken. Pick another one." })
+        }
+      } else {
+        const whyNot = teamAt(bookable, team, start, asking).whyNotOpen()
+        if (whyNot) {
+          refuse(whyNot)
         }
       }
       const isByBooker = draft.by.changedBy === "attendee"
@@ -173,6 +188,9 @@ export async function rescheduleBooking(
       })
       clearRequest(draft, loaded)
       occupy(draft, loaded, { isByBooker: true })
+      if (changed.includes("status")) {
+        await giveTurnsFor(draft, loaded, hostIds(loaded))
+      }
       changePlace(draft, place, { reason })
       logEvent(draft, event, "rescheduled", { bookingId: booking.id })
       setTimer(draft, event)
@@ -188,7 +206,7 @@ export async function rescheduleBooking(
         reason,
         rescheduledBy: toEndedBy(directory, booking, draft.by.changedBy, draft.by.userId)
       })
-      return allowConflicts ? readOverlaps(engine, event, { start, end }, free) : []
+      return allowConflicts ? readOverlaps(engine, event, { start, end }, current) : []
     }
   })
   return { ...shown, overlaps }
@@ -230,14 +248,13 @@ export async function requestReschedule(
         return
       }
       if (proposed) {
-        const free = await readFreeHosts(
+        const current = await readHostDays(
           engine,
           { orgId: event.orgId, hosts: await hostsOf(engine, loaded) },
           proposed,
           event
         )
-        const time = withBreaks(proposed.start, proposed.end, event.settings)
-        if (free.length < hosts.length || !free.every((host) => isFree(host, time))) {
+        if (!areFree(current, withBreaks(proposed.start, proposed.end, event.settings))) {
           refuse({ code: "TAKEN", message: "That time isn't free. Propose another one." })
         }
       }
@@ -259,7 +276,7 @@ export async function requestReschedule(
           endedBy: draft.by.changedBy,
           endedById: draft.by.userId
         })
-        release(draft, loaded)
+        release(draft, [loaded])
       }
       changePlace(draft, place, {})
       logEvent(draft, event, "rescheduleRequested", { bookingId: booking.id })
@@ -347,12 +364,12 @@ export async function answerBookingEvent(
 }
 
 /** Gives up a booking's place on some dates. A call that nobody else booked is cancelled with it. */
-export function giveUp(
+export async function giveUp(
   draft: Draft,
   opened: Pick<OpenBooking, "booking" | "events" | "directory">,
   dates: readonly BookedEvent[],
   reason: string | null
-): void {
+): Promise<void> {
   const { by } = draft
   const { directory, booking } = opened
   const events = dates.map((loaded) => ({ loaded, before: statusBefore(loaded) }))
@@ -363,11 +380,11 @@ export function giveUp(
       changeEvent(draft, event, { status: "cancelled", ...ending })
     }
     clearRequest(draft, loaded)
-    release(draft, loaded)
     changePlace(draft, place, { status: "cancelled", ...ending })
     logEvent(draft, event, "cancelled", { bookingId: booking.id })
     setTimer(draft, event)
   }
+  release(draft, dates)
   send(draft, "booking.cancelled", {
     ...aboutBooking(draft.engine, opened, directory, events),
     reason,
@@ -385,7 +402,7 @@ export async function cancelBooking(
   const { shown } = await changeOpened(engine, "cancelBooking", asked, config.inputs.cancelBooking, {
     allow: ({ standings }) => requireTheirs(engine, standings.some(isTheirs)),
     by: ({ booking, standings }) => whoActs(engine, booking, standings.find(isTheirs)!),
-    work: (draft, opened, { reason = null }) => {
+    work: async (draft, opened, { reason = null }) => {
       const dates = opened.events
         .map((loaded, index) => ({ loaded, standing: opened.standings[index]! }))
         .filter(({ loaded, standing }) => loaded.place.status === "confirmed" && isTheirs(standing))
@@ -396,7 +413,7 @@ export async function cancelBooking(
         refuse(refusal)
       }
       if (open.length > 0) {
-        giveUp(
+        await giveUp(
           draft,
           opened,
           open.map(({ loaded }) => loaded),
@@ -418,7 +435,7 @@ export async function cancelBookingEvent(
   const { shown } = await changeOpened(engine, "cancelBookingEvent", asked, config.inputs.cancelBookingEvent, {
     allow: (opened, { eventId }) => requireTheirs(engine, isTheirs(dateIn(opened, eventId).standing)),
     by: byForDate(engine),
-    work: (draft, opened, { eventId, reason = null }) => {
+    work: async (draft, opened, { eventId, reason = null }) => {
       const { loaded, standing } = dateIn(opened, eventId)
       if (loaded.place.status === "cancelled") {
         return
@@ -427,7 +444,7 @@ export async function cancelBookingEvent(
       if (refusal) {
         refuse(refusal)
       }
-      giveUp(draft, opened, [loaded], reason)
+      await giveUp(draft, opened, [loaded], reason)
     }
   })
   return shown
@@ -439,40 +456,48 @@ export async function updateBooking(
   asked: Parsed<"updateBooking">
 ): Promise<ShownBooking & { key?: string }> {
   const engine = engineOf(config, context)
-  const { shown, opened, before } = await changeOpened(engine, "updateBooking", asked, config.inputs.updateBooking, {
-    // It changes who's coming on every date, so it takes the right to each of them.
-    allow: ({ standings }) => requireTheirs(engine, standings.length > 0 && standings.every(isTheirs)),
-    by: ({ booking, standings }) => whoActs(engine, booking, standings[0]!),
-    check: async (input) => (input.additionalFields === undefined ? input : checkAdditionalFields(config, input)),
-    work: (draft, current, { bookingId: _, key: _key, additionalFields, ...fields }) => {
-      const { booking, events, directory } = current
-      const update = withoutUndefined({
-        ...fields,
-        ...(additionalFields === undefined ? {} : { additionalFields: keptAdditionalFields(config, additionalFields) })
-      })
-      const changed = changesIn(booking, update)
-      if (changed.length === 0) {
-        return
+  const { shown, opened, previousKey } = await changeOpened(
+    engine,
+    "updateBooking",
+    asked,
+    config.inputs.updateBooking,
+    {
+      // It changes who's coming on every date, so it takes the right to each of them.
+      allow: ({ standings }) => requireTheirs(engine, standings.length > 0 && standings.every(isTheirs)),
+      by: ({ booking, standings }) => whoActs(engine, booking, standings[0]!),
+      check: async (input) => (input.additionalFields === undefined ? input : checkAdditionalFields(config, input)),
+      work: (draft, current, { bookingId: _, key: _key, additionalFields, ...fields }) => {
+        const { booking, events, directory } = current
+        const update = withoutUndefined({
+          ...fields,
+          ...(additionalFields === undefined
+            ? {}
+            : { additionalFields: keptAdditionalFields(config, additionalFields) })
+        })
+        const changed = changesIn(booking, update)
+        if (changed.length === 0) {
+          return
+        }
+        // A link that went to a wrong address stops working.
+        changeBooking(draft, booking, { ...update, ...(changed.includes("email") ? { key: randomKey() } : {}) })
+        for (const { place } of events) {
+          // Only when it's what changes, or an older address could come back over one that was just typed.
+          const isTheirs = changed.includes("email") && place.userId === null
+          changePlace(draft, place, isTheirs ? { email: booking.email } : {})
+        }
+        send(draft, "booking.updated", {
+          ...aboutBooking(
+            engine,
+            current,
+            directory,
+            events.map((loaded) => ({ loaded, before: {} }))
+          ),
+          changed,
+          reason: null
+        })
       }
-      // A link that went to a wrong address stops working.
-      changeBooking(draft, booking, { ...update, ...(changed.includes("email") ? { key: randomKey() } : {}) })
-      for (const { place } of events) {
-        // Only when it's what changes, or an older address could come back over one that was just typed.
-        const isTheirs = changed.includes("email") && place.userId === null
-        changePlace(draft, place, isTheirs ? { email: booking.email } : {})
-      }
-      send(draft, "booking.updated", {
-        ...aboutBooking(
-          engine,
-          current,
-          directory,
-          events.map((loaded) => ({ loaded, before: {} }))
-        ),
-        changed,
-        reason: null
-      })
     }
-  })
+  )
   const { key } = opened.booking
-  return before.hasKey && key !== before.booking.key ? { ...shown, key } : shown
+  return opened.hasKey && key !== previousKey ? { ...shown, key } : shown
 }

@@ -1,4 +1,5 @@
 import type { Actor, SubjectRef, Where } from "better-apps"
+import type { EventTypeHostInput } from "./callInputs.js"
 import { byStaff, change, claim, create, logEventType, makeChange, send } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
@@ -6,6 +7,7 @@ import { decodeCursor, pageLimit, toPage } from "./cursor.js"
 import {
   engineOf,
   findIn,
+  isPresent,
   membersAmong,
   orgOf,
   pagesOf,
@@ -17,6 +19,7 @@ import {
 } from "./engine.js"
 import { forbid, notFound, refuseInput } from "./errors.js"
 import { waysOf } from "./filters.js"
+import { sizeOf, teamOf } from "./hosting.js"
 import type { Parsed } from "./inputs.js"
 import { readDirectory, type Directory } from "./load.js"
 import type { EventType, Viewer } from "./records.js"
@@ -192,7 +195,14 @@ function show({ record, ...standing }: Pick<OpenEventType, "record" | "isHost" |
     : {
         ...record,
         location: null,
-        hosts: record.hosts.map((host) => ({ ...host, email: null, timeZone: null, scheduleId: null }))
+        hosts: record.hosts.map((host) => ({
+          ...host,
+          email: null,
+          timeZone: null,
+          scheduleId: null,
+          isFixed: null,
+          group: null
+        }))
       }
 }
 
@@ -307,20 +317,21 @@ export async function listEventTypes(
   return { eventTypes, canCreate, cursor: next }
 }
 
-type HostInput = { userId: string; scheduleId?: string | null | undefined }
-
-function hostRow({ now }: Engine, { id }: Pick<EventTypeRow, "id">, host: HostInput): EventTypeHostRow {
+function hostRow({ now }: Engine, { id }: Pick<EventTypeRow, "id">, host: EventTypeHostInput): EventTypeHostRow {
   return {
     id: crypto.randomUUID(),
     eventTypeId: id,
     userId: host.userId,
     scheduleId: host.scheduleId ?? null,
+    isFixed: host.isFixed ?? false,
+    group: host.group ?? null,
+    lastTurnAt: null,
     createdAt: now
   }
 }
 
 /** Refuses hosts who aren't in the organization, and schedules that aren't theirs or that the caller can't see. */
-async function requireHosts(engine: Engine, orgId: string, hosts: readonly HostInput[]): Promise<void> {
+async function requireHosts(engine: Engine, orgId: string, hosts: readonly EventTypeHostRow[]): Promise<void> {
   const members = await membersAmong(
     engine,
     hosts.map(({ userId }) => userId),
@@ -330,14 +341,14 @@ async function requireHosts(engine: Engine, orgId: string, hosts: readonly HostI
     engine.db,
     scheduleModel,
     "id",
-    hosts.flatMap(({ scheduleId }) => scheduleId ?? [])
+    hosts.map(({ scheduleId }) => scheduleId).filter(isPresent)
   )
   await Promise.all(
     hosts.map(async ({ userId, scheduleId }, index) => {
       if (!members.has(userId)) {
         refuseInput("Every host has to be a member of the organization.", ["hosts", index, "userId"])
       }
-      if (typeof scheduleId !== "string") {
+      if (scheduleId === null) {
         return
       }
       if (!schedules.some(({ id, userId: owner }) => id === scheduleId && owner === userId)) {
@@ -397,6 +408,23 @@ function prepare(
 
 const idsOf = (hosts: readonly EventTypeHostRow[]) => hosts.map(({ userId }) => userId)
 
+/** Refuses ways to share the bookings that go against each other, or that take more people than one event can have. */
+function requireTeam({ config }: Engine, { settings }: EventTypeRow, hosts: readonly EventTypeHostRow[]): void {
+  const { availabilityMethod } = settings
+  hosts.forEach(({ isFixed, group }, index) => {
+    if (availabilityMethod === "collective" && (isFixed || group !== null)) {
+      refuseInput("Everyone attends with `collective`, so nobody is fixed or in a group.", ["hosts", index])
+    }
+    if (isFixed && group !== null) {
+      refuseInput("A fixed host attends every time, so they can't be in a group.", ["hosts", index, "group"])
+    }
+  })
+  const most = config.limits.hostsPerEvent
+  if (sizeOf(teamOf(availabilityMethod, hosts)) > most) {
+    refuseInput(`Up to ${most} hosts can attend one event.`, ["hosts"])
+  }
+}
+
 export async function createEventType(
   config: Config,
   context: Context,
@@ -415,6 +443,7 @@ export async function createEventType(
   }
   const input = await runHook(engine, "createEventType", checked, config.inputs.createEventType)
   const { row, hosts } = prepare(engine, input, actor)
+  requireTeam(engine, row, hosts)
   await requireHosts(engine, row.orgId, hosts)
   const eventType = toEventType(row, hosts, await readDirectory(engine, idsOf(hosts)))
   await makeChange(
@@ -447,8 +476,9 @@ function changeHosts(
   }
   for (const host of after) {
     const known = before.find(({ userId }) => userId === host.userId)
-    if (known && known.scheduleId !== host.scheduleId) {
-      change(draft, eventTypeHostModel, { ...known }, { scheduleId: host.scheduleId })
+    const { scheduleId, isFixed, group } = host
+    if (known && (known.scheduleId !== scheduleId || known.isFixed !== isFixed || known.group !== group)) {
+      change(draft, eventTypeHostModel, { ...known }, { scheduleId, isFixed, group })
     } else if (!known) {
       claim(draft, eventTypeHostModel, [
         { field: "eventTypeId", value: id },
@@ -502,6 +532,7 @@ export async function updateEventType(
       if (changed.length === 0) {
         return
       }
+      requireTeam(engine, { ...row, ...update }, hosts)
       if (named) {
         if (!(await canManage(engine, { eventType: after }, idsOf(hosts)))) {
           forbid("You can't give this event type to those hosts.")

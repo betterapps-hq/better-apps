@@ -5,9 +5,9 @@ call". Visitors see which times are open, book one with or without an account, a
 is never booked twice. Scheduling decides which times are open and what happens when something moves. The app decides
 who may do what, sends the emails and draws the screens.
 
-**So far, each event type has one host.** The [spec](docs/spec.md) covers the whole design, and its
-[build order](docs/spec.md#build-order) says what's still to come: several hosts, requests a host confirms, classes,
-repeating, waitlists and rooms.
+**So far, people book calls and appointments, one at a time.** The [spec](docs/spec.md) covers the whole design, and its
+[build order](docs/spec.md#build-order) says what's still to come: requests a host confirms, classes, repeating,
+waitlists and rooms.
 
 ## Usage
 
@@ -94,6 +94,40 @@ await client.scheduling.updateSchedule({
 
 [Schedules](docs/spec.md#schedules) and [settings](docs/spec.md#settings) have the rest.
 
+## Several hosts
+
+An event type can have a team. `availabilityMethod` says who attends each booking:
+
+| `availabilityMethod` | A time is open when                                                    | Who attends                                |
+| -------------------- | ---------------------------------------------------------------------- | ------------------------------------------ |
+| `maxAvailability`    | Any of them is free. It's the default                                  | Whoever is free and was booked longest ago |
+| `maxFairness`        | One of the half who were booked longest ago is free, if any of them is | The same                                   |
+| `collective`         | All of them are free                                                   | Everyone                                   |
+
+Hosts who take turns can also have one who's always there, and groups that each send someone. Here Ada is in every demo,
+with one person from sales and one engineer:
+
+```ts
+await client.scheduling.createEventType({
+  title: "Product demo",
+  hosts: [
+    { userId: "ada", isFixed: true },
+    { userId: "grace", group: "sales" },
+    { userId: "alan", group: "sales" },
+    { userId: "maya", group: "engineers" },
+    { userId: "omar", group: "engineers" }
+  ]
+})
+```
+
+- **Hosts and managers can name one of them**, such as at a front desk, with `hostId` in `getAvailability` and `book`.
+- **`updateEvent({ eventId, hosts })` gives an event to someone else.** The messages say who came and who went. A call
+  that's cancelled or given away doesn't count as a turn.
+- **Members can ask when their colleagues are free**, without an event type:
+  `getAvailability({ userIds: ["ada", "grace"], from, to, durationMinutes: 30 })`.
+
+[Who hosts](docs/spec.md#who-hosts) has the rest.
+
 ## Bookings
 
 | Call                 | Who                      | Does                                                                                     |
@@ -148,6 +182,7 @@ function BookCall({ eventTypeId, month }: BookCallProps) {
 | Hook                                                                            | Reads                                           | Does                                                               |
 | ------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------ |
 | `useAvailability({ eventTypeId, from, to, timeZone?, hostId?, bookingId?, … })` | `slots` and `days`                              | `book`                                                             |
+| `useAvailability({ userIds, from, to, timeZone?, durationMinutes? })`           | `slots` and `days`, when they're all free       |                                                                    |
 | `useBooking({ bookingId, key? })`                                               | `booking`, `events` and `viewer`                | `reschedule`, `requestReschedule`, `update`, `cancel` and `answer` |
 | `useBookings({ from?, to?, search?, status?, … })`                              | `bookings`, a page at a time                    | `cancel`                                                           |
 | `useEvent(eventId)`                                                             | `event` and `viewer`                            | `update` and `cancel`                                              |
@@ -214,20 +249,20 @@ scheduling({
 Scheduling sends no emails. It tells the app what happened, with everything an email needs, through
 [core's events](../../core/better-apps/README.md#events):
 
-| Message                                                       | When                                                                                        |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `booking.confirmed`                                           | Someone booked                                                                              |
-| `booking.updated`                                             | Anything about it changed. `changed` says what                                              |
-| `booking.rescheduled`                                         | It moved. This comes besides `booking.updated`                                              |
-| `booking.rescheduleRequested`                                 | A host asked whoever booked to move                                                         |
-| `attendee.answered`                                           | Whoever booked kept the time                                                                |
-| `booking.cancelled`                                           | It was cancelled. `endedBy` says who or what did it                                         |
-| `event.updated`, `event.rescheduled`, `event.cancelled`       | A host changed the event itself. Bringing one back is an update, with `status` in `changed` |
-| `event.reminder`                                              | A reminder is due, from the event type's `reminders`                                        |
-| `eventType.created`, `eventType.updated`, `eventType.removed` | An event type changed                                                                       |
-| `schedule.created`, `schedule.updated`, `schedule.removed`    | Someone's hours changed                                                                     |
-| `event.removed`, `booking.removed`                            | Its organization was removed                                                                |
-| `user.removed`, `person.removed`, `organization.removed`      | A removal is done                                                                           |
+| Message                                                       | When                                                                                                                                                  |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `booking.confirmed`                                           | Someone booked                                                                                                                                        |
+| `booking.updated`                                             | Anything about it changed. `changed` says what                                                                                                        |
+| `booking.rescheduled`                                         | It moved. This comes besides `booking.updated`                                                                                                        |
+| `booking.rescheduleRequested`                                 | A host asked whoever booked to move                                                                                                                   |
+| `attendee.answered`                                           | Whoever booked kept the time                                                                                                                          |
+| `booking.cancelled`                                           | It was cancelled. `endedBy` says who or what did it                                                                                                   |
+| `event.updated`, `event.rescheduled`, `event.cancelled`       | A host changed the event itself. Bringing one back is an update, with `status` in `changed`. So is another host, with `addedHosts` and `removedHosts` |
+| `event.reminder`                                              | A reminder is due, from the event type's `reminders`                                                                                                  |
+| `eventType.created`, `eventType.updated`, `eventType.removed` | An event type changed                                                                                                                                 |
+| `schedule.created`, `schedule.updated`, `schedule.removed`    | Someone's hours changed                                                                                                                               |
+| `event.removed`, `booking.removed`                            | Its organization was removed                                                                                                                          |
+| `user.removed`, `person.removed`, `organization.removed`      | A removal is done                                                                                                                                     |
 
 ```ts
 export const bookingEmails = defineFeature({

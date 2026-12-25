@@ -18,6 +18,7 @@ export const { useAvailability, useBooking, useBookings, useEvent, useEvents } =
 | Hook                                                                                                                                      | Reads                                                                                     | Does                                                                                             |
 | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `useAvailability({ eventTypeId, from, to, timeZone?, hostId?, resourceIds?, attendeeIds?, bookingId?, eventId?, key?, refreshOnFocus? })` | `slots`, `days`                                                                           | `book`                                                                                           |
+| `useAvailability({ userIds, from, to, timeZone?, durationMinutes?, refreshOnFocus? })`                                                    | `slots` and `days`, when those people are all free                                        |                                                                                                  |
 | `useBooking({ bookingId, key? })`                                                                                                         | `booking`, `events`, `viewer`                                                             | `reschedule`, `requestReschedule`, `update`, `cancel`, `confirm`, `decline`, `promote`, `answer` |
 | `useBookings({ search?, status?, hostId?, direction?, … })`                                                                               | `bookings` with their `events` and `viewer`, a page at a time                             | `confirm`, `decline`, `cancel`                                                                   |
 | `useEvent(eventId)`                                                                                                                       | `event`, `viewer`                                                                         | `book`, `update`, `cancel`, `invite`                                                             |
@@ -29,13 +30,13 @@ export const { useAvailability, useBooking, useBookings, useEvent, useEvents } =
 
 These are still to come:
 
-| Hook                                                                                                  | Reads                                                        | Does                                                 |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------- |
-| `useAvailability({ userIds?, resourceIds?, from, to, timeZone?, durationMinutes?, refreshOnFocus? })` | `slots` and `days`, when those people and rooms are all free |                                                      |
-| `useSeries(seriesId)`                                                                                 | `series`, `viewer`                                           | `book`, `update`, `cancel`, `invite`, `addAttendees` |
-| `useSeriesList({ from?, search?, data?, … })`                                                         | `series`, a page at a time                                   |                                                      |
-| `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })`                           | `attendees`, a page at a time, and `counts`                  | `mark`, `promote`                                    |
-| `useAttendees({ seriesId }, { status?, search? })`                                                    | The same                                                     | `promote`                                            |
+| Hook                                                                        | Reads                                           | Does                                                 |
+| --------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------- |
+| `useAvailability({ resourceIds, … })`                                       | The same for rooms, on their own or with people |                                                      |
+| `useSeries(seriesId)`                                                       | `series`, `viewer`                              | `book`, `update`, `cancel`, `invite`, `addAttendees` |
+| `useSeriesList({ from?, search?, data?, … })`                               | `series`, a page at a time                      |                                                      |
+| `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })` | `attendees`, a page at a time, and `counts`     | `mark`, `promote`                                    |
+| `useAttendees({ seriesId }, { status?, search? })`                          | The same                                        | `promote`                                            |
 
 So are `book` and `invite` in `useEvent`, `create` in `useEvents`, and `confirm`, `decline` and `promote`. They come
 with [the parts they're for](spec.md#build-order).
@@ -200,6 +201,7 @@ Then, a booking's `additionalFields` were still called `data`. What came after a
 proposed times in answers, `requestReschedule`, `promote`, the hooks for a series and attendees, availability of people,
 the filters on `data`, and an event's `booking`.
 
-**The hooks for one host are built**: `useAvailability` for an event type, `useBooking`, `useBookings`, `useEvent`,
-`useEvents`, `useEventType`, `useEventTypes`, `useSchedules` and `useSchedule`. Their tests run them in React against
-the real calls. The others, and what's about classes, requests, waitlists and rooms, haven't been tried.
+**The hooks for calls and appointments are built**: `useAvailability` for event types and for people, `useBooking`,
+`useBookings`, `useEvent`, `useEvents`, `useEventType`, `useEventTypes`, `useSchedules` and `useSchedule`. Their tests
+run them in React against the real calls. The others aren't built yet, and neither is what these do for classes,
+requests, waitlists and rooms.

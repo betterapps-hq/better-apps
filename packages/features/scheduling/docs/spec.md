@@ -3,10 +3,10 @@
 `@better-apps/scheduling` puts people and times together: a call someone books, an appointment, or a class people sign
 up for.
 
-**Status (2026-12-24):** approved, and being built [a part at a time](#build-order). The first part is there: calls with
-one host. The [README](../README.md) says how to use it. These pages also describe the parts that are still to come.
-[Tables](tables.md), the [API](api.md) and the [hooks](hooks.md) have pages of their own, and [options](options.md) has
-the type of everything an app can set. [Decided](#decided) has the choices that are made.
+**Status (2026-12-24):** approved, and being built [a part at a time](#build-order). The first two parts are there:
+calls with one host and with several. The [README](../README.md) says how to use them. These pages also describe the
+parts that are still to come. [Tables](tables.md), the [API](api.md) and the [hooks](hooks.md) have pages of their own,
+and [options](options.md) has the type of everything an app can set. [Decided](#decided) has the choices that are made.
 
 ## In brief
 
@@ -425,12 +425,19 @@ await client.scheduling.createEventType({
 
 - **In a round robin, whoever was booked longest ago is picked**, of those who are free. Someone new, or back from time
   off, is next, and then waits like everyone else. They don't make up the turns they missed.
+- **Any host who's free for a slot can get it**, as in Cal.com, also when it starts between two of their own. If Ben
+  works from 9:15 and Ann from 9:00, with a slot every hour, Ben's 9:15 can go to Ann when it's her turn. Give them
+  hours that start alike if you don't want that.
+- **When many people book at the same moment, the turns can be a little out of order.** A booking that keeps losing its
+  host to others takes one of the first few in line instead. Otherwise they'd all wait for the same host, and most would
+  be told that it's too busy while other hosts are free.
 - **With `maxFairness`, the half who were booked most recently show no slots**, such as 2 of 5. If nobody else has a
   slot between `from` and `to`, everyone's are shown. The order can change while a page is open, so `book` still takes a
   slot that was shown, as long as a host is free.
 - **Each group takes its own turns**, and leaves out its own half. Hosts without a `group` are a group together. When
   nobody in one of the groups is free, the slot isn't open.
 - **An event that's cancelled, or goes to another host, doesn't count as a turn**, so its host is back where they were.
+  When it's brought back, that's a new turn for them.
 - When two have waited equally long, their user ids decide, so the order is the same each time a page loads.
 - **An appointment that repeats has the same hosts on every date.** The pick is among those free on all of them. If
   nobody is, it's `TAKEN`, with the dates, and `skipTaken` picks whoever is free on the most.
@@ -1806,11 +1813,11 @@ Better Booking gets a page for each part, so a real app uses it before the next 
 
 1. **Calls with one host**, which is built: schedules, event types, availability, booking, moving, asking to move,
    cancelling, bookings without an account, reminders and finding events. This replaces the mock in Better Booking.
-2. **Several hosts**: collective, round robin, fixed hosts, groups, swapping one, and when people are free, with or
-   without an event type. Tried with a team's booking page.
+2. **Several hosts**, which is built too: collective, round robin, fixed hosts, groups, swapping one, and when people
+   are free without an event type. Tried with a team's booking page.
 3. **Confirming requests**, tried with approvals.
-4. **Events that hosts make**: seats, signing up, invitations, answers and attendance. Tried with a class list and its
-   sign-up and attendance pages, as are the two after it.
+4. **Events that hosts make**: seats, signing up, invitations, `attendeeIds`, answers and attendance. Tried with a class
+   list and its sign-up and attendance pages, as are the two after it.
 5. **Repeating**: series, changing one date, the whole class or from a date on, classes booked as a whole, and
    appointments that repeat.
 6. **Waitlist**: for a date and for a class, confirming a place, promoting someone and closing it.

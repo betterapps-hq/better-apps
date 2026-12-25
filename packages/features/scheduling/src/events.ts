@@ -8,6 +8,7 @@ import type {
   BookingStatus,
   EndedBy,
   EventType,
+  Host,
   Person,
   ProposedTime,
   Reminder,
@@ -41,6 +42,9 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
     reason: string | null
     /** `null` for the first one, and when the place didn't change. */
     previousLocation: string | null
+    /** Who hosts it now and didn't, and who was taken off. */
+    addedHosts: Host[]
+    removedHosts: Host[]
   }
   "event.rescheduled": AboutEvent<Data, Fields, { previousStartTime: Date; previousEndTime: Date }> & {
     reason: string | null

@@ -194,6 +194,68 @@ export async function openForBooking(
   return eventType
 }
 
+/** Gives people the same hours, unless they have some. */
+export async function giveHours(
+  { api }: Pick<WithEventTypes, "api">,
+  userIds: readonly string[],
+  hours: WeeklyHours = weekdays,
+  timeZone = "Europe/London"
+) {
+  await Promise.all(
+    userIds.map(async (userId) =>
+      api.createSchedule({ userId, name: "Working hours", timeZone, hours, isDefault: true })
+    )
+  )
+}
+
+/** A team of five at the studio. */
+export const colleagues = ["ann", "ben", "cat", "dan", "eli"].map((id) => ({
+  id,
+  name: `${id[0]!.toUpperCase()}${id.slice(1)} Host`,
+  email: `${id}@acme.test`,
+  emailVerified: true,
+  orgId: "acme",
+  roles: ["teacher"]
+}))
+
+/** Lets the studio's admin open every booking. */
+export const adminSeesAll = {
+  canViewBooking: ({ actor }) => actor.roles.includes("admin")
+} satisfies SchedulingOptions
+
+/** The app with a team, who all have the same hours, and an admin who can open every booking. */
+export async function setupTeam(
+  hours?: WeeklyHours,
+  options: SchedulingOptions = {},
+  { isShuffled = false }: { isShuffled?: boolean } = {}
+): Promise<TestApp> {
+  const test = setup({ ...adminSeesAll, ...options }, { people: colleagues, isShuffled }) as TestApp
+  await giveHours(
+    test,
+    colleagues.map(({ id }) => id),
+    hours
+  )
+  return test
+}
+
+/** Hosts with nothing said about them but who they are. */
+export const hostedBy = (...userIds: string[]) => userIds.map((userId) => ({ userId }))
+
+type NewEventType = Parameters<TestApp["api"]["createEventType"]>[0]
+
+/** Makes an event type of an hour that anyone can book, as the studio's admin. Returns its id. */
+export async function openTeam(
+  test: Pick<TestApp, "api" | "as">,
+  hosts: NewEventType["hosts"],
+  settings: Partial<NewEventType> = {}
+): Promise<string> {
+  const { eventType } = await test.api.createEventType(
+    { title: "Demo", isPublic: true, durationMinutes: 60, hosts, ...settings },
+    test.as("ada")
+  )
+  return eventType.id
+}
+
 /** The values that Cloudflare D1 takes in one statement. */
 const mostValues = 100
 

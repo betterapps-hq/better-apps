@@ -1,6 +1,18 @@
 // What people do at the same moment, with the reads and writes of each mixed up at random.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { at, guest, openForBooking, refusal, setup, stopTheClock, visitor, type TestApp } from "../test/app.js"
+import {
+  at,
+  guest,
+  hostedBy,
+  openForBooking,
+  openTeam,
+  refusal,
+  setup,
+  setupTeam,
+  stopTheClock,
+  visitor,
+  type TestApp
+} from "../test/app.js"
 
 stopTheClock()
 
@@ -25,6 +37,7 @@ type Place = {
   busyNumber: number | null
   orgId: string
   eventTypeId: string | null
+  createdAt: number
 }
 
 type EventRow = {
@@ -50,6 +63,7 @@ function tables({ database }: Pick<TestApp, "database">) {
     places: all<Record<string, unknown>>(/attendee/i),
     events: all<Record<string, unknown>>(/event$/i),
     log: all<Record<string, unknown>>(/log$/i),
+    typeHosts: all<Record<string, unknown>>(/type_?host$/i),
     bookings: all<Record<string, unknown>>(/booking$/i)
   }
 }
@@ -64,9 +78,19 @@ function named<Row>(row: Record<string, unknown>): Row {
   ) as Row
 }
 
-/** Fails when someone is in two places, or when a value that's kept twice isn't the same in both. */
-function checkEverything(test: Pick<TestApp, "database">) {
-  const { places: placeRows, events: eventRows, log, bookings } = tables(test)
+/** Events that hosts were put on, which nothing refuses. `over` are the ones that the answer said were in the way. */
+type PutOn = { all: Set<string>; over: Set<string> }
+
+/**
+ * Fails when someone is in two places, or when a value that's kept twice isn't the same in both. A turn that's given back
+ * is settled just after it's saved, so while other calls are still going that isn't looked at.
+ */
+function checkEverything(
+  test: Pick<TestApp, "database">,
+  { all, over }: PutOn = { all: new Set(), over: new Set() },
+  { isStillGoing = false } = {}
+) {
+  const { places: placeRows, events: eventRows, log, typeHosts, bookings } = tables(test)
   // The others only keep a number.
   const places = placeRows.map((row) => named<Place>(row)).filter(({ eventId }) => eventId !== null)
   const events = new Map(eventRows.map((row) => named<EventRow>(row)).map((event) => [event.id, event]))
@@ -74,7 +98,14 @@ function checkEverything(test: Pick<TestApp, "database">) {
   const busy = places.filter((row) => row.busyFrom !== null && row.role === "host")
   for (const [index, one] of busy.entries()) {
     for (const other of busy.slice(index + 1)) {
-      if (one.userId === other.userId && one.busyFrom! < other.busyTo! && one.busyTo! > other.busyFrom!) {
+      const pair = [one, other]
+      // Someone who's put on an event can lose a break. That isn't something they have on, so the answer doesn't say so.
+      const [first, second] = pair.map(({ eventId, busyFrom, busyTo }) => {
+        const { startTime, endTime } = events.get(eventId)!
+        return pair.some((place) => all.has(place.eventId)) ? [startTime, endTime] : [busyFrom!, busyTo!]
+      })
+      const isOverlap = first![0]! < second![1]! && first![1]! > second![0]!
+      if (one.userId === other.userId && isOverlap && !pair.some((place) => over.has(place.eventId))) {
         problems.push(`${one.userId} is in two places`)
       }
     }
@@ -84,7 +115,12 @@ function checkEverything(test: Pick<TestApp, "database">) {
       problems.push(`a place isn't under its booking's address, ${email}`)
     }
   }
-  for (const place of places) {
+  for (const place of places.filter(({ status }) => status === "replaced")) {
+    if (place.busyFrom !== null || place.busyTo !== null) {
+      problems.push(`${place.userId} is still busy with an event they were taken off`)
+    }
+  }
+  for (const place of places.filter(({ status }) => status !== "replaced")) {
     const event = events.get(place.eventId)!
     const settings = JSON.parse(event.settings) as { bufferBefore: number; bufferAfter: number }
     const isOn = event.status === "scheduled" && place.status === "confirmed"
@@ -100,6 +136,19 @@ function checkEverything(test: Pick<TestApp, "database">) {
       if (place[name as keyof Place] !== value) {
         problems.push(`the ${place.role}'s ${name} is ${place[name as keyof Place]}, and not ${value}`)
       }
+    }
+  }
+  for (const { userId, eventTypeId, lastTurnAt } of typeHosts.map((row) =>
+    named<{ userId: string; eventTypeId: string; lastTurnAt: number | null }>(row)
+  )) {
+    const turns = busy.filter((place) => place.userId === userId && place.eventTypeId === eventTypeId)
+    const newest = Math.max(0, ...turns.map(({ createdAt }) => createdAt))
+    if (newest > (lastTurnAt ?? 0)) {
+      problems.push(`${userId} had a turn that doesn't count`)
+    }
+    // Turns that are given in the same millisecond get one after the other.
+    if (!isStillGoing && (lastTurnAt ?? 0) > newest + 1000) {
+      problems.push(`${userId} gave a turn back that still counts`)
     }
   }
   const entries = log.map((row) => named<{ eventId: string; logKey: string }>(row))
@@ -375,34 +424,204 @@ describe("at the same moment", () => {
     checkEverything(test)
   })
 
-  it("never has a host in two places while people book one day, move and cancel, and some are held up", async () => {
-    const test = setup({}, { isShuffled: true })
-    const { id: eventTypeId } = await openForBooking(test)
-    const anyTime = () => new Date(at("2027-01-05T09:00").getTime() + Math.floor(Math.random() * 16) * halfHour)
-    const codes = new Set<string | undefined>()
-    const run = async <Result>(call: Promise<Result>): Promise<Result | null> => {
-      const [result] = await Promise.allSettled([call])
-      codes.add(codeOf(result))
-      return result.status === "fulfilled" ? result.value : null
+  it("gives one time to as many people as there are hosts", async () => {
+    const test = await setupTeam(undefined, {}, { isShuffled: true })
+    const turns = await openTeam(test, hostedBy("ann", "ben", "cat"))
+    const groups = await openTeam(test, [
+      { userId: "ann", group: "sales" },
+      { userId: "ben", group: "sales" },
+      { userId: "dan", group: "engineers" },
+      { userId: "eli", group: "engineers" }
+    ])
+    const together = await openTeam(test, hostedBy("cat", "dan"), { availabilityMethod: "collective" })
+    const bookAll = async (eventTypeIds: readonly string[], startTime: Date) => {
+      const results = await Promise.allSettled(
+        Array.from({ length: 12 }, async (_, index) =>
+          test.api.book({ eventTypeId: eventTypeIds[index % eventTypeIds.length]!, startTime, ...visitor }, guest)
+        )
+      )
+      expect([...new Set(results.map(codeOf))].sort()).toEqual(["TAKEN", "ok"])
+      return results.map(codeOf).filter((code) => code === "ok").length
     }
-    await Promise.all(
-      Array.from({ length: 8 }, async () => {
-        for (let round = 0; round < 12; round += 1) {
-          const made = await run(test.api.book({ eventTypeId, startTime: anyTime(), ...visitor }, guest))
-          if (made) {
-            const bookingId = made.booking.id
-            const move = { bookingId, eventId: made.events[0]!.id, key: made.key ?? "" }
-            await run(test.api.rescheduleBooking({ ...move, startTime: anyTime() }, guest))
-            await run(test.api.rescheduleBooking({ ...move, startTime: anyTime() }, guest))
-            checkEverything(test)
-            await run(test.api.cancelBooking({ bookingId, key: move.key }, guest))
-          }
-        }
-      })
-    )
-    expect(codes).toEqual(new Set(["ok", "TAKEN"]))
+    expect(await bookAll([turns], ten)).toBe(3)
+    expect(await bookAll([groups], eleven)).toBe(2)
+    expect(await bookAll([together], at("2027-01-05T12:00"))).toBe(1)
+    await bookAll([turns, groups, together], at("2027-01-05T13:00"))
     checkEverything(test)
   })
+
+  it("gets a crowd in when booking opens, each at their own time, and shares them out", async () => {
+    const test = await setupTeam(undefined, {}, { isShuffled: true })
+    const team = ["ann", "ben", "cat", "dan", "eli"]
+    const eventTypeId = await openTeam(test, hostedBy(...team), { durationMinutes: 30 })
+    const results = await Promise.allSettled(
+      Array.from({ length: 60 }, async (_, index) =>
+        test.api.book({ eventTypeId, startTime: new Date(ten.getTime() + (index % 12) * halfHour), ...visitor }, guest)
+      )
+    )
+    // Five hosts, and each of the twelve times for five people.
+    expect(new Set(results.map(codeOf))).toEqual(new Set(["ok"]))
+    checkEverything(test)
+  })
+
+  it("gives every turn back when several of a host's calls are cancelled at once", async () => {
+    const test = await setupTeam(undefined, {}, { isShuffled: true })
+    const eventTypeId = await openTeam(test, hostedBy("ann", "ben"))
+    const bookAt = async (hour: number) => {
+      test.goTo(new Date(at("2027-01-04T08:00").getTime() + hour * 60 * 60_000))
+      const input = { eventTypeId, startTime: new Date(ten.getTime() + hour * 60 * 60_000), hostId: "ann" }
+      return test.api.book({ ...input, ...visitor }, test.as("ada"))
+    }
+    for (let round = 0; round < 8; round += 1) {
+      const booked = [await bookAt(0), await bookAt(1), await bookAt(2), await bookAt(3)]
+      await Promise.all(
+        booked.slice(1).map(async ({ booking }) => test.api.cancelBooking({ bookingId: booking.id }, test.as("ada")))
+      )
+      checkEverything(test)
+      await test.api.cancelBooking({ bookingId: booked[0]!.booking.id }, test.as("ada"))
+      checkEverything(test)
+      expect(await test.api.getBooking({ bookingId: booked[0]!.booking.id })).toMatchObject({
+        booking: { status: "cancelled" }
+      })
+    }
+  })
+
+  it("books once when it's sent five times, whoever's turn it is by then", async () => {
+    const test = await setupTeam(undefined, {}, { isShuffled: true })
+    const eventTypeId = await openTeam(test, hostedBy("ann", "ben", "cat", "dan"), {
+      availabilityMethod: "maxFairness"
+    })
+    const input = { eventTypeId, startTime: ten, ...visitor, idempotencyKey: crypto.randomUUID() }
+    const results = await Promise.all(Array.from({ length: 5 }, async () => test.api.book(input, guest)))
+    expect(new Set(results.map(({ events }) => events[0]?.hosts[0]?.userId)).size).toBe(1)
+    expect(await test.sent("booking.confirmed")).toHaveLength(1)
+    checkEverything(test)
+  })
+
+  it("keeps every host's calendar right while a team books, swaps, moves and cancels", async () => {
+    const test = await setupTeam(undefined, {}, { isShuffled: true })
+    const team = ["ann", "ben", "cat", "dan", "eli"]
+    const eventTypes = [
+      await openTeam(test, hostedBy(...team), { bufferAfter: 15 }),
+      await openTeam(test, hostedBy("ann", "ben"), { availabilityMethod: "collective", durationMinutes: 45 }),
+      await openTeam(test, [{ userId: "cat", isFixed: true }, ...hostedBy("dan", "eli")], { durationMinutes: 30 }),
+      await openTeam(test, hostedBy(...team), { availabilityMethod: "maxFairness" })
+    ]
+    const pick = <Item>(list: readonly Item[]): Item => list[Math.floor(Math.random() * list.length)]!
+    const anyTime = () =>
+      new Date(at(`2027-01-0${pick([5, 6, 7])}T09:00`).getTime() + Math.floor(Math.random() * 16) * halfHour)
+    const booked: { bookingId: string; eventId: string }[] = []
+    const putOn: PutOn = { all: new Set(), over: new Set() }
+    const remember =
+      (eventId: string) =>
+      ({ overlaps }: { overlaps: unknown[] }) => {
+        putOn.all.add(eventId)
+        if (overlaps.length > 0) {
+          putOn.over.add(eventId)
+        }
+      }
+    const book = async () => {
+      // No two people are ever at it in the same millisecond, or it can't be told whose turn was last.
+      vi.setSystemTime(Date.now() + 1)
+      const input = { eventTypeId: pick(eventTypes), startTime: anyTime(), ...visitor }
+      const { booking, events } = await test.api.book(input, guest)
+      booked.push({ bookingId: booking.id, eventId: events[0]!.id })
+    }
+    const change = async (): Promise<unknown> => {
+      if (booked.length === 0) {
+        return book()
+      }
+      const { bookingId, eventId } = pick(booked)
+      const swap = async () => {
+        vi.setSystemTime(Date.now() + 1)
+        const hosts = hostedBy(...new Set([pick(team), pick(team)]))
+        return test.api.updateEvent({ eventId, hosts }).then(remember(eventId))
+      }
+      return pick([
+        async () => test.api.rescheduleBooking({ bookingId, eventId, startTime: anyTime() }),
+        async () => test.api.cancelBooking({ bookingId }),
+        async () => test.api.cancelEvent({ eventId }),
+        async () => test.api.updateEvent({ eventId, status: "scheduled" }).then(remember(eventId)),
+        swap,
+        swap
+      ])()
+    }
+    const codes = new Set<string | undefined>()
+    for (let round = 0; round < 15; round += 1) {
+      await test.goTo(new Date(Date.now() + 60_000))
+      const results = await Promise.allSettled(
+        Array.from({ length: 10 }, async () => (Math.random() < 0.6 ? book() : change()))
+      )
+      results.map(codeOf).forEach((code) => codes.add(code))
+      checkEverything(test, putOn)
+    }
+    expect([...codes].filter((code) => !["ok", "TAKEN", "CLOSED", "CONFLICT"].includes(code ?? ""))).toEqual([])
+    expect(booked.length).toBeGreaterThan(20)
+    expect(putOn.over.size).toBeLessThan(booked.length)
+  })
+
+  it("puts whoever is swapped in on an event once, and nobody else books them then", async () => {
+    const test = await setupTeam(undefined, {}, { isShuffled: true })
+    const [ann, ben] = [await openTeam(test, hostedBy("ann")), await openTeam(test, hostedBy("ben"))]
+    for (let day = 5; day < 9; day += 1) {
+      const startTime = at(`2027-01-0${day}T10:00`)
+      const { events } = await test.api.book({ eventTypeId: ann, startTime, ...visitor }, guest)
+      const eventId = events[0]!.id
+      const swap = async () => test.api.updateEvent({ eventId, hosts: hostedBy("ben") }, test.as("ada"))
+      const results = await Promise.allSettled([
+        swap(),
+        swap(),
+        test.api.book({ eventTypeId: ben, startTime, ...visitor }, guest)
+      ])
+      const [first, second, booking] = results
+      expect([codeOf(first!), codeOf(second!)]).toEqual(["ok", "ok"])
+      const { event } = await test.api.getEvent({ eventId })
+      expect(event.hosts.map(({ userId }) => userId)).toEqual(["ben"])
+      const overlaps = results
+        .slice(0, 2)
+        .flatMap((result) => (result.status === "fulfilled" ? (result.value as { overlaps: unknown[] }).overlaps : []))
+      // Either the booking was first, and whoever swapped was told, or it was refused.
+      expect(codeOf(booking!) === "TAKEN" ? overlaps.length === 0 : overlaps.length > 0).toBe(true)
+    }
+  })
+
+  it.each([
+    ["a host", hostedBy("ann")],
+    ["a team", hostedBy("ann", "ben", "cat")],
+    ["two who attend together", hostedBy("ann", "ben").map((host) => ({ ...host, isFixed: true }))]
+  ])(
+    "never has %s in two places while people book one day, move and cancel, and some are held up",
+    async (_, hosts) => {
+      const test = await setupTeam(undefined, {}, { isShuffled: true })
+      const eventTypeId = await openTeam(test, hosts)
+      const anyTime = () => new Date(at("2027-01-05T09:00").getTime() + Math.floor(Math.random() * 16) * halfHour)
+      const codes = new Set<string | undefined>()
+      const run = async <Result>(call: Promise<Result>): Promise<Result | null> => {
+        const [result] = await Promise.allSettled([call])
+        codes.add(codeOf(result))
+        return result.status === "fulfilled" ? result.value : null
+      }
+      await Promise.all(
+        Array.from({ length: 8 }, async () => {
+          for (let round = 0; round < 12; round += 1) {
+            // Two people never book in the same millisecond, or it can't be told whose turn was last.
+            vi.setSystemTime(Date.now() + 1)
+            const made = await run(test.api.book({ eventTypeId, startTime: anyTime(), ...visitor }, guest))
+            if (made) {
+              const bookingId = made.booking.id
+              const move = { bookingId, eventId: made.events[0]!.id, key: made.key ?? "" }
+              await run(test.api.rescheduleBooking({ ...move, startTime: anyTime() }, guest))
+              await run(test.api.rescheduleBooking({ ...move, startTime: anyTime() }, guest))
+              checkEverything(test, undefined, { isStillGoing: true })
+              await run(test.api.cancelBooking({ bookingId, key: move.key }, guest))
+            }
+          }
+        })
+      )
+      expect(codes).toEqual(new Set(["ok", "TAKEN"]))
+      checkEverything(test)
+    }
+  )
 
   it("never has anyone in two places after 200 random bookings, moves and cancellations", async () => {
     const test = setup({}, { isShuffled: true })

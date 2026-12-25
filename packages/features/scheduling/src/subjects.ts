@@ -26,6 +26,9 @@ function engineFor(config: Config, { db, identity, subjects }: SubjectContext, a
     emit: () => {
       throw new Error("Looking at something never sends a message.")
     },
+    reportError: (error) => {
+      throw error
+    },
     now: new Date(),
     actor,
     request: null,

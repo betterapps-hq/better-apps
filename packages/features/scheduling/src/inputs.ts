@@ -115,6 +115,7 @@ export function createInputs(limits: SchedulingLimits) {
   /** The settings of an event type that an app can have a default for. */
   const eventTypeDefaults = {
     ...eventSettings,
+    availabilityMethod: z.enum(["collective", "maxAvailability", "maxFairness"]).optional(),
     durationMinutes: minutes(longestEvent, 1).optional(),
     intervalMinutes: minutes(longestEvent, 1).nullish(),
     bufferBefore: minutes(longestBreak).optional(),
@@ -125,13 +126,24 @@ export function createInputs(limits: SchedulingLimits) {
     hours: hours.nullish(),
     isPublic: z.boolean().optional()
   }
+  const isOnce = (hosts: readonly { userId: string }[]) =>
+    new Set(hosts.map(({ userId }) => userId)).size === hosts.length
   const eventType = {
     ...eventTypeDefaults,
     title,
     description: description.nullish(),
     hosts: z
-      .array(z.strictObject({ userId: id, scheduleId: id.nullish() }))
-      .length(1, "An event type has one host.")
+      .array(
+        z.strictObject({
+          userId: id,
+          scheduleId: id.nullish(),
+          isFixed: z.boolean().optional(),
+          group: z.string().trim().min(1).max(100).nullish()
+        })
+      )
+      .min(1, "Name at least one host.")
+      .max(limits.hostsPerEventType, `An event type can have up to ${limits.hostsPerEventType} hosts.`)
+      .refine(isOnce, "Name each host once.")
       .optional(),
     opensAt: moment.nullish(),
     closesAt: moment.nullish(),
@@ -171,7 +183,13 @@ export function createInputs(limits: SchedulingLimits) {
     }),
     getAvailability: z
       .strictObject({
-        eventTypeId: z.union([id, z.array(id).min(1)]),
+        eventTypeId: z.union([id, z.array(id).min(1)]).optional(),
+        userIds: z
+          .array(id)
+          .min(1)
+          .max(limits.peoplePerSearch, `One call can ask about up to ${limits.peoplePerSearch} people.`)
+          .optional(),
+        durationMinutes: minutes(longestEvent, 1).optional(),
         from: eventTime,
         to: eventTime,
         hostId: id.optional(),
@@ -179,13 +197,23 @@ export function createInputs(limits: SchedulingLimits) {
         eventId: id.optional(),
         key: booking.key
       })
+      .refine(({ eventTypeId, userIds }) => (eventTypeId === undefined) !== (userIds === undefined), {
+        message: "Ask about either an `eventTypeId` or some `userIds`.",
+        path: ["eventTypeId"]
+      })
+      .refine(({ eventTypeId, durationMinutes }) => eventTypeId === undefined || durationMinutes === undefined, {
+        message: "An event type has its own length.",
+        path: ["durationMinutes"]
+      })
       .refine(
-        ({ eventTypeId }) => typeof eventTypeId === "string" || eventTypeId.length <= limits.eventTypesPerSearch,
-        {
-          message: `One call can ask about up to ${limits.eventTypesPerSearch} event types.`,
-          path: ["eventTypeId"]
-        }
+        ({ userIds, hostId, bookingId, eventId, key }) =>
+          userIds === undefined || [hostId, bookingId, eventId, key].every((value) => value === undefined),
+        { message: "Someone's own time isn't about a host or a booking.", path: ["userIds"] }
       )
+      .refine(({ eventTypeId }) => !Array.isArray(eventTypeId) || eventTypeId.length <= limits.eventTypesPerSearch, {
+        message: `One call can ask about up to ${limits.eventTypesPerSearch} event types.`,
+        path: ["eventTypeId"]
+      })
       .refine(({ from, to }) => from < to, { message: "`to` has to be after `from`.", path: ["to"] })
       .refine(({ from, to }) => to.getTime() - from.getTime() <= (limits.daysPerSearch + 1) * 86_400_000, {
         message: `One call can ask about up to ${limits.daysPerSearch} days.`,
@@ -238,6 +266,12 @@ export function createInputs(limits: SchedulingLimits) {
       ...eventSettings,
       eventId: id,
       status: z.literal("scheduled", "To cancel an event, use cancelEvent.").optional(),
+      hosts: z
+        .array(z.strictObject({ userId: id }))
+        .min(1, "An event needs a host.")
+        .max(limits.hostsPerEvent, `Up to ${limits.hostsPerEvent} hosts can attend one event.`)
+        .refine(isOnce, "Name each host once.")
+        .optional(),
       startTime: z.union([eventTime, localMoment]).optional(),
       durationMinutes: minutes(longestEvent, 1).optional(),
       timeZone: timeZone.optional(),
