@@ -33,3 +33,6 @@ minimumReleaseAgeExclude:
   - "@buildkitgg/shadcn-sync@0.1.4"
   - "@buildkitgg/shadcn-alerts-manager@0.2.0"
   - "@buildkitgg/shadcn-modals-manager@2.0.0"
+  - "@buildkitgg/react-routing@0.1.1"
+  - "@buildkitgg/router-core@0.1.1"
+  - "@buildkitgg/tanstack-router@0.1.1"
