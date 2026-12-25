@@ -5,7 +5,15 @@ import type { Parsed } from "./inputs.js"
 import { keepNumbers } from "./numbers.js"
 import { pagesOf } from "./pagesOf.js"
 import type { RemovalStep } from "./removePeople.js"
-import { attendeeModel, bookingModel, eventModel, eventTypeModel, seriesModel, type AttendeeRow } from "./schema.js"
+import {
+  attendeeModel,
+  bookingModel,
+  eventModel,
+  eventTypeModel,
+  seriesModel,
+  type AttendeeRow,
+  type EventRow
+} from "./schema.js"
 
 /** The rows a part deletes, and what goes with them. */
 const deletedAtOnce = 20
@@ -40,15 +48,9 @@ export async function removeOrganization(
 ): Promise<RemovalStep> {
   const engine = engineOf(config, context)
   const { db, emit } = engine
-  const page = async (model: string) =>
-    (
-      await db.findMany<{ id: string }>({
-        model,
-        where: [{ field: "orgId", value: orgId }],
-        limit: deletedAtOnce,
-        select: ["id"]
-      })
-    ).map(({ id }) => id)
+  const page = async <Row extends { id: string }>(model: string, select: (keyof Row & string)[]) =>
+    db.findMany<Row>({ model, where: [{ field: "orgId", value: orgId }], limit: deletedAtOnce, select })
+  const idsIn = async (model: string) => (await page<{ id: string }>(model, ["id"])).map(({ id }) => id)
   const remove = (model: string, ids: readonly string[]): WriteOperation[] =>
     pagesOf(ids, idsAtOnce).map((value) => ({
       type: "deleteMany",
@@ -56,35 +58,43 @@ export async function removeOrganization(
       where: [{ field: "id", operator: "in", value }]
     }))
 
-  const eventIds = await page(eventModel)
-  if (eventIds.length > 0) {
+  const events = await page<Pick<EventRow, "id" | "lastNumber">>(eventModel, ["id", "lastNumber"])
+  if (events.length > 0) {
     const gone = await db.findMany<AttendeeRow>({
       model: attendeeModel,
-      where: [{ field: "eventId", operator: "in", value: eventIds }],
+      where: [{ field: "eventId", operator: "in", value: events.map(({ id }) => id) }],
       limit: peopleAtOnce
     })
     const [bookingIds, numbers] = await Promise.all([endedWith(engine, gone), keepNumbers(engine, gone)])
     // An event goes once nobody is left in it, so one with very many people takes several parts.
-    const emptied = gone.length < peopleAtOnce ? eventIds : []
-    emptied.forEach((eventId) => emit("event.removed", { eventId, orgId }))
+    const emptied = gone.length < peopleAtOnce ? events : []
+    emptied.forEach(({ id: eventId }) => emit("event.removed", { eventId, orgId }))
     bookingIds.forEach((bookingId) => emit("booking.removed", { bookingId, orgId }))
     const places = gone.map(({ id }) => id)
     await db.batch([
       ...remove(attendeeModel, places),
-      ...remove(eventModel, emptied),
+      // One that someone has booked since then stays for the next part, or their booking would be left without it.
+      ...emptied.map(({ id, lastNumber }): WriteOperation => ({
+        type: "deleteMany",
+        model: eventModel,
+        where: [
+          { field: "id", value: id },
+          { field: "lastNumber", value: lastNumber }
+        ]
+      })),
       ...remove(bookingModel, bookingIds),
       ...numbers
     ])
     return { done: false }
   }
-  const seriesIds = await page(seriesModel)
+  const seriesIds = await idsIn(seriesModel)
   if (seriesIds.length > 0) {
     seriesIds.forEach((seriesId) => emit("series.removed", { seriesId, orgId }))
     // The next part looks for events again, since one of these could have got its next date meanwhile.
     await db.batch(remove(seriesModel, seriesIds))
     return { done: false }
   }
-  const eventTypeIds = await page(eventTypeModel)
+  const eventTypeIds = await idsIn(eventTypeModel)
   eventTypeIds.forEach((eventTypeId) => emit("eventType.removed", { eventTypeId, orgId }))
   if (eventTypeIds.length === deletedAtOnce) {
     await db.batch(remove(eventTypeModel, eventTypeIds))
