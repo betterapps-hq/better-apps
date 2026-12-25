@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "`findMany` takes `distinct`, which keeps the first row for each value of a field",
+  "packageName": "@better-apps/database-drizzle",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
