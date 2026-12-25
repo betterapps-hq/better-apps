@@ -2,28 +2,32 @@ import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMe
 import { CalendarClockIcon, CalendarXIcon, EllipsisIcon } from "lucide-react"
 import { StatusBadge } from "../components/StatusBadge"
 import { formatDay } from "../lib/dates"
-import { nounOf } from "../lib/words"
-import type { BookingDetails } from "../scheduling/host.functions"
+import type { BookingEntry, BookingEvent } from "../lib/scheduling"
 import { bookingStatus } from "./bookingStatus"
 
 interface BookingDatesProps {
-  booking: BookingDetails
-  onMove: (dateId: string) => void
-  onCancel: (dateId: string) => void
+  events: readonly BookingEvent[]
+  now: Date
+  timeZone: string
+  /** What the person looking can do with the booking. */
+  viewer: BookingEntry["viewer"]
+  onMove: (event: BookingEvent) => void
+  onCancel: (event: BookingEvent) => void
 }
 
 /** Every date in a booking, with how it went or what's up with it. */
-export function BookingDates({ booking, onMove, onCancel }: BookingDatesProps) {
-  const { dates, now, title, canEdit } = booking
-  const noun = nounOf(title)
+export function BookingDates({ events, now, timeZone, viewer, onMove, onCancel }: BookingDatesProps) {
   return (
     <ul className="booking-dates lined" aria-label="Dates">
-      {dates.map((date) => {
-        const { label, tone } = bookingStatus(date, date.moveRequest !== null, now)
-        const canChange = canEdit && date.end > now && date.status === "confirmed"
-        const day = formatDay(date.start, now)
+      {events.map((event) => {
+        const { label, tone } = bookingStatus(event, now)
+        const day = formatDay(event.startTime, now, timeZone)
+        // A class's date is everyone's, so its host moves that on the class's own page.
+        const canAsk = viewer.canManage && event.eventTypeId !== null && event.canReschedule
+        // A request gets its answer first.
+        const canChange = !viewer.canDecide && (canAsk || event.canCancel)
         return (
-          <li key={date.id} data-off={date.status === "cancelled" || date.status === "declined" || undefined}>
+          <li key={event.id} data-off={event.status === "cancelled" || event.status === "declined" || undefined}>
             <span className="grow">{day}</span>
             <StatusBadge tone={tone}>{label}</StatusBadge>
             {canChange ? (
@@ -32,18 +36,22 @@ export function BookingDates({ booking, onMove, onCancel }: BookingDatesProps) {
                   <EllipsisIcon />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => onMove(date.id)}>
-                    <CalendarClockIcon />
-                    Ask to move
-                  </DropdownMenuItem>
-                  <DropdownMenuItem variant="destructive" onClick={() => onCancel(date.id)}>
-                    <CalendarXIcon />
-                    Cancel {noun}
-                  </DropdownMenuItem>
+                  {canAsk && (
+                    <DropdownMenuItem onClick={() => onMove(event)}>
+                      <CalendarClockIcon />
+                      Ask to move
+                    </DropdownMenuItem>
+                  )}
+                  {event.canCancel && (
+                    <DropdownMenuItem variant="destructive" onClick={() => onCancel(event)}>
+                      <CalendarXIcon />
+                      Cancel this date
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              dates.length > 1 && <span className="booking-no-menu" />
+              events.length > 1 && <span className="booking-no-menu" />
             )}
           </li>
         )

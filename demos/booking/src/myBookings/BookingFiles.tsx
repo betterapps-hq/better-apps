@@ -1,58 +1,67 @@
+import type { AttachedFile } from "@better-apps/attachments/react"
 import { Card, CardAction, CardContent, CardDescription, CardHeader } from "@buildkitgg/shadcn"
-import type { ReactNode } from "react"
+import { FileCard } from "../files/FileCard"
 import { RecordFiles } from "../files/RecordFiles"
-import { joinNames } from "../lib/dates"
-import { useAction } from "../lib/useAction"
-import { useLoaded } from "../lib/useLoaded"
-import { subjectTypes } from "../scheduling/feature"
-import { keepBooking, type MyBooking } from "../scheduling/guest.functions"
-import { startGuestSession } from "../session/guestSession"
+import { hostNames } from "../lib/hosts"
+import type { BookingEvent } from "../lib/scheduling"
+import { authClient } from "../session/authClient"
 
-/** The files on a guest's appointment, which they can add to, or the ones their class shares with them. */
-export function BookingFiles({ booking }: { booking: MyBooking }) {
-  const { id: bookingId, classId, hosts, isMine } = booking
-  const { run } = useAction()
-  // A class's files are for people with a seat. The link in an email opens the booking and not the class, so this
-  // browser keeps the booking first.
-  const { isLoading } = useLoaded(bookingId, async () => {
-    if (classId && !isMine) {
-      await startGuestSession()
-      await keepBooking({ data: { bookingId } })
-    }
-    return null
-  })
-  const about = classId
-    ? "Everyone in the class can open these"
-    : `Only you and ${joinNames(hosts.map(({ name }) => name))} can open these`
-  const card = ({ add, list }: { add?: ReactNode; list: ReactNode }) => (
+/** What a class hands out to everyone with a seat. */
+export function ClassFiles({ files }: { files: readonly AttachedFile[] }) {
+  return (
     <Card>
       <CardHeader>
         <h2>Files</h2>
-        <CardDescription>{about}</CardDescription>
-        {add && <CardAction>{add}</CardAction>}
+        <CardDescription>Everyone in the class can open these</CardDescription>
       </CardHeader>
-      <CardContent>{list}</CardContent>
+      <CardContent>
+        {files.length ? (
+          <ul className="file-list">
+            {files.map((file) => (
+              <li key={file.id}>
+                <FileCard file={file} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">No files yet.</p>
+        )}
+      </CardContent>
     </Card>
   )
+}
 
-  if (isLoading) {
-    return card({ list: <p className="muted">Loading files</p> })
-  }
+interface BookingFilesProps {
+  bookingId: string
+  /** Whose it is: the session it was booked in, or `null` when a host booked it. */
+  userId: string | null
+  hosts: BookingEvent["hosts"]
+  /** Whether guests can add files to what they booked. */
+  canAddFiles: boolean
+}
+
+/** The files on an appointment. In the browser it was booked in, its guest can add to them. */
+export function BookingFiles({ bookingId, userId, hosts, canAddFiles }: BookingFilesProps) {
+  const session = authClient.useSession()
+  const isOwn = userId !== null && session.data?.user.id === userId
   return (
     <RecordFiles
-      subjectType={classId ? subjectTypes.class : subjectTypes.booking}
-      subjectId={classId ?? bookingId}
-      canChange={!classId}
+      subjectType="scheduling.booking"
+      subjectId={bookingId}
+      canChange={canAddFiles && isOwn}
       addLabel="Add file"
-      nameOf={(userId) => hosts.find(({ id }) => id === userId)?.name ?? (classId ? undefined : "you")}
-      beforeAdd={async () => {
-        if (!isMine) {
-          await startGuestSession()
-          await run(() => keepBooking({ data: { bookingId } }))
-        }
-      }}
+      nameOf={(id) => hosts.find((host) => host.userId === id)?.name ?? "you"}
     >
-      {card}
+      {({ add, list }) => (
+        <Card>
+          <CardHeader>
+            <h2>Files</h2>
+            <CardDescription>Only you and {hostNames(hosts)} can open these</CardDescription>
+            {add && <CardAction>{add}</CardAction>}
+          </CardHeader>
+          <CardContent>{list}</CardContent>
+        </Card>
+      )}
     </RecordFiles>
   )
 }

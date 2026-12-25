@@ -1,32 +1,26 @@
-import { minutesOf, timeOf } from "../lib/dates"
-import type { CalendarEntry } from "../scheduling/host.functions"
+import { inZone } from "../lib/dates"
+import type { CalendarEvent } from "../lib/scheduling"
 
-/** An entry with its place in its day's column. */
-export interface PlacedEntry {
-  entry: CalendarEntry
-  /** Hours after the first one shown. */
+/** An event with its place in its day's column. */
+export interface PlacedEvent {
+  event: CalendarEvent
+  /** Hours after midnight. */
   start: number
-  hours: number
-  /** Which of the columns that entries at the same time share. */
+  end: number
+  /** Which of the columns that events at the same time share. */
   lane: number
   lanes: number
 }
 
-const hourOf = (local: string) => minutesOf(timeOf(local)) / 60
-
-/** The first and last hour a week shows: 9 AM to 8 PM, or more when something is earlier or later. */
-export function hoursShown(entries: readonly CalendarEntry[]): { first: number; last: number } {
-  return {
-    first: Math.min(9, ...entries.map(({ start }) => Math.floor(hourOf(start)))),
-    last: Math.max(20, ...entries.map(({ end }) => Math.ceil(hourOf(end))))
-  }
+const hourOf = (moment: string, timeZone: string) => {
+  const local = inZone(moment, timeZone)
+  return local.getHours() + local.getMinutes() / 60
 }
 
-/** Places a day's entries, side by side where they overlap. */
-export function placeEntries(entries: readonly CalendarEntry[], firstHour: number): PlacedEntry[] {
-  const placed: PlacedEntry[] = []
-  let group: PlacedEntry[] = []
-  let groupEnd = ""
+/** Places a day's events, side by side where they overlap. */
+export function placeEvents(events: readonly CalendarEvent[], timeZone: string): PlacedEvent[] {
+  const placed: PlacedEvent[] = []
+  let group: PlacedEvent[] = []
   const closeGroup = () => {
     const lanes = Math.max(0, ...group.map(({ lane }) => lane)) + 1
     for (const item of group) {
@@ -34,20 +28,20 @@ export function placeEntries(entries: readonly CalendarEntry[], firstHour: numbe
     }
     group = []
   }
-  for (const entry of entries.toSorted((one, other) => one.start.localeCompare(other.start))) {
-    if (entry.start >= groupEnd) {
+  for (const event of events) {
+    const start = hourOf(event.startTime, timeZone)
+    const hours = (Date.parse(event.endTime) - Date.parse(event.startTime)) / 3_600_000
+    if (group.every(({ end }) => end <= start)) {
       closeGroup()
     }
-    const taken = new Set(group.filter((item) => item.entry.end > entry.start).map(({ lane }) => lane))
+    const taken = new Set(group.filter(({ end }) => end > start).map(({ lane }) => lane))
     let lane = 0
     while (taken.has(lane)) {
       lane += 1
     }
-    const start = hourOf(entry.start)
-    const item = { entry, start: start - firstHour, hours: hourOf(entry.end) - start, lane, lanes: 1 }
+    const item = { event, start, end: Math.min(24, start + hours), lane, lanes: 1 }
     group.push(item)
     placed.push(item)
-    groupEnd = entry.end > groupEnd ? entry.end : groupEnd
   }
   closeGroup()
   return placed

@@ -15,7 +15,7 @@ interface ChoiceProps<Value extends string> {
   id?: string
   icon?: ReactNode
   className?: string
-  isDisabled?: boolean
+  isDisabled?: boolean | undefined
 }
 
 /** A list to pick one thing from. */

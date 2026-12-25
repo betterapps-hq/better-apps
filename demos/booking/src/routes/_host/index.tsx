@@ -1,5 +1,6 @@
 import { Button } from "@buildkitgg/shadcn"
 import { createFileRoute, Link } from "@tanstack/react-router"
+import { addDays, isSameDay } from "date-fns"
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
 import { z } from "zod"
@@ -7,9 +8,13 @@ import { BookingSheet } from "../../bookings/BookingSheet"
 import { NewBookingDialog } from "../../bookings/NewBookingDialog"
 import { CalendarWeek } from "../../calendar/CalendarWeek"
 import { Choice } from "../../components/Choice"
-import { addDays, formatWeek, mondayOf } from "../../lib/dates"
-import { getBooking, getCalendar } from "../../scheduling/host.functions"
+import { LoadError } from "../../components/LoadError"
+import { formatWeek, isoDate, mondayOf } from "../../lib/dates"
+import { useEvents } from "../../lib/scheduling"
+import { useEveryPage } from "../../lib/useEveryPage"
+import { useNow } from "../../lib/useNow"
 import { useViewer } from "../../session/useViewer"
+import { useHostTimeZone } from "../../timeZones/useHostTimeZone"
 
 const search = z.object({
   /** A date in the week to show, or this week without one. */
@@ -25,26 +30,28 @@ const search = z.object({
 
 export const Route = createFileRoute("/_host/")({
   validateSearch: search,
-  loaderDeps: ({ search: { week, booking } }) => ({ week, booking }),
-  loader: async ({ deps: { week, booking } }) => {
-    const [calendar, open] = await Promise.all([
-      getCalendar({ data: { week } }),
-      booking === undefined ? null : getBooking({ data: { id: booking } })
-    ])
-    return { calendar, open }
-  },
   head: () => ({ meta: [{ title: "Calendar | Better Booking" }] }),
   component: CalendarPage
 })
 
 function CalendarPage() {
-  const { calendar, open } = Route.useLoaderData()
-  const { host = "" } = Route.useSearch()
+  const { week, host, booking = null } = Route.useSearch()
   const navigate = Route.useNavigate()
   const { people } = useViewer()
+  const timeZone = useHostTimeZone()
+  const now = useNow()
   const [isAdding, setAdding] = useState(false)
-  const { monday, now, entries } = calendar
-  const showWeek = (date: string) => (mondayOf(now) === date ? undefined : date)
+  // Noon is on the same day in every time zone near it.
+  const monday = mondayOf(week ? `${week}T12:00:00Z` : now, timeZone)
+  const { events, state, error, refresh } = useEveryPage(
+    useEvents({
+      from: new Date(monday.getTime()).toISOString(),
+      to: new Date(addDays(monday, 7).getTime()).toISOString(),
+      hostId: host,
+      limit: 100
+    })
+  )
+  const showWeek = (day: Date) => (isSameDay(mondayOf(now, timeZone), day) ? undefined : isoDate(day))
 
   return (
     <>
@@ -86,7 +93,7 @@ function CalendarPage() {
               { value: "all", label: "All hosts" },
               ...people.map(({ id, name }) => ({ value: id, label: name }))
             ]}
-            value={host || "all"}
+            value={host ?? "all"}
             onChange={(next) =>
               void navigate({
                 search: (previous) => ({ ...previous, host: next === "all" ? undefined : next }),
@@ -100,13 +107,13 @@ function CalendarPage() {
           </Button>
         </div>
       </header>
-      <CalendarWeek
-        monday={monday}
-        now={now}
-        entries={host ? entries.filter(({ hostIds }) => hostIds.includes(host)) : entries}
-      />
+      {state === "error" ? (
+        <LoadError error={error} onRetry={refresh} />
+      ) : (
+        <CalendarWeek monday={monday} now={now} timeZone={timeZone} events={events} />
+      )}
       <BookingSheet
-        booking={open}
+        bookingId={booking}
         onClose={() =>
           void navigate({ search: (previous) => ({ ...previous, booking: undefined }), resetScroll: false })
         }

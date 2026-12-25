@@ -1,7 +1,6 @@
 import { useLinks } from "@better-apps/short-links/react"
 import { useEffect } from "react"
 import type { LinkSubjectType } from "../appTypes"
-import { subjectTypes } from "../scheduling/feature"
 
 /** Fewer than this many links, and the next page loads by itself. */
 const atLeast = 20
@@ -12,7 +11,7 @@ const atLeast = 20
  */
 export function useStudioLinks() {
   const { links: all, cursor, state, loadMore, ...rest } = useLinks<LinkSubjectType>({ owner: "org" })
-  const links = all.filter(({ target }) => target.type !== "subject" || target.subjectType !== subjectTypes.booking)
+  const links = all.filter(({ target }) => target.type !== "subject" || target.subjectType !== "scheduling.booking")
   const needsMore = state === "ready" && cursor !== null && links.length < atLeast
 
   useEffect(() => {

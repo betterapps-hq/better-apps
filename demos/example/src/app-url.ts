@@ -1,5 +1,2 @@
-/** Where the app answers: `BETTER_AUTH_URL`, or the dev server's or preview's address on your machine. */
-export const appUrl = new URL(
-  process.env.BETTER_AUTH_URL ??
-    `http://better-invoices.localhost:${process.env.NODE_ENV === "production" ? 4191 : 4190}`
-)
+/** Where the app answers. On your machine `dev-domains.config.ts` sets `BETTER_AUTH_URL`. */
+export const appUrl = new URL(process.env.BETTER_AUTH_URL ?? "https://better-invoices.localhost")

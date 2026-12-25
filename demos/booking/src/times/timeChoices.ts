@@ -1,32 +1,40 @@
 import type { ChoiceItem } from "../components/Choice"
-import { formatTime, minutesOf, timeAt } from "../lib/dates"
+import { formatClock, timeAt } from "./clock"
 
-const quarters = Array.from({ length: 96 }, (_, index) => timeAt(index * 15))
+/** Every quarter of an hour in a day, up to midnight at its end. */
+const quarters = Array.from({ length: 97 }, (_, index) => timeAt(index * 15))
 
-interface TimeLimits {
-  after?: string
-  before?: string
-  /** A time to offer whatever the limits are, such as the one already saved. */
-  including?: string
+const choices = (times: readonly string[]): ChoiceItem<string>[] =>
+  times.map((time) => ({ value: time, label: formatClock(time) }))
+
+/** The times and one more, such as the one already saved, which may not be on a quarter. */
+const including = (times: readonly string[], saved: string) =>
+  times.includes(saved) ? times : [...times, saved].toSorted()
+
+interface HoursLimits {
+  /** When the hours before these end. */
+  after?: string | undefined
+  /** When the hours after these start. */
+  before?: string | undefined
 }
 
-/** Every quarter of an hour in the day, or the ones between two times. */
-export function timeChoices({ after = "", before = "24:00", including }: TimeLimits = {}): ChoiceItem<string>[] {
-  const times = quarters.filter((time) => time > after && time < before)
-  if (including !== undefined && !times.includes(including)) {
-    times.push(including)
-    times.sort()
-  }
-  return times.map((time) => ({ value: time, label: formatTime(time) }))
-}
+/** The quarters a part of a day can be in, without touching the parts around it. */
+const freeQuarters = ({ after = "", before = "25" }: HoursLimits) =>
+  quarters.filter((time) => time > after && time < before)
 
-/** The quarters something can start at and still end before a time, or on the same day. */
-export function startChoices({ before = "24:00", ...limits }: TimeLimits = {}): ChoiceItem<string>[] {
-  return timeChoices({ ...limits, before: timeAt(minutesOf(before) - 15) })
-}
+/** When a class can start. */
+export const startChoices = choices(quarters.slice(0, -1))
 
-/** An hour after a start, or the last quarter before a time or the end of the day. */
-export function endAfter(start: string, before?: string): string {
-  const ends = timeChoices({ after: start, before })
-  return (ends[3] ?? ends.at(-1))!.value
+/** When a part of someone's day can start. */
+export const hoursFrom = (saved: string, limits: HoursLimits) =>
+  choices(including(freeQuarters(limits).slice(0, -1), saved))
+
+/** When it can end. */
+export const hoursTo = (from: string, saved: string, { before }: HoursLimits) =>
+  choices(including(freeQuarters({ after: from, before }), saved))
+
+/** An hour after a start, or as late as it can be. */
+export function endAfter(from: string, { before }: HoursLimits): string {
+  const ends = freeQuarters({ after: from, before })
+  return ends[3] ?? ends.at(-1)!
 }

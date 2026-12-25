@@ -1,5 +1,5 @@
 import type { Domain } from "@better-apps/domains/react"
-import { count } from "../lib/words"
+import { formatDistanceStrict } from "date-fns"
 
 /** What to say under a domain's name. */
 export function aboutDomain({ kind, status, primary, records, error }: Domain): string {
@@ -20,19 +20,14 @@ export function aboutDomain({ kind, status, primary, records, error }: Domain): 
     : "Links to it work too. Make it primary to use it on new ones."
 }
 
-function minutesBetween(from: Date, to: Date): string {
-  const minutes = Math.max(1, Math.round((to.getTime() - from.getTime()) / 60_000))
-  if (minutes < 60) {
-    return count(minutes, "minute")
-  }
-  return minutes < 60 * 48 ? count(Math.round(minutes / 60), "hour") : count(Math.round(minutes / 1440), "day")
-}
-
 /** Such as "Checked 2 minutes ago. Next check in 5 minutes." */
 export function describeChecks({ lastCheckedAt, nextCheckAt }: Domain, now: Date): string {
-  const last = lastCheckedAt ? `Checked ${minutesBetween(lastCheckedAt, now)} ago.` : "Not checked yet."
+  const last = lastCheckedAt
+    ? `Checked ${formatDistanceStrict(lastCheckedAt, now, { addSuffix: true })}.`
+    : "Not checked yet."
   if (!nextCheckAt) {
     return last
   }
-  return `${last} Next check ${nextCheckAt > now ? `in ${minutesBetween(now, nextCheckAt)}` : "any moment now"}.`
+  const next = nextCheckAt > now ? formatDistanceStrict(nextCheckAt, now, { addSuffix: true }) : "any moment now"
+  return `${last} Next check ${next}.`
 }

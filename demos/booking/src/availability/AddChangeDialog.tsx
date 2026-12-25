@@ -6,94 +6,115 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogTitle,
-  FieldError
+  DialogTitle
 } from "@buildkitgg/shadcn"
-import { useState, type FormEvent } from "react"
-import { SwitchSetting } from "../components/SwitchSetting"
-import { TextField } from "../components/TextField"
-import { formatRange } from "../lib/dates"
-import type { HoursChange, TimeRange } from "../scheduling/types"
-import { fromCalendarDate, toCalendarDate } from "../times/calendarDates"
+import { useState } from "react"
+import { useAppForm } from "../forms/useAppForm"
+import { formatRange, isoDate } from "../lib/dates"
 import { AddHoursButton } from "./AddHoursButton"
 import { DayRanges } from "./DayRanges"
+import type { HoursChange } from "./hoursForm"
+import type { TimeRange } from "./moreHours"
 
 interface AddChangeDialogProps {
-  today: string
-  onAdd: (change: HoursChange) => void
+  onAdd: (change: Extract<HoursChange, { from: string }>) => void
   onClose: () => void
 }
 
-/** Takes days off, or gives them other hours. */
-export function AddChangeDialog({ today, onAdd, onClose }: AddChangeDialogProps) {
-  const [dates, setDates] = useState<{ from: string; to: string } | null>(null)
-  const [isOff, setOff] = useState(true)
-  const [hours, setHours] = useState<TimeRange[]>([["09:00", "12:30"]])
-  const [note, setNote] = useState("")
-  const [error, setError] = useState<string | null>(null)
+/** The first and last days picked in the calendar. */
+interface DateRange {
+  from: Date | undefined
+  to?: Date | undefined
+}
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    // The dialog is inside the page's form in React's tree, so the page would save too.
-    event.stopPropagation()
-    if (!dates) {
-      setError("Pick a date first.")
-    } else {
-      onAdd({ ...dates, hours: isOff ? [] : hours, note: note.trim() })
+interface ChangeValues {
+  dates: DateRange | undefined
+  isOff: boolean
+  hours: readonly TimeRange[]
+  note: string
+}
+
+const emptyChange: ChangeValues = { dates: undefined, isOff: true, hours: [["09:00", "12:30"]], note: "" }
+
+/** The first and last dates that are picked, or `null` before there are any. */
+const pickedOf = (dates: DateRange | undefined) =>
+  dates?.from ? { from: isoDate(dates.from), to: isoDate(dates.to ?? dates.from) } : null
+
+/** Takes days off, or gives them other hours. */
+export function AddChangeDialog({ onAdd, onClose }: AddChangeDialogProps) {
+  const [today] = useState(() => new Date())
+  const form = useAppForm({
+    defaultValues: emptyChange,
+    onSubmit: ({ value: { dates, isOff, hours, note } }) => {
+      const picked = pickedOf(dates)
+      if (picked) {
+        onAdd({ ...picked, hours: isOff ? [] : hours, note: note.trim() || null })
+      }
     }
-  }
+  })
 
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Add time off or a change</DialogTitle>
-          <DialogDescription>
-            {dates ? formatRange(dates.from, dates.to) : "Pick a date, or the first and last ones."}
-          </DialogDescription>
-        </DialogHeader>
-        <form className="stack gap-6" onSubmit={handleSubmit}>
-          <div className="move-date">
-            <Calendar
-              className="month-calendar"
-              mode="range"
-              startMonth={toCalendarDate(today)}
-              disabled={{ before: toCalendarDate(today) }}
-              today={toCalendarDate(today)}
-              defaultMonth={toCalendarDate(today)}
-              selected={dates ? { from: toCalendarDate(dates.from), to: toCalendarDate(dates.to) } : undefined}
-              onSelect={(next) =>
-                setDates(
-                  next?.from ? { from: fromCalendarDate(next.from), to: fromCalendarDate(next.to ?? next.from) } : null
-                )
-              }
-            />
-          </div>
-          <div className="stack gap-3">
-            <SwitchSetting title="Off all day" isOn={isOff} onChange={setOff} />
-            {!isOff && (
-              <div className="other-hours">
-                <DayRanges ranges={hours} onChange={setHours} />
-                <AddHoursButton label="Add hours" ranges={hours} onChange={setHours} />
-              </div>
-            )}
-          </div>
-          <TextField
-            label="Note"
-            placeholder="half-term"
-            hint="Optional. Only your team sees it."
-            maxLength={100}
-            value={note}
-            onChange={setNote}
-          />
-          {error && <FieldError role="alert">{error}</FieldError>}
-          <DialogFooter>
-            <Button variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit">Add</Button>
-          </DialogFooter>
-        </form>
+        <form.AppForm>
+          <DialogHeader>
+            <DialogTitle>Add time off or a change</DialogTitle>
+            <DialogDescription>
+              <form.Subscribe selector={({ values }) => values.dates}>
+                {(dates) => {
+                  const picked = pickedOf(dates)
+                  return picked ? formatRange(picked.from, picked.to) : "Pick a date, or the first and last ones."
+                }}
+              </form.Subscribe>
+            </DialogDescription>
+          </DialogHeader>
+          <form.Form className="stack gap-6">
+            <div className="move-date">
+              <form.Field name="dates">
+                {({ state: { value }, handleChange }) => (
+                  <Calendar
+                    className="month-calendar"
+                    mode="range"
+                    startMonth={today}
+                    disabled={{ before: today }}
+                    selected={value}
+                    onSelect={handleChange}
+                  />
+                )}
+              </form.Field>
+            </div>
+            <div className="stack gap-3">
+              <form.AppField name="isOff">{({ OnOff }) => <OnOff title="Off all day" />}</form.AppField>
+              <form.Subscribe selector={({ values }) => values.isOff}>
+                {(isOff) =>
+                  !isOff && (
+                    <form.Field name="hours">
+                      {({ state: { value }, handleChange }) => (
+                        <div className="other-hours">
+                          <DayRanges ranges={value} onChange={handleChange} />
+                          <AddHoursButton label="Add hours" ranges={value} onChange={handleChange} />
+                        </div>
+                      )}
+                    </form.Field>
+                  )
+                }
+              </form.Subscribe>
+            </div>
+            <form.AppField name="note">
+              {({ Text }) => (
+                <Text label="Note" placeholder="half-term" hint="Optional. Only your team sees it." maxLength={100} />
+              )}
+            </form.AppField>
+            <DialogFooter>
+              <Button variant="outline" onClick={onClose}>
+                Cancel
+              </Button>
+              <form.Subscribe selector={({ values }) => values.dates?.from === undefined}>
+                {(isEmpty) => <form.Submit isDisabled={isEmpty}>{isEmpty ? "Pick a date first" : "Add"}</form.Submit>}
+              </form.Subscribe>
+            </DialogFooter>
+          </form.Form>
+        </form.AppForm>
       </DialogContent>
     </Dialog>
   )

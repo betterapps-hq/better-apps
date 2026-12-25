@@ -1,13 +1,14 @@
+import { useDomains } from "@better-apps/domains/react"
 import { Button, Skeleton } from "@buildkitgg/shadcn"
 import { createFileRoute } from "@tanstack/react-router"
 import { PlusIcon } from "lucide-react"
 import { useState } from "react"
+import { LoadError } from "../../components/LoadError"
 import { PageHeader } from "../../components/PageHeader"
 import { AddDomainDialog } from "../../domains/AddDomainDialog"
 import { DomainCard } from "../../domains/DomainCard"
-import { useNow } from "../../domains/useNow"
-import { useStudioDomains } from "../../domains/useStudioDomains"
 import { domainAddress } from "../../lib/addresses"
+import { useNow } from "../../lib/useNow"
 
 export const Route = createFileRoute("/_host/domains")({
   head: () => ({ meta: [{ title: "Domains | Better Booking" }] }),
@@ -15,7 +16,7 @@ export const Route = createFileRoute("/_host/domains")({
 })
 
 function DomainsPage() {
-  const { domains, list, state, error, calls, reload, add, check, remove, setPrimary } = useStudioDomains()
+  const { domains, list, state, error, calls, reload, add, check, remove, setPrimary } = useDomains()
   const [isAdding, setAdding] = useState(false)
   const now = useNow()
 
@@ -29,16 +30,7 @@ function DomainsPage() {
           </Button>
         )}
       </PageHeader>
-      {state === "error" && (
-        <div className="stack gap-3" role="alert">
-          <p>{error?.message ?? "The domains didn’t load."}</p>
-          <div>
-            <Button variant="outline" onClick={() => void reload()}>
-              Try again
-            </Button>
-          </div>
-        </div>
-      )}
+      {state === "error" && <LoadError error={error} onRetry={reload} />}
       {state === "loading" && (
         <div className="stack gap-4">
           <output className="visually-hidden">Loading domains</output>

@@ -1,73 +1,34 @@
-import { useState } from "react"
-import { dateOf, formatDay } from "../lib/dates"
-import { useLoaded } from "../lib/useLoaded"
-import { firstOf, lastOf, monthOf, weeklyFrom } from "./calendarDates"
+import { formatLongDate } from "../lib/dates"
 import { MonthCalendar } from "./MonthCalendar"
 import { TimeList } from "./TimeList"
-
-interface TimePickerProps {
-  now: string
-  lastDate?: string | null
-  /** What the times are for. They load again when it changes. */
-  loadKey: string
-  load: (from: string, to: string) => Promise<{ date: string; times: string[] }[]>
-  /** How many weeks in a row it repeats. */
-  occurrences?: number
-  /** Where to start looking, such as the date that's moving. */
-  near?: string
-  selected: string | null
-  onSelect: (start: string | null) => void
-}
+import type { Times } from "./useTimes"
 
 /** A month and its free times, in a dialog. */
-export function TimePicker({
-  now,
-  lastDate,
-  loadKey,
-  load,
-  occurrences = 1,
-  near,
-  selected,
-  onSelect
-}: TimePickerProps) {
-  const today = dateOf(now)
-  const [month, setMonth] = useState(monthOf(near ?? today))
-  const [chosenDate, setChosenDate] = useState(near ? dateOf(near) : null)
-  const {
-    value: days,
-    hasFailed,
-    isLoading
-  } = useLoaded(`${loadKey} ${month}`, () => load(firstOf(month), lastOf(month)))
-  const free = new Map((days ?? []).filter(({ times }) => times.length).map(({ date, times }) => [date, times]))
-  const date = chosenDate && free.has(chosenDate) ? chosenDate : ([...free.keys()][0] ?? null)
+export function TimePicker({ times }: { times: Times }) {
+  const { state, isRefreshing, timeZone, month, showMonth, freeDates, day, pickDay, startTime, pickTime } = times
+  const isLoading = state === "loading" || isRefreshing
   const whyNoTimes = isLoading ? "Loading times" : "No free times this month."
+  const dayName = day?.slots[0] && formatLongDate(day.slots[0].startTime, timeZone)
 
   return (
     <div className="time-picker" aria-busy={isLoading}>
       <MonthCalendar
         month={month}
-        onMonthChange={(next) => {
-          setMonth(next)
-          onSelect(null)
-        }}
-        today={today}
-        lastDate={lastDate}
-        isFree={(day) => free.has(day)}
-        selected={date}
-        also={date ? weeklyFrom(date, occurrences).slice(1) : []}
-        onSelect={(next) => {
-          setChosenDate(next)
-          onSelect(null)
-        }}
+        onMonthChange={showMonth}
+        free={freeDates}
+        selected={day?.date ?? null}
+        onSelect={pickDay}
       />
       <div className="time-picker-times">
-        {date ? (
+        {day && dayName ? (
           <>
-            <h3>{formatDay(date, now)}</h3>
-            <TimeList label="Free times" times={free.get(date) ?? []} selected={selected} onSelect={onSelect} />
+            <h3>{dayName}</h3>
+            <TimeList label={dayName} slots={day.slots} timeZone={timeZone} selected={startTime} onSelect={pickTime} />
           </>
         ) : (
-          <output className="muted">{hasFailed ? "The times didn’t load. Try another month." : whyNoTimes}</output>
+          <output className="muted">
+            {state === "error" ? "The times didn’t load. Try another month." : whyNoTimes}
+          </output>
         )}
       </div>
     </div>

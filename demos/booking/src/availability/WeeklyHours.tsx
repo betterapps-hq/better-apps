@@ -1,30 +1,33 @@
-import { Card, CardContent, CardDescription, CardHeader } from "@buildkitgg/shadcn"
-import { weekdayNames, weekdays } from "../lib/dates"
-import type { Schedule } from "../scheduling/types"
+import type { WeeklyHours as Hours } from "@better-apps/scheduling"
+import { Card, CardContent, CardHeader } from "@buildkitgg/shadcn"
+import { weekdayName, weekdays } from "../lib/weekdays"
+import { TimeZoneField } from "../timeZones/TimeZoneField"
 import { DayHours } from "./DayHours"
 
 interface WeeklyHoursProps {
-  weekly: Schedule["weekly"]
-  onChange: (weekly: Schedule["weekly"]) => void
+  hours: Hours
+  onChange: (hours: Hours) => void
+  timeZone: string
+  onTimeZoneChange: (timeZone: string) => void
   isDisabled: boolean
 }
 
-/** The hours someone can be booked on each day of the week. */
-export function WeeklyHours({ weekly, onChange, isDisabled }: WeeklyHoursProps) {
+/** The hours someone can be booked on each day of the week, and the time zone they're in. */
+export function WeeklyHours({ hours, onChange, timeZone, onTimeZoneChange, isDisabled }: WeeklyHoursProps) {
   return (
     <Card>
       <CardHeader>
         <h2>Weekly hours</h2>
-        <CardDescription>London time</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="stack gap-3">
+        <TimeZoneField value={timeZone} onChange={onTimeZoneChange} isDisabled={isDisabled} />
         <ul className="lined">
           {weekdays.map((day) => (
             <DayHours
               key={day}
-              name={weekdayNames[day]}
-              ranges={weekly[day] ?? []}
-              onChange={(ranges) => onChange({ ...weekly, [day]: ranges })}
+              name={weekdayName(day)}
+              ranges={hours[day] ?? []}
+              onChange={(ranges) => onChange({ ...hours, [day]: ranges })}
               isDisabled={isDisabled}
             />
           ))}

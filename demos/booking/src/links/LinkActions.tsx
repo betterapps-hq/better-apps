@@ -8,27 +8,24 @@ import {
   DropdownMenuTrigger
 } from "@buildkitgg/shadcn"
 import { CopyIcon, EllipsisIcon, ExternalLinkIcon, PauseIcon, PencilIcon, PlayIcon, TrashIcon } from "lucide-react"
-import { attempt } from "../lib/attempt"
 import { copyText } from "../lib/copyText"
 import { useAction } from "../lib/useAction"
+import { useRefusal } from "../lib/useRefusal"
 import { modals } from "../ui"
 import type { StudioLinks } from "./useStudioLinks"
 
 interface LinkActionsProps {
   link: ShortLink
   client: StudioLinks["client"]
-  canChange: boolean
   onEdit: () => void
 }
 
-export function LinkActions({ link, client, canChange, onEdit }: LinkActionsProps) {
-  const { run } = useAction()
+export function LinkActions({ link, client, onEdit }: LinkActionsProps) {
+  const { writeError, run } = useAction()
+  useRefusal(writeError)
   const { id, code, shortUrl, enabled } = link
 
-  const turn = () =>
-    run(() => attempt(client.update({ id, enabled: !enabled })), {
-      done: enabled ? "The link is off" : "The link is on"
-    })
+  const turn = () => run(() => client.update({ id, enabled: !enabled }), enabled ? "The link is off" : "The link is on")
 
   async function remove() {
     const confirmed = await modals.confirm({
@@ -38,7 +35,7 @@ export function LinkActions({ link, client, canChange, onEdit }: LinkActionsProp
       cancelLabel: "Keep it"
     })
     if (confirmed) {
-      await run(() => attempt(client.remove(id)), { done: "The link is deleted" })
+      await run(() => client.remove(id), "The link is deleted")
     }
   }
 
@@ -64,23 +61,19 @@ export function LinkActions({ link, client, canChange, onEdit }: LinkActionsProp
               Open
             </DropdownMenuItem>
           )}
-          {canChange && (
-            <>
-              <DropdownMenuItem onClick={onEdit}>
-                <PencilIcon />
-                Change
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void turn()}>
-                {enabled ? <PauseIcon /> : <PlayIcon />}
-                {enabled ? "Turn off" : "Turn on"}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={() => void remove()}>
-                <TrashIcon />
-                Delete
-              </DropdownMenuItem>
-            </>
-          )}
+          <DropdownMenuItem onClick={onEdit}>
+            <PencilIcon />
+            Change
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => void turn()}>
+            {enabled ? <PauseIcon /> : <PlayIcon />}
+            {enabled ? "Turn off" : "Turn on"}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onClick={() => void remove()}>
+            <TrashIcon />
+            Delete
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
