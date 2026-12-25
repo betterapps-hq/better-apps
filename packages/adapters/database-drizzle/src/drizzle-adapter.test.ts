@@ -1205,10 +1205,11 @@ describe("drizzleAdapter", () => {
       { id: "none" }
     ])
 
-    /** The tasks of the projects that match, and every step of how they're found that reads a whole table. */
-    const find = async (project: Where) => {
+    /** The tasks of the projects that match, and the steps of how they're found that read a whole table or join one. */
+    const find = async (project: Where, distinct?: string) => {
       const prepare = vi.spyOn(DatabaseSync.prototype, "prepare")
-      const tasks = await adapter.findMany({ model: "task", where: [{ field: "parentId", matches: [project] }] })
+      const where: Where[] = [{ field: "parentId", matches: [project] }]
+      const tasks = await adapter.findMany({ model: "task", where, distinct })
       const [query] = prepare.mock.calls[0]!
       const [sqlite] = prepare.mock.contexts as DatabaseSync[]
       prepare.mockRestore()
@@ -1217,7 +1218,7 @@ describe("drizzleAdapter", () => {
         .prepare(`explain query plan ${query}`)
         .all(...values)
         .map(({ detail }) => String(detail))
-      return { ids: tasks.map(({ id }) => id), scans: plan.filter((step) => step.startsWith("SCAN")) }
+      return { ids: tasks.map(({ id }) => id), scans: plan.filter((step) => /^SCAN|EXISTS/.test(step)) }
     }
     // Of the teams that someone is in.
     const inTeam: Where = { from: "member", field: "parentId", matches: [{ field: "id", value: "ada" }] }
@@ -1227,6 +1228,11 @@ describe("drizzleAdapter", () => {
     expect(await find({ field: "parentId", operator: "in", value: ["red"] })).toEqual({ ids: ["tiles"], scans: [] })
     // Many projects can be of no team, so each task's own project is looked up.
     expect(await find({ field: "parentId", value: null })).toEqual({ ids: ["bricks"], scans: ["SCAN task"] })
+    // That comes before looking for an earlier task of the same project, and isn't joined after it.
+    expect(await find({ field: "parentId", value: null }, "parentId")).toEqual({
+      ids: ["bricks"],
+      scans: ["SCAN task"]
+    })
     await database.close?.()
   })
 
