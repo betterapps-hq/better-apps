@@ -1,11 +1,11 @@
 # Scheduling API
 
-36 calls a browser can make, as a RESTful API, and 2 more that are [still to come](#calls-still-to-come). Pages use the
-[hooks](hooks.md) or `client.scheduling`, and server code uses `app.api.scheduling`. All of them reach the same calls.
+38 calls a browser can make, as a RESTful API. Pages use the [hooks](hooks.md) or `client.scheduling`, and server code
+uses `app.api.scheduling`. All of them reach the same calls.
 
 The user chose a RESTful API on 2026-12-23, and [core learned it for this](#what-core-needs). It's built
-[a part at a time](spec.md#build-order). Waitlists and resources aren't there yet. Neither are their inputs on the calls
-that are, such as `resourceIds` in `book`.
+[a part at a time](spec.md#build-order). Resources aren't there yet: neither their [calls](#calls-still-to-come), nor
+their inputs on the others, such as `resourceIds` in `book`.
 
 ## The calls
 
@@ -40,10 +40,12 @@ Paths start at `/api/apps/scheduling`.
 | `PUT /bookings/:bookingId/cancellation`                       | `cancelBooking`       | Whoever booked, hosts and managers                                                                                                                            | The same                                                                             |
 | `PUT /bookings/:bookingId/decision`                           | `answerRequest`       | Its hosts and managers                                                                                                                                        | The same                                                                             |
 | `PUT /bookings/:bookingId/answer`                             | `answerInvitation`    | Whoever was invited                                                                                                                                           | The same                                                                             |
+| `PUT /bookings/:bookingId/promotion`                          | `promoteBooking`      | Its hosts and managers                                                                                                                                        | The same                                                                             |
 | `PUT /bookings/:bookingId/events/:eventId/time`               | `rescheduleBooking`   | Whoever booked, hosts and managers                                                                                                                            | The same, and the `overlaps`                                                         |
 | `PUT /bookings/:bookingId/events/:eventId/reschedule-request` | `requestReschedule`   | Its hosts and managers                                                                                                                                        | The same                                                                             |
 | `PUT /bookings/:bookingId/events/:eventId/cancellation`       | `cancelBookingEvent`  | Whoever booked, hosts and managers                                                                                                                            | The same                                                                             |
 | `PUT /bookings/:bookingId/events/:eventId/answer`             | `answerBookingEvent`  | Whoever the booking is for                                                                                                                                    | The same                                                                             |
+| `PUT /bookings/:bookingId/events/:eventId/promotion`          | `promoteBookingEvent` | Its hosts and managers                                                                                                                                        | The same                                                                             |
 | `GET /schedules`                                              | `listSchedules`       | Whoever can see that person's hours                                                                                                                           | `schedules`, `canManage`                                                             |
 | `POST /schedules`                                             | `createSchedule`      | Whoever can change those hours                                                                                                                                | 201, `schedule`                                                                      |
 | `GET /schedules/:scheduleId`                                  | `getSchedule`         | Whoever can see those hours                                                                                                                                   | `schedule`, `canManage`                                                              |
@@ -54,12 +56,7 @@ Five more are for server code only: `getBookingKeys`, `moveUser`, `removeUser`, 
 
 ### Calls still to come
 
-| Method and path                                      | Call                  | For                    | Answers  |
-| ---------------------------------------------------- | --------------------- | ---------------------- | -------- |
-| `PUT /bookings/:bookingId/promotion`                 | `promoteBooking`      | Its hosts and managers | The same |
-| `PUT /bookings/:bookingId/events/:eventId/promotion` | `promoteBookingEvent` | Its hosts and managers | The same |
-
-`createResource`, `updateResource` and `deleteResource` will be for server code only.
+`createResource`, `updateResource` and `deleteResource`, all for server code only.
 
 ### What they take
 
@@ -128,7 +125,8 @@ Besides ids, dates and [settings](spec.md#settings):
 - **`canCreate` says whether the caller can make an event, or an event type, that they host themselves.** `canManage` in
   `listSchedules` and `getSchedule` says whether they can change those hours.
 - On an event or a series, `canReschedule`, `canCancel` and `mustAnswer` are about the caller's booking. The first two
-  are true when at least one of its dates still can.
+  are true when at least one of its dates still can. What was cancelled already offers neither, although `cancelBooking`
+  still takes it, so someone can make sure that they aren't brought back with it.
 - **`reason` is what someone typed when it was last moved, declined or cancelled**, or `null`. An event also has what a
   host typed with any other change, such as a new address. **`endedBy` says
   [who or what ended it](spec.md#who-or-what-ended-it)**, as `{ type, userId, name, rule }`, or `null` when nothing did.
@@ -263,7 +261,7 @@ An error is `{ "error": { "code", "message", "issues" } }`, as in the other feat
 | 404 `NOT_FOUND`       | It isn't there, or they can't know that it is                                                                                                                                                                                                       |
 | 409 `TAKEN`           | The time was just taken, or a host or a resource was. Also when a resource is closed then                                                                                                                                                           |
 | 409 `FULL`            | The class is full, or its waitlist is when they asked to wait                                                                                                                                                                                       |
-| 409 `CLOSED`          | Booking isn't open now, or it's too late to move, cancel or answer                                                                                                                                                                                  |
+| 409 `CLOSED`          | Booking isn't open now, or it's too late to move, cancel or answer. Also when someone asks to wait for a full class whose waitlist has closed                                                                                                       |
 | 409 `CONFLICT`        | Anything else that has changed, such as an old `requestId`, one date of a class that's only booked as a whole, a class that moved since the page showed it, one too busy to join right now, or an `Idempotency-Key` that belongs to another booking |
 | 415                   | A write that isn't JSON, which is how a form on another site would look                                                                                                                                                                             |
 | 429 `RATE_LIMITED`    | The app's own limit, from `hooks.before`                                                                                                                                                                                                            |
@@ -283,9 +281,8 @@ were checked:
 - 400, 401, 403, 404, 405, 409 and 415 come back when they should
 - a booking's key is refused in the address, and never shown by `getBooking`
 
-**The calls that are built are tested the same way**, over HTTP with their own methods and paths. What's
-[still to come](#calls-still-to-come) had only its types tried: the waitlist, promoting someone, and resources with the
-hours of locations.
+**The calls that are built are tested the same way**, over HTTP with their own methods and paths. Of resources, with the
+hours of locations, only the types were tried.
 
 ## What core needs
 

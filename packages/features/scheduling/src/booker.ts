@@ -1,16 +1,17 @@
 // Who a booking is for, and what the call that makes one answers.
 import { showBooking, standingsIn, withClasses, type OpenBooking } from "./access.js"
-import { byStaff, claim, logEvent, send, type Draft } from "./change.js"
+import { byStaff, changePlace, claim, logEvent, send, type Draft } from "./change.js"
 import { toText } from "./changesIn.js"
 import { membersAmong, requireActor, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
+import { isNewBooking } from "./filters.js"
 import type { Parsed } from "./inputs.js"
 import { loadBooking, peopleIn, readDirectory, type BookedEvent, type LoadedBooking, type LoadedEvent } from "./load.js"
-import { aboutBooking } from "./messages.js"
+import { aboutBooking, aboutConfirmed, aboutWaiting } from "./messages.js"
 import { addBooking, toBooker, type Booker } from "./newEvent.js"
 import type { Refusal } from "./notice.js"
 import { addPlace, holdHosts, holdOf } from "./places.js"
-import type { Booking, BookingEvent, Overlap } from "./records.js"
+import type { Booking, BookingEvent, BookingStatus, Overlap } from "./records.js"
 import { askHosts } from "./requests.js"
 import { bookingModel, logModel, type BookingRow, type LogRow } from "./schema.js"
 
@@ -83,10 +84,7 @@ export async function findFirst(
   const [entry, loaded] = await Promise.all([
     db.findOne<LogRow>({
       model: logModel,
-      where: [
-        { field: "bookingId", value: booking.id },
-        { field: "type", value: "booked" }
-      ]
+      where: [{ field: "bookingId", value: booking.id }, isNewBooking]
     }),
     loadBooking(engine, booking.id)
   ])
@@ -147,6 +145,8 @@ export type NewDate = {
   isNew: boolean
   /** Whether a host has to say yes. */
   isRequest: boolean
+  /** Whether it's full, and they wait for a place. */
+  waits?: boolean
 }
 
 /** Makes a booking with a place in one or more events, and asks about all of them at once when a host has to say yes. */
@@ -159,28 +159,33 @@ export function placeBooker(
   if (idempotencyKey !== null) {
     claim(draft, bookingModel, [{ field: "idempotencyKey", value: idempotencyKey }])
   }
-  const placed = dates.map(({ loaded, ...how }) => ({
-    ...how,
-    others: how.isNew ? null : holdOf(loaded),
-    loaded: addPlace(draft, loaded, booking, { status: "confirmed", takesNumber: true })
-  }))
+  const details = request === null ? null : { request }
+  const placed = dates.map(({ loaded, waits = false, ...how }) => {
+    const ahead = waits ? loaded.crowd.waiting : 0
+    const status = waits ? "waitlisted" : "confirmed"
+    const one = addPlace(draft, loaded, booking, { status, takesNumber: !waits })
+    return { ...how, waits, others: how.isNew ? null : holdOf(loaded), loaded: { ...one, ahead } }
+  })
   askHosts(
     draft,
-    placed.filter(({ isRequest }) => isRequest)
+    placed.filter(({ isRequest, waits }) => isRequest && !waits)
   )
-  for (const { loaded, isRequest } of placed) {
+  for (const { loaded, isRequest, waits } of placed) {
+    if (waits) {
+      logEvent(draft, loaded.event, "waitlisted", { bookingId: booking.id, details })
+      // The numbers of an event go up, so this says who came first.
+      changePlace(draft, loaded.place, { waitNumber: loaded.event.lastNumber })
+      continue
+    }
     if (!isRequest) {
       holdHosts(draft, loaded, "forGood")
     }
-    logEvent(draft, loaded.event, "booked", {
-      bookingId: booking.id,
-      details: request === null ? null : { request }
-    })
+    logEvent(draft, loaded.event, "booked", { bookingId: booking.id, details })
   }
   return placed.map(({ loaded }) => loaded)
 }
 
-/** Tells the app about a booking that was made. With some dates that a host has to confirm, those are apart. */
+/** Tells the app about a booking that was made. The dates that a host has to confirm, or that are full, are apart. */
 export function sendNew(
   draft: Draft,
   events: BookedEvent[],
@@ -188,21 +193,19 @@ export function sendNew(
   others: readonly BookedEvent[] = []
 ): LoadedBooking {
   const loaded: LoadedBooking = { booking: events[0]!.booking, events, invitationComment: null }
-  const isAsked = ({ place }: BookedEvent) => place.status === "pending"
-  const about = (dates: readonly BookedEvent[], before: object) =>
-    aboutBooking(
-      draft.engine,
-      loaded,
-      directory,
-      dates.map((date) => ({ loaded: date, before })),
-      others
-    )
-  const [asked, confirmed] = [events.filter(isAsked), events.filter((date) => !isAsked(date))]
+  const { engine } = draft
+  const withStatus = (status: BookingStatus) => events.filter(({ place }) => place.status === status)
+  const [asked, confirmed, waiting] = [withStatus("pending"), withStatus("confirmed"), withStatus("waitlisted")]
   if (confirmed.length > 0) {
-    send(draft, "booking.confirmed", about(confirmed, { previousStatus: null }))
+    const dates = confirmed.map((date) => ({ loaded: date, before: { previousStatus: null } }))
+    send(draft, "booking.confirmed", aboutConfirmed(engine, loaded, directory, dates, others))
   }
   if (asked.length > 0) {
-    send(draft, "booking.requested", about(asked, {}))
+    const dates = asked.map((date) => ({ loaded: date, before: {} }))
+    send(draft, "booking.requested", aboutBooking(engine, loaded, directory, dates, others))
+  }
+  if (waiting.length > 0) {
+    send(draft, "waitlist.joined", aboutWaiting(engine, loaded, directory, waiting))
   }
   return loaded
 }

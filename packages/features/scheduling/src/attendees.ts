@@ -1,7 +1,7 @@
 // Who's in an event, for its hosts and for each other, and who came.
-import type { Where } from "better-apps"
-import { isStaff, openEvent, type OpenEvent } from "./access.js"
-import { byStaff, makeChange, send } from "./change.js"
+import type { CountGroup, Where } from "better-apps"
+import { isStaff, knowsWhere, openEvent, type OpenEvent } from "./access.js"
+import { byStaff, send } from "./change.js"
 import { requireStaffOf } from "./changeEvent.js"
 import type { Config } from "./config.js"
 import { decodeCursor, pageLimit, toPage } from "./cursor.js"
@@ -9,7 +9,18 @@ import { engineOf, findIn, isPresent, requireActor, type Context, type Engine } 
 import { forbid, SchedulingError } from "./errors.js"
 import { whereAnswer } from "./filters.js"
 import type { Parsed } from "./inputs.js"
-import { endIfRunOut, isBooked, isPartOfIt, partOfIt, withBookings, withoutRunOut } from "./load.js"
+import {
+  countAhead,
+  endIfRunOut,
+  isBooked,
+  isInWhole,
+  isPartOfIt,
+  partOfIt,
+  withBookings,
+  withoutRunOut,
+  type LoadedSeries
+} from "./load.js"
+import { makeChange } from "./makeChange.js"
 import { hasStarted, refuse } from "./notice.js"
 import { pagesOf } from "./pagesOf.js"
 import type { Attendee, AttendeeCounts, BookingStatus } from "./records.js"
@@ -25,46 +36,103 @@ import {
 } from "./schema.js"
 import { openSeries } from "./seriesAccess.js"
 import { toAttendee, toEvent, toMember } from "./views.js"
+import { classWaitlistCloses, isOnWaitlist, isWaitlistClosed, waitlistCloses } from "./waitlistTime.js"
 
 const inEvent = ({ id }: Pick<EventRow, "id">): Where[] => [
   { field: "eventId", value: id },
   { field: "role", value: "attendee" }
 ]
 
-/** The statuses that rows have for the ones that are asked for. In a cancelled event, everyone's place is cancelled. */
-function savedAs(asked: readonly BookingStatus[], isCancelled: boolean): BookingStatus[] {
-  const isIn = (status: BookingStatus) => partOfIt.some((one) => one === status)
-  const kept = asked.filter((status) => !isCancelled || !isIn(status))
-  return isCancelled && asked.includes("cancelled") ? [...kept, ...partOfIt] : kept
+/** Who's listed unless a call asks for others: everyone who's in it or was asked to come, and not who's waiting. */
+const listed = partOfIt.filter((status) => status !== "waitlisted")
+
+/** What everyone's status in an event or a class goes by, besides their own row. */
+type Standing = {
+  isCancelled: boolean
+  /** Whether it ended because nobody answered, so everyone who still waited in it is declined. */
+  isUnanswered: boolean
+  /** Whether nobody waits for a place in it any more. */
+  isClosed: boolean
 }
 
-/** Tells the requests that ran out from everyone else. They're declined, also before their timer has saved that. */
-function splitByEnd(
-  { status, endedBy }: Pick<EventRow, "status" | "endedBy">,
-  now: Date
-): { ranOut: Where[]; others: Where[] } {
-  const isWaiting: Where = { field: "status", value: "pending" }
-  const isNotWaiting: Where = { field: "status", operator: "ne", value: "pending" }
-  // The event ended because nobody answered, so everyone who still waited in it is declined.
-  if (status === "cancelled" && endedBy === "noAnswer") {
-    return { ranOut: [isWaiting], others: [isNotWaiting] }
+const standingOf = (event: EventRow, series: LoadedSeries | null, now: Date): Standing => ({
+  isCancelled: event.status === "cancelled",
+  isUnanswered: event.status === "cancelled" && event.endedBy === "noAnswer",
+  isClosed: isWaitlistClosed(waitlistCloses({ event, series }), now)
+})
+
+const standingOfClass = (series: SeriesRow, now: Date): Standing => ({
+  isCancelled: series.status === "cancelled",
+  isUnanswered: false,
+  isClosed: isWaitlistClosed(classWaitlistCloses(series), now)
+})
+
+/** What someone's status is, by the one that's saved, while their time to answer isn't up. */
+function shownAs(status: BookingStatus, { isCancelled, isUnanswered, isClosed }: Standing): BookingStatus {
+  if (status === "pending" && isUnanswered) {
+    return "declined"
   }
-  return {
-    ranOut: [isWaiting, { field: "answerBy", operator: "lte", value: now }],
-    others: [
-      { ...isNotWaiting, connector: "OR" },
-      { field: "answerBy", value: null, connector: "OR" },
-      { field: "answerBy", operator: "gt", value: now, connector: "OR" }
-    ]
-  }
+  const isOver = isCancelled ? isPartOfIt({ status }) : isClosed && isOnWaitlist(status)
+  return isOver ? "cancelled" : status
 }
+
+/** What becomes of someone's status once their time to answer is up, also before a timer has saved that. */
+const onceRunOut = { pending: "declined", offered: "cancelled" } as const satisfies Partial<
+  Record<BookingStatus, BookingStatus>
+>
+const canRunOut = Object.keys(onceRunOut) as (keyof typeof onceRunOut)[]
+
+/** Tells who ran out of time from everyone else. */
+const splitByEnd = (now: Date): { ranOut: Where[]; others: Where[] } => ({
+  ranOut: [
+    { field: "status", operator: "in", value: canRunOut },
+    { field: "answerBy", operator: "lte", value: now }
+  ],
+  others: [
+    { field: "status", operator: "not_in", value: canRunOut, connector: "OR" },
+    { field: "answerBy", value: null, connector: "OR" },
+    { field: "answerBy", operator: "gt", value: now, connector: "OR" }
+  ]
+})
 
 /** The ways that a row can have one of some statuses. There are none when nothing was asked for. */
-function waysToHave(statuses: readonly BookingStatus[], { ranOut, others }: ReturnType<typeof splitByEnd>): Where[][] {
+function waysToHave(asked: readonly BookingStatus[], standing: Standing, now: Date): Where[][] {
+  const { ranOut, others } = splitByEnd(now)
+  const saved = [...partOfIt, "declined" as const, "cancelled" as const]
+  const inTime = saved.filter((status) => asked.includes(shownAs(status, standing)))
+  const late = canRunOut.filter((status) => asked.includes(onceRunOut[status]))
+  const isOneOf = (value: readonly BookingStatus[]): Where => ({ field: "status", operator: "in", value })
   return [
-    ...(statuses.length === 0 ? [] : [[{ field: "status", operator: "in" as const, value: statuses }, ...others]]),
-    ...(statuses.includes("declined") ? [ranOut] : [])
+    ...(inTime.length === 0 ? [] : [[isOneOf(inTime), ...others]]),
+    ...(late.length === 0 ? [] : [[isOneOf(late), ...ranOut]])
   ]
+}
+
+const noStatuses = (): Record<BookingStatus, number> => ({
+  confirmed: 0,
+  offered: 0,
+  pending: 0,
+  waitlisted: 0,
+  invited: 0,
+  declined: 0,
+  cancelled: 0
+})
+
+/** Works out how many people are ahead of each of some rows that are waiting. */
+async function readAhead(
+  engine: Engine,
+  id: string,
+  rows: readonly Pick<AttendeeRow, "status" | "waitNumber">[],
+  what: "event" | "class"
+): Promise<(row: Pick<AttendeeRow, "waitNumber">) => number> {
+  const waiting = rows.flatMap(({ status, waitNumber }) =>
+    status === "waitlisted" && waitNumber !== null ? [{ id, waitNumber }] : []
+  )
+  if (waiting.length === 0) {
+    return () => 0
+  }
+  const aheadOf = await countAhead(engine, waiting, what)
+  return ({ waitNumber }) => (waitNumber === null ? 0 : aheadOf({ id, waitNumber }))
 }
 
 /** Text in one of these fields. */
@@ -76,29 +144,38 @@ const inOrder = [
   { field: "id", direction: "asc" }
 ] as const
 
+/** Counts whoever ran out of time, by what they had until then. */
+function countRunOut({ status }: Pick<AttendeeCounts, "status">, late: readonly CountGroup[]): void {
+  for (const { group, count } of late) {
+    status[onceRunOut[group["status"] as keyof typeof onceRunOut]] += count
+  }
+}
+
+/** Whether what someone answered counts. While they wait for a place, nobody expects them. */
+const isComing = (status: BookingStatus, { isClosed }: Standing): boolean =>
+  isPartOfIt({ status }) && status !== "waitlisted" && !(status === "offered" && isClosed)
+
 /** How many people have each status, gave each answer, and came. Everyone counts, whatever was asked for. */
-async function countAttendees({ db, now }: Engine, event: EventRow): Promise<AttendeeCounts> {
-  const { ranOut, others } = splitByEnd(event, now)
-  const [groups, declined] = await Promise.all([
+async function countAttendees({ db, now }: Engine, event: EventRow, standing: Standing): Promise<AttendeeCounts> {
+  const { ranOut, others } = splitByEnd(now)
+  const [groups, late] = await Promise.all([
     db.countGroups({
       model: attendeeModel,
       where: [...inEvent(event), ...others],
       groupBy: ["status", "answer", "attended"]
     }),
-    db.count({ model: attendeeModel, where: [...inEvent(event), ...ranOut] })
+    db.countGroups({ model: attendeeModel, where: [...inEvent(event), ...ranOut], groupBy: ["status"] })
   ])
   const counts: AttendeeCounts = {
-    status: { confirmed: 0, pending: 0, invited: 0, declined, cancelled: 0 },
+    status: noStatuses(),
     answer: { yes: 0, no: 0, maybe: 0, none: 0 },
     attended: { true: 0, false: 0, none: 0 }
   }
+  countRunOut(counts, late)
   for (const { group, count } of groups) {
-    const place = group as Pick<AttendeeRow, "status" | "answer" | "attended">
-    const { status, answer, attended } = place
-    const isIn = isPartOfIt(place)
-    // Only a host's row is ever `replaced`.
-    counts.status[status === "replaced" || (isIn && event.status === "cancelled") ? "cancelled" : status] += count
-    if (isIn) {
+    const { status, answer, attended } = group as Pick<AttendeeRow, "answer" | "attended"> & { status: BookingStatus }
+    counts.status[shownAs(status, standing)] += count
+    if (isComing(status, standing)) {
       counts.answer[answer ?? "none"] += count
       counts.attended[attended === null ? "none" : (String(attended) as "true" | "false")] += count
     }
@@ -111,6 +188,7 @@ const nameOf = ({ id, name }: Attendee): Attendee => ({
   id,
   name,
   status: null,
+  waitlistPosition: null,
   bookingId: null,
   userId: null,
   email: null,
@@ -128,7 +206,8 @@ function requireSeen(engine: Engine, { loaded, standing }: OpenEvent, input: Par
   if (isStaff(standing)) {
     return
   }
-  const isInIt = standing.isBooker && isBooked(loaded) && isPartOfIt(loaded.place)
+  // Whoever still waits for a place sees nobody's name yet.
+  const isInIt = standing.isBooker && isBooked(loaded) && knowsWhere(loaded.place)
   if (!isInIt || !loaded.event.settings.showAttendees) {
     if (!isInIt) {
       requireActor(engine)
@@ -166,12 +245,12 @@ export async function listAttendees(
   const { eventId, key, status, answer, attended, search, cursor, limit } = input
   const opened = await openEvent(engine, eventId, { key })
   requireSeen(engine, opened, input)
-  const { event } = opened.loaded
+  const { event, series } = opened.loaded
   const isForStaff = isStaff(opened.standing)
   const after = cursor === undefined ? undefined : decodeCursor(cursor)
-  const statuses = savedAs(isForStaff ? (status ?? partOfIt) : ["confirmed"], event.status === "cancelled")
+  const standing = standingOf(event, series, engine.now)
   const named = containsText(isForStaff ? ["name", "email"] : ["name"], search ?? "")
-  const ways = waysToHave(statuses, splitByEnd(event, engine.now))
+  const ways = waysToHave(isForStaff ? (status ?? listed) : ["confirmed"], standing, engine.now)
   const readRows = async () =>
     ways.length === 0 || answer?.length === 0
       ? []
@@ -190,11 +269,16 @@ export async function listAttendees(
         })
   const [rows, counts] = await Promise.all([
     readRows(),
-    isForStaff && cursor === undefined ? countAttendees(engine, event) : null
+    isForStaff && cursor === undefined ? countAttendees(engine, event, standing) : null
   ])
   const { page, cursor: next } = toPage(rows, limit, ({ createdAt }) => createdAt)
-  page.forEach((row) => endIfRunOut(row, event, engine.now))
-  const attendees = (await withBookings(engine, page)).map((one) => toAttendee(event, one))
+  page.forEach((row) => endIfRunOut(row, opened.loaded, engine.now))
+  const isWhole = isInWhole(opened.loaded)
+  const [people, aheadOf] = await Promise.all([
+    withBookings(engine, page),
+    readAhead(engine, isWhole ? series!.series.id : event.id, page, isWhole ? "class" : "event")
+  ])
+  const attendees = people.map((one) => toAttendee(event, one, aheadOf(one.place)))
   return { attendees: isForStaff ? attendees : attendees.map(nameOf), counts, cursor: next }
 }
 
@@ -213,28 +297,24 @@ async function readAnsweredDate({ db, now }: Engine, seriesId: string): Promise<
 /** How many people in a class have each status, and gave each answer for one of its dates. */
 async function countInClass(
   { db, now }: Engine,
-  { id, status: has }: SeriesRow,
+  { id }: SeriesRow,
+  standing: Standing,
   answered: EventRow | null
 ): Promise<SeriesAttendeeCounts> {
   const inClass: Where = { field: "seriesId", value: id }
-  const { ranOut, others } = splitByEnd({ status: "scheduled", endedBy: null }, now)
-  const isIn: Where = { field: "status", operator: "in", value: partOfIt }
-  const [statuses, declined, answers] = await Promise.all([
+  const { ranOut, others } = splitByEnd(now)
+  const coming: Where = { field: "status", operator: "in", value: listed.filter((one) => isComing(one, standing)) }
+  const [statuses, late, answers] = await Promise.all([
     db.countGroups({ model: bookingModel, where: [inClass, ...others], groupBy: ["status"] }),
-    db.count({ model: bookingModel, where: [inClass, ...ranOut] }),
+    db.countGroups({ model: bookingModel, where: [inClass, ...ranOut], groupBy: ["status"] }),
     answered
-      ? db.countGroups({ model: attendeeModel, where: [...inEvent(answered), isIn, ...others], groupBy: ["answer"] })
+      ? db.countGroups({ model: attendeeModel, where: [...inEvent(answered), coming, ...others], groupBy: ["answer"] })
       : []
   ])
-  const counts: SeriesAttendeeCounts = {
-    status: { confirmed: 0, pending: 0, invited: 0, declined, cancelled: 0 },
-    answer: { yes: 0, no: 0, maybe: 0, none: 0 }
-  }
+  const counts: SeriesAttendeeCounts = { status: noStatuses(), answer: { yes: 0, no: 0, maybe: 0, none: 0 } }
+  countRunOut(counts, late)
   for (const { group, count } of statuses) {
-    const booking = group as Pick<AttendeeRow, "status">
-    counts.status[
-      booking.status === "replaced" || (has === "cancelled" && isPartOfIt(booking)) ? "cancelled" : booking.status
-    ] += count
+    counts.status[shownAs(group["status"] as BookingStatus, standing)] += count
   }
   for (const { group, count } of answers) {
     counts.answer[(group as Pick<AttendeeRow, "answer">).answer ?? "none"] += count
@@ -248,7 +328,7 @@ export async function listSeriesAttendees(
   input: Parsed<"listSeriesAttendees">
 ): Promise<SeriesAttendeePage> {
   const engine = engineOf(config, context)
-  const { seriesId, status = partOfIt, answer, search, cursor, limit } = input
+  const { seriesId, status = listed, answer, search, cursor, limit } = input
   const { loaded, standing } = await openSeries(engine, seriesId)
   if (!isStaff(standing)) {
     requireActor(engine)
@@ -262,10 +342,8 @@ export async function listSeriesAttendees(
     )
   }
   const after = cursor === undefined ? undefined : decodeCursor(cursor)
-  const ways = waysToHave(
-    savedAs(status, series.status === "cancelled"),
-    splitByEnd({ status: "scheduled", endedBy: null }, engine.now)
-  )
+  const inClass = standingOfClass(series, engine.now)
+  const ways = waysToHave(status, inClass, engine.now)
   const answered = await readAnsweredDate(engine, seriesId)
   const hasAnswered = (about: EventRow, one: NonNullable<typeof answer>): Where => ({
     from: attendeeModel,
@@ -287,21 +365,25 @@ export async function listSeriesAttendees(
           after: after && { createdAt: after.time, id: after.id },
           limit: pageLimit(limit) + 1
         }),
-    cursor === undefined ? countInClass(engine, series, answered) : null
+    cursor === undefined ? countInClass(engine, series, inClass, answered) : null
   ])
   const { page, cursor: next } = toPage(rows, limit, ({ createdAt }) => createdAt)
-  const places = answered
-    ? await findIn<AttendeeRow>(
-        engine.db,
-        attendeeModel,
-        "bookingId",
-        page.map(({ id }) => id),
-        [{ field: "eventId", value: answered.id }]
-      )
-    : []
+  page.forEach((booking) => withoutRunOut(booking, series, engine.now))
+  const [places, aheadOf] = await Promise.all([
+    answered
+      ? findIn<AttendeeRow>(
+          engine.db,
+          attendeeModel,
+          "bookingId",
+          page.map(({ id }) => id),
+          [{ field: "eventId", value: answered.id }]
+        )
+      : [],
+    readAhead(engine, seriesId, page as (BookingRow & { status: BookingStatus })[], "class")
+  ])
   const placeOf = new Map(places.map((place) => [place.bookingId, place]))
   return {
-    attendees: page.map((booking) => toMember(series, withoutRunOut(booking, engine.now), placeOf.get(booking.id))),
+    attendees: page.map((booking) => toMember(series, booking, placeOf.get(booking.id), aheadOf(booking))),
     counts,
     cursor: next
   }
@@ -330,8 +412,12 @@ export async function markAttendance(
   const isMarked: Where[] = [
     ...inEvent(event),
     { field: "startTime", value: event.startTime },
-    { field: "status", operator: "in", value: partOfIt },
-    ...splitByEnd(event, engine.now).others
+    {
+      field: "status",
+      operator: "in",
+      value: listed.filter((one) => isComing(one, standingOf(event, loaded.series, engine.now)))
+    },
+    ...splitByEnd(engine.now).others
   ]
   const rows = await findIn<AttendeeRow>(
     engine.db,
@@ -359,13 +445,13 @@ export async function markAttendance(
         changed.forEach(({ place }) => Object.assign(place, { attended: wanted.get(place.id) ?? null }))
         send(draft, "attendance.marked", {
           event: toEvent(loaded, directory),
-          attendees: changed.map((one) => toAttendee(event, one))
+          attendees: changed.map((one) => toAttendee(event, one, 0))
         })
       },
       byStaff(engine)
     )
   }
-  return { attendees: people.map((one) => toAttendee(event, one)) }
+  return { attendees: people.map((one) => toAttendee(event, one, 0)) }
 }
 
 /** The people in one statement. D1 takes 100 values in it, and the rest of it has some too. */

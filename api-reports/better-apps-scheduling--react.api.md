@@ -119,6 +119,7 @@ export type SchedulingHooks<App = BetterApp> = {
         decline(input?: {
             reason?: string | undefined;
         }): Written<App, "answerRequest">;
+        promote(input?: OneDate): Written<App, "promoteBooking">;
     };
     useBookings(filter?: ReadInput<App, "listBookings"> | null): PagedResult & WriteResult & {
         bookings: Field<App, "listBookings", "bookings">;
@@ -167,10 +168,12 @@ export type SchedulingHooks<App = BetterApp> = {
         attendees: Field<App, "listAttendees", "attendees">;
         counts: Field<App, "listAttendees", "counts">;
         mark(attendees: Listed | readonly Listed[], attended: boolean | null): Written<App, "markAttendance">;
+        promote(attendee: OfBooking): Written<App, "promoteBookingEvent">;
     };
-    useAttendees(target: SeriesAttendeesTarget, filter?: SeriesAttendeesFilter<App>): PagedResult & {
+    useAttendees(target: SeriesAttendeesTarget, filter?: SeriesAttendeesFilter<App>): PagedResult & WriteResult & {
         attendees: Field<App, "listSeriesAttendees", "attendees">;
         counts: Field<App, "listSeriesAttendees", "counts">;
+        promote(attendee: OfBooking): Written<App, "promoteBooking">;
     };
     useEventType(eventTypeId: string | null): ReadResult & WriteResult & {
         eventType: Field<App, "getEventType", "eventType"> | null;
@@ -219,14 +222,15 @@ export type WriteResult = {
 
 // Warnings were encountered during analysis:
 //
-// dist/react.d.ts:109:5 - (ae-forgotten-export) The symbol "Times" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:109:5 - (ae-forgotten-export) The symbol "SlotOf" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:113:9 - (ae-forgotten-export) The symbol "Written" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:119:9 - (ae-forgotten-export) The symbol "Field" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:122:9 - (ae-forgotten-export) The symbol "ShownViewer" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:123:9 - (ae-forgotten-export) The symbol "OneDate" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:145:9 - (ae-forgotten-export) The symbol "Requested" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:150:9 - (ae-forgotten-export) The symbol "Listed" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:113:5 - (ae-forgotten-export) The symbol "Times" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:113:5 - (ae-forgotten-export) The symbol "SlotOf" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:117:9 - (ae-forgotten-export) The symbol "Written" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:123:9 - (ae-forgotten-export) The symbol "Field" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:126:9 - (ae-forgotten-export) The symbol "ShownViewer" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:127:9 - (ae-forgotten-export) The symbol "OneDate" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:154:9 - (ae-forgotten-export) The symbol "Requested" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:159:9 - (ae-forgotten-export) The symbol "Listed" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:222:9 - (ae-forgotten-export) The symbol "OfBooking" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 

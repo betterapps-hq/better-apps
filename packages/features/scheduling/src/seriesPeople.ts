@@ -1,9 +1,20 @@
 // What a change to a series does to the people in its dates: when they're busy, and what they hear. The dates and their
 // hosts change at once. Very many people can be in them, so those follow a part at a time.
-import type { Where, WriteOperation } from "better-apps"
-import { changeForEveryone, changePlace, log, logSeries, makeChange, send, type Draft } from "./change.js"
+import type { Where } from "better-apps"
+import {
+  bringStart,
+  changeForEveryone,
+  changePlace,
+  changePlaces,
+  log,
+  logSeries,
+  send,
+  type Draft,
+  type EveryonesUpdate
+} from "./change.js"
 import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
 import {
+  emptyCrowd,
   endIfRunOut,
   forgetOldTime,
   isPartOfIt,
@@ -20,8 +31,9 @@ import {
   type LoadedSeries,
   type Placed
 } from "./load.js"
-import { aboutBooking, toPersonIn } from "./messages.js"
-import { addPlace } from "./places.js"
+import { makeChange } from "./makeChange.js"
+import { aboutConfirmed, toPersonIn } from "./messages.js"
+import { addPlace, setPlace } from "./places.js"
 import type { BookingStatus } from "./records.js"
 import {
   attendeeModel,
@@ -33,7 +45,7 @@ import {
   type EventRow
 } from "./schema.js"
 import { firstStatus, toPlaceStatus } from "./views.js"
-import { noLonger } from "./wholeClass.js"
+import { hopeful, isHopeful, noLonger } from "./wholeClass.js"
 
 /** What a change to a series still has to do for the people in its dates. It's kept as JSON between two parts. */
 export type Reach = {
@@ -63,8 +75,6 @@ export type Reach = {
   /** The bookings of the next parts, when they're known. */
   ahead: string[][]
 }
-
-const nobody = { coming: 0, taken: 0, most: 0 }
 
 /** How many parts are looked up at once. Finding the next booking reads every place in the dates. */
 const partsAhead = 20
@@ -160,11 +170,17 @@ function inParts(bookings: readonly { id: string; size: number }[], most: number
 
 type OnDate = { date: HostedEvent; placed: Placed }
 
+/** Who's part of an event and has no place that a host's yes to another time could be about. */
+const withoutPlace = ["offered", "waitlisted", "invited"] as const satisfies readonly BookingStatus[]
+
 /**
  * Gives people the times their dates have now. What a row says is looked at again when it's saved, so someone who gives
  * up their place at this moment doesn't get it back.
  */
 function bringPeople(draft: Draft, places: readonly OnDate[], { isWhole, reason, changedAt }: Reach): void {
+  if (places.length === 0) {
+    return
+  }
   const { now } = draft.engine
   const byEvent = new Map<string, { event: EventRow; ids: string[] }>()
   for (const { date, placed } of places) {
@@ -174,44 +190,40 @@ function bringPeople(draft: Draft, places: readonly OnDate[], { isWhole, reason,
   }
   const all = [...byEvent.values()]
   const on = all.filter(({ event }) => event.status === "scheduled")
-  const change = (ids: string[], where: Where[], update: Partial<AttendeeRow>): WriteOperation => ({
-    type: "updateMany",
-    model: attendeeModel,
-    where: [{ field: "id", operator: "in", value: ids }, ...where],
-    update
-  })
+  const change = (ids: string[], where: Where[], update: EveryonesUpdate) =>
+    changePlaces(draft, [{ field: "id", operator: "in", value: ids }, ...where], update)
   const time = { attended: null, reason, updatedAt: now }
   const { proposedStartTime, proposedEndTime, answeredAt } = forgetOldTime
   const forgotten = { proposedStartTime, proposedEndTime, answeredAt }
   const since = new Date(changedAt)
   const hasPlace = { status: "confirmed", answerBy: null } as const
-  draft.first.push(
-    ...all.map(({ event: { startTime }, ids }) => change(ids, [], { startTime })),
-    ...on.map(({ event: { startTime, endTime }, ids }) => {
-      const isIn: Where = { field: "status", operator: "in", value: ["confirmed", "pending"] }
-      const busy = { busyFrom: startTime, busyTo: endTime }
-      return isWhole
-        ? change(ids, [isIn, { field: "answer", operator: "in", value: ["yes", "maybe"] }], busy)
-        : change(ids, [isIn, ...notRunOut(now)], { ...time, ...busy, ...hasPlace, endedBy: null, endedById: null })
-    }),
-    ...on.map(({ ids }) =>
-      change(ids, [{ field: "status", operator: "in", value: isWhole ? partOfIt : ["invited"] }], time)
-    ),
-    change(
-      on.flatMap(({ ids }) => ids),
-      [
-        { field: "status", operator: "in", value: isWhole ? partOfIt : ["confirmed", "invited"] },
-        { field: "answeredAt", operator: "lte", value: since }
-      ],
-      forgotten
-    )
+  all.forEach(({ event, ids }) => bringStart(draft, event, ids))
+  for (const { event, ids } of on) {
+    const isIn: Where = { field: "status", operator: "in", value: ["confirmed", "pending"] }
+    const busy = { busyFrom: event.startTime, busyTo: event.endTime }
+    if (isWhole) {
+      change(ids, [isIn, { field: "answer", operator: "in", value: ["yes", "maybe"] }], busy)
+    } else {
+      change(ids, [isIn, ...notRunOut(now)], { ...time, ...busy, ...hasPlace, endedBy: null, endedById: null })
+    }
+  }
+  for (const { ids } of on) {
+    change(ids, [{ field: "status", operator: "in", value: isWhole ? partOfIt : withoutPlace }], time)
+  }
+  change(
+    on.flatMap(({ ids }) => ids),
+    [
+      { field: "status", operator: "in", value: isWhole ? partOfIt : ["confirmed", ...withoutPlace] },
+      { field: "answeredAt", operator: "lte", value: since }
+    ],
+    forgotten
   )
   for (const { date, placed } of places) {
     const { place } = placed
     const { event } = date
     const isIn = place.status === "confirmed" || place.status === "pending"
     Object.assign(place, { startTime: event.startTime })
-    if (event.status === "scheduled" && (isIn || place.status === "invited")) {
+    if (event.status === "scheduled" && isPartOfIt(place)) {
       const isBefore = place.answeredAt !== null && place.answeredAt <= since
       Object.assign(place, time, isIn && !isWhole ? hasPlace : {}, isBefore ? forgotten : {})
     }
@@ -237,56 +249,37 @@ function freeMembers(draft: Draft, places: readonly OnDate[], { reason, by, isOv
   const { now } = draft.engine
   const free = { busyFrom: null, busyTo: null, updatedAt: now }
   const isIn = places.filter(({ placed }) => isPartOfIt(placed.place)).map(({ placed }) => placed)
-  const asked = isOver ? isIn.filter(({ place }) => place.status === "pending") : []
+  const asked = isOver ? isIn.filter(({ place }) => isHopeful(place)) : []
   if (isIn.length > 0) {
-    draft.first.push({
-      type: "updateMany",
-      model: attendeeModel,
-      where: [{ field: "id", operator: "in", value: isIn.map(({ place }) => place.id) }],
-      update: free
-    })
+    changePlaces(draft, [{ field: "id", operator: "in", value: isIn.map(({ place }) => place.id) }], free)
   }
   if (asked.length > 0) {
     const ending = noLonger({ reason, endedBy: by.changedBy, endedById: by.userId })
     const ids = unique(asked.map(({ booking }) => booking.id))
-    const isAsked: Where = { field: "status", value: "pending" }
-    draft.first.push(
-      // Also on the dates that were cancelled before.
-      {
-        type: "updateMany",
-        model: attendeeModel,
-        where: [{ field: "bookingId", operator: "in", value: ids }, isAsked],
-        update: { ...free, ...ending }
-      },
-      {
-        type: "updateMany",
-        model: bookingModel,
-        where: [{ field: "id", operator: "in", value: ids }, isAsked],
-        update: { ...ending, updatedAt: now }
-      }
-    )
+    const isAsked: Where = { field: "status", operator: "in", value: hopeful }
+    // Also on the dates that were cancelled before.
+    changePlaces(draft, [{ field: "bookingId", operator: "in", value: ids }, isAsked], { ...free, ...ending })
+    draft.first.push({
+      type: "updateMany",
+      model: bookingModel,
+      where: [{ field: "id", operator: "in", value: ids }, isAsked],
+      update: { ...ending, updatedAt: now }
+    })
     asked.forEach(({ place, booking }) => [place, booking].forEach((one) => Object.assign(one, ending)))
   }
 }
 
-/** Frees people whose dates were cancelled. Whoever still waited for a yes never had a place. */
+/** Frees people whose dates were cancelled. Whoever still waited for a yes, or on a waitlist, never had a place. */
 function freePeople(draft: Draft, places: readonly OnDate[], { reason, by, waiting }: Reach): void {
   const { now } = draft.engine
   const free = { busyFrom: null, busyTo: null, answerBy: null, updatedAt: now }
   const ending = { ...free, status: "cancelled", reason, endedBy: by.changedBy, endedById: by.userId } as const
   const idsWith = (isOne: (one: OnDate) => boolean) => places.filter(isOne).map(({ placed }) => placed.place.id)
   const isWaiting = ({ date, placed }: OnDate) => placed.place.status === "declined" && waiting.includes(date.event.id)
-  const change = (ids: string[], status: AttendeeRow["status"][], update: Partial<AttendeeRow>) => {
+  const change = (ids: string[], status: AttendeeRow["status"][], update: EveryonesUpdate) => {
     if (ids.length > 0) {
-      draft.first.push({
-        type: "updateMany",
-        model: attendeeModel,
-        where: [
-          { field: "id", operator: "in", value: ids },
-          { field: "status", operator: "in", value: status }
-        ],
-        update
-      })
+      const isStill: Where = { field: "status", operator: "in", value: status }
+      changePlaces(draft, [{ field: "id", operator: "in", value: ids }, isStill], update)
     }
   }
   change(
@@ -294,10 +287,10 @@ function freePeople(draft: Draft, places: readonly OnDate[], { reason, by, waiti
     ["confirmed", "invited"],
     free
   )
-  const over = places.filter((one) => one.placed.place.status === "pending" || isWaiting(one))
+  const over = places.filter((one) => isHopeful(one.placed.place) || isWaiting(one))
   change(
     over.map(({ placed }) => placed.place.id),
-    ["pending", "declined"],
+    [...hopeful, "declined"],
     ending
   )
   over.forEach(({ placed }) => Object.assign(placed.place, ending))
@@ -324,13 +317,20 @@ async function tellConfirmed(draft: Draft, places: readonly OnDate[]): Promise<v
       const known = loaded.find(({ event }) => event.id === date.event.id)
       // Everyone who asked for it has a place now.
       return known
-        ? [{ ...known, hosts: date.hosts, crowd: { ...known.crowd, coming: known.crowd.taken }, ...placed }]
+        ? [
+            {
+              ...known,
+              hosts: date.hosts,
+              crowd: { ...known.crowd, coming: known.crowd.taken - known.crowd.offered },
+              ...placed
+            }
+          ]
         : []
     })
     send(
       draft,
       "booking.confirmed",
-      aboutBooking(
+      aboutConfirmed(
         engine,
         { booking, events, invitationComment: null },
         directory,
@@ -346,6 +346,9 @@ function tell(draft: Draft, { after }: Reach, { type, data }: Reach["messages"][
     send(draft, type, { ...data, people })
   }
 }
+
+/** What someone starts with on a date that's added, unless they have a place in the class. */
+const statusOnNew = { invited: "invited", offered: "waitlisted", waitlisted: "waitlisted" } as const
 
 /** Gives the next people in a class that's booked as a whole a place on the dates it got. */
 async function addPeople(
@@ -389,14 +392,19 @@ async function addPeople(
       .filter(({ answer }) => answer !== null)
       .sort((a, b) => b.startTime.getTime() - a.startTime.getTime())
     const events = missing.map((date) => {
-      const status = booking.status === "invited" ? "invited" : "confirmed"
+      const status = statusOnNew[booking.status as keyof typeof statusOnNew] ?? "confirmed"
       const one = addPlace(draft, { ...inNoCrowd(date), series: loaded }, booking, { status, takesNumber: false })
-      const { requestId, answerBy } = booking
+      const { requestId, answerBy, waitNumber } = booking
+      if (waitNumber !== null) {
+        changePlace(draft, one.place, { waitNumber })
+      }
       if (booking.status === "pending") {
-        changePlace(draft, one.place, { status: "pending", requestId, answerBy })
+        setPlace(draft, one, one.place, { status: "pending", requestId, answerBy })
+      } else if (booking.status === "offered") {
+        setPlace(draft, one, one.place, { status: "offered", answerBy, answer: null, answeredAt: null })
       } else if (said && booking.status === "invited") {
         const { answer, comment, answeredAt } = said
-        changePlace(draft, one.place, { answer, comment, answeredAt })
+        setPlace(draft, one, one.place, { answer, comment, answeredAt })
       }
       return one
     })
@@ -412,11 +420,12 @@ async function addPeople(
 const inNoCrowd = (date: HostedEvent): LoadedEvent => ({
   ...date,
   series: null,
-  crowd: { ...nobody },
+  crowd: emptyCrowd(0),
   maker: null,
   place: null,
   booking: null,
-  ranOut: false
+  ahead: 0,
+  ranOut: null
 })
 
 /** Does what a change to a series means for the next people in its dates, and leaves the others for another run. */
@@ -438,11 +447,11 @@ export async function reachPeople(
   const { part, next } =
     eventIds.length === 0 ? { part: [], next: null } : await (isWhole ? readMembers : readPart)(engine, eventIds, reach)
   const isOld = ({ place }: Placed) => isFirst || place.createdAt <= new Date(reach.changedAt)
-  const places = (await withBookings(engine, part))
+  const places = (await withBookings(engine, part, isWhole ? loaded.series : null))
     .filter(isOld)
     .map((placed): OnDate => ({ date: byId.get(placed.place.eventId ?? "")!, placed }))
     .sort((a, b) => a.date.event.startTime.getTime() - b.date.event.startTime.getTime())
-  places.forEach(({ date, placed }) => endIfRunOut(placed.place, date.event, engine.now))
+  places.forEach(({ date, placed }) => endIfRunOut(placed.place, { event: date.event, series: loaded }, engine.now))
   const isReached = ({ date, placed: { place } }: OnDate) =>
     isPartOfIt(place) || (place.status === "declined" && waiting.includes(date.event.id))
   const told = places.filter(isReached)

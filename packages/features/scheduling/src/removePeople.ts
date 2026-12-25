@@ -1,6 +1,6 @@
 // Clearing what's kept about someone, a part at a time, so each part fits in one request on Cloudflare D1's free plan.
 import type { Where, WriteOperation } from "better-apps"
-import { changeBooking, changePlace, logEvent, makeChange, type Draft } from "./change.js"
+import { changeBooking, changePlace, logEvent, type Draft } from "./change.js"
 import type { Config } from "./config.js"
 import { endPlaces } from "./endPlaces.js"
 import { engineOf, isPresent, unique, type Context, type Engine } from "./engine.js"
@@ -15,8 +15,10 @@ import {
   type LoadedBooking,
   type LoadedSeries
 } from "./load.js"
+import { makeChange } from "./makeChange.js"
 import { isStillOpen, isWaitingForTime } from "./notice.js"
 import { keepNumbers } from "./numbers.js"
+import { setPlace } from "./places.js"
 import {
   attendeeModel,
   bookingModel,
@@ -134,9 +136,9 @@ async function leaveDates(draft: Draft, loaded: LoadedBooking, { orgId }: Remova
       (date.event.startTime > engine.now || date.event.status === "cancelled") &&
       (orgId === null || date.event.orgId === orgId)
   )
-  for (const { event, place } of open.filter(isCalledOff)) {
-    changePlace(draft, place, { status: "cancelled", endedBy: draft.by.changedBy })
-    logEvent(draft, event, "cancelled", { bookingId: booking.id })
+  for (const loaded of open.filter(isCalledOff)) {
+    setPlace(draft, loaded, loaded.place, { status: "cancelled", endedBy: draft.by.changedBy })
+    logEvent(draft, loaded.event, "cancelled", { bookingId: booking.id })
   }
   const dates = open.filter((date) => !isCalledOff(date))
   if (dates.length === 0) {

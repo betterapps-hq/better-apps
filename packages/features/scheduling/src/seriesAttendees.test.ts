@@ -91,7 +91,7 @@ describe("listSeriesAttendees", () => {
       attended: null
     })
     expect(counts).toEqual({
-      status: { confirmed: 2, pending: 1, invited: 2, declined: 1, cancelled: 0 },
+      status: { confirmed: 2, pending: 1, offered: 0, waitlisted: 0, invited: 2, declined: 1, cancelled: 0 },
       answer: { yes: 3, no: 0, maybe: 1, none: 1 }
     })
     expect(cursor).toBe(null)

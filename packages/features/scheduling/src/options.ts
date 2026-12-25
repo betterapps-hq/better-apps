@@ -14,13 +14,16 @@ import type {
   InviteInput,
   InviteToSeriesInput,
   MarkAttendanceInput,
+  PromoteBookingEventInput,
+  PromoteBookingInput,
   RequestRescheduleInput,
   RescheduleBookingInput,
   UpdateBookingInput,
   UpdateEventInput,
   UpdateEventTypeInput,
   UpdateScheduleInput,
-  UpdateSeriesInput
+  UpdateSeriesInput,
+  WaitlistInput
 } from "./callInputs.js"
 import type { CheckedData, DataFilter, DataOf, DataSchema, MaybeSchema, OneOrMore } from "./data.js"
 import type { SchedulingLimits } from "./limits.js"
@@ -72,8 +75,8 @@ export type SchedulingSubject<
 /** A time someone is busy, as a `Date` or ISO text. */
 export type BusyTime = { userId: string; startTime: Date | string; endTime: Date | string }
 
-/** What a setting of an event is when whoever makes it leaves it out. Lengths are in minutes. */
-export type EventDefaults = {
+/** What a setting is when whoever makes something leaves it out. Lengths are in minutes. */
+export type SharedDefaults = {
   location?: string | null | undefined
   /** `30` without one. */
   durationMinutes?: number | undefined
@@ -96,8 +99,14 @@ export type EventDefaults = {
   hideHostEmail?: boolean | undefined
 }
 
+/** The same for an event that a host makes, which can have a waitlist. */
+export type EventDefaults = SharedDefaults & {
+  /** None, without one. Also what's left out when an event sets only some of it. */
+  waitlist?: WaitlistInput | null | undefined
+}
+
 /** The same for an event type, which has a few more. */
-export type EventTypeDefaults = EventDefaults & {
+export type EventTypeDefaults = SharedDefaults & {
   /** `"maxAvailability"` without one. */
   availabilityMethod?: AvailabilityMethod | undefined
   /** The gap between start times. The `durationMinutes`, without one. */
@@ -162,6 +171,8 @@ export type BeforeHooks<
   answerBookingEvent?: Hook<AnswerBookingEventInput<Date>, AboutBooking<Data, Fields>> | undefined
   answerInvitation?: Hook<AnswerInvitationInput<Date>, AboutBooking<Data, Fields>> | undefined
   answerRequest?: Hook<AnswerRequestInput, AboutBooking<Data, Fields>> | undefined
+  promoteBooking?: Hook<PromoteBookingInput, AboutBooking<Data, Fields>> | undefined
+  promoteBookingEvent?: Hook<PromoteBookingEventInput, AboutBooking<Data, Fields>> | undefined
 }
 
 type AboutEvent<Data extends MaybeSchema, Fields extends MaybeSchema> = {

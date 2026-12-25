@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it, vi } from "vite-plus/test"
 import { z } from "zod"
 import { at, guest, openForBooking, refusal, setup, stopTheClock, visitor, type TestApp } from "../test/app.js"
 
@@ -174,6 +174,28 @@ describe("reminders", () => {
     expect((await test.sent("event.reminder"))[2]?.data).toMatchObject({ reminder: reminders[2] })
     await test.goTo(at("2027-01-06T11:00"))
     expect(await test.sent("event.reminder")).toHaveLength(3)
+  })
+
+  it("still sends one when the event changes after it was due and before a run got to it", async () => {
+    const { test, eventId, maya } = await booked({ reminders: [reminders[0]] })
+    await test.forget()
+    vi.setSystemTime(at("2027-01-05T09:01"))
+    await test.api.updateEvent({ eventId, title: "Bring your notes" }, maya)
+    expect((await test.sent("event.reminder")).map(({ data }) => data)).toMatchObject([
+      { event: { title: "Bring your notes" }, reminder: reminders[0] }
+    ])
+    await test.goTo(at("2027-01-05T09:30"))
+    expect(await test.sent("event.reminder")).toHaveLength(1)
+  })
+
+  it("sends none for the old time when the event moves before a run got to it", async () => {
+    const { test, eventId, maya } = await booked({ reminders: [reminders[0]] })
+    await test.forget()
+    vi.setSystemTime(at("2027-01-05T09:01"))
+    await test.api.updateEvent({ eventId, startTime: at("2027-01-05T14:00") }, maya)
+    expect(await test.sent("event.reminder")).toEqual([])
+    await test.goTo(at("2027-01-05T13:00"))
+    expect(await test.sent("event.reminder")).toHaveLength(1)
   })
 
   it("follows an event that moves and moves back, without sending twice", async () => {

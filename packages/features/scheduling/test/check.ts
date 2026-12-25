@@ -17,6 +17,7 @@ export type Place = {
   answer: string | null
   requestId: string | null
   answerBy: number | null
+  waitNumber: number | null
   orgId: string
   eventTypeId: string | null
   createdAt: number
@@ -57,6 +58,7 @@ type BookingRow = {
   status: string | null
   requestId: string | null
   answerBy: number | null
+  waitNumber: number | null
 }
 
 export function tables({ database }: Pick<TestApp, "database">) {
@@ -105,16 +107,62 @@ const groupBy = <Item>(items: readonly Item[], keyOf: (item: Item) => string): M
   return groups
 }
 
-/** Whether a request is over that its timer hasn't ended yet. Whoever asked can ask again, and its seat is free. */
-const hasRunOut = ({ status, answerBy }: { status: string | null; answerBy: number | null }) =>
-  status === "pending" && answerBy !== null && answerBy <= Date.now()
+type Has = { status: string | null; answerBy: number | null; waitNumber: number | null }
+
+/**
+ * Whether a request, or a place that's held for someone, is over and its timer hasn't ended it yet. Whoever asked can
+ * ask again, and its seat is free.
+ */
+const hasRunOut = ({ status, answerBy }: Pick<Has, "status" | "answerBy">) =>
+  (status === "pending" || status === "offered") && answerBy !== null && answerBy <= Date.now()
+
+const hasSeat = ({ status }: Pick<Has, "status">) => ["confirmed", "pending", "offered"].includes(status ?? "")
+
+const isWaiting = ({ status }: Pick<Has, "status">) => status === "waitlisted"
+
+type WaitlistSettings = { capacity: number | null; waitlist: { closeBefore: number } | null }
+
+/**
+ * What a waitlist has to have: everyone on it has their own number, and nobody waits while there's a seat for them. A
+ * held place that ran out is given to someone else once its timer runs.
+ */
+function checkWaitlist(
+  people: readonly Has[],
+  { capacity, waitlist }: WaitlistSettings,
+  start: number,
+  { isPassedOn }: { isPassedOn: boolean }
+): string[] {
+  const waiting = people.filter(isWaiting)
+  const numbers = waiting.map(({ waitNumber }) => waitNumber)
+  const taken = people.filter(hasSeat)
+  const isOpen = waitlist !== null && start - waitlist.closeBefore * 60_000 > Date.now()
+  const isFree = capacity === null || taken.length < capacity
+  return [
+    ...(numbers.includes(null) ? ["someone waits without a number"] : []),
+    ...(new Set(numbers).size < numbers.length ? ["two people have the same number on a waitlist"] : []),
+    ...(people.some((one) => one.status === "offered" && one.waitNumber === null)
+      ? ["a place is held for someone who didn't wait for it"]
+      : []),
+    ...(isPassedOn && isOpen && isFree && waiting.length > 0 && !taken.some(hasRunOut)
+      ? [`${waiting.length} people wait while ${taken.length} of ${capacity} places are taken`]
+      : [])
+  ]
+}
 
 /** Who's in one event: whether there's room for them, and until when their time is held. */
-function checkPeople(event: EventRow, places: readonly Place[], isInvited: (place: Place) => boolean): string[] {
+function checkPeople(
+  event: EventRow,
+  places: readonly Place[],
+  { isInvited, isWhole, isPassedOn }: { isInvited: (place: Place) => boolean; isWhole: boolean; isPassedOn: boolean }
+): string[] {
   const problems: string[] = []
-  const { capacity } = JSON.parse(event.settings) as { capacity: number | null }
+  const settings = JSON.parse(event.settings) as WaitlistSettings
+  const { capacity } = settings
   const people = places.filter(({ role }) => role === "attendee")
-  const taken = people.filter(({ status }) => status === "confirmed" || status === "pending")
+  const taken = people.filter(hasSeat)
+  if (!isWhole && event.status === "scheduled") {
+    problems.push(...checkWaitlist(people, settings, event.startTime, { isPassedOn }))
+  }
   const booked = taken.filter((place) => !isInvited(place))
   if (event.status === "scheduled" && capacity !== null && taken.length > capacity) {
     problems.push(`${taken.length} people have ${capacity} seats`)
@@ -122,7 +170,7 @@ function checkPeople(event: EventRow, places: readonly Place[], isInvited: (plac
   if (event.eventTypeId !== null && capacity === null && booked.length > 1) {
     problems.push(`${booked.length} people booked the same time`)
   }
-  const accounts = [...taken, ...people.filter(({ status }) => status === "invited")]
+  const accounts = [...taken, ...people.filter(({ status }) => status === "invited" || status === "waitlisted")]
     .filter((place) => !hasRunOut(place))
     .map(({ userId }) => userId)
     .filter((userId) => userId !== null)
@@ -137,7 +185,7 @@ function checkPeople(event: EventRow, places: readonly Place[], isInvited: (plac
     const { role, status, answerBy } = place
     const isAlong = role === "host" || (status === "confirmed" && isInvited(place))
     const expected = isAlong && status !== "replaced" ? held : null
-    if (status === "pending" ? answerBy === null : answerBy !== expected) {
+    if (status === "pending" || status === "offered" ? answerBy === null : answerBy !== expected) {
       problems.push(`the ${status} ${role} is held until ${answerBy}, and not ${expected}`)
     }
   }
@@ -191,20 +239,22 @@ function checkSeries(series: readonly SeriesRow[], events: readonly EventRow[]):
   })
 }
 
-const isPart = ({ status }: { status: string | null }) => ["confirmed", "pending", "invited"].includes(status ?? "")
+const isPart = ({ status }: { status: string | null }) =>
+  ["confirmed", "pending", "invited", "offered", "waitlisted"].includes(status ?? "")
 
 /**
  * What a class that's booked as a whole has to have: a seat for everyone who's in it, one booking for each of them, and
  * the same on their row for every date that's left as on their booking.
  */
 function checkWhole(
-  { id, settings }: SeriesRow,
+  { id, settings: json, status: isOn, firstStartTime, lastStartTime }: SeriesRow,
   { events, bookings, places }: { events: EventRow[]; bookings: BookingRow[]; places: Place[] },
-  now: number
+  { now, isPassedOn }: { now: number; isPassedOn: boolean }
 ): string[] {
-  const { capacity } = JSON.parse(settings) as { capacity: number | null }
+  const settings = JSON.parse(json) as WaitlistSettings & { closesAt: string | null }
+  const { capacity, closesAt } = settings
   const own = bookings.filter(({ seriesId }) => seriesId === id)
-  const taken = own.filter((one) => (one.status === "confirmed" || one.status === "pending") && !hasRunOut(one))
+  const taken = own.filter((one) => hasSeat(one) && !hasRunOut(one))
   const accounts = own
     .filter((one) => isPart(one) && !hasRunOut(one))
     .map(({ userId }) => userId)
@@ -216,14 +266,28 @@ function checkWhole(
     ...(capacity !== null && taken.length > capacity ? [`${taken.length} people have ${capacity} seats`] : []),
     ...(new Set(accounts).size < accounts.length ? ["someone is in a class twice"] : [])
   ]
+  const start = Math.max(firstStartTime, closesAt === null ? 0 : Date.parse(closesAt))
+  if (isOn === "scheduled" && lastStartTime > now) {
+    problems.push(...checkWaitlist(own, settings, start, { isPassedOn }))
+  }
   for (const booking of own) {
     const theirs = places.filter(({ bookingId }) => bookingId === booking.id)
+    // A date that has started keeps who was in it. Whatever someone still hopes for is the same everywhere.
+    for (const { status, answerBy } of theirs) {
+      const isHope = ["pending", "offered", "waitlisted"].includes(status)
+      if (isHope && (status !== booking.status || answerBy !== booking.answerBy)) {
+        problems.push(`a ${booking.status} booking still has a date that's ${status} until ${answerBy}`)
+      }
+    }
     for (const event of left) {
       const row = theirs.find(({ eventId }) => eventId === event.id)
       if (!row) {
         problems.push(...(isPart(booking) ? [`a ${booking.status} booking has no place on a date that's left`] : []))
       } else if (row.status !== booking.status || row.answerBy !== booking.answerBy) {
         problems.push(`a ${booking.status} booking until ${booking.answerBy} is ${row.status} until ${row.answerBy}`)
+      }
+      if (row && isWaiting(booking) && row.waitNumber !== booking.waitNumber) {
+        problems.push(`someone waits as number ${booking.waitNumber}, and as ${row.waitNumber} on a date`)
       }
       if (row && booking.status === "pending" && row.requestId !== booking.requestId) {
         problems.push("a request isn't the same on a date as on its booking")
@@ -236,12 +300,17 @@ function checkWhole(
 /**
  * Fails when someone is in two places, when more people are in an event than it has seats, or when a value that's kept
  * twice isn't the same in both. A turn that's given back is settled just after it's saved, so while other calls are
- * still going that isn't looked at.
+ * still going that isn't looked at. Free places are only looked at once every message is delivered, with `isPassedOn`,
+ * since a long waitlist gets them a part at a time.
  */
 export function checkEverything(
   test: Pick<TestApp, "database">,
   { all, over, crowded = new Set() }: PutOn = { all: new Set(), over: new Set() },
-  { isStillGoing = false, seats = true }: { isStillGoing?: boolean; seats?: boolean } = {}
+  {
+    isStillGoing = false,
+    seats = true,
+    isPassedOn = false
+  }: { isStillGoing?: boolean; seats?: boolean; isPassedOn?: boolean } = {}
 ) {
   const {
     places: placeRows,
@@ -299,7 +368,7 @@ export function checkEverything(
   for (const [eventId, own] of groupBy(places, (place) => place.eventId)) {
     const event = events.get(eventId)!
     problems.push(
-      ...checkPeople(event, own, isInvited).filter(
+      ...checkPeople(event, own, { isInvited, isWhole: isInWhole(event), isPassedOn }).filter(
         (problem) => !((crowded.has(eventId) || !seats) && isAboutSeats(problem))
       ),
       ...checkTimes(
@@ -312,7 +381,11 @@ export function checkEverything(
   for (const one of whole) {
     const all = { events: [...events.values()], bookings: [...bookings.values()], places }
     const isCrowded = !seats || all.events.some(({ id, seriesId }) => seriesId === one.id && crowded.has(id))
-    problems.push(...checkWhole(one, all, Date.now()).filter((problem) => !(isCrowded && isAboutSeats(problem))))
+    problems.push(
+      ...checkWhole(one, all, { now: Date.now(), isPassedOn }).filter(
+        (problem) => !(isCrowded && isAboutSeats(problem))
+      )
+    )
   }
   for (const { userId, eventTypeId, lastTurnAt } of typeHosts.map((row) =>
     named<{ userId: string; eventTypeId: string; lastTurnAt: number | null }>(row)

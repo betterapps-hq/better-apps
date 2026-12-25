@@ -9,14 +9,16 @@ import {
   type ShownBooking,
   type Standing
 } from "./access.js"
-import { makeChange, type Draft } from "./change.js"
+import { type Draft } from "./change.js"
 import { requireActor, type Engine } from "./engine.js"
 import { forbid } from "./errors.js"
 import { eventIn } from "./getAvailability.js"
 import type { BookedEvent } from "./load.js"
+import { makeChange } from "./makeChange.js"
 import type { Overlap } from "./records.js"
 import { runHook } from "./rules.js"
 import { toBooking, toBookingEvent } from "./views.js"
+import { passOn } from "./waitlist.js"
 
 type OfBooking = { bookingId: string; key?: string | undefined }
 
@@ -58,6 +60,7 @@ export async function changeOpened<Input extends OfBooking>(
       first = null
       allow(opened, input)
       const overlaps = (await work(draft, opened, input)) ?? []
+      await passOn(draft)
       return { shown: showBooking(engine, opened), overlaps, opened, previousKey }
     },
     by(before, asked)

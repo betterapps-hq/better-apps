@@ -54,6 +54,7 @@ import {
   isInWindow,
   loadShared,
   readAlreadyThere,
+  roomIn,
   seatsToMove,
   type AlreadyThere
 } from "./seats.js"
@@ -134,11 +135,9 @@ async function findToJoin(
   if (joined?.place) {
     throw new SchedulingError("CONFLICT", "They already have a place at that time.")
   }
-  const { capacity } = joined?.event.settings ?? {}
-  const most = asking.allowConflicts ? joined?.crowd.most : capacity
   const { isThere, isOnlyInvited, count } = (await readAlreadyThere(engine, [roomy.event.id], people))(roomy.event.id)
   // It filled up or moved since it was found.
-  if (!joined || (most ?? 0) - joined.crowd.taken + count < seats) {
+  if (!joined || roomIn(joined, asking.allowConflicts === true) + count < seats) {
     return refuse({ code: "FULL", message: "That time is full. Pick another one." })
   }
   return { joined, isThere, invitations: await readInvitationsOf(engine, joined, people.filter(isOnlyInvited)) }
@@ -212,7 +211,7 @@ async function moveOut(draft: Draft, loaded: BookedEvent, move: Move): Promise<B
     }
     logEvent(draft, event, wasOn ? "cancelled" : "left", { bookingId: booking.id })
   }
-  setTimer(draft, event)
+  setTimer(draft, { event, series: null })
   return moved
 }
 
@@ -329,7 +328,7 @@ async function move(
       }
       const details = there.id === event.id ? null : { previousEventId: event.id }
       logEvent(draft, there, "rescheduled", { bookingId: booking.id, details })
-      setTimer(draft, there)
+      setTimer(draft, { event: there, series: null })
       opened.events[opened.events.indexOf(loaded)] = moved
       // Whoever was invited there has their place on that booking now.
       const along = people.map((one) => invitations.get(one) ?? one)
@@ -439,13 +438,12 @@ export async function requestReschedule(
         }
         // A place stays theirs without the time. Someone who only asked for one is told no.
         const isAsked = place.status === "pending"
-        const free = { busyFrom: null, busyTo: null, answerBy: null }
-        setPlace(draft, loaded, place, { ...free, ...(isAsked ? { status: "declined", ...ending } : {}) })
+        setPlace(draft, loaded, place, { answerBy: null, ...(isAsked ? { status: "declined", ...ending } : {}) })
       } else {
         changePlace(draft, place, {})
       }
       logEvent(draft, event, "rescheduleRequested", { bookingId: booking.id })
-      setTimer(draft, event)
+      setTimer(draft, { event, series: null })
       const about = [{ loaded, before: {} }]
       const others = along.map((one) => as(loaded, one))
       send(draft, "booking.rescheduleRequested", {

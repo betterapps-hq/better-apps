@@ -3,8 +3,18 @@ import type { Where } from "better-apps"
 import { byStaff, type Draft } from "./change.js"
 import { findIn, isPresent, listSize, membersAmong, orgOf, unique, type Engine } from "./engine.js"
 import { notFound } from "./errors.js"
-import { hostedBy, inSomeOf, ofEvent, seriesHostedBy, waysOf, withDate, type FilteredRows } from "./filters.js"
 import {
+  hostedBy,
+  inSomeOf,
+  isNewBooking,
+  ofEvent,
+  seriesHostedBy,
+  waysOf,
+  withDate,
+  type FilteredRows
+} from "./filters.js"
+import {
+  askingIn,
   classOf,
   isBooked,
   isInWhole,
@@ -30,6 +40,7 @@ import {
   whyNotJoin,
   whyNotLeave,
   whyNotReschedule,
+  whyNotWait,
   type Asking,
   type Refusal
 } from "./notice.js"
@@ -50,6 +61,7 @@ import {
 } from "./schema.js"
 import { schedulingSubjectTypes } from "./subjectTypes.js"
 import { toBooking, toBookingEvent, toEvent, toHost, toRights, toSeries } from "./views.js"
+import { waitlistCloses } from "./waitlistTime.js"
 
 const isPlace: Where = { field: "role", value: "attendee" }
 
@@ -63,11 +75,7 @@ const inOrgOf = (orgId: string): Where => ofEvent({ field: "orgId", value: orgId
 const madeBy = (userId: string): Where => ({
   from: logModel,
   field: "bookingId",
-  matches: [
-    { field: "type", value: "booked" },
-    { field: "changedBy", value: "attendee" },
-    { field: "userId", value: userId }
-  ]
+  matches: [isNewBooking, { field: "changedBy", value: "attendee" }, { field: "userId", value: userId }]
 })
 
 /** The caller's own places. A booking a host made for their user id counts while they're in its organization. */
@@ -285,10 +293,7 @@ export async function whoLeft(engine: Engine, people: readonly Placed[], orgId: 
     logModel,
     "bookingId",
     unsure.map(({ booking }) => booking.id),
-    [
-      { field: "type", value: "booked" },
-      { field: "changedBy", value: "attendee" }
-    ],
+    [isNewBooking, { field: "changedBy", value: "attendee" }],
     ["bookingId", "userId"]
   )
   return unsure.filter(
@@ -391,9 +396,11 @@ const isOut = (loaded: LoadedEvent, standing: Standing) =>
 
 const withoutDetails = { description: null, data: null }
 
-/** Whether someone gets to know where it is: they have a place, or were asked to come. */
-const hasPlaceIn = ({ place }: LoadedEvent, { isBooker }: Standing) =>
-  isBooker && (place?.status === "confirmed" || place?.status === "invited")
+/** Whether someone gets to know where it is: they have a place, one is held for them, or they were asked to come. */
+export const knowsWhere = ({ status }: Pick<AttendeeRow, "status">): boolean =>
+  status === "confirmed" || status === "offered" || status === "invited"
+
+const hasPlaceIn = ({ place }: LoadedEvent, { isBooker }: Standing) => isBooker && place !== null && knowsWhere(place)
 
 export function showEvent(loaded: LoadedEvent, directory: Directory, standing: Standing): ScheduledEvent {
   const seesWho = seesMaker(loaded, standing)
@@ -425,14 +432,21 @@ export function showBookingEvent(
   return isOut(loaded, standing) && !isForAnyone ? { ...shown, ...withoutDetails } : shown
 }
 
-/** Whether something waits for someone's answer: an invitation, or a host who asks for another time. */
+/**
+ * Whether something waits for someone's answer: an invitation, a place from the waitlist, or a host who asks for another
+ * time.
+ */
 export function mustAnswer({ now }: Engine, loaded: BookedEvent, { isBooker }: Pick<Standing, "isBooker">): boolean {
   const { event, hosts, place, booking } = loaded
   if (!isBooker) {
     return false
   }
+  const isAhead = event.status === "scheduled" && event.startTime > now
+  if (place.status === "offered") {
+    return isAhead
+  }
   return booking.isInvited
-    ? place.status === "invited" && place.answer === null && event.status === "scheduled" && event.startTime > now
+    ? place.status === "invited" && place.answer === null && isAhead
     : requestIn(hosts) !== null && whyNotReschedule(loaded, { now, isStaff: false }) === null
 }
 
@@ -458,14 +472,19 @@ export function eventViewer(engine: Engine, { loaded, standing, canBook }: OpenE
   const asking = { now: engine.now, isStaff: isStaff(standing) }
   const own = standing.isBooker && isBooked(loaded) && isStillOpen(loaded) ? loaded : null
   const { canReschedule, canCancel } = own ? toRights(own, asking) : { canReschedule: false, canCancel: false }
+  const isBookable = canBook && !isInWhole(loaded)
+  const refusal = whyNotBook(loaded, own, asking)
+  const waiting = { crowd, closes: waitlistCloses(loaded) }
   return {
     bookingId: own?.booking.id ?? null,
     role: roleOf({ isHost: standing.isHost, isBooker: own !== null }),
-    canBook: canBook && !isInWhole(loaded) && whyNotBook(loaded, own, asking) === null,
+    canBook: isBookable && refusal === null,
+    canJoinWaitlist:
+      isBookable && refusal?.code === "FULL" && whyNotWait(event.settings.waitlist, waiting, engine.now) === null,
     canManage: isStaff(standing),
     canReschedule,
     canCancel,
-    canDecide: isStaff(standing) && !isInWhole(loaded) && event.status === "scheduled" && crowd.taken > crowd.coming,
+    canDecide: isStaff(standing) && !isInWhole(loaded) && event.status === "scheduled" && askingIn(crowd) > 0,
     mustAnswer: own !== null && mustAnswer(engine, own, standing)
   }
 }
@@ -540,6 +559,7 @@ function memberViewer(engine: Engine, { booking, events }: LoadedBooking, standi
     bookingId: isBooker ? booking.id : null,
     role: roleOf({ isHost, isBooker }),
     canBook: false,
+    canJoinWaitlist: false,
     canManage: isStaffHere,
     canReschedule: false,
     canCancel: canCancel && (isBooker || isStaffHere),
@@ -569,6 +589,7 @@ export function showBooking(
       bookingId: isBooker ? booking.id : null,
       role: roleOf({ isHost: has(({ isHost }) => isHost), isBooker }),
       canBook: false,
+      canJoinWaitlist: false,
       canManage: has(isStaff),
       canReschedule: events.some(({ canReschedule }) => canReschedule),
       canCancel: events.some(({ canCancel }) => canCancel),

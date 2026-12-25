@@ -7,7 +7,7 @@ seats. Scheduling decides which times are open and what happens when something m
 sends the emails and draws the screens.
 
 **Not all of it is built yet.** The [spec](docs/spec.md) covers the whole design, and its
-[build order](docs/spec.md#build-order) says what's still to come: waitlists and rooms.
+[build order](docs/spec.md#build-order) says what's still to come: rooms, and the hours of locations.
 
 ## Usage
 

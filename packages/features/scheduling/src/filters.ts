@@ -13,6 +13,9 @@ type Scalar = string | number | boolean
 export const asList = <Value>(value: OneOrMore<Value>): readonly Value[] =>
   Array.isArray(value) ? (value as readonly Value[]) : [value as Value]
 
+/** The entries in the log that made a booking: with a place or a request, or on a waitlist. */
+export const isNewBooking: Where = { field: "type", operator: "in", value: ["booked", "waitlisted"] }
+
 /** An event that one of these people hosts. */
 export const hostedBy = (userIds: readonly string[], where: readonly Where[] = []): Where => ({
   from: attendeeModel,

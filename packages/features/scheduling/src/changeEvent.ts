@@ -1,7 +1,7 @@
 import type { StandardSchemaV1 } from "better-apps"
 import { eventViewer, isStaff, openEvent, showEvent, standingsIn, whoActs, whoLeft, type OpenEvent } from "./access.js"
 import { readOverlaps } from "./availability.js"
-import { changeEvent, logEvent, makeChange, send, type Draft } from "./change.js"
+import { changeEvent, logEvent, send, type Draft } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
 import { engineOf, findIn, requireActor, unique, type Context, type Engine } from "./engine.js"
@@ -22,7 +22,8 @@ import {
   type Placed
 } from "./load.js"
 import { minute, readLocalTime } from "./localTime.js"
-import { aboutBooking, aboutEvent, statusBefore } from "./messages.js"
+import { makeChange } from "./makeChange.js"
+import { aboutConfirmed, aboutEvent, statusBefore } from "./messages.js"
 import { isStillOpen, isWaitingForTime, refuse, refuseClassSettings } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import {
@@ -38,14 +39,16 @@ import {
   setPlace,
   takeOffHosts,
   takeTurnsBack,
-  touchEveryone
+  touchEveryone,
+  watch
 } from "./places.js"
 import type { Overlap, ScheduledEvent, Viewer } from "./records.js"
 import { canManage, requireMembers, runHook } from "./rules.js"
 import { attendeeModel, type AttendeeRow, type EventRow, type EventSettings } from "./schema.js"
 import { setTimer } from "./timers.js"
 import { toEndedBy, toEvent, toHost } from "./views.js"
-import { endRequests, hasDateAhead, noLonger } from "./wholeClass.js"
+import { passOn } from "./waitlist.js"
+import { endRequests, hasDateAhead, isHopeful, noLonger } from "./wholeClass.js"
 
 export type ShownEvent = { event: ScheduledEvent; viewer: Viewer }
 
@@ -95,6 +98,7 @@ async function changeOpened<Input extends { eventId: string }>(
       first = null
       requireStaffOf(engine, opened)
       const overlaps = (await work(draft, opened, input)) ?? []
+      await passOn(draft)
       return { ...showOpened(engine, opened), overlaps }
     },
     whoActs(engine, null, before.standing)
@@ -112,8 +116,8 @@ export function readStart(startTime: Date | string, timeZone: string): Date {
 }
 
 /** Everyone to tell about an event: who's in it, who was asked to come, and whoever a host asks for another time. */
-async function readEveryone(engine: Engine, loaded: LoadedEvent): Promise<Placed[]> {
-  const people = await loadPeople(engine, loaded)
+async function readEveryone(engine: Engine, loaded: LoadedEvent, isEnding = false): Promise<Placed[]> {
+  const people = await loadPeople(engine, loaded, undefined, { isEnding })
   const { maker } = loaded
   const isLeftOut = maker !== null && !people.some(({ place }) => place.id === maker.place.id)
   return isLeftOut && isStillOpen(as(loaded, maker)) ? [maker, ...people] : people
@@ -261,9 +265,8 @@ export async function updateEvent(
       // Someone whom a host told no, and who still waited for another time.
       const back = people.map(({ place }) => place).filter((place) => place.status === "declined")
       for (const place of back) {
-        const { startTime: busyFrom, endTime: busyTo } = event
-        const time = { startTime: busyFrom, busyFrom, busyTo, answerBy: null, reason }
-        setPlace(draft, loaded, place, { ...time, status: "confirmed", endedBy: null, endedById: null })
+        const ending = { endedBy: null, endedById: null }
+        setPlace(draft, loaded, place, { status: "confirmed", answerBy: null, reason, ...ending })
       }
       const except = [...gone.map(({ place }) => place), ...back]
       bringEveryone(draft, loaded, people, { reason, isMoved, except })
@@ -284,7 +287,11 @@ export async function updateEvent(
       takeTurnsBack(draft, [loaded], removed)
     }
     logEvent(draft, event, isMoved ? "rescheduled" : "updated")
-    setTimer(draft, event)
+    setTimer(draft, loaded)
+    if (!isWhole) {
+      // With more seats there's room for whoever is next, and at another time its waitlist can close.
+      watch(draft, loaded)
+    }
 
     const { directory } = opened
     const about = aboutEvent(engine, loaded, directory, people)
@@ -307,7 +314,7 @@ export async function updateEvent(
     for (const { one, before } of asking) {
       const date = as(loaded, one)
       const booked = { booking: one.booking, events: [date], invitationComment: null }
-      send(draft, "booking.confirmed", aboutBooking(engine, booked, directory, [{ loaded: date, before }]))
+      send(draft, "booking.confirmed", aboutConfirmed(engine, booked, directory, [{ loaded: date, before }]))
     }
     if (isSwapped) {
       // Someone who took themselves off isn't its host any more.
@@ -350,7 +357,8 @@ export async function cancelEvent(config: Config, context: Context, asked: Parse
       if (row.status === "scheduled" && hasStarted(row, engine.now)) {
         refuse({ code: "CLOSED", message: "This has already started, so it can't be cancelled." })
       }
-      const people = await readEveryone(engine, loaded)
+      const isLastOfWhole = isInWhole(loaded) && !(await hasDateAhead(engine, row))
+      const people = await readEveryone(engine, loaded, !isInWhole(loaded) || isLastOfWhole)
       const before = people.map((one) => statusBefore(as(loaded, one)))
       const { changedBy, userId } = draft.by
       const ending = { reason, endedBy: changedBy, endedById: userId }
@@ -359,15 +367,15 @@ export async function cancelEvent(config: Config, context: Context, asked: Parse
       const waiting = people.map(({ place }) => place).filter(({ status }) => status === "declined")
       waiting.forEach((place) => setPlace(draft, loaded, place, { status: "cancelled", ...ending }))
       freeEveryone(draft, loaded, people, ending, waiting)
-      if (loaded.series && isInWhole(loaded) && !(await hasDateAhead(engine, row))) {
+      if (loaded.series && isLastOfWhole) {
         endRequests(draft, loaded.series.series, ending)
-        const asked = people.filter(({ place }) => place.status === "pending")
+        const asked = people.filter(({ place }) => isHopeful(place))
         asked.forEach(({ place, booking }) => [place, booking].forEach((one) => Object.assign(one, noLonger(ending))))
       }
       clearRequest(draft, loaded)
       freeHosts(draft, [loaded])
       logEvent(draft, row, "cancelled")
-      setTimer(draft, row)
+      setTimer(draft, loaded)
       const about = aboutEvent(engine, loaded, directory, people)
       send(draft, "event.cancelled", {
         event: about.event,

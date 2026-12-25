@@ -2,7 +2,7 @@
 import { create, type Draft } from "./change.js"
 import type { Engine } from "./engine.js"
 import { randomKey } from "./ids.js"
-import { hostsIn, type Directory, type LoadedEvent, type LoadedSeries } from "./load.js"
+import { emptyCrowd, hostsIn, type Directory, type LoadedEvent, type LoadedSeries } from "./load.js"
 import { addHost } from "./places.js"
 import { bookingModel, eventModel, type BookingRow, type EventRow } from "./schema.js"
 
@@ -43,11 +43,12 @@ export const emptyEvent = (
   event,
   series,
   hosts: hostsIn(hosts),
-  crowd: { coming: 0, taken: 0, most: config.limits.peoplePerEvent },
+  crowd: emptyCrowd(config.limits.peoplePerEvent),
   maker: null,
   place: null,
   booking: null,
-  ranOut: false,
+  ahead: 0,
+  ranOut: null,
   hasEnded: false
 })
 
@@ -94,6 +95,7 @@ export function addBooking(draft: Draft, fields: NewBooking): BookingRow {
     additionalFields: null,
     seriesId: null,
     status: null,
+    waitNumber: null,
     requestId: null,
     answerBy: null,
     reason: null,

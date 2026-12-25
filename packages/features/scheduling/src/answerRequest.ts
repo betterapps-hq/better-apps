@@ -6,7 +6,7 @@ import { endPlaces } from "./endPlaces.js"
 import { engineOf, requireActor, type Context } from "./engine.js"
 import { forbid, SchedulingError } from "./errors.js"
 import type { Parsed } from "./inputs.js"
-import { aboutBooking, statusBefore } from "./messages.js"
+import { aboutConfirmed, statusBefore } from "./messages.js"
 import { refuse } from "./notice.js"
 import { clearRequest } from "./places.js"
 import { confirmPlace } from "./requests.js"
@@ -69,9 +69,9 @@ export async function answerRequest(
         confirmPlace(draft, loaded)
         clearRequest(draft, loaded)
         logEvent(draft, loaded.event, "confirmed", { bookingId: loaded.booking.id })
-        setTimer(draft, loaded.event)
+        setTimer(draft, loaded)
       }
-      send(draft, "booking.confirmed", aboutBooking(engine, opened, directory, events))
+      send(draft, "booking.confirmed", aboutConfirmed(engine, opened, directory, events))
     }
   })
   return shown
