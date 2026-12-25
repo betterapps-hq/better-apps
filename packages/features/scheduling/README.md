@@ -7,7 +7,7 @@ seats. Scheduling decides which times are open and what happens when something m
 sends the emails and draws the screens.
 
 **Not all of it is built yet.** The [spec](docs/spec.md) covers the whole design, and its
-[build order](docs/spec.md#build-order) says what's still to come: rooms, and the hours of locations.
+[build order](docs/spec.md#build-order) says what's still to come: rooms.
 
 ## Usage
 
@@ -93,6 +93,21 @@ await client.scheduling.updateSchedule({
 - A day without hours in the default schedule closes the others too, so time off is entered once.
 - `maxPerDay` on the default schedule is the most they host in a day, whatever it's for. An event type has its own.
 - `hours` on an event type narrows its host's, such as demo calls only from 15:00 to 17:00.
+
+A location can have hours too, such as a club that opens at 10:00. It's a schedule with a `userId` of `null`, and an
+event type names it with its own `scheduleId`. A time is then open when the host and the location both are:
+
+```ts
+const { schedule } = await client.scheduling.createSchedule({
+  userId: null,
+  name: "North Club",
+  timeZone: "Europe/London",
+  hours: { MO: [["10:00", "21:00"]], SA: [["09:00", "17:00"]] }
+})
+await client.scheduling.createEventType({ title: "Private lesson", scheduleId: schedule.id })
+```
+
+Only the app's own server can make and change those until [`canManageSchedules`](docs/options.md) says who else can.
 
 [Schedules](docs/spec.md#schedules) and [settings](docs/spec.md#settings) have the rest.
 

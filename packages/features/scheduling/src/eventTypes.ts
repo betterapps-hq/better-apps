@@ -1,11 +1,12 @@
 import type { Actor, SubjectRef, Where } from "better-apps"
 import type { EventTypeHostInput } from "./callInputs.js"
-import { byStaff, change, claim, create, logEventType, send } from "./change.js"
+import { byStaff, change, claim, create, logEventType, need, send, type Draft } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
 import { decodeCursor, pageLimit, toPage } from "./cursor.js"
 import {
   engineOf,
+  findById,
   findIn,
   isPresent,
   listSize,
@@ -25,7 +26,7 @@ import { makeChange } from "./makeChange.js"
 import { pagesOf } from "./pagesOf.js"
 import type { EventType, Viewer } from "./records.js"
 import { hasNoEnd, readRule, writeRule } from "./recurrence.js"
-import { canManage, canViewSchedule, runHook } from "./rules.js"
+import { canManage, runHook, scheduleStanding } from "./rules.js"
 import {
   eventTypeHostModel,
   eventTypeModel,
@@ -198,6 +199,7 @@ function show({ record, ...standing }: Pick<OpenEventType, "record" | "isHost" |
     : {
         ...record,
         location: null,
+        scheduleId: null,
         hosts: record.hosts.map((host) => ({
           ...host,
           email: null,
@@ -262,6 +264,7 @@ async function canCreateIn(engine: Engine, orgId: string): Promise<boolean> {
   }
   const row: EventTypeRow = {
     id: "",
+    scheduleId: null,
     orgId,
     title: "",
     settings: config.eventTypeSettings,
@@ -359,11 +362,30 @@ async function requireHosts(engine: Engine, orgId: string, hosts: readonly Event
       if (!schedules.some(({ id, userId: owner }) => id === scheduleId && owner === userId)) {
         refuseInput("That isn't one of this host's schedules.", ["hosts", index, "scheduleId"])
       }
-      if (!(await canViewSchedule(engine, { userId, scheduleId }))) {
+      const { canView } = await scheduleStanding(engine, { userId, orgId: null, id: scheduleId })
+      if (!canView) {
         forbid("You can't see this host's schedules, so you can't pick one.")
       }
     })
   )
+}
+
+/** Refuses a schedule that isn't a location's in the same organization. */
+async function requireLocation({ db }: Engine, { orgId, scheduleId }: EventTypeRow): Promise<void> {
+  if (scheduleId === null) {
+    return
+  }
+  const schedule = await findById<ScheduleRow>(db, scheduleModel, scheduleId)
+  if (schedule?.userId !== null || schedule.orgId !== orgId) {
+    refuseInput("That isn't the schedule of a location in this organization.", ["scheduleId"])
+  }
+}
+
+/** Says which schedules an event type and its hosts point to, so one that's deleted meanwhile is refused as usual. */
+function needSchedules(draft: Draft, { scheduleId }: EventTypeRow, hosts: readonly EventTypeHostRow[]): void {
+  for (const id of unique([scheduleId, ...hosts.map((host) => host.scheduleId)].filter(isPresent))) {
+    need(draft, scheduleModel, id)
+  }
 }
 
 type SettingsInput<Settings> = {
@@ -416,7 +438,7 @@ async function checkOwn<Input extends { data?: unknown }>({ options }: Config, i
 
 function prepare(
   engine: Engine,
-  { title, hosts, data, orgId, ...settings }: Parsed<"createEventType">,
+  { title, hosts, data, orgId, scheduleId = null, ...settings }: Parsed<"createEventType">,
   actor: Actor | null
 ): { row: EventTypeRow; hosts: EventTypeHostRow[] } {
   const { config, now } = engine
@@ -424,6 +446,7 @@ function prepare(
     id: crypto.randomUUID(),
     orgId: orgId ?? orgOf(actor),
     title,
+    scheduleId,
     settings: typeSettings(config.eventTypeSettings, settings),
     data: keptData(config.options.data?.eventType, data, "data"),
     createdBy: actor?.userId ?? null,
@@ -474,24 +497,29 @@ export async function createEventType(
   const input = await runHook(engine, "createEventType", checked, config.inputs.createEventType)
   const { row, hosts } = prepare(engine, input, actor)
   requireTeam(engine, row, hosts)
-  await requireHosts(engine, row.orgId, hosts)
-  const eventType = toEventType(row, hosts, await readDirectory(engine, idsOf(hosts)))
-  await makeChange(
+  return makeChange(
     engine,
     async (draft) => {
-      create(draft, eventTypeModel, row)
+      const [directory] = await Promise.all([
+        readDirectory(engine, idsOf(hosts)),
+        requireHosts(engine, row.orgId, hosts),
+        requireLocation(engine, row)
+      ])
+      const eventType = toEventType(row, hosts, directory)
+      const made = create(draft, eventTypeModel, { ...row })
       hosts.forEach((host) => create(draft, eventTypeHostModel, host))
-      logEventType(draft, row, "created")
+      needSchedules(draft, row, hosts)
+      logEventType(draft, made, "created")
       send(draft, "eventType.created", { eventType })
+      return { eventType }
     },
     byStaff(engine)
   )
-  return { eventType }
 }
 
 /** Changes who hosts an event type: takes off who isn't in the list, and adds or changes who is. */
 function changeHosts(
-  draft: Parameters<typeof create>[0],
+  draft: Draft,
   { id }: EventTypeRow,
   before: readonly EventTypeHostRow[],
   after: readonly EventTypeHostRow[]
@@ -542,12 +570,13 @@ export async function updateEventType(
     engine,
     async (draft) => {
       const opened = await open()
-      const { eventTypeId: _, hosts: named, title, data, isArchived, ...settings } = input
+      const { eventTypeId: _, hosts: named, title, data, isArchived, scheduleId, ...settings } = input
       const row = { ...opened.row }
       const hosts = named?.map((host) => hostRow(engine, row, host)) ?? opened.hosts
       const archivedAt = isArchived ? (row.archivedAt ?? engine.now) : null
       const update = {
         title: title ?? row.title,
+        scheduleId: scheduleId === undefined ? row.scheduleId : scheduleId,
         settings: typeSettings(row.settings, settings),
         data: data === undefined ? row.data : keptData(config.options.data?.eventType, data, "data"),
         archivedAt: isArchived === undefined ? row.archivedAt : archivedAt
@@ -571,6 +600,10 @@ export async function updateEventType(
         changeHosts(draft, row, opened.hosts, hosts)
       }
       change(draft, eventTypeModel, row, { ...update, updatedAt: engine.now })
+      if (row.scheduleId !== opened.row.scheduleId) {
+        await requireLocation(engine, row)
+      }
+      needSchedules(draft, row, named ? hosts : [])
       logEventType(draft, row, "updated")
       send(draft, "eventType.updated", {
         eventType: { ...after, hosts: named ? after.hosts : opened.record.hosts, updatedAt: engine.now },

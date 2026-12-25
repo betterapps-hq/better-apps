@@ -74,6 +74,8 @@ export type Draft = {
   after: (() => Promise<void>)[]
   messages: NewMessage[]
   claims: Claim[]
+  /** The rows that what this change saves points to, and that someone could delete meanwhile. */
+  needs: { model: string; id: string }[]
   /** The last number each person has, counting the ones this change takes. */
   numbers: Map<string, number>
   /** The people whose number this change took. */
@@ -111,6 +113,7 @@ export function newDraft(engine: Engine, by: Draft["by"] = { changedBy: "app", u
     after: [],
     messages: [],
     claims: [],
+    needs: [],
     numbers: new Map(),
     numbered: new Set(),
     counted: new Set(),
@@ -227,6 +230,11 @@ export function changePlaces(draft: Draft, where: Where[], update: EveryonesUpda
 export function bringStart(draft: Draft, { startTime }: EventRow, placeIds: string[]): void {
   const where: Where[] = [{ field: "id", operator: "in", value: placeIds }]
   draft.first.push({ type: "updateMany", model: attendeeModel, where, update: { startTime } })
+}
+
+/** Says that a row has to be there still when this is saved, since something in this change points to it. */
+export function need(draft: Draft, model: string, id: string): void {
+  draft.needs.push({ model, id })
 }
 
 /** Says that a value is this change's alone, such as an idempotency key. */

@@ -255,9 +255,17 @@ await saveLocation({ name: "North Club", scheduleId: schedule.id }) // the app's
 - **An app that doesn't keep rooms gives them to an event type**, with a `scheduleId` of its own. A slot then has to be
   inside the location's hours and the host's. A lesson that's given at two locations is an event type for each, as in
   Nylas, and [one call](#availability) finds the times of both.
-- It belongs to the organization, and has no `isDefault` or `maxPerDay`, since those are about one person.
+- It belongs to the organization that whoever makes it is acting in. Server code that acts for nobody names it with
+  `orgId`. It has no `isDefault` or `maxPerDay`, since those are about one person.
+- **Only hosts and managers see which `scheduleId` an event type has.** Others get `null`. Only a location's in the
+  event type's own organization can be named, and not a person's.
 - `canViewSchedules` and `canManageSchedules` are asked about it too, with its `scheduleId` and a `userId` of `null`.
-  Until the app writes them, only its own server code can see or change a location's hours.
+  Until the app writes them, only its own server code can see or change a location's hours. Someone from another
+  organization never can, whatever they say. `listSchedules` has people's only, since the app has a list of its
+  locations.
+- **Closing a location takes away its open times, and never what's booked.** A move goes by the hours of where the event
+  type is now. A host's `allowConflicts` books outside them, and they aren't listed in `overlaps`: nothing else is
+  there.
 
 ## Availability
 
@@ -1885,8 +1893,8 @@ Better Booking gets a page for each part, so a real app uses it before the next 
 5. **Repeating**, which is built as well: series, changing one date, the whole class or from a date on, appointments
    that repeat, and classes booked as a whole.
 6. **Waitlist**, which is built too: for a date and for a class, confirming a place, promoting someone and closing it.
-7. **Resources**: rooms and the hours of locations, on event types, classes and events. Tried with a club that has two
-   buildings.
+7. **Resources**. The hours of locations on event types are built. Rooms, on event types, classes and events, are next.
+   Tried with a club that has two buildings.
 
 **Then a follow-up of its own: stress testing and database tuning**, once all of it works.
 

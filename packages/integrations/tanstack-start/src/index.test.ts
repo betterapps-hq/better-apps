@@ -262,6 +262,49 @@ describe("client", () => {
     })
   })
 
+  it("takes over who's calling, and not the input that the served request has in its headers", async () => {
+    const orders = defineFeature({
+      id: "orders",
+      actions: {
+        place: defineAction({
+          input: z.object({ item: z.string(), retryKey: z.string().optional() }),
+          handler: ({ input, actor }) => ({ ...input, userId: actor?.userId })
+        }),
+        get: defineAction({
+          input: z.object({ orderId: z.string(), key: z.string().optional() }),
+          handler: ({ input, request }) => ({ ...input, language: request?.headers.get("accept-language") })
+        })
+      },
+      http: {
+        place: { method: "POST", path: "/orders", headers: { retryKey: "idempotency-key" } },
+        get: { method: "GET", path: "/orders/:orderId", headers: { key: "Order-Key" } }
+      }
+    })
+    const { app, identity } = createTestApp({ features: [orders], users: [{ id: "ada", name: "Ada Lovelace" }] })
+    const { client } = createStartBindings(app)
+    const request = new Request("https://app.test/checkout", {
+      method: "POST",
+      headers: {
+        ...identity.headers("ada"),
+        "accept-language": "nl",
+        "idempotency-key": "the-request's-own",
+        "order-key": "the-request's-own"
+      }
+    })
+    const placed = await serve(request, undefined, async () => [
+      await client().orders.place({ item: "foil" }),
+      await client().orders.place({ item: "mask", retryKey: "the-call's-own" })
+    ])
+    expect(placed).toEqual([
+      { item: "foil", userId: "ada" },
+      { item: "mask", userId: "ada", retryKey: "the-call's-own" }
+    ])
+    expect(await serve(request, undefined, () => client().orders.get({ orderId: "1" }))).toEqual({
+      orderId: "1",
+      language: "nl"
+    })
+  })
+
   it("throws the app's errors as client errors", async () => {
     const { app, identity } = setup()
     const { client } = createStartBindings(app)

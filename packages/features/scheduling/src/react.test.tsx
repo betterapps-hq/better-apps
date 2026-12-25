@@ -18,7 +18,7 @@ const day = (date: string) => ({ from: `${date}T00:00:00Z`, to: `${date}T23:59:0
 const ten = "2027-01-05T10:00:00.000Z"
 const eleven = "2027-01-05T11:00:00.000Z"
 
-function page(test: Parameters<typeof browser>[0], userId: string | null = null) {
+function page<Test extends Parameters<typeof browser>[0]>(test: Test, userId: string | null = null) {
   const server = browser(test, userId)
   const wrapper = ({ children }: { children: ReactNode }) => (
     <StrictMode>
@@ -820,6 +820,38 @@ describe("the other hooks", () => {
     await waitFor(() => expect(list.result.current.schedules).toEqual([]))
     await waitFor(() => expect(one.result.current).toMatchObject({ state: "error", schedule: null }))
     expect(await act(async () => one.result.current.remove())).toBeNull()
+  })
+
+  it("shows and changes a location's hours, and what's open there", async () => {
+    const test = setup({
+      canManageSchedules: ({ actor, userId }) => actor.userId === userId || actor.roles.includes("admin")
+    }) as TestApp
+    const { id: eventTypeId } = await openForBooking(test, {}, { hours: { TU: [["09:00", "17:00"]] } })
+    const { show, client, asked } = page(test, "ada")
+    const { schedule } = await client.scheduling.createSchedule({
+      userId: null,
+      name: "North Club",
+      timeZone: "Europe/London",
+      hours: { TU: [["10:00", "11:00"]] }
+    })
+    expect(schedule).toMatchObject({ userId: null, orgId: "acme" })
+    const type = await show(() => hooks.useEventType(eventTypeId))
+    const open = await show(() => hooks.useAvailability({ eventTypeId, ...day("2027-01-05") }))
+    const one = await show(() => hooks.useSchedule(schedule.id))
+    expect(one.result.current).toMatchObject({ schedule: { name: "North Club" }, canManage: true })
+    await act(async () => type.result.current.update({ scheduleId: schedule.id }))
+    await settled(open)
+    expect(startsOf(open.result.current.slots)).toEqual([ten, "2027-01-05T10:30:00.000Z"])
+    // A shorter day shows at once.
+    await act(async () => one.result.current.update({ hours: { TU: [["10:30", "11:00"]] } }))
+    await settled(open)
+    expect(startsOf(open.result.current.slots)).toEqual(["2027-01-05T10:30:00.000Z"])
+    asked()
+    await act(async () => expect(await one.result.current.remove()).toBeNull())
+    expect(asked()).toContain("DELETE /schedules/:id")
+    expect(one.result.current.writeError).toMatchObject({ code: "CONFLICT" })
+    await act(async () => type.result.current.update({ scheduleId: null }))
+    await act(async () => expect(await one.result.current.remove()).toEqual({ scheduleId: schedule.id }))
   })
 })
 

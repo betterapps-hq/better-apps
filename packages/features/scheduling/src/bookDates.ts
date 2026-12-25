@@ -1,5 +1,15 @@
 // Booking an appointment several times over, with the same hosts on every date.
-import { canHostAt, hasSlotAt, readDays, readOverlaps, teamAt, withBreaks, type Asking } from "./availability.js"
+import {
+  canHostAt,
+  hasSlotAt,
+  readDays,
+  readOverlaps,
+  readPlaces,
+  teamAt,
+  withBreaks,
+  type Asking,
+  type Bookable
+} from "./availability.js"
 import { placeBooker, refuseDates, sendNew, whoBooks } from "./booker.js"
 import { logSeries, type Draft } from "./change.js"
 import { findIn, isPresent, once, unique, type Engine } from "./engine.js"
@@ -126,6 +136,7 @@ const countOpen = ({ dates }: Plan) => dates.filter(isOpen).length
 
 /** What a team can do on the dates that someone wants, as it was read for one try at booking them. */
 type Outlook = {
+  bookable: Bookable
   /** The first host's time of day counts, so each time zone among them has dates of its own. */
   zones: string[]
   zoneOf: (host: PickedHost) => string
@@ -145,11 +156,14 @@ async function readOutlook(
 ): Promise<{ team: Team<PickedHost>; outlook: Outlook; whole: Range }> {
   const { opened, wanted, hostId, isByStaff, isOver, attendeeIds } = slot
   const { row } = opened
-  const bookable = bookableAs(row)
   const first = slot.startTime.getTime()
   const length = row.settings.durationMinutes * minute
-  const refs = await readHosts(engine, [row.id])
-  const hosts = await readHostDays(engine, { orgId: row.orgId, hosts: refs }, { start: first, end: first + length })
+  const time = { start: first, end: first + length }
+  const [hosts, placesOf] = await Promise.all([
+    readHosts(engine, [row.id]).then(async (refs) => readHostDays(engine, { orgId: row.orgId, hosts: refs }, time)),
+    readPlaces(engine, [row])
+  ])
+  const bookable = bookableAs(row, placesOf(row))
   const everyone = teamOf(row.settings.availabilityMethod, hosts)
   const team = hostId === undefined ? everyone : withHost(everyone, hostId)
   const zoneOf = ({ schedule }: PickedHost) => schedule?.timeZone ?? wanted.booker.timeZone ?? "UTC"
@@ -167,6 +181,7 @@ async function readOutlook(
     team,
     whole,
     outlook: {
+      bookable,
       zones,
       zoneOf,
       asking,
@@ -216,8 +231,7 @@ function planWith(
   const { opened, input, isOver, others, attendeeIds } = slot
   const { settings } = opened.row
   const { allowConflicts = false } = input
-  const { zones, zoneOf, asking, whyNotFirst, isFree } = outlook
-  const bookable = bookableAs(opened.row)
+  const { bookable, zones, zoneOf, asking, whyNotFirst, isFree } = outlook
   const first = slot.startTime.getTime()
   const length = settings.durationMinutes * minute
   const at = (some: readonly Shared[], start: number) => some.filter(({ event }) => event.startTime.getTime() === start)

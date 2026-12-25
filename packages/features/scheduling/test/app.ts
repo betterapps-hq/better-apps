@@ -75,6 +75,31 @@ const links = defineFeature({
   }
 })
 
+type Around = {
+  before: (method: string) => Promise<void> | void
+  after?: () => Promise<void>
+}
+
+/** A database that runs something before each read and write, and after it. */
+function around(database: DatabaseAdapterFactory, { before, after }: Around): DatabaseAdapterFactory {
+  return (options) => {
+    const adapter = database(options)
+    return new Proxy(adapter, {
+      get(target, name, receiver) {
+        const value: unknown = Reflect.get(target, name, receiver)
+        return typeof value === "function"
+          ? async (...args: unknown[]) => {
+              await before(String(name))
+              const result: unknown = await (value as (...given: unknown[]) => unknown).apply(target, args)
+              await after?.()
+              return result
+            }
+          : value
+      }
+    }) as DatabaseAdapter
+  }
+}
+
 /**
  * Lets every read and write wait a random number of turns, so what different people do is mixed up. Now and then one is
  * held up for so long that others get several things done meanwhile.
@@ -85,22 +110,7 @@ export function shuffled(database: DatabaseAdapterFactory): DatabaseAdapterFacto
       await new Promise((resolve) => setImmediate(resolve))
     }
   }
-  return (options) => {
-    const adapter = database(options)
-    return new Proxy(adapter, {
-      get(target, name, receiver) {
-        const value: unknown = Reflect.get(target, name, receiver)
-        return typeof value === "function"
-          ? async (...args: unknown[]) => {
-              await wait()
-              const result: unknown = await (value as (...given: unknown[]) => unknown).apply(target, args)
-              await wait()
-              return result
-            }
-          : value
-      }
-    }) as DatabaseAdapter
-  }
+  return around(database, { before: wait, after: wait })
 }
 
 type Extra = {
@@ -111,6 +121,8 @@ type Extra = {
   audited?: readonly string[]
   /** Runs while a message is delivered, so before the ones that come after it. */
   onMessage?: (event: BetterAppsEvent) => Promise<void> | void
+  /** Runs before each read and write, by the name of the database's method. For what others do at that very moment. */
+  onQuery?: Around["before"]
 }
 
 const ownMessages = [
@@ -129,7 +141,7 @@ export function setup<
   Fields extends MaybeSchema = undefined
 >(
   options: SchedulingOptions<TypeData, Data, Fields> = {},
-  { isShuffled = false, people = [], audited, onMessage }: Extra = {}
+  { isShuffled = false, people = [], audited, onMessage, onQuery }: Extra = {}
 ) {
   const delivered: BetterAppsEvent[] = []
   const errors: unknown[] = []
@@ -152,7 +164,7 @@ export function setup<
   })
   const app = createBetterApps({
     features: [feature, audit, links],
-    database: isShuffled ? shuffled(database) : database,
+    database: isShuffled ? shuffled(database) : around(database, { before: async (method) => onQuery?.(method) }),
     identity,
     onError: (error) => void errors.push(error)
   })

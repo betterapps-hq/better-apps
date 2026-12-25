@@ -895,7 +895,7 @@ export async function readDirectory({ db, identity }: Engine, userIds: Iterable<
   ])
   return {
     users: new Map(users.map((user) => [user.id, user])),
-    schedules: new Map(schedules.map((schedule) => [schedule.userId, schedule]))
+    schedules: new Map(schedules.flatMap((schedule) => (schedule.userId ? [[schedule.userId, schedule]] : [])))
   }
 }
 

@@ -45,8 +45,8 @@ import type {
 
 const dateOrNull = (text: string | null) => (text === null ? null : new Date(text))
 
-export function toSchedule({ defaultKey, ...schedule }: ScheduleRow): Schedule {
-  return { ...schedule, isDefault: defaultKey !== null }
+export function toSchedule({ defaultKey, orgId, ...schedule }: ScheduleRow): Schedule {
+  return { ...schedule, orgId: orgId || null, isDefault: defaultKey !== null }
 }
 
 export function toHost({ users, schedules }: Directory, userId: string): Host {
@@ -61,7 +61,7 @@ export function toHost({ users, schedules }: Directory, userId: string): Host {
 }
 
 export function toEventType(
-  { id, orgId, title, settings, data, archivedAt, createdAt, updatedAt }: EventTypeRow,
+  { id, orgId, title, scheduleId, settings, data, archivedAt, createdAt, updatedAt }: EventTypeRow,
   hosts: readonly EventTypeHostRow[],
   directory: Directory
 ): EventType {
@@ -69,14 +69,15 @@ export function toEventType(
     id,
     orgId: orgId || null,
     title,
+    scheduleId,
     ...settings,
     opensAt: dateOrNull(settings.opensAt),
     closesAt: dateOrNull(settings.closesAt),
-    hosts: hosts.map(({ userId, scheduleId, isFixed, group }) => ({
-      ...toHost(directory, userId),
-      scheduleId,
-      isFixed,
-      group
+    hosts: hosts.map((host) => ({
+      ...toHost(directory, host.userId),
+      scheduleId: host.scheduleId,
+      isFixed: host.isFixed,
+      group: host.group
     })),
     isArchived: archivedAt !== null,
     data,

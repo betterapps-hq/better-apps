@@ -2,11 +2,14 @@ import { isStaff, openBooking, type OpenBooking } from "./access.js"
 import {
   openStarts,
   readDays,
+  readPlaces,
+  readPlacesOf,
   readSchedules,
   type Asking,
   type Bookable,
   type Host,
-  type OwnTime
+  type OwnTime,
+  type Places
 } from "./availability.js"
 import type { EventTypeTimesInput } from "./callInputs.js"
 import type { Config } from "./config.js"
@@ -64,18 +67,24 @@ export function requireBooking(engine: Engine, { canBook }: Pick<OpenEventType, 
   }
 }
 
+/** How long an event is, in minutes. */
+export const minutesIn = ({ startTime, endTime }: Pick<EventRow, "startTime" | "endTime">): number =>
+  (endTime.getTime() - startTime.getTime()) / minute
+
 /** An event that moves, by its own copy of the settings, so it doesn't matter what became of its event type. */
-export const bookableOf = ({ eventTypeId, settings, startTime, endTime }: EventRow): Bookable => ({
-  eventTypeId,
-  settings,
-  durationMinutes: (endTime.getTime() - startTime.getTime()) / minute
+export const bookableOf = (event: EventRow, places: Places): Bookable => ({
+  eventTypeId: event.eventTypeId,
+  settings: event.settings,
+  durationMinutes: minutesIn(event),
+  places
 })
 
 /** An event type, for a new booking. */
-export const bookableAs = ({ id, settings }: EventTypeRow): Bookable => ({
+export const bookableAs = ({ id, settings }: EventTypeRow, places: Places): Bookable => ({
   eventTypeId: id,
   settings,
-  durationMinutes: settings.durationMinutes
+  durationMinutes: settings.durationMinutes,
+  places
 })
 
 /** The hosts of an event, with the schedules their event type books them by. */
@@ -160,20 +169,20 @@ async function slotsToMove(
   if (hostId !== undefined && !hostIds(loaded).includes(hostId)) {
     return []
   }
-  const bookable = bookableOf(event)
   const time = { start: from.getTime(), end: to.getTime() }
   const hasSeats = event.settings.capacity !== null
   const isAlone = !hasSeats || (await holdWithout(engine, loaded, [loaded])) === null
   // It keeps its hosts, so they all have to be free. While others keep the old time, they still have that on.
-  const [hosts, shared] = await Promise.all([
+  const [hosts, places, shared] = await Promise.all([
     hostsOf(engine, loaded).then(async (refs) =>
       readHostDays(
         engine,
         { orgId: event.orgId, hosts: refs },
-        { start: time.start, end: time.end + bookable.durationMinutes * minute },
+        { start: time.start, end: time.end + minutesIn(event) * minute },
         isAlone ? [event] : []
       )
     ),
+    readPlacesOf(engine, event),
     findShared(engine, hasSeats ? [eventTypeId] : [], time)
   ])
   const asking = { now: engine.now, isStaff: isStaff(standing) }
@@ -187,6 +196,7 @@ async function slotsToMove(
     nearlyFull,
     people.filter((one) => one.place.id !== loaded.place.id)
   )
+  const bookable = bookableOf(event, places)
   return toSlots(bookable, {
     eventTypeId,
     starts: openStarts(bookable, { fixed: hosts, groups: [] }, time, asking),
@@ -210,10 +220,14 @@ async function slotsToBook(
   const whole = { start: time.start, end: time.end + longest * minute }
   const withSeats = open.filter(({ row }) => row.settings.capacity !== null).map(({ row }) => row.id)
   const others = attendeeIds.filter((userId) => userId !== engine.actor?.userId)
-  const [schedulesOf, daysOf, shared, freeAtFirst, ...members] = await Promise.all([
+  const [schedulesOf, placesOf, daysOf, shared, freeAtFirst, ...members] = await Promise.all([
     readSchedules(
       engine,
       open.flatMap(({ hosts }) => hosts)
+    ),
+    readPlaces(
+      engine,
+      open.map(({ row }) => row)
     ),
     readDays(engine, userIds, whole),
     findShared(engine, withSeats, time),
@@ -244,7 +258,7 @@ async function slotsToBook(
     )
   return open.flatMap((eventType, index) => {
     const { row } = eventType
-    const bookable = bookableAs(row)
+    const bookable = bookableAs(row, placesOf(row))
     const team = teamOf(
       row.settings.availabilityMethod,
       eventType.hosts.map((host) => ({
