@@ -126,6 +126,8 @@ export function usePageComments({ pageId, threadId, others, share }: PageComment
     },
     dropDraft: () => setDraft(null),
     marked,
+    /** Reads the threads again, since one that's resolved or reopened only leaves the list it was in by itself. */
+    reload,
     /** Tells everyone else that the viewer changed the comments. */
     announce: () => {
       said.current += 1

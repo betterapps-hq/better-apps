@@ -14,17 +14,14 @@ export function useSavePage(pageId: string): () => void {
   const router = useRouter()
   const { announce } = useSpaceRoom()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const isLeft = useRef(false)
 
   async function save() {
     timer.current = undefined
     try {
       await savePage({ data: { pageId } })
       announce()
-      if (isLeft.current) {
-        // The screen that followed loaded its lists before this.
-        await router.invalidate()
-      }
+      // The viewer's own lists and search too, wherever they are by now.
+      await router.invalidate()
     } catch (error) {
       // The next change tries again, and so does the room's next confirmation.
       console.error(error)
@@ -41,11 +38,9 @@ export function useSavePage(pageId: string): () => void {
 
   useEffect(() => {
     const leave = () => flush()
-    isLeft.current = false
     window.addEventListener("pagehide", leave)
     return () => {
       window.removeEventListener("pagehide", leave)
-      isLeft.current = true
       leave()
     }
   }, [])

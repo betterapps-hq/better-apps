@@ -16,7 +16,7 @@ interface ThreadCardProps {
 }
 
 /** The thread that's open: the words it's about, everything said, and a reply. */
-export function ThreadCard({ thread, comments: { announce, openThread }, areRowsLoaded }: ThreadCardProps) {
+export function ThreadCard({ thread, comments: { announce, openThread, reload }, areRowsLoaded }: ThreadCardProps) {
   const { comments, users, viewer, state, hasMore, loadMore } = useThread<CommentTypes>(thread.id)
   const { mutate: reply } = useReply()
   const { mutate: resolve } = useResolveThread()
@@ -39,11 +39,13 @@ export function ThreadCard({ thread, comments: { announce, openThread }, areRows
 
   async function changeStatus() {
     const { id: threadId } = thread
+    // It moves to the other tab at once. Closed first, it goes there without taking the panel along.
+    openThread(null)
     const isDone = await (isResolved
       ? reportRefusal("The thread wasn’t reopened", async () => reopen({ threadId }))
       : reportRefusal("The thread wasn’t resolved", async () => resolve({ threadId })))
     if (isDone) {
-      openThread(null)
+      reload()
       announce()
     }
   }
