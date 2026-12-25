@@ -93,7 +93,7 @@ async function joinAgain(
   const { series, crowd } = loaded
   const events = leftOf(known, now)
   const ahead = crowd?.waiting ?? 0
-  logSeries(draft, series, "waitlisted", { bookingId: booking.id })
+  logSeries(draft, series, "answered", { bookingId: booking.id })
   const waitNumber = series.lastNumber
   setMember(draft, loaded, { booking, events }, { status: "waitlisted", waitNumber }, { ...said, waitNumber })
   events.forEach((date) => Object.assign(date, { ahead }))

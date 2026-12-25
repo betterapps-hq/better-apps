@@ -1,6 +1,6 @@
 // Who's in an event, for its hosts and for each other, and who came.
 import type { CountGroup, Where } from "better-apps"
-import { isStaff, openEvent, type OpenEvent } from "./access.js"
+import { isStaff, knowsWhere, openEvent, type OpenEvent } from "./access.js"
 import { byStaff, send } from "./change.js"
 import { requireStaffOf } from "./changeEvent.js"
 import type { Config } from "./config.js"
@@ -206,7 +206,8 @@ function requireSeen(engine: Engine, { loaded, standing }: OpenEvent, input: Par
   if (isStaff(standing)) {
     return
   }
-  const isInIt = standing.isBooker && isBooked(loaded) && isPartOfIt(loaded.place)
+  // Whoever still waits for a place sees nobody's name yet.
+  const isInIt = standing.isBooker && isBooked(loaded) && knowsWhere(loaded.place)
   if (!isInIt || !loaded.event.settings.showAttendees) {
     if (!isInIt) {
       requireActor(engine)

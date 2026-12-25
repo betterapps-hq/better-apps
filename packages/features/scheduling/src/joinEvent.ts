@@ -53,7 +53,7 @@ function waitFor(draft: Draft, loaded: BookedEvent): void {
   const { event, crowd, place, booking } = loaded
   loaded.ahead = crowd.waiting
   setPlace(draft, loaded, place, { ...plainYes, answeredAt: draft.engine.now, status: "waitlisted" })
-  logEvent(draft, event, "waitlisted", { bookingId: booking.id })
+  logEvent(draft, event, "answered", { bookingId: booking.id })
   changePlace(draft, place, { waitNumber: event.lastNumber })
 }
 

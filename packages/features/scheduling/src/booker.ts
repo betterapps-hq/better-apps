@@ -4,6 +4,7 @@ import { byStaff, changePlace, claim, logEvent, send, type Draft } from "./chang
 import { toText } from "./changesIn.js"
 import { membersAmong, requireActor, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
+import { isNewBooking } from "./filters.js"
 import type { Parsed } from "./inputs.js"
 import { loadBooking, peopleIn, readDirectory, type BookedEvent, type LoadedBooking, type LoadedEvent } from "./load.js"
 import { aboutBooking, aboutConfirmed, aboutWaiting } from "./messages.js"
@@ -83,10 +84,7 @@ export async function findFirst(
   const [entry, loaded] = await Promise.all([
     db.findOne<LogRow>({
       model: logModel,
-      where: [
-        { field: "bookingId", value: booking.id },
-        { field: "type", operator: "in", value: ["booked", "waitlisted"] }
-      ]
+      where: [{ field: "bookingId", value: booking.id }, isNewBooking]
     }),
     loadBooking(engine, booking.id)
   ])

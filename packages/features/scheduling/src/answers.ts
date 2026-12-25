@@ -36,6 +36,10 @@ function requireOpen(loaded: BookedEvent, now: Date): void {
 const isHeldFor = ({ isInvited }: BookingRow, { status }: Pick<AttendeeRow | BookingRow, "status">) =>
   !isInvited && status === "offered"
 
+/** Whether this takes a place that's held, or gives it up. Someone who was invited is asked to come after their no too. */
+const isAboutOffer = ({ isInvited }: BookingRow, { place }: BookedEvent, { answer }: Answered) =>
+  place.status === "offered" && (!isInvited || answer === "yes")
+
 /** Refuses anything but a yes or a no from someone who has a place held for them. */
 function requireYesOrNo({ answer: said, proposedTime }: Answered): void {
   if (said === "maybe") {
@@ -53,7 +57,6 @@ async function answerOffer(
   dates: readonly BookedEvent[],
   asked: Answered
 ): Promise<void> {
-  requireYesOrNo(asked)
   const { booking, directory } = opened
   const comment = asked.comment ?? null
   if (asked.answer === "no") {
@@ -69,19 +72,22 @@ async function answerOffer(
 }
 
 /** Saves an answer for some dates of a booking, with one message about the ones it changes. */
-async function answer(
-  draft: Draft,
-  opened: OpenBooking,
-  dates: readonly BookedEvent[],
-  { answer: said, comment: typed, proposedTime, timeZone }: Answered
-): Promise<void> {
+async function answer(draft: Draft, opened: OpenBooking, all: readonly BookedEvent[], asked: Answered): Promise<void> {
   const { engine } = draft
-  const comment = typed ?? null
+  const { answer: said, proposedTime, timeZone } = asked
+  const comment = asked.comment ?? null
   const { now } = engine
   const { booking } = opened
-  const held = dates.filter(({ place }) => isHeldFor(booking, place))
+  if (all.some(({ place }) => isHeldFor(booking, place))) {
+    requireYesOrNo(asked)
+  }
+  const held = all.filter((loaded) => isAboutOffer(booking, loaded, asked))
+  const dates = all.filter((loaded) => !held.includes(loaded))
   if (held.length > 0) {
-    await answerOffer(draft, opened, held, { answer: said, comment: typed, proposedTime, timeZone })
+    held.forEach(({ event }) => readProposal(said, proposedTime, { now, event }))
+    await answerOffer(draft, opened, held, asked)
+  }
+  if (dates.length === 0) {
     return
   }
   if (!booking.isInvited && said !== "yes") {
@@ -115,9 +121,9 @@ async function answer(
       clearRequest(draft, loaded)
     } else if (said !== "yes" && place.status !== "invited") {
       stayOut(draft, loaded)
-    } else if (said === "yes" && (place.status === "invited" || place.status === "offered")) {
-      // Someone whose place is held has their seat already. Nobody else gets past the people who are waiting.
-      const refusal = place.status === "invited" ? whyNotCome(loaded, now, { isByStaff: true }) : null
+    } else if (said === "yes" && place.status === "invited") {
+      // Nobody gets past the people who are waiting.
+      const refusal = whyNotCome(loaded, now, { isByStaff: true })
       if (refusal) {
         refuse(refusal)
       }

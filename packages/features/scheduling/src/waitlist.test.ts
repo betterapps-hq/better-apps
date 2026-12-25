@@ -16,6 +16,9 @@ type Told = {
   endedBy?: { rule: string | null }
 }
 
+type PersonTold = { name: string; previousStatus: string }
+
+const hour = 60 * 60_000
 const ten = at("2027-01-05T10:00")
 const typed = (name: string) => ({ name, email: `${name.toLowerCase()}@client.test` })
 const refOf = ({ booking, key }: Booked) => ({ bookingId: booking.id, key: key! })
@@ -28,7 +31,7 @@ async function open(
 ) {
   const test = setup(options, extra) as TestApp
   const maya = test.as("maya")
-  const { event } = await test.api.createEvent(
+  const { event, seriesId } = await test.api.createEvent(
     { title: "Epee", startTime: ten, durationMinutes: 60, capacity: 2, isPublic: true, waitlist: {}, ...input },
     maya
   )
@@ -40,6 +43,7 @@ async function open(
     test,
     maya,
     eventId,
+    seriesId,
     join,
     joinAll: async (...names: string[]) => {
       const all: Booked[] = []
@@ -439,15 +443,10 @@ describe("the end of a waitlist", () => {
     await test.api.cancelEvent({ eventId, reason: "Flooded" }, maya)
     expect(await has(bo!)).toBe("cancelled")
     expect((await heard()).map(([type]) => type)).toEqual(["event.cancelled"])
-    expect(await test.sent("event.cancelled")).toMatchObject([
-      {
-        data: {
-          people: [
-            { name: "Ann", previousStatus: "confirmed" },
-            { name: "Bo", previousStatus: "waitlisted" }
-          ]
-        }
-      }
+    const [cancelled] = (await test.sent("event.cancelled")).map(({ data }) => data as { people: PersonTold[] })
+    expect(cancelled!.people.map(({ name, previousStatus }) => `${name} ${previousStatus}`).sort()).toEqual([
+      "Ann confirmed",
+      "Bo waitlisted"
     ])
     await test.api.updateEvent({ eventId, status: "scheduled" }, maya)
     expect(await has(ann!)).toBe("confirmed")
@@ -508,6 +507,122 @@ describe("promoting someone", () => {
     expect(promoted.booking.id).toBe(booking.id)
     expect(promoted.events).toMatchObject([{ status: "confirmed" }])
   })
+})
+
+describe("what people on a waitlist can see", () => {
+  it("is the event and their own turn, and where it is and who's coming once they have a place", async () => {
+    const { test, maya, eventId, joinAll, leave } = await open({
+      capacity: 1,
+      showAttendees: true,
+      waitlist: { mustConfirm: true },
+      location: "12 Hall Lane"
+    })
+    const [ann] = await joinAll("Ann")
+    const theo = test.as("theo")
+    const { booking } = await test.api.book({ eventId, waitlist: true }, theo)
+    const seen = async () => (await test.api.getEvent({ eventId }, theo)).event
+    expect(await seen()).toMatchObject({ title: "Epee", location: null, waitlisted: 1 })
+    expect(await refusal(test.api.listAttendees({ eventId }, theo))).toBe("FORBIDDEN")
+    expect((await test.api.getBooking({ bookingId: booking.id }, theo)).booking).toMatchObject({ status: "waitlisted" })
+
+    await leave(ann!)
+    expect((await seen()).location).toBe("12 Hall Lane")
+    const { attendees, counts } = await test.api.listAttendees({ eventId }, theo)
+    expect([attendees, counts]).toEqual([[], null])
+    await test.api.answerInvitation({ bookingId: booking.id, answer: "yes" }, theo)
+    expect((await test.api.listAttendees({ eventId }, theo)).attendees).toMatchObject([
+      { name: "Theo Park", email: null }
+    ])
+    expect((await test.api.listAttendees({ eventId }, maya)).attendees).toMatchObject([{ email: "theo@acme.test" }])
+  })
+
+  it("is their own booking, also for someone who isn't in the organization, until they're taken off", async () => {
+    for (const kind of ["event", "class by the date", "class as a whole"]) {
+      const bookedAsWhole = kind === "class as a whole"
+      const { test, eventId, seriesId } = await open({
+        capacity: 1,
+        ...(kind === "event" ? {} : { recurrence: "FREQ=WEEKLY;COUNT=2", bookedAsWhole })
+      })
+      const what = seriesId === null ? { eventId } : { seriesId }
+      await test.api.book({ ...what, ...typed("Ann") }, guest)
+      const sam = test.as("sam")
+      const { booking } = await test.api.book({ ...what, waitlist: true }, sam)
+      const own = { bookingId: booking.id, role: "attendee", canCancel: true, canJoinWaitlist: false }
+      expect(await test.api.getBooking({ bookingId: booking.id }, sam)).toMatchObject({ viewer: own })
+      const { viewer } =
+        seriesId === null ? await test.api.getEvent({ eventId }, sam) : await test.api.getSeries({ seriesId }, sam)
+      expect(viewer).toMatchObject(own)
+      expect((await test.api.listBookings({ mine: true }, sam)).bookings).toHaveLength(1)
+      await test.api.cancelBooking({ bookingId: booking.id }, sam)
+      expect((await test.api.getBooking({ bookingId: booking.id }, sam)).booking.status).toBe("cancelled")
+    }
+  })
+
+  it("is found in lists by their status", async () => {
+    const { test, maya, eventId, joinAll, promote, leave } = await open({
+      capacity: 1,
+      waitlist: { mustConfirm: true }
+    })
+    const [ann, ben, cat, dan] = await joinAll("Ann", "Ben", "Cat", "Dan")
+    const named = async (status: "confirmed" | "offered" | "waitlisted" | "cancelled") => {
+      const { bookings } = await test.api.listBookings({ status }, maya)
+      const { attendees } = await test.api.listAttendees({ eventId, status }, maya)
+      const names = attendees.map(({ name }) => name).sort()
+      expect(bookings.map(({ booking }) => booking.name).sort()).toEqual(names)
+      return names
+    }
+    expect(await named("waitlisted")).toEqual(["Ben", "Cat", "Dan"])
+    await leave(ann!)
+    expect([await named("offered"), await named("waitlisted")]).toEqual([["Ben"], ["Cat", "Dan"]])
+    await promote(dan!)
+    expect([await named("confirmed"), await named("waitlisted")]).toEqual([["Dan"], ["Cat"]])
+    expect((await test.api.listBookings({ search: "cat" }, maya)).bookings).toMatchObject([
+      { booking: { id: cat!.booking.id, status: "waitlisted" } }
+    ])
+    // Ben didn't confirm in time. That shows before the timer runs.
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    expect([await named("offered"), await named("cancelled")]).toEqual([[], ["Ann", "Ben"]])
+    expect(ben!.booking.status).toBe("waitlisted")
+  })
+})
+
+describe("a waitlist that closed a moment ago", () => {
+  const justClosed = new Date(ten.getTime() - hour + 1000)
+
+  it.each(["event", "class by the date", "class as a whole", "last date of a class"])(
+    "tells people once when the %s is cancelled before its timer ran",
+    async (kind) => {
+      const isEvent = kind === "event"
+      const bookedAsWhole = kind === "class as a whole" || kind === "last date of a class"
+      const { test, maya, eventId, seriesId } = await open({
+        capacity: 1,
+        waitlist: { closeBefore: 60 },
+        ...(isEvent ? {} : { recurrence: "FREQ=WEEKLY;COUNT=2", bookedAsWhole })
+      })
+      const book = async (name: string) =>
+        test.api.book(
+          { ...(bookedAsWhole ? { seriesId: seriesId! } : { eventId }), ...typed(name), waitlist: true },
+          guest
+        )
+      await book("Ann")
+      const { booking } = await book("Ben")
+      if (kind === "last date of a class") {
+        const { events } = await test.api.listEvents({ seriesId: seriesId! }, maya)
+        await test.api.cancelEvent({ eventId: events[1]!.id }, maya)
+      }
+      await test.forget()
+      vi.setSystemTime(justClosed)
+      await (isEvent || kind === "last date of a class"
+        ? test.api.cancelEvent({ eventId }, maya)
+        : test.api.cancelSeries({ seriesId: seriesId! }, maya))
+      const about = (await test.sent()).filter(({ data }) => JSON.stringify(data).includes(booking.id))
+      expect(about.map(({ type }) => type)).toEqual([
+        isEvent || kind === "last date of a class" ? "event.cancelled" : "series.cancelled"
+      ])
+      const own = await test.api.getBooking({ bookingId: booking.id }, maya)
+      expect(own.events[0]).toMatchObject({ status: "cancelled", endedBy: { type: "user", rule: null } })
+    }
+  )
 })
 
 describe("a waitlist, on Cloudflare D1", () => {

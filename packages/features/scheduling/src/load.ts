@@ -556,11 +556,15 @@ export async function withBookings(
   })
 }
 
-/** Everyone in some events with one of some statuses, by the event, in the order they came. */
+/**
+ * Everyone in some events with one of some statuses, by the event, in the order they came. When the events are ending,
+ * that's what people on their waitlists hear, also when their time on it was up a moment ago and nothing said so yet.
+ */
 export async function loadPeopleIn(
   { db, now }: Pick<Reader, "db" | "now">,
   events: readonly LoadedEvent[],
-  statuses: readonly BookingStatus[] = partOfIt
+  statuses: readonly BookingStatus[] = partOfIt,
+  { isEnding = false }: { isEnding?: boolean } = {}
 ): Promise<Map<string, Placed[]>> {
   if (events.length === 0) {
     return new Map()
@@ -594,7 +598,10 @@ export async function loadPeopleIn(
       })
   const seriesOf = new Map(events.flatMap(({ series }) => (series ? [[series.series.id, series.series]] : [])))
   const byId = new Map(
-    bookings.map((one) => [one.id, withoutRunOut(one, seriesOf.get(one.seriesId ?? "") ?? null, now)])
+    bookings.map((one) => [
+      one.id,
+      isEnding && isOnWaitlist(one.status) ? one : withoutRunOut(one, seriesOf.get(one.seriesId ?? "") ?? null, now)
+    ])
   )
   const people = new Map(events.map(({ event }): [string, Placed[]] => [event.id, []]))
   const eventOf = new Map(events.map((loaded) => [loaded.event.id, loaded]))
@@ -602,7 +609,11 @@ export async function loadPeopleIn(
     const eventId = row.eventId ?? ""
     const [event, theirs] = [eventOf.get(eventId), byId.get(row.bookingId ?? "")]
     const one = known.get(row.id) ?? (theirs && { place: row, booking: theirs })
-    if (event && one && !endIfRunOut(one.place, event, now) && statuses.some((status) => status === one.place.status)) {
+    if (!event || !one) {
+      continue
+    }
+    const ranOut = isEnding && isOnWaitlist(one.place.status) ? null : endIfRunOut(one.place, event, now)
+    if (ranOut === null && statuses.some((status) => status === one.place.status)) {
       people.get(eventId)?.push(one)
     }
   }
@@ -613,9 +624,10 @@ export async function loadPeopleIn(
 export async function loadPeople(
   reader: Pick<Reader, "db" | "now">,
   loaded: LoadedEvent,
-  statuses?: readonly BookingStatus[]
+  statuses?: readonly BookingStatus[],
+  options?: { isEnding?: boolean }
 ): Promise<Placed[]> {
-  return (await loadPeopleIn(reader, [loaded], statuses)).get(loaded.event.id) ?? []
+  return (await loadPeopleIn(reader, [loaded], statuses, options)).get(loaded.event.id) ?? []
 }
 
 export const byStart = (a: LoadedEvent, b: LoadedEvent) => a.event.startTime.getTime() - b.event.startTime.getTime()

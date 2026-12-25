@@ -19,6 +19,9 @@ function requireStaffIn(engine: Engine, isTheirs: boolean): void {
   }
 }
 
+/** Whether they were on the waitlist, and their time on it is up. Nothing has saved that yet. */
+const isOver = ({ ranOut }: Pick<BookedEvent, "ranOut">) => ranOut === "offered" || ranOut === "waitlisted"
+
 type Waiting = { status: BookingStatus | "replaced" | null; ranOut: boolean; crowd: Crowd | null }
 
 /** Why someone can't be given a place, or `null` when they can. A place that's held for them is a seat they have. */
@@ -35,10 +38,13 @@ function whyNotPromote({ status, ranOut, crowd }: Waiting): Refusal | null {
 /** Gives them their place in a class that's booked as a whole. Someone who has it already keeps it. */
 function promoteInClass(draft: Draft, opened: OpenBooking, loaded: LoadedSeries): void {
   const { booking, events, directory } = opened
+  if (loaded.series.status === "cancelled" && isPartOfIt(booking)) {
+    refuse({ code: "CONFLICT", message: "This class was cancelled." })
+  }
   if (booking.status === "confirmed") {
     return
   }
-  const ranOut = events.some((date) => date.ranOut === "offered" || date.ranOut === "waitlisted")
+  const ranOut = events.some(isOver)
   const refusal = whyNotPromote({ status: booking.status, ranOut, crowd: loaded.crowd })
   if (refusal) {
     refuse(refusal)
@@ -46,8 +52,8 @@ function promoteInClass(draft: Draft, opened: OpenBooking, loaded: LoadedSeries)
   giveMember(draft, loaded, opened, directory, { isAgreed: true })
 }
 
-const canBePromoted = ({ event, place, ranOut, crowd }: BookedEvent) =>
-  event.status === "scheduled" && whyNotPromote({ status: place.status, ranOut: ranOut !== null, crowd }) === null
+const whyNotOn = (loaded: BookedEvent) =>
+  whyNotPromote({ status: loaded.place.status, ranOut: isOver(loaded), crowd: loaded.crowd })
 
 function requireOn({ event, place }: BookedEvent): void {
   if (event.status === "cancelled" && isPartOfIt(place)) {
@@ -71,17 +77,16 @@ export async function promoteBooking(
         return
       }
       const theirs = opened.events.filter((_, index) => isStaff(opened.standings[index]!))
-      const dates = theirs.filter(canBePromoted)
-      const isWaiting = ({ place, ranOut }: BookedEvent) => ranOut !== null || isOnWaitlist(place.status)
-      const waiting = theirs.filter(isWaiting)
-      if (dates.length === 0 && waiting.length === 0 && theirs.some(({ place }) => place.status === "confirmed")) {
+      const dates = theirs.filter((loaded) => loaded.event.status === "scheduled" && whyNotOn(loaded) === null)
+      const waiting = theirs.filter((loaded) => isOver(loaded) || isOnWaitlist(loaded.place.status))
+      const hasPlace = ({ event, place }: BookedEvent) => event.status === "scheduled" && place.status === "confirmed"
+      if (waiting.length === 0 && theirs.some(hasPlace)) {
         return
       }
       const [first] = waiting.length > 0 ? waiting : theirs
       if (dates.length === 0 && first) {
         requireOn(first)
-        const { place, ranOut, crowd } = first
-        refuse(whyNotPromote({ status: place.status, ranOut: ranOut !== null, crowd }) ?? full)
+        refuse(whyNotOn(first) ?? full)
       }
       givePlaces(draft, opened, opened.directory, dates, { isAgreed: true })
     }
@@ -107,11 +112,10 @@ export async function promoteBookingEvent(
         })
       }
       requireOn(loaded)
-      const { place, ranOut, crowd } = loaded
-      if (place.status === "confirmed") {
+      if (loaded.place.status === "confirmed") {
         return
       }
-      const refusal = whyNotPromote({ status: place.status, ranOut: ranOut !== null, crowd })
+      const refusal = whyNotOn(loaded)
       if (refusal) {
         refuse(refusal)
       }

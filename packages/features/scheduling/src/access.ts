@@ -3,7 +3,16 @@ import type { Where } from "better-apps"
 import { byStaff, type Draft } from "./change.js"
 import { findIn, isPresent, listSize, membersAmong, orgOf, unique, type Engine } from "./engine.js"
 import { notFound } from "./errors.js"
-import { hostedBy, inSomeOf, ofEvent, seriesHostedBy, waysOf, withDate, type FilteredRows } from "./filters.js"
+import {
+  hostedBy,
+  inSomeOf,
+  isNewBooking,
+  ofEvent,
+  seriesHostedBy,
+  waysOf,
+  withDate,
+  type FilteredRows
+} from "./filters.js"
 import {
   askingIn,
   classOf,
@@ -66,11 +75,7 @@ const inOrgOf = (orgId: string): Where => ofEvent({ field: "orgId", value: orgId
 const madeBy = (userId: string): Where => ({
   from: logModel,
   field: "bookingId",
-  matches: [
-    { field: "type", value: "booked" },
-    { field: "changedBy", value: "attendee" },
-    { field: "userId", value: userId }
-  ]
+  matches: [isNewBooking, { field: "changedBy", value: "attendee" }, { field: "userId", value: userId }]
 })
 
 /** The caller's own places. A booking a host made for their user id counts while they're in its organization. */
@@ -288,10 +293,7 @@ export async function whoLeft(engine: Engine, people: readonly Placed[], orgId: 
     logModel,
     "bookingId",
     unsure.map(({ booking }) => booking.id),
-    [
-      { field: "type", value: "booked" },
-      { field: "changedBy", value: "attendee" }
-    ],
+    [isNewBooking, { field: "changedBy", value: "attendee" }],
     ["bookingId", "userId"]
   )
   return unsure.filter(

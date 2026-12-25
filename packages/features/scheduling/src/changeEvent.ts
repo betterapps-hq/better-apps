@@ -116,8 +116,8 @@ export function readStart(startTime: Date | string, timeZone: string): Date {
 }
 
 /** Everyone to tell about an event: who's in it, who was asked to come, and whoever a host asks for another time. */
-async function readEveryone(engine: Engine, loaded: LoadedEvent): Promise<Placed[]> {
-  const people = await loadPeople(engine, loaded)
+async function readEveryone(engine: Engine, loaded: LoadedEvent, isEnding = false): Promise<Placed[]> {
+  const people = await loadPeople(engine, loaded, undefined, { isEnding })
   const { maker } = loaded
   const isLeftOut = maker !== null && !people.some(({ place }) => place.id === maker.place.id)
   return isLeftOut && isStillOpen(as(loaded, maker)) ? [maker, ...people] : people
@@ -358,7 +358,8 @@ export async function cancelEvent(config: Config, context: Context, asked: Parse
       if (row.status === "scheduled" && hasStarted(row, engine.now)) {
         refuse({ code: "CLOSED", message: "This has already started, so it can't be cancelled." })
       }
-      const people = await readEveryone(engine, loaded)
+      const isLastOfWhole = isInWhole(loaded) && !(await hasDateAhead(engine, row))
+      const people = await readEveryone(engine, loaded, !isInWhole(loaded) || isLastOfWhole)
       const before = people.map((one) => statusBefore(as(loaded, one)))
       const { changedBy, userId } = draft.by
       const ending = { reason, endedBy: changedBy, endedById: userId }
@@ -367,7 +368,7 @@ export async function cancelEvent(config: Config, context: Context, asked: Parse
       const waiting = people.map(({ place }) => place).filter(({ status }) => status === "declined")
       waiting.forEach((place) => setPlace(draft, loaded, place, { status: "cancelled", ...ending }))
       freeEveryone(draft, loaded, people, ending, waiting)
-      if (loaded.series && isInWhole(loaded) && !(await hasDateAhead(engine, row))) {
+      if (loaded.series && isLastOfWhole) {
         endRequests(draft, loaded.series.series, ending)
         const asked = people.filter(({ place }) => isHopeful(place))
         asked.forEach(({ place, booking }) => [place, booking].forEach((one) => Object.assign(one, noLonger(ending))))

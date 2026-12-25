@@ -19,6 +19,7 @@ import {
 import { takeNextNumbers, takeNumber } from "./numbers.js"
 import { pagesOf } from "./pagesOf.js"
 import { attendeeModel, eventTypeHostModel, type AttendeeRow, type EventRow, type EventTypeHostRow } from "./schema.js"
+import { isOnWaitlist } from "./waitlistTime.js"
 
 export const hostIds = ({ hosts }: Pick<LoadedEvent, "hosts">): string[] =>
   hosts.map(({ userId }) => userId).filter(isPresent)
@@ -247,7 +248,7 @@ export function freeEveryone(
     over
   )
   const { crowd } = loaded
-  if (crowd.offered + crowd.waiting + crowd.late > 0) {
+  if (people.some(({ place }) => isOnWaitlist(place.status))) {
     changeEveryone(draft, loaded, people, { status: ["offered", "waitlisted"], except }, over)
   }
   Object.assign(crowd, { taken: crowd.taken - asking - crowd.offered, offered: 0, waiting: 0, late: 0 })

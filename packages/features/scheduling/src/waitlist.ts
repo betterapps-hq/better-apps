@@ -57,6 +57,7 @@ type Has = Pick<LoadedBooking, "booking" | "events" | "invitationComment">
 /** What comes next for someone whose turn it is: they say yes, then a host does, and then the place is theirs. */
 function nextStep(
   { waitlist, requiresConfirmation }: Pick<EventSettings, "waitlist" | "requiresConfirmation">,
+  { isInvited }: Pick<BookingRow, "isInvited">,
   { isAgreed, said }: Giving
 ): "offered" | "pending" | "confirmed" {
   if (isAgreed) {
@@ -65,7 +66,8 @@ function nextStep(
   if (waitlist?.mustConfirm && !said) {
     return "offered"
   }
-  return requiresConfirmation ? "pending" : "confirmed"
+  // A host asked them to come, so none has to agree to it again.
+  return requiresConfirmation && !isInvited ? "pending" : "confirmed"
 }
 
 /** Until when a place is held for someone. It never outlasts the waitlist. */
@@ -102,7 +104,7 @@ export function givePlaces(
   const steps = dates.map((loaded) => ({
     loaded,
     before: statusBefore(loaded),
-    step: nextStep(loaded.event.settings, giving)
+    step: nextStep(loaded.event.settings, booking, giving)
   }))
   for (const { loaded, step } of steps) {
     const { event, place } = loaded
@@ -160,7 +162,7 @@ export function giveMember(
   const events = leftOf(own, now)
   const about = aheadIn(events, now).map((date) => ({ loaded: date, before: statusBefore(date) }))
   const dates = about.map((one) => one.loaded)
-  const step = nextStep(series.settings, giving)
+  const step = nextStep(series.settings, booking, giving)
   const said = events[0] ? { ...saidYes(events[0].place, now), ...giving.said } : {}
   const type = step === "offered" ? "offered" : "promoted"
   if (step === "offered" && series.settings.waitlist) {
@@ -402,7 +404,8 @@ export function endWaiting(draft: Draft, own: LoadedBooking, directory: Director
       watch(draft, loaded)
       logEvent(ruled, event, "cancelled", { bookingId: booking.id })
     }
-    const ahead = aheadIn(dates, engine.now)
+    // A class as a whole can go on after its waitlist closed, and what's over in it is no news.
+    const ahead = inClass ? aheadIn(dates, engine.now) : []
     send(ruled, "waitlist.expired", {
       ...aboutWaiting(engine, own, directory, ahead.length > 0 ? ahead : dates),
       endedBy: toEndedBy(directory, booking, rule, null)
