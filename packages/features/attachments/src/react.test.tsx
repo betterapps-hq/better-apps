@@ -2,7 +2,7 @@
 import { BetterAppsProvider } from "@better-apps/react"
 import { act, configure, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
-import { describe, expect, it, vi } from "vite-plus/test"
+import { afterEach, describe, expect, it, vi } from "vite-plus/test"
 import { inv1, secret } from "../test/app.js"
 import { browser, pick } from "../test/browser.js"
 import { useAttachmentSettings, useAttachments, useAttachmentsClient, useDraftAttachments, useUpload } from "./react.js"
@@ -20,6 +20,9 @@ function rendered(userId: "bob" | "cy" = "bob", extra: Parameters<typeof browser
 }
 
 describe("attachments hooks", () => {
+  // Runs even after a test times out, so one that hangs with a faked clock doesn't fail the tests after it.
+  afterEach(() => void vi.useRealTimers())
+
   it("share one attachments client per Better Apps client", () => {
     const { wrapper, attachments } = rendered()
     const { result } = renderHook(() => [useAttachmentsClient(), useAttachmentsClient()], { wrapper })
@@ -43,38 +46,35 @@ describe("attachments hooks", () => {
   })
 
   it("load a record again before its signed URLs expire", async () => {
+    const { upload, wrapper, requests } = rendered("bob", { secret, downloadTtl: 120 })
+    // Uploads before faking the clock, since delivering its events can pause on a timer that would then never fire.
+    await upload("bob", inv1)
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
-    try {
-      const { upload, wrapper, requests } = rendered("bob", { secret, downloadTtl: 120 })
-      await upload("bob", inv1)
-      const { result } = renderHook(() => useAttachments(inv1), { wrapper })
-      const loads = () => requests.filter((name) => name === "listFiles").length
-      // Moves the faked clock on a little at a time, letting the real event loop turn between steps, as signing with
-      // Web Crypto needs, until the check passes. After two seconds of faked time the clock stands still, and only real
-      // work, which a busy computer slows down, is waited for.
-      const until = async (check: () => boolean) => {
-        const limit = performance.now() + 20_000
-        for (let step = 0; !check() && performance.now() < limit; step += 1) {
-          await act(async () => {
-            await vi.advanceTimersByTimeAsync(step < 400 ? 5 : 0)
-          })
-          await new Promise((resolve) => setImmediate(resolve))
-        }
+    const { result } = renderHook(() => useAttachments(inv1), { wrapper })
+    const loads = () => requests.filter((name) => name === "listFiles").length
+    // Moves the faked clock on a little at a time, letting the real event loop turn between steps, as signing with
+    // Web Crypto needs, until the check passes. After two seconds of faked time the clock stands still, and only real
+    // work, which a busy computer slows down, is waited for.
+    const until = async (check: () => boolean) => {
+      const limit = performance.now() + 20_000
+      for (let step = 0; !check() && performance.now() < limit; step += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(step < 400 ? 5 : 0)
+        })
+        await new Promise((resolve) => setImmediate(resolve))
       }
-      await until(() => result.current.files.length === 1)
-      const first = result.current.files[0]?.urlExpiresAt as Date
-      expect(first).toBeInstanceOf(Date)
-      expect(loads()).toBe(1)
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(first.getTime() - Date.now() - 61_000)
-      })
-      expect(loads()).toBe(1)
-      await until(() => (result.current.files[0]?.urlExpiresAt?.getTime() ?? 0) > first.getTime())
-      expect(loads()).toBe(2)
-      expect(result.current.files[0]?.urlExpiresAt?.getTime()).toBeGreaterThan(first.getTime())
-    } finally {
-      vi.useRealTimers()
     }
+    await until(() => result.current.files.length === 1)
+    const first = result.current.files[0]?.urlExpiresAt as Date
+    expect(first).toBeInstanceOf(Date)
+    expect(loads()).toBe(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(first.getTime() - Date.now() - 61_000)
+    })
+    expect(loads()).toBe(1)
+    await until(() => (result.current.files[0]?.urlExpiresAt?.getTime() ?? 0) > first.getTime())
+    expect(loads()).toBe(2)
+    expect(result.current.files[0]?.urlExpiresAt?.getTime()).toBeGreaterThan(first.getTime())
   })
 
   it("report a refused change until the next one", async () => {
