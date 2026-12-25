@@ -1,6 +1,6 @@
 {
   "name": "@better-apps/identity-workos",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "The WorkOS identity adapter for Better Apps.",
   "license": "MIT",
   "type": "module",
