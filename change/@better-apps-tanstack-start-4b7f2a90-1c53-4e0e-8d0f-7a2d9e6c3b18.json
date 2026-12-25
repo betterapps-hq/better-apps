@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Calls of `client()` no longer take headers that actions read as input, such as `Idempotency-Key`, from the request being served",
+  "packageName": "@better-apps/tanstack-start",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

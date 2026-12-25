@@ -235,7 +235,9 @@ function describeCall(action: string, input: unknown, http: ActionHttp | undefin
       query.append(field, text)
     }
   }
-  return { method: http.method, path: query.size > 0 ? `${path}?${query}` : path, headers, body: null }
+  // Older browsers have no `query.size`, and would send the call without its query.
+  const search = query.toString()
+  return { method: http.method, path: search ? `${path}?${search}` : path, headers, body: null }
 }
 
 /**
