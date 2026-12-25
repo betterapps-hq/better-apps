@@ -99,7 +99,7 @@ export function whyNotReschedule(loaded: BookedEvent, { now, isStaff }: Asking):
 
 /** Why someone can't cancel a place they still have, or `null` when they can. */
 export function whyNotCancel(loaded: BookedEvent, { now, isStaff }: Asking): Refusal | null {
-  const { event, booking } = loaded
+  const { event, booking, place } = loaded
   const { disableCancelling, minimumCancellationNotice } = event.settings
   if (event.status === "cancelled") {
     return null
@@ -107,8 +107,8 @@ export function whyNotCancel(loaded: BookedEvent, { now, isStaff }: Asking): Ref
   if (hasStarted(loaded, now)) {
     return { code: "CLOSED", message: "This has already started, so it can't be cancelled." }
   }
-  // Nobody has to come at a time a host picked for them, or to something they were only asked to come to.
-  if (isStaff || booking.isInvited || event.changedAlone.includes("startTime")) {
+  // Nobody has to come at a time a host picked since they said yes, or to something they were only asked to come to.
+  if (isStaff || booking.isInvited || place.answeredAt === null) {
     return null
   }
   if (disableCancelling) {

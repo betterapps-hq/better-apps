@@ -98,8 +98,8 @@ export async function joinSeries(
       const directory = await readDirectory(engine, dates.flatMap(hostIds))
       const isTheirs = (loaded: LoadedEvent) => isBooked(loaded) && loaded.place.status !== "invited"
       const whyNot = async (loaded: LoadedEvent): Promise<Refusal | null> => {
-        const isAllowed = opened.isByLink ? opened.canBook : await canBookEvent(engine, { loaded, directory, standing })
-        if (!isAllowed) {
+        const isAllowed = opened.isByLink || (await canBookEvent(engine, { loaded, directory, standing }))
+        if (!opened.canBook || !isAllowed) {
           return { code: "FORBIDDEN", message: "You can't book this." }
         }
         const refusal = loaded.place

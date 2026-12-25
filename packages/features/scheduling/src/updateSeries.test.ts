@@ -87,6 +87,42 @@ describe("changing a class", () => {
     expect(await starts()).toEqual(nights)
   })
 
+  it("keeps a date with the people in it when it has no such time, as soon as the clocks have jumped", async () => {
+    const { test, maya, ids, starts, join, update } = await open({
+      startTime: "2027-03-27T20:00",
+      timeZone: "Europe/London",
+      recurrence: "FREQ=DAILY;COUNT=3"
+    })
+    await join("Bo")
+    // At 1:00 on the 28th it's 2:00 there.
+    await update({ startTime: "2027-03-27T01:30" })
+    expect(await starts()).toEqual(["03-27T01:30", "03-28T01:30", "03-29T00:30"])
+    const { attendees } = await test.api.listAttendees({ eventId: ids[1]! }, maya)
+    expect(attendees).toMatchObject([{ name: "Bo", status: "confirmed" }])
+    const { series } = await update({ startTime: "2027-03-27T20:00" })
+    expect(series.recurrence).toBe("FREQ=DAILY;COUNT=3")
+    expect(await starts()).toEqual(["03-27T20:00", "03-28T19:00", "03-29T19:00"])
+    checkEverything(test)
+  })
+
+  it("lets everyone cancel late once a host has moved it, until they say yes to the new time", async () => {
+    const { test, ids, join, joinDate, update } = await open({ minimumCancellationNotice: 14 * 24 * 60 })
+    const bo = await join("Bo")
+    const cancel = async (one: typeof bo) =>
+      test.api.cancelBookingEvent({ bookingId: one.booking.id, key: one.key!, eventId: ids[0]! }, guest)
+    await update({ title: "Epee" })
+    expect(await refusal(cancel(bo))).toBe("CLOSED")
+    await update({ startTime: "2027-01-05T19:00" })
+    const late = await joinDate(0, "Lee")
+    expect(await refusal(cancel(late))).toBe("CLOSED")
+    const own = { bookingId: bo.booking.id, key: bo.key! }
+    expect((await test.api.getBooking(own, guest)).events[0]?.canCancel).toBe(true)
+    await test.api.answerBookingEvent({ ...own, eventId: ids[0]!, answer: "yes" }, guest)
+    expect(await refusal(cancel(bo))).toBe("CLOSED")
+    const { events } = await test.api.cancelBookingEvent({ ...own, eventId: ids[1]! }, guest)
+    expect(events[1]?.status).toBe("cancelled")
+  })
+
   it("says what a host has on, but not what the same change takes away", async () => {
     const { test, maya, ids, update } = await open({
       recurrence: "FREQ=DAILY;COUNT=4",

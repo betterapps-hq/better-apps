@@ -594,8 +594,9 @@ it: `createResource`, `updateResource` and `deleteResource`.
   is cancelled. A class stays on the calendar.
 - `minimumRescheduleNotice` and `minimumCancellationNotice` set how long before the start whoever booked can still
   change it. With `disableRescheduling` or `disableCancelling`, they can't at all. Hosts and managers aren't held to any
-  of these. After a host moves an event, anyone in it can cancel. In a class booked as a whole, that's when
-  `updateSeries` moved it. When only one date moved, they say no to that date instead.
+  of these. After a host moves an event, or the class it's in, anyone in it can cancel until they say yes to the new
+  time. In a class booked as a whole, that's when `updateSeries` moved it. When only one date moved, they say no to that
+  date instead.
 - `rescheduleBooking` only goes to a free time, unless a host or manager sends `allowConflicts`. A place in a class only
   moves to another date of the same series that the booking doesn't have yet, or it's a `CONFLICT`. The same move sent
   again changes nothing. The new date has to be one whoever booked could book now, so `canBook`, `opensAt`, `closesAt`
@@ -913,7 +914,8 @@ Calendar.
 - **A new `startTime` moves the class.** It's the new start of the first date it reaches. The others move by as many
   days, and get the same time of day. So a class on Tuesdays and Thursdays can go to Mondays and Wednesdays, with
   everyone in it, and its `recurrence` follows. A rule that goes by the month or the year keeps its days, so there only
-  the time can change. The dates that move take the class's `timeZone` too.
+  the time can change. The dates that move take the class's `timeZone` too. A class that moves to 1:30 is at 2:30 on the
+  night the clocks jump from 1:00 to 2:00, so nobody loses their place.
 - **A `recurrence` changes when it ends**, with another `COUNT` or `UNTIL`, or with neither, for the whole series.
   `COUNT` counts from the series' `startTime`, as in the standard. Dates that are past the new end are cancelled, and
   new ones are put on the calendar.
@@ -1423,8 +1425,8 @@ canView: ({ actor, orgId, type }) =>
   `hooks.before.updateEventType` keeps it from changing it. An app that doesn't want hosts to cancel refuses it in
   `hooks.before.cancelEvent` and `hooks.before.cancelSeries`.
 - **`canManage` and `canBook` get exactly one of `eventType`, `event` and `series`.** It's the `series` for `getSeries`,
-  `listSeries` and a class booked as a whole. Booking all the dates that are left asks about each `event`, so a date
-  with its own rules keeps them.
+  `listSeries` and a class booked as a whole. Booking all the dates that are left asks about the `series` and then about
+  each `event`, so a date with its own rules keeps them.
 - **`showAttendees` shows names and nothing else.** Anyone with a place or an invitation then gets the `id` and `name`
   of those who said yes, and `search` looks only in names. Addresses, user ids, bookings, other answers, who's waiting
   and attendance are for hosts and managers. Someone who's only looking at an event sees no names, also when it's

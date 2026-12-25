@@ -245,6 +245,17 @@ describe("booking every date of a class", () => {
     expect(datesOf(await test.api.book({ seriesId, skipTaken: true }, theo))).toHaveLength(5)
   })
 
+  it("is refused when the app's rule says no to the class, though each date can still be booked", async () => {
+    const { test, seriesId, ids } = await open({}, { canBook: ({ series }) => !series })
+    const theo = test.as("theo")
+    expect((await test.api.getSeries({ seriesId }, theo)).viewer.canBook).toBe(false)
+    expect(await refusal(test.api.book({ seriesId }, theo))).toBe("FORBIDDEN")
+    expect(await refusal(test.api.book({ seriesId, skipTaken: true }, theo))).toBe("FORBIDDEN")
+    expect(datesOf(await test.api.book({ eventId: ids[0]! }, theo))).toEqual([ids[0]])
+    // Hosts and managers aren't asked about.
+    expect(datesOf(await test.api.book({ seriesId, person: { name: "Lee" } }, test.as("maya")))).toEqual(ids)
+  })
+
   it("takes a year of days within what Cloudflare D1 allows", async () => {
     const { test, seriesId } = await open({ recurrence: "FREQ=DAILY;COUNT=365" })
     const counted = limitQueries(test.database, 50)
