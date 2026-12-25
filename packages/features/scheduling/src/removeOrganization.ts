@@ -1,11 +1,11 @@
 import type { WriteOperation } from "better-apps"
 import type { Config } from "./config.js"
-import { engineOf, isPresent, unique, type Context } from "./engine.js"
+import { engineOf, isPresent, unique, type Context, type Engine } from "./engine.js"
 import type { Parsed } from "./inputs.js"
 import { keepNumbers } from "./numbers.js"
 import { pagesOf } from "./pagesOf.js"
 import type { RemovalStep } from "./removePeople.js"
-import { attendeeModel, bookingModel, eventModel, eventTypeModel, type AttendeeRow } from "./schema.js"
+import { attendeeModel, bookingModel, eventModel, eventTypeModel, seriesModel, type AttendeeRow } from "./schema.js"
 
 /** The rows a part deletes, and what goes with them. */
 const deletedAtOnce = 20
@@ -14,7 +14,25 @@ const peopleAtOnce = 100
 /** The rows that go in one statement. D1 takes 100 values in it. */
 const idsAtOnce = 80
 
-/** Deletes a part of an organization's events with their bookings, or of its event types. */
+/** The bookings that only had some places that go. One with more dates goes with the last of them. */
+async function endedWith({ db }: Engine, gone: readonly AttendeeRow[]): Promise<string[]> {
+  const bookingIds = unique(gone.map(({ bookingId }) => bookingId).filter(isPresent))
+  if (bookingIds.length === 0) {
+    return []
+  }
+  const others = await db.findMany<Pick<AttendeeRow, "bookingId">>({
+    model: attendeeModel,
+    where: [
+      { field: "bookingId", operator: "in", value: bookingIds },
+      { field: "id", operator: "not_in", value: gone.map(({ id }) => id) }
+    ],
+    distinct: "bookingId",
+    select: ["bookingId"]
+  })
+  return bookingIds.filter((id) => !others.some(({ bookingId }) => bookingId === id))
+}
+
+/** Deletes a part of an organization's events with their bookings, or of its series and event types once those are gone. */
 export async function removeOrganization(
   config: Config,
   context: Context,
@@ -45,8 +63,7 @@ export async function removeOrganization(
       where: [{ field: "eventId", operator: "in", value: eventIds }],
       limit: peopleAtOnce
     })
-    const bookingIds = unique(gone.map(({ bookingId }) => bookingId).filter(isPresent))
-    const numbers = await keepNumbers(engine, gone)
+    const [bookingIds, numbers] = await Promise.all([endedWith(engine, gone), keepNumbers(engine, gone)])
     // An event goes once nobody is left in it, so one with very many people takes several parts.
     const emptied = gone.length < peopleAtOnce ? eventIds : []
     emptied.forEach((eventId) => emit("event.removed", { eventId, orgId }))
@@ -58,6 +75,13 @@ export async function removeOrganization(
       ...remove(bookingModel, bookingIds),
       ...numbers
     ])
+    return { done: false }
+  }
+  const seriesIds = await page(seriesModel)
+  if (seriesIds.length > 0) {
+    seriesIds.forEach((seriesId) => emit("series.removed", { seriesId, orgId }))
+    // The next part looks for events again, since one of these could have got its next date meanwhile.
+    await db.batch(remove(seriesModel, seriesIds))
     return { done: false }
   }
   const eventTypeIds = await page(eventTypeModel)

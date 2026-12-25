@@ -75,19 +75,24 @@ export function requireStaff(isStaff: boolean, message: string): void {
   }
 }
 
-/** Refuses user ids of people who aren't in an organization. Without one, there are no members to check. */
+/**
+ * Refuses user ids of people who aren't in an organization. Without one, there are no members to check. With `pathOf`,
+ * the refusal is about the first one who isn't.
+ */
 export async function requireMembers(
   engine: Engine,
   userIds: readonly string[],
   orgId: string,
   {
     message = "Every host has to be a member of the organization.",
-    path = ["hosts"]
-  }: { message?: string; path?: string[] } = {}
+    path = ["hosts"],
+    pathOf = () => path
+  }: { message?: string; path?: string[]; pathOf?: (userId: string) => PropertyKey[] } = {}
 ): Promise<void> {
   const members = await membersAmong(engine, userIds, orgId)
-  if (!userIds.every((userId) => members.has(userId))) {
-    refuseInput(message, path)
+  const stranger = userIds.find((userId) => !members.has(userId))
+  if (stranger !== undefined) {
+    refuseInput(message, pathOf(stranger))
   }
 }
 

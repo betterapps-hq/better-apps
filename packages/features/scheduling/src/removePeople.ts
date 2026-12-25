@@ -16,6 +16,8 @@ import {
   eventTypeModel,
   logModel,
   scheduleModel,
+  seriesHostModel,
+  seriesModel,
   type AttendeeRow,
   type BookingRow,
   type LogRow
@@ -213,17 +215,15 @@ async function clearTypedAddress({ db, now }: Engine, { email, orgId }: Removal)
   return bookings.length < emptiedAtOnce
 }
 
-/** Takes them off event types, and deletes their hours when they're gone altogether. */
+/** Takes them off event types and series, and deletes their hours when they're gone altogether. */
 async function takeOff({ db }: Engine, { userId, orgId }: Removal & { userId: string }): Promise<void> {
+  const theirs = (field: string): Where[] => [
+    { field: "userId", value: userId },
+    ...(orgId === null ? [] : [{ field, matches: [{ field: "orgId", value: orgId }] }])
+  ]
   await db.batch([
-    {
-      type: "deleteMany",
-      model: eventTypeHostModel,
-      where: [
-        { field: "userId", value: userId },
-        ...(orgId === null ? [] : [{ field: "eventTypeId", matches: [{ field: "orgId", value: orgId }] }])
-      ]
-    },
+    { type: "deleteMany", model: eventTypeHostModel, where: theirs("eventTypeId") },
+    { type: "deleteMany", model: seriesHostModel, where: theirs("seriesId") },
     {
       type: "updateMany",
       model: eventTypeModel,
@@ -284,10 +284,14 @@ export async function continueRemoval(
       where: [{ field: "userId", value: userId }, ...about],
       limit: emptiedAtOnce
     })
-  // An entry is about an event or an event type, and either one says which organization it's in.
-  const inOrg = (field: "eventId" | "eventTypeId"): Where[] => [{ field, matches: [{ field: "orgId", value: orgId }] }]
+  // What an entry is about says which organization it's in.
+  const inOrg = (field: "eventId" | "seriesId" | "eventTypeId"): Where[] => [
+    { field, matches: [{ field: "orgId", value: orgId }] }
+  ]
   const found = await Promise.all(
-    orgId === null ? [findEntries([])] : [findEntries(inOrg("eventId")), findEntries(inOrg("eventTypeId"))]
+    orgId === null
+      ? [findEntries([])]
+      : [findEntries(inOrg("eventId")), findEntries(inOrg("seriesId")), findEntries(inOrg("eventTypeId"))]
   )
   const entries = found.flat().slice(0, emptiedAtOnce)
   if (entries.length === 0) {
@@ -295,7 +299,9 @@ export async function continueRemoval(
     return
   }
   const events = unique(entries.map(({ eventId }) => eventId).filter(isPresent))
+  const series = unique(entries.map(({ seriesId }) => seriesId).filter(isPresent))
   const isTheirs: Where = { field: "endedById", value: userId }
+  const isMadeByThem: Where = { field: "createdBy", value: userId }
   await db.batch([
     ...(events.length === 0
       ? []
@@ -304,7 +310,7 @@ export async function continueRemoval(
           {
             type: "updateMany",
             model: eventModel,
-            where: [idIn(events), { field: "createdBy", value: userId }],
+            where: [idIn(events), isMadeByThem],
             update: { createdBy: null }
           },
           {
@@ -312,6 +318,17 @@ export async function continueRemoval(
             model: attendeeModel,
             where: [idIn(events, "eventId"), isTheirs],
             update: { endedById: null }
+          }
+        ] satisfies WriteOperation[])),
+    ...(series.length === 0
+      ? []
+      : ([
+          { type: "updateMany", model: seriesModel, where: [idIn(series), isMadeByThem], update: { createdBy: null } },
+          {
+            type: "updateMany",
+            model: eventModel,
+            where: [idIn(series, "seriesId"), isMadeByThem],
+            update: { createdBy: null }
           }
         ] satisfies WriteOperation[])),
     {

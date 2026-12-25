@@ -515,6 +515,108 @@ describe("a class", () => {
   })
 })
 
+describe("a class that repeats", () => {
+  const openSeries = async (settings: object = {}) => {
+    const test = setup()
+    const { seriesId } = await test.api.createEvent(
+      {
+        title: "Epee for beginners",
+        startTime: ten,
+        durationMinutes: 60,
+        timeZone: "UTC",
+        recurrence: "FREQ=WEEKLY;COUNT=4",
+        isPublic: true,
+        ...settings
+      },
+      test.as("maya")
+    )
+    return { test, seriesId: seriesId! }
+  }
+
+  it("shows the class, and signs someone up for all of it once", async () => {
+    const { test, seriesId } = await openSeries({ capacity: 5 })
+    const { show, asked } = page(test, "sam")
+    const view = await show(() => ({ ...hooks.useSeries(seriesId), dates: hooks.useEvents({ seriesId }) }))
+    const { result } = view
+    expect(result.current).toMatchObject({
+      series: { id: seriesId, title: "Epee for beginners", lastStartTime: "2027-01-26T10:00:00.000Z" },
+      viewer: { canBook: true, isHost: false }
+    })
+    await settled({ result: { current: result.current.dates } })
+    asked()
+    const booked = await act(async () => {
+      const both = await Promise.all([result.current.book(), result.current.book()])
+      return both[0]
+    })
+    expect(booked?.events).toHaveLength(4)
+    expect(asked().filter((request) => request === "POST /bookings")).toHaveLength(1)
+    await waitFor(() => expect(result.current.viewer).toMatchObject({ canBook: false, canCancel: true }))
+    await waitFor(() => expect(result.current.dates.events.map(({ coming }) => coming)).toEqual([1, 1, 1, 1]))
+  })
+
+  it("moves, ends and is called off from its own page and from a list", async () => {
+    const { test, seriesId } = await openSeries()
+    const { show } = page(test, "maya")
+    const list = await show(() => hooks.useSeriesList({ hostId: "maya" }))
+    const { result } = await show(() => hooks.useSeries(seriesId))
+    expect(list.result.current.series).toMatchObject([{ id: seriesId, viewer: { isHost: true, canManage: true } }])
+    const moved = await act(async () => result.current.update({ startTime: eleven, reason: "The hall is taken" }))
+    expect(moved?.overlaps).toEqual([])
+    expect(result.current.series?.startTime).toBe(eleven)
+    expect(list.result.current.series[0]?.startTime).toBe(eleven)
+    await settled(list)
+    const [listed] = list.result.current.series
+    await act(async () => list.result.current.update(listed!, { title: "Epee" }))
+    expect(result.current.series?.title).toBe("Epee")
+    await act(async () => result.current.cancel({ reason: "The end" }))
+    expect(result.current.series?.status).toBe("cancelled")
+    await waitFor(() => expect(list.result.current.series).toEqual([]))
+    await act(async () => expect(await list.result.current.cancel({ id: "nope" })).toBeNull())
+    expect(list.result.current.writeError).toMatchObject({ code: "NOT_FOUND" })
+    expect(list.result.current.isPending()).toBe(false)
+  })
+
+  it("invites a long list, in groups that go by how many dates there are", async () => {
+    const { test, seriesId } = await openSeries({ recurrence: "FREQ=DAILY;COUNT=30" })
+    const { show, asked } = page(test, "maya")
+    const { result } = await show(() => hooks.useSeries(seriesId))
+    asked()
+    const people = Array.from({ length: 70 }, (_, index) => ({ email: `p${index}@client.test` }))
+    const answer = await act(async () => result.current.invite({ people, comment: "Bring a glove" }))
+    expect(answer?.bookings.map(({ email }) => email)).toEqual(people.map(({ email }) => email))
+    // 1,000 places at once are 33 people for 30 dates. So 70 and 35 are too many, and then it's 18 at a time.
+    expect(asked().filter((request) => request === "POST /series/:id/invitations")).toHaveLength(2 + 4)
+    const again = await act(async () => result.current.invite({ people: people.slice(0, 3) }))
+    expect(again).toMatchObject({ bookings: [], alreadyIn: people.slice(0, 3) })
+  })
+
+  it("invites nobody of a group with someone who can't be", async () => {
+    const { test, seriesId } = await openSeries()
+    const { show, asked } = page(test, "maya")
+    const { result } = await show(() => hooks.useSeries(seriesId))
+    asked()
+    const people = [{ email: "ann@client.test" }, { userId: "theo" }, { userId: "gus" }]
+    await act(async () => expect(await result.current.invite({ people })).toBeNull())
+    expect(result.current.writeError).toMatchObject({ code: "INVALID_INPUT", issues: [{ path: ["people", 2] }] })
+    expect(asked()).toEqual(["POST /series/:id/invitations"])
+  })
+
+  it("books an appointment several times", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test, { recurrence: "FREQ=WEEKLY", maxOccurrences: 4 })
+    const { result } = await page(test).show(() => hooks.useAvailability({ eventTypeId, ...january }))
+    await test.api.book({ eventTypeId, startTime: "2027-01-12T10:00:00Z", ...visitor }, guest)
+    const input = { startTime: ten, recurrenceCount: 3, ...visitor }
+    await act(async () => expect(await result.current.book(input)).toBeNull())
+    expect(result.current.writeError).toMatchObject({
+      code: "TAKEN",
+      issues: [{ path: ["2027-01-12T10:00:00.000Z"] }]
+    })
+    const booked = await act(async () => result.current.book({ ...input, skipTaken: true }))
+    expect(startsOf(booked!.events)).toEqual([ten, "2027-01-19T10:00:00.000Z"])
+  })
+})
+
 describe("the other hooks", () => {
   it("shows one event, and changes and cancels it", async () => {
     const test = setup()

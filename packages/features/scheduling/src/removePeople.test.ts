@@ -247,6 +247,87 @@ describe("a class with very many people", () => {
   })
 })
 
+describe("a class that repeats", () => {
+  const classes = async (test: TestApp, settings: object = {}) => {
+    const { seriesId } = await test.api.createEvent(
+      {
+        title: "Epee",
+        startTime: dayAt(5, "18:00"),
+        durationMinutes: 60,
+        timeZone: "UTC",
+        recurrence: "FREQ=WEEKLY",
+        isPublic: true,
+        ...settings
+      },
+      test.as("maya")
+    )
+    return seriesId!
+  }
+
+  it("goes with its organization, with each booking once", async () => {
+    const test = setup()
+    const [seriesId, other] = [await classes(test), await classes(test, { recurrence: "FREQ=DAILY;COUNT=30" })]
+    await test.api.book({ seriesId, ...visitor }, guest)
+    await test.api.book({ seriesId: other }, test.as("sam"))
+    await test.forget()
+    await finish(test, async () => test.api.removeOrganization({ orgId: "acme" }))
+    const sent = [...(await test.sent())]
+    const of = (type: string) => sent.filter((event) => event.type === type).map(({ data }) => data)
+    expect(of("event.removed")).toHaveLength(53 + 30)
+    expect(of("booking.removed")).toHaveLength(2)
+    expect(of("series.removed")).toHaveLength(2)
+    expect(of("series.removed")).toContainEqual({ seriesId, orgId: "acme" })
+    expect(everything(test, /eventSeries|scheduledEvent|^.*booking$/i)).toBe("[[],[],[],[]]")
+    // Its timer finds nothing to do.
+    test.errors.length = 0
+    await test.goTo(dayAt(29))
+    expect(test.errors).toEqual([])
+  })
+
+  it("goes on without a host who's gone, and doesn't say who made it", async () => {
+    const test = setup()
+    const seriesId = await classes(test)
+    await test.api.updateSeries({ seriesId, hosts: hostedBy("maya", "theo") })
+    await finish(test, async () => test.api.removeUser({ userId: "maya", orgId: "acme" }))
+    await test.app.deliverEvents()
+    expect((await test.api.getSeries({ seriesId })).series.hosts.map(({ userId }) => userId)).toEqual(["theo"])
+    await test.goTo(dayAt(20))
+    const { events } = await test.api.listEvents({ seriesId, direction: "desc", limit: 1 }, test.as("ada"))
+    expect(events[0]?.startTime).toEqual(at("2028-01-18T18:00"))
+    expect(events[0]?.hosts.map(({ userId }) => userId)).toEqual(["theo"])
+    expect(everything(test, /eventSeries|scheduledEvent|log$/i)).not.toContain("maya")
+  })
+
+  it("lets go of someone with hundreds of dates, a part at a time", async () => {
+    const test = setup()
+    const daily = {
+      recurrence: "FREQ=DAILY;COUNT=250",
+      reminders: [{ minutesBeforeEvent: 60, recipient: "attendees" }]
+    }
+    const all = [await classes(test, daily), await classes(test, { ...daily, startTime: dayAt(5, "20:00") })]
+    for (const seriesId of all) {
+      await test.api.book({ seriesId }, test.as("sam"))
+    }
+    await test.forget()
+    await finish(test, async () => test.api.removeUser({ userId: "sam" }))
+    expect(await test.sent("booking.cancelled")).toHaveLength(2)
+    expect(everything(test, /eventAttendee|booking$/i)).not.toContain("sam")
+    const { events } = await test.api.listEvents({ seriesId: all[0]!, limit: 100 }, test.as("ada"))
+    expect(events).toHaveLength(100)
+    expect(events.every(({ coming }) => coming === 0)).toBe(true)
+  })
+
+  it("moves to another account with all of its dates", async () => {
+    const test = setup()
+    const seriesId = await classes(test, { recurrence: "FREQ=DAILY;COUNT=250" })
+    await test.api.book({ seriesId, name: "Nina", email: "nina@client.test" }, test.as("anon"))
+    await finish(test, async () => test.api.moveUser({ fromUserId: "anon", toUserId: "nina" }))
+    const { bookings } = await test.api.listBookings({}, test.as("nina"))
+    expect(bookings).toHaveLength(1)
+    expect(everything(test, /eventAttendee|booking$/i)).not.toContain('"anon"')
+  })
+})
+
 describe("someone's numbers", () => {
   const remove = {
     removeOrganization: async (test: TestApp) => test.api.removeOrganization({ orgId: "acme" }),

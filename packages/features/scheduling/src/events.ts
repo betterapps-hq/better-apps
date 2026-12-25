@@ -90,6 +90,7 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
   "schedule.removed": { scheduleId: string; userId: string | null }
   "eventType.removed": { eventTypeId: string; orgId: string }
   "event.removed": { eventId: string; orgId: string }
+  "series.removed": { seriesId: string; orgId: string }
   "booking.removed": { bookingId: string; orgId: string }
   "user.removed": { userId: string; orgId: string | null }
   "person.removed": { id: string; orgId: string | null }
@@ -168,6 +169,7 @@ const types: { [Type in keyof SchedulingEventData]: true } = {
   "schedule.removed": true,
   "eventType.removed": true,
   "event.removed": true,
+  "series.removed": true,
   "booking.removed": true,
   "user.removed": true,
   "person.removed": true,

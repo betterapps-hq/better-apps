@@ -3,11 +3,11 @@ import { changeBooking, changePlace, makeChange } from "./change.js"
 import type { Config } from "./config.js"
 import { engineOf, findIn, isPresent, type Context } from "./engine.js"
 import type { Parsed } from "./inputs.js"
-import { readNumbers, takeNumber } from "./numbers.js"
+import { readNumbers, takeNextNumbers } from "./numbers.js"
 import type { RemovalStep } from "./removePeople.js"
 import { attendeeModel, bookingModel, eventModel, logModel, type AttendeeRow, type BookingRow } from "./schema.js"
 
-/** The bookings a part moves. Each place that keeps someone busy is a statement of its own. */
+/** The bookings a part moves, each with all of its dates. */
 const movedAtOnce = 10
 
 /** Moves what one account booked to another, such as an anonymous one's to the one they sign up with. */
@@ -31,10 +31,11 @@ export async function moveUser(
       changeBooking(draft, booking, { userId: toUserId })
     }
     for (const place of places) {
-      changePlace(draft, place, {
-        userId: toUserId,
-        busyNumber: place.busyTo === null ? null : takeNumber(draft, toUserId)
-      })
+      changePlace(draft, place, { userId: toUserId, busyNumber: null })
+    }
+    // One number for all of it, so whoever books something for them at this moment looks again.
+    if (places.some(({ busyTo }) => busyTo !== null)) {
+      takeNextNumbers(draft, [toUserId])
     }
     if (ids.length > 0) {
       const eventIds = places.map(({ eventId }) => eventId).filter(isPresent)

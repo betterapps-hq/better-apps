@@ -33,7 +33,7 @@ async function readNamed(
   }
   await requireMembers(engine, userIds, orgId, {
     message: "They have to be members of the organization. Use their address instead.",
-    path: ["people"]
+    pathOf: (userId) => ["people", people.findIndex((one) => "userId" in one && one.userId === userId)]
   })
   const known = await readDirectory(engine, userIds)
   return people.map((person) => ({
