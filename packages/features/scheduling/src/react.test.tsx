@@ -276,6 +276,31 @@ describe("useBooking", () => {
     })
   })
 
+  it("answers the request that's on screen, and never one the host hasn't seen", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test, { requiresConfirmation: true })
+    const { booking, events, key } = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
+    const { bookingId, eventId } = { bookingId: booking.id, eventId: events[0]!.id }
+    const { show } = page(test, "maya")
+    const view = await show(() => hooks.useBooking({ bookingId }))
+    const { result } = view
+    expect(result.current).toMatchObject({ booking: { status: "pending" }, viewer: { canDecide: true } })
+    await test.api.rescheduleBooking({ bookingId, eventId, key: key ?? "", startTime: eleven }, guest)
+    // The page still shows ten.
+    expect(await act(async () => result.current.confirm())).toBeNull()
+    expect(result.current.writeError).toMatchObject({ code: "CONFLICT" })
+    await settled(view)
+    expect(result.current.events[0]).toMatchObject({ startTime: eleven, status: "pending" })
+    await act(async () => result.current.confirm())
+    expect(result.current).toMatchObject({
+      booking: { status: "confirmed", requestId: null },
+      viewer: { canDecide: false },
+      writeError: null
+    })
+    expect(await act(async () => result.current.decline({ reason: "Too late" }))).toBeNull()
+    expect(result.current.writeError).toMatchObject({ code: "CONFLICT" })
+  })
+
   it("loads the open times again when a move is refused", async () => {
     const { test, target, eventTypeId } = await booked()
     const { show } = page(test)
@@ -352,6 +377,27 @@ describe("lists", () => {
     expect(result.current.bookings).toHaveLength(4)
     expect(result.current.hasMore).toBe(false)
     expect(result.current.bookings[0]?.booking.id).toBe(second!.id)
+  })
+
+  it("lets a host go through what's waiting for an answer", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test, { requiresConfirmation: true })
+    for (const startTime of [ten, eleven]) {
+      await test.api.book({ eventTypeId, startTime, ...visitor }, guest)
+    }
+    const { show } = page(test, "maya")
+    const view = await show(() => hooks.useBookings({ status: "pending" }))
+    const { result } = view
+    const [first, second] = result.current.bookings.map(({ booking }) => booking)
+    await act(async () => expect(await result.current.confirm(first!)).toMatchObject({ booking: { id: first!.id } }))
+    await act(async () =>
+      expect(await result.current.decline(second!, { reason: "Full" })).toMatchObject({
+        booking: { status: "declined" },
+        events: [{ reason: "Full" }]
+      })
+    )
+    await settled(view)
+    expect(result.current.bookings).toEqual([])
   })
 
   it("has a whole week before it's ready, and lets a host drag something in it", async () => {

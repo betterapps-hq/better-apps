@@ -3,10 +3,11 @@
 `@better-apps/scheduling` puts people and times together: a call someone books, an appointment, or a class people sign
 up for.
 
-**Status (2026-12-24):** approved, and being built [a part at a time](#build-order). The first two parts are there:
-calls with one host and with several. The [README](../README.md) says how to use them. These pages also describe the
-parts that are still to come. [Tables](tables.md), the [API](api.md) and the [hooks](hooks.md) have pages of their own,
-and [options](options.md) has the type of everything an app can set. [Decided](#decided) has the choices that are made.
+**Status (2026-12-24):** approved, and being built [a part at a time](#build-order). The first three parts are there:
+calls with one host, with several, and requests that a host confirms. The [README](../README.md) says how to use them.
+These pages also describe the parts that are still to come. [Tables](tables.md), the [API](api.md) and the
+[hooks](hooks.md) have pages of their own, and [options](options.md) has the type of everything an app can set.
+[Decided](#decided) has the choices that are made.
 
 ## In brief
 
@@ -794,18 +795,27 @@ meanwhile. One that a host or manager makes with `person` is confirmed at once, 
   that doesn't want to hold a time that long sets `confirmWithin`, such as `1440` for a day.
 - **It ends at that moment, not when the timer gets to it.** The time is open again at once, and a later answer is
   `CLOSED`. A place held from the waitlist ends the same way.
+- **When a host, a manager or the app's server code moves it, it's confirmed at once**, as in Cal.com, also when nobody
+  had answered yet. Whoever picks the new time has agreed to it. The same goes for a new time that a host gives the
+  event itself, with `updateEvent`.
 - When whoever booked moves it, it's a request again, and the old time is given up. **Moving one date of several asks
   about it, along with any others still waiting.** A no gives up those, and never a date that was already confirmed.
   Each date keeps its own `confirmWithin`, and one that runs out is declined alone.
 - **Approvals or a payment can decide instead.** A small feature in the app listens for one and answers the other:
 
   ```ts
+  // Core passes messages on without their types, so each one is named here.
+  const onBooking: EventHandler = ({ data }) => follow((data as SchedulingEventData["booking.requested"]).booking.id)
+
   export const appointmentApproval = defineFeature({
     id: "appointmentApproval",
     on: {
-      // Core passes messages on without their types, so each one is named here.
       scheduling: {
-        "booking.requested": ({ data }) => askFor((data as SchedulingEventData["booking.requested"]).booking)
+        "booking.requested": onBooking,
+        "booking.confirmed": onBooking,
+        "booking.declined": onBooking,
+        "booking.cancelled": onBooking,
+        "booking.rescheduleRequested": onBooking
       },
       workflows: {
         "run.approved": ({ data }) => answerFor((data as WorkflowsEventData["run.approved"]).run, "confirmed"),
@@ -814,15 +824,23 @@ meanwhile. One that a host or manager makes with `person` is confirmed at once, 
     }
   })
 
-  const askFor = async ({ id, requestId }: Booking) => {
-    if (requestId === null) {
+  // Reads the booking again, since a message can come late.
+  const follow = async (bookingId: string) => {
+    const { booking } = await app.api.scheduling.getBooking({ bookingId })
+    const record = { subjectType: "scheduling.booking", subjectId: bookingId, flow: "appointment" } as const
+    if (booking.requestId === null) {
+      // It's gone or already answered, so nobody is asked any more.
+      const { run } = await app.api.workflows.get(record)
+      if (run?.state === "running") {
+        await app.api.workflows.cancel({ id: run.id })
+      }
       return
     }
-    const run = { subjectType: "scheduling.booking", subjectId: id, flow: "appointment", version: requestId } as const
     // When they moved it, the run that's open starts over for the new time.
-    const { runs } = await app.api.workflows.changed(run)
+    const asking = { ...record, version: booking.requestId }
+    const { runs } = await app.api.workflows.changed(asking)
     if (runs.length === 0) {
-      await app.api.workflows.start(run)
+      await app.api.workflows.start(asking)
     }
   }
 
@@ -842,13 +860,12 @@ meanwhile. One that a host or manager makes with `person` is confirmed at once, 
   ```
 
   The event's hosts and managers can still answer too. When only the approval or the payment should count, the app
-  refuses them in `hooks.before.answerRequest`, and refuses their `person` in `hooks.before.book`, since that's
-  confirmed at once. The app's own server code has no `actor` in either.
+  refuses them in `hooks.before.answerRequest`. It also refuses their `person` in `hooks.before.book`, and their moves
+  in `hooks.before.rescheduleBooking` and `hooks.before.updateEvent`, since those are confirmed at once. The app's own
+  server code has no `actor` in any of them.
 
-  On `booking.confirmed`, `booking.declined`, `booking.cancelled`, `booking.rescheduleRequested`, `event.cancelled`,
-  `series.cancelled` and `series.updated`, the app reads each booking it's about, and cancels its run if that's still
-  open and `requestId` is now `null`. So nobody is asked about a booking that's gone or already answered.
-  `booking.requested` is sent again each time a move needs confirming.
+  An app with classes also follows `event.cancelled`, `series.cancelled` and `series.updated`, for each booking they're
+  about. `booking.requested` is sent again each time a move needs confirming.
 
 ## Repeating
 
@@ -1190,7 +1207,9 @@ These four rules are the only ones that end something nobody cancelled:
 - **Each message has everyone to tell.** `booking.declined` and `booking.cancelled` have whoever booked in `people`, and
   `waitlist.expired` has them in the `booking`. The events have the `hosts`.
 - **It's over at that moment**, for everyone who looks or books. The message follows when the app next runs
-  `deliverEvents()`, such as within a minute, or sooner when someone takes the time.
+  `deliverEvents()`, such as within a minute, or sooner when someone takes the time. Only `listEvents` with
+  `status: "cancelled"` waits for that too: until then the call is in neither of its lists, and `listBookings` has it as
+  `declined`.
 - **When a call loses its only booking, the call is cancelled too**, with the same `endedBy` and no message of its own.
   A class stays on the calendar.
 
@@ -1815,7 +1834,7 @@ Better Booking gets a page for each part, so a real app uses it before the next 
    cancelling, bookings without an account, reminders and finding events. This replaces the mock in Better Booking.
 2. **Several hosts**, which is built too: collective, round robin, fixed hosts, groups, swapping one, and when people
    are free without an event type. Tried with a team's booking page.
-3. **Confirming requests**, tried with approvals.
+3. **Confirming requests**, which is built as well. Tried with approvals.
 4. **Events that hosts make**: seats, signing up, invitations, `attendeeIds`, answers and attendance. Tried with a class
    list and its sign-up and attendance pages, as are the two after it.
 5. **Repeating**: series, changing one date, the whole class or from a date on, classes booked as a whole, and

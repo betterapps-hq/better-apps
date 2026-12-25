@@ -18,7 +18,13 @@ import {
 } from "./schema.js"
 
 type AnyRow = { id: string }
-type NewMessage = { type: string; data: unknown; availableAt?: Date | undefined; isInternal: boolean }
+type NewMessage = {
+  type: string
+  data: unknown
+  availableAt?: Date | undefined
+  /** Whether nobody did it, or core would credit it to whoever makes the change. */
+  isNobodys: boolean
+}
 
 /** Something nobody else may have, such as a number. When someone took it first, a change is worked out again. */
 type Claim = { model: string; where: Where[] }
@@ -138,14 +144,14 @@ export function send(
   data: unknown,
   { availableAt, isInternal = false }: { availableAt?: Date | undefined; isInternal?: boolean } = {}
 ): void {
+  const isNobodys = isInternal || draft.by.changedBy === "noAnswer"
   // As every subscriber gets it, whether it's delivered now or read back later.
-  draft.messages.push({ type, data: toJson(data), availableAt, isInternal })
+  draft.messages.push({ type, data: toJson(data), availableAt, isNobodys })
 }
 
 function emitAll({ engine }: Draft, messages: readonly NewMessage[]): void {
-  for (const { type, data, availableAt, isInternal } of messages) {
-    // A timer is nobody's, or core would credit what it does to whoever set it.
-    engine.emit(type, data, { availableAt, ...(isInternal ? { author: null } : {}) })
+  for (const { type, data, availableAt, isNobodys } of messages) {
+    engine.emit(type, data, { availableAt, ...(isNobodys ? { author: null } : {}) })
   }
 }
 

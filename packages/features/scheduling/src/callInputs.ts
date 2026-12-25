@@ -57,6 +57,10 @@ type EventTypeInput<Time> = {
   hours?: WeeklyHours | null | undefined
   opensAt?: Time | null | undefined
   closesAt?: Time | null | undefined
+  /** Whether a booking waits for a host to say yes. */
+  requiresConfirmation?: boolean | undefined
+  /** The minutes a host has to answer. Until the start, unless it's given. */
+  confirmWithin?: number | null | undefined
   minimumRescheduleNotice?: number | undefined
   minimumCancellationNotice?: number | undefined
   disableRescheduling?: boolean | undefined
@@ -177,6 +181,15 @@ export type AnswerBookingEventInput = BookingRef & {
   timeZone?: string | undefined
 }
 
+export type AnswerRequestInput = {
+  bookingId: string
+  /** The one on the booking when it was shown, so nobody says yes to a time they haven't seen. */
+  requestId: string
+  status: "confirmed" | "declined"
+  /** Why it was declined. */
+  reason?: string | undefined
+}
+
 export type UpdateEventInput<Data = { data?: Record<string, unknown> }, Time = When> = {
   eventId: string
   /** Brings back a cancelled event. */
@@ -190,6 +203,9 @@ export type UpdateEventInput<Data = { data?: Record<string, unknown> }, Time = W
   title?: string | undefined
   description?: string | null | undefined
   location?: string | null | undefined
+  /** For the next time whoever booked moves it. What they booked already stays as it is. */
+  requiresConfirmation?: boolean | undefined
+  confirmWithin?: number | null | undefined
   minimumRescheduleNotice?: number | undefined
   minimumCancellationNotice?: number | undefined
   disableRescheduling?: boolean | undefined

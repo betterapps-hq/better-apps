@@ -1,7 +1,7 @@
 // Rows as the records an app gets: everything in them, for its rules, its hooks and its messages. What someone who asks
 // can't see is taken out afterwards.
-import { requestIn, type BookedEvent, type Directory, type LoadedBooking, type LoadedEvent } from "./load.js"
-import { whyNotCancel, whyNotReschedule } from "./notice.js"
+import { isIn, requestIn, type BookedEvent, type Directory, type LoadedBooking, type LoadedEvent } from "./load.js"
+import { isStillOpen, whyNotCancel, whyNotReschedule } from "./notice.js"
 import type {
   Booking,
   BookingEvent,
@@ -83,9 +83,11 @@ export function toEndedBy(
 export function toPlaceStatus({ event, place }: BookedEvent): Pick<AttendeeRow, "reason" | "endedBy" | "endedById"> & {
   status: BookingStatus
 } {
-  const { reason, endedBy, endedById } = place.status === "confirmed" && event.status === "cancelled" ? event : place
+  const isCalledOff = event.status === "cancelled" && isIn(place)
+  const { reason, endedBy, endedById } = isCalledOff ? event : place
   return {
-    status: event.status === "scheduled" && place.status === "confirmed" ? "confirmed" : "cancelled",
+    // Only a host's row is ever `replaced`.
+    status: isCalledOff || place.status === "replaced" ? "cancelled" : place.status,
     reason,
     endedBy,
     endedById
@@ -110,6 +112,8 @@ function toEventRecord({ event, hosts }: LoadedEvent, directory: Directory) {
   const { id, orgId, eventTypeId, title, description, startTime, endTime, timeZone, settings, data } = event
   const {
     location,
+    requiresConfirmation,
+    confirmWithin,
     minimumRescheduleNotice,
     minimumCancellationNotice,
     disableRescheduling,
@@ -128,6 +132,8 @@ function toEventRecord({ event, hosts }: LoadedEvent, directory: Directory) {
     endTime,
     timeZone,
     hosts: hosts.flatMap(({ userId }) => (userId === null ? [] : [toHost(directory, userId)])),
+    requiresConfirmation,
+    confirmWithin,
     minimumRescheduleNotice,
     minimumCancellationNotice,
     disableRescheduling,
@@ -160,27 +166,34 @@ export function toBookingEvent(
 ): BookingEvent {
   const { event, hosts, place, booking } = loaded
   const { status, reason, endedBy, endedById } = toPlaceStatus(loaded)
-  const isOpen = event.status === "scheduled" || requestIn(hosts) !== null
+  const isOpen = isStillOpen(loaded) && (event.status === "scheduled" || requestIn(hosts) !== null)
   return {
     ...toEventRecord(loaded, directory),
     status,
+    answerBy: status === "pending" ? place.answerBy : null,
     reason,
     endedBy: toEndedBy(directory, booking, endedBy, endedById),
     answer: place.answer,
     comment: place.comment,
-    rescheduleRequest: place.status === "confirmed" ? toRequest(hosts) : null,
+    rescheduleRequest: isOpen ? toRequest(hosts) : null,
     canReschedule: isOpen && whyNotReschedule(loaded, { now, isStaff }) === null,
-    canCancel: isOpen && place.status === "confirmed" && whyNotCancel(loaded, { now, isStaff }) === null
+    canCancel: isOpen && whyNotCancel(loaded, { now, isStaff }) === null
   }
 }
+
+/** The one a booking has when its dates have several. */
+const firstOf: readonly BookingStatus[] = ["confirmed", "pending", "declined", "cancelled"]
 
 export function toBooking({ booking, events }: LoadedBooking): Booking {
   const { id, userId, name, email, timeZone, additionalFields, createdAt } = booking
   const updated = [booking.updatedAt, ...events.map(({ place }) => place.updatedAt)]
+  const statuses = events.map((event) => toPlaceStatus(event).status)
+  const waiting = events[statuses.indexOf("pending")]
   return {
     id,
     orgId: events[0]?.event.orgId || null,
-    status: events.some((event) => toPlaceStatus(event).status === "confirmed") ? "confirmed" : "cancelled",
+    status: firstOf.find((status) => statuses.includes(status)) ?? "cancelled",
+    requestId: waiting?.place.requestId ?? null,
     userId,
     name,
     email,

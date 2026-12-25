@@ -1,6 +1,6 @@
 import type { IdentityUser } from "better-apps"
 import { showBooking, standingsIn, type OpenBooking } from "./access.js"
-import { readOverlaps, teamAt, type Host } from "./availability.js"
+import { readOverlaps, teamAt, withBreaks, type Host } from "./availability.js"
 import { byStaff, claim, create, logEvent, makeChange, send, type Draft } from "./change.js"
 import { toText } from "./changesIn.js"
 import { checkData, keptData, type Config } from "./config.js"
@@ -18,6 +18,7 @@ import { refuse } from "./notice.js"
 import { readNumbers, takeNumber } from "./numbers.js"
 import { addHost, giveTurns, newRow } from "./places.js"
 import type { Booking, BookingEvent, Overlap } from "./records.js"
+import { askHost, endInTheWay } from "./requests.js"
 import { requireStaff, runHook } from "./rules.js"
 import {
   attendeeModel,
@@ -121,7 +122,8 @@ async function fingerprint(engine: Engine, input: BookInput): Promise<string> {
 }
 
 /** The booking that was already made with an idempotency key, when it's for the same thing. */
-async function findFirst({ db }: Engine, idempotencyKey: string, request: string): Promise<LoadedBooking | null> {
+async function findFirst(engine: Engine, idempotencyKey: string, request: string): Promise<LoadedBooking | null> {
+  const { db } = engine
   const booking = await db.findOne<BookingRow>({
     model: bookingModel,
     where: [{ field: "idempotencyKey", value: idempotencyKey }]
@@ -137,7 +139,7 @@ async function findFirst({ db }: Engine, idempotencyKey: string, request: string
         { field: "type", value: "booked" }
       ]
     }),
-    loadBooking(db, booking.id)
+    loadBooking(engine, booking.id)
   ])
   if (entry?.details?.["request"] !== request || !loaded) {
     throw new SchedulingError("CONFLICT", "This idempotency key belongs to another booking.")
@@ -237,7 +239,7 @@ function compose(draft: Draft, planned: Planned): BookedEvent {
   )
   logEvent(draft, event, "booked", { bookingId: booking.id, details: request === null ? null : { request } })
   setTimer(draft, event)
-  return { event, hosts: hostsIn(hostPlaces), place, booking }
+  return { event, hosts: hostsIn(hostPlaces), place, booking, ranOut: false }
 }
 
 /** Who books: the app, a host or manager for someone else, or whoever it's for. */
@@ -276,6 +278,7 @@ async function readPicked(
   const { engine } = draft
   const start = startTime.getTime()
   const bookable = bookableAs(row)
+  const time = { start, end: start + bookable.durationMinutes * minute }
   const asking = { now: engine.now, isStaff: isByStaff }
   if (opened.length <= fewHosts) {
     await readNumbers(
@@ -288,11 +291,7 @@ async function readPicked(
     const known = new Set(draft.numbers.keys())
     picking.looks += 1
     const rush = Math.max(0, picking.looks - patientLooks)
-    const hosts = await readHostDays(
-      engine,
-      { orgId: row.orgId, hosts: await readHosts(engine, [row.id]) },
-      { start, end: start + bookable.durationMinutes * minute }
-    )
+    const hosts = await readHostDays(engine, { orgId: row.orgId, hosts: await readHosts(engine, [row.id]) }, time)
     const everyone = teamOf(row.settings.availabilityMethod, hosts)
     const team = hostId === undefined ? everyone : withHost(everyone, hostId)
     const then = teamAt(bookable, team, start, asking)
@@ -308,7 +307,7 @@ async function readPicked(
       return refuse({ code: "TAKEN", message: "That time isn't open. Pick another one." })
     }
     const others = picked.map(({ userId }) => userId).filter((userId) => !known.has(userId))
-    if (others.length === 0) {
+    if (others.length === 0 && (await endInTheWay(draft, picked, withBreaks(time.start, time.end, row.settings)))) {
       return picked
     }
     before = new Set(picked.map(({ userId }) => userId))
@@ -356,6 +355,8 @@ export async function book(config: Config, context: Context, asked: BookInput): 
   const start = startTime.getTime()
   const time = { start, end: start + row.settings.durationMinutes * minute }
   const isOver = whoseConflicts(engine, opened, input)
+  // A host who books for someone else has agreed by doing that.
+  const isRequest = row.settings.requiresConfirmation && !isForPerson
 
   const picking = { startTime, isByStaff, hostId, isOver, looks: 0 }
   let isRetry = false
@@ -374,16 +375,20 @@ export async function book(config: Config, context: Context, asked: BookInput): 
       await readNumbers(draft, booker.userId ? [booker.userId] : [])
       const hosts = await readPicked(draft, opened, picking)
       const booked = compose(draft, { opened, hosts, booker, additionalFields, idempotencyKey, request, time })
+      if (isRequest) {
+        askHost(draft, booked)
+      }
       const loaded: LoadedBooking = { booking: booked.booking, events: [booked] }
       const directory = await readDirectory(
         engine,
         hosts.map(({ userId }) => userId)
       )
-      send(
-        draft,
-        "booking.confirmed",
-        aboutBooking(engine, loaded, directory, [{ loaded: booked, before: { previousStatus: null } }])
-      )
+      if (isRequest) {
+        send(draft, "booking.requested", aboutBooking(engine, loaded, directory, [{ loaded: booked, before: {} }]))
+      } else {
+        const events = [{ loaded: booked, before: { previousStatus: null } }]
+        send(draft, "booking.confirmed", aboutBooking(engine, loaded, directory, events))
+      }
       return { loaded, overlaps: allowConflicts ? await readOverlaps(engine, booked.event, time, hosts) : [] }
     },
     whoBooks(engine, isForPerson)

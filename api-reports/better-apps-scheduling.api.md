@@ -29,6 +29,14 @@ export type AnswerBookingEventInput = BookingRef & {
     timeZone?: string | undefined;
 };
 
+// @public (undocumented)
+export type AnswerRequestInput = {
+    bookingId: string;
+    requestId: string;
+    status: "confirmed" | "declined";
+    reason?: string | undefined;
+};
+
 // @public
 export type AvailabilityMethod = "collective" | "maxAvailability" | "maxFairness";
 
@@ -68,6 +76,7 @@ export type BeforeHooks<TypeData extends MaybeSchema = MaybeSchema, Data extends
         eventId: string;
     }, AboutBooking<Data, Fields>> | undefined;
     answerBookingEvent?: Hook<AnswerBookingEventInput, AboutBooking<Data, Fields>> | undefined;
+    answerRequest?: Hook<AnswerRequestInput, AboutBooking<Data, Fields>> | undefined;
 };
 
 // @public
@@ -75,6 +84,7 @@ export type Booking<AdditionalFields = unknown> = {
     id: string;
     orgId: string | null;
     status: BookingStatus;
+    requestId: string | null;
     userId: string | null;
     name: string | null;
     email: string | null;
@@ -89,6 +99,7 @@ export type Booking<AdditionalFields = unknown> = {
 // @public
 export type BookingEvent<Data = unknown> = EventRecord<Data> & {
     status: BookingStatus;
+    answerBy: Date | null;
     reason: string | null;
     endedBy: EndedBy | null;
     answer: Answer | null;
@@ -113,8 +124,8 @@ export type BookingRef = {
     key?: string | undefined;
 };
 
-// @public (undocumented)
-export type BookingStatus = "confirmed" | "cancelled";
+// @public
+export type BookingStatus = "confirmed" | "pending" | "declined" | "cancelled";
 
 // @public (undocumented)
 export type BookInput<Fields = {
@@ -215,7 +226,7 @@ export type EndedBy = {
 };
 
 // @public
-export type EndingRule = "removed";
+export type EndingRule = "noAnswer" | "removed";
 
 // @public
 export type EventFilter<Data extends MaybeSchema = MaybeSchema> = {
@@ -266,6 +277,8 @@ export type EventTypeDefaults = {
     availableDaysInFuture?: number | undefined;
     maxPerDay?: number | null | undefined;
     hours?: WeeklyHours | null | undefined;
+    requiresConfirmation?: boolean | undefined;
+    confirmWithin?: number | null | undefined;
     minimumRescheduleNotice?: number | undefined;
     minimumCancellationNotice?: number | undefined;
     disableRescheduling?: boolean | undefined;
@@ -525,6 +538,7 @@ export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data ext
         eventId: string;
     }, BookingAnswer<Data, Fields>>;
     answerBookingEvent: Call<AnswerBookingEventInput, BookingAnswer<Data, Fields>>;
+    answerRequest: Call<AnswerRequestInput, BookingAnswer<Data, Fields>>;
     listSchedules: Call<{
         userId?: string | undefined;
     } | undefined, {
@@ -684,6 +698,8 @@ export type Seen<Filter> = boolean | Filter | readonly Filter[];
 
 // @public
 export type SharedSettings = {
+    requiresConfirmation: boolean;
+    confirmWithin: number | null;
     minimumRescheduleNotice: number;
     minimumCancellationNotice: number;
     disableRescheduling: boolean;
@@ -736,6 +752,8 @@ export type UpdateEventInput<Data = {
     title?: string | undefined;
     description?: string | null | undefined;
     location?: string | null | undefined;
+    requiresConfirmation?: boolean | undefined;
+    confirmWithin?: number | null | undefined;
     minimumRescheduleNotice?: number | undefined;
     minimumCancellationNotice?: number | undefined;
     disableRescheduling?: boolean | undefined;
@@ -768,6 +786,7 @@ export type Viewer = {
     canManage: boolean;
     canReschedule: boolean;
     canCancel: boolean;
+    canDecide: boolean;
     mustAnswer: boolean;
 };
 
@@ -787,10 +806,10 @@ export type When = Date | string;
 // dist/calls.d.ts:56:9 - (ae-forgotten-export) The symbol "BookingAnswer" needs to be exported by the entry point index.d.ts
 // dist/groupByDay.d.ts:12:5 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:27:5 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:77:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:103:5 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:126:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:132:5 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:81:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:107:5 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:131:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:137:5 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

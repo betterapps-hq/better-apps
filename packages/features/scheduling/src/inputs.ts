@@ -101,6 +101,8 @@ export function createInputs(limits: SchedulingLimits) {
   /** The settings that an event keeps, and its hosts can still change. */
   const eventSettings = {
     location: location.nullish(),
+    requiresConfirmation: z.boolean().optional(),
+    confirmWithin: minutes(furthest, 1).nullish(),
     minimumRescheduleNotice: minutes(furthest).optional(),
     minimumCancellationNotice: minutes(furthest).optional(),
     disableRescheduling: z.boolean().optional(),
@@ -258,6 +260,12 @@ export function createInputs(limits: SchedulingLimits) {
       comment: note.optional(),
       timeZone: timeZone.optional()
     }),
+    answerRequest: z
+      .strictObject({ bookingId: id, requestId: id, status: z.enum(["confirmed", "declined"]), reason })
+      .refine(({ status, reason: typed }) => status === "declined" || typed === undefined, {
+        message: "A `reason` is for declining.",
+        path: ["reason"]
+      }),
     getBookingKeys: z.strictObject({
       bookingIds: z.array(id).max(limits.peoplePerCall, `One call can ask for up to ${limits.peoplePerCall} keys.`)
     }),
@@ -288,7 +296,7 @@ export function createInputs(limits: SchedulingLimits) {
       .strictObject({
         ...list,
         eventId: id.optional(),
-        status: oneOrMore(z.enum(["confirmed", "cancelled"])).optional(),
+        status: oneOrMore(z.enum(["confirmed", "pending", "declined", "cancelled"])).optional(),
         additionalFields: dataFilter.optional()
       })
       .default({}),

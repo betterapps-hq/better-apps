@@ -111,7 +111,7 @@ function compare(what: string, real: readonly unknown[], model: readonly unknown
 }
 
 /** Compares everything there is to ask about a random team, while it's booked, moved and cancelled at random. */
-async function tryOut(seed: number): Promise<{ booked: number; moved: number; shown: number }> {
+async function tryOut(seed: number) {
   const random = chance(seed)
   const { near, timeZones } = random.pick(places)
   const began = Date.parse(`${near}:00.000Z`)
@@ -170,7 +170,9 @@ async function tryOut(seed: number): Promise<{ booked: number; moved: number; sh
       minimumBookingNotice: random.pick([0, 0, 60, 125, 1440]),
       availableDaysInFuture: random.pick([1, 4, 60, 60, 60]),
       maxPerDay: random.isLikely(0.2) ? 1 + random.below(2) : null,
-      hours: random.isLikely(0.25) ? someHours(random) : null
+      hours: random.isLikely(0.25) ? someHours(random) : null,
+      requiresConfirmation: random.isLikely(0.4),
+      confirmWithin: random.pick([null, 30, 90, 600])
     }
     const { eventType } = await api.createEventType({
       title: "Demo",
@@ -183,7 +185,9 @@ async function tryOut(seed: number): Promise<{ booked: number; moved: number; sh
   }
 
   const booked: { event: ModelEvent; bookingId: string; eventId: string; key: string }[] = []
-  const counts = { booked: 0, moved: 0, shown: 0 }
+  const counts = { booked: 0, moved: 0, shown: 0, answered: 0, ranOut: 0 }
+  /** Whether a request ran out and nothing has saved that yet. Until then its hosts still had a turn with it. */
+  let isBehind = false
   const startsOf = (slots: readonly { startTime: Date }[]) => slots.map(({ startTime }) => startTime.toISOString())
   const texts = (starts: readonly number[]) => starts.map((start) => new Date(start * 60_000).toISOString())
   const between = ([from, to]: readonly [number, number]) => ({
@@ -199,15 +203,47 @@ async function tryOut(seed: number): Promise<{ booked: number; moved: number; sh
   for (let step = 0; step < 20; step += 1) {
     vi.setSystemTime(Date.now() + 1000 + random.below(3) * 3_600_000)
     const now = Date.now()
+    const about = `seed ${seed}, step ${step}`
+    for (const gone of booked.filter(({ event }) => event.answerBy !== null && event.answerBy <= now)) {
+      model.events.splice(model.events.indexOf(gone.event), 1)
+      booked.splice(booked.indexOf(gone), 1)
+      counts.ranOut += 1
+      isBehind = true
+    }
+    if (random.isLikely(0.6)) {
+      await test.app.deliverEvents()
+      isBehind = false
+    }
+    const waiting = booked.filter(({ event }) => event.answerBy !== null)
+    if (waiting.length > 0 && random.isLikely(0.4)) {
+      const { event, bookingId } = random.pick(waiting)
+      const { booking } = await api.getBooking({ bookingId })
+      const status = random.isLikely(0.7) ? "confirmed" : "declined"
+      await api.answerRequest({ bookingId, requestId: booking.requestId!, status })
+      counts.answered += 1
+      if (status === "declined") {
+        model.events.splice(model.events.indexOf(event), 1)
+        booked.splice(
+          booked.findIndex((one) => one.event === event),
+          1
+        )
+      }
+      event.answerBy = null
+    }
+    /** When a request that's made now ends by itself. */
+    const answerByOf = ({ requiresConfirmation, confirmWithin }: ModelEventType, start: number) =>
+      requiresConfirmation ? Math.min(start * 60_000, now + (confirmWithin ?? Infinity) * 60_000) : null
+
     const eventType = random.pick(eventTypes)
     const asked = someTime()
-    const about = `seed ${seed}, step ${step}`
 
     const bookedBy = random.isLikely(0.25) ? random.pick(team) : null
     const isStaff = eventType.hosts.some(({ userId }) => userId === bookedBy)
     const asker = bookedBy ? test.as(bookedBy) : guest
     const { slots } = await api.getAvailability({ eventTypeId: eventType.id, ...between(asked) }, asker)
-    compare(`${about}: open times`, startsOf(slots), texts(model.shownStarts(eventType, asked, { now, isStaff })))
+    if (!isBehind || eventType.availabilityMethod !== "maxFairness") {
+      compare(`${about}: open times`, startsOf(slots), texts(model.shownStarts(eventType, asked, { now, isStaff })))
+    }
     counts.shown += slots.length
 
     if (random.isLikely(0.3)) {
@@ -248,6 +284,7 @@ async function tryOut(seed: number): Promise<{ booked: number; moved: number; sh
         startTime: new Date(start * 60_000),
         hosts: hosts.map((userId) => ({ userId }))
       })
+      event.answerBy = start === event.start ? event.answerBy : null
       event.start = start
       event.hosts = new Map(hosts.map((userId) => [userId, event.hosts.get(userId) ?? now]))
       continue
@@ -298,17 +335,25 @@ async function tryOut(seed: number): Promise<{ booked: number; moved: number; sh
     const hosts = event!.hosts.map(({ userId }) => userId!)
     if (moving) {
       compare(`${about}: who hosts it still`, hosts.sort(), [...moving.event.hosts.keys()].sort())
+      if (start !== moving.event.start) {
+        moving.event.answerBy = moving.event.hosts.has(mover ?? "") ? null : answerByOf(moving.event.eventType, start)
+      }
       moving.event.start = start
       counts.moved += 1
     } else {
       const wanted = model.hostsFor(eventType, start, { now, isStaff })
-      compare(`${about}: whose turn it is`, hosts.sort(), wanted.sort())
-      const made = { eventType, hosts: new Map(hosts.map((userId) => [userId, now])), bookedBy, start }
+      if (!isBehind) {
+        compare(`${about}: whose turn it is`, hosts.sort(), wanted.sort())
+      }
+      const answerBy = answerByOf(eventType, start)
+      const made = { eventType, hosts: new Map(hosts.map((userId) => [userId, now])), bookedBy, start, answerBy }
       model.events.push(made)
       const { keys } = await api.getBookingKeys({ bookingIds: [result.booking.id] })
       booked.push({ event: made, bookingId: result.booking.id, eventId: event!.id, key: keys[result.booking.id]! })
       counts.booked += 1
     }
+    const shown = booked.find(({ eventId }) => eventId === event!.id)!.event.answerBy
+    compare(`${about}: until when it waits`, [event!.answerBy?.getTime() ?? null], [shown])
   }
   compare(`seed ${seed}: errors`, test.errors, [])
   return counts
@@ -319,14 +364,14 @@ describe("random teams", () => {
   const [first, seeds] = [Number(process.env["FIRST"] ?? 1), Number(process.env["SEEDS"] ?? 40)]
 
   it("are open, picked, moved and freed just as a second calculation says", async () => {
-    const totals = { booked: 0, moved: 0, shown: 0 }
+    const totals = { booked: 0, moved: 0, shown: 0, answered: 0, ranOut: 0 }
     const failures: string[] = []
     for (let seed = first; seed < first + seeds; seed += 1) {
       try {
-        const { booked, moved, shown } = await tryOut(seed)
-        totals.booked += booked
-        totals.moved += moved
-        totals.shown += shown
+        const counts = await tryOut(seed)
+        for (const name of Object.keys(totals) as (keyof typeof totals)[]) {
+          totals[name] += counts[name]
+        }
       } catch (error) {
         const { message, issues } = error as Error & { issues?: unknown }
         failures.push(`seed ${seed}: ${message} ${issues ? JSON.stringify(issues) : ""}`)
@@ -336,5 +381,6 @@ describe("random teams", () => {
     // Enough has to happen for this to say anything.
     expect(totals.booked).toBeGreaterThan(seeds)
     expect(totals.shown).toBeGreaterThan(20 * seeds)
+    expect(Math.min(totals.moved, totals.answered, totals.ranOut)).toBeGreaterThan(seeds / 4)
   }, 600_000)
 })
