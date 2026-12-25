@@ -7,7 +7,7 @@ import { engineOf, isPresent, unique, type Context, type Engine } from "./engine
 import type { Parsed } from "./inputs.js"
 import { loadBooking, readDirectory, type BookedEvent } from "./load.js"
 import { isWaitingForTime } from "./notice.js"
-import { numberRow } from "./numbers.js"
+import { keepNumbers } from "./numbers.js"
 import {
   attendeeModel,
   bookingModel,
@@ -135,26 +135,13 @@ async function cancelPlaces(engine: Engine, who: Removal): Promise<boolean> {
 }
 
 /** Empties a part of what they booked and hosted. */
-async function emptyRows({ db, now }: Engine, who: Removal): Promise<boolean> {
-  const { userId, orgId } = who
-  const [rows, [last]] = await Promise.all([
-    db.findMany<AttendeeRow>({
-      model: attendeeModel,
-      where: [...whereThey(who), ...inOrg(who), { field: "eventId", operator: "ne", value: null }],
-      limit: emptiedAtOnce
-    }),
-    userId === null || orgId === null
-      ? []
-      : db.findMany<AttendeeRow>({
-          model: attendeeModel,
-          where: [
-            { field: "userId", value: userId },
-            { field: "busyNumber", operator: "ne", value: null }
-          ],
-          sortBy: { field: "busyNumber", direction: "desc" },
-          limit: 1
-        })
-  ])
+async function emptyRows(engine: Engine, who: Removal): Promise<boolean> {
+  const { db, now } = engine
+  const rows = await db.findMany<AttendeeRow>({
+    model: attendeeModel,
+    where: [...whereThey(who), ...inOrg(who), { field: "eventId", operator: "ne", value: null }],
+    limit: emptiedAtOnce
+  })
   if (rows.length === 0) {
     return true
   }
@@ -162,7 +149,8 @@ async function emptyRows({ db, now }: Engine, who: Removal): Promise<boolean> {
   const booked = rows.filter(({ bookingId }) => bookingId !== null)
   const bookings = unique(booked.map(({ bookingId }) => bookingId).filter(isPresent))
   const events = unique(booked.map(({ eventId }) => eventId).filter(isPresent))
-  const isLastEmptied = last !== undefined && places.includes(last.id)
+  // Altogether, their numbers go as well, since those are kept with who they are.
+  const numbers = who.orgId === null ? [] : await keepNumbers(engine, rows)
   await db.batch([
     { type: "updateMany", model: attendeeModel, where: [idIn(places)], update: { ...emptyPlace, updatedAt: now } },
     ...(bookings.length === 0
@@ -178,11 +166,7 @@ async function emptyRows({ db, now }: Engine, who: Removal): Promise<boolean> {
           // What was typed when it moved or was cancelled is from them, or about them.
           { type: "updateMany", model: eventModel, where: [idIn(events)], update: { reason: null } }
         ] satisfies WriteOperation[])),
-    ...(isLastEmptied && userId !== null
-      ? ([
-          { type: "createMany", model: attendeeModel, data: [numberRow(userId, last.busyNumber ?? 0, now)] }
-        ] satisfies WriteOperation[])
-      : [])
+    ...numbers
   ])
   return rows.length < emptiedAtOnce
 }

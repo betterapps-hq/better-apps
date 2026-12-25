@@ -1,4 +1,5 @@
 import { createDatabaseAdapter, type DatabaseAdapter, type JsonWhere, type Row, type Where } from "better-apps"
+import { sql, type SQL } from "drizzle-orm"
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vite-plus/test"
 import { comments, databases, type TestDatabase } from "../test/databases.js"
@@ -9,7 +10,7 @@ const duplicateId =
   /UNIQUE constraint failed: comment\.id|duplicate key value violates unique constraint "comment_pkey"|Duplicate entry '.+' for key 'comment\.PRIMARY'|Failed query: insert into/
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
-describe.each(databases)("drizzleAdapter on $name", ({ connect, dispose, unavailable }) => {
+describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, unavailable }) => {
   let database: TestDatabase
   let adapter: DatabaseAdapter
 
@@ -368,6 +369,33 @@ describe.each(databases)("drizzleAdapter on $name", ({ connect, dispose, unavail
         sortBy: { field: "id", direction: "asc" }
       })
       expect(ids(rows)).toEqual(expected)
+    })
+
+    it("finds a value however its JSON was written", async ({ skip }) => {
+      skip(name === "MySQL dialect on SQLite", "MySQL reads JSON when it's stored, and here it's stored as text")
+      const written = String.raw`{ "level": "\u0062eginner", "seats": 1.0, "open" : true }`
+      const text = database.provider === "mysql" ? written.replaceAll("\\", "\\\\") : written
+      const { comment } = database.schema as Record<string, unknown>
+      const update = database.db.update as (table: unknown) => { set(values: Record<string, SQL>): Promise<unknown> }
+      await update.call(database.db, comment).set({ metadata: sql`${sql.raw(`'${text}'`)}` })
+      const count = async (path: string, value: string | number | boolean) =>
+        adapter.count({ model: "comment", where: [{ field: "metadata", path, value }] })
+      expect([await count("level", "beginner"), await count("seats", 1), await count("open", true)]).toEqual([6, 6, 6])
+      expect([await count("level", "Beginner"), await count("seats", "1"), await count("open", 1)]).toEqual([0, 0, 0])
+    })
+
+    it("finds any of several values of different types", async () => {
+      const find = async (path: string, value: (string | number | boolean)[]) =>
+        ids(
+          await adapter.findMany({
+            model: "comment",
+            where: [{ field: "metadata", path, operator: "in", value }],
+            sortBy: { field: "id", direction: "asc" }
+          })
+        )
+      expect(await find("seats", ["1", 2.5])).toEqual(["b", "c"])
+      expect(await find("open", [false, 1])).toEqual(["b", "d"])
+      expect(await find("open", ["true", 0])).toEqual([])
     })
 
     it("joins them with other conditions, also in writes", async () => {

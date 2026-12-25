@@ -5,6 +5,7 @@
 ```ts
 
 import type { StorageAdapter } from '@better-apps/attachments';
+import type { StorageRange } from '@better-apps/attachments';
 
 // @public
 export interface Credentials {
@@ -38,7 +39,7 @@ export interface R2BucketLike {
     delete(keys: string | string[]): Promise<void>;
     // (undocumented)
     get(key: string, options?: {
-        range?: R2RangeLike;
+        range?: StorageRange;
         onlyIf?: {
             etagMatches?: string;
         };

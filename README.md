@@ -24,8 +24,8 @@ Each app in [`demos`](demos) runs the features that fit it:
   Better Auth and SQLite.
 - [Collaborative editor](demos/collab-editor/README.md): a letter several people write together, with presence, on
   Cloudflare Workers.
-- [Better Booking](demos/booking/README.md): the [spec](demos/booking/docs/spec.md) and design of a booking app with
-  short links, domains and attachments. Its screens aren't built yet.
+- [Better Booking](demos/booking/README.md): one-on-one meetings and classes that guests book on an organization's own
+  domain, with short links and attachments, on Cloudflare Workers. Scheduling is a stand-in for now.
 
 ## Working in this repo
 
