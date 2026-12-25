@@ -1,8 +1,16 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Wed, 23 Dec 2026 07:41:55 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 00:48:13 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.5.0
+
+Fri, 25 Dec 2026 00:48:13 GMT
+
+### Minor changes
+
+- Bump better-apps to v0.5.0
 
 ## 0.4.0
 

@@ -2,6 +2,27 @@
   "name": "@better-apps/reactions",
   "entries": [
     {
+      "date": "Fri, 25 Dec 2026 00:48:13 GMT",
+      "version": "0.1.6",
+      "tag": "@better-apps/reactions_v0.1.6",
+      "comments": {
+        "patch": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/reactions",
+            "comment": "Bump @better-apps/react to v0.5.0",
+            "commit": "not available"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/reactions",
+            "comment": "Bump better-apps to v0.5.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 23 Dec 2026 10:58:14 GMT",
       "version": "0.1.5",
       "tag": "@better-apps/reactions_v0.1.5",

@@ -1,8 +1,17 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Wed, 23 Dec 2026 07:41:55 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 00:48:13 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.5.0
+
+Fri, 25 Dec 2026 00:48:13 GMT
+
+### Minor changes
+
+- Features can give each action its own method and path with `http`, such as `GET /events/:eventId`, so their calls are
+  a RESTful API. The client takes the same list. Actions without one keep `POST /{action}` (ajcraswell@gmail.com)
 
 ## 0.4.0
 
