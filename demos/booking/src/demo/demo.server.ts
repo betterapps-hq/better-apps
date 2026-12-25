@@ -6,6 +6,7 @@ import { env } from "void/env"
 import { handoutsType } from "../files/handoutsType"
 import { app, hasLocalDomains, restoreLocalDomains } from "../server/app.server"
 import { auth } from "../server/auth.server"
+import { optimizeDatabase } from "../server/optimizeDatabase.server"
 import { demoPassword, demoPeople } from "./demoPeople"
 import { samplePdf } from "./samplePdf"
 import { addSampleSchedule } from "./sampleSchedule.server"
@@ -39,6 +40,7 @@ async function prepare(): Promise<void> {
     if (started) {
       try {
         await addSampleStudio()
+        await optimizeDatabase()
         await db.update(demoSeed).set({ finishedAt: new Date() }).where(eq(demoSeed.id, "studio"))
       } catch (error) {
         await clearSamples()
