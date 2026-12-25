@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "Take longer lists of values inside a `json` field than Cloudflare D1 binds on its own",
-  "packageName": "@better-apps/database-drizzle",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

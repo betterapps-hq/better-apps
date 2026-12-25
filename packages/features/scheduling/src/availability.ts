@@ -96,13 +96,18 @@ async function readBusyTimes({ config }: Engine, userIds: readonly string[], win
     .filter(({ start, end }) => start < end)
 }
 
+/** An event that moves, so the time it had doesn't stand in the way of the hosts who had it on. */
+export type OwnTime = Pick<EventRow, "id" | "startTime" | "endTime"> & {
+  /** Hosts who are new to it. What their calendar has at that time is something else. */
+  newHostIds?: readonly string[]
+}
+
 /** What some people have on around a stretch of time, in as many queries for one of them as for fifty. */
 export async function readDays(
   engine: Engine,
   userIds: readonly string[],
   asked: Range,
-  /** An event that moves, so its own time doesn't stand in its way. */
-  leaveOut?: Pick<EventRow, "id" | "startTime" | "endTime">
+  leaveOut?: OwnTime
 ): Promise<(userId: string) => HostDays> {
   const ids = unique(userIds)
   const window = { start: asked.start - margin, end: asked.end + margin }
@@ -127,13 +132,16 @@ export async function readDays(
     readBusyTimes(engine, ids, window)
   ])
   // An app can copy events to a calendar and read that back, so what moves is in there too.
-  const own = leaveOut ? [{ start: leaveOut.startTime.getTime(), end: leaveOut.endTime.getTime() }] : []
+  const ownOf = (userId: string) =>
+    leaveOut && !leaveOut.newHostIds?.includes(userId)
+      ? [{ start: leaveOut.startTime.getTime(), end: leaveOut.endTime.getTime() }]
+      : []
   const [rowsOf, outsideOf] = [byUser(rows), byUser(outside)]
   return (userId) => {
     const found = (rowsOf.get(userId) ?? []).filter(({ eventId }) => eventId !== leaveOut?.id)
     const theirs = found.filter((row) => !hasRunOut(row, engine.now))
     const ranOut = found.filter((row) => hasRunOut(row, engine.now))
-    const others = (outsideOf.get(userId) ?? []).flatMap(({ start, end }) => subtract([{ start, end }], own))
+    const others = (outsideOf.get(userId) ?? []).flatMap((one) => subtract([one], ownOf(userId)))
     const busy = merge([...theirs.map(busyRange).filter(isPresent), ...others])
     return { rows: theirs, ranOut, outside: others, busy }
   }

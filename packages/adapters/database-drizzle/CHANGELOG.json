@@ -2,6 +2,27 @@
   "name": "@better-apps/database-drizzle",
   "entries": [
     {
+      "date": "Fri, 25 Dec 2026 01:13:56 GMT",
+      "version": "0.6.1",
+      "tag": "@better-apps/database-drizzle_v0.6.1",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "a596d3ef6a5bfed84960dc42d88fb3d2a9f3ac0b",
+            "comment": "Take longer lists of values inside a `json` field than Cloudflare D1 binds on its own"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump better-apps to v0.6.1",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Fri, 25 Dec 2026 00:59:35 GMT",
       "version": "0.6.0",
       "tag": "@better-apps/database-drizzle_v0.6.0",

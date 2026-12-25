@@ -272,12 +272,13 @@ export async function updateEvent(
     const time = { start: event.startTime.getTime(), end: event.endTime.getTime() }
     const current = await hostsOf(engine, loaded)
     const placed = current.filter(({ userId }) => isSetAgain || added.includes(userId))
-    // The app's calendar can still have it at its old time, which isn't in the way.
+    // The calendar of whoever hosted it can still have it at its old time, which isn't in the way.
     const { previousStartTime, previousEndTime } = times
     const days = await readHostDays(engine, { orgId: event.orgId, hosts: placed }, time, {
       id: event.id,
       startTime: previousStartTime,
-      endTime: previousEndTime
+      endTime: previousEndTime,
+      newHostIds: added
     })
     return readOverlaps(engine, event, time, days)
   }
