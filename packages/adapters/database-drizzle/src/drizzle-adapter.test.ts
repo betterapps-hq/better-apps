@@ -237,6 +237,30 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(found?.body).toBe("199".repeat(4000))
     })
 
+    it("change in one statement when each update has the same other conditions", async ({ skip }) => {
+      skip(database.provider !== "sqlite", "Only SQLite takes several updates as one")
+      const data = Array.from({ length: 200 }, (_, index) => ({ id: `c${index}`, subjectId: "post", body: "Hi" }))
+      await adapter.createMany({ model: "comment", data })
+      const update = vi.spyOn(database.db as { update: (table: unknown) => unknown }, "update")
+      await adapter.batch(
+        data.map(({ id }, index) => ({
+          type: "updateMany",
+          model: "comment",
+          where: [
+            { field: "id", value: id },
+            { field: "body", operator: "in", value: ["Hi", "Hello"] },
+            { field: "authorName", value: null, connector: "OR" },
+            { field: "authorName", value: "Ada", connector: "OR" }
+          ],
+          update: { score: index }
+        }))
+      )
+      expect(update.mock.calls.length).toBe(1)
+      update.mockRestore()
+      const found = await adapter.findOne({ model: "comment", where: [{ field: "id", value: "c199" }] })
+      expect(found?.score).toBe(199)
+    })
+
     it("keep text that JSON can't hold", async ({ skip }) => {
       skip(database.provider !== "sqlite", "PostgreSQL takes no zero bytes")
       await countInserts(rows("before\0after"))
@@ -1005,6 +1029,32 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
         data.map((_, index) => ({ score: index, pinned: index % 2 === 0, createdAt: day(index), metadata: { index } }))
       )
       expect(rows.slice(0, 7).map(({ body }) => body)).toEqual(["0", "Two", "Two", odd, "Four again", "Five", "6"])
+    })
+
+    it("changes only the rows by id that match the other conditions too", async () => {
+      const data = ["a", "b", "c", "d", "e"].map((id, score) => ({ id, subjectId: "post", body: "Hi", score }))
+      await adapter.createMany({ model: "comment", data })
+      await adapter.create({ model: "reaction", data: { id: "r", commentId: "a", emoji: "+1" } })
+      const set = (id: string, body: string, ...where: Where[]): WriteOperation => ({
+        type: "updateMany",
+        model: "comment",
+        where: [{ field: "id", value: id }, ...where],
+        update: { body }
+      })
+      const isHigh: Where = { field: "score", operator: "gte", value: 2 }
+      const hasReaction: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "+1" }] }
+      const results = await adapter.batch([
+        set("a", "First", isHigh),
+        set("c", "Second", isHigh),
+        set("d", "Third", isHigh),
+        set("d", "Fourth", { field: "score", value: 3 }),
+        set("e", "Fifth", { field: "score", value: 3 }),
+        set("a", "Sixth", hasReaction),
+        set("b", "Seventh", hasReaction)
+      ])
+      expect(results).toEqual([0, 1, 1, 1, 0, 1, 0])
+      const rows = await adapter.findMany({ model: "comment", sortBy: { field: "id", direction: "asc" } })
+      expect(rows.map(({ body }) => body)).toEqual(["Sixth", "Hi", "Second", "Fourth", "Hi"])
     })
 
     it("finds rows by id as single updates do", async () => {

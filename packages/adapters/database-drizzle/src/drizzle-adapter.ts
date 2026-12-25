@@ -169,12 +169,16 @@ async function sequence(queries: readonly PromiseLike<unknown>[]): Promise<unkno
 /** A batch write that runs as one statement. */
 type SingleWrite = Exclude<ColumnWrite, { type: "createMany" }>
 
-/** An update of rows that are found by their ids alone, as the JSON of those ids and then each value. */
+/** An update of rows that are found by their ids, as the JSON of those ids and then each value. */
 interface UpdateById {
   write: SingleWrite
   table: string
+  /** What else its rows have to match. */
+  where: readonly ColumnWhere[]
   /** The columns it sets, in the order of their values. */
   columns: string[]
+  /** Its table, its columns and its conditions, which updates have to share to go together. */
+  shape: string
   ids: string[]
   text: string
 }
@@ -191,14 +195,8 @@ type WriteGroup = { write: ColumnWrite } | JoinedUpdates
 
 /** Adds an update to some others, unless one of its rows is in them, or they're about something else, or too large. */
 function join(group: JoinedUpdates, update: UpdateById): boolean {
-  const [{ table, columns }] = group.updates
   const length = group.length + update.text.length + 1
-  if (
-    update.table !== table ||
-    update.columns.join() !== columns.join() ||
-    update.ids.some((id) => group.ids.has(id)) ||
-    length > maxSqliteText
-  ) {
+  if (update.shape !== group.updates[0].shape || update.ids.some((id) => group.ids.has(id)) || length > maxSqliteText) {
     return false
   }
   group.updates.push(update)
@@ -586,7 +584,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     return inserts.map((rows) => database.insert(table).values(rows).returning(fields))
   }
 
-  // An update that finds its rows by nothing but their ids, or `null` when it's another write or JSON can't hold it.
+  // An update that finds its rows by their ids, or `null` when it's another write or JSON can't hold it.
   function updateById(write: ColumnWrite): UpdateById | null {
     const [where, ...others] = write.type === "updateMany" ? write.where : []
     if (
@@ -594,7 +592,9 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       where?.type !== "field" ||
       where.column !== "id" ||
       where.mode === "insensitive" ||
-      others.length > 0 ||
+      (where.connector === "OR" && others.length > 0) ||
+      // The write before it can change another row that this one goes by.
+      others.some(({ type }) => type === "related") ||
       // The next write can be about the id that this one gives a row, or take the unique number that it sets free.
       write.setsKey
     ) {
@@ -615,17 +615,22 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     ) {
       return null
     }
+    const columns = set.map(([name]) => name)
     return {
       write,
       table: write.table,
-      columns: set.map(([name]) => name),
+      where: others,
+      columns,
+      shape: JSON.stringify([write.table, columns, others], (_key, value: unknown) =>
+        typeof value === "bigint" ? `${value}n` : value
+      ),
       ids,
       text: JSON.stringify([ids, ...values])
     }
   }
 
-  // Updates that follow each other go in as one on SQLite when each finds its rows by id and they set the same columns.
-  // D1 limits the statements in a request, and moving a class sets another time on each of its dates.
+  // Updates that follow each other go in as one on SQLite when each finds its rows by id, and they set the same columns
+  // and share any other conditions. D1 limits the statements in a request, and moving a class sets another time on each of its dates.
   function groupWrites(writes: readonly ColumnWrite[]): WriteGroup[] {
     const groups: WriteGroup[] = []
     for (const write of writes) {
@@ -641,7 +646,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   }
 
   function updateQuery(database: Database, updates: readonly [UpdateById, ...UpdateById[]]): Query {
-    const [{ table: name, columns }] = updates
+    const [{ table: name, columns, where }] = updates
     const table = getTable(name)
     const id = getColumn(table, name, "id")
     const [set, row] = [sql.identifier("set"), sql.identifier("row")]
@@ -654,7 +659,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         )
       )
       .from(sql`json_each(${text}) as ${set}, json_each(${set}.value, '$[0]') as ${row}`)
-      .where(sql`${id} = ${row}.value`)
+      .where(and(sql`${id} = ${row}.value`, whereClause(table, name, where)))
       .returning({ id })
   }
 

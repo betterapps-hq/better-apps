@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Updates by `id` that follow each other in a `batch` also run as one statement on SQLite and Cloudflare D1 when they share their other conditions",
+  "packageName": "@better-apps/database-drizzle",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
