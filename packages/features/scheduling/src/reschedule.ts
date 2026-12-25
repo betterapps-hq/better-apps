@@ -212,7 +212,7 @@ async function moveOut(draft: Draft, loaded: BookedEvent, move: Move): Promise<B
     }
     logEvent(draft, event, wasOn ? "cancelled" : "left", { bookingId: booking.id })
   }
-  setTimer(draft, event)
+  setTimer(draft, { event, series: null })
   return moved
 }
 
@@ -329,7 +329,7 @@ async function move(
       }
       const details = there.id === event.id ? null : { previousEventId: event.id }
       logEvent(draft, there, "rescheduled", { bookingId: booking.id, details })
-      setTimer(draft, there)
+      setTimer(draft, { event: there, series: null })
       opened.events[opened.events.indexOf(loaded)] = moved
       // Whoever was invited there has their place on that booking now.
       const along = people.map((one) => invitations.get(one) ?? one)
@@ -445,7 +445,7 @@ export async function requestReschedule(
         changePlace(draft, place, {})
       }
       logEvent(draft, event, "rescheduleRequested", { bookingId: booking.id })
-      setTimer(draft, event)
+      setTimer(draft, { event, series: null })
       const about = [{ loaded, before: {} }]
       const others = along.map((one) => as(loaded, one))
       send(draft, "booking.rescheduleRequested", {

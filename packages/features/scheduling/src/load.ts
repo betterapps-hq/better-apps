@@ -221,7 +221,10 @@ export const forgetOldTime = {
 } as const satisfies Partial<AttendeeRow>
 
 /** Shows a place in a big class that moved as it will be, when the change hasn't reached that person yet. */
-function forgetIfBehind(place: AttendeeRow, { startTime, endTime }: Pick<EventRow, "startTime" | "endTime">): void {
+export function forgetIfBehind(
+  place: AttendeeRow,
+  { startTime, endTime }: Pick<EventRow, "startTime" | "endTime">
+): void {
   const { startTime: known, busyTo } = place
   if (known.getTime() !== startTime.getTime() || (busyTo !== null && busyTo.getTime() !== endTime.getTime())) {
     Object.assign(place, forgetOldTime)
@@ -411,7 +414,7 @@ async function loadFrames(
   )
   // In a class as a whole, a date that's left has the people of the class.
   const crowdIn = (event: EventRow, series: LoadedSeries | null) =>
-    isLeft(event, reader.now) && series?.crowd ? { ...series.crowd } : null
+    isLeft(event, reader.now) && series?.crowd ? series.crowd : null
   const readCrowds = async () => {
     // Counting the people on many dates of a large class takes longer than finding out that nobody has to.
     const all = events.length > 1 ? [...known, ...(await readingSeries)] : known

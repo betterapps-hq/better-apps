@@ -1,0 +1,92 @@
+// What a series says about its dates as a whole: when the first and the last one are, and when its timer runs next.
+import { changeSeries, logSeries, send, type Draft } from "./change.js"
+import { findIn, isPresent, unique } from "./engine.js"
+import { addDays, startOfDay } from "./localTime.js"
+import { hasNoEnd, plannedDates, type Planned } from "./recurrence.js"
+import { eventModel, seriesModel, type EventRow, type SeriesRow } from "./schema.js"
+import { isDue } from "./timers.js"
+import { classWaitlistCloses } from "./waitlistTime.js"
+
+/** The next day a rule gives, for a series that goes on. */
+const nextOf = (series: SeriesRow): Planned | undefined =>
+  hasNoEnd(series.recurrence) ? plannedDates(series, { after: series.plannedUntil, most: 1 })[0] : undefined
+
+/**
+ * Sets a series' one timer for whatever comes first: when its next date has to be on the calendar, or when the waitlist
+ * of a class that's booked as a whole closes. A series with an end has all of its dates.
+ */
+export function setSeriesTimer(draft: Draft, series: SeriesRow): void {
+  const { config, now } = draft.engine
+  if (isDue(series.nextDueAt, now)) {
+    return
+  }
+  const next = nextOf(series)
+  const plansAt = next && startOfDay(addDays(next.date, -config.limits.daysPlannedAhead), series.timeZone)
+  const closes = series.bookedAsWhole && series.status === "scheduled" ? classWaitlistCloses(series) : null
+  const due = [...(plansAt === undefined ? [] : [plansAt]), ...(closes && closes > now ? [closes.getTime()] : [])]
+  const nextDueAt = due.length === 0 ? null : new Date(Math.min(...due))
+  if (nextDueAt?.getTime() === series.nextDueAt?.getTime()) {
+    return
+  }
+  changeSeries(draft, series, { nextDueAt, updatedAt: series.updatedAt })
+  if (nextDueAt) {
+    const data = { seriesId: series.id, dueAt: nextDueAt }
+    send(draft, "series.due", data, { availableAt: nextDueAt, isInternal: true })
+  }
+}
+
+/**
+ * Brings a series up to date with those of its dates that move, end or come back. It takes the series' number before it
+ * reads the others, so two dates that end at once can't each find the other one still on. A change that tells about the
+ * series does this before it does.
+ */
+export async function settleSeries(draft: Draft): Promise<void> {
+  const { db, now } = draft.engine
+  const ids = unique([...draft.redated].map(({ seriesId }) => seriesId).filter(isPresent))
+  const known = [...(draft.created.get(seriesModel) ?? []), ...draft.updated.keys()]
+  const read = await findIn<SeriesRow>(db, seriesModel, "id", ids)
+  await Promise.all(
+    read.map(async (row) => {
+      const series = (known.find(({ id }) => id === row.id) as SeriesRow | undefined) ?? row
+      const dates = [...draft.redated].filter(({ seriesId }) => seriesId === series.id)
+      const others = async (direction: "asc" | "desc") =>
+        db.findMany<Pick<EventRow, "startTime">>({
+          model: eventModel,
+          where: [
+            { field: "seriesId", value: series.id },
+            { field: "status", value: "scheduled" },
+            { field: "id", operator: "not_in", value: dates.map(({ id }) => id) }
+          ],
+          sortBy: { field: "startTime", direction },
+          limit: 1,
+          select: ["startTime"]
+        })
+      const ends = await Promise.all([others("asc"), others("desc")])
+      const closed = classWaitlistCloses(series)
+      const starts = [...ends.flat(), ...dates.filter(({ status }) => status === "scheduled")].map(({ startTime }) =>
+        startTime.getTime()
+      )
+      changeSeries(
+        draft,
+        series,
+        starts.length === 0
+          ? { status: "cancelled" }
+          : {
+              status: "scheduled",
+              firstStartTime: new Date(Math.min(...starts)),
+              lastStartTime: new Date(Math.max(...starts))
+            }
+      )
+      // The waitlist of a class closes before its first date, wherever that is now.
+      setSeriesTimer(draft, series)
+      const closes = series.bookedAsWhole && series.status === "scheduled" ? classWaitlistCloses(series) : null
+      if (closes && closes <= now && closed && closed > now) {
+        send(draft, "waitlist.continue", { seriesId: series.id }, { isInternal: true })
+      }
+      if (!draft.counted.has(series.id)) {
+        logSeries(draft, series, "dates")
+      }
+    })
+  )
+  draft.redated.clear()
+}

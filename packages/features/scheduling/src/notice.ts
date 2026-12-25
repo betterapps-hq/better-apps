@@ -16,7 +16,7 @@ import {
 import { minute } from "./localTime.js"
 import type { Waitlist } from "./records.js"
 import type { BookingRow, EventRow, SeriesRow } from "./schema.js"
-import { isOnWaitlist, isWaitlistClosed } from "./waitlistTime.js"
+import { isOnWaitlist, isWaitlistClosed, waitlistCloses } from "./waitlistTime.js"
 
 export type Refusal = { code: SchedulingErrorCode; message: string }
 
@@ -111,6 +111,44 @@ export function whyNotCome(
   }
   const seats = allowConflicts ? freeOf(crowd, crowd.most) : seatsIn(crowd, event.settings.capacity ?? crowd.most)
   return seats === 0 ? full : null
+}
+
+/** How someone signs up. */
+export type Entering = LettingIn & {
+  /** Whether they'd wait for a place in what's full. */
+  waitlist?: boolean | undefined
+  /** Whether a host or manager does this for them, and agrees by that. */
+  isForPerson?: boolean | undefined
+}
+
+/** What signing up does: someone gets a place, they wait for one, or it's refused. */
+export type Entry = { refusal: Refusal | null; waits: boolean }
+
+/** Works out whether someone waits for what they can't get a place in. */
+export function entryWith(
+  refusal: Refusal | null,
+  { crowd, closes, waitlist }: { crowd: Crowd; closes: Date | null; waitlist: Waitlist | null },
+  now: Date,
+  { allowConflicts, waitlist: canWait }: Entering
+): Entry {
+  if (refusal?.code !== "FULL") {
+    return { refusal, waits: false }
+  }
+  if (allowConflicts && freeOf(crowd, crowd.most) > 0) {
+    return { refusal: null, waits: false }
+  }
+  const whyNot = canWait ? whyNotWait(waitlist, { crowd, closes }, now) : refusal
+  return { refusal: whyNot, waits: whyNot === null }
+}
+
+/** What happens when someone signs up for an event, or says yes to an invitation by that. */
+export function entryTo(loaded: LoadedEvent, now: Date, entering: Entering): Entry {
+  const { crowd, event, place } = loaded
+  const refusal =
+    place?.status === "invited"
+      ? whyNotCome(loaded, now, entering)
+      : whyNotJoin(loaded, { now, isStaff: entering.isByStaff })
+  return entryWith(refusal, { crowd, closes: waitlistCloses(loaded), waitlist: event.settings.waitlist }, now, entering)
 }
 
 /** What's about a class that's booked as a whole, and never about one of its dates. */

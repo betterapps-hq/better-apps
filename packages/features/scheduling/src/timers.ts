@@ -1,77 +1,53 @@
-import { changeEvent, log, makeChange, send, type Draft } from "./change.js"
-import type { Engine } from "./engine.js"
-import { loadEvent, loadPeople, peopleIn, readDirectory } from "./load.js"
+// When an event's timer runs next. It has one, for whatever comes first.
+import { changeEvent, send, type Draft } from "./change.js"
+import type { LoadedSeries } from "./load.js"
 import { minute } from "./localTime.js"
-import { aboutEvent } from "./messages.js"
 import type { Reminder } from "./records.js"
-import { eventModel, type EventRow } from "./schema.js"
+import type { EventRow } from "./schema.js"
+import { waitlistCloses } from "./waitlistTime.js"
 
 type Timed = Pick<EventRow, "startTime" | "endTime" | "settings">
 
-const momentOfReminder = ({ startTime, endTime }: Timed, reminder: Reminder) =>
+export const momentOfReminder = ({ startTime, endTime }: Timed, reminder: Reminder) =>
   reminder.minutesBeforeEvent === undefined
     ? endTime.getTime() + reminder.minutesAfterEvent * minute
     : startTime.getTime() - reminder.minutesBeforeEvent * minute
 
-/** When the next reminder of an event is due, after some moment. */
-function nextReminder(event: Timed, after: number): Date | null {
-  const ahead = event.settings.reminders.map((one) => momentOfReminder(event, one)).filter((time) => time > after)
+/** What an event's timer goes by. */
+type HasTimer = { event: EventRow; series: Pick<LoadedSeries, "series"> | null }
+
+/** What's due next for an event after some moment: a reminder, or the end of its waitlist. */
+export function nextDue({ event, series }: HasTimer, after: Date): Date | null {
+  // A class as a whole has one waitlist, which the class closes.
+  const closes = series?.series.bookedAsWhole ? null : waitlistCloses({ event, series })
+  const reminders = event.settings.reminders.map((one) => momentOfReminder(event, one))
+  const ahead = [...reminders, ...(closes ? [closes.getTime()] : [])].filter((time) => time > after.getTime())
   return ahead.length === 0 ? null : new Date(Math.min(...ahead))
 }
 
-function sendWhenDue(draft: Draft, { id }: EventRow, dueAt: Date | null): void {
+export function sendWhenDue(draft: Draft, { id }: EventRow, dueAt: Date | null): void {
   if (dueAt) {
     send(draft, "event.due", { eventId: id, dueAt }, { availableAt: dueAt, isInternal: true })
   }
 }
 
+/**
+ * Whether a timer's moment has come, and it hasn't run yet. It still does what was due then, and sets the next one, so a
+ * change in between leaves it alone.
+ */
+export const isDue = (nextDueAt: Date | null, now: Date): boolean => nextDueAt !== null && nextDueAt <= now
+
 /** Sets an event's one timer for whatever is due first. One that was set before does nothing once this says otherwise. */
-export function setTimer(draft: Draft, event: EventRow): void {
-  const nextDueAt = event.status === "scheduled" ? nextReminder(event, draft.engine.now.getTime()) : null
+export function setTimer(draft: Draft, loaded: HasTimer): void {
+  const { event } = loaded
+  const { now } = draft.engine
+  if (event.status === "scheduled" && isDue(event.nextDueAt, now)) {
+    return
+  }
+  const nextDueAt = event.status === "scheduled" ? nextDue(loaded, now) : null
   if (nextDueAt?.getTime() === event.nextDueAt?.getTime()) {
     return
   }
   changeEvent(draft, event, { nextDueAt, updatedAt: event.updatedAt })
   sendWhenDue(draft, event, nextDueAt)
-}
-
-/** Sends the reminders that are due, and sets the timer for the next one. */
-export async function runTimer(engine: Engine, { eventId, dueAt }: { eventId: string; dueAt: string }): Promise<void> {
-  const due = new Date(dueAt)
-  await makeChange(engine, async (draft) => {
-    const loaded = await loadEvent(engine, eventId)
-    if (loaded?.event.status !== "scheduled" || loaded.event.nextDueAt?.getTime() !== due.getTime()) {
-      return
-    }
-    const { event } = loaded
-    log(draft, `event:${event.id}:due:${due.toISOString()}`, { type: "due", eventId: event.id })
-    // Until a host has said yes, there's nothing to remind anyone of.
-    const isRequest = loaded.hosts.some(({ answerBy }) => answerBy !== null)
-    // Nobody needs to hear that something is about to start once it has.
-    const isUseful = ({ minutesBeforeEvent }: Reminder) =>
-      !isRequest && (minutesBeforeEvent === undefined || event.startTime > engine.now)
-    const reminders = event.settings.reminders.filter(
-      (reminder) => momentOfReminder(event, reminder) === due.getTime() && isUseful(reminder)
-    )
-    if (reminders.length > 0) {
-      const [directory, people] = await Promise.all([
-        readDirectory(engine, peopleIn([loaded])),
-        loadPeople(engine, loaded, ["confirmed", "invited"])
-      ])
-      const about = aboutEvent(engine, loaded, directory, people)
-      reminders.forEach((reminder) => send(draft, "event.reminder", { ...about, reminder }))
-    }
-    const next = nextReminder(event, due.getTime())
-    // Someone can move the event at this moment, and then the timer they set is the one that counts.
-    draft.first.push({
-      type: "updateMany",
-      model: eventModel,
-      where: [
-        { field: "id", value: event.id },
-        { field: "nextDueAt", value: due }
-      ],
-      update: { nextDueAt: next }
-    })
-    sendWhenDue(draft, event, next)
-  })
 }

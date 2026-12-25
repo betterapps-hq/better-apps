@@ -3,16 +3,19 @@ import { whoActs, type OpenBooking, type ShownBooking, type Standing } from "./a
 import { byForDate, changeOpened, dateIn } from "./bookingChange.js"
 import { changeBooking, changePlace, logEvent, logSeries, send, type Draft } from "./change.js"
 import type { Config } from "./config.js"
+import { endPlaces } from "./endPlaces.js"
 import { engineOf, isPresent, requireActor, type Context, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
 import type { Parsed } from "./inputs.js"
 import { classOf, isMovedAlone, isPartOfIt, requestIn, type BookedEvent, type LoadedSeries } from "./load.js"
 import { aboutBooking } from "./messages.js"
-import { hasStarted, refuse } from "./notice.js"
+import { hasStarted, refuse, whyNotCome } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { clearRequest, comeIn, stayOut, takeOwnNumber } from "./places.js"
 import { isSameProposal, proposedIn, readProposal, toProposed } from "./proposal.js"
-import { answerForClass, whyNotIn } from "./wholeClass.js"
+import type { AttendeeRow, BookingRow } from "./schema.js"
+import { giveMember, givePlaces } from "./waitlist.js"
+import { answerForClass, endMember, whyNotIn } from "./wholeClass.js"
 
 type Answered = Omit<Parsed<"answerInvitation">, "bookingId" | "key">
 
@@ -29,8 +32,41 @@ function requireOpen(loaded: BookedEvent, now: Date): void {
   }
 }
 
-/** Whether there's a seat for someone who says yes. Without a `capacity`, people come along with whoever booked. */
-const hasSeat = ({ event, crowd }: BookedEvent) => crowd.taken < (event.settings.capacity ?? crowd.most)
+/** Whether a place is held for someone who booked, so there's only a yes or a no to it. */
+const isHeldFor = ({ isInvited }: BookingRow, { status }: Pick<AttendeeRow | BookingRow, "status">) =>
+  !isInvited && status === "offered"
+
+/** Refuses anything but a yes or a no from someone who has a place held for them. */
+function requireYesOrNo({ answer: said, proposedTime }: Answered): void {
+  if (said === "maybe") {
+    refuseInput("This place is held for them. Answer `yes` to take it, or `no` to give it up.", ["answer"])
+  }
+  if (proposedTime) {
+    refuseInput("Only someone who was invited can propose another time.", ["proposedTime"])
+  }
+}
+
+/** Takes the places that are held for someone who was waiting, or gives them to whoever is next. */
+async function answerOffer(
+  draft: Draft,
+  opened: OpenBooking,
+  dates: readonly BookedEvent[],
+  asked: Answered
+): Promise<void> {
+  requireYesOrNo(asked)
+  const { booking, directory } = opened
+  const comment = asked.comment ?? null
+  if (asked.answer === "no") {
+    await endPlaces(draft, [{ ...opened, dates }], { status: "cancelled", reason: comment })
+    return
+  }
+  await readNumbers(draft, [booking.userId].filter(isPresent))
+  if (asked.timeZone !== undefined && asked.timeZone !== booking.timeZone) {
+    changeBooking(draft, booking, { timeZone: asked.timeZone })
+  }
+  const said = { answer: "yes", comment, answeredAt: draft.engine.now } as const
+  givePlaces(draft, opened, directory, dates, { said })
+}
 
 /** Saves an answer for some dates of a booking, with one message about the ones it changes. */
 async function answer(
@@ -43,6 +79,11 @@ async function answer(
   const comment = typed ?? null
   const { now } = engine
   const { booking } = opened
+  const held = dates.filter(({ place }) => isHeldFor(booking, place))
+  if (held.length > 0) {
+    await answerOffer(draft, opened, held, { answer: said, comment: typed, proposedTime, timeZone })
+    return
+  }
   if (!booking.isInvited && said !== "yes") {
     refuseInput("Someone who booked is coming. Cancel the booking or move it instead.", ["answer"])
   }
@@ -72,11 +113,13 @@ async function answer(
     const { event, place } = loaded
     if (!booking.isInvited) {
       clearRequest(draft, loaded)
-    } else if (said !== "yes" && place.status === "confirmed") {
+    } else if (said !== "yes" && place.status !== "invited") {
       stayOut(draft, loaded)
-    } else if (said === "yes" && place.status === "invited") {
-      if (!hasSeat(loaded)) {
-        refuse({ code: "FULL", message: "This is full." })
+    } else if (said === "yes" && (place.status === "invited" || place.status === "offered")) {
+      // Someone whose place is held has their seat already. Nobody else gets past the people who are waiting.
+      const refusal = place.status === "invited" ? whyNotCome(loaded, now, { isByStaff: true }) : null
+      if (refusal) {
+        refuse(refusal)
       }
       comeIn(draft, loaded)
     }
@@ -115,12 +158,12 @@ async function answerOneDate(
   const { booking, directory } = opened
   const { event, place } = loaded
   if (booking.status !== "confirmed") {
-    throw new SchedulingError(
-      "CONFLICT",
-      booking.status === "invited"
-        ? "This class is booked as a whole. Answer for all of it with `answerInvitation`."
-        : "A host still has to let them in, so there's nothing to answer yet."
-    )
+    const forAll = "This class is booked as a whole. Answer for all of it with `answerInvitation`."
+    const messages: Partial<Record<BookingRow["status"] & string, string>> = {
+      pending: "A host still has to let them in, so there's nothing to answer yet.",
+      waitlisted: "They're still waiting for a place, so there's nothing to answer yet."
+    }
+    throw new SchedulingError("CONFLICT", messages[booking.status ?? "invited"] ?? forAll)
   }
   if (!booking.isInvited && proposedTime) {
     refuseInput("Only someone who was invited can propose another time.", ["proposedTime"])
@@ -182,10 +225,25 @@ async function answerWhole(
   if (refusal && (refusal.code !== "FULL" || (said === "yes" && booking.status === "invited"))) {
     refuse(refusal)
   }
+  const comment = typed ?? null
+  if (isHeldFor(booking, booking)) {
+    requireYesOrNo({ answer: said, proposedTime })
+    if (said === "no") {
+      endMember(draft, opened, { status: "cancelled", reason: comment })
+      return
+    }
+  }
   if (proposedTime) {
     refuseInput("This is about all of a class, so there's no time to propose.", ["proposedTime"])
   }
-  const comment = typed ?? null
+  if (booking.status === "offered" && said === "yes") {
+    await readNumbers(draft, [booking.userId].filter(isPresent))
+    if (timeZone !== undefined && timeZone !== booking.timeZone) {
+      changeBooking(draft, booking, { timeZone })
+    }
+    giveMember(draft, loaded, opened, directory, { said: { answer: "yes", comment, answeredAt: now } })
+    return
+  }
   const isSameZone = timeZone === undefined || timeZone === booking.timeZone
   const isSame = ({ place }: BookedEvent) =>
     place.answer === said && place.comment === comment && place.answeredAt !== null
@@ -241,15 +299,24 @@ export async function answerInvitation(
     allow: ({ standings }) => standings.forEach((standing) => requireBooker(engine, standing)),
     by: ({ booking, standings }) => whoActs(engine, booking, standings[0]!),
     work: async (draft, opened, input) => {
-      if (!opened.booking.isInvited) {
-        throw new SchedulingError("CONFLICT", "This was booked, and isn't an invitation.")
-      }
+      const { booking, events } = opened
       const inClass = classOf(opened)
+      const isOffered = events.some(({ place }) => isHeldFor(booking, place))
+      if (!booking.isInvited && !isOffered) {
+        const hadOne = events.some(({ place }) => place.endedBy === "notConfirmed")
+        refuse(
+          hadOne
+            ? { code: "CLOSED", message: "The place wasn't confirmed in time, so it went to someone else." }
+            : { code: "CONFLICT", message: "This was booked, and isn't an invitation." }
+        )
+      }
       if (inClass) {
         await answerWhole(draft, opened, inClass, input)
         return
       }
-      const dates = opened.events.filter((loaded) => isAhead(loaded, engine.now))
+      const dates = events
+        .filter((loaded) => isAhead(loaded, engine.now))
+        .filter(({ place }) => booking.isInvited || place.status === "offered")
       if (dates.length === 0) {
         opened.events.slice(0, 1).forEach((loaded) => requireOpen(loaded, engine.now))
       }

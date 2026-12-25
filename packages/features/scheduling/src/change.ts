@@ -1,9 +1,9 @@
 import type { Where, WriteOperation } from "better-apps"
 import { toJson } from "./config.js"
 import type { Engine } from "./engine.js"
-import { findIn, isPresent, unique } from "./engine.js"
-import { SchedulingError } from "./errors.js"
+import type { LoadedEvent, LoadedSeries } from "./load.js"
 import { pagesOf } from "./pagesOf.js"
+import type { EndingRule } from "./records.js"
 import {
   attendeeModel,
   bookingModel,
@@ -25,7 +25,6 @@ type NewMessage = {
   type: string
   data: unknown
   availableAt?: Date | undefined
-  /** Whether nobody did it, or core would credit it to whoever makes the change. */
   isNobodys: boolean
 }
 
@@ -65,7 +64,18 @@ export type Draft = {
   counted: Set<string>
   /** The dates of a series that move, end or come back. */
   redated: Set<EventRow>
+  /** Where people join, leave or wait, so a place can be free there for whoever is next. By their ids. */
+  waitedFor: { events: Map<string, LoadedEvent>; classes: Map<string, LoadedSeries> }
+  /** Whether nobody did this, or core would credit it to whoever makes the change. */
+  isNobodys: boolean
 }
+
+/** Makes a rule's part of someone's change. */
+export const byRule = (draft: Draft, rule: EndingRule): Draft => ({
+  ...draft,
+  by: { changedBy: rule, userId: null },
+  isNobodys: true
+})
 
 /** Who does something as a host or manager: the app's own server code, or whoever is signed in. */
 export function byStaff({ trusted, actor }: Engine): Draft["by"] {
@@ -86,7 +96,9 @@ export function newDraft(engine: Engine, by: Draft["by"] = { changedBy: "app", u
     numbers: new Map(),
     numbered: new Set(),
     counted: new Set(),
-    redated: new Set()
+    redated: new Set(),
+    waitedFor: { events: new Map(), classes: new Map() },
+    isNobodys: false
   }
 }
 
@@ -94,6 +106,12 @@ export function create<Row extends AnyRow>(draft: Draft, model: string, row: Row
   const rows = draft.created.get(model) ?? new Set()
   draft.created.set(model, rows.add(row))
   return row
+}
+
+/** The rows of a table that a change made or changed so far. */
+export function rowsIn<Row extends AnyRow>({ created, updated }: Draft, model: string): Row[] {
+  const changed = [...updated].filter(([, one]) => one.model === model).map(([row]) => row)
+  return [...(created.get(model) ?? []), ...changed] as Row[]
 }
 
 /** Changes a row that was read, or one this change makes. */
@@ -235,55 +253,6 @@ export function logSeries(
   log(draft, `series:${series.id}:${lastNumber}`, { type, seriesId: series.id, bookingId, details }, { isClaimed })
 }
 
-/**
- * Brings a series up to date with those of its dates that move, end or come back. It takes the series' number before it
- * reads the others, so two dates that end at once can't each find the other one still on. A change that tells about the
- * series does this before it does.
- */
-export async function settleSeries(draft: Draft): Promise<void> {
-  const { db } = draft.engine
-  const ids = unique([...draft.redated].map(({ seriesId }) => seriesId).filter(isPresent))
-  const known = [...(draft.created.get(seriesModel) ?? []), ...draft.updated.keys()]
-  const read = await findIn<SeriesRow>(db, seriesModel, "id", ids)
-  await Promise.all(
-    read.map(async (row) => {
-      const series = (known.find(({ id }) => id === row.id) as SeriesRow | undefined) ?? row
-      const dates = [...draft.redated].filter(({ seriesId }) => seriesId === series.id)
-      const others = async (direction: "asc" | "desc") =>
-        db.findMany<Pick<EventRow, "startTime">>({
-          model: eventModel,
-          where: [
-            { field: "seriesId", value: series.id },
-            { field: "status", value: "scheduled" },
-            { field: "id", operator: "not_in", value: dates.map(({ id }) => id) }
-          ],
-          sortBy: { field: "startTime", direction },
-          limit: 1,
-          select: ["startTime"]
-        })
-      const ends = await Promise.all([others("asc"), others("desc")])
-      const starts = [...ends.flat(), ...dates.filter(({ status }) => status === "scheduled")].map(({ startTime }) =>
-        startTime.getTime()
-      )
-      changeSeries(
-        draft,
-        series,
-        starts.length === 0
-          ? { status: "cancelled" }
-          : {
-              status: "scheduled",
-              firstStartTime: new Date(Math.min(...starts)),
-              lastStartTime: new Date(Math.max(...starts))
-            }
-      )
-      if (!draft.counted.has(series.id)) {
-        logSeries(draft, series, "dates")
-      }
-    })
-  )
-  draft.redated.clear()
-}
-
 /** The most bytes in one message. Queues and webhooks often stop at a megabyte. */
 const largestMessage = 900_000
 
@@ -324,7 +293,7 @@ export function send(
   data: unknown,
   { availableAt, isInternal = false }: { availableAt?: Date | undefined; isInternal?: boolean } = {}
 ): void {
-  const isNobodys = isInternal || draft.by.changedBy === "noAnswer"
+  const isNobodys = isInternal || draft.isNobodys
   // As every subscriber gets it, whether it's delivered now or read back later.
   for (const part of inParts(toJson(data))) {
     draft.messages.push({ type, data: part, availableAt, isNobodys })
@@ -386,71 +355,5 @@ export async function save(draft: Draft): Promise<void> {
   // Core holds a subscriber's later messages until its own is removed, so one from a batch that failed would stay.
   if (engine.isDelivery) {
     emitAll(draft, messages.filter(isLater))
-  }
-}
-
-async function finish({ engine, after }: Draft): Promise<void> {
-  try {
-    await Promise.all(after.map(async (run) => run()))
-  } catch (error) {
-    engine.reportError(error)
-  }
-}
-
-const isEmpty = ({ created, updated, first, forEveryone, messages }: Draft) =>
-  created.size + updated.size + first.length + forEveryone.length + messages.length === 0
-
-/** Whether another change took something this one wanted. A change to many events claims a number of each. */
-async function wasBeaten({ engine: { db }, claims }: Draft): Promise<boolean> {
-  const logKeys = claims.flatMap(({ model, where: [key] }) =>
-    model === logModel && key && "value" in key && typeof key.value === "string" ? [key.value] : []
-  )
-  const others = claims.filter(({ model }) => model !== logModel)
-  const [taken, found] = await Promise.all([
-    findIn<LogRow>(db, logModel, "logKey", logKeys, [], ["id"]),
-    Promise.all(others.map(async ({ model, where }) => db.findOne({ model, where, select: ["id"] })))
-  ])
-  return taken.length > 0 || found.some(isPresent)
-}
-
-/** How long a change keeps trying when others get there first, in milliseconds. */
-const patience = 10_000
-const longestWait = 1000
-
-/**
- * Works a change out and saves it. When another one got there first, it's worked out again from what's there now, after
- * a random wait, so many people who want the same thing don't all try again at once. It's as long as a few tries take,
- * which is longer when there are more of them, or when the database is slow.
- */
-export async function makeChange<Result>(
-  engine: Engine,
-  work: (draft: Draft) => Promise<Result>,
-  by?: Draft["by"]
-): Promise<Result> {
-  const started = performance.now()
-  for (;;) {
-    const began = performance.now()
-    const draft = newDraft(engine, by)
-    const result = await work(draft)
-    await settleSeries(draft)
-    if (isEmpty(draft)) {
-      return result
-    }
-    try {
-      await save(draft)
-    } catch (error) {
-      if (!(await wasBeaten(draft))) {
-        throw error
-      }
-      if (performance.now() - started > patience) {
-        throw new SchedulingError("CONFLICT", "Too many people are changing this at once. Try again.", { cause: error })
-      }
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.random() * Math.min(longestWait, (performance.now() - began) * 10))
-      )
-      continue
-    }
-    await finish(draft)
-    return result
   }
 }

@@ -81,7 +81,7 @@ function endIn(draft: Draft, { dates, isOn, hold, people }: InOneEvent, { status
   if (isOn && hold !== null) {
     holdHosts(draft, first, hold)
   }
-  setTimer(draft, event)
+  setTimer(draft, first)
   return others.map((placed) => as(first, placed))
 }
 

@@ -1,9 +1,10 @@
 // The dates of a series: the first ones when it's made, and the ones that are added as time passes.
-import { changeSeries, create, logSeries, makeChange, send, settleSeries, type Draft } from "./change.js"
+import { changeSeries, create, logSeries, send, type Draft } from "./change.js"
 import { membersAmong, unique, type Engine } from "./engine.js"
 import { refuseInput } from "./errors.js"
 import { emptyCrowd, loadSeries, readDirectory, type LoadedEvent, type LoadedSeries } from "./load.js"
-import { addDays, asPicked, dateAt, localTimeAt, minute, startOfDay } from "./localTime.js"
+import { addDays, asPicked, dateAt, localTimeAt, minute } from "./localTime.js"
+import { makeChange } from "./makeChange.js"
 import { addEvent } from "./newEvent.js"
 import { readNumbers } from "./numbers.js"
 import { overlaps } from "./ranges.js"
@@ -17,6 +18,7 @@ import {
   type SeriesRow
 } from "./schema.js"
 import { tellExtended } from "./seriesDates.js"
+import { setSeriesTimer, settleSeries } from "./settleSeries.js"
 import { setTimer } from "./timers.js"
 
 /** What a series is made from. Its first date starts at `startTime`. */
@@ -108,7 +110,7 @@ export function addDates(
       hostIds,
       loaded
     )
-    setTimer(draft, date.event)
+    setTimer(draft, date)
     return date
   })
 }
@@ -134,25 +136,6 @@ export function addSeries(
   return { loaded, dates }
 }
 
-/** The next day a rule gives, for a series that goes on. */
-const nextOf = (series: SeriesRow): Planned | undefined =>
-  hasNoEnd(series.recurrence) ? plannedDates(series, { after: series.plannedUntil, most: 1 })[0] : undefined
-
-/** Sets a series' one timer for when its next date has to be on the calendar. One with an end has them all. */
-export function setSeriesTimer(draft: Draft, series: SeriesRow): void {
-  const { daysPlannedAhead } = draft.engine.config.limits
-  const next = nextOf(series)
-  const nextDueAt = next ? new Date(startOfDay(addDays(next.date, -daysPlannedAhead), series.timeZone)) : null
-  if (nextDueAt?.getTime() === series.nextDueAt?.getTime()) {
-    return
-  }
-  changeSeries(draft, series, { nextDueAt, updatedAt: series.updatedAt })
-  if (nextDueAt) {
-    const data = { seriesId: series.id, dueAt: nextDueAt }
-    send(draft, "series.due", data, { availableAt: nextDueAt, isInternal: true })
-  }
-}
-
 /** The highest place that a date of a series has in it. */
 export async function readLastPosition({ db }: Engine, seriesId: string): Promise<number> {
   const [last] = await db.findMany<Pick<EventRow, "position">>({
@@ -165,7 +148,7 @@ export async function readLastPosition({ db }: Engine, seriesId: string): Promis
   return last?.position ?? 0
 }
 
-/** Adds the next dates of a series that goes on, and sets the timer for the ones after them. */
+/** Adds the next dates of a series that goes on, closes its waitlist when that's due, and sets the next timer. */
 export async function runSeriesTimer(
   engine: Engine,
   { seriesId, dueAt }: { seriesId: string; dueAt: string }
@@ -175,13 +158,22 @@ export async function runSeriesTimer(
     if (loaded?.series.nextDueAt?.getTime() !== new Date(dueAt).getTime()) {
       return
     }
-    const { series } = loaded
+    const { series, crowd } = loaded
     const { plannedUntil: after, timeZone } = series
+    changeSeries(draft, series, { nextDueAt: null, updatedAt: series.updatedAt })
+    if (crowd && crowd.late > 0) {
+      send(draft, "waitlist.continue", { seriesId }, { isInternal: true })
+    }
     const next = plannedDates(series, {
       after,
       to: horizonOf(engine, timeZone),
       most: engine.config.limits.daysPlannedAhead + 1
     })
+    if (next.length === 0) {
+      logSeries(draft, series, "due")
+      setSeriesTimer(draft, series)
+      return
+    }
     // Someone who left the organization doesn't get new dates.
     const members = await membersAmong(engine, loaded.hostIds, series.orgId)
     const hostIds = loaded.hostIds.filter((userId) => members.has(userId))

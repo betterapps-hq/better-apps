@@ -6,7 +6,7 @@ import {
   changeSeries,
   logEvent,
   logSeries,
-  settleSeries,
+  send,
   type Draft
 } from "./change.js"
 import { readStart } from "./changeEvent.js"
@@ -34,7 +34,7 @@ import {
   type EventSettings,
   type SeriesRow
 } from "./schema.js"
-import { addDates, addSeriesHosts, horizonOf, overlapsAmong, readLastPosition, setSeriesTimer } from "./series.js"
+import { addDates, addSeriesHosts, horizonOf, overlapsAmong, readLastPosition } from "./series.js"
 import type { OpenSeries, ShownSeries } from "./seriesAccess.js"
 import {
   changeOpened,
@@ -48,6 +48,7 @@ import {
 } from "./seriesDates.js"
 import { reachPeople, type Reach } from "./seriesPeople.js"
 import { endPlan, movePlan, plannedFrom, type Plan } from "./seriesTimes.js"
+import { setSeriesTimer, settleSeries } from "./settleSeries.js"
 import { setTimer } from "./timers.js"
 import { toEndedBy, toHost, toSeries } from "./views.js"
 
@@ -89,6 +90,8 @@ type DateChange = {
   removed: string[]
   /** Until when the time of its hosts is held, while it's a request. */
   heldUntil: Date | null
+  /** Whether people on its waitlist can have to hear about this. */
+  isWaitedFor: boolean
 }
 
 const lengthOf = ({ startTime, endTime }: Pick<EventRow, "startTime" | "endTime">) =>
@@ -145,6 +148,7 @@ function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: 
   }
 
   const previous = { startTime: event.startTime, endTime: event.endTime }
+  const hadWaitlist = event.settings.waitlist !== null
   // Whoever booked it picks its next time.
   const isWaiting = isWaitingForTime(date)
   const day = plannedDay(event, series)
@@ -193,10 +197,13 @@ function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: 
   if (changed.length > 0 || changesIn(event, update).length > 0) {
     changeEvent(draft, event, { ...update, ...(changed.length > 0 && isOn(date) ? { reason } : {}) })
     logEvent(draft, event, isMoved ? "rescheduled" : "updated")
-    setTimer(draft, event)
+    setTimer(draft, { event, series: { series } })
   }
   const heldUntil = isMoved ? null : (date.hosts[0]?.answerBy ?? null)
-  return { date, changed, previous, isMoved, added, removed, heldUntil }
+  // With more seats there's room for whoever is next, and at another time its waitlist can close.
+  const isWaitedFor =
+    hadWaitlist && isOn(date) && ["capacity", "waitlist", "startTime"].some((name) => changed.includes(name))
+  return { date, changed, previous, isMoved, added, removed, heldUntil, isWaitedFor }
 }
 
 /** Says when the hosts of a date that moved are busy. They agreed to the time by picking it, so nobody waits for them. */
@@ -449,6 +456,12 @@ export async function updateSeries(
     const more = await addMore(draft, opened, planned)
     setSeriesTimer(draft, series)
     await settleSeries(draft)
+    const waitedFor = changes.filter(({ isWaitedFor }) => isWaitedFor).map(({ date }) => date.event.id)
+    if (series.bookedAsWhole) {
+      draft.waitedFor.classes.set(series.id, loaded)
+    } else if (waitedFor.length > 0) {
+      send(draft, "waitlist.continue", { eventIds: waitedFor }, { isInternal: true })
+    }
 
     const { directory } = opened
     const told = changes.filter(({ date, changed }) => isOn(date) && changed.length > 0)

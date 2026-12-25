@@ -1,7 +1,7 @@
 import type { StandardSchemaV1 } from "better-apps"
 import { eventViewer, isStaff, openEvent, showEvent, standingsIn, whoActs, whoLeft, type OpenEvent } from "./access.js"
 import { readOverlaps } from "./availability.js"
-import { changeEvent, logEvent, makeChange, send, type Draft } from "./change.js"
+import { changeEvent, logEvent, send, type Draft } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
 import { engineOf, findIn, requireActor, unique, type Context, type Engine } from "./engine.js"
@@ -22,7 +22,8 @@ import {
   type Placed
 } from "./load.js"
 import { minute, readLocalTime } from "./localTime.js"
-import { aboutBooking, aboutEvent, statusBefore } from "./messages.js"
+import { makeChange } from "./makeChange.js"
+import { aboutConfirmed, aboutEvent, statusBefore } from "./messages.js"
 import { isStillOpen, isWaitingForTime, refuse, refuseClassSettings } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import {
@@ -38,14 +39,16 @@ import {
   setPlace,
   takeOffHosts,
   takeTurnsBack,
-  touchEveryone
+  touchEveryone,
+  watch
 } from "./places.js"
 import type { Overlap, ScheduledEvent, Viewer } from "./records.js"
 import { canManage, requireMembers, runHook } from "./rules.js"
 import { attendeeModel, type AttendeeRow, type EventRow, type EventSettings } from "./schema.js"
 import { setTimer } from "./timers.js"
 import { toEndedBy, toEvent, toHost } from "./views.js"
-import { endRequests, hasDateAhead, noLonger } from "./wholeClass.js"
+import { passOn } from "./waitlist.js"
+import { endRequests, hasDateAhead, isHopeful, noLonger } from "./wholeClass.js"
 
 export type ShownEvent = { event: ScheduledEvent; viewer: Viewer }
 
@@ -95,6 +98,7 @@ async function changeOpened<Input extends { eventId: string }>(
       first = null
       requireStaffOf(engine, opened)
       const overlaps = (await work(draft, opened, input)) ?? []
+      await passOn(draft)
       return { ...showOpened(engine, opened), overlaps }
     },
     whoActs(engine, null, before.standing)
@@ -284,7 +288,11 @@ export async function updateEvent(
       takeTurnsBack(draft, [loaded], removed)
     }
     logEvent(draft, event, isMoved ? "rescheduled" : "updated")
-    setTimer(draft, event)
+    setTimer(draft, loaded)
+    if (!isWhole) {
+      // With more seats there's room for whoever is next, and at another time its waitlist can close.
+      watch(draft, loaded)
+    }
 
     const { directory } = opened
     const about = aboutEvent(engine, loaded, directory, people)
@@ -307,7 +315,7 @@ export async function updateEvent(
     for (const { one, before } of asking) {
       const date = as(loaded, one)
       const booked = { booking: one.booking, events: [date], invitationComment: null }
-      send(draft, "booking.confirmed", aboutBooking(engine, booked, directory, [{ loaded: date, before }]))
+      send(draft, "booking.confirmed", aboutConfirmed(engine, booked, directory, [{ loaded: date, before }]))
     }
     if (isSwapped) {
       // Someone who took themselves off isn't its host any more.
@@ -361,13 +369,13 @@ export async function cancelEvent(config: Config, context: Context, asked: Parse
       freeEveryone(draft, loaded, people, ending, waiting)
       if (loaded.series && isInWhole(loaded) && !(await hasDateAhead(engine, row))) {
         endRequests(draft, loaded.series.series, ending)
-        const asked = people.filter(({ place }) => place.status === "pending")
+        const asked = people.filter(({ place }) => isHopeful(place))
         asked.forEach(({ place, booking }) => [place, booking].forEach((one) => Object.assign(one, noLonger(ending))))
       }
       clearRequest(draft, loaded)
       freeHosts(draft, [loaded])
       logEvent(draft, row, "cancelled")
-      setTimer(draft, row)
+      setTimer(draft, loaded)
       const about = aboutEvent(engine, loaded, directory, people)
       send(draft, "event.cancelled", {
         event: about.event,

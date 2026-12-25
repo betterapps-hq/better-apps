@@ -1,7 +1,7 @@
 // Who's in an event, for its hosts and for each other, and who came.
 import type { CountGroup, Where } from "better-apps"
 import { isStaff, openEvent, type OpenEvent } from "./access.js"
-import { byStaff, makeChange, send } from "./change.js"
+import { byStaff, send } from "./change.js"
 import { requireStaffOf } from "./changeEvent.js"
 import type { Config } from "./config.js"
 import { decodeCursor, pageLimit, toPage } from "./cursor.js"
@@ -20,6 +20,7 @@ import {
   withoutRunOut,
   type LoadedSeries
 } from "./load.js"
+import { makeChange } from "./makeChange.js"
 import { hasStarted, refuse } from "./notice.js"
 import { pagesOf } from "./pagesOf.js"
 import type { Attendee, AttendeeCounts, BookingStatus } from "./records.js"

@@ -2,11 +2,12 @@
 import { canBookEvent, isStaff, seenEvents } from "./access.js"
 import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields.js"
 import { placeBooker, readBooker, refuseDates, sendNew, whoBooks, type BookInput, type NewBooking } from "./booker.js"
-import { makeChange } from "./change.js"
 import { isPresent, type Engine } from "./engine.js"
-import { answerInvited, joinPlaces, readOwnOf } from "./joinEvent.js"
+import { joinClass } from "./joinClass.js"
+import { answerInvited, entryAgain, joinPlaces, readOwnOf } from "./joinEvent.js"
 import { isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent, type ReadOwn } from "./load.js"
-import { refuse, whyNotCome, whyNotJoin, type Refusal } from "./notice.js"
+import { makeChange } from "./makeChange.js"
+import { entryTo, refuse, type Entry } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { hostIds } from "./places.js"
 import type { Overlap } from "./records.js"
@@ -15,7 +16,6 @@ import { eventModel, type EventRow } from "./schema.js"
 import { openSeries, type OpenSeries } from "./seriesAccess.js"
 import { setTimer } from "./timers.js"
 import { toSeries } from "./views.js"
-import { joinClass } from "./wholeClass.js"
 
 /** Reads the dates of a series that are still ahead and that the caller can see, the soonest first. */
 async function readDatesLeft(
@@ -69,8 +69,8 @@ export async function joinSeries(
   const input = await runHook<BookInput>(engine, "book", checked, config.inputs.book, {
     series: toSeries(opened.loaded, opened.directory)
   })
-  const { allowConflicts = false, skipTaken = false } = input
-  const lettingIn = { isByStaff, allowConflicts }
+  const { allowConflicts = false, skipTaken = false, waitlist = false } = input
+  const entering = { isByStaff, allowConflicts, waitlist, isForPerson }
   const wanted: NewBooking = {
     booker: await readBooker(engine, input, series.orgId),
     additionalFields: keptAdditionalFields(config, input.additionalFields),
@@ -90,7 +90,7 @@ export async function joinSeries(
         return { loaded: again, overlaps: [] }
       }
       if (series.bookedAsWhole) {
-        return { loaded: await joinClass(draft, { opened, wanted, readOwn, lettingIn, isForPerson }), overlaps: [] }
+        return { loaded: await joinClass(draft, { opened, wanted, readOwn, entering }), overlaps: [] }
       }
       const [dates] = await Promise.all([
         readDatesLeft(engine, opened, readOwn),
@@ -100,48 +100,45 @@ export async function joinSeries(
         refuse({ code: "CLOSED", message: "There are no dates left to book." })
       }
       const directory = await readDirectory(engine, dates.flatMap(hostIds))
-      const isTheirs = (loaded: LoadedEvent) => isBooked(loaded) && loaded.place.status !== "invited"
-      const whyNot = async (loaded: LoadedEvent): Promise<Refusal | null> => {
+      const isTheirs = (loaded: LoadedEvent) => isBooked(loaded) && entryAgain(loaded, now, entering) === null
+      const entryOf = async (loaded: LoadedEvent): Promise<Entry> => {
         const isAllowed = opened.isByLink || (await canBookEvent(engine, { loaded, directory, standing }))
         if (!opened.canBook || !isAllowed) {
-          return { code: "FORBIDDEN", message: "You can't book this." }
+          return { refusal: { code: "FORBIDDEN", message: "You can't book this." }, waits: false }
         }
-        const refusal = loaded.place
-          ? whyNotCome(loaded, now, lettingIn)
-          : whyNotJoin(loaded, { now, isStaff: isByStaff })
-        const isLetIn = refusal?.code === "FULL" && allowConflicts && loaded.crowd.taken < loaded.crowd.most
-        return isLetIn ? null : refusal
+        return (isBooked(loaded) && entryAgain(loaded, now, entering)) || entryTo(loaded, now, entering)
       }
       const open = await Promise.all(
-        dates.filter((loaded) => !isTheirs(loaded)).map(async (loaded) => ({ loaded, refusal: await whyNot(loaded) }))
+        dates.filter((loaded) => !isTheirs(loaded)).map(async (loaded) => ({ loaded, ...(await entryOf(loaded)) }))
       )
       const refused = open.flatMap(({ loaded, refusal }) => (refusal ? [{ path: loaded.event.id, refusal }] : []))
       const isAll = refused.length === open.length
       if (refused.length > 0 && (isAll || !skipTaken)) {
         refuseDates(engine, refused, isAll)
       }
-      const joining = open.filter(({ refusal }) => refusal === null).map(({ loaded }) => loaded)
-
-      const answered = await answerInvited(draft, joining.filter(isBooked), wanted, lettingIn)
-      const rest = joining.filter((loaded) => !isBooked(loaded))
+      const joining = open.filter(({ refusal }) => refusal === null)
+      const known = joining.map(({ loaded }) => loaded).filter(isBooked)
+      const answered = await answerInvited(draft, known, wanted, entering)
+      const rest = joining.filter(({ loaded }) => !isBooked(loaded))
       if (rest.length === 0) {
         const first = dates.find(isTheirs)
         return {
-          loaded: answered[0] ?? (await joinPlaces(draft, first ? [first] : [], wanted, lettingIn)),
+          loaded: answered[0] ?? (await joinPlaces(draft, first ? [first] : [], wanted, entering)),
           overlaps: []
         }
       }
       const booked = placeBooker(
         draft,
-        rest.map((loaded) => ({
+        rest.map(({ loaded, waits }) => ({
           loaded,
           isNew: false,
+          waits,
           // A host who books for someone else has agreed by doing that.
           isRequest: loaded.event.settings.requiresConfirmation && !isForPerson
         })),
         wanted
       )
-      booked.forEach(({ event }) => setTimer(draft, event))
+      booked.forEach((date) => setTimer(draft, date))
       return { loaded: sendNew(draft, booked, directory), overlaps: [] }
     },
     whoBooks(engine, isForPerson)

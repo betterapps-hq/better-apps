@@ -7,7 +7,7 @@ import { checkData, type Config } from "./config.js"
 import { engineOf, unique, type Context } from "./engine.js"
 import type { Parsed } from "./inputs.js"
 import { asHosts, readNamed, requireRoomFor } from "./invite.js"
-import { loadAround, readDirectory, type BookedEvent, type LoadedSeries } from "./load.js"
+import { loadAround, readDirectory, type LoadedEvent, type LoadedSeries } from "./load.js"
 import { addBooking } from "./newEvent.js"
 import { refuse, whyNotJoin } from "./notice.js"
 import { addPlace, holdHosts, hostIds } from "./places.js"
@@ -65,7 +65,7 @@ async function addToClass(draft: Draft, loaded: LoadedSeries, people: readonly N
       const own = { booking, events, invitationComment: null }
       logSeries(draft, series, "booked", { bookingId: booking.id })
       added.bookings.push(toBooking(own, directory))
-      sendJoined(draft, { ...own, directory }, "booking.confirmed", { previousStatus: null })
+      sendJoined(draft, { ...own, directory })
     } else {
       added.noRoom.push(person)
     }
@@ -104,7 +104,7 @@ async function addToDates(draft: Draft, loaded: LoadedSeries, people: readonly N
     return { date, known }
   })
   const added: Added = { bookings: [], alreadyIn: [], noRoom: [] }
-  const joined = new Set<BookedEvent["event"]>()
+  const joined = new Map<string, LoadedEvent>()
   for (const { person, booker } of named) {
     const missing = rooms.filter(({ known }) => !known.has(booker))
     if (missing.length === 0) {
@@ -114,7 +114,7 @@ async function addToDates(draft: Draft, loaded: LoadedSeries, people: readonly N
       const booking = addBooking(draft, { ...booker, additionalFields })
       const places = missing.map(({ date, known }) => {
         known.add(booker)
-        joined.add(date.event)
+        joined.set(date.event.id, date)
         const place = addPlace(draft, date, booking, { status: "confirmed", takesNumber: false })
         holdHosts(draft, place, "forGood")
         return place
@@ -126,9 +126,9 @@ async function addToDates(draft: Draft, loaded: LoadedSeries, people: readonly N
     }
   }
   // Nobody else can take the same seats, or cancel one of the dates, while this is saved.
-  joined.forEach((event) => {
-    logEvent(draft, event, "booked")
-    setTimer(draft, event)
+  joined.forEach((date) => {
+    logEvent(draft, date.event, "booked")
+    setTimer(draft, date)
   })
   return added
 }

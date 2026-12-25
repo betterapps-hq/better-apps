@@ -1,7 +1,7 @@
 // Booking an appointment several times over, with the same hosts on every date.
 import { canHostAt, hasSlotAt, readDays, readOverlaps, teamAt, withBreaks, type Asking } from "./availability.js"
 import { placeBooker, refuseDates, sendNew, whoBooks } from "./booker.js"
-import { logSeries, makeChange, type Draft } from "./change.js"
+import { logSeries, type Draft } from "./change.js"
 import { findIn, isPresent, once, unique, type Engine } from "./engine.js"
 import { refuseInput, SchedulingError } from "./errors.js"
 import { isOpenNow, readHosts } from "./eventTypes.js"
@@ -11,6 +11,7 @@ import { byTurn, everyoneIn, teamOf, withHost, type Team } from "./hosting.js"
 import { answerInvited, joinPlaces } from "./joinEvent.js"
 import { as, isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent } from "./load.js"
 import { asPicked, localTimeAt, minute } from "./localTime.js"
+import { makeChange } from "./makeChange.js"
 import { refuse, type Refusal } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { pickForDates } from "./pickForDates.js"
@@ -552,7 +553,7 @@ export async function bookDates(
         wanted
       )
       const along = placeOthers(draft, booked, slot, placeOf)
-      booked.forEach(({ event }) => setTimer(draft, event))
+      booked.forEach((date) => setTimer(draft, date))
       const directory = await readDirectory(engine, unique(booked.flatMap(hostIds)))
       const placings = Array.from(made.values(), ({ event }) => ({
         event,

@@ -1,10 +1,11 @@
 // The dates of a series that a call about all of it reaches: every one that's ahead, or those from one of them on.
 import type { StandardSchemaV1 } from "better-apps"
 import { isStaff } from "./access.js"
-import { byStaff, changeEvent, logEvent, makeChange, send, type Draft } from "./change.js"
+import { byStaff, changeEvent, logEvent, send, type Draft } from "./change.js"
 import { requireActor, type Engine } from "./engine.js"
 import { forbid, notFound } from "./errors.js"
 import { loadHosts, type HostedEvent, type LoadedSeries } from "./load.js"
+import { makeChange } from "./makeChange.js"
 import { aboutSeries } from "./messages.js"
 import { refuse } from "./notice.js"
 import { clearRequest, freeHosts } from "./places.js"
@@ -142,7 +143,7 @@ export function endDates(draft: Draft, dates: readonly HostedEvent[], reason: st
     changeEvent(draft, date.event, { status: "cancelled", reason, endedBy, endedById })
     clearRequest(draft, date)
     logEvent(draft, date.event, "cancelled")
-    setTimer(draft, date.event)
+    setTimer(draft, { event: date.event, series: null })
   }
   freeHosts(draft, dates)
 }

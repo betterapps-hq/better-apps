@@ -102,13 +102,28 @@ export function countIn(crowd: Crowd, before: Status, after: Status): void {
   crowd.waiting += change((status) => status === "waitlisted")
 }
 
-const count = ({ crowd }: Pick<LoadedEvent, "crowd">, before: Status, after: Status) => countIn(crowd, before, after)
+/** Looks at who's waiting for an event, once the rest of a change is worked out. For a class as a whole, it's the class. */
+export function watch(draft: Draft, loaded: LoadedEvent): void {
+  if (!isInWhole(loaded)) {
+    draft.waitedFor.events.set(loaded.event.id, loaded)
+  } else if (loaded.series) {
+    draft.waitedFor.classes.set(loaded.series.series.id, loaded.series)
+  }
+}
+
+/** A class as a whole counts its own people. Its dates have the same ones. */
+function count(draft: Draft, loaded: LoadedEvent, before: Status, after: Status): void {
+  if (!isInWhole(loaded)) {
+    countIn(loaded.crowd, before, after)
+    watch(draft, loaded)
+  }
+}
 
 /** Changes someone's place, and what the event says about how many are coming. */
 export function setPlace(draft: Draft, loaded: LoadedEvent, place: AttendeeRow, update: Partial<AttendeeRow>): void {
   const before = place.status
   changePlace(draft, place, update)
-  count(loaded, before, place.status)
+  count(draft, loaded, before, place.status)
 }
 
 type Everyone = {
@@ -195,7 +210,7 @@ export function bringEveryone(
   }
   if (people.some((one) => !except.includes(one.place))) {
     changeEveryone(draft, loaded, people, { status: ["confirmed", "pending"], except, where: isOpen }, everyone)
-    changeEveryone(draft, loaded, people, { status: ["invited"], except }, time)
+    changeEveryone(draft, loaded, people, { status: ["invited", "offered", "waitlisted"], except }, time)
   }
   if (isMoved) {
     changeEveryone(draft, loaded, people, { status: ["pending", "declined", "cancelled"], except }, { startTime })
@@ -220,7 +235,8 @@ export function freeEveryone(
     return
   }
   const free = { busyFrom: null, busyTo: null, answerBy: null, updatedAt }
-  const waiting = people.filter(({ place }) => place.status === "pending" && !except.includes(place)).length
+  const over = { ...free, status: "cancelled", ...ending } as const
+  const asking = people.filter(({ place }) => place.status === "pending" && !except.includes(place)).length
   changeEveryone(draft, loaded, people, { status: ["confirmed", "invited"], except }, free)
   // Whoever still waited never had a place, so they don't get one when it comes back.
   changeEveryone(
@@ -228,9 +244,13 @@ export function freeEveryone(
     loaded,
     people,
     { status: ["pending"], except, where: [{ field: "answerBy", operator: "gt", value: draft.engine.now }] },
-    { ...free, status: "cancelled", ...ending }
+    over
   )
-  loaded.crowd.taken -= waiting
+  const { crowd } = loaded
+  if (crowd.offered + crowd.waiting + crowd.late > 0) {
+    changeEveryone(draft, loaded, people, { status: ["offered", "waitlisted"], except }, over)
+  }
+  Object.assign(crowd, { taken: crowd.taken - asking - crowd.offered, offered: 0, waiting: 0, late: 0 })
 }
 
 /**
@@ -326,7 +346,7 @@ export function addPlace(
   draft: Draft,
   loaded: LoadedEvent,
   booking: BookedEvent["booking"],
-  { status, takesNumber }: { status: "confirmed" | "invited"; takesNumber: boolean }
+  { status, takesNumber }: { status: "confirmed" | "waitlisted" | "invited"; takesNumber: boolean }
 ): BookedEvent {
   const { event, hosts } = loaded
   const { now } = draft.engine
@@ -351,9 +371,9 @@ export function addPlace(
     status,
     // Someone who was asked along is only needed while whoever booked it is.
     answerBy: isComing && booking.isInvited ? (hosts[0]?.answerBy ?? null) : null,
-    ...(isComing ? { answer: "yes" as const, answeredAt: now } : {})
+    ...(status === "invited" ? {} : { answer: "yes" as const, answeredAt: now })
   })
-  count(loaded, null, status)
+  count(draft, loaded, null, status)
   const isTheirs = !booking.isInvited && !isMadeByHost(event) && event.settings.capacity === null
   return { ...loaded, maker: isTheirs ? { place, booking } : loaded.maker, place, booking, ahead: 0, ranOut: null }
 }
@@ -517,9 +537,11 @@ export function comeIn(draft: Draft, loaded: BookedEvent): void {
   takeOwnNumber(draft, place)
 }
 
-/** Takes back the place of someone who was asked to come, since they no longer say yes. */
+/** Takes back the place of someone who was asked to come, or their spot on the waitlist, since they don't say yes. */
 export function stayOut(draft: Draft, loaded: BookedEvent): void {
-  setPlace(draft, loaded, loaded.place, { status: "invited", busyFrom: null, busyTo: null, answerBy: null })
+  const none = { busyFrom: null, busyTo: null, answerBy: null, waitNumber: null }
+  setPlace(draft, loaded, loaded.place, { status: "invited", ...none })
+  loaded.ahead = 0
 }
 
 /** Sets someone's place to the time their event has now, which they or a host picked. */
@@ -569,7 +591,7 @@ export function movePlaces(
     const free = { busyFrom: null, busyTo: null, answerBy: null, updatedAt: draft.engine.now }
     for (const some of pagesOf(stopping, placesAtOnce)) {
       const only: Where = { field: "id", operator: "in", value: some.map((one) => one.place.id) }
-      some.forEach((one) => count(from, one.place.status, null))
+      some.forEach((one) => count(draft, from, one.place.status, null))
       changeEveryone(
         draft,
         from,
@@ -583,14 +605,15 @@ export function movePlaces(
   const there = { ...forgetOldTime, eventId, startTime, reason, updatedAt: draft.engine.now }
   const busy = { busyFrom: startTime, busyTo: endTime, answerBy: to.hosts[0]?.answerBy ?? null }
   for (const { status } of [place, ...people.map((one) => one.place)]) {
-    count(from, status, null)
-    count(to, null, status)
+    count(draft, from, status, null)
+    count(draft, to, null, status)
   }
   if (people.length > 0) {
     changeEveryone(draft, from, people, { status: ["confirmed"], except: [place] }, { ...there, ...busy })
     changeEveryone(draft, from, people, { status: ["invited"], except: [place] }, there)
   }
-  changePlace(draft, place, { eventId })
+  // They take a place there themselves, whether or not this one came from a waitlist.
+  changePlace(draft, place, { eventId, waitNumber: null })
   const isTheirs = settings.capacity === null && !isMadeByHost(to.event)
   return { ...to, place, booking, maker: isTheirs ? { place, booking } : null, ahead: 0, ranOut: null }
 }

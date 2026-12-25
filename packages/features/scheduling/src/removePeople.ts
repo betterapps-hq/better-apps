@@ -1,6 +1,6 @@
 // Clearing what's kept about someone, a part at a time, so each part fits in one request on Cloudflare D1's free plan.
 import type { Where, WriteOperation } from "better-apps"
-import { changeBooking, changePlace, logEvent, makeChange, type Draft } from "./change.js"
+import { changeBooking, changePlace, logEvent, type Draft } from "./change.js"
 import type { Config } from "./config.js"
 import { endPlaces } from "./endPlaces.js"
 import { engineOf, isPresent, unique, type Context, type Engine } from "./engine.js"
@@ -15,6 +15,7 @@ import {
   type LoadedBooking,
   type LoadedSeries
 } from "./load.js"
+import { makeChange } from "./makeChange.js"
 import { isStillOpen, isWaitingForTime } from "./notice.js"
 import { keepNumbers } from "./numbers.js"
 import {

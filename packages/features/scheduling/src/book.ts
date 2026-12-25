@@ -11,7 +11,7 @@ import {
   type Booked,
   type BookInput
 } from "./booker.js"
-import { makeChange, type Draft } from "./change.js"
+import { type Draft } from "./change.js"
 import type { Config } from "./config.js"
 import { engineOf, isPresent, type Context, type Engine } from "./engine.js"
 import { SchedulingError } from "./errors.js"
@@ -23,6 +23,7 @@ import { joinEvent, joinPlaces } from "./joinEvent.js"
 import { joinSeries } from "./joinSeries.js"
 import { as, readDirectory, type LoadedBooking, type LoadedEvent, type ReadOwn } from "./load.js"
 import { minute } from "./localTime.js"
+import { makeChange } from "./makeChange.js"
 import { addEvent } from "./newEvent.js"
 import { refuse } from "./notice.js"
 import { readNumbers } from "./numbers.js"
@@ -289,7 +290,7 @@ async function bookSlot(
       const attending = hostIds(booked)
       const directory = await readDirectory(engine, attending)
       const along = placeOthers(draft, [booked], slot, readOthers)
-      setTimer(draft, booked.event)
+      setTimer(draft, booked)
       const loaded = sendNew(draft, [booked], directory, along)
       const isOverSomething = allowConflicts && hosts.length > 0
       return {
