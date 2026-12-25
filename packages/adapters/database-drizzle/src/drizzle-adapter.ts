@@ -222,10 +222,19 @@ function runWrite(driver: AdapterDriver, write: ColumnWrite): Promise<WriteResul
   }
 }
 
-/** Whether a condition on another row goes by rows that point to it, however many rows further. */
-const isPointedAt = (where: ColumnWhere): boolean =>
+/** Whether a condition names what a row belongs to, such as the tasks of a project. */
+const namesOwner = (where: ColumnWhere): boolean =>
+  where.type === "field" &&
+  where.isReference === true &&
+  (where.operator === "in" || (where.operator === "eq" && where.value !== null))
+
+/**
+ * Whether a condition on another row is about few of them, so they're found first: rows that point to this one, or ones
+ * found by what they belong to or by what points to them, however many rows further.
+ */
+const isAboutFew = (where: ColumnWhere): boolean =>
   where.type === "related" &&
-  (where.isPointedTo || where.where.some((item) => item.connector === "AND" && isPointedAt(item)))
+  (where.isPointedTo || where.where.some((item) => item.connector === "AND" && (namesOwner(item) || isAboutFew(item))))
 
 /** Creates a database adapter for a Drizzle database. */
 export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig): DatabaseAdapterFactory {
@@ -256,12 +265,13 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   // A condition on another row. The other table gets an alias, since it can be the same one. The row this one points to
   // is looked up by its id, as an EXISTS. Rows that point here are found first, by their own conditions, as an IN: there
   // can be many of this row's kind and few of theirs, such as the projects someone commented on. A row this one points
-  // to is found first too when it goes by rows that point to it, such as the tasks of those projects.
+  // to is found first too when it goes by rows that point to it, such as the tasks of those projects, or by what it
+  // belongs to, such as the comments on the tasks of one project.
   function relatedCondition(column: Column, where: Extract<ColumnWhere, { type: "related" }>, depth: number): SQL {
     const other = aliasedTable(getTable(where.table), `related${depth}`)
     const related = getColumn(other, where.table, where.relatedColumn)
     const matches = whereClause(other, where.table, where.where, depth + 1)
-    if (isPointedAt(where)) {
+    if (isAboutFew(where)) {
       const found = root.select({ found: related }).from(other).where(matches) as unknown as SQL
       return sql`${column} in ${found}`
     }

@@ -1161,7 +1161,7 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
 })
 
 describe("drizzleAdapter", () => {
-  it("starts from the few rows that point to another one, also a step further on SQLite", async () => {
+  it("starts from the few rows that a condition on another row is about on SQLite", async () => {
     const node = { id: text("id").primaryKey(), parentId: text("parent_id") }
     const fields = (model: string) => ({
       parentId: { type: "string" as const, required: false, references: { model, field: "id" } }
@@ -1205,19 +1205,28 @@ describe("drizzleAdapter", () => {
       { id: "none" }
     ])
 
-    const prepare = vi.spyOn(DatabaseSync.prototype, "prepare")
-    // The tasks of the projects of the teams that someone is in.
+    /** The tasks of the projects that match, and every step of how they're found that reads a whole table. */
+    const find = async (project: Where) => {
+      const prepare = vi.spyOn(DatabaseSync.prototype, "prepare")
+      const tasks = await adapter.findMany({ model: "task", where: [{ field: "parentId", matches: [project] }] })
+      const [query] = prepare.mock.calls[0]!
+      const [sqlite] = prepare.mock.contexts as DatabaseSync[]
+      prepare.mockRestore()
+      const values = Array.from(query.matchAll(/\?/g), () => "any")
+      const plan = sqlite!
+        .prepare(`explain query plan ${query}`)
+        .all(...values)
+        .map(({ detail }) => String(detail))
+      return { ids: tasks.map(({ id }) => id), scans: plan.filter((step) => step.startsWith("SCAN")) }
+    }
+    // Of the teams that someone is in.
     const inTeam: Where = { from: "member", field: "parentId", matches: [{ field: "id", value: "ada" }] }
-    const where: Where[] = [{ field: "parentId", matches: [{ field: "parentId", matches: [inTeam] }] }]
-    expect((await adapter.findMany({ model: "task", where })).map(({ id }) => id)).toEqual(["tiles"])
-    const [query] = prepare.mock.calls[0]!
-    const [sqlite] = prepare.mock.contexts as DatabaseSync[]
-    prepare.mockRestore()
-    const plan = sqlite!
-      .prepare(`explain query plan ${query}`)
-      .all("ada")
-      .map(({ detail }) => detail)
-    expect(plan.filter((step) => String(step).startsWith("SCAN"))).toEqual([])
+    expect(await find({ field: "parentId", matches: [inTeam] })).toEqual({ ids: ["tiles"], scans: [] })
+    // Of a team that's named.
+    expect(await find({ field: "parentId", value: "blue" })).toEqual({ ids: ["wood"], scans: [] })
+    expect(await find({ field: "parentId", operator: "in", value: ["red"] })).toEqual({ ids: ["tiles"], scans: [] })
+    // Many projects can be of no team, so each task's own project is looked up.
+    expect(await find({ field: "parentId", value: null })).toEqual({ ids: ["bricks"], scans: ["SCAN task"] })
     await database.close?.()
   })
 
