@@ -1134,6 +1134,13 @@ request.
 goes to whoever books it.
 
 - Waiting takes no seat and keeps nobody busy.
+- Once the waitlist has closed, asking to wait for a full event is `CLOSED`. Without `waitlist: true` it's `FULL`, as
+  always.
+- An offer takes a `yes` or a `no`. Someone who was invited can still answer `maybe` or propose another time, which
+  gives the place back and leaves them invited.
+- Someone who was invited needs no host's yes when it's their turn, since a host already asked them to come.
+- `waitlist: null` ends it, and everyone still on it is told. If a host opens it again before that has gone out, whoever
+  hasn't been told stays on it.
 - Someone can leave the waitlist at any time, with `cancelBooking`. A place that came from it can be given up even after
   `minimumCancellationNotice`.
 - `closesAt` stops new people joining. Those already waiting can still get in until the waitlist closes.
@@ -1606,17 +1613,18 @@ copy too.
 
 ### Its own timers
 
-Scheduling sends itself six more messages, each due at its own time. An app doesn't listen for them. They need
+Scheduling sends itself seven more messages, each due at its own time. An app doesn't listen for them. They need
 `app.deliverEvents()` [on a schedule](../../../core/better-apps/README.md#events), such as every minute.
 
-| Timer              | Due                               | Does                                                                                         |
-| ------------------ | --------------------------------- | -------------------------------------------------------------------------------------------- |
-| `event.due`        | Whatever comes first for an event | Sends the reminders that are due, or closes its waitlist. Then it sets the next one          |
-| `series.due`       | Whatever comes first for a class  | Closes the waitlist of a class booked as a whole, and adds the next dates to one with no end |
-| `request.expire`   | A request's `answerBy`            | Declines what nobody has answered                                                            |
-| `offer.expire`     | An offered place's `answerBy`     | Gives the place to whoever is next                                                           |
-| `change.continue`  | The next run                      | Goes on with a [big change](#big-changes) to a class, a part at a time                       |
-| `removal.continue` | The next run                      | Goes on removing a person or an organization, a part at a time                               |
+| Timer               | Due                               | Does                                                                                                      |
+| ------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `event.due`         | Whatever comes first for an event | Sends the reminders that are due, or closes its waitlist. Then it sets the next one                       |
+| `series.due`        | Whatever comes first for a class  | Closes the waitlist of a class booked as a whole, and adds the next dates to one with no end              |
+| `request.expire`    | A request's `answerBy`            | Declines what nobody has answered                                                                         |
+| `offer.expire`      | An offered place's `answerBy`     | Gives the place to whoever is next                                                                        |
+| `waitlist.continue` | The next run                      | Gives away the rest when more places open, or more people are told that it closed, than fit in one change |
+| `change.continue`   | The next run                      | Goes on with a [big change](#big-changes) to a class, a part at a time                                    |
+| `removal.continue`  | The next run                      | Goes on removing a person or an organization, a part at a time                                            |
 
 **An event has one timer, for whatever comes first.** A class with a reminder a day before and another an hour before
 has one that's due a day before. When that one runs, it sends the reminder and sets the next, for an hour before. So a
@@ -1873,7 +1881,7 @@ Better Booking gets a page for each part, so a real app uses it before the next 
    attendance. Tried with a class list and its sign-up and attendance pages, as are the two after it.
 5. **Repeating**, which is built as well: series, changing one date, the whole class or from a date on, appointments
    that repeat, and classes booked as a whole.
-6. **Waitlist**: for a date and for a class, confirming a place, promoting someone and closing it.
+6. **Waitlist**, which is built too: for a date and for a class, confirming a place, promoting someone and closing it.
 7. **Resources**: rooms and the hours of locations, on event types, classes and events. Tried with a club that has two
    buildings.
 
