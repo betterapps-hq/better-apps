@@ -1,8 +1,18 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Fri, 25 Dec 2026 00:48:13 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 00:59:35 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.6.0
+
+Fri, 25 Dec 2026 00:59:35 GMT
+
+### Minor changes
+
+- Find rows by a value inside a `json` field, by another row, or in any of several ways, and search for longer text and
+  by longer lists than Cloudflare D1 takes on its own (ajcraswell@gmail.com)
+- Bump better-apps to v0.6.0
 
 ## 0.5.0
 
