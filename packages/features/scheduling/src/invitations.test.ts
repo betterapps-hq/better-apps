@@ -547,6 +547,47 @@ describe("people who come along with a booking", () => {
     checkEverything(test)
   })
 
+  it("can be who hosts it, which takes no seat", async () => {
+    const test = await setupTeam()
+    const eventTypeId = await openTeam(test, hostedBy("ann"), { capacity: 3 })
+    const first = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
+    const maya = test.as("maya")
+    const seatsWith = async (attendeeIds: string[]) => {
+      const asked = { eventTypeId, attendeeIds, from: ten, to: new Date(ten.getTime() + 1) }
+      return (await test.api.getAvailability(asked, maya)).slots.map(({ seatsLeft }) => seatsLeft)
+    }
+    expect(await seatsWith(["ann", "ben"])).toEqual([2])
+    expect(await seatsWith(["ann", "ben", "cat"])).toEqual([])
+    const book = async (attendeeIds: string[]) => test.api.book({ eventTypeId, startTime: ten, attendeeIds }, maya)
+    expect(await refusal(book(["ann", "ben", "cat"]))).toBe("FULL")
+    const { events } = await book(["ann", "ben"])
+    expect(events).toMatchObject([{ id: first.events[0]!.id, coming: 3, hosts: [{ userId: "ann" }] }])
+    const { attendees } = await test.api.listAttendees({ eventId: events[0]!.id }, test.as("ann"))
+    expect(attendees.map(({ userId }) => userId).sort()).toEqual(["ben", "maya", null])
+    checkEverything(test)
+  })
+
+  it("go to the one they host, of two at the same time", async () => {
+    const test = await setupTeam()
+    const eventTypeId = await openTeam(test, hostedBy("ann", "ben"), {
+      capacity: 1,
+      availabilityMethod: "maxAvailability"
+    })
+    const ada = test.as("ada")
+    const made: string[] = []
+    for (const hostId of ["ann", "ben"]) {
+      const { events } = await test.api.book({ eventTypeId, startTime: ten, hostId, ...visitor }, ada)
+      made.push(events[0]!.id)
+    }
+    await Promise.all(made.map(async (eventId) => test.api.updateEvent({ eventId, capacity: 3 }, ada)))
+    const asked = { eventTypeId, attendeeIds: ["ben"], from: ten, to: new Date(ten.getTime() + 1) }
+    const { slots } = await test.api.getAvailability(asked, test.as("maya"))
+    expect(slots).toMatchObject([{ seatsLeft: 2 }])
+    const booked = await test.api.book({ eventTypeId, startTime: ten, attendeeIds: ["ben"] }, test.as("maya"))
+    expect(booked.events).toMatchObject([{ id: made[1], coming: 2 }])
+    checkEverything(test)
+  })
+
   it("go along to where someone was invited by an address that they say is theirs too", async () => {
     const people = [{ id: "zoe", name: "Zoe", email: "sam@client.test", orgId: "acme", roles: ["teacher"] }]
     const test = await setupTeam(undefined, {}, { people })
