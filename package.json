@@ -38,6 +38,6 @@
     "vite-plus": "catalog:",
     "@betterapps/playbook": "github:betterapps-hq/playbook",
     "rulesync": "43.5.0",
-    "skills": "1.11.0"
+    "skills": "1.12.1"
   }
 }
