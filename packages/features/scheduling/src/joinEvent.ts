@@ -48,6 +48,9 @@ export function sayYes(draft: Draft, loaded: BookedEvent): void {
   logEvent(draft, event, "answered", { bookingId: booking.id })
 }
 
+/** Hosts and managers can let someone in after it started, and past its seats when they ask for that. */
+type LettingIn = { isByStaff: boolean; allowConflicts?: boolean | undefined }
+
 /**
  * Answers someone who books an event they're part of already. Whoever has a place keeps it, and whoever was invited
  * gets theirs, on the same booking.
@@ -56,8 +59,7 @@ export async function joinPlace(
   draft: Draft,
   loaded: LoadedEvent,
   { additionalFields }: Pick<NewBooking, "additionalFields">,
-  /** Whether a host or manager lets them in when it's full. */
-  isOver = false
+  { isByStaff, allowConflicts = false }: LettingIn
 ): Promise<LoadedBooking> {
   const { engine } = draft
   const known = (await loadBooking(engine, loaded.booking?.id ?? "")) ?? notFound("booking")
@@ -74,11 +76,11 @@ export async function joinPlace(
   if (place.status !== "invited") {
     return own
   }
-  if (hasStarted(loaded, engine.now)) {
+  if (!isByStaff && hasStarted(loaded, engine.now)) {
     refuse({ code: "CLOSED", message: "This has already started." })
   }
   const { taken, most } = loaded.crowd
-  if (taken >= (isOver ? most : (event.settings.capacity ?? most))) {
+  if (taken >= (allowConflicts ? most : (event.settings.capacity ?? most))) {
     refuse({ code: "FULL", message: "This is full." })
   }
   const before = statusBefore(loaded)
@@ -142,7 +144,7 @@ export async function joinEvent(
         throw new SchedulingError("CONFLICT", "This was moved to another time. Look at it again, then book.")
       }
       if (place && isOn) {
-        return { loaded: await joinPlace(draft, loaded, wanted, allowConflicts), overlaps: [] }
+        return { loaded: await joinPlace(draft, loaded, wanted, { isByStaff, allowConflicts }), overlaps: [] }
       }
       if (!isMadeByHost(event) && event.settings.capacity === null) {
         throw new SchedulingError("CONFLICT", "This time is for one booking. Invite people to it instead.")
