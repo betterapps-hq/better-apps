@@ -212,11 +212,21 @@ async function tryOut(seed: number, counts: Record<string, number>) {
             meeting.start === start &&
             model.isInWindow(meeting, meeting.timeZone, asking)
         )
-      const areFree = (start: number, length: number) =>
-        others.length === 0 ||
-        model
-          .sharedTimes(others, [start, start + length])
-          .some((free) => free.start === start && free.end === start + length)
+      const canCome = (userIds: string[], start: number, end = start + eventType.durationMinutes) =>
+        userIds.length === 0 ||
+        model.sharedTimes(userIds, [start, end]).some((free) => free.start === start && free.end === end)
+      const areFree = (start: number, there?: Meeting) =>
+        canCome(
+          others.filter((other) => !there?.hosts.has(other)),
+          start
+        )
+      // Whoever hosts it takes no seat in it.
+      const hasSeats = (there: Meeting) =>
+        seatsOf(there) >= 1 + others.filter((other) => !there.hosts.has(other)).length
+      const roomyAt = (start: number) => {
+        const open = sharedAt(start).filter(hasSeats)
+        return open.find((there) => areFree(start, there)) ?? open[0]
+      }
       const people = others.length > 0 ? { attendeeIds: others } : {}
       const { slots } = await api.getAvailability(
         { eventTypeId: eventType.id, ...between(asked), ...people },
@@ -225,19 +235,17 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       const expected = new Map<number, number>()
       const shared = meetings.filter(({ start }) => start >= asked[0] && start < asked[1])
       for (const { start } of shared) {
-        const roomy = sharedAt(start).find((meeting) => seatsOf(meeting) >= seats)
-        if (roomy) {
+        const roomy = roomyAt(start)
+        if (roomy && areFree(start, roomy)) {
           expected.set(start, seatsOf(roomy))
         }
       }
       if ((eventType.capacity ?? Infinity) >= seats) {
-        for (const start of model.shownStarts(eventType, asked, asking)) {
+        for (const start of model.shownStarts(eventType, asked, asking).filter((one) => areFree(one))) {
           expected.set(start, expected.get(start) ?? eventType.capacity ?? 1)
         }
       }
-      const shown = [...expected]
-        .filter(([start]) => areFree(start, eventType.durationMinutes))
-        .sort(([a], [b]) => a - b)
+      const shown = [...expected].sort(([a], [b]) => a - b)
       if (!isBehind || eventType.availabilityMethod !== "maxFairness") {
         compare(
           `${about}: open times`,
@@ -256,10 +264,13 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         likely.length > 0 && random.isLikely(0.9) ? random.pick(likely) : asked[0] + random.below(asked[1] - asked[0])
       const there = sharedAt(start)
       const mine = there.find((meeting) => hasUser(meeting, userId))
-      const roomy = there.find((meeting) => seatsOf(meeting) >= seats)
+      const roomy = roomyAt(start)
       const isOpen = model.openStarts(eventType, [start, start + 1], asking).length > 0
       const own = mine?.people.find((person) => person.userId === userId)
-      const isFree = areFree(start, eventType.durationMinutes)
+      const isFree = areFree(start, roomy)
+      // Those who were asked to the one they're in get their place there.
+      const asks = mine?.people.filter((one) => others.includes(one.userId ?? "") && one.status === "invited") ?? []
+      const invited = asks.map((one) => one.userId).filter((one) => one !== null)
       const isAhead = start * 60_000 > now
       const whatShouldHappen = (): string[] => {
         if (!isAhead) {
@@ -269,7 +280,11 @@ async function tryOut(seed: number, counts: Record<string, number>) {
           return ["CONFLICT"]
         }
         if (mine) {
-          return [own?.status === "invited" && seatsOf(mine) === 0 ? "FULL" : "ok"]
+          if (!canCome(invited, start)) {
+            return ["TAKEN"]
+          }
+          const needed = asks.length + Number(own?.status === "invited")
+          return seatsOf(mine) < needed ? ["FULL"] : ["ok"]
         }
         if (!roomy && (eventType.capacity ?? Infinity) < seats) {
           return ["FULL"]
@@ -297,6 +312,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       if (mine && own) {
         compare(`${about}: keeps their place`, [result.booking.id, event!.id], [own.bookingId, mine.id])
         own.status = own.status === "invited" ? "confirmed" : own.status
+        asks.forEach((one) => (one.status = "confirmed"))
         return
       }
       const hosts = event!.hosts.map(({ userId: hostId }) => hostId!)

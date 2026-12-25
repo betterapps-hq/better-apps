@@ -1,6 +1,6 @@
 // Events that several people can book: which there are at a time, and how many can still get in.
 import type { Where } from "better-apps"
-import { isAmong, readAlreadyIn } from "./alreadyIn.js"
+import { readAlreadyIn } from "./alreadyIn.js"
 import { bookingWindow, type Asking } from "./availability.js"
 import { findIn, isPresent, listSize, type Engine } from "./engine.js"
 import {
@@ -133,7 +133,7 @@ export async function readAlreadyThere(
   )
   return (eventId) => {
     const known = knownIn(eventId)
-    const isThere = ({ booking }: Placed) => isAmong(known, booking)
+    const isThere = ({ booking }: Placed) => known.has(booking)
     return { isThere, count: people.filter((one) => isIn(one.place) && isThere(one)).length }
   }
 }
