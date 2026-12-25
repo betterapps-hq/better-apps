@@ -137,6 +137,7 @@ The reader gets the context the server entry passed, plus what global request mi
 - `client()` sends each call to `app.handler` with the served request's headers, such as its cookies, and the app's
   `basePath`. Errors are thrown as `BetterAppsClientError`s, as in the browser. Create it while Start serves a request;
   outside one it throws.
+- `client()` reads each feature's `http` from the app, so it needs no list passed, as the browser's client does.
 - Outside a request, such as in a script or a scheduled job, a call needs an `actor`, or it rejects. `api` never makes a
   [trusted call](../../core/better-apps/README.md#trusted-calls); use `app.api` for those. Inside global request
   middleware the request context isn't ready yet, so calls there wait for delivery.

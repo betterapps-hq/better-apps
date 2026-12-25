@@ -1,7 +1,7 @@
 import { getGlobalStartContext, type Register, type RequestServerOptions } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
 import type { ApiCallOptions, BetterApp, BetterAppsApi, BetterAppsFeature } from "better-apps"
-import { createBetterAppsClient, type BetterAppsClient } from "better-apps/client"
+import { createBetterAppsClient, type BetterAppsClient, type ClientOptions } from "better-apps/client"
 
 /**
  * The request context Start gives server routes and server functions: what the server entry passes to
@@ -117,8 +117,9 @@ export function createStartBindings<const Features extends readonly BetterAppsFe
         "Better Apps can't find the request being served. Create the client while Start serves a request, such as in a server function."
       )
     }
-    return createBetterAppsClient<BetterApp<Features>>({
+    const clientOptions: ClientOptions = {
       basePath: app.options.basePath,
+      http: Object.fromEntries(app.options.features.flatMap(({ id, http }) => (http ? [[id, http]] : []))),
       fetch: (url, init) => {
         const headers = new Headers(request.headers)
         for (const name of ["content-length", "content-encoding", "transfer-encoding"]) {
@@ -128,7 +129,8 @@ export function createStartBindings<const Features extends readonly BetterAppsFe
         const call = new Request(new URL(url, request.url), { method: init.method, headers, body: init.body })
         return app.handler(call, { waitUntil: options.waitUntil ? readWaitUntil(currentContext()) : undefined })
       }
-    })
+    }
+    return createBetterAppsClient(clientOptions) as BetterAppsClient<BetterApp<Features>>
   }
 
   return {

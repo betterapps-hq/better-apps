@@ -388,18 +388,26 @@ describe("routes", () => {
     expect(await kept?.text()).toBe("contents")
   })
 
-  it("refuse paths that can't be matched, could match an action's URL, or repeat another route", () => {
+  it("refuse paths that can't be matched, could match an action's address, or repeat another route", () => {
     const route = (path: string) => defineRoute({ path, method: "GET", handler: () => new Response() })
-    const app = (path: string, basePath?: string) =>
-      setup([defineFeature({ id: "links", routes: { open: route(path) } })], basePath)
+    const app = (path: string, basePath?: string) => {
+      const notes = defineFeature({
+        id: "notes",
+        http: { get: { method: "GET", path: "/notes/:id" } },
+        actions: { get: defineAction({ handler: () => null }), add: defineAction({ handler: () => null }) }
+      })
+      return setup([defineFeature({ id: "links", routes: { open: route(path) } }), notes], basePath)
+    }
     expect(() => app("s/:code")).toThrow("must start with /")
     expect(() => app("/")).toThrow("must start with /")
     expect(() => app("/s//x")).toThrow("empty or unescaped segment")
     expect(() => app("/s/:")).toThrow("isn't a valid, unique name")
     expect(() => app("/s/:a/:a")).toThrow("isn't a valid, unique name")
     expect(() => app("/api/apps/:feature")).not.toThrow()
-    expect(() => app("/api/:x/:feature/:action")).toThrow("could match an action's URL")
-    expect(() => app("/x/y", "/")).toThrow('under the app\'s base path, "/"')
+    expect(() => app("/api/:x/:feature/:action")).toThrow('could match the address of the "notes" action "add"')
+    expect(() => app("/api/apps/notes/notes/latest")).toThrow('could match the address of the "notes" action "get"')
+    expect(() => app("/notes/add", "/")).toThrow('The "links" route "open" could match the address')
+    expect(() => app("/api/apps/links/open")).not.toThrow()
     expect(() =>
       setup([
         defineFeature({ id: "links", routes: { open: route("/s/:code") } }),

@@ -1,5 +1,6 @@
 import type { ActionDefinition } from "./action.js"
 import type { EventDefinition, EventHandler } from "./events.js"
+import type { FeatureHttp } from "./http.js"
 import type { RouteDefinition } from "./route.js"
 import type { FeatureSchema } from "./schema.js"
 import type { SubjectDefinition, SubjectGrants } from "./subjects.js"
@@ -12,6 +13,11 @@ export interface BetterAppsFeature {
   schema?: FeatureSchema | undefined
   /** Server functions, keyed by name. Declare each with `defineAction` to keep its types. */
   actions?: Readonly<Record<string, ActionDefinition>> | undefined
+  /**
+   * The method and path of each action's call, keyed by action name, such as `GET /events/:eventId`. Keep it in a module
+   * without server code, since the browser's client takes it too. An action it leaves out answers `POST /{action}`.
+   */
+  http?: FeatureHttp | undefined
   /** Events the feature emits, keyed by type, such as `comment.created`. Declare each with `defineEvent`. */
   events?: Readonly<Record<string, EventDefinition>> | undefined
   /** Handlers for other features' events, keyed by the emitting feature's id, then the event type. */

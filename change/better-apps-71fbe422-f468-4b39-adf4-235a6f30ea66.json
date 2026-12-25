@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Features can give each action its own method and path with `http`, such as `GET /events/:eventId`, so their calls are a RESTful API. The client takes the same list. Actions without one keep `POST /{action}`",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
