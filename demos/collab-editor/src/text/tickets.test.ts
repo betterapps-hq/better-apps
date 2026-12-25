@@ -4,25 +4,26 @@ import { createTickets } from "./tickets"
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
-it("lets a page in once", () => {
-  const tickets = createTickets()
-  const ticket = tickets.give()
-  expect(tickets.take(ticket)).toBe(true)
-  expect(tickets.take(ticket)).toBe(false)
+it("lets a tab in once, with what its ticket allows", () => {
+  const tickets = createTickets<{ canWrite: boolean }>()
+  const [writer, reader] = [tickets.give({ canWrite: true }), tickets.give({ canWrite: false })]
+  expect(tickets.take(reader)).toEqual({ canWrite: false })
+  expect(tickets.take(writer)).toEqual({ canWrite: true })
+  expect(tickets.take(writer)).toBeNull()
 })
 
 it("lets nobody in without a ticket, or with a made-up one", () => {
-  const tickets = createTickets()
-  tickets.give()
-  expect(tickets.take(null)).toBe(false)
-  expect(tickets.take("made-up")).toBe(false)
+  const tickets = createTickets<string>()
+  tickets.give("pass")
+  expect(tickets.take(null)).toBeNull()
+  expect(tickets.take("made-up")).toBeNull()
 })
 
 it("stops taking a ticket after a minute", () => {
-  const tickets = createTickets()
-  const [first, second] = [tickets.give(), tickets.give()]
+  const tickets = createTickets<string>()
+  const [first, second] = [tickets.give("first"), tickets.give("second")]
   vi.advanceTimersByTime(59_999)
-  expect(tickets.take(first)).toBe(true)
+  expect(tickets.take(first)).toBe("first")
   vi.advanceTimersByTime(1)
-  expect(tickets.take(second)).toBe(false)
+  expect(tickets.take(second)).toBeNull()
 })

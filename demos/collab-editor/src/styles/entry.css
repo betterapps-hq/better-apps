@@ -1,0 +1,272 @@
+/* The way in: a form, and with an invite link, its page on the desk beside it. */
+.entry {
+  display: grid;
+  min-height: 100dvh;
+}
+
+.entry[data-with-sheet] {
+  grid-template-columns: minmax(460px, 39%) minmax(0, 1fr);
+}
+
+.entry-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  padding: 36px clamp(32px, 7vw, 112px);
+  background: var(--paper);
+}
+
+.entry[data-with-sheet] .entry-form {
+  align-items: flex-start;
+}
+
+.brand {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 12px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.entry-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 28px;
+  width: 100%;
+  max-width: 400px;
+}
+
+.entry-body > header > h1 {
+  margin-bottom: 14px;
+  font: 500 48px / 1.02 var(--page-font);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.entry-body > header > p {
+  color: var(--faded);
+  font-size: 17px;
+  text-wrap: pretty;
+}
+
+.entry-form > .theme-switch[data-slot="toggle-group"] {
+  width: 260px;
+}
+
+.entry-body [data-slot="field-group"] {
+  gap: 20px;
+}
+
+.entry-body [data-slot="field"] {
+  gap: 8px;
+}
+
+.entry-body [data-slot="field-description"] {
+  margin: 0;
+  font-size: 14px;
+}
+
+.entry-actions {
+  display: grid;
+  gap: 16px;
+}
+
+.entry-switch {
+  color: var(--faded);
+  text-align: center;
+}
+
+/* A link across from a field's label. */
+.with-aside {
+  position: relative;
+}
+
+.with-aside > .text-link {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+/* A label with a line after it. */
+.ruled {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+  color: var(--faded);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.ruled::after {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+  content: "";
+}
+
+.demo-accounts > ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.demo-accounts .group\/button {
+  justify-content: flex-start;
+  width: 100%;
+  height: 50px;
+  padding: 0 12px 0 8px;
+  gap: 10px;
+  overflow: hidden;
+  font-size: 14.5px;
+}
+
+.join-people > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--faded);
+}
+
+.entry-desk {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  padding: 72px 0 0 72px;
+  overflow: hidden;
+  background: var(--desk);
+}
+
+/* A sheet that goes on past the corner of the window. */
+.entry-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 52px 72px 0;
+  border-radius: 24px 0 0;
+  background: var(--sheet);
+  box-shadow: var(--resting);
+}
+
+.sheet-people {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 40px;
+  color: var(--faded);
+  font-size: 16px;
+}
+
+.entry-sheet .live-title {
+  margin-bottom: 44px;
+  font: 500 clamp(48px, 6.2vw, 100px) / 0.98 var(--page-font);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.entry-sheet .live-page .page-text {
+  --body: 28px;
+  --box: 24px;
+}
+
+.entry-sheet .live-page .page-text h2 {
+  font-size: 34px;
+}
+
+.entry-sheet .live-page .page-text > * {
+  margin-bottom: 22px;
+}
+
+@media (width <= 64rem) {
+  /* The page is the reason to join, so it's there without the space beside the form. */
+  .entry[data-with-sheet] {
+    display: flex;
+    flex-direction: column;
+    padding: 24px;
+    background: var(--paper);
+  }
+
+  .entry[data-with-sheet] .entry-form {
+    display: contents;
+  }
+
+  .entry[data-with-sheet] .entry-body {
+    flex: none;
+    align-self: center;
+    margin-block: 36px 28px;
+  }
+
+  .entry[data-with-sheet] .entry-desk {
+    position: static;
+    flex: none;
+    height: 300px;
+    margin-bottom: 32px;
+    padding: 0;
+    overflow: visible;
+    background: none;
+  }
+
+  .entry[data-with-sheet] .theme-switch {
+    order: 1;
+    margin-top: auto;
+  }
+
+  /* The sheet says who's there. */
+  .entry[data-with-sheet] .join-people {
+    display: none;
+  }
+
+  .entry-sheet {
+    padding: 20px 22px 0;
+    overflow: hidden;
+    border-radius: 20px;
+    box-shadow:
+      0 0 0 1px var(--line),
+      var(--resting);
+  }
+
+  .sheet-people {
+    margin-bottom: 18px;
+    font-size: 15px;
+  }
+
+  .entry-sheet .live-title {
+    margin-bottom: 14px;
+    font-size: 34px;
+  }
+
+  .entry-sheet .live-page .page-text {
+    --body: 19px;
+    --box: 20px;
+  }
+
+  .entry-sheet .live-page .page-text h2 {
+    font-size: 24px;
+  }
+
+  .entry-sheet .live-page .page-text > * {
+    margin-bottom: 12px;
+  }
+}
+
+@media (width <= 40rem) {
+  .entry-form {
+    padding: 24px;
+  }
+
+  .entry-body > header > h1 {
+    font-size: 42px;
+  }
+
+  .demo-accounts .group\/button {
+    padding-left: 6px;
+    gap: 8px;
+    font-size: 14px;
+    letter-spacing: -0.01em;
+  }
+}

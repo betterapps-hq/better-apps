@@ -1,11 +1,17 @@
 {
   "version": 1,
   "source": {
-    "name": "better-apps-collab-editor-demo"
+    "name": "better-apps-collab-editor-demo",
+    "assets": {
+      "binding": "ASSETS"
+    }
   },
   "resolved": {
-    "compatibility_date": "2026-03-24",
-    "name": "better-apps-collab-editor-demo"
+    "name": "better-apps-collab-editor-demo",
+    "assets": {
+      "binding": "ASSETS"
+    },
+    "compatibility_date": "2026-03-24"
   },
-  "text": "{\n  \"compatibility_date\": \"2026-03-24\",\n  \"name\": \"better-apps-collab-editor-demo\"\n}\n"
+  "text": "{\n  \"name\": \"better-apps-collab-editor-demo\",\n  \"assets\": {\n    \"binding\": \"ASSETS\"\n  },\n  \"compatibility_date\": \"2026-03-24\"\n}\n"
 }

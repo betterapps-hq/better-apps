@@ -3,7 +3,19 @@
   "compilerOptions": {
     "types": ["vite/client", "node"],
     "jsx": "react-jsx",
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "paths": { "@schema": ["./db/schema.ts"] }
   },
-  "include": ["src", "env.ts", "vite.config.ts", "void.config.ts", "better-apps.config.ts", ".void/*.d.ts"]
+  "include": [
+    "src",
+    "db",
+    "crons",
+    "env.ts",
+    "vite.config.ts",
+    "void.config.ts",
+    "better-apps.config.ts",
+    ".void/*.d.ts"
+  ]
 }

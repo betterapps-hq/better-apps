@@ -729,7 +729,7 @@ the default of 100 connections and the most of 200 come from.
 
 **On a Cloudflare account, with rooms in the app itself (2026-12-23):**
 
-- `demos/collab-editor`, before it had a letter to write in, deployed with `void deploy --platform cloudflare`, with no
+- `demos/collab-editor`, before it had pages to write in, deployed with `void deploy --platform cloudflare`, with no
   database and no secrets.
 - Two people in two tabs of a real browser saw each other, a cursor, selected text and a selected row. Typing wasn't
   tried there.

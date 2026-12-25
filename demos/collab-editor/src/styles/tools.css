@@ -1,8 +1,29 @@
+/* Tools that float over a page are dark in both themes, with the shadcn parts in them. */
+.machine {
+  --popover: var(--machine);
+  --popover-foreground: var(--on-machine);
+  --foreground: var(--on-machine);
+  --ink: var(--on-machine);
+  --faded: var(--on-machine-faded);
+  --accent: var(--machine-raised);
+  --accent-foreground: var(--on-machine);
+  --muted: var(--machine-raised);
+  --muted-foreground: var(--on-machine-faded);
+  --line: transparent;
+
+  background: var(--machine);
+  color: var(--on-machine);
+}
+
 .selection-toolbar,
 .phone-toolbar,
 .menu {
   z-index: 3;
-  background: var(--machine);
+}
+
+.machine :is([data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-item"])[data-highlighted],
+.machine [data-slot="dropdown-menu-radio-item"][data-checked] {
+  background: var(--machine-raised);
   color: var(--on-machine);
 }
 
@@ -18,16 +39,55 @@
   gap: 2px;
 }
 
-.format-button {
+.format-button,
+.format-button[data-slot="toggle"] {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-width: 36px;
   height: 34px;
+  padding: 0;
   border-radius: 8px;
+  color: var(--on-machine);
   font-size: 15px;
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.format-button[data-slot="dropdown-menu-trigger"],
+.link-form .format-button {
+  padding: 0 10px;
+}
+
+/* Comments aren't about how words look, so they're set apart from what is. */
+.format-comment {
+  margin-left: 6px;
+  padding: 0 12px;
+}
+
+.format-comment:not(:first-child) {
+  position: relative;
+  margin-left: 11px;
+}
+
+.format-comment:not(:first-child)::before {
+  position: absolute;
+  left: -7px;
+  width: 1px;
+  height: 20px;
+  background: var(--machine-raised);
+  content: "";
+}
+
+.format-comment:first-child {
+  margin-left: 0;
+}
+
+.format-more {
+  width: 15px !important;
+  height: 15px !important;
+  color: var(--on-machine-faded);
 }
 
 .format-button svg {
@@ -39,6 +99,7 @@
 .format-button[aria-pressed="true"],
 .format-button[aria-expanded="true"] {
   background: var(--machine-raised);
+  color: var(--on-machine);
 }
 
 .selection-toolbar :focus-visible,
@@ -46,20 +107,6 @@
 .menu :focus-visible {
   outline-color: var(--on-machine);
   outline-offset: -2px;
-}
-
-.block-kind {
-  position: relative;
-}
-
-.block-kind > .format-button {
-  padding: 0 10px;
-}
-
-.block-kind > .format-button svg:last-child {
-  width: 15px;
-  height: 15px;
-  color: var(--on-machine-muted);
 }
 
 .menu {
@@ -70,12 +117,6 @@
   padding: 8px;
   border-radius: 16px;
   box-shadow: var(--lifted);
-}
-
-.block-kind .menu {
-  top: calc(100% + 12px);
-  left: -6px;
-  width: 240px;
 }
 
 .block-menu {
@@ -92,13 +133,11 @@
   height: 48px;
   padding: 0 14px;
   border-radius: 10px;
-  font: 500 17px / 1 var(--ui-font);
+  font: 500 17px / 1 var(--font-sans);
   text-align: left;
 }
 
-.menu-item[aria-selected="true"],
-.menu-item[aria-checked="true"],
-[role="menuitemradio"]:hover {
+.menu-item[aria-selected="true"] {
   background: var(--machine-raised);
 }
 
@@ -106,8 +145,8 @@
   position: absolute;
   top: 0;
   left: 0.4em;
-  color: var(--muted);
-  font-family: var(--letter-font);
+  color: var(--faded);
+  font-family: var(--page-font);
   font-size: 26px;
   pointer-events: none;
 }
@@ -117,23 +156,17 @@
   gap: 6px;
 }
 
-.link-form input {
-  width: 220px;
+.link-form [data-slot="input"] {
+  width: 260px;
   height: 34px;
   padding: 0 10px;
   border: 0;
   border-radius: 8px;
   background: var(--machine-raised);
-  color: inherit;
-  font-size: 15px;
 }
 
-.link-form input::placeholder {
-  color: var(--on-machine-muted);
-}
-
-.link-form .format-button {
-  padding: 0 10px;
+.link-form [data-slot="input"]::placeholder {
+  color: var(--on-machine-faded);
 }
 
 @media (width <= 40rem) {
@@ -149,7 +182,7 @@
   }
 
   .phone-toolbar .format-button {
-    min-width: 48px;
+    min-width: 44px;
     height: 44px;
     border-radius: 10px;
   }
@@ -159,13 +192,7 @@
     height: 21px;
   }
 
-  .phone-toolbar .block-kind .menu {
-    top: auto;
-    bottom: calc(100% + 16px);
-    left: 0;
-  }
-
-  .phone-toolbar .link-form input {
+  .phone-toolbar .link-form [data-slot="input"] {
     flex: 1;
     height: 44px;
     /* Smaller text makes a phone zoom in. */

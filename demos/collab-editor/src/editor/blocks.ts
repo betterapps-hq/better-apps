@@ -1,4 +1,4 @@
-// The kinds of block a letter can have, for the "/" menu and the toolbar.
+// The kinds of block a page can have, for the "/" menu and the toolbar.
 import type { ChainedCommands, Editor } from "@tiptap/react"
 import { Code, Heading, ListChecks, ListOrdered, Minus, Quote, Type, type LucideIcon } from "lucide-react"
 

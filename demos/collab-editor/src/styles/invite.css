@@ -1,0 +1,185 @@
+/* Everything about who's in a space, in a dialog, or in a sheet on a phone. */
+.invite[data-slot="dialog-content"] {
+  max-width: 600px;
+  max-height: calc(100dvh - 48px);
+  padding: 32px;
+  gap: 22px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.invite [data-slot="dialog-title"] {
+  padding-right: 40px;
+}
+
+.invite-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+  font-size: 15px;
+}
+
+.link-settings {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--desk);
+}
+
+.link-access,
+.link-option,
+.link-address {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.link-access > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.link-access [data-slot="select-trigger"],
+.link-option > .plain-choice {
+  margin-right: -8px;
+}
+
+.link-access [data-slot="select-trigger"] {
+  box-shadow: none;
+}
+
+.link-address {
+  gap: 10px;
+}
+
+.link-address > span {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding-inline: 16px;
+  overflow: hidden;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--sheet);
+  line-height: 43px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link-address > .group\/button {
+  width: 132px;
+  height: 46px;
+}
+
+.link-option {
+  justify-content: space-between;
+  min-height: 34px;
+}
+
+/* A choice in a row of text, like a select without its box. */
+.plain-choice {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 12px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.plain-choice:hover,
+.plain-choice[aria-expanded="true"] {
+  background: var(--pale);
+}
+
+.plain-choice > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--faded);
+}
+
+.link-settings :is(.plain-choice, [data-slot="select-trigger"]):hover {
+  background: light-dark(#dce4f6, #1c2550);
+}
+
+.email-invite {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px;
+  gap: 10px;
+}
+
+.email-invite > [data-slot="field-error"] {
+  grid-column: 1 / -1;
+}
+
+.people-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.person-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+}
+
+.person-row > .plain-choice {
+  margin-right: -8px;
+}
+
+.invite [data-slot="drawer-close"] {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+}
+
+.invite[data-slot="drawer-popup"] [data-slot="drawer-content"] {
+  gap: 18px;
+  padding: 12px 24px max(24px, env(safe-area-inset-bottom));
+  overflow: auto;
+}
+
+@media (width <= 40rem) {
+  .link-settings {
+    padding: 16px;
+  }
+
+  .link-address {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .link-address > span {
+    flex: none;
+  }
+
+  .link-address > .group\/button {
+    width: 100%;
+  }
+
+  .email-invite {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .link-access > .two-lines > :last-child {
+    white-space: normal;
+  }
+
+  .invite-button[data-compact] {
+    width: 44px;
+    padding: 0;
+  }
+
+  .invite-button[data-compact] > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

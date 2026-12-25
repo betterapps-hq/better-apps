@@ -9,71 +9,319 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from "./routes/__root"
-import { Route as IndexRouteImport } from "./routes/index"
-import { Route as LettersLetterIdRouteImport } from "./routes/letters/$letterId"
+import { Route as SpaceRouteImport } from "./routes/_space"
+import { Route as ForgotPasswordRouteImport } from "./routes/forgot-password"
+import { Route as NewSpaceRouteImport } from "./routes/new-space"
+import { Route as ResetPasswordRouteImport } from "./routes/reset-password"
+import { Route as SignInRouteImport } from "./routes/sign-in"
+import { Route as SignUpRouteImport } from "./routes/sign-up"
+import { Route as SpaceShellRouteImport } from "./routes/_space/_shell"
+import { Route as JoinIndexRouteImport } from "./routes/join/index"
+import { Route as JoinSpaceIdRouteImport } from "./routes/join/$spaceId"
+import { Route as SSplatRouteImport } from "./routes/s/$"
+import { Route as SpaceShellIndexRouteImport } from "./routes/_space/_shell/index"
+import { Route as SpaceShellMentionsRouteImport } from "./routes/_space/_shell/mentions"
+import { Route as SpaceShellYouRouteImport } from "./routes/_space/_shell/you"
+import { Route as SpacePagesPageIdRouteImport } from "./routes/_space/pages/$pageId"
 import { Route as ApiAppsSplatRouteImport } from "./routes/api/apps/$"
+import { Route as ApiAuthSplatRouteImport } from "./routes/api/auth/$"
 
-const IndexRoute = IndexRouteImport.update({
-  id: "/",
-  path: "/",
+const SpaceRoute = SpaceRouteImport.update({
+  id: "/_space",
   getParentRoute: () => rootRouteImport,
 } as any)
-const LettersLetterIdRoute = LettersLetterIdRouteImport.update({
-  id: "/letters/$letterId",
-  path: "/letters/$letterId",
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: "/forgot-password",
+  path: "/forgot-password",
   getParentRoute: () => rootRouteImport,
+} as any)
+const NewSpaceRoute = NewSpaceRouteImport.update({
+  id: "/new-space",
+  path: "/new-space",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: "/reset-password",
+  path: "/reset-password",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: "/sign-in",
+  path: "/sign-in",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignUpRoute = SignUpRouteImport.update({
+  id: "/sign-up",
+  path: "/sign-up",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SpaceShellRoute = SpaceShellRouteImport.update({
+  id: "/_shell",
+  getParentRoute: () => SpaceRoute,
+} as any)
+const JoinIndexRoute = JoinIndexRouteImport.update({
+  id: "/join/",
+  path: "/join/",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JoinSpaceIdRoute = JoinSpaceIdRouteImport.update({
+  id: "/join/$spaceId",
+  path: "/join/$spaceId",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SSplatRoute = SSplatRouteImport.update({
+  id: "/s/$",
+  path: "/s/$",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SpaceShellIndexRoute = SpaceShellIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => SpaceShellRoute,
+} as any)
+const SpaceShellMentionsRoute = SpaceShellMentionsRouteImport.update({
+  id: "/mentions",
+  path: "/mentions",
+  getParentRoute: () => SpaceShellRoute,
+} as any)
+const SpaceShellYouRoute = SpaceShellYouRouteImport.update({
+  id: "/you",
+  path: "/you",
+  getParentRoute: () => SpaceShellRoute,
+} as any)
+const SpacePagesPageIdRoute = SpacePagesPageIdRouteImport.update({
+  id: "/pages/$pageId",
+  path: "/pages/$pageId",
+  getParentRoute: () => SpaceRoute,
 } as any)
 const ApiAppsSplatRoute = ApiAppsSplatRouteImport.update({
   id: "/api/apps/$",
   path: "/api/apps/$",
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: "/api/auth/$",
+  path: "/api/auth/$",
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
-  "/": typeof IndexRoute
-  "/letters/$letterId": typeof LettersLetterIdRoute
+  "/": typeof SpaceShellIndexRoute
+  "/forgot-password": typeof ForgotPasswordRoute
+  "/new-space": typeof NewSpaceRoute
+  "/reset-password": typeof ResetPasswordRoute
+  "/sign-in": typeof SignInRoute
+  "/sign-up": typeof SignUpRoute
+  "/join/$spaceId": typeof JoinSpaceIdRoute
+  "/s/$": typeof SSplatRoute
+  "/join/": typeof JoinIndexRoute
+  "/mentions": typeof SpaceShellMentionsRoute
+  "/you": typeof SpaceShellYouRoute
+  "/pages/$pageId": typeof SpacePagesPageIdRoute
   "/api/apps/$": typeof ApiAppsSplatRoute
+  "/api/auth/$": typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
-  "/": typeof IndexRoute
-  "/letters/$letterId": typeof LettersLetterIdRoute
+  "/": typeof SpaceShellIndexRoute
+  "/forgot-password": typeof ForgotPasswordRoute
+  "/new-space": typeof NewSpaceRoute
+  "/reset-password": typeof ResetPasswordRoute
+  "/sign-in": typeof SignInRoute
+  "/sign-up": typeof SignUpRoute
+  "/join/$spaceId": typeof JoinSpaceIdRoute
+  "/s/$": typeof SSplatRoute
+  "/join": typeof JoinIndexRoute
+  "/mentions": typeof SpaceShellMentionsRoute
+  "/you": typeof SpaceShellYouRoute
+  "/pages/$pageId": typeof SpacePagesPageIdRoute
   "/api/apps/$": typeof ApiAppsSplatRoute
+  "/api/auth/$": typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  "/": typeof IndexRoute
-  "/letters/$letterId": typeof LettersLetterIdRoute
+  "/_space": typeof SpaceRouteWithChildren
+  "/forgot-password": typeof ForgotPasswordRoute
+  "/new-space": typeof NewSpaceRoute
+  "/reset-password": typeof ResetPasswordRoute
+  "/sign-in": typeof SignInRoute
+  "/sign-up": typeof SignUpRoute
+  "/_space/_shell": typeof SpaceShellRouteWithChildren
+  "/join/$spaceId": typeof JoinSpaceIdRoute
+  "/s/$": typeof SSplatRoute
+  "/join/": typeof JoinIndexRoute
+  "/_space/_shell/mentions": typeof SpaceShellMentionsRoute
+  "/_space/_shell/you": typeof SpaceShellYouRoute
+  "/_space/pages/$pageId": typeof SpacePagesPageIdRoute
   "/api/apps/$": typeof ApiAppsSplatRoute
+  "/api/auth/$": typeof ApiAuthSplatRoute
+  "/_space/_shell/": typeof SpaceShellIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: "/" | "/letters/$letterId" | "/api/apps/$"
+  fullPaths:
+    | "/"
+    | "/forgot-password"
+    | "/new-space"
+    | "/reset-password"
+    | "/sign-in"
+    | "/sign-up"
+    | "/join/$spaceId"
+    | "/s/$"
+    | "/join/"
+    | "/mentions"
+    | "/you"
+    | "/pages/$pageId"
+    | "/api/apps/$"
+    | "/api/auth/$"
   fileRoutesByTo: FileRoutesByTo
-  to: "/" | "/letters/$letterId" | "/api/apps/$"
-  id: "__root__" | "/" | "/letters/$letterId" | "/api/apps/$"
+  to:
+    | "/"
+    | "/forgot-password"
+    | "/new-space"
+    | "/reset-password"
+    | "/sign-in"
+    | "/sign-up"
+    | "/join/$spaceId"
+    | "/s/$"
+    | "/join"
+    | "/mentions"
+    | "/you"
+    | "/pages/$pageId"
+    | "/api/apps/$"
+    | "/api/auth/$"
+  id:
+    | "__root__"
+    | "/_space"
+    | "/forgot-password"
+    | "/new-space"
+    | "/reset-password"
+    | "/sign-in"
+    | "/sign-up"
+    | "/_space/_shell"
+    | "/join/$spaceId"
+    | "/s/$"
+    | "/join/"
+    | "/_space/_shell/mentions"
+    | "/_space/_shell/you"
+    | "/_space/pages/$pageId"
+    | "/api/apps/$"
+    | "/api/auth/$"
+    | "/_space/_shell/"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  LettersLetterIdRoute: typeof LettersLetterIdRoute
+  SpaceRoute: typeof SpaceRouteWithChildren
+  ForgotPasswordRoute: typeof ForgotPasswordRoute
+  NewSpaceRoute: typeof NewSpaceRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
+  SignInRoute: typeof SignInRoute
+  SignUpRoute: typeof SignUpRoute
+  JoinSpaceIdRoute: typeof JoinSpaceIdRoute
+  SSplatRoute: typeof SSplatRoute
+  JoinIndexRoute: typeof JoinIndexRoute
   ApiAppsSplatRoute: typeof ApiAppsSplatRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module "@tanstack/react-router" {
   interface FileRoutesByPath {
-    "/": {
-      id: "/"
-      path: "/"
+    "/_space": {
+      id: "/_space"
+      path: ""
       fullPath: "/"
-      preLoaderRoute: typeof IndexRouteImport
+      preLoaderRoute: typeof SpaceRouteImport
       parentRoute: typeof rootRouteImport
     }
-    "/letters/$letterId": {
-      id: "/letters/$letterId"
-      path: "/letters/$letterId"
-      fullPath: "/letters/$letterId"
-      preLoaderRoute: typeof LettersLetterIdRouteImport
+    "/forgot-password": {
+      id: "/forgot-password"
+      path: "/forgot-password"
+      fullPath: "/forgot-password"
+      preLoaderRoute: typeof ForgotPasswordRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    "/new-space": {
+      id: "/new-space"
+      path: "/new-space"
+      fullPath: "/new-space"
+      preLoaderRoute: typeof NewSpaceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/reset-password": {
+      id: "/reset-password"
+      path: "/reset-password"
+      fullPath: "/reset-password"
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/sign-in": {
+      id: "/sign-in"
+      path: "/sign-in"
+      fullPath: "/sign-in"
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/sign-up": {
+      id: "/sign-up"
+      path: "/sign-up"
+      fullPath: "/sign-up"
+      preLoaderRoute: typeof SignUpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/_space/_shell": {
+      id: "/_space/_shell"
+      path: ""
+      fullPath: "/"
+      preLoaderRoute: typeof SpaceShellRouteImport
+      parentRoute: typeof SpaceRoute
+    }
+    "/join/": {
+      id: "/join/"
+      path: "/join"
+      fullPath: "/join/"
+      preLoaderRoute: typeof JoinIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/join/$spaceId": {
+      id: "/join/$spaceId"
+      path: "/join/$spaceId"
+      fullPath: "/join/$spaceId"
+      preLoaderRoute: typeof JoinSpaceIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/s/$": {
+      id: "/s/$"
+      path: "/s/$"
+      fullPath: "/s/$"
+      preLoaderRoute: typeof SSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/_space/_shell/": {
+      id: "/_space/_shell/"
+      path: "/"
+      fullPath: "/"
+      preLoaderRoute: typeof SpaceShellIndexRouteImport
+      parentRoute: typeof SpaceShellRoute
+    }
+    "/_space/_shell/mentions": {
+      id: "/_space/_shell/mentions"
+      path: "/mentions"
+      fullPath: "/mentions"
+      preLoaderRoute: typeof SpaceShellMentionsRouteImport
+      parentRoute: typeof SpaceShellRoute
+    }
+    "/_space/_shell/you": {
+      id: "/_space/_shell/you"
+      path: "/you"
+      fullPath: "/you"
+      preLoaderRoute: typeof SpaceShellYouRouteImport
+      parentRoute: typeof SpaceShellRoute
+    }
+    "/_space/pages/$pageId": {
+      id: "/_space/pages/$pageId"
+      path: "/pages/$pageId"
+      fullPath: "/pages/$pageId"
+      preLoaderRoute: typeof SpacePagesPageIdRouteImport
+      parentRoute: typeof SpaceRoute
     }
     "/api/apps/$": {
       id: "/api/apps/$"
@@ -82,23 +330,67 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof ApiAppsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    "/api/auth/$": {
+      id: "/api/auth/$"
+      path: "/api/auth/$"
+      fullPath: "/api/auth/$"
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
+interface SpaceShellRouteChildren {
+  SpaceShellMentionsRoute: typeof SpaceShellMentionsRoute
+  SpaceShellYouRoute: typeof SpaceShellYouRoute
+  SpaceShellIndexRoute: typeof SpaceShellIndexRoute
+}
+
+const SpaceShellRouteChildren: SpaceShellRouteChildren = {
+  SpaceShellMentionsRoute: SpaceShellMentionsRoute,
+  SpaceShellYouRoute: SpaceShellYouRoute,
+  SpaceShellIndexRoute: SpaceShellIndexRoute,
+}
+
+const SpaceShellRouteWithChildren = SpaceShellRoute._addFileChildren(
+  SpaceShellRouteChildren,
+)
+
+interface SpaceRouteChildren {
+  SpaceShellRoute: typeof SpaceShellRouteWithChildren
+  SpacePagesPageIdRoute: typeof SpacePagesPageIdRoute
+}
+
+const SpaceRouteChildren: SpaceRouteChildren = {
+  SpaceShellRoute: SpaceShellRouteWithChildren,
+  SpacePagesPageIdRoute: SpacePagesPageIdRoute,
+}
+
+const SpaceRouteWithChildren = SpaceRoute._addFileChildren(SpaceRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  LettersLetterIdRoute: LettersLetterIdRoute,
+  SpaceRoute: SpaceRouteWithChildren,
+  ForgotPasswordRoute: ForgotPasswordRoute,
+  NewSpaceRoute: NewSpaceRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
+  SignInRoute: SignInRoute,
+  SignUpRoute: SignUpRoute,
+  JoinSpaceIdRoute: JoinSpaceIdRoute,
+  SSplatRoute: SSplatRoute,
+  JoinIndexRoute: JoinIndexRoute,
   ApiAppsSplatRoute: ApiAppsSplatRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from "./router.tsx"
-import type { createStart } from "@tanstack/react-start"
+import type { startInstance } from "./start.ts"
 declare module "@tanstack/react-start" {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

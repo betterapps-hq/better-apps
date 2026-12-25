@@ -78,7 +78,7 @@
       "entry": ["better-apps.config.ts"]
     },
     "demos/collab-editor": {
-      "entry": ["void.config.ts", "src/worker.ts"]
+      "entry": ["void.config.ts", "env.ts", "better-apps.config.ts", "crons/*.ts", "db/schema.ts", "src/worker.ts"]
     },
     "demos/presence-rooms": {
       "entry": ["void.config.ts", "env.ts", "durable-objects/*.ts", "routes/**/*.ts"]

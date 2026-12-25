@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1798163243509,
+      "tag": "20261225014723_freezing_wraith",
+      "breakpoints": true
+    }
+  ]
+}
