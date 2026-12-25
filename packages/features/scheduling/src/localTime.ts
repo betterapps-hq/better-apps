@@ -91,6 +91,10 @@ export function dateAt(time: number, timeZone: string): string {
   return dateOf(time + (before === after ? before : tzOffset(timeZone, new Date(time)) * minute))
 }
 
+/** The local time of a moment, such as `2027-01-12T18:00`, as a rule and an input have it. */
+export const localTimeAt = (time: Date, timeZone: string): string =>
+  new Date(time.getTime() + tzOffset(timeZone, time) * minute).toISOString().slice(0, 16)
+
 /** How many days one date is after another. */
 export const daysAfter = (date: string, from: string): number =>
   Math.round((midnightUtc(date) - midnightUtc(from)) / dayLength)

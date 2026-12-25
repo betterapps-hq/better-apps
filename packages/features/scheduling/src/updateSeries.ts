@@ -19,13 +19,13 @@ import { withSettings } from "./eventTypes.js"
 import { readHostDays } from "./getAvailability.js"
 import type { Parsed } from "./inputs.js"
 import { hostsIn, partOfIt, readDirectory, type HostedEvent, type LoadedEvent } from "./load.js"
-import { addDays, dateAt, daysAfter, minute, minutesOf, momentOf } from "./localTime.js"
+import { addDays, dateAt, daysAfter, localTimeAt, minute, minutesOf, momentOf } from "./localTime.js"
 import { aboutSeries } from "./messages.js"
 import { isWaitingForTime, refuse } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { addHost, clearRequest, giveTurnsFor, hostIds, occupyHosts, takeOffHosts, takeTurnsBack } from "./places.js"
 import type { Overlap } from "./records.js"
-import { localTimeAt, type Planned } from "./recurrence.js"
+import type { Planned } from "./recurrence.js"
 import { canManage, requireMembers } from "./rules.js"
 import {
   attendeeModel,
@@ -130,7 +130,10 @@ function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: 
   const { before, after, names, shift, length, hosts, reason } = wanted
   const isItsOwn = (name: string, isDifferent: boolean) => event.changedAlone.includes(name) && isDifferent
   const current = fieldsOf(event)
-  const taken = names.filter((name) => !isItsOwn(name, !isSame(current[name], before[name])))
+  const isWithRule = shift !== null && isShifted(date, shift)
+  // A date that moves gets its time by the clock of the series, which can be another one than when it was planned.
+  const wantedNames = isWithRule ? unique([...names, "timeZone" as const]) : names
+  const taken = wantedNames.filter((name) => !isItsOwn(name, !isSame(current[name], before[name])))
   const { title, description, timeZone, data, ...settings }: Fields = {
     ...current,
     ...Object.fromEntries(taken.map((name) => [name, after[name]]))
@@ -141,7 +144,7 @@ function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: 
   const isWaiting = isWaitingForTime(date)
   const day = plannedDay(event, series)
   const planned =
-    shift && isShifted(date, shift)
+    shift && isWithRule
       ? new Date(momentOf(addDays(day, shift.days), minutesOf(shift.time) ?? 0, shift.timeZone).time)
       : event.originalStartTime
   const startTime = isMovedAlone(event) || isWaiting ? event.startTime : (planned ?? event.startTime)
@@ -289,11 +292,12 @@ async function overlapsOf(
   engine: Engine,
   { orgId }: SeriesRow,
   changes: readonly DateChange[],
-  added: readonly LoadedEvent[]
+  { added, ended }: { added: readonly LoadedEvent[]; ended: readonly HostedEvent[] }
 ): Promise<Overlap[]> {
   const placed = [
     ...changes
-      .filter(({ date, isMoved, added: joiners }) => isOn(date) && (isMoved || joiners.length > 0))
+      // One that a host is taken off isn't new to anyone, but what's on the calendar still has them in it.
+      .filter(({ date, isMoved, added: some, removed }) => isOn(date) && (isMoved || some.length + removed.length > 0))
       .map(({ date, previous, isMoved, added: newHostIds }) => ({
         ...date,
         own: { id: date.event.id, ...previous, newHostIds },
@@ -319,7 +323,7 @@ async function overlapsOf(
     lastTurnAt: null
   }))
   // The calendar of whoever hosted a date can still have it at its old time, which isn't in the way.
-  const own = placed.flatMap((one) => one.own ?? [])
+  const own = [...placed.flatMap((one) => one.own ?? []), ...ended.map(({ event }) => event)]
   const days = await readHostDays(engine, { orgId, hosts: refs }, time, own)
   return [...(await readOverlaps(engine, placings, days)), ...overlapsAmong(placed)]
 }
@@ -492,7 +496,7 @@ export async function updateSeries(
     if (more.length > 0) {
       send(draft, "series.extended", aboutSeries(loaded, more, directory))
     }
-    return { overlaps: await overlapsOf(engine, series, changes, more) }
+    return { overlaps: await overlapsOf(engine, series, changes, { added: more, ended }) }
   }
   const check = async (input: typeof asked) => {
     const data = input.data === undefined ? null : await checkData(config.options.data?.event, input.data, "data")

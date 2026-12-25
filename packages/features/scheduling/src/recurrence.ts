@@ -1,18 +1,7 @@
 // The rules that classes and appointments repeat by: an `RRULE` that says which days, in the standard format.
 // See https://www.rfc-editor.org/rfc/rfc5545#section-3.3.10.
 import { RRuleTemporal } from "rrule-temporal"
-import {
-  addDays,
-  dateAt,
-  isDate,
-  minute,
-  minutesOf,
-  momentOf,
-  startOfDay,
-  weekdayOf,
-  weekdays,
-  type Weekday
-} from "./localTime.js"
+import { addDays, isDate, minutesOf, momentOf, weekdayOf, weekdays, type Weekday } from "./localTime.js"
 
 const frequencies = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]
 /** The parts a rule can have, in the order they're written. */
@@ -141,16 +130,6 @@ function toLibrary({ COUNT: _count, UNTIL: _until, ...days }: Rule, first: strin
 
 const dayOf = (startTime: string) => startTime.slice(0, 10)
 const minutesIn = (startTime: string) => minutesOf(startTime.slice(11)) ?? 0
-
-/** The local time of a moment, as a rule has it. */
-export function localTimeAt(time: Date, timeZone: string): string {
-  const date = dateAt(time.getTime(), timeZone)
-  // The clocks can have changed since midnight, so it's the time on the clock and not how long the day has been.
-  const passed = Math.round((time.getTime() - startOfDay(date, timeZone)) / minute)
-  const near = [passed, passed + 60, passed - 60, passed + 30, passed - 30]
-  const minutes = near.find((one) => one >= 0 && momentOf(date, one, timeZone).time === time.getTime()) ?? passed
-  return `${date}T${[Math.floor(minutes / 60), minutes % 60].map((part) => String(part).padStart(2, "0")).join(":")}`
-}
 
 /**
  * The dates a rule gives in order, after one day and up to another, and never more than `most`. A day without that local

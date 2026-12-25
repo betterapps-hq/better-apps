@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vite-plus/test"
 import { chance } from "../test/random.js"
 import { addDays, datesBetween, weekdayOf, weekdays } from "./localTime.js"
-import { localTimeAt, plannedDates, readRule, shiftRule, withEnd } from "./recurrence.js"
+import { localTimeAt } from "./localTime.js"
+import { plannedDates, readRule, shiftRule, withEnd } from "./recurrence.js"
 
 const london = "Europe/London"
 const datesOf = (recurrence: string, startTime: string, { most = 100, timeZone = london } = {}) =>
@@ -97,7 +98,12 @@ describe("a local time", () => {
     ["2027-10-31T09:00:00Z", london, "2027-10-31T09:00"],
     ["2027-11-07T17:15:00Z", "America/New_York", "2027-11-07T12:15"],
     ["2027-04-04T09:00:00Z", "Australia/Lord_Howe", "2027-04-04T19:30"],
-    ["2027-01-12T18:20:00Z", "Asia/Kathmandu", "2027-01-13T00:05"]
+    ["2027-01-12T18:20:00Z", "Asia/Kathmandu", "2027-01-13T00:05"],
+    // The clocks go from midnight to 1:00 there, so 1:30 is half an hour into the day.
+    ["2027-04-29T22:30:00Z", "Africa/Cairo", "2027-04-30T01:30"],
+    // It's 1:30 twice that night.
+    ["2027-11-07T05:30:00Z", "America/New_York", "2027-11-07T01:30"],
+    ["2027-11-07T06:30:00Z", "America/New_York", "2027-11-07T01:30"]
   ])("of %s in %s", (moment, timeZone, expected) => {
     expect(localTimeAt(new Date(moment), timeZone)).toBe(expected)
   })

@@ -2,13 +2,13 @@ import { changeSeries, create, logSeries, makeChange, send, settleSeries, type D
 import { membersAmong, unique, type Engine } from "./engine.js"
 import { refuseInput } from "./errors.js"
 import { loadSeries, readDirectory, type LoadedEvent, type LoadedSeries } from "./load.js"
-import { addDays, dateAt, minute, startOfDay } from "./localTime.js"
+import { addDays, dateAt, localTimeAt, minute, startOfDay } from "./localTime.js"
 import { aboutSeries } from "./messages.js"
 import { addEvent } from "./newEvent.js"
 import { readNumbers } from "./numbers.js"
 // The dates of a series: the first ones when it's made, and the ones that are added as time passes.
 import { overlaps } from "./ranges.js"
-import { hasNoEnd, localTimeAt, plannedDates, readRule, writeRule, type Planned } from "./recurrence.js"
+import { hasNoEnd, plannedDates, readRule, writeRule, type Planned } from "./recurrence.js"
 import {
   eventModel,
   seriesHostModel,
@@ -192,29 +192,35 @@ export async function runSeriesTimer(
   })
 }
 
+type PlacedDate = Pick<LoadedEvent, "event" | "hosts"> & {
+  /** Who it's new for. Without it, that's all of its hosts. */
+  userIds?: readonly (string | null)[]
+}
+
 /** What two dates of one series do to its own hosts when they're on at the same time. */
-export function overlapsAmong(dates: readonly Pick<LoadedEvent, "event" | "hosts">[]) {
+export function overlapsAmong(dates: readonly PlacedDate[]) {
   const inOrder = [...dates].sort((a, b) => a.event.startTime.getTime() - b.event.startTime.getTime())
   return inOrder.flatMap((date, index) => {
     const { event: one } = date
     const time = { start: one.startTime.getTime(), end: one.endTime.getTime() }
-    const others: Pick<LoadedEvent, "event" | "hosts">[] = []
+    const others: PlacedDate[] = []
     for (const other of inOrder.slice(index + 1)) {
       if (!overlaps(time, { start: other.event.startTime.getTime(), end: other.event.endTime.getTime() })) {
         break
       }
       others.push(other)
     }
-    return others.flatMap(({ event: later, hosts }) =>
-      unique(hosts.map(({ userId }) => userId))
-        .filter((userId) => userId !== null && date.hosts.some((host) => host.userId === userId))
+    const idsOf = ({ hosts }: PlacedDate) => hosts.map(({ userId }) => userId)
+    return others.flatMap((other) =>
+      unique([...(date.userIds ?? idsOf(date)), ...(other.userIds ?? idsOf(other))])
+        .filter((userId) => userId !== null && idsOf(date).includes(userId) && idsOf(other).includes(userId))
         .map((userId) => ({
           userId: userId ?? "",
           startTime: one.startTime,
           endTime: one.endTime,
           eventId: one.id,
           title: one.title,
-          forEventId: later.id
+          forEventId: other.event.id
         }))
     )
   })

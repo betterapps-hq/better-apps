@@ -1,0 +1,269 @@
+// A second way to work out the dates of something that repeats, for tests to compare with the real one. It shares no code
+// with it: a rule is a question to ask about each day, and a change is made to one date after the other.
+import { dateAt, momentOf, offsetAt } from "./model.js"
+
+const day = 24 * 60
+/** How many days a rule is followed. */
+const far = 1500
+
+/** What a series and its dates both have, and one of them can have for itself. */
+type Shared = { title: string; location: string | null; length: number; hosts: readonly string[] }
+
+/** One date, with its times in minutes since 1970. */
+export type ModelDate = Shared & {
+  id: string
+  /** The day that the rule gives it, counted since 1970, and the moment. */
+  day: number
+  planned: number
+  start: number
+  isOn: boolean
+  own: Set<keyof Shared>
+  people: Set<string>
+}
+
+/** The days a series has, from its first one to its last. Without a last one it goes on. */
+type ModelRule = {
+  isOnDay: (date: number) => boolean
+  first: number
+  last: number | null
+  time: number
+  timeZone: string
+  /** The last day that was put on the calendar. */
+  until: number
+}
+
+/** When a series ends: after some number of dates, on a day, or never. */
+export type ModelEnd = { count: number } | { last: number } | null
+
+export type ModelChange = Partial<Shared> & {
+  from?: string
+  /** The day and the time that the first date moves to. */
+  to?: { day: number; time: number }
+  timeZone?: string
+  end?: ModelEnd
+}
+
+type Limits = { daysPlannedAhead: number; datesPerSeries: number }
+
+export class Refused extends Error {
+  constructor(readonly code: string) {
+    super(code)
+  }
+}
+
+const refuse = (code: string): never => {
+  throw new Refused(code)
+}
+
+const isSameList = (one: readonly string[], other: readonly string[]) =>
+  one.length === other.length && one.every((item) => other.includes(item))
+const isSame = (one: unknown, other: unknown) =>
+  Array.isArray(one) && Array.isArray(other) ? isSameList(one, other) : one === other
+
+export const exists = (timeZone: string, date: number, time: number) => {
+  const moment = momentOf(timeZone, date, time)
+  return moment + offsetAt(timeZone, moment) === date * day + time
+}
+
+export const isMoved = ({ start, planned }: ModelDate) => start !== planned
+
+export function seriesModel(
+  shared: Shared,
+  { end, ...typed }: Omit<ModelRule, "last" | "until"> & { end: ModelEnd },
+  { daysPlannedAhead, datesPerSeries }: Limits,
+  clock: () => number
+) {
+  const own = { ...shared }
+  let dates: ModelDate[] = []
+  const rule: ModelRule = { ...typed, last: null, until: typed.first - 1 }
+  let isMonthly = false
+
+  const isAhead = ({ start }: ModelDate) => start * 60_000 > clock()
+  const today = () => dateAt(rule.timeZone, Math.floor(clock() / 60_000))
+  const momentOn = (date: number) => momentOf(rule.timeZone, date, rule.time)
+  /** Every day of the rule up to some day. One without that time on its clock isn't one of them. */
+  const daysUntil = (to: number) =>
+    Array.from({ length: Math.max(0, to - rule.first + 1) }, (_, index) => rule.first + index).filter(
+      (date) => rule.isOnDay(date) && exists(rule.timeZone, date, rule.time)
+    )
+  const daysOfRule = () => daysUntil(rule.last ?? rule.first + far)
+  /** The first day that the rule gives from a moment on, in milliseconds. */
+  const nextFrom = (from: number) => daysOfRule().find((date) => momentOn(date) * 60_000 >= from)
+
+  const add = (days: readonly number[]) => {
+    const added = days
+      .filter((date) => momentOn(date) * 60_000 > clock())
+      .map((date): ModelDate => {
+        const start = momentOn(date)
+        return { ...own, id: "", day: date, planned: start, start, isOn: true, own: new Set(), people: new Set() }
+      })
+    dates.push(...added)
+    return added
+  }
+
+  /** Puts the next dates on the calendar when it goes on, as its timer does. */
+  const extend = () => {
+    if (rule.last !== null) {
+      return
+    }
+    const next = daysUntil(today() + daysPlannedAhead).filter((date) => date > rule.until)
+    add(next)
+    rule.until = next.at(-1) ?? rule.until
+  }
+
+  const setEnd = (wanted: ModelEnd): { last: number | null; added: number[] } => {
+    if (wanted === null) {
+      rule.last = null
+      const added = daysUntil(today() + daysPlannedAhead).filter((date) => date > rule.until)
+      return { last: null, added }
+    }
+    const days = daysUntil(rule.first + far)
+    const all = "count" in wanted ? days.slice(0, wanted.count) : days.filter((date) => date <= wanted.last)
+    const ahead = all.filter((date) => date >= today())
+    if (ahead.length > datesPerSeries) {
+      refuse("INVALID_INPUT")
+    }
+    return { last: ahead.at(-1) ?? today() - 1, added: ahead.filter((date) => date > rule.until) }
+  }
+
+  /** The dates that a change is about, and the moment from which the rule changes, in milliseconds. */
+  const reach = (from: string | undefined) => {
+    const ahead = dates.filter(isAhead)
+    if (from === undefined) {
+      return { ahead, reached: ahead, moment: clock() + 1 }
+    }
+    const first = ahead.find(({ id }) => id === from) ?? refuse("CLOSED")
+    return { ahead, reached: ahead.filter(({ start }) => start >= first.start), moment: first.planned * 60_000 }
+  }
+
+  /** Changes all of it, or refuses to. Returns the dates that moved, those with new hosts, and the ones that are new. */
+  const update = ({ from, to, timeZone, end: wanted, ...fields }: ModelChange) => {
+    const { ahead, reached, moment } = reach(from)
+    if (reached.length === 0 && wanted === undefined) {
+      refuse("CLOSED")
+    }
+    const zone = timeZone ?? rule.timeZone
+    const isElsewhere = zone !== rule.timeZone
+    let shift: { days: number; time: number } | null = null
+    if (to || isElsewhere) {
+      const first = reached
+        .filter((date) => date.isOn && !isMoved(date))
+        .reduce<ModelDate | null>((soonest, date) => (soonest && soonest.start <= date.start ? soonest : date), null)
+      const nextDay = first?.day ?? nextFrom(moment)
+      if (nextDay === undefined && to) {
+        refuse("CONFLICT")
+      }
+      if (nextDay !== undefined) {
+        if (to && !exists(zone, to.day, to.time)) {
+          refuse("INVALID_INPUT")
+        }
+        const start = to ? momentOf(zone, to.day, to.time) : (first?.start ?? momentOn(nextDay))
+        if (start * 60_000 <= clock()) {
+          refuse("CLOSED")
+        }
+        const wall = start + offsetAt(zone, start)
+        shift = { days: Math.floor(wall / day) - nextDay, time: ((wall % day) + day) % day }
+      }
+    }
+
+    // The rule first, since it says when it all ends.
+    const before = { ...rule }
+    const isStillThere = nextFrom(moment)
+    if (shift && isStillThere !== undefined) {
+      const { days, time } = shift
+      if (isMonthly && days !== 0) {
+        refuse("INVALID_INPUT")
+      }
+      if (days !== 0 || time !== rule.time || timeZone !== undefined) {
+        const { isOnDay, last, until } = before
+        Object.assign(rule, {
+          isOnDay: (date: number) => date - days >= isStillThere && isOnDay(date - days),
+          first: isStillThere + days,
+          last: last === null ? null : last + days,
+          until: until + days,
+          time
+        })
+      }
+    }
+    rule.timeZone = zone
+    let ending: ReturnType<typeof setEnd> | null = null
+    try {
+      ending = wanted === undefined ? null : setEnd(wanted)
+    } catch (error) {
+      Object.assign(rule, before)
+      throw error
+    }
+
+    const moves = (date: ModelDate) =>
+      shift !== null && reached.includes(date) && (!isMoved(date) || date.planned * 60_000 >= moment)
+    const last = ending?.last ?? null
+    const isPast = (date: ModelDate) => last !== null && date.day + (moves(date) ? shift!.days : 0) > last
+    const ended = ahead.filter((date) => date.isOn && isPast(date))
+    const moved: ModelDate[] = []
+    const joined = new Map<ModelDate, string[]>()
+    for (const date of reached.filter((one) => !ended.includes(one))) {
+      const was = { start: date.start, length: date.length, hosts: date.hosts }
+      for (const name of Object.keys(fields) as (keyof Shared)[]) {
+        if (!date.own.has(name) || isSame(date[name], own[name])) {
+          Object.assign(date, { [name]: fields[name] })
+          date.own.delete(name)
+        }
+      }
+      if (moves(date)) {
+        const isItsOwn = isMoved(date)
+        date.day += shift!.days
+        date.planned = momentOf(zone, date.day, shift!.time)
+        date.start = isItsOwn ? date.start : date.planned
+      }
+      if (date.isOn && (date.start !== was.start || date.length !== was.length)) {
+        moved.push(date)
+      }
+      joined.set(
+        date,
+        date.hosts.filter((userId) => !was.hosts.includes(userId))
+      )
+    }
+    Object.assign(own, fields)
+    ended.forEach((date) => (date.isOn = false))
+    const added = add(ending?.added ?? [])
+    if (ending) {
+      rule.last = ending.last
+      rule.until = ending.last ?? ending.added.at(-1) ?? rule.until
+    }
+    return { moved, joined, added }
+  }
+
+  /** Cancels what's ahead, or refuses to. */
+  const cancel = (from?: string) => {
+    const { reached, moment } = reach(from)
+    const next = nextFrom(moment)
+    const ending = reached.filter((date) => date.isOn)
+    if (ending.length === 0 && next === undefined && reached.length === 0 && dates.some((date) => date.isOn)) {
+      refuse("CLOSED")
+    }
+    ending.forEach((date) => (date.isOn = false))
+    if (next !== undefined) {
+      rule.last = next - 1
+      rule.until = Math.min(rule.until, next - 1)
+    }
+  }
+
+  const { last, added } = setEnd(end)
+  rule.last = last
+  add(added)
+  rule.until = last ?? added.at(-1) ?? rule.until
+  return {
+    own,
+    rule,
+    dates: () => dates,
+    isAhead,
+    today,
+    update,
+    cancel,
+    extend,
+    /** The days of the month can't move. */
+    keepDays: () => void (isMonthly = true),
+    /** Sorts them as a list shows them. */
+    sort: () => (dates = dates.sort((a, b) => a.start - b.start || (a.id < b.id ? -1 : 1)))
+  }
+}

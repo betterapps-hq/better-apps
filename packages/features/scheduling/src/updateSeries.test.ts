@@ -74,6 +74,55 @@ const issuesOf = async (call: Promise<unknown>) =>
   )
 
 describe("changing a class", () => {
+  it("starts at 1:30 on the night the clocks jump from midnight to 1:00", async () => {
+    const { update, starts } = await open({
+      startTime: "2027-04-30T01:30",
+      timeZone: "Africa/Cairo",
+      recurrence: "FREQ=DAILY;COUNT=3"
+    })
+    const nights = ["04-29T22:30", "04-30T22:30", "05-01T22:30"]
+    expect(await starts()).toEqual(nights)
+    await update({ startTime: "2027-04-30T02:00" })
+    await update({ startTime: "2027-04-30T01:30" })
+    expect(await starts()).toEqual(nights)
+  })
+
+  it("says what a host has on, but not what the same change takes away", async () => {
+    const { test, maya, ids, update } = await open({
+      recurrence: "FREQ=DAILY;COUNT=4",
+      startTime: "2027-01-05T18:00"
+    })
+    const ada = test.as("ada")
+    await update({ hosts: hostedBy("maya", "theo") }, ada)
+    // The last date is at the same time as the first one, which is the only one that theo stays with.
+    await test.api.updateEvent({ eventId: ids[3]!, startTime: "2027-01-05T18:30" }, ada)
+    await test.api.updateEvent({ eventId: ids[0]!, hosts: hostedBy("maya", "theo", "ada") }, ada)
+    const { overlaps } = await update({ durationMinutes: 60, hosts: hostedBy("maya") }, ada)
+    expect(overlaps).toMatchObject([{ userId: "maya", eventId: ids[0], forEventId: ids[3] }])
+    const ended = await update({ durationMinutes: 45, recurrence: "FREQ=DAILY;COUNT=3" }, maya)
+    expect(ended.overlaps).toEqual([])
+  })
+
+  it("keeps the days of dates that were planned by another clock", async () => {
+    const { dates, ids, update } = await open({
+      startTime: "2027-01-05T18:00",
+      timeZone: "Europe/London",
+      recurrence: "FREQ=WEEKLY;COUNT=4"
+    })
+    // The last two are in Cairo, and then all of them are at midnight there, which is still the day before in London.
+    await update({ fromEventId: ids[2]!, timeZone: "Africa/Cairo" })
+    await update({ startTime: "2027-01-06T00:00" })
+    await update({ startTime: "2027-01-06T12:00" })
+    const events = await dates()
+    expect(events.map(({ timeZone }) => timeZone)).toEqual(ids.map(() => "Africa/Cairo"))
+    expect(events.map(({ startTime }) => startTime.toISOString())).toEqual([
+      "2027-01-06T10:00:00.000Z",
+      "2027-01-13T10:00:00.000Z",
+      "2027-01-20T10:00:00.000Z",
+      "2027-01-27T10:00:00.000Z"
+    ])
+  })
+
   it("reaches every date that's ahead, and tells everyone once", async () => {
     const { test, ids, dates, join, joinDate, update } = await open()
     const all = await join("Ann")
