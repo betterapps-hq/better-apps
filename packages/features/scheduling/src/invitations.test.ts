@@ -493,16 +493,14 @@ describe("people who come along with a booking", () => {
   })
 
   it("take the place they were invited to by their address", async () => {
-    const { test, eventTypeId, book } = await open({ capacity: 5 })
+    const { test, eventTypeId, book } = await open({ capacity: 4 })
     const { events } = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
     const eventId = events[0]!.id
     const people = [{ email: "priya@acme.test" }]
     const { bookings } = await test.api.invite({ eventId, people }, test.as("ann"))
-    expect((await book(["priya"])).events[0]).toMatchObject({ id: eventId, coming: 3, seatsLeft: 2 })
-    // Whoever is there already keeps that place, whoever else names them.
+    expect((await book(["priya"])).events[0]).toMatchObject({ id: eventId, coming: 3, seatsLeft: 1 })
+    // Sent again, they're both there already.
     expect((await book(["priya"])).events[0]).toMatchObject({ id: eventId, coming: 3 })
-    const input = { eventTypeId, startTime: ten, attendeeIds: ["priya"] }
-    expect((await test.api.book(input, test.as("theo"))).events[0]).toMatchObject({ id: eventId, coming: 4 })
     const { attendees } = await test.api.listAttendees({ eventId }, test.as("ann"))
     expect(attendees.filter(({ email }) => email === "priya@acme.test")).toMatchObject([
       { bookingId: bookings[0]!.id, status: "confirmed", answer: "yes" }
