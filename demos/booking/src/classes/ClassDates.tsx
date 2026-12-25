@@ -9,7 +9,7 @@ import { DateStatus } from "./DateStatus"
 
 const columns: Column[] = [
   { title: "Date", width: 190 },
-  { title: "Seats", width: 210 },
+  { title: "Coming", width: 210 },
   { title: "Status", align: "end", isTitleHidden: true }
 ]
 
@@ -90,7 +90,7 @@ function DatesTable({ series, dates, now, openId, empty }: DatesTableProps) {
                     className="seats-bar"
                     value={Math.min(event.coming, event.capacity)}
                     max={event.capacity}
-                    aria-label="Seats taken"
+                    aria-label="People coming"
                   />
                 )}
                 <span className="muted">

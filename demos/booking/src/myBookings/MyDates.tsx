@@ -73,7 +73,7 @@ export function MyDates({ open, now, timeZone, onMove }: MyDatesProps) {
     const isWaiting = event.status === "waitlisted"
     return (
       <div className="row">
-        {event.canReschedule && !isWaiting && (
+        {event.canReschedule && (
           <Button variant="outline" size="sm" aria-label={`Move ${day}`} onClick={() => onMove(event)}>
             Move
           </Button>

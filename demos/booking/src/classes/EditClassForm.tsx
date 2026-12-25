@@ -12,13 +12,12 @@ import { SignUpFields } from "./SignUpFields"
 
 interface EditClassFormProps {
   series: Series
-  canManage: boolean
   update: ReturnType<typeof useSeries>["update"]
   writeError: Error | null
 }
 
 /** Changes a class on every date that's ahead. */
-export function EditClassForm({ series, canManage, update, writeError }: EditClassFormProps) {
+export function EditClassForm({ series, update, writeError }: EditClassFormProps) {
   const { id, title, timeZone } = series
   const viewer = useViewer()
   const navigate = useNavigate()
@@ -40,7 +39,7 @@ export function EditClassForm({ series, canManage, update, writeError }: EditCla
           <Button variant="ghost" nativeButton={false} render={<Link to="/classes/$id" params={{ id }} />}>
             Cancel
           </Button>
-          {canManage && <form.Submit>Save changes</form.Submit>}
+          <form.Submit>Save changes</form.Submit>
         </PageHeader>
         <form.Refusal error={writeError} />
         <div className="columns class-form-columns">

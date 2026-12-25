@@ -13,7 +13,7 @@ export function ClassOffer({ series, org }: { series: OfferedClass; org: string 
   const { timeZone: ownZone } = useGuestTimeZone()
   const { firstStartTime, lastStartTime, startTime, durationMinutes, timeZone } = series
   const zone = timeZone === ownZone ? "" : ` in ${timeZoneName(timeZone)}`
-  const isFull = !viewer.canBook && viewer.canJoinWaitlist
+  const whenClosed = viewer.canJoinWaitlist ? "Join waitlist" : "See dates"
   return (
     <li>
       <div className="stack grow">
@@ -33,7 +33,7 @@ export function ClassOffer({ series, org }: { series: OfferedClass; org: string 
         aria-labelledby={`join-${id} class-${id}`}
         render={<Link to="/book/$org/$slug" params={{ org, slug: data?.slug ?? "" }} />}
       >
-        {isFull ? "Join waitlist" : "Sign up"}
+        {viewer.canBook ? "Sign up" : whenClosed}
       </Button>
     </li>
   )

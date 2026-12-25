@@ -1,5 +1,11 @@
 import { attachments, type StorageAdapter } from "@better-apps/attachments"
-import { domainHosts, domains, type HostnameProvider, type LocalHostnames } from "@better-apps/domains"
+import {
+  defaultReservedSubdomains,
+  domainHosts,
+  domains,
+  type HostnameProvider,
+  type LocalHostnames
+} from "@better-apps/domains"
 import { schedulingSubjectTypes } from "@better-apps/scheduling"
 import { shortLinks } from "@better-apps/short-links"
 import { defineFeature, type SubjectArgs, type SubjectRef } from "better-apps"
@@ -81,7 +87,7 @@ export function createFeatures(options: FeatureOptions) {
         subjects: { [handoutsType]: { canView: isInOrganization, getOrgId: records.orgOf } }
       }),
       domains({
-        ...(zone ? { subdomains: { zone, reserved: ["www", "app", "api", "admin", "mail", "customers"] } } : {}),
+        ...(zone ? { subdomains: { zone, reserved: [...defaultReservedSubdomains, "customers"] } } : {}),
         custom: { provider: hostnames },
         ...(local ? { dns: local.dns } : {})
       }),

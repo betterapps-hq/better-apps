@@ -24,5 +24,13 @@ function EditClassPage() {
       </>
     )
   }
-  return <EditClassForm key={id} series={series} canManage={viewer.canManage} update={update} writeError={writeError} />
+  if (!viewer.canManage) {
+    return (
+      <>
+        <PageHeader title={`Edit ${title}`} />
+        <p className="muted">Only its hosts can change this class.</p>
+      </>
+    )
+  }
+  return <EditClassForm key={id} series={series} update={update} writeError={writeError} />
 }

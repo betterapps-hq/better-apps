@@ -1,6 +1,5 @@
 import { Card, CardContent, CardHeader } from "@buildkitgg/shadcn"
 import { withForm } from "../forms/useAppForm"
-import { usePlaces } from "../lib/usePlaces"
 import { useViewer } from "../session/useViewer"
 import { valuesOf } from "./classForm"
 
@@ -9,7 +8,6 @@ export const AboutCard = withForm({
   defaultValues: valuesOf(null, ""),
   render: function AboutCard({ form }) {
     const { people } = useViewer()
-    const places = usePlaces()
     return (
       <Card>
         <CardHeader>
@@ -30,7 +28,9 @@ export const AboutCard = withForm({
                 <Choice label="Host" items={people.map(({ id, name }) => ({ value: id, label: name }))} />
               )}
             </form.AppField>
-            <form.AppField name="place">{({ Place }) => <Place places={places} />}</form.AppField>
+            <form.AppField name="location">
+              {({ Text }) => <Text label="Where" placeholder="18 Hollis Street" maxLength={200} />}
+            </form.AppField>
           </div>
         </CardContent>
       </Card>

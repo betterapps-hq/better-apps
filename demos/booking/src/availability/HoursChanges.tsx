@@ -1,7 +1,8 @@
 import { Button, Card, CardAction, CardContent, CardHeader } from "@buildkitgg/shadcn"
 import { PlusIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
-import { formatRange, isoDate } from "../lib/dates"
+import { formatRange, inZone, isoDate } from "../lib/dates"
+import { useNow } from "../lib/useNow"
 import { joinNames } from "../lib/words"
 import { formatClockRange } from "../times/clock"
 import { AddChangeDialog } from "./AddChangeDialog"
@@ -10,6 +11,8 @@ import { datesOf, type HoursChange } from "./hoursForm"
 interface HoursChangesProps {
   changes: readonly HoursChange[]
   onChange: (changes: HoursChange[]) => void
+  /** Where these hours are. */
+  timeZone: string
   isDisabled: boolean
 }
 
@@ -20,9 +23,9 @@ function describe({ hours, note }: HoursChange): string {
 }
 
 /** Dates that differ from someone's usual week: time off, and days with other hours. */
-export function HoursChanges({ changes, onChange, isDisabled }: HoursChangesProps) {
+export function HoursChanges({ changes, onChange, timeZone, isDisabled }: HoursChangesProps) {
   const [isAdding, setAdding] = useState(false)
-  const [today] = useState(() => isoDate(new Date()))
+  const today = isoDate(inZone(useNow(), timeZone))
   const ahead = changes
     .map((change) => ({ change, ...datesOf(change) }))
     .filter(({ to }) => to >= today)

@@ -17,7 +17,7 @@ import { useState } from "react"
 import { z } from "zod"
 import { BookingSheet } from "../../bookings/BookingSheet"
 import { BookingsTable } from "../../bookings/BookingsTable"
-import { bookingTabs, dateInTab } from "../../bookings/bookingTabs"
+import { bookingTabs } from "../../bookings/bookingTabs"
 import { NewBookingDialog } from "../../bookings/NewBookingDialog"
 import { SearchBox } from "../../bookings/SearchBox"
 import { useToConfirm } from "../../bookings/useToConfirm"
@@ -156,7 +156,6 @@ function BookingsPage() {
       ) : (
         <BookingsTable
           list={list}
-          dateOf={(events) => dateInTab(tab, events, now)}
           now={now}
           timeZone={timeZone}
           empty={list.state === "ready" ? whyNone : "Loading bookings"}

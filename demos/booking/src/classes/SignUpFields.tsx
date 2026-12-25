@@ -1,3 +1,4 @@
+import { formatMinutes } from "../eventTypes/limitChoices"
 import { withForm } from "../forms/useAppForm"
 import { valuesOf } from "./classForm"
 
@@ -8,7 +9,7 @@ export const SignUpFields = withForm({
     return (
       <>
         <form.AppField name="capacity">
-          {({ Text }) => <Text label="Seats" type="number" min={1} max={500} required />}
+          {({ Text }) => <Text label="Seats" type="number" min={1} required />}
         </form.AppField>
         <form.AppField name="question">
           {({ Text }) => (
@@ -21,10 +22,10 @@ export const SignUpFields = withForm({
           )}
         </form.AppField>
         <form.AppField name="hasWaitlist">
-          {({ OnOff }) => (
+          {({ OnOff, form: { state } }) => (
             <OnOff
               title="Waitlist"
-              about="When a seat opens, whoever has waited longest gets an email and an hour to take it."
+              about={`When a seat opens, whoever has waited longest gets an email and ${formatMinutes(state.values.confirmWithin)} to take it.`}
             />
           )}
         </form.AppField>

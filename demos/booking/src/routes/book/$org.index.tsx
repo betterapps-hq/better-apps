@@ -1,7 +1,7 @@
 import { Button, Card, CardContent, CardDescription, CardFooter, CardHeader } from "@buildkitgg/shadcn"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { uniqBy } from "es-toolkit"
-import { Clock3Icon, MapPinIcon } from "lucide-react"
+import { Clock3Icon } from "lucide-react"
 import { hostNames } from "../../lib/hosts"
 import { ClassOffer } from "../../site/ClassOffer"
 import { Detail } from "../../site/Detail"
@@ -38,7 +38,7 @@ function StudioPage() {
         <section className="stack gap-3" aria-labelledby="one-on-one">
           <h2 id="one-on-one">One-on-one</h2>
           <ul className="offers">
-            {eventTypes.map(({ id, title, description, durationMinutes, data: { slug, place } }) => (
+            {eventTypes.map(({ id, title, description, durationMinutes, data: { slug } }) => (
               <li key={id}>
                 <Card>
                   <CardHeader>
@@ -47,7 +47,6 @@ function StudioPage() {
                   </CardHeader>
                   <CardContent className="offer-details">
                     <Detail icon={Clock3Icon}>{`${durationMinutes} min`}</Detail>
-                    <Detail icon={MapPinIcon}>{place}</Detail>
                   </CardContent>
                   <CardFooter>
                     <Button

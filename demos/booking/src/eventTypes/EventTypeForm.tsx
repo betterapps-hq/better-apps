@@ -4,7 +4,6 @@ import { PageHeader } from "../components/PageHeader"
 import { useAppForm } from "../forms/useAppForm"
 import { copyText } from "../lib/copyText"
 import type { EventType } from "../lib/scheduling"
-import { usePlaces } from "../lib/usePlaces"
 import { shownAddress } from "../lib/words"
 import { useViewer } from "../session/useViewer"
 import { hostingOf, hostingSettings, type Hosting } from "./hosting"
@@ -24,7 +23,7 @@ function valuesOf(eventType: EventType | null, ownId: string) {
     title: eventType?.title ?? "",
     description: eventType?.description ?? "",
     durationMinutes: String(eventType?.durationMinutes ?? 30),
-    place: eventType?.data.place ?? "Video call",
+    location: eventType?.location ?? "",
     minimumBookingNotice: String(eventType?.minimumBookingNotice ?? 240),
     availableDaysInFuture: String(eventType?.availableDaysInFuture ?? 60),
     bufferAfter: String(eventType?.bufferAfter ?? 0),
@@ -38,12 +37,12 @@ function valuesOf(eventType: EventType | null, ownId: string) {
 }
 
 function settingsOf(values: ReturnType<typeof valuesOf>) {
-  const { title, description, place, hosting, requiresConfirmation, canRepeat, canAddFiles } = values
+  const { title, description, location, hosting, requiresConfirmation, canRepeat, canAddFiles } = values
   return {
     title,
     description: description || null,
     durationMinutes: Number(values.durationMinutes),
-    location: place,
+    location: location || null,
     ...hostingSettings(hosting),
     minimumBookingNotice: Number(values.minimumBookingNotice),
     availableDaysInFuture: Number(values.availableDaysInFuture),
@@ -52,7 +51,7 @@ function settingsOf(values: ReturnType<typeof valuesOf>) {
     requiresConfirmation,
     recurrence: canRepeat ? "FREQ=WEEKLY" : null,
     maxOccurrences: canRepeat ? Number(values.maxOccurrences) : 1,
-    data: { place, canAddFiles }
+    data: { canAddFiles }
   }
 }
 
@@ -69,7 +68,6 @@ interface EventTypeFormProps {
 /** Everything about an event type, to change it or to make one. */
 export function EventTypeForm({ eventType, canManage, onSave, writeError }: EventTypeFormProps) {
   const viewer = useViewer()
-  const places = usePlaces()
   const form = useAppForm({
     defaultValues: valuesOf(eventType, viewer.id),
     onSubmit: ({ value }) => onSave(settingsOf(value))
@@ -121,9 +119,19 @@ export function EventTypeForm({ eventType, canManage, onSave, writeError }: Even
                       <Choice label="Length" items={lengthChoices(Number(state.value))} isDisabled={isDisabled} />
                     )}
                   </form.AppField>
-                  <form.AppField name="place">
-                    {({ Place }) => <Place places={places} isDisabled={isDisabled} />}
-                  </form.AppField>
+                  {/* Scheduling keeps where it is from colleagues who only look. */}
+                  {canManage && (
+                    <form.AppField name="location">
+                      {({ Text }) => (
+                        <Text
+                          label="Where"
+                          placeholder="Video call"
+                          hint="People see it once they’ve booked."
+                          maxLength={200}
+                        />
+                      )}
+                    </form.AppField>
+                  )}
                 </div>
               </CardContent>
             </Card>

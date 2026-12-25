@@ -7,13 +7,12 @@ interface PickerFieldProps {
   icon: ReactNode
   /** What's picked, in words. */
   value: string
-  isEmpty?: boolean
   /** What opens under it. */
   children: ReactNode
 }
 
 /** A field that opens something to pick with, such as a calendar. */
-export function PickerField({ label, icon, value, isEmpty, children }: PickerFieldProps) {
+export function PickerField({ label, icon, value, children }: PickerFieldProps) {
   const id = useId()
   return (
     <Field>
@@ -22,15 +21,7 @@ export function PickerField({ label, icon, value, isEmpty, children }: PickerFie
       </FieldLabel>
       <Popover>
         <PopoverTrigger
-          render={
-            <Button
-              id={id}
-              variant="outline"
-              className="picker-button"
-              aria-labelledby={`${id}-label ${id}`}
-              data-empty={isEmpty || undefined}
-            />
-          }
+          render={<Button id={id} variant="outline" className="picker-button" aria-labelledby={`${id}-label ${id}`} />}
         >
           {icon}
           <span>{value}</span>

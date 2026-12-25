@@ -32,16 +32,6 @@ interface ClassDateCardProps {
   now: Date
 }
 
-/** Who a change is for, such as "2 people are coming and 1 is waiting. We’ll email all 3." */
-function whoHears(coming: number, waiting: number): string {
-  const all = coming + waiting
-  if (!all) {
-    return "Nobody has signed up yet."
-  }
-  const also = waiting ? ` and ${waiting} ${waiting === 1 ? "is" : "are"} waiting` : ""
-  return `${count(coming, "person is", "people are")} coming${also}. We’ll email ${all === 1 ? "them" : `all ${all}`}.`
-}
-
 /** One date of a class: who's coming, who's waiting, and what to change about it. */
 export function ClassDateCard({ dateId, waitingForClass, now }: ClassDateCardProps) {
   const { event, viewer, state, error, refresh, update, cancel, isPending, writeError } = useEvent(dateId)
@@ -60,7 +50,7 @@ export function ClassDateCard({ dateId, waitingForClass, now }: ClassDateCardPro
   async function cancelDate() {
     const confirmed = await modals.confirm({
       title: `Cancel ${day}?`,
-      description: `${whoHears(coming, waitingForClass === null ? waiting : 0)} The other dates stay as they are.`,
+      description: "We’ll email the people on it. The other dates stay as they are.",
       confirmLabel: "Cancel this date",
       cancelLabel: "Keep it"
     })
@@ -85,7 +75,12 @@ export function ClassDateCard({ dateId, waitingForClass, now }: ClassDateCardPro
             : formatTimes(startTime, endTime, timeZone)}
         </CardDescription>
       </CardHeader>
-      {!isCancelled && (
+      {!isCancelled && !viewer.canManage && (
+        <CardContent className="muted">
+          {count(coming, "person", "people")} {isOver ? "signed up" : "coming"}. Only its hosts can see who.
+        </CardContent>
+      )}
+      {!isCancelled && viewer.canManage && (
         <CardContent>
           {/* A full date opens on who's waiting for it. */}
           <Tabs key={dateId} defaultValue={waiting ? "waiting" : "coming"} className="class-people">
@@ -100,7 +95,7 @@ export function ClassDateCard({ dateId, waitingForClass, now }: ClassDateCardPro
               )}
             </TabsList>
             <TabsContent value="coming">
-              <ComingList event={event} canSeeAll={viewer.canManage} />
+              <ComingList event={event} />
             </TabsContent>
             <TabsContent value="waiting">
               {waitingForClass !== null && seriesId ? (

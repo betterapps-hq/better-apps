@@ -24,12 +24,15 @@ interface ClassDatesProps {
 
 function aboutDate({ seatsLeft, viewer }: CalendarEvent): string {
   if (viewer.bookingId) {
-    return "You’re in"
+    return "You’ve signed up"
   }
   if (viewer.canBook) {
     return `${count(seatsLeft, "seat")} left`
   }
-  return viewer.canJoinWaitlist ? "Full, with a waitlist" : "Full"
+  if (viewer.canJoinWaitlist) {
+    return "Full, with a waitlist"
+  }
+  return seatsLeft === 0 ? "Full" : "Sign-up isn’t open"
 }
 
 /** A class's dates: to pick one or all of them, or only to see when people sign up for the whole class. */

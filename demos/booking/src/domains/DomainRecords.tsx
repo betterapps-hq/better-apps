@@ -20,7 +20,7 @@ export function DomainRecords({ domain }: { domain: Domain }) {
       columns={columns}
       rowHeight={48}
       rows={domain.records
-        .toSorted((one, other) => other.type.localeCompare(one.type))
+        .toSorted((one, other) => Number(other.purpose === "ownership") - Number(one.purpose === "ownership"))
         .map(({ type, name, value, found }) => ({
           id: `${type} ${name} ${value}`,
           cells: [

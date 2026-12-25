@@ -41,11 +41,11 @@ export const eventTypes = [
   {
     id: "intro-call",
     title: "Intro call",
-    description: "Find the right teacher for you.",
+    description: "A video call to find the right teacher for you.",
     durationMinutes: 15,
     hosts: ["ada", "grace", "omar"],
     availabilityMethod: "maxAvailability",
-    place: "Video call",
+    location: "Video call",
     minimumBookingNotice: 240,
     maxPerDay: 3,
     canAddFiles: true
@@ -53,21 +53,21 @@ export const eventTypes = [
   {
     id: "trial-lesson",
     title: "Trial lesson",
-    description: "Try guitar or drums first.",
+    description: "Try guitar or drums first, at the Annex, 4 Mill Lane.",
     durationMinutes: 30,
     hosts: ["omar"],
-    place: annex,
+    location: annex,
     minimumBookingNotice: 720,
     requiresConfirmation: true
   },
   {
     id: "piano-lesson",
     title: "Piano lesson",
-    description: "Once, or the same time each week.",
+    description: "At 18 Hollis Street, once or the same time each week.",
     durationMinutes: 45,
     intervalMinutes: 30,
     hosts: ["ada"],
-    place: mainRoom,
+    location: mainRoom,
     minimumBookingNotice: 720,
     recurrence: "FREQ=WEEKLY",
     maxOccurrences: 10
@@ -75,11 +75,11 @@ export const eventTypes = [
   {
     id: "parent-meeting",
     title: "Parent meeting",
-    description: "Talk about how lessons are going.",
+    description: "A video call about how lessons are going.",
     durationMinutes: 30,
     hosts: ["ada", "grace"],
     availabilityMethod: "collective",
-    place: "Video call",
+    location: "Video call",
     minimumBookingNotice: 720,
     isPublic: false
   }
@@ -91,7 +91,7 @@ export const eventTypes = [
   intervalMinutes?: number
   hosts: HostName[]
   availabilityMethod?: "maxAvailability" | "collective"
-  place: string
+  location: string
   minimumBookingNotice: number
   maxPerDay?: number
   requiresConfirmation?: boolean
@@ -157,7 +157,7 @@ export interface SampleClass {
   title: string
   description: string
   host: HostName
-  place: string
+  location: string
   start: string
   durationMinutes: number
   recurrence: string
@@ -180,9 +180,9 @@ export const classes: SampleClass[] = [
   {
     id: "beginner-guitar",
     title: "Beginner guitar",
-    description: "Chords, strumming and a first song.",
+    description: "Chords, strumming and a first song, at the Annex, 4 Mill Lane.",
     host: "grace",
-    place: annex,
+    location: annex,
     start: "2027-01-12T18:00",
     durationMinutes: 90,
     recurrence: "FREQ=WEEKLY;BYDAY=TU,TH;COUNT=18",
@@ -201,9 +201,9 @@ export const classes: SampleClass[] = [
   {
     id: "music-theory",
     title: "Music theory",
-    description: "Read, write and hear what makes a tune work.",
+    description: "Read, write and hear what makes a tune work, at 18 Hollis Street.",
     host: "ada",
-    place: mainRoom,
+    location: mainRoom,
     start: "2027-01-11T17:00",
     durationMinutes: 60,
     recurrence: "FREQ=WEEKLY;BYDAY=MO;COUNT=11",
@@ -221,9 +221,9 @@ export const classes: SampleClass[] = [
   {
     id: "drum-circle",
     title: "Drum circle",
-    description: "Bring your hands. We have the drums.",
+    description: "Bring your hands. We have the drums, at the Annex, 4 Mill Lane.",
     host: "omar",
-    place: annex,
+    location: annex,
     start: "2027-01-16T11:00",
     durationMinutes: 60,
     recurrence: "FREQ=WEEKLY;BYDAY=SA;COUNT=12",

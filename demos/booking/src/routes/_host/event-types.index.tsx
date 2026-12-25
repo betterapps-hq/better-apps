@@ -58,7 +58,7 @@ function EventTypesTable({ list: { eventTypes, state, error, refresh }, label, e
           </Link>,
           formatMinutes(eventType.durationMinutes),
           <HostNames key="host" hosts={eventType.hosts} method={eventType.availabilityMethod} />,
-          eventType.data.place,
+          eventType.location,
           bookingWords(eventType),
           <EventTypeActions key="actions" eventType={eventType} />
         ]

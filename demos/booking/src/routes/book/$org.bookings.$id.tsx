@@ -61,7 +61,6 @@ function MyBookingPage() {
   // With one date, its own button is enough. A class that's booked as a whole has none on its dates.
   const canCancelAll = first.bookedAsWhole || events.filter(({ canCancel }) => canCancel).length > 1
   const isWaiting = booking.status === "waitlisted"
-  const place = first.location ?? first.data?.place
   const wholeLabel = isWaiting ? "Leave the waitlist" : "Leave the class"
 
   async function cancelAll() {
@@ -75,7 +74,10 @@ function MyBookingPage() {
 
   return (
     <div className="my-bookings">
-      <SiteTitle title={first.title} about={`With ${hostNames(first.hosts)}.${place ? ` ${place}.` : ""}`} />
+      <SiteTitle
+        title={first.title}
+        about={`With ${hostNames(first.hosts)}.${first.location ? ` ${first.location}.` : ""}`}
+      />
       <MyNotices
         open={open}
         isNew={isNew}

@@ -25,8 +25,6 @@ const columns: Column[] = [
 
 interface BookingsTableProps {
   list: ReturnType<typeof useBookings>
-  /** Which of a booking's dates its row is about. */
-  dateOf: (events: readonly BookingEvent[]) => BookingEvent | undefined
   now: Date
   timeZone: string
   empty: string
@@ -34,7 +32,7 @@ interface BookingsTableProps {
   openId: string | null
 }
 
-export function BookingsTable({ list, dateOf, now, timeZone, empty, openId }: BookingsTableProps) {
+export function BookingsTable({ list, now, timeZone, empty, openId }: BookingsTableProps) {
   return (
     <DataTable
       label="Bookings"
@@ -43,12 +41,12 @@ export function BookingsTable({ list, dateOf, now, timeZone, empty, openId }: Bo
       empty={empty}
       rows={list.bookings.flatMap((entry) => {
         const { booking, events } = entry
-        const event = dateOf(events)
+        // A list has the date it found first, and then up to nine others.
+        const [event] = events
         if (!event) {
           return []
         }
         const name = booking.name ?? "Someone"
-        const more = events.length > 1 ? `, 1 of ${events.length} dates` : ""
         return {
           id: booking.id,
           isSelected: booking.id === openId,
@@ -66,7 +64,7 @@ export function BookingsTable({ list, dateOf, now, timeZone, empty, openId }: Bo
             event.title,
             <span key="when">
               {formatDay(event.startTime, now, timeZone)}, {formatTime(event.startTime, timeZone)}
-              {more && <span className="muted">{more}</span>}
+              {events.length > 1 && <span className="muted">, and other dates</span>}
             </span>,
             joinNames(event.hosts.flatMap((host) => (host.name ? firstName(host.name) : []))),
             <BookingActions key="status" list={list} entry={entry} event={event} now={now} />

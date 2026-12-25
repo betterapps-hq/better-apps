@@ -52,7 +52,7 @@ export async function addSampleSchedule(orgId: string, actorOf: (host: sample.Ho
   }
 
   const ids = new Map<string, string>()
-  for (const [index, { id, hosts, place, ...entry }] of sample.eventTypes.toReversed().entries()) {
+  for (const [index, { id, hosts, ...entry }] of sample.eventTypes.toReversed().entries()) {
     const { canAddFiles = false, ...settings } = { canAddFiles: false, ...entry }
     const { eventType } = await scheduling.createEventType(
       {
@@ -60,9 +60,8 @@ export async function addSampleSchedule(orgId: string, actorOf: (host: sample.Ho
         availableDaysInFuture: 60,
         bufferAfter: 10,
         ...settings,
-        location: place,
         hosts: hosts.map((host) => ({ userId: actorOf(host).userId })),
-        data: { place, canAddFiles }
+        data: { canAddFiles }
       },
       // The list has the newest first.
       options(actorOf("ada"), addMinutes(opened, index))
@@ -140,9 +139,9 @@ export async function addSampleSchedule(orgId: string, actorOf: (host: sample.Ho
         closesAt: entry.closesAt ? at(entry.closesAt) : null,
         capacity: entry.capacity,
         waitlist: entry.hasWaitlist ? { mustConfirm: true, confirmWithin: 10 } : null,
-        location: entry.place,
+        location: entry.location,
         isPublic: true,
-        data: { place: entry.place, question: entry.question }
+        data: { question: entry.question }
       },
       options(host, opened)
     )

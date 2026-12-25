@@ -3,7 +3,6 @@ import type { ComponentProps } from "react"
 import { AddressField } from "../components/AddressField"
 import { ChoiceField } from "../components/ChoiceField"
 import { ChoiceSetting } from "../components/ChoiceSetting"
-import { PlaceField } from "../components/PlaceField"
 import { SwitchSetting } from "../components/SwitchSetting"
 import { TextField } from "../components/TextField"
 import { useFieldContext } from "./formContext"
@@ -29,11 +28,6 @@ export function Choice(props: Omit<ComponentProps<typeof ChoiceField>, Filled>) 
 export function Setting(props: Omit<ComponentProps<typeof ChoiceSetting>, Filled>) {
   const { state, handleChange } = useFieldContext<string>()
   return <ChoiceSetting {...props} value={state.value} onChange={handleChange} />
-}
-
-export function Place(props: Omit<ComponentProps<typeof PlaceField>, Filled>) {
-  const { state, handleChange } = useFieldContext<string>()
-  return <PlaceField {...props} value={state.value} onChange={handleChange} />
 }
 
 export function OnOff(props: Omit<ComponentProps<typeof SwitchSetting>, Filled>) {

@@ -1,7 +1,8 @@
 import { Button } from "@buildkitgg/shadcn"
+import { LoadError } from "../components/LoadError"
 import { Person } from "../components/Person"
 import { announce } from "../lib/announce"
-import { useAttendees, type Attendee } from "../lib/scheduling"
+import { useAttendees, useSeries, type Attendee } from "../lib/scheduling"
 import { useRefusal } from "../lib/useRefusal"
 
 const waiting = { status: ["offered", "waitlisted"], limit: 100 } as const
@@ -15,20 +16,26 @@ export function DateWaitlist({ eventId, canPromote }: { eventId: string; canProm
 /** Who's waiting for a seat in a class that people sign up for as a whole. */
 export function ClassWaitlist({ seriesId }: { seriesId: string }) {
   const list = useAttendees({ seriesId }, waiting)
-  return <Waitlist {...list} canPromote />
+  const { viewer } = useSeries(seriesId)
+  return <Waitlist {...list} canPromote={viewer.canManage} />
 }
 
 interface WaitlistProps {
   attendees: readonly Attendee[]
   state: ReturnType<typeof useAttendees>["state"]
+  error: Error | null
+  refresh: () => Promise<unknown>
   writeError: Error | null
   isPending: (id?: string) => boolean
   promote: (attendee: Attendee) => Promise<unknown>
   canPromote: boolean
 }
 
-function Waitlist({ attendees, state, writeError, isPending, promote, canPromote }: WaitlistProps) {
+function Waitlist({ attendees, state, error, refresh, writeError, isPending, promote, canPromote }: WaitlistProps) {
   useRefusal(writeError)
+  if (state === "error") {
+    return <LoadError error={error} onRetry={refresh} />
+  }
   if (!attendees.length) {
     return <p className="muted">{state === "ready" ? "Nobody is waiting." : "Loading"}</p>
   }

@@ -28,17 +28,14 @@ export const getOffers = createServerFn({ method: "GET" })
   .validator(z.object({ org }))
   .handler(async ({ data }) => {
     const { id: orgId, name } = await openOrganization(data.org)
-    const [{ eventTypes }, { series }] = await Promise.all([
-      api.scheduling.listEventTypes({ orgId, limit: 100 }),
-      api.scheduling.listSeries({ orgId, limit: 100 })
+    // This page is the same for everyone, so it has what a signed-out visitor sees. The organization's own people would
+    // get its private ones too.
+    const visitor = { actor: null }
+    const [{ eventTypes }, { series: classes }] = await Promise.all([
+      app.api.scheduling.listEventTypes({ orgId, limit: 100 }, visitor),
+      app.api.scheduling.listSeries({ orgId, limit: 100 }, visitor)
     ])
-    return {
-      name,
-      // The organization's own people see its private ones too, and this is the page for everyone.
-      eventTypes: eventTypes.filter(({ isPublic }) => isPublic),
-      // An appointment that repeats is a series as well, and comes from an event type.
-      classes: series.filter(({ isPublic, eventTypeId }) => isPublic && eventTypeId === null)
-    }
+    return { name, eventTypes, classes }
   })
 
 export type OfferedClass = Awaited<ReturnType<typeof getOffers>>["classes"][number]

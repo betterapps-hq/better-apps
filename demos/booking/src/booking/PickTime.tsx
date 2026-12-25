@@ -1,6 +1,6 @@
 import { Button, Field, FieldLabel } from "@buildkitgg/shadcn"
 import { getRouteApi } from "@tanstack/react-router"
-import { Clock3Icon, MapPinIcon, RepeatIcon } from "lucide-react"
+import { Clock3Icon, RepeatIcon } from "lucide-react"
 import { useId } from "react"
 import { Choice } from "../components/Choice"
 import { PersonAvatar } from "../components/PersonAvatar"
@@ -26,7 +26,7 @@ const route = getRouteApi("/book/$org/$slug")
 
 /** A month and a day's free times, and what's being booked beside them. */
 export function PickTime({ eventType, times, occurrences, maxOccurrences }: PickTimeProps) {
-  const { title, description, durationMinutes, hosts, availabilityMethod, data } = eventType
+  const { title, description, durationMinutes, hosts, availabilityMethod } = eventType
   const { state, isRefreshing, timeZone, month, showMonth, freeDates, day, startTime } = times
   const navigate = route.useNavigate()
   const id = useId()
@@ -52,13 +52,12 @@ export function PickTime({ eventType, times, occurrences, maxOccurrences }: Pick
             <p className="muted desktop-only">{people}</p>
             <h1>{title}</h1>
             <p className="muted phone-only">
-              {durationMinutes} min with {people}, {data.place}
+              {durationMinutes} min with {people}
             </p>
-            {description && <p className="muted desktop-only">{description}</p>}
+            {description && <p className="muted">{description}</p>}
           </div>
           <div className="picker-details desktop-only">
             <Detail icon={Clock3Icon}>{`${durationMinutes} min`}</Detail>
-            <Detail icon={MapPinIcon}>{data.place}</Detail>
           </div>
           {maxOccurrences > 1 && (
             <Field className="picker-repeat">
@@ -122,9 +121,7 @@ export function PickTime({ eventType, times, occurrences, maxOccurrences }: Pick
                 {formatLongDate(startTime, timeZone)} at {formatTime(startTime, timeZone)}
               </strong>
               <p className="muted">
-                {occurrences > 1
-                  ? `The same time each week, ${occurrences} times`
-                  : `${durationMinutes} min, ${data.place}`}
+                {occurrences > 1 ? `The same time each week, ${occurrences} times` : `${durationMinutes} min`}
               </p>
             </>
           ) : (

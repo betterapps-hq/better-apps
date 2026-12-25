@@ -71,7 +71,11 @@ export function AvailabilityForm({ userId, whom, schedule, schedules }: Availabi
           </form.Field>
           <form.Field name="overrides">
             {({ state: { value }, handleChange }) => (
-              <HoursChanges changes={value} onChange={handleChange} isDisabled={isDisabled} />
+              <form.Subscribe selector={({ values }) => values.timeZone}>
+                {(timeZone) => (
+                  <HoursChanges changes={value} onChange={handleChange} timeZone={timeZone} isDisabled={isDisabled} />
+                )}
+              </form.Subscribe>
             )}
           </form.Field>
         </div>

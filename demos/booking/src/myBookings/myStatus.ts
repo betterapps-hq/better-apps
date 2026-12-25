@@ -6,10 +6,6 @@ interface MyStatus {
   tone: "brand" | "neutral" | "warning" | "destructive"
 }
 
-/** Whether a date is still to come. */
-export const isAhead = ({ status, endTime }: BookingEvent, now: Date) =>
-  status !== "cancelled" && status !== "declined" && new Date(endTime) > now
-
 /** What to call a date's status for the guest who booked it. */
 export function myStatus(event: BookingEvent, now: Date): MyStatus {
   const { status, endTime, hosts, rescheduleRequest, answer, waitlistPosition } = event

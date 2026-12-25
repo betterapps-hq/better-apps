@@ -8,10 +8,12 @@ export interface ClassValues {
   title: string
   description: string
   hostId: string
-  place: string
+  location: string
   capacity: string
   question: string
   hasWaitlist: boolean
+  /** How many minutes someone has to take a seat that opens. */
+  confirmWithin: number
   // The rest is only for a new class.
   first: Date
   last: Date
@@ -28,10 +30,11 @@ export function valuesOf(series: Series | null, ownId: string): ClassValues {
     title: series?.title ?? "",
     description: series?.description ?? "",
     hostId: series?.hosts[0]?.userId ?? ownId,
-    place: series?.data?.place ?? "",
+    location: series?.location ?? "",
     capacity: String(series?.capacity ?? 10),
     question: series?.data?.question ?? "",
     hasWaitlist: series ? series.waitlist !== null : true,
+    confirmWithin: series?.waitlist?.confirmWithin ?? 60,
     first: addDays(today, 7),
     last: addWeeks(today, 9),
     otherDays: [],
@@ -43,16 +46,16 @@ export function valuesOf(series: Series | null, ownId: string): ClassValues {
 
 /** What scheduling keeps of it, for all of its dates. */
 export function settingsOf(values: ClassValues) {
-  const { title, description, hostId, place, capacity, question, hasWaitlist } = values
+  const { title, description, hostId, location, capacity, question, hasWaitlist, confirmWithin } = values
   return {
     title,
     description: description || null,
     hosts: [{ userId: hostId }],
-    location: place,
+    location: location || null,
     capacity: Number(capacity),
-    // Whoever gets a seat hears it by email, and has an hour to take it.
-    waitlist: hasWaitlist ? { mustConfirm: true, confirmWithin: 60 } : null,
-    data: { place, question }
+    // Whoever gets a seat hears it by email, and has a while to take it.
+    waitlist: hasWaitlist ? { mustConfirm: true, confirmWithin } : null,
+    data: { question }
   }
 }
 

@@ -9,12 +9,15 @@ import {
 } from "@buildkitgg/shadcn"
 import { useState } from "react"
 import { ChoiceField } from "../components/ChoiceField"
+import { LoadError } from "../components/LoadError"
 import { useAppForm } from "../forms/useAppForm"
 import { announce } from "../lib/announce"
 import { formatShortDate, formatTime } from "../lib/dates"
 import { useEventType, useEventTypes } from "../lib/scheduling"
 import { useViewer } from "../session/useViewer"
+import { OtherWeeks } from "../times/OtherWeeks"
 import { repeatChoices } from "../times/repeatChoices"
+import { takenDates } from "../times/takenDates"
 import { TimePicker } from "../times/TimePicker"
 import { useTimes } from "../times/useTimes"
 import { useHostTimeZone } from "../timeZones/useHostTimeZone"
@@ -42,7 +45,7 @@ export function NewBookingDialog({ isOpen, onClose }: NewBookingDialogProps) {
 function NewBookingForm({ onClose }: { onClose: () => void }) {
   const viewer = useViewer()
   const timeZone = useHostTimeZone()
-  const { eventTypes, state } = useEventTypes({ orgId: viewer.organization.id, limit: 100 })
+  const { eventTypes, state, error, refresh } = useEventTypes({ orgId: viewer.organization.id, limit: 100 })
   const [eventTypeId, setEventTypeId] = useState<string | null>(null)
   const [weeks, setWeeks] = useState("1")
   const eventType = eventTypes.find(({ id }) => id === eventTypeId) ?? eventTypes[0] ?? null
@@ -51,15 +54,20 @@ function NewBookingForm({ onClose }: { onClose: () => void }) {
   const canBookFor = picked.viewer.isHost || picked.viewer.canManage
   const times = useTimes({ eventType, timeZone })
   const { startTime, writeError } = times
+  const occurrences = Number(weeks)
+  const taken = occurrences > 1 ? takenDates(writeError) : []
+  const left = occurrences - taken.length
   const form = useAppForm({
     defaultValues: { name: "", email: "" },
-    onSubmit: async ({ value }) => {
+    onSubmitMeta: { skipTaken: false },
+    onSubmit: async ({ value, meta: { skipTaken } }) => {
       if (
         startTime &&
         (await times.book({
           startTime,
           person: value,
-          recurrenceCount: Number(weeks) > 1 ? Number(weeks) : undefined,
+          recurrenceCount: occurrences > 1 ? occurrences : undefined,
+          skipTaken,
           additionalFields: {}
         }))
       ) {
@@ -68,6 +76,9 @@ function NewBookingForm({ onClose }: { onClose: () => void }) {
       }
     }
   })
+  if (state === "error") {
+    return <LoadError error={error} onRetry={refresh} />
+  }
   if (!eventType) {
     return (
       <p className="muted">
@@ -105,7 +116,16 @@ function NewBookingForm({ onClose }: { onClose: () => void }) {
             {({ Text }) => <Text label="Email" type="email" required maxLength={200} />}
           </form.AppField>
         </div>
-        <form.Refusal error={writeError} />
+        {taken.length > 0 && left > 0 ? (
+          <OtherWeeks
+            taken={taken}
+            left={left}
+            timeZone={timeZone}
+            onBook={() => void form.handleSubmit({ skipTaken: true })}
+          />
+        ) : (
+          <form.Refusal error={writeError} />
+        )}
         {picked.eventType && !canBookFor && (
           <output className="muted">
             Only its hosts, or someone who runs the organization, can book this for someone else.

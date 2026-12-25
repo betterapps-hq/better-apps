@@ -9,7 +9,6 @@ import {
   DialogTitle
 } from "@buildkitgg/shadcn"
 import { useState } from "react"
-import type { DateRange } from "react-day-picker"
 import { useAppForm } from "../forms/useAppForm"
 import { formatRange, isoDate } from "../lib/dates"
 import { AddHoursButton } from "./AddHoursButton"
@@ -20,6 +19,12 @@ import type { TimeRange } from "./moreHours"
 interface AddChangeDialogProps {
   onAdd: (change: Extract<HoursChange, { from: string }>) => void
   onClose: () => void
+}
+
+/** The first and last days picked in the calendar. */
+interface DateRange {
+  from: Date | undefined
+  to?: Date | undefined
 }
 
 interface ChangeValues {

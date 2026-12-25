@@ -1,21 +1,22 @@
 import { useDraftAttachments } from "@better-apps/attachments/react"
-import { Button, Card, CardContent, CardFooter, FieldError } from "@buildkitgg/shadcn"
+import { Button, Card, CardContent, CardFooter } from "@buildkitgg/shadcn"
 import { getRouteApi } from "@tanstack/react-router"
 import { useState } from "react"
 import type { AttachmentTypes } from "../appTypes"
 import { AddFileButton } from "../files/AddFileButton"
 import { UploadCard } from "../files/UploadCard"
 import { useAppForm } from "../forms/useAppForm"
-import { formatLongDate, formatShortDate, formatTime } from "../lib/dates"
+import { formatLongDate, formatTime } from "../lib/dates"
 import { describeHosts } from "../lib/hosts"
 import { useAction } from "../lib/useAction"
-import { count, joinNames } from "../lib/words"
+import { count } from "../lib/words"
 import { startGuestSession } from "../session/guestSession"
 import type { BookableEventType } from "../site/site.functions"
 import { SiteTitle } from "../site/SiteTitle"
+import { OtherWeeks } from "../times/OtherWeeks"
+import { takenDates } from "../times/takenDates"
 import type { Times } from "../times/useTimes"
 import { alerts } from "../ui"
-import { takenDates } from "./takenDates"
 
 interface GuestDetailsProps {
   eventType: BookableEventType
@@ -80,7 +81,7 @@ export function GuestDetails({ eventType, times, startTime, occurrences }: Guest
   async function addFiles(added: File[]) {
     setFileError(null)
     if (await session.run(startGuestSession)) {
-      await files.add(added).catch(() => setFileError(new Error("The file wasn’t added. Try again.")))
+      await files.add(added)
     }
   }
 
@@ -89,7 +90,7 @@ export function GuestDetails({ eventType, times, startTime, occurrences }: Guest
     <div className="guest-details">
       <SiteTitle
         title={title}
-        about={`${when}${occurrences > 1 ? ` and the same time each week, ${occurrences} times` : ""}, with ${describeHosts(hosts, availabilityMethod)}. ${data.place}.`}
+        about={`${when}${occurrences > 1 ? ` and the same time each week, ${occurrences} times` : ""}, with ${describeHosts(hosts, availabilityMethod)}.`}
       />
       <form.AppForm>
         <form.Form>
@@ -132,7 +133,11 @@ export function GuestDetails({ eventType, times, startTime, occurrences }: Guest
                       <h2>Files</h2>
                       <p className="muted">Optional. Something to work on, or a question.</p>
                     </div>
-                    <AddFileButton label="Add file" onAdd={(added) => void addFiles(added)} />
+                    <AddFileButton
+                      subjectType="scheduling.booking"
+                      label="Add file"
+                      onAdd={(added) => void addFiles(added)}
+                    />
                   </div>
                   {files.uploads.length > 0 && (
                     <ul className="file-list">
@@ -146,17 +151,12 @@ export function GuestDetails({ eventType, times, startTime, occurrences }: Guest
                 </section>
               )}
               {taken.length > 0 && left > 0 ? (
-                <div className="stack gap-3" role="alert">
-                  <FieldError>
-                    {joinNames(taken.map((date) => formatShortDate(date, timeZone)))}{" "}
-                    {taken.length === 1 ? "isn’t" : "aren’t"} free at this time.
-                  </FieldError>
-                  <div>
-                    <Button variant="outline" onClick={() => void form.handleSubmit({ skipTaken: true })}>
-                      Book the other {left}
-                    </Button>
-                  </div>
-                </div>
+                <OtherWeeks
+                  taken={taken}
+                  left={left}
+                  timeZone={timeZone}
+                  onBook={() => void form.handleSubmit({ skipTaken: true })}
+                />
               ) : (
                 <form.Refusal error={fileError ?? session.writeError ?? writeError} />
               )}

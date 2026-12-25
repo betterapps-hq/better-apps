@@ -11,6 +11,7 @@ import {
 } from "@buildkitgg/shadcn"
 import { useState } from "react"
 import { DateChoice } from "../booking/DateChoice"
+import { LoadError } from "../components/LoadError"
 import { announce } from "../lib/announce"
 import { formatLongDate, formatShortDate, formatTime, formatTimes } from "../lib/dates"
 import { hostNames } from "../lib/hosts"
@@ -116,7 +117,7 @@ function MoveToTime(props: MoveProps) {
 
 function MoveToDate(props: MoveProps) {
   const { event, open, timeZone, onClose } = props
-  const { events, state } = useEvents({
+  const { events, state, error, refresh } = useEvents({
     orgId: open.booking?.orgId ?? undefined,
     seriesId: event.seriesId ?? undefined,
     limit: 50
@@ -125,6 +126,9 @@ function MoveToDate(props: MoveProps) {
   const move = useMove(props)
   const others = events.filter(({ id, viewer }) => id !== event.id && viewer.canBook)
   const picked = others.find(({ id }) => id === pickedId)
+  if (state === "error") {
+    return <LoadError error={error} onRetry={refresh} />
+  }
   return (
     <>
       {others.length ? (

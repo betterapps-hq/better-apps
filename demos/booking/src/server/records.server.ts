@@ -44,7 +44,10 @@ export async function bookingSite(orgId: string): Promise<string> {
 
 /** What links and files ask about event types, classes and bookings. */
 export const records: RecordRules = {
-  orgOf: async (ref) => (await readRecord(ref))?.orgId ?? null,
+  orgOf: async ({ subjectType, subjectId }) => {
+    const type = subjectType === handoutsType ? schedulingSubjectTypes.series : subjectType
+    return (await readApp()).subjects.getOrgId({ subjectType: type, subjectId })
+  },
   canManage: async ({ actor, ...ref }) => (await readRecord(ref, { actor }))?.viewer.canManage ?? false,
   urlOf: async (ref) => {
     const found = await readRecord(ref)

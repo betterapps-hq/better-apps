@@ -69,12 +69,13 @@ export function JoinClass({ series: loaded }: { series: BookableClass }) {
   }
 
   const isClosed = place.state === "ready" && !place.viewer.canBook && !place.viewer.canJoinWaitlist
-  const closed = place.viewer.bookingId ? "You’re signed up for this already." : "Sign-up is closed."
+  const seatsLeft = isEvery ? series.series?.seatsLeft : date.event?.seatsLeft
+  const whyNot = seatsLeft === 0 ? "This is full." : "Sign-up isn’t open."
   return (
     <>
       <SiteTitle
         title={title}
-        about={`${formatSpan(firstStartTime, lastStartTime, timeZone)}, with ${hostNames(hosts)}. ${data?.place}.`}
+        about={`${formatSpan(firstStartTime, lastStartTime, timeZone)}, with ${hostNames(hosts)}.`}
       />
       {description && <p>{description}</p>}
       <form.AppForm>
@@ -98,7 +99,7 @@ export function JoinClass({ series: loaded }: { series: BookableClass }) {
                   {({ Text }) => <Text label={data.question} maxLength={500} />}
                 </form.AppField>
               )}
-              {isClosed && <p className="muted">{closed}</p>}
+              {isClosed && <p className="muted">{place.viewer.bookingId ? "You’ve signed up for this." : whyNot}</p>}
               <form.Refusal error={session.writeError ?? place.writeError} />
             </CardContent>
             <CardFooter className="site-footer">

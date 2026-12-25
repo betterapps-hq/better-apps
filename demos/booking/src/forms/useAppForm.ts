@@ -1,5 +1,5 @@
 import { createFormHook } from "@tanstack/react-form"
-import { Address, Choice, OnOff, Place, Setting, Text } from "./fields"
+import { Address, Choice, OnOff, Setting, Text } from "./fields"
 import { fieldContext, formContext } from "./formContext"
 import { Form, Refusal, Submit } from "./formParts"
 
@@ -7,6 +7,6 @@ import { Form, Refusal, Submit } from "./formParts"
 export const { useAppForm, withForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { Text, Address, Choice, Setting, Place, OnOff },
+  fieldComponents: { Text, Address, Choice, Setting, OnOff },
   formComponents: { Form, Submit, Refusal }
 })

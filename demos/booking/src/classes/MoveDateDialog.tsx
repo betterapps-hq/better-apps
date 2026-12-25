@@ -14,11 +14,10 @@ import { announce } from "../lib/announce"
 import { formatLongDate, inZone, isoDate } from "../lib/dates"
 import type { CalendarEvent, useEvent } from "../lib/scheduling"
 import { warnOverlaps } from "../lib/warnOverlaps"
-import { count } from "../lib/words"
 import { startChoices } from "../times/timeChoices"
 
 interface MoveDateDialogProps {
-  event: Pick<CalendarEvent, "startTime" | "timeZone" | "coming" | "waitlisted">
+  event: Pick<CalendarEvent, "startTime" | "timeZone">
   update: ReturnType<typeof useEvent>["update"]
   writeError: Error | null
   onClose: () => void
@@ -26,8 +25,7 @@ interface MoveDateDialogProps {
 
 /** Moves one date of a class, with everyone on it. */
 export function MoveDateDialog({ event, update, writeError, onClose }: MoveDateDialogProps) {
-  const { startTime, timeZone, coming, waitlisted } = event
-  const everyone = coming + waitlisted
+  const { startTime, timeZone } = event
   const start = inZone(startTime, timeZone)
   const form = useAppForm({
     defaultValues: { day: parseISO(isoDate(start)), time: format(start, "HH:mm") },
@@ -46,10 +44,7 @@ export function MoveDateDialog({ event, update, writeError, onClose }: MoveDateD
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Move {formatLongDate(startTime, timeZone)}</DialogTitle>
-          <DialogDescription>
-            Everyone keeps their seat.
-            {everyone > 0 && ` We’ll email ${count(everyone, "person", "people")} the new date.`}
-          </DialogDescription>
+          <DialogDescription>Everyone keeps their seat, and we’ll email them the new date.</DialogDescription>
         </DialogHeader>
         <form.AppForm>
           <form.Form className="stack gap-6">

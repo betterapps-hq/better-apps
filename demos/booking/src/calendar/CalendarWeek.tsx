@@ -1,5 +1,6 @@
-import { addDays, format, isSameDay } from "date-fns"
-import { formatLongDate, inZone, isoDate } from "../lib/dates"
+import { groupByDay } from "@better-apps/scheduling/client"
+import { addDays, format, parseISO } from "date-fns"
+import { inZone, isoDate } from "../lib/dates"
 import type { CalendarEvent } from "../lib/scheduling"
 import { CalendarEventLink } from "./CalendarEventLink"
 import { placeEvents } from "./weekLayout"
@@ -14,16 +15,10 @@ interface CalendarWeekProps {
 
 /** A week of bookings and classes: seven columns by the hour, or a list of days on a phone. */
 export function CalendarWeek({ monday, now, timeZone, events }: CalendarWeekProps) {
-  const days = Array.from({ length: 7 }, (_, index) => {
-    const day = addDays(monday, index)
-    return {
-      day,
-      placed: placeEvents(
-        events.filter(({ startTime }) => isSameDay(inZone(startTime, timeZone), day)),
-        timeZone
-      )
-    }
-  })
+  const days = groupByDay(events, { from: monday, to: addDays(monday, 7), timeZone }).map(({ date, slots }) => ({
+    day: parseISO(date),
+    placed: placeEvents(slots, timeZone)
+  }))
   const all = days.flatMap(({ placed }) => placed)
   // 9 AM to 8 PM, or more when something is earlier or later.
   const first = Math.min(9, ...all.map(({ start }) => Math.floor(start)))
@@ -39,10 +34,10 @@ export function CalendarWeek({ monday, now, timeZone, events }: CalendarWeekProp
       </ol>
       <ol className="week-days">
         {days.map(({ day, placed }) => {
-          const isToday = isSameDay(day, today)
+          const isToday = isoDate(day) === isoDate(today)
           return (
             <li key={isoDate(day)} data-today={isToday || undefined}>
-              <h2 aria-label={formatLongDate(day, timeZone)}>
+              <h2 aria-label={format(day, "EEEE, MMMM d")}>
                 <span>{format(day, "EEE d")}</span>
               </h2>
               <ul className="week-entries">

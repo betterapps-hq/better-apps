@@ -4,15 +4,12 @@ import type { Actor } from "better-apps"
 import { z } from "zod"
 import { rangesPerDay } from "../lib/schedulingLimits.ts"
 
-/**
- * What an event type or a class keeps for the app. The `slug` is the last part of its booking page's address, which the
- * server gives it. The `place` is where it happens, for anyone who can see it, since scheduling shows a `location` only
- * to people with a place in it.
- */
-const page = { slug: z.string().max(80).default(""), place: z.string().trim().max(120) }
+/** The last part of the address of a booking page, which the server gives it. */
+const slug = z.string().max(80).default("")
 
-const eventTypeData = z.object({ ...page, canAddFiles: z.boolean().default(false) })
-const eventData = z.object({ ...page, question: z.string().trim().max(200).default("") })
+/** What an event type keeps for the app, and what a class does. */
+const eventTypeData = z.object({ slug, canAddFiles: z.boolean().default(false) })
+const eventData = z.object({ slug, question: z.string().trim().max(200).default("") })
 
 /** What comes with a booking: an answer to the class's question, and the short link that led there. */
 const bookingFields = z.object({
