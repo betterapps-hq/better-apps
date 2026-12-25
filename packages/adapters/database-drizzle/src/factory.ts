@@ -22,7 +22,14 @@ import type {
 
 /** A condition with its field mapped to a column, and its value to what the driver stores. */
 export type ColumnWhere = { connector: "AND" | "OR"; column: string } & (
-  | { type: "field"; value: unknown; operator: WhereOperator; mode: "sensitive" | "insensitive" }
+  | {
+      type: "field"
+      value: unknown
+      operator: WhereOperator
+      mode: "sensitive" | "insensitive"
+      /** Whether the column references a row, so its values say what a row belongs to. */
+      isReference?: boolean
+    }
   /** On a value inside a JSON column. Any of the `values` matches. */
   | { type: "json"; path: string; values: readonly JsonScalar[] }
   /**
@@ -357,15 +364,16 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         const { field: fieldName, value, operator = "eq", connector = "AND", mode = "sensitive" } = item
         const [name, field] = getField(modelKey, fieldName)
         const column = getColumn(name, field)
+        const isReference = field.references !== undefined
         const convert = (one: unknown) => toStorage(table, column, field, coerce(field, one))
         if (operator === "in" || operator === "not_in") {
           if (!Array.isArray(value)) {
             throw new Error(`The "${operator}" operator on "${fieldName}" needs a list of values.`)
           }
           const values = (value as readonly unknown[]).map(convert)
-          return { type: "field", column, operator, connector, mode, value: values }
+          return { type: "field", column, operator, connector, mode, value: values, isReference }
         }
-        return { type: "field", column, operator, connector, mode, value: convert(value) }
+        return { type: "field", column, operator, connector, mode, value: convert(value), isReference }
       })
     }
 
