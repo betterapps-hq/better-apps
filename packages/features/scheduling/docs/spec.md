@@ -1138,7 +1138,10 @@ goes to whoever books it.
   always.
 - An offer takes a `yes` or a `no`. Someone who was invited can still answer `maybe` or propose another time, which
   gives the place back and leaves them invited.
-- Someone who was invited needs no host's yes when it's their turn, since a host already asked them to come.
+- Someone who was invited needs no host's yes when it's their turn, since a host already asked them to come. While they
+  wait, another `yes` only saves their comment.
+- Someone can get a place in a class booked as a whole after some of its dates have started. They have the dates that
+  are left, and the earlier ones show as `cancelled` for them.
 - `waitlist: null` ends it, and everyone still on it is told. If a host opens it again before that has gone out, whoever
   hasn't been told stays on it.
 - Someone can leave the waitlist at any time, with `cancelBooking`. A place that came from it can be given up even after

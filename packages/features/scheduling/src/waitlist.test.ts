@@ -455,6 +455,150 @@ describe("the end of a waitlist", () => {
   })
 })
 
+describe("a place that's held until a moment ago", () => {
+  it("is over when the event moves at that moment, at its new time", async () => {
+    const { test, joinAll, leave, update, has } = await open({
+      capacity: 1,
+      waitlist: { mustConfirm: true, confirmWithin: 10 }
+    })
+    const [ann, bo] = await joinAll("Ann", "Bo")
+    await leave(ann!)
+    expect(await has(bo!)).toBe("offered")
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    await update({ startTime: at("2027-01-06T10:00") })
+    expect(await has(bo!)).toBe("cancelled")
+    checkEverything(test, undefined, { isPassedOn: true })
+  })
+})
+
+describe("the waitlist of a class that's booked as a whole, while its dates go by", () => {
+  /** A class of one seat on three Tuesdays, which people can still get into after its first date. */
+  const underWay = {
+    recurrence: "FREQ=WEEKLY;COUNT=3",
+    bookedAsWhole: true,
+    capacity: 1,
+    closesAt: at("2027-01-18T10:00")
+  }
+  const held = { ...underWay, waitlist: { mustConfirm: true, confirmWithin: 24 * 60 } }
+
+  async function openClass(input: Partial<NewEvent>) {
+    const opened = await open(input)
+    const { test, maya } = opened
+    const seriesId = opened.seriesId!
+    const join = async (name: string) => test.api.book({ seriesId, ...typed(name), waitlist: true }, guest)
+    return {
+      ...opened,
+      seriesId,
+      join,
+      /** What someone has in the class, and on each date. */
+      all: async (booked: Booked) => {
+        const { booking, events } = await test.api.getBooking(refOf(booked), guest)
+        return [booking.status, ...events.map(({ status }) => status)]
+      },
+      seats: async () => (await test.api.getSeries({ seriesId }, maya)).series
+    }
+  }
+
+  /** Someone has a place held for them from the evening before the first date until the evening after it. */
+  async function holdAcrossStart(input: Partial<NewEvent> = {}) {
+    const opened = await openClass({ ...held, ...input })
+    const [ann, bo, cat] = [await opened.join("Ann"), await opened.join("Bo"), await opened.join("Cat")]
+    await opened.test.goTo(at("2027-01-04T20:00"))
+    await opened.leave(ann)
+    expect(await opened.all(bo)).toEqual(["offered", "offered", "offered", "offered"])
+    await opened.test.goTo(at("2027-01-05T12:00"))
+    await opened.test.forget()
+    return { ...opened, bo, cat }
+  }
+
+  it("keeps a place that someone took after the first date, once the time to take it is over", async () => {
+    const { test, answer, all, seats, bo, cat } = await holdAcrossStart()
+    await answer(bo, "yes")
+    expect(await all(bo)).toEqual(["confirmed", "cancelled", "confirmed", "confirmed"])
+    expect((await test.sent("booking.confirmed"))[0]!.data).toMatchObject({ events: [{}, {}] })
+    await test.forget()
+    await test.goTo(at("2027-01-06T12:00"))
+    expect(await all(bo)).toEqual(["confirmed", "cancelled", "confirmed", "confirmed"])
+    expect(await all(cat)).toEqual(["waitlisted", "waitlisted", "waitlisted", "waitlisted"])
+    expect(await seats()).toMatchObject({ seatsLeft: 0, waitlisted: 1 })
+    expect(await test.sent()).toEqual([])
+    checkEverything(test, undefined, { isPassedOn: true })
+  })
+
+  it("tells someone who gave up their place after the first date only once", async () => {
+    const { test, answer, all, heard, bo, cat } = await holdAcrossStart()
+    await answer(bo, "no")
+    expect(await all(bo)).toEqual(["cancelled", "cancelled", "cancelled", "cancelled"])
+    expect(await all(cat)).toEqual(["offered", "cancelled", "offered", "offered"])
+    await test.goTo(at("2027-01-06T10:00"))
+    expect(await heard()).toEqual([
+      ["booking.cancelled", "Bo"],
+      ["waitlist.offered", "Cat"]
+    ])
+    checkEverything(test, undefined, { isPassedOn: true })
+  })
+
+  it("lets a host turn someone down after a date they asked for has started", async () => {
+    const { test, maya, seriesId, join, all, decide } = await openClass({ ...underWay, requiresConfirmation: true })
+    const ann = await join("Ann")
+    // The class moves to an evening earlier, and the time to answer stays as it was.
+    await test.api.updateSeries({ seriesId, startTime: at("2027-01-04T20:00") }, maya)
+    await test.goTo(at("2027-01-04T22:00"))
+    expect(await all(ann)).toEqual(["pending", "pending", "pending", "pending"])
+    await decide(ann, "declined")
+    expect(await all(ann)).toEqual(["declined", "declined", "declined", "declined"])
+    checkEverything(test, undefined, { isPassedOn: true })
+  })
+
+  it("leaves everyone their place when a date that's over has a reminder afterwards", async () => {
+    const { test, answer, all, bo, cat } = await holdAcrossStart({
+      reminders: [{ minutesAfterEvent: 3 * 24 * 60, recipient: "attendees" }]
+    })
+    await answer(bo, "yes")
+    await test.forget()
+    await test.goTo(at("2027-01-08T12:00"))
+    expect(await all(bo)).toEqual(["confirmed", "cancelled", "confirmed", "confirmed"])
+    expect(await all(cat)).toEqual(["waitlisted", "waitlisted", "waitlisted", "waitlisted"])
+    expect((await test.sent()).map(({ type }) => type)).toEqual(["event.reminder"])
+    // Its waitlist closes an hour before `closesAt`, and that's when whoever is still on it hears so.
+    await test.goTo(at("2027-01-18T09:00"))
+    expect(await all(cat)).toEqual(["cancelled", "cancelled", "cancelled", "cancelled"])
+    expect(await all(bo)).toEqual(["confirmed", "cancelled", "confirmed", "confirmed"])
+    checkEverything(test, undefined, { isPassedOn: true })
+  })
+})
+
+describe("someone who was invited and waits for a place", () => {
+  it.each([
+    ["an event", {}],
+    ["a class as a whole", { recurrence: "FREQ=WEEKLY;COUNT=3", bookedAsWhole: true }]
+  ])("keeps waiting for %s when they say yes again, with something else to say", async (_, kind) => {
+    const { test, maya, eventId, seriesId } = await open({ capacity: 1, ...kind })
+    const isWhole = "bookedAsWhole" in kind
+    const target = isWhole ? { seriesId: seriesId! } : { eventId }
+    const people = [{ userId: "theo" }]
+    const { bookings } = await (isWhole
+      ? test.api.inviteToSeries({ seriesId: seriesId!, people }, maya)
+      : test.api.invite({ eventId, people }, maya))
+    const theo = test.as("theo")
+    const bookingId = bookings[0]!.id
+    const ann = await test.api.book({ ...target, ...typed("Ann"), waitlist: true }, guest)
+    await test.api.book({ ...target, ...typed("Bo"), waitlist: true }, guest)
+    const waiting = await test.api.book({ ...target, waitlist: true }, theo)
+    expect(waiting.booking.id).toBe(bookingId)
+    const say = async (answer: "yes" | "no", comment: string) => {
+      const { events } = await test.api.answerInvitation({ bookingId, answer, comment }, theo)
+      return events.map((event) => [event.status, event.waitlistPosition, event.answer, event.comment])
+    }
+    const each = <Item>(item: Item): Item[] => waiting.events.map(() => item)
+    expect(await say("yes", "I can also come later")).toEqual(each(["waitlisted", 2, "yes", "I can also come later"]))
+    checkEverything(test, undefined, { isPassedOn: true })
+    expect(await say("no", "Never mind")).toEqual(each(["invited", null, "no", "Never mind"]))
+    await test.api.cancelBooking(refOf(ann), guest)
+    checkEverything(test, undefined, { isPassedOn: true })
+  })
+})
+
 describe("promoting someone", () => {
   it("gives them a place past everyone else, and past the seats", async () => {
     const { test, joinAll, promote, has, see, leave, told, eventId } = await open({
@@ -631,35 +775,34 @@ describe.each(["by the date", "as a whole"])("the waitlist of a class booked %s,
     const note = (name: string, queries: number) => {
       most[name] = Math.max(most[name] ?? 0, queries)
     }
-    let count = () => 0
-    let before = 0
+    let lap = () => 0
     let meanwhile: (() => Promise<unknown>) | null = null
     const { test, maya, seriesId } = await open(
       { timeZone: "UTC", capacity: 1, recurrence: "FREQ=WEEKLY;COUNT=52", bookedAsWhole: kind === "as a whole" },
       {},
       {
         onMessage: async ({ type }) => {
-          note(type, count() - before)
+          note(type, lap())
           const work = meanwhile
           meanwhile = null
           await work?.()
-          before = count()
         }
       }
     )
     const ref = { seriesId: seriesId! }
     const counted = limitQueries(test.database, 50)
-    count = () => vi.mocked(test.database.sqlite.prepare).mock.calls.length
+    lap = counted.lap
     /** Makes a call as one request, and delivers what it sent after it. */
     const call = async <Result>(name: string, work: (more: object) => Promise<Result>): Promise<Result> => {
       let delivery: Promise<unknown> = Promise.resolve()
-      const { result, queries } = await counted(async () =>
-        work({ waitUntil: (promise: Promise<unknown>) => void (delivery = promise) })
-      )
+      const { result, queries } = await counted(async () => {
+        const answer = await work({ waitUntil: (promise: Promise<unknown>) => void (delivery = promise) })
+        lap()
+        return answer
+      })
       note(name, queries)
-      before = count()
       await delivery
-      await test.app.deliverEvents()
+      await counted(async () => test.app.deliverEvents(), Infinity)
       return result
     }
     const book = async (name: string) =>
@@ -678,8 +821,8 @@ describe.each(["by the date", "as a whole"])("the waitlist of a class booked %s,
     // Someone who has a place leaves and someone new joins, while the new places are given away a part at a time.
     const later = { ...guest, waitUntil: () => undefined }
     meanwhile = async () => {
-      await test.api.cancelBooking(refOf(waiting[5]!), later)
-      await test.api.book({ ...ref, waitlist: true, ...typed("New") }, later)
+      await counted(async () => test.api.cancelBooking(refOf(waiting[5]!), later))
+      await counted(async () => test.api.book({ ...ref, waitlist: true, ...typed("New") }, later))
     }
     await call("add seats", async (more) => test.api.updateSeries({ ...ref, capacity: 20 }, { ...maya, ...more }))
     await test.forget()
@@ -687,7 +830,6 @@ describe.each(["by the date", "as a whole"])("the waitlist of a class booked %s,
     checkEverything(test, undefined, { isPassedOn: true })
 
     // The waitlist ends, and everyone on it hears that once.
-    before = count()
     await call("end it", async (more) => test.api.updateSeries({ ...ref, waitlist: null }, { ...maya, ...more }))
     const gone = (await test.sent("waitlist.expired")).map(({ data }) => (data as Told).booking.name)
     expect([gone.length, new Set(gone).size]).toEqual([19, 19])

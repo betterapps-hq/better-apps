@@ -2,15 +2,18 @@
 // date that's left says the same. So a date's list and someone's calendar are read as for any other event. Whatever
 // changes who's in it takes the class's next number, so two people can't both get the last seat.
 import type { Where } from "better-apps"
-import { changeBooking, logSeries, send, type Draft } from "./change.js"
+import { stepOf } from "./answerStep.js"
+import { changeBooking, changePlaces, logSeries, send, type Draft, type PlaceUpdate } from "./change.js"
 import { isPresent, type Engine } from "./engine.js"
 import { notFound } from "./errors.js"
 import {
   classOf,
+  endedByRule,
   isLeft,
   isPartOfIt,
   loadAround,
   notRunOut,
+  partOfIt,
   type BookedEvent,
   type Directory,
   type LoadedBooking,
@@ -24,15 +27,7 @@ import { refuse, whyNotJoinClass, type LettingIn, type Refusal } from "./notice.
 import { readNumbers } from "./numbers.js"
 import { addPlace, countIn, setPlace, takeOwnNumber } from "./places.js"
 import type { Answer, BookingStatus } from "./records.js"
-import {
-  attendeeModel,
-  bookingModel,
-  eventModel,
-  type AttendeeRow,
-  type BookingRow,
-  type EventRow,
-  type SeriesRow
-} from "./schema.js"
+import { bookingModel, eventModel, type AttendeeRow, type BookingRow, type EventRow, type SeriesRow } from "./schema.js"
 import { toEndedBy } from "./views.js"
 
 /** A class, with the dates that a place in it is for: the ones ahead, and the ones a host cancelled. */
@@ -96,27 +91,35 @@ function countMember(
 }
 
 /**
- * Changes what someone has in a class, on their booking and on each of its dates that are given. They're busy then on
- * the dates that are on, apart from one they said no to.
+ * Changes what someone has in a class, on their booking and on each of its dates that's left. They're busy then on the
+ * dates that are on, apart from one they said no to.
+ *
+ * Nothing else changes the status of someone who's in a class, so a row either says what the booking says or is over.
+ * That's why this also ends what they still hoped for on a date that has started. It could run out later otherwise, and
+ * take the place they have by then.
  */
 export function setMember(
   draft: Draft,
   loaded: LoadedSeries,
-  { booking, events }: Pick<LoadedBooking, "booking" | "events">,
+  own: Pick<LoadedBooking, "booking" | "events">,
   { status, ...update }: { status: BookingStatus } & Partial<InClass>,
-  said: Partial<AttendeeRow> = {}
+  said: PlaceUpdate = {}
 ): void {
+  const { now } = draft.engine
+  const { booking } = own
+  const left = leftOf(own, now)
   const has = { status, answerBy: null, ...update }
+  const isSame = booking.status === status
   countMember(draft, loaded, booking.status, status)
   changeBooking(draft, booking, has)
-  for (const date of events) {
-    const { event, place } = date
-    const { answer } = { ...place, ...said }
-    const isBusy = (status === "confirmed" || status === "pending") && event.status === "scheduled" && answer !== "no"
-    const [busyFrom, busyTo] = isBusy ? [event.startTime, event.endTime] : [null, null]
-    setPlace(draft, date, place, { ...has, ...said, busyFrom, busyTo })
+  for (const date of own.events.filter((one) => !left.includes(one) && isHopeful(one.place))) {
+    const { place } = date
+    setPlace(draft, date, place, endedByRule(place.status === "pending" ? "noAnswer" : "waitlistClosed"))
+  }
+  for (const date of left) {
+    setPlace(draft, date, date.place, { ...has, ...said })
     date.ranOut = null
-    date.ahead = 0
+    date.ahead = isSame ? date.ahead : 0
   }
 }
 
@@ -178,14 +181,14 @@ export function letIn(draft: Draft, own: LoadedBooking & { directory: Directory 
   if (about.length === 0) {
     refuse({ code: "CLOSED", message: "Every date of this has started." })
   }
-  setMember(draft, loaded, { booking, events }, { status: "confirmed" })
+  setMember(draft, loaded, own, { status: "confirmed" })
   logSeries(draft, loaded.series, "confirmed", { bookingId: booking.id })
   send(draft, "booking.confirmed", aboutConfirmed(engine, own, own.directory, about))
 }
 
 /**
- * Saves what someone who was invited to a class says for all of it. Only a yes gives them a place. Returns the dates
- * it's about, with what they had there before.
+ * Saves what someone who was invited to a class says for all of it, and gives or takes their place when that's what it
+ * does. Returns the dates it's about, with what they had there before.
  */
 export async function answerForClass(
   draft: Draft,
@@ -197,20 +200,19 @@ export async function answerForClass(
   const loaded = requireClass(own)
   const events = leftOf(own, now)
   const about = aheadIn(events, now).map((date) => ({ loaded: date, before: statusBefore(date) }))
-  const isYes = answer === "yes"
-  const isNew = isYes && booking.status !== "confirmed"
-  const forgotten = { proposedStartTime: null, proposedEndTime: null }
-  setMember(
-    draft,
-    loaded,
-    { booking, events },
-    { status: isYes ? "confirmed" : "invited", waitNumber: null },
-    { answer, comment, answeredAt: now, waitNumber: null, ...forgotten }
-  )
-  if (isNew) {
-    await readNumbers(draft, [booking.userId].filter(isPresent))
-    events.forEach(({ place }) => takeOwnNumber(draft, place))
+  const said = { answer, comment, answeredAt: now, proposedStartTime: null, proposedEndTime: null }
+  const step = stepOf(booking, booking, answer)
+  const wereFree = events.filter(({ place }) => place.busyFrom === null)
+  await readNumbers(draft, [booking.userId].filter(isPresent))
+  if (step === "comeIn" || step === "stayOut") {
+    const status = step === "comeIn" ? "confirmed" : "invited"
+    setMember(draft, loaded, own, { status, waitNumber: null }, { ...said, waitNumber: null })
+  } else {
+    const status = partOfIt.find((one) => one === booking.status) ?? "invited"
+    setMember(draft, loaded, own, { status, answerBy: booking.answerBy }, said)
   }
+  // A yes for all of it is also one for a date that they said no to before.
+  wereFree.filter(({ place }) => place.busyFrom !== null).forEach(({ place }) => takeOwnNumber(draft, place))
   logSeries(draft, loaded.series, "answered", { bookingId: booking.id })
   return about
 }
@@ -228,12 +230,7 @@ export function endMember(
     loaded: date,
     before: statusBefore(date)
   }))
-  setMember(
-    draft,
-    loaded,
-    { booking, events: dates.map((one) => one.loaded) },
-    { status, reason, endedBy: by.changedBy, endedById: by.userId }
-  )
+  setMember(draft, loaded, own, { status, reason, endedBy: by.changedBy, endedById: by.userId })
   logSeries(draft, loaded.series, status, { bookingId: booking.id })
   // Nobody has to hear about someone who's removed from a class that's cancelled or over.
   const ahead = aheadIn(
@@ -283,15 +280,9 @@ export function endRequests(draft: Draft, { id }: SeriesRow, ending: Ending): vo
   const waiting: Where[] = [{ field: "status", operator: "in", value: ["offered", "waitlisted"] }]
   for (const where of [asked, waiting]) {
     const theirs: Where[] = [{ field: "seriesId", value: id }, ...where]
-    draft.first.push(
-      {
-        type: "updateMany",
-        model: attendeeModel,
-        where: [where[0]!, { field: "bookingId", matches: theirs }],
-        update: { ...update, busyFrom: null, busyTo: null }
-      },
-      // The rows are found by their booking, so that one goes second.
-      { type: "updateMany", model: bookingModel, where: theirs, update }
-    )
+    const free = { busyFrom: null, busyTo: null }
+    changePlaces(draft, [where[0]!, { field: "bookingId", matches: theirs }], { ...update, ...free })
+    // The rows are found by their booking, so that one goes second.
+    draft.first.push({ type: "updateMany", model: bookingModel, where: theirs, update })
   }
 }

@@ -2,13 +2,14 @@
 // change that sets it free, so nobody who comes later can book it first. Only so many people are helped in one change.
 // The others follow right after, and until then nobody can slip past them.
 import type { Where } from "better-apps"
-import { byRule, changePlace, logEvent, logSeries, rowsIn, send, type Draft } from "./change.js"
+import { byRule, logEvent, logSeries, rowsIn, send, type Draft, type PlaceUpdate } from "./change.js"
 import { groupsOf, isPresent, unique, type Engine } from "./engine.js"
 import {
   classOf,
   endedByRule,
   forgetIfBehind,
   freeOf,
+  isInWhole,
   isLeft,
   loadBookings,
   peopleIn,
@@ -22,7 +23,7 @@ import {
 } from "./load.js"
 import { minute } from "./localTime.js"
 import { aboutBooking, aboutConfirmed, aboutWaiting, statusBefore } from "./messages.js"
-import { setPlace, watch } from "./places.js"
+import { setPlace } from "./places.js"
 import type { EndingRule, Waitlist } from "./records.js"
 import { askHosts } from "./requests.js"
 import {
@@ -49,7 +50,7 @@ type Giving = {
   /** Whether a host gives it to them, so none has to confirm it. */
   isAgreed?: boolean | undefined
   /** What they said, when they were asked whether they still want it. */
-  said?: Partial<AttendeeRow> | undefined
+  said?: PlaceUpdate | undefined
 }
 
 type Has = Pick<LoadedBooking, "booking" | "events" | "invitationComment">
@@ -77,7 +78,7 @@ function heldUntil({ confirmWithin }: Waitlist, closes: Date | null, now: Date):
 }
 
 /** Waiting for a place was a yes to it, which a held place asks for again. */
-const saidYes = ({ answer }: AttendeeRow, now: Date): Partial<AttendeeRow> =>
+const saidYes = ({ answer }: AttendeeRow, now: Date): PlaceUpdate =>
   answer === null ? { answer: "yes", answeredAt: now } : {}
 
 const askAgain = { answer: null, answeredAt: null } as const satisfies Partial<AttendeeRow>
@@ -108,16 +109,14 @@ export function givePlaces(
   }))
   for (const { loaded, step } of steps) {
     const { event, place } = loaded
-    const { startTime, endTime, settings } = event
-    if (step === "offered" && settings.waitlist) {
-      const answerBy = heldUntil(settings.waitlist, waitlistCloses(loaded), now)
+    const { waitlist } = event.settings
+    if (step === "offered" && waitlist) {
+      const answerBy = heldUntil(waitlist, waitlistCloses(loaded), now)
       setPlace(draft, loaded, place, { status: "offered", answerBy, ...askAgain })
     } else {
       setPlace(draft, loaded, place, {
         status: "confirmed",
         answerBy: null,
-        busyFrom: startTime,
-        busyTo: endTime,
         ...saidYes(place, now),
         ...giving.said
       })
@@ -167,14 +166,14 @@ export function giveMember(
   const type = step === "offered" ? "offered" : "promoted"
   if (step === "offered" && series.settings.waitlist) {
     const answerBy = heldUntil(series.settings.waitlist, classWaitlistCloses(series), now)
-    setMember(draft, loaded, { booking, events }, { status: "offered", answerBy }, askAgain)
+    setMember(draft, loaded, own, { status: "offered", answerBy }, askAgain)
     logSeries(draft, series, type, { bookingId: booking.id })
     sendOffer(draft, own, directory, dates, answerBy)
     return
   }
-  setMember(draft, loaded, { booking, events }, { status: "confirmed" }, said)
+  setMember(draft, loaded, own, { status: "confirmed" }, said)
   if (step === "pending") {
-    askToJoin(draft, loaded, { booking, events })
+    askToJoin(draft, loaded, own)
   }
   logSeries(draft, series, type, { bookingId: booking.id })
   if (step === "pending") {
@@ -397,14 +396,13 @@ export function endWaiting(draft: Draft, own: LoadedBooking, directory: Director
     const ended = endedByRule(rule)
     if (inClass) {
       const { status, ...ending } = ended
-      setMember(ruled, inClass, { booking, events: leftOf(own, engine.now) }, { status, ...ending })
+      setMember(ruled, inClass, own, { status, ...ending })
       logSeries(ruled, inClass.series, "cancelled", { bookingId: booking.id })
     }
     for (const loaded of inClass ? [] : dates) {
       const { event, place } = loaded
-      changePlace(ruled, place, { ...ended, busyFrom: null, busyTo: null })
+      setPlace(ruled, loaded, place, ended)
       loaded.ranOut = null
-      watch(draft, loaded)
       logEvent(ruled, event, "cancelled", { bookingId: booking.id })
     }
     // A class as a whole can go on after its waitlist closed, and what's over in it is no news.
@@ -424,6 +422,19 @@ async function endAll(draft: Draft, bookingIds: readonly string[], series: Loade
 }
 
 const onWaitlist = ["offered", "waitlisted"] as const
+
+/**
+ * Tells the people who are still waiting for an event that its waitlist closed, once this change is saved. In a class
+ * booked as a whole they wait for the class, whichever date this is.
+ */
+export function tellWhoWaited(draft: Draft, loaded: LoadedEvent): void {
+  const inClass = isInWhole(loaded) ? loaded.series : null
+  const { late } = inClass?.crowd ?? loaded.crowd
+  if (late > 0) {
+    const on = inClass ? { seriesId: inClass.series.id } : { eventIds: [loaded.event.id] }
+    send(draft, "waitlist.continue", on, { isInternal: true })
+  }
+}
 
 /** Tells the people on the waitlists of some dates that those closed. */
 export async function closeDates(draft: Draft, dates: readonly LoadedEvent[]): Promise<void> {

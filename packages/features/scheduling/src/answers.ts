@@ -1,5 +1,6 @@
 // What someone says to an invitation, or to a host who asks for another time.
 import { whoActs, type OpenBooking, type ShownBooking, type Standing } from "./access.js"
+import { stepOf } from "./answerStep.js"
 import { byForDate, changeOpened, dateIn } from "./bookingChange.js"
 import { changeBooking, changePlace, logEvent, logSeries, send, type Draft } from "./change.js"
 import type { Config } from "./config.js"
@@ -11,7 +12,7 @@ import { classOf, isMovedAlone, isPartOfIt, requestIn, type BookedEvent, type Lo
 import { aboutBooking } from "./messages.js"
 import { hasStarted, refuse, whyNotCome } from "./notice.js"
 import { readNumbers } from "./numbers.js"
-import { clearRequest, comeIn, stayOut, takeOwnNumber } from "./places.js"
+import { clearRequest, comeIn, setPlace, stayOut, takeOwnNumber } from "./places.js"
 import { isSameProposal, proposedIn, readProposal, toProposed } from "./proposal.js"
 import type { AttendeeRow, BookingRow } from "./schema.js"
 import { giveMember, givePlaces } from "./waitlist.js"
@@ -35,10 +36,6 @@ function requireOpen(loaded: BookedEvent, now: Date): void {
 /** Whether a place is held for someone who booked, so there's only a yes or a no to it. */
 const isHeldFor = ({ isInvited }: BookingRow, { status }: Pick<AttendeeRow | BookingRow, "status">) =>
   !isInvited && status === "offered"
-
-/** Whether this takes a place that's held, or gives it up. Someone who was invited is asked to come after their no too. */
-const isAboutOffer = ({ isInvited }: BookingRow, { place }: BookedEvent, { answer }: Answered) =>
-  place.status === "offered" && (!isInvited || answer === "yes")
 
 /** Refuses anything but a yes or a no from someone who has a place held for them. */
 function requireYesOrNo({ answer: said, proposedTime }: Answered): void {
@@ -81,7 +78,8 @@ async function answer(draft: Draft, opened: OpenBooking, all: readonly BookedEve
   if (all.some(({ place }) => isHeldFor(booking, place))) {
     requireYesOrNo(asked)
   }
-  const held = all.filter((loaded) => isAboutOffer(booking, loaded, asked))
+  const isAboutOffer = ({ place }: BookedEvent) => ["take", "giveUp"].includes(stepOf(booking, place, said))
+  const held = all.filter(isAboutOffer)
   const dates = all.filter((loaded) => !held.includes(loaded))
   if (held.length > 0) {
     held.forEach(({ event }) => readProposal(said, proposedTime, { now, event }))
@@ -117,11 +115,12 @@ async function answer(draft: Draft, opened: OpenBooking, all: readonly BookedEve
   await readNumbers(draft, [booking.userId].filter(isPresent))
   for (const { loaded, proposed } of changed) {
     const { event, place } = loaded
+    const step = stepOf(booking, place, said)
     if (!booking.isInvited) {
       clearRequest(draft, loaded)
-    } else if (said !== "yes" && place.status !== "invited") {
+    } else if (step === "stayOut") {
       stayOut(draft, loaded)
-    } else if (said === "yes" && place.status === "invited") {
+    } else if (step === "comeIn") {
       // Nobody gets past the people who are waiting.
       const refusal = whyNotCome(loaded, now, { isByStaff: true })
       if (refusal) {
@@ -185,19 +184,11 @@ async function answerOneDate(
   if (isSame && isSameProposal(place, proposed) && isSameZone && others.length === 0) {
     return
   }
-  const isBusy = said !== "no"
-  if (isBusy && place.busyFrom === null) {
+  if (said !== "no" && place.busyFrom === null) {
     await readNumbers(draft, [booking.userId].filter(isPresent))
     takeOwnNumber(draft, place)
   }
-  changePlace(draft, place, {
-    answer: said,
-    comment,
-    answeredAt: now,
-    ...toProposed(proposed),
-    busyFrom: isBusy ? event.startTime : null,
-    busyTo: isBusy ? event.endTime : null
-  })
+  setPlace(draft, loaded, place, { answer: said, comment, answeredAt: now, ...toProposed(proposed) })
   for (const one of others.filter((date) => isAhead(date, now))) {
     changePlace(draft, one.place, { answeredAt: now })
   }
@@ -227,22 +218,23 @@ async function answerWhole(
     throw new SchedulingError("CONFLICT", "This was cancelled, so there's nothing to answer.")
   }
   const ahead = events.filter((date) => isAhead(date, now))
+  const step = stepOf(booking, booking, said)
   const refusal = whyNotIn(loaded, ahead, now, { isByStaff: true })
-  if (refusal && (refusal.code !== "FULL" || (said === "yes" && booking.status === "invited"))) {
+  if (refusal && (refusal.code !== "FULL" || step === "comeIn")) {
     refuse(refusal)
   }
   const comment = typed ?? null
   if (isHeldFor(booking, booking)) {
     requireYesOrNo({ answer: said, proposedTime })
-    if (said === "no") {
-      endMember(draft, opened, { status: "cancelled", reason: comment })
-      return
-    }
+  }
+  if (step === "giveUp") {
+    endMember(draft, opened, { status: "cancelled", reason: comment })
+    return
   }
   if (proposedTime) {
     refuseInput("This is about all of a class, so there's no time to propose.", ["proposedTime"])
   }
-  if (booking.status === "offered" && said === "yes") {
+  if (step === "take") {
     await readNumbers(draft, [booking.userId].filter(isPresent))
     if (timeZone !== undefined && timeZone !== booking.timeZone) {
       changeBooking(draft, booking, { timeZone })
@@ -307,9 +299,11 @@ export async function answerInvitation(
     work: async (draft, opened, input) => {
       const { booking, events } = opened
       const inClass = classOf(opened)
-      const isOffered = events.some(({ place }) => isHeldFor(booking, place))
+      // In a class as a whole their booking says what they have, and not a date that started before they had it.
+      const has = inClass ? [booking] : events.map(({ place }) => place)
+      const isOffered = has.some((one) => isHeldFor(booking, one))
       if (!booking.isInvited && !isOffered) {
-        const hadOne = events.some(({ place }) => place.endedBy === "notConfirmed")
+        const hadOne = has.some(({ endedBy }) => endedBy === "notConfirmed")
         refuse(
           hadOne
             ? { code: "CLOSED", message: "The place wasn't confirmed in time, so it went to someone else." }

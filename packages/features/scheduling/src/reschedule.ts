@@ -438,8 +438,7 @@ export async function requestReschedule(
         }
         // A place stays theirs without the time. Someone who only asked for one is told no.
         const isAsked = place.status === "pending"
-        const free = { busyFrom: null, busyTo: null, answerBy: null }
-        setPlace(draft, loaded, place, { ...free, ...(isAsked ? { status: "declined", ...ending } : {}) })
+        setPlace(draft, loaded, place, { answerBy: null, ...(isAsked ? { status: "declined", ...ending } : {}) })
       } else {
         changePlace(draft, place, {})
       }

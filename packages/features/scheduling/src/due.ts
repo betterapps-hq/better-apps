@@ -11,7 +11,7 @@ import { watch } from "./places.js"
 import type { Reminder } from "./records.js"
 import { eventModel, type EventRow } from "./schema.js"
 import { momentOfReminder, nextDue, sendWhenDue } from "./timers.js"
-import { closeClass, closeDates, endWaiting } from "./waitlist.js"
+import { closeClass, closeDates, endWaiting, tellWhoWaited } from "./waitlist.js"
 import { endMember } from "./wholeClass.js"
 
 /** Sends an event's reminders that are due, closes its waitlist when that's due, and sets the timer for what's next. */
@@ -25,9 +25,7 @@ export async function runTimer(engine: Engine, { eventId, dueAt }: SchedulingEve
     const { event } = loaded
     // Someone can move the event at this moment. This has its number then too, so one of the two starts over.
     logEvent(draft, event, "due")
-    if (loaded.crowd.late > 0) {
-      send(draft, "waitlist.continue", { eventIds: [event.id] }, { isInternal: true })
-    }
+    tellWhoWaited(draft, loaded)
     // Until a host has said yes, there's nothing to remind anyone of.
     const isRequest = loaded.hosts.some(({ answerBy }) => answerBy !== null)
     // Nobody needs to hear that something is about to start once it has.

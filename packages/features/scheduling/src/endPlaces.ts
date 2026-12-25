@@ -75,7 +75,7 @@ function endIn(draft: Draft, { dates, isOn, hold, people }: InOneEvent, { status
     const { place, booking } = loaded
     loaded.ranOut = null
     loaded.hasEnded = false
-    setPlace(draft, loaded, place, { status, busyFrom: null, busyTo: null, answerBy: null, ...ending })
+    setPlace(draft, loaded, place, { status, answerBy: null, ...ending })
     logEvent(draft, event, status, { bookingId: booking.id })
   }
   if (isOn && hold !== null) {

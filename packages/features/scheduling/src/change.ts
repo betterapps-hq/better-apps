@@ -28,6 +28,24 @@ type NewMessage = {
   isNobodys: boolean
 }
 
+/**
+ * When someone's place is, and when it keeps them busy. Both are copies, so nobody has to look at the event to find
+ * them. Nothing sets them by hand: `setPlace` works out when they're busy, and `changeEvent` takes the start along.
+ */
+type Times = "startTime" | "busyFrom" | "busyTo"
+type Never<Key extends string> = { [_ in Key]?: never }
+
+/** What a change can say of a place, apart from its status. That goes together with its times. */
+export type PlaceUpdate = Partial<Omit<AttendeeRow, "status" | "eventId" | Times>> & Never<"status" | "eventId" | Times>
+
+/** What changes in the rows of many people at once. A status, or another event, brings its times. */
+export type EveryonesUpdate = Partial<Omit<AttendeeRow, "status" | "eventId" | Times>> &
+  (
+    | (Never<"status"> & Partial<Pick<AttendeeRow, "busyFrom" | "busyTo">>)
+    | Pick<AttendeeRow, "status" | "busyFrom" | "busyTo">
+  ) &
+  (Never<"eventId" | "startTime"> | { eventId: string; startTime: Date })
+
 /** The same change to the rows of everyone in some events who has one of some statuses, besides a few. */
 type ForEveryone = {
   eventIds: Set<string>
@@ -123,9 +141,22 @@ export function change<Row extends AnyRow>(draft: Draft, model: string, row: Row
   }
 }
 
-export function changeEvent(draft: Draft, event: EventRow, update: Partial<EventRow>): void {
+/**
+ * Changes an event. When it starts at another time, the rows of everyone in it say so too, also of whoever left. Those of
+ * a series follow a part at a time, with `bringStart`.
+ */
+export function changeEvent(
+  draft: Draft,
+  event: EventRow,
+  update: Partial<EventRow>,
+  { isPartOfMany = false }: { isPartOfMany?: boolean } = {}
+): void {
   const { status, startTime = event.startTime, endTime = event.endTime } = update
-  const isMoved = startTime.getTime() !== event.startTime.getTime() || endTime.getTime() !== event.endTime.getTime()
+  const isLater = startTime.getTime() !== event.startTime.getTime()
+  const isMoved = isLater || endTime.getTime() !== event.endTime.getTime()
+  if (isLater && !isPartOfMany) {
+    addForEveryone(draft, event.id, { where: [], except: [], update: { startTime } })
+  }
   if (event.seriesId !== null && (status !== undefined || isMoved)) {
     draft.redated.add(event)
   }
@@ -136,7 +167,7 @@ export function changeSeries(draft: Draft, series: SeriesRow, update: Partial<Se
   change(draft, seriesModel, series, { ...update, updatedAt: draft.engine.now })
 }
 
-export function changePlace(draft: Draft, row: AttendeeRow, update: Partial<AttendeeRow>): void {
+export function changePlace(draft: Draft, row: AttendeeRow, update: PlaceUpdate): void {
   change(draft, attendeeModel, row, { ...update, updatedAt: draft.engine.now })
 }
 
@@ -149,6 +180,14 @@ export function changeBooking(draft: Draft, booking: BookingRow, update: Partial
  * statement, so a class with a date each week is cancelled in as many as a call.
  */
 export function changeForEveryone(
+  draft: Draft,
+  eventId: string,
+  change: { where: readonly Where[]; except: readonly string[]; update: EveryonesUpdate }
+): void {
+  addForEveryone(draft, eventId, change)
+}
+
+function addForEveryone(
   draft: Draft,
   eventId: string,
   { where, except, update }: { where: readonly Where[]; except: readonly string[]; update: Partial<AttendeeRow> }
@@ -178,6 +217,17 @@ const toStatement = ({ eventIds, except, where, update }: ForEveryone): WriteOpe
   ],
   update
 })
+
+/** Changes the rows of some people that a few conditions find, before anything else in a change. */
+export function changePlaces(draft: Draft, where: Where[], update: EveryonesUpdate): void {
+  draft.first.push({ type: "updateMany", model: attendeeModel, where, update })
+}
+
+/** Says in some rows of a date of a series when it starts now. */
+export function bringStart(draft: Draft, { startTime }: EventRow, placeIds: string[]): void {
+  const where: Where[] = [{ field: "id", operator: "in", value: placeIds }]
+  draft.first.push({ type: "updateMany", model: attendeeModel, where, update: { startTime } })
+}
 
 /** Says that a value is this change's alone, such as an idempotency key. */
 export function claim(draft: Draft, model: string, where: Where[]): void {

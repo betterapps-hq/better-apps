@@ -42,7 +42,10 @@ type Waitlist = { size: number; mustConfirm: boolean; confirmWithin: number; clo
 /** An event with seats, or a class that's booked as a whole. */
 type Room = {
   id: string
-  start: number
+  /** When its dates start, the first one first. An event has one. */
+  dates: number[]
+  /** Until when people can sign up, when that's after the first date. */
+  closesAt: number | null
   isOn: boolean
   capacity: number
   waitlist: Waitlist | null
@@ -95,7 +98,10 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     requiresConfirmation: random.isLikely(0.35),
     confirmWithin: random.pick([null, 60, 30 * 60])
   }
-  const first = Date.now() + random.pick([2, 5, 9]) * day + 10 * hour
+  const first = Date.now() + random.pick([1, 2, 5, 9]) * day + 10 * hour
+  // Some classes go on while people still sign up, so a place is held or waited for past the start of a date.
+  const every = isWhole && random.isLikely(0.6) ? day : 7 * day
+  const closesAt = isWhole && random.isLikely(0.7) ? first + random.pick([0.5, 1, 1.4, 2.5, 9]) * day : null
   const made = await api.createEvent(
     {
       title: "Epee",
@@ -104,7 +110,10 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       timeZone: "UTC",
       isPublic: true,
       hosts: [{ userId: "maya" }],
-      ...(kind === "event" ? {} : { recurrence: "FREQ=WEEKLY;COUNT=3", bookedAsWhole: isWhole }),
+      ...(kind === "event"
+        ? {}
+        : { recurrence: `FREQ=${every === day ? "DAILY" : "WEEKLY"};COUNT=3`, bookedAsWhole: isWhole }),
+      ...(closesAt === null ? {} : { closesAt: new Date(closesAt) }),
       ...settings
     },
     ada
@@ -112,9 +121,11 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   const seriesId = made.seriesId ?? ""
   const eventIds =
     kind === "event" ? [made.event.id] : (await api.listEvents({ seriesId, limit: 10 }, ada)).events.map(({ id }) => id)
+  const starts = eventIds.map((_, index) => first + index * every)
   const rooms: Room[] = (isWhole ? [seriesId] : eventIds).map((id, index) => ({
     id,
-    start: first + index * 7 * day,
+    dates: isWhole ? starts : [starts[index]!],
+    closesAt,
     isOn: true,
     ...settings
   }))
@@ -128,7 +139,10 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     heard.set(key, (heard.get(key) ?? 0) + 1)
   }
 
-  const closes = ({ start, waitlist }: Room) => (waitlist ? start - waitlist.closeBefore * minute : null)
+  /** When its next date starts, or `null` once the last one has. */
+  const next = ({ dates }: Room) => dates.find((start) => start > Date.now()) ?? null
+  const closes = ({ dates, closesAt: until, waitlist }: Room) =>
+    waitlist && Math.min(Math.max(...dates), Math.max(dates[0]!, until ?? 0) - waitlist.closeBefore * minute)
   const isClosed = (room: Room) => (closes(room) ?? 0) <= Date.now()
   const placesIn = (room: Room) => people.flatMap(({ has }) => has.get(room) ?? [])
   const taken = (room: Room) => placesIn(room).filter(hasSeat).length
@@ -186,7 +200,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       Object.assign(place, { status: "offered", answerBy })
       tell("offered", person, room)
     } else if (!isAgreed && room.requiresConfirmation && !person.isInvited) {
-      const answerBy = Math.min(room.start, now + (room.confirmWithin ?? Infinity) * minute)
+      const answerBy = Math.min(next(room)!, now + (room.confirmWithin ?? Infinity) * minute)
       Object.assign(place, { status: "pending", answerBy })
     } else {
       Object.assign(place, { status: "confirmed", answerBy: null })
@@ -216,10 +230,20 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     }
     return waiting(room).length >= room.waitlist.size ? "FULL" : "waits"
   }
-  /** What signing up for a room does for someone who isn't in it. */
-  const entry = (room: Room, { waitlist, allowConflicts = false }: { waitlist: boolean; allowConflicts?: boolean }) => {
+  /** What signing up for a room does for someone who isn't in it. A host's yes, or their invitation, is good for longer. */
+  const entry = (
+    room: Room,
+    {
+      waitlist,
+      allowConflicts = false,
+      isAsked = false
+    }: { waitlist: boolean; allowConflicts?: boolean; isAsked?: boolean }
+  ) => {
     if (!room.isOn) {
       return "CONFLICT"
+    }
+    if (!isAsked && (room.closesAt ?? room.dates[0]!) <= Date.now()) {
+      return "CLOSED"
     }
     if (seats(room) > 0 || allowConflicts) {
       return "ok"
@@ -228,7 +252,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   }
   const enter = (person: Person, room: Room, how: string, { isAgreed = false } = {}) => {
     const isAsked = room.requiresConfirmation && !isAgreed && how === "ok"
-    const answerBy = Math.min(room.start, Date.now() + (room.confirmWithin ?? Infinity) * minute)
+    const answerBy = Math.min(next(room)!, Date.now() + (room.confirmWithin ?? Infinity) * minute)
     const status = isAsked ? "pending" : "confirmed"
     turns += 1
     person.has.set(room, {
@@ -284,15 +308,21 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       )
       if (isWhole) {
         const wanted = model[0]![1]
+        // A date that has started keeps what they had there, apart from what they only hoped for.
+        const said = events.filter(
+          ({ status, startTime }) =>
+            startTime.getTime() > Date.now() || ["pending", "offered", "waitlisted"].includes(status)
+        )
         compare(
           `${about}: dates of ${person.name}`,
-          events.map(({ status }) => status),
-          events.map(() => wanted)
+          said.map(({ status }) => status),
+          said.map(() => wanted)
         )
       }
     }
-    for (const room of rooms.filter(({ isOn }) => isOn)) {
-      const { event } = await api.getEvent({ eventId: isWhole ? eventIds[0]! : room.id }, ada)
+    for (const room of rooms.filter((one) => one.isOn && next(one) !== null)) {
+      const nextId = eventIds[room.dates.indexOf(next(room)!)]!
+      const { event } = await api.getEvent({ eventId: isWhole ? nextId : room.id }, ada)
       const { coming } = event
       const { seatsLeft, waitlisted } = isWhole ? (await api.getSeries({ seriesId }, ada)).series : event
       const isComing = placesIn(room).filter(({ status }) => status === "confirmed").length
@@ -326,7 +356,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       )
       if (mine && place && room.isOn) {
         // Someone who was only invited still needs a seat, or waits for one.
-        const how = place.status === "invited" ? entry(room, { waitlist }) : "ok"
+        const how = place.status === "invited" ? entry(room, { waitlist, isAsked: true }) : "ok"
         compare(`${about} with ${place.status}: answer`, [real.code], [how === "waits" ? "ok" : how])
         compare(`${about}: booking`, [real.result?.booking.id ?? mine.id], [mine.id])
         count(`again ${place.status} ${how}`)
@@ -468,7 +498,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       const name = `G${(guests += 1)}`
       const how = { waitlist: random.isLikely(0.5), allowConflicts: random.isLikely(0.5) }
       const real = await outcome(api.book({ ...target(room), ...how, person: { name } }, ada))
-      const wanted = entry(room, how)
+      const wanted = entry(room, { ...how, isAsked: true })
       compare(`${about} ${JSON.stringify(how)}: answer`, [real.code], [wanted === "waits" ? "ok" : wanted])
       count(`add ${wanted}`)
       if (real.result) {
@@ -504,7 +534,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         ? api.updateEvent({ eventId: room.id, ...change }, ada)
         : api.updateSeries({ seriesId, ...change }, ada))
       // A date that was cancelled, and whose time is over since, is left as it was.
-      const reached = rooms.filter(({ start }) => start > Date.now())
+      const reached = rooms.filter((one) => next(one) !== null)
       // Nobody left yet when a waitlist opens again at once.
       reached.filter(({ isOn }) => isOn && action === "waitlist").forEach(undoExpiry)
       reached.forEach((one) => Object.assign(one, change))
@@ -514,14 +544,15 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         return
       }
       const soonest = Math.ceil(Date.now() / minute) * minute + hour
-      const start = Math.max(soonest, room.start + random.pick([-2 * day, -hour, hour, day]))
+      const before = next(room)!
+      const start = Math.max(soonest, before + random.pick([-2 * day, -hour, hour, day]))
       const startTime = new Date(start)
       await (isWhole
         ? api.updateSeries({ seriesId, startTime }, ada)
         : api.updateEvent({ eventId: room.id, startTime }, ada))
-      const isLater = start !== room.start
+      const isLater = start !== before
       undoExpiry(room)
-      room.start = start
+      room.dates = room.dates.map((one) => (one >= before ? one + start - before : one))
       count(action)
       for (const person of people) {
         const place = person.has.get(room)
@@ -534,7 +565,8 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         }
       }
     } else if (action === "off") {
-      if (!room.isOn) {
+      // A class that's under way isn't cancelled as a whole. What's left of it is.
+      if (!room.isOn || room.dates[0]! <= Date.now()) {
         return
       }
       await (isWhole ? api.cancelSeries({ seriesId }, ada) : api.cancelEvent({ eventId: room.id }, ada))
@@ -548,9 +580,9 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         end(place, "cancelled")
       }
     } else if (action === "back" && !room.isOn && !isWhole) {
-      const startTime = new Date(Math.max(room.start, Date.now() + 3 * hour))
+      const startTime = new Date(Math.max(room.dates[0]!, Date.now() + 3 * hour))
       await api.updateEvent({ eventId: room.id, status: "scheduled", startTime }, ada)
-      Object.assign(room, { isOn: true, start: startTime.getTime() })
+      Object.assign(room, { isOn: true, dates: [startTime.getTime()] })
       count(action)
     }
   }
@@ -559,7 +591,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   const byHosts = ["promote", "promote", "decide", "decide", "add", "invite", "seats", "waitlist", "confirming", "move"]
   for (let step = 0; step < 40; step += 1) {
     vi.setSystemTime(Date.now() + 1000 + random.pick([0, 0, 0, 0.1, 0.1, 0.2, 1, 5, 15]) * hour)
-    if (rooms.some(({ isOn, start }) => isOn && start <= Date.now())) {
+    if (rooms.some((one) => one.isOn && next(one) === null)) {
       break
     }
     runOut()
@@ -569,8 +601,12 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     const common = random.isLikely(0.55) ? byPeople : byHosts
     const isOff = rooms.some(({ isOn }) => !isOn)
     const some = random.isLikely(isOff ? 0.6 : 0.97) ? common : [isOff ? "back" : "off"]
-    const isHeld = people.some(({ has }) => [...has.values()].some(({ status }) => status === "offered"))
-    const usual = isHeld && random.isLikely(0.5) ? "answer" : random.pick(some)
+    const statuses = new Set(people.flatMap(({ has }) => [...has.values()].map(({ status }) => status)))
+    // Places are held and answered often, or the short run would hardly try that.
+    const [, likely] = [["offered", "answer"] as const, ["waitlisted", "leave"] as const].find(([status]) =>
+      statuses.has(status)
+    ) ?? [null, null]
+    const usual = likely && random.isLikely(0.6) ? likely : random.pick(some)
     const action = kind === "dates" && random.isLikely(0.15) ? "join all" : usual
     const about = `seed ${seed}, a ${kind}, step ${step}, ${action}`
     await look(`${about}, before`)
@@ -581,8 +617,8 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       const places = [...has].map(([room, { status, turn }]) => `${rooms.indexOf(room)} ${status} ${turn ?? ""}`)
       return `${name}${isInvited ? " (invited)" : ""} ${places.join(" ")}`
     })
-    const about2 = rooms.map(({ capacity, start, isOn, waitlist }) =>
-      JSON.stringify([capacity, new Date(start), isOn, waitlist])
+    const about2 = rooms.map(({ capacity, dates, closesAt: until, isOn, waitlist }) =>
+      JSON.stringify([capacity, dates.map((start) => new Date(start)), until && new Date(until), isOn, waitlist])
     )
     steps.push(`${new Date().toISOString()} ${action}: ${line.join(", ")}; ${about2.join(", ")}`)
     await look(about)

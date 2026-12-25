@@ -195,7 +195,8 @@ function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: 
   }
   const isMoved = isLater || isLonger
   if (changed.length > 0 || changesIn(event, update).length > 0) {
-    changeEvent(draft, event, { ...update, ...(changed.length > 0 && isOn(date) ? { reason } : {}) })
+    const why = changed.length > 0 && isOn(date) ? { reason } : {}
+    changeEvent(draft, event, { ...update, ...why }, { isPartOfMany: true })
     logEvent(draft, event, isMoved ? "rescheduled" : "updated")
     setTimer(draft, { event, series: { series } })
   }
@@ -206,16 +207,13 @@ function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: 
   return { date, changed, previous, isMoved, added, removed, heldUntil, isWaitedFor }
 }
 
-/** Says when the hosts of a date that moved are busy. They agreed to the time by picking it, so nobody waits for them. */
+/** Takes the hosts of a date that moved along. They agreed to the time by picking it, so nobody waits for them. */
 function moveHosts(draft: Draft, date: HostedEvent): void {
-  const { event, hosts } = date
-  if (!isOn(date)) {
-    hosts.forEach((host) => changePlace(draft, host, { startTime: event.startTime }))
-    return
-  }
-  clearRequest(draft, date)
-  for (const host of hosts.filter(({ answerBy }) => answerBy !== null)) {
-    changePlace(draft, host, { answerBy: null })
+  if (isOn(date)) {
+    clearRequest(draft, date)
+    for (const host of date.hosts.filter(({ answerBy }) => answerBy !== null)) {
+      changePlace(draft, host, { answerBy: null })
+    }
   }
   occupyHosts(draft, date)
 }

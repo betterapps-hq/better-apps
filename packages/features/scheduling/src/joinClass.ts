@@ -1,5 +1,6 @@
 // Signing up for a class that's booked as a whole.
 import { findInClass } from "./alreadyIn.js"
+import { stepAgain } from "./answerStep.js"
 import type { NewBooking } from "./booker.js"
 import { changeBooking, changePlace, claim, logSeries, send, type Draft } from "./change.js"
 import { isPresent, requireActor } from "./engine.js"
@@ -73,7 +74,7 @@ async function joinAgain(
   // the one that this change takes.
   const loaded = requireClass(known)
   const said = { answer: "yes", comment: null, answeredAt: now } as const
-  if (booking.status !== "invited") {
+  if (stepAgain(booking, entering) === "take") {
     if (booking.status === "waitlisted" && loaded.crowd && loaded.crowd.taken >= loaded.crowd.most) {
       refuse({ code: "FULL", message: "This is full." })
     }
@@ -95,7 +96,7 @@ async function joinAgain(
   const ahead = crowd?.waiting ?? 0
   logSeries(draft, series, "answered", { bookingId: booking.id })
   const waitNumber = series.lastNumber
-  setMember(draft, loaded, { booking, events }, { status: "waitlisted", waitNumber }, { ...said, waitNumber })
+  setMember(draft, loaded, known, { status: "waitlisted", waitNumber }, { ...said, waitNumber })
   events.forEach((date) => Object.assign(date, { ahead }))
   send(draft, "waitlist.joined", aboutWaiting(engine, known, directory, aheadIn(events, now)))
 }
@@ -117,8 +118,7 @@ export async function joinClass(draft: Draft, { opened, wanted, readOwn, enterin
     (aheadIn(dates, engine.now).length > 0 ? await findInClass(engine, series.id, booker.userId) : null)
   const known = bookingId === null ? null : await loadBooking(engine, bookingId)
   const status = known?.booking.status
-  const isAsked = status === "invited" || status === "offered" || (status === "waitlisted" && entering.allowConflicts)
-  if (known && !isAsked && series.status === "scheduled") {
+  if (known && !stepAgain(known.booking, entering) && series.status === "scheduled") {
     return known
   }
   if (!opened.canBook && status !== "offered") {

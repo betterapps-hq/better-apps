@@ -345,6 +345,12 @@ each is there for a search or a check that would be slow or wrong without it:
   a default schedule has a `defaultKey`.
 - **Each is written in the same write as what it copies**, so the two never differ. Only a `lastTurnAt` that goes back
   is written just after it. A test compares them after hundreds of random changes.
+- **One function works out when someone is busy**, from their status and their event, and one takes the `startTime` of
+  everyone's rows along when an event moves. The types refuse a change that sets either by hand.
+- **What someone has in a class booked as a whole is for their booking to say.** Their row on a date either says the
+  same or is over, and one function writes both. When a date starts while they're still waiting, or a place is held for
+  them, that date is over for them as soon as they get a place, leave or are told it's too late. So nothing from an old
+  date can end what they have by then.
 - **An event's own `title`, `description`, `timeZone` and `settings` aren't copies to keep up.** They're what was
   booked, and stay as they were when the event type changes. Neither are an event's own resources and hosts, which start
   as its class's and can change alone.
@@ -537,7 +543,7 @@ repeats.** Their tests run real bookings on SQLite, with the reads and writes of
 | A held place has run out, and a late yes, two new people and the timer come at once          | The yes is refused, and the place is held for whoever was next                                                                                                     |
 | Someone says yes twice to a held place while it's taken back, or the event moves             | They have the place or not, and hear of it once at most                                                                                                            |
 | A host adds someone to a full class while a place goes to someone waiting                    | The first in line gets the place, or keeps their turn                                                                                                              |
-| 20 random events and classes with a waitlist                                                 | Who's in, who waits, their turns and every message are what a second calculation gives                                                                             |
+| 20 random events and classes with a waitlist, also while the dates of a class go by          | Who's in, who waits, their turns and every message are what a second calculation gives                                                                             |
 | 40 people wait for a class of 52 dates, and it gets more places, on D1's free plan           | Under 50 queries for each call and each message, also while someone leaves and someone joins                                                                       |
 
 **How long open times take**, on SQLite with 142,800 events and 1.6 million rows of people, on one computer. With half

@@ -2,6 +2,7 @@
 import { isStaff, openEvent, ownPlacesIn } from "./access.js"
 import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields.js"
 import { placesOfOne } from "./alreadyIn.js"
+import { stepAgain } from "./answerStep.js"
 import { placeBooker, readBooker, sendNew, whoBooks, type BookInput, type NewBooking } from "./booker.js"
 import { changeBooking, changePlace, logEvent, send, type Draft } from "./change.js"
 import { isPresent, unique, type Engine } from "./engine.js"
@@ -59,17 +60,13 @@ function waitFor(draft: Draft, loaded: BookedEvent): void {
 
 /** What booking an event again does for someone who's part of it: nothing, when they have their place already. */
 export function entryAgain(loaded: BookedEvent, now: Date, entering: Entering): Entry | null {
-  switch (loaded.place.status) {
-    case "invited":
-      return entryTo(loaded, now, entering)
-    case "offered":
-      return { refusal: null, waits: false }
-    case "waitlisted":
-      // A host can let someone in who's waiting, past everyone who came before them.
-      return entering.allowConflicts ? { refusal: whyNotCome(loaded, now, entering), waits: false } : null
-    default:
-      return null
+  const step = stepAgain(loaded.place, entering)
+  if (step === "comeIn") {
+    return entryTo(loaded, now, entering)
   }
+  // A place that's held for them is a seat they have.
+  const isTheirs = loaded.place.status === "offered"
+  return step && { refusal: isTheirs ? null : whyNotCome(loaded, now, entering), waits: false }
 }
 
 /**

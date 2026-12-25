@@ -265,9 +265,8 @@ export async function updateEvent(
       // Someone whom a host told no, and who still waited for another time.
       const back = people.map(({ place }) => place).filter((place) => place.status === "declined")
       for (const place of back) {
-        const { startTime: busyFrom, endTime: busyTo } = event
-        const time = { startTime: busyFrom, busyFrom, busyTo, answerBy: null, reason }
-        setPlace(draft, loaded, place, { ...time, status: "confirmed", endedBy: null, endedById: null })
+        const ending = { endedBy: null, endedById: null }
+        setPlace(draft, loaded, place, { status: "confirmed", answerBy: null, reason, ...ending })
       }
       const except = [...gone.map(({ place }) => place), ...back]
       bringEveryone(draft, loaded, people, { reason, isMoved, except })

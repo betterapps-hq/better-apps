@@ -272,6 +272,13 @@ function checkWhole(
   }
   for (const booking of own) {
     const theirs = places.filter(({ bookingId }) => bookingId === booking.id)
+    // A date that has started keeps who was in it. Whatever someone still hopes for is the same everywhere.
+    for (const { status, answerBy } of theirs) {
+      const isHope = ["pending", "offered", "waitlisted"].includes(status)
+      if (isHope && (status !== booking.status || answerBy !== booking.answerBy)) {
+        problems.push(`a ${booking.status} booking still has a date that's ${status} until ${answerBy}`)
+      }
+    }
     for (const event of left) {
       const row = theirs.find(({ eventId }) => eventId === event.id)
       if (!row) {
