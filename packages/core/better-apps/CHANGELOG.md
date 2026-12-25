@@ -1,8 +1,16 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Fri, 25 Dec 2026 18:35:36 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 20:09:10 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.8.3
+
+Fri, 25 Dec 2026 20:09:10 GMT
+
+### Patches
+
+- The client sends a call's query in browsers without `URLSearchParams.size` (ajcraswell@gmail.com)
 
 ## 0.8.2
 

@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "The client sends a call's query in browsers without `URLSearchParams.size`",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
