@@ -1120,6 +1120,40 @@ describe("drizzleAdapter", () => {
     await database.close?.()
   })
 
+  it("keeps the order of updates when the schema fills in a unique field", async () => {
+    const database = await databases[0]!.connect()
+    const db = database.db as unknown as { run: (query: SQL) => Promise<unknown> }
+    await db.run(sql`create table versioned (id text primary key, body text not null, version text unique)`)
+    const versioned = sqliteTable("versioned", {
+      id: text("id").primaryKey(),
+      body: text("body").notNull(),
+      version: text("version").unique()
+    })
+    const versions = ["third", "second"]
+    const fields = {
+      body: { type: "string", required: true },
+      version: { type: "string", required: false, unique: true, onUpdate: () => versions.shift() ?? null }
+    } as const
+    const adapter = createDatabaseAdapter({
+      database: drizzleAdapter(database.db, { provider: "sqlite", schema: { versioned } }),
+      features: [{ id: "versioned", schema: { versioned: { fields } } }]
+    })
+    const rows = [
+      { id: "a", body: "Hi", version: "first" },
+      { id: "b", body: "Hi", version: "second" }
+    ]
+    await adapter.batch([{ type: "createMany", model: "versioned", data: rows }])
+    // The first of them gives up the version that the second one gets.
+    const change = (id: string) => ({
+      type: "updateMany" as const,
+      model: "versioned",
+      where: [{ field: "id", value: id }],
+      update: { body: "Hello" }
+    })
+    expect(await adapter.batch([change("b"), change("a")])).toEqual([1, 1])
+    await database.close?.()
+  })
+
   it.each([
     ["numbers", integer("id").primaryKey()],
     ["a type of the app's own", ownId("id").primaryKey()]
