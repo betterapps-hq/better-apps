@@ -259,14 +259,17 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       const isFree = areFree(start, eventType.durationMinutes)
       const isAhead = start * 60_000 > now
       const whatShouldHappen = (): string[] => {
-        if (!isAhead || (eventType.capacity ?? Infinity) < seats) {
-          return [...(isAhead ? [] : ["CLOSED"]), ...((eventType.capacity ?? Infinity) < seats ? ["FULL"] : [])]
+        if (!isAhead) {
+          return ["CLOSED"]
         }
         if (mine && others.some((other) => !hasUser(mine, other) && !mine.hosts.has(other))) {
           return ["CONFLICT"]
         }
         if (mine) {
           return [own?.status === "invited" && seatsOf(mine) === 0 ? "FULL" : "ok"]
+        }
+        if (!roomy && (eventType.capacity ?? Infinity) < seats) {
+          return ["FULL"]
         }
         if (roomy || isOpen) {
           return [isFree ? "ok" : "TAKEN"]

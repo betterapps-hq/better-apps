@@ -259,9 +259,6 @@ async function bookSlot(
   const isOver = whoseConflicts(engine, opened, input)
   const others = attendeeIds.filter((userId) => userId !== booker.userId)
   const { capacity } = row.settings
-  if (capacity !== null && capacity <= others.length) {
-    refuse({ code: "FULL", message: "That's more people than fit." })
-  }
   const wanted: NewBooking = {
     booker,
     additionalFields,
@@ -277,6 +274,10 @@ async function bookSlot(
     const joined = await pickSeat(engine, found, seating, false)
     if (joined) {
       return { joined }
+    }
+    // An event that's there already keeps its own seats, also when its event type has fewer now.
+    if (capacity !== null && capacity <= others.length) {
+      refuse({ code: "FULL", message: "That's more people than fit." })
     }
     try {
       // With a full event at that time, a host lets them into that one rather than have two at once.
