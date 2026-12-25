@@ -2,6 +2,7 @@ import { organization } from "@schema"
 import type { Actor } from "better-apps"
 import { db, eq } from "void/db"
 import { isManager } from "../server/features"
+import { linkAddress } from "../server/linkAddress"
 import { subjectTypes, type SchedulingRecords } from "./feature"
 import { findRecord } from "./store.server"
 import type { StandInRecord } from "./types"
@@ -42,6 +43,13 @@ export async function pageUrl(orgId: string, path: string): Promise<string> {
   }
   const [found] = await db.select({ slug: organization.slug }).from(organization).where(eq(organization.id, orgId))
   return `${appUrl.origin}/book/${found?.slug ?? orgId}${path}`
+}
+
+/** Where an organization's links open: on its own domain when one is ready, and on the app's address for links otherwise. */
+export async function linksUrl(orgId: string): Promise<string> {
+  const { linkHosts } = await import("../server/app.server")
+  const { appUrl } = await import("../server/url")
+  return (await linkHosts.hosts.origin({ orgId })) ?? linkAddress(appUrl).baseUrl
 }
 
 /** What links and files ask about event types, classes and bookings. */

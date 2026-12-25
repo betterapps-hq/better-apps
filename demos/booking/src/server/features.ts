@@ -5,6 +5,7 @@ import type { Actor } from "better-apps"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { schedulingStandIn, subjectTypes, type SchedulingRecords } from "../scheduling/feature.ts"
+import { linkAddress } from "./linkAddress.ts"
 import { localDns } from "./localDns.ts"
 
 /** The largest file, in bytes. */
@@ -35,12 +36,17 @@ export const isManager = (actor: Pick<Actor, "roles">) =>
 /** The app's features, and the hosts its short links open on. */
 export function createFeatures({ url, zone, hostnames, storage, secret, records }: FeatureOptions) {
   const local = "dns" in hostnames ? hostnames : null
+  const links = linkAddress(url)
 
   /**
-   * Where links open: on the app's own address, and on an organization's domains once they're ready. On your machine, a
-   * domain such as `book.example.com` opens at `book.example.com.booking.localhost`.
+   * Where links open: on `btap.app`, and on an organization's domains once they're ready. On your machine, a domain such
+   * as `book.example.com` opens at `book.example.com.booking.localhost`.
    */
-  const linkHosts = domainHosts({ url, ...(local ? { localSuffix: url.hostname } : {}) })
+  const linkHosts = domainHosts({
+    url,
+    hostnames: [new URL(links.baseUrl).hostname],
+    ...(local ? { localSuffix: url.hostname } : {})
+  })
   const { hosts } = linkHosts
 
   const shared = { url: records.urlOf, canShare: records.canShare, metadata: linkNotes }
@@ -61,7 +67,7 @@ export function createFeatures({ url, zone, hostnames, storage, secret, records 
           // The link a guest opens their booking with. Only the app makes one.
           [subjectTypes.booking]: { url: records.urlOf, canShare: () => false }
         },
-        baseUrl: url.origin,
+        ...links,
         hosts,
         source: { param: "via" }
       }),

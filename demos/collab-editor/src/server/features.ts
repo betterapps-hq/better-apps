@@ -13,6 +13,7 @@ import { canComment, canWrite, invitedRoles, isOwner } from "../spaces/roles.ts"
 import { spaceSubject } from "../subjects.ts"
 import type { PageRooms } from "../text/rooms"
 import { pageTexts } from "../text/textFeature.ts"
+import { linkAddress } from "./linkAddress.ts"
 
 /** The largest file, in bytes. */
 const maxSize = 10 * 1024 * 1024
@@ -126,14 +127,15 @@ export function createFeatures(options: FeatureOptions) {
     shortLinks({
       subjects: {
         space: {
-          url: ({ subjectId }) => `/join/${subjectId}`,
+          // On the app's address, since the link opens on another one.
+          url: ({ subjectId }) => `${url.origin}/join/${subjectId}`,
           canShare: ({ actor }) => canWrite(actor),
           metadata: invitation
         }
       },
-      baseUrl: url.origin,
+      ...linkAddress(url),
       canManage: ({ actor }) => canWrite(actor),
-      notFound: () => new Response(null, { status: 302, headers: { location: "/join" } })
+      notFound: () => new Response(null, { status: 302, headers: { location: `${url.origin}/join` } })
     })
   ] as const
 }

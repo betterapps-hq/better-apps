@@ -23,8 +23,8 @@ const users = [
   { id: "mae", name: "Mae Jemison", orgId: "globex", roles: ["owner"] }
 ]
 
-/** The app with its rooms in memory, and what each tab that got into a page's text may do there. */
-async function setup(guests: boolean) {
+/** The app at an address, with its rooms in memory, and what each tab that got into a page's text may do there. */
+function setupAt(appUrl: URL) {
   const passes: Pass[] = []
   const rooms: PageRooms = {
     admit: async (_pageId, pass) => {
@@ -41,7 +41,7 @@ async function setup(guests: boolean) {
     users,
     subjects: createSubjects({ spacesOf }),
     features: createFeatures({
-      url,
+      url: appUrl,
       storage: memoryStorage(),
       secret: "a".repeat(32),
       presence: localPresence(),
@@ -49,6 +49,12 @@ async function setup(guests: boolean) {
       spacesOf
     })
   })
+  return { app, identity, passes }
+}
+
+/** The app, and how people and links get into its pages. */
+async function setup(guests: boolean) {
+  const { app, identity, passes } = setupAt(url)
   /** Opens a new link for a role in a browser with these cookies, and returns the one it has after that. */
   async function openLink(role: Invitation["role"], cookie = "") {
     const metadata: Invitation = { role, guests }
@@ -110,6 +116,32 @@ it("only lets someone with an invite link watch, even when joining would let the
   expect(await open("open-day", { hasLink: true })).toEqual({ room: true, text: true })
   expect(await open("open-day", { userId: "mae", hasLink: true })).toEqual({ room: true, text: true })
   expect(passes).toEqual([{ canWrite: false }, { canWrite: false }])
+})
+
+it("shares invite links on btap.app, and lets whoever opens one watch in the app", async () => {
+  const appUrl = new URL("http://pages.localhost:4200")
+  const { app, identity } = setupAt(appUrl)
+  const link = await app.api.shortLinks.create(
+    { target: spaceSubject("acme"), owner: "org", grantsView: true, metadata: { role: "viewer", guests: true } },
+    { actor: identity.actor("ada") }
+  )
+  expect(link.shortUrl).toBe(`http://btap.app.pages.localhost:4200/s/${link.code}`)
+
+  const opened = await app.handler(new Request(link.shortUrl ?? ""))
+  expect(opened?.headers.get("location")).toBe("http://pages.localhost:4200/join/acme")
+  const cookies = opened?.headers.getSetCookie() ?? []
+  // Browsers keep these for the app too only when they name its host.
+  expect(cookies.map((cookie) => /; Domain=([^;]+)/.exec(cookie)?.[1])).toEqual(["pages.localhost", "pages.localhost"])
+
+  const cookie = cookies.map((value) => value.split(";")[0]).join("; ")
+  const page = new Request(new URL("/pages/open-day", appUrl), { headers: { cookie } })
+  await expect(app.api.texts.open({ pageId: "open-day" }, { request: page })).resolves.toBeDefined()
+})
+
+it("sends a link that doesn't work to the app", async () => {
+  const { app } = setupAt(new URL("http://pages.localhost:4200"))
+  const opened = await app.handler(new Request("http://btap.app.pages.localhost:4200/s/made-up"))
+  expect(opened?.headers.get("location")).toBe("http://pages.localhost:4200/join")
 })
 
 it.each<{ who: string; guests?: boolean; pageId?: string; visit: Visit }>([

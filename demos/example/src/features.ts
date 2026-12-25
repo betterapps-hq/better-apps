@@ -15,8 +15,10 @@ import { shortLinks } from "@better-apps/short-links"
 import { BetterAppsError, defineAction, defineFeature, type SubjectDefinition } from "better-apps"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
+import { appUrl } from "./app-url.ts"
 import { richText } from "./comment-format.ts"
 import { folderStorage } from "./folder-storage.server.ts"
+import { linkAddress } from "./link-address.ts"
 
 /** A note as the home page shows it. */
 export interface Note {
@@ -181,32 +183,28 @@ const approvalReasons = defineFeature({
   }
 })
 
-/** Where the app answers: `BETTER_AUTH_URL`, or the dev server's or preview's address on your machine. */
-const appUrl = new URL(
-  process.env.BETTER_AUTH_URL ??
-    (process.env.NODE_ENV === "production" ? "http://127.0.0.1:4191" : "http://127.0.0.1:4190")
-)
-
 /** The workspace's subdomains go under it, and its custom domains open in the dev server under it too. */
 const zone = "better-invoices.localhost"
 
+const links = linkAddress(appUrl)
+
 /**
- * Where the workspace's links open: on the app's own address, and on the workspace's domains once they're ready. The
- * custom domains it owns, such as `go.acme.com`, open in the dev server at `go.acme.com.better-invoices.localhost`.
+ * Where the workspace's links open: on `btap.app`, and on the workspace's domains once they're ready. The custom
+ * domains it owns, such as `go.acme.com`, open in the dev server at `go.acme.com.better-invoices.localhost`.
  * Short links never import domains, so `better-apps.server.ts` connects them once the app exists.
  */
 export const linkHosts = domainHosts({
   url: appUrl,
-  hostnames: ["127.0.0.1", "localhost"],
+  hostnames: [new URL(links.baseUrl).hostname, "127.0.0.1", "localhost"],
   localSuffix: zone
 })
 
 /**
- * Short links to invoices, at `/s/{code}` on the app and on the workspace's domains once they're ready. Whoever can see
- * an invoice can share it, and a link can let anyone who has it see the invoice without signing in, and comment on it
- * when its `metadata` says so. Invoices open on the app's own address, where people are signed in, even from a link on a workspace domain. This app has no organizations,
- * so a ready domain opens every link. Links are shared on the workspace's primary domain once it's ready, or else on its
- * first ready domain.
+ * Short links to invoices, at `/s/{code}` on `btap.app` and on the workspace's domains once they're ready. Whoever can
+ * see an invoice can share it, and a link can let anyone who has it see the invoice without signing in, and comment on
+ * it when its `metadata` says so. Invoices open on the app's own address, where people are signed in, whichever address
+ * the link is on. This app has no organizations, so a ready domain opens every link. Links are shared on the workspace's
+ * primary domain once it's ready, or else on its first ready domain.
  */
 const invoiceLinks = shortLinks({
   subjects: {
@@ -216,7 +214,7 @@ const invoiceLinks = shortLinks({
       metadata: z.object({ canComment: z.boolean() })
     }
   },
-  baseUrl: appUrl.origin,
+  ...links,
   hosts: linkHosts.hosts
 })
 

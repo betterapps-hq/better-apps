@@ -25,7 +25,7 @@ import {
 } from "@buildkitgg/shadcn"
 import { CopyIcon, Share2Icon, Trash2Icon } from "lucide-react"
 import { useId, useState } from "react"
-import { formatTime, plural } from "./format"
+import { formatTime, plural, shownAddress } from "./format"
 import { LinkActivity } from "./link-activity"
 import { modals } from "./ui"
 
@@ -150,14 +150,14 @@ function AccessSwitch({ label, description, checked, onChange }: AccessSwitchPro
  * makes.
  */
 function nameOf(link: ShortLink) {
-  return link.shortUrl ?? `Link ${link.code}`
+  return link.shortUrl === null ? `Link ${link.code}` : shownAddress(link.shortUrl)
 }
 
 /** Copies a link's address and says so. */
 async function copy(address: string) {
   try {
     await navigator.clipboard.writeText(address)
-    toast.add({ title: "Link copied", description: address, timeout: 3000 })
+    toast.add({ title: "Link copied", description: shownAddress(address), timeout: 3000 })
   } catch {
     toast.add({ title: "The link couldn’t be copied", description: address })
   }
@@ -219,7 +219,7 @@ function LinkRow({ link }: { link: ShortLink }) {
         {address !== null && (
           <Tooltip>
             <TooltipTrigger
-              render={<Button variant="ghost" size="icon" aria-label={`Copy ${address}`} />}
+              render={<Button variant="ghost" size="icon" aria-label={`Copy ${shownAddress(address)}`} />}
               onClick={() => void copy(address)}
             >
               <CopyIcon />
@@ -231,7 +231,7 @@ function LinkRow({ link }: { link: ShortLink }) {
           <Switch
             checked={link.enabled}
             onCheckedChange={(enabled) => void setEnabled(enabled)}
-            aria-label={link.shortUrl === null ? nameOf(link) : `Link ${link.shortUrl}`}
+            aria-label={link.shortUrl === null ? nameOf(link) : `Link ${nameOf(link)}`}
           />
           {/* The switch announces its own state, so the words that show it are for sighted people only. */}
           <FieldLabel aria-hidden="true" onClick={() => void setEnabled(!link.enabled)}>
