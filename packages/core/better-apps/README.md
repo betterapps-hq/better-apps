@@ -68,11 +68,13 @@ Run `better-apps generate` from `@better-apps/cli` to write the schema file that
   Auth, so Better Apps doesn't depend on it.
 - `actions` are server functions, declared with `defineAction`. An optional Standard Schema, such as a zod, Valibot or
   ArkType schema, checks the input. `serverOnly` actions are only reachable through `app.api`.
+- `http` gives actions a method and path of their own, such as `GET /events/:eventId`. See
+  [RESTful calls](#restful-calls).
 - `events` declares the events it emits, with `defineEvent`. `on` handles other features' events, keyed by the emitting
   feature's id and the event type, so features never import each other.
 - `subjects` declares subject types for the feature's own records, so other features can attach to them, and
   `usesSubjects` lists the subject types it needs.
-- `routes` are public pages and endpoints outside the action URLs, such as a short link's redirect. See
+- `routes` are public pages and endpoints outside the actions' addresses, such as a short link's redirect. See
   [Routes](#routes).
 - `grants` says what's shared through a request, such as with a link its sender opened. See
   [Access grants](#access-grants).
@@ -225,16 +227,53 @@ without sign-in: every request acts as one local user, outside any organization.
 
 ## HTTP
 
-`app.handler` answers `POST {basePath}/{feature}/{action}` with the input as a JSON body and the output as JSON, and
-serves the features' [routes](#routes). The base path is `/api/apps` unless you set `basePath`. It works on any runtime
-with the Fetch API.
+`app.handler` answers `POST {basePath}/{feature}/{action}` with the input as a JSON body and the output as JSON, unless
+the feature gives the action [a method and path of its own](#restful-calls). It also serves the features'
+[routes](#routes). The base path is `/api/apps` unless you set `basePath`. It works on any runtime with the Fetch API.
 
-- Other methods get 405, bodies that aren't `application/json` get 415, so cross-site forms can't call actions, and
-  bodies over `maxBodySize` (1 MiB by default) get 413.
+- Other methods get 405 with `Allow`, bodies that aren't `application/json` get 415, so cross-site forms can't call
+  actions, and bodies over `maxBodySize` (1 MiB by default) get 413.
 - Unknown and server-only actions get 404.
 - A `BetterAppsError` returns its code and message: `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404,
   `INVALID_INPUT` 400 with the schema's issues, `CONFLICT` 409, `RATE_LIMITED` 429, and 400 for other codes unless the
   error names a status. Any other error returns 500 `INTERNAL_ERROR` without details and goes to `onError`.
+
+### RESTful calls
+
+A feature's `http` lists the method and path of its calls. Keep it in a module without server code, since the browser's
+[client](#client) takes the same list:
+
+```ts
+// events/http.ts
+import type { FeatureHttp } from "better-apps"
+
+export const eventsHttp = {
+  list: { method: "GET", path: "/events", query: { limit: "number", hostIds: "list", data: "json" } },
+  get: { method: "GET", path: "/events/:eventId" },
+  create: { method: "POST", path: "/events", created: "/events/:event.id" },
+  cancel: { method: "PUT", path: "/events/:eventId/cancellation", headers: { key: "booking-key" } },
+  remove: { method: "DELETE", path: "/events/:eventId" }
+} as const satisfies FeatureHttp
+
+// events/index.ts
+export const events = defineFeature({ id: "events", http: eventsHttp, actions: { list, get, create, cancel, remove } })
+```
+
+- **A path starts below the feature's own address**, so `get` answers `GET /api/apps/events/events/e1`. A segment that
+  starts with `:` is a field of the input.
+- **`GET` and `DELETE` take the rest of their input from the query, and the others from a JSON body.** An address only
+  carries text, so `query` names the fields that aren't: `number`, `boolean`, `list`, sent by repeating the field, and
+  `json`. Dates travel as ISO text.
+- **`headers` are fields that travel in a header**, as the header's name by field. Use them for secrets, since an
+  address ends up in logs and in the browser's history. A request that sends one anywhere else gets 400.
+- **`created` is where to read what a call made**, filled in from its output. The call then answers 201 with that
+  address in `Location`. A call that returns nothing answers 204.
+- A `GET` also answers `HEAD`. Only use it for a call that changes nothing, since a browser sends one from any link.
+- Every answer has `Cache-Control: private, no-store`, so no cache gives one person's answer to another.
+- An action the list leaves out keeps its `POST {basePath}/{feature}/{action}`.
+- `app.api` and the client call the action by its name, whatever its address.
+- Creating the app fails for two actions with the same method and path, a list that names an action browsers can't call,
+  a field in two places, and a `created` where no `GET` answers.
 
 ## Routes
 
@@ -269,9 +308,8 @@ const links = defineFeature({
 
 - `path` starts at the site's root. A segment starting with `:` matches any one segment and reaches the handler in
   `params`, decoded. A literal segment wins over a parameter, so `/s/new` is matched before `/s/:code`.
-- A route may sit under `basePath` when it can't match an action's URL, `{basePath}/{feature}/{action}`: any number of
-  segments below `basePath` but two, such as `GET /api/apps/attachments/files/:fileId/:name`. The app's catch-all route
-  at the base path then serves it too.
+- A route may sit under `basePath` when it can't match an action's address, such as
+  `GET /api/apps/attachments/files/:fileId/:name`. The app's catch-all route at the base path then serves it too.
 - The handler gets the `request` as it arrived, its body unread, so an upload can stream straight to storage. Actions'
   `maxBodySize` and JSON checks don't apply; a route checks what it accepts itself.
 - The response goes out as the handler returns it: streamed bodies, statuses such as 206 and 304, and headers.
@@ -287,8 +325,8 @@ const links = defineFeature({
   they're delivered, in the same `waitUntil`. Route events have no actor or author, since reading the visitor costs a
   lookup. Events not yet written when the handler throws are dropped.
 - A `BetterAppsError` answers as actions' errors do. Any other error answers 500 and goes to `onError`.
-- Creating the app fails for a malformed path, one that could match an action's URL, or two routes with the same method
-  and path.
+- Creating the app fails for a malformed path, one that could match an action's address, or two routes with the same
+  method and path.
 - Frameworks route paths outside the base path to `app.handler` the way they route the base path, such as with a
   catch-all route at `/s`.
 
@@ -305,6 +343,9 @@ const client = createBetterAppsClient<typeof app>()
 await client.notes.add({ text: "Hi" })
 ```
 
+- **A feature with [RESTful calls](#restful-calls) needs its list here too**, since the app's type can't tell the client
+  what the paths are: `createBetterAppsClient<typeof app>({ http: { events: eventsHttp } })`. TypeScript asks for it
+  when it's missing. Input an address can't carry, such as an empty id, is refused as `INVALID_INPUT` before it's sent.
 - Server-only actions are left out of the client's types, and `app.handler` answers them with 404.
 - Outputs arrive as JSON, so dates are ISO strings, and the types say so. Feature clients, such as comments', turn the
   dates they know back into `Date`s.

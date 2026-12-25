@@ -31,6 +31,15 @@ export interface ActionDefinition<Schema extends StandardSchemaV1 | undefined = 
 }
 
 // @public
+export interface ActionHttp {
+    created?: string | undefined;
+    headers?: Readonly<Record<string, string>> | undefined;
+    method: RouteMethod;
+    path: string;
+    query?: Readonly<Record<string, QueryKind>> | undefined;
+}
+
+// @public
 export type ActionInput<Schema> = [Schema] extends [StandardSchemaV1] ? InferSchemaOutput<Schema> : unknown;
 
 // @public
@@ -131,6 +140,7 @@ export interface BetterAppsFeature {
     actions?: Readonly<Record<string, ActionDefinition>> | undefined;
     events?: Readonly<Record<string, EventDefinition>> | undefined;
     grants?: SubjectGrants | undefined;
+    http?: FeatureHttp | undefined;
     id: string;
     on?: Readonly<Record<string, Readonly<Record<string, EventHandler>>>> | undefined;
     options?: unknown;
@@ -347,6 +357,9 @@ export type FeatureEvent<Feature> = Feature extends {
 }[keyof Events & string] : never;
 
 // @public
+export type FeatureHttp = Readonly<Record<string, ActionHttp>>;
+
+// @public
 export type FeatureSchema = {
     [table: string]: {
         fields: Record<string, FieldAttribute>;
@@ -508,6 +521,9 @@ export interface LocalUser {
     // (undocumented)
     roles?: readonly string[] | undefined;
 }
+
+// @public
+export type QueryKind = "boolean" | "number" | "list" | "json";
 
 // @public
 export interface RelatedWhere {

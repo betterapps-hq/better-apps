@@ -1,0 +1,27 @@
+import { useLinks } from "@better-apps/short-links/react"
+import { useEffect } from "react"
+import type { LinkSubjectType } from "../appTypes"
+import { subjectTypes } from "../scheduling/feature"
+
+/** Fewer than this many links, and the next page loads by itself. */
+const atLeast = 20
+
+/**
+ * The links an organization shares. The ones in guests' emails belong to it too, and each opens one person's booking, so
+ * they're left out.
+ */
+export function useStudioLinks() {
+  const { links: all, cursor, state, loadMore, ...rest } = useLinks<LinkSubjectType>({ owner: "org" })
+  const links = all.filter(({ target }) => target.type !== "subject" || target.subjectType !== subjectTypes.booking)
+  const needsMore = state === "ready" && cursor !== null && links.length < atLeast
+
+  useEffect(() => {
+    if (needsMore) {
+      void loadMore()
+    }
+  }, [needsMore, cursor, loadMore])
+
+  return { ...rest, links, cursor, state, loadMore }
+}
+
+export type StudioLinks = ReturnType<typeof useStudioLinks>

@@ -43,8 +43,7 @@ export interface RouteDefinition {
   /**
    * The path it answers, from the site's root, such as `/s/:code`. A segment that starts with `:` matches any one
    * segment and reaches the handler in `params`. It may sit under the app's `basePath`, such as
-   * `/api/apps/attachments/files/:fileId/:name`, when it can't match an action's URL: any number of segments below
-   * `basePath` but two.
+   * `/api/apps/attachments/files/:fileId/:name`, when it can't match an action's address.
    */
   path: string
   method: RouteMethod
@@ -56,20 +55,28 @@ export function defineRoute(route: RouteDefinition): RouteDefinition {
   return route
 }
 
-/** A route ready to match: its segments, literal or a parameter's name. */
-export interface CompiledRoute<Owner> {
-  owner: Owner
-  name: string
-  route: RouteDefinition
+/** An address ready to match: its method, its path's segments, and what answers it. */
+export interface Endpoint<Target> {
+  target: Target
+  method: RouteMethod
   segments: readonly Segment[]
 }
 
-type Segment = { literal: string } | { param: string }
+/** An address to compile. `label` names it in errors, such as `"links" route "open"`. */
+export interface EndpointSource<Target> {
+  target: Target
+  label: string
+  method: RouteMethod
+  path: string
+}
+
+/** A path's segment: literal, or a parameter's name. */
+export type Segment = { literal: string } | { param: string }
 
 const paramName = /^[A-Za-z_]\w*$/
 const literalSegment = /^[\w\-.~!$&'()*+,;=@]+$/
 
-/** Splits a route's path into segments, or throws when the path can't be matched. */
+/** Splits a path into segments, or throws when the path can't be matched. */
 function compile(path: string, where: string): Segment[] {
   if (!path.startsWith("/") || path === "/") {
     throw new Error(`${where} has the path "${path}", which must start with / and name at least one segment.`)
@@ -94,74 +101,64 @@ function compile(path: string, where: string): Segment[] {
     })
 }
 
-/** The shape two routes collide on: their method and segments, with every parameter alike. */
+/** The shape two endpoints collide on: their method and segments, with every parameter alike. */
 const shapeOf = (method: string, segments: readonly Segment[]) =>
   JSON.stringify([method, segments.map((segment) => ("literal" in segment ? segment.literal : null))])
 
-/** Whether a route could match an action's URL, `{basePath}/{feature}/{action}`, and so hide it or be hidden. */
-function overlapsActions(segments: readonly Segment[], basePath: string): boolean {
-  const base = basePath === "" ? [] : basePath.slice(1).split("/")
-  return (
-    segments.length === base.length + 2 &&
-    base.every((part, index) => {
-      const segment = segments[index] as Segment
-      return !("literal" in segment) || segment.literal === part
-    })
-  )
-}
+/** Whether some address matches both paths. */
+export const overlap = (a: readonly Segment[], b: readonly Segment[]): boolean =>
+  a.length === b.length &&
+  a.every((segment, index) => {
+    const other = b[index] as Segment
+    return !("literal" in segment) || !("literal" in other) || segment.literal === other.literal
+  })
 
 /**
- * Compiles routes so the most literal match wins: segments are compared in order, and a literal beats a parameter.
- * Throws for a malformed path, a path that could match an action's URL, or two routes with the same method and shape.
+ * Compiles endpoints so the most literal match wins: segments are compared in order, and a literal beats a parameter.
+ * Throws for a malformed path, or two endpoints with the same method and shape.
  */
-export function compileRoutes<Owner>(
-  routes: readonly { owner: Owner; ownerId: string; name: string; route: RouteDefinition }[],
-  basePath: string
-): CompiledRoute<Owner>[] {
+export function compileEndpoints<Target>(sources: readonly EndpointSource<Target>[]): Endpoint<Target>[] {
   const shapes = new Map<string, string>()
-  const compiled = routes.map(({ owner, ownerId, name, route }) => {
-    const where = `The "${ownerId}" route "${name}"`
-    const named = `the "${ownerId}" route "${name}"`
-    const segments = compile(route.path, where)
-    if (overlapsActions(segments, basePath)) {
-      throw new Error(`${where} could match an action's URL under the app's base path, "${basePath || "/"}".`)
-    }
-    const shape = shapeOf(route.method, segments)
+  const compiled = sources.map(({ target, label, method, path }) => {
+    const segments = compile(path, `The ${label}`)
+    const shape = shapeOf(method, segments)
     const taken = shapes.get(shape)
     if (taken) {
-      throw new Error(`${where} has the same method and path as ${taken}.`)
+      throw new Error(`The ${label} has the same method and path as the ${taken}.`)
     }
-    shapes.set(shape, named)
-    return { owner, name, route, segments }
+    shapes.set(shape, label)
+    return { target, method, segments }
   })
-  const rank = (route: CompiledRoute<Owner>) => route.segments.map((segment) => ("literal" in segment ? 0 : 1)).join("")
+  const rank = ({ segments }: Endpoint<Target>) => segments.map((segment) => ("literal" in segment ? 0 : 1)).join("")
   return compiled.sort((a, b) => rank(a).localeCompare(rank(b)))
 }
 
-/** What matching a path found: a route for the method, or only the methods the path allows. */
-export type RouteMatch<Owner> =
-  | { found: CompiledRoute<Owner>; params: Record<string, string> }
-  | { found: null; allowed: RouteMethod[] }
+/** What matching a path found: an endpoint for the method, or only the methods the path allows. */
+export type EndpointMatch<Target> =
+  | { found: Endpoint<Target>; params: Record<string, string> }
+  | { found: null; allowed: string[] }
 
-/** Finds the route for a request's method and path. `HEAD` matches `GET` routes. */
-export function matchRoute<Owner>(
-  routes: readonly CompiledRoute<Owner>[],
+/** Finds the endpoint for a request's method and its path's parts. `HEAD` matches `GET` endpoints. */
+export function matchEndpoint<Target>(
+  endpoints: readonly Endpoint<Target>[],
   method: string,
-  pathname: string
-): RouteMatch<Owner> {
-  const parts = pathname.slice(1).split("/")
-  const allowed: RouteMethod[] = []
-  for (const compiled of routes) {
-    const params = paramsOf(compiled.segments, parts)
+  parts: readonly string[]
+): EndpointMatch<Target> {
+  const allowed = new Set<string>()
+  for (const endpoint of endpoints) {
+    const params = paramsOf(endpoint.segments, parts)
     if (!params) {
       continue
     }
-    if (compiled.route.method === method || (method === "HEAD" && compiled.route.method === "GET")) {
-      return { found: compiled, params }
+    if (endpoint.method === method || (method === "HEAD" && endpoint.method === "GET")) {
+      return { found: endpoint, params }
     }
-    allowed.push(compiled.route.method)
+    allowed.add(endpoint.method)
+    if (endpoint.method === "GET") {
+      allowed.add("HEAD")
+    }
   }
-  return { found: null, allowed }
+  return { found: null, allowed: [...allowed] }
 }
 
 function paramsOf(segments: readonly Segment[], parts: readonly string[]): Record<string, string> | null {

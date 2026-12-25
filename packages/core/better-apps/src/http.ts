@@ -1,0 +1,247 @@
+// How an action's call travels over HTTP: the address that answers it, where its input comes from, and how its output
+// goes back.
+import type { ActionDefinition } from "./action.js"
+import { BetterAppsError } from "./errors.js"
+import type { BetterAppsFeature } from "./feature.js"
+import { compileEndpoints, type Endpoint, type RouteMethod } from "./route.js"
+
+/** What a field of a query carries when it isn't text. A `list` holds text, and is sent by repeating the field. */
+export type QueryKind = "boolean" | "number" | "list" | "json"
+
+/** The method and path of one action's call. */
+export interface ActionHttp {
+  /**
+   * `GET` for a call that only reads, since a browser sends one from any link without asking. `GET` and `DELETE` take
+   * their input from the address, and the others from a JSON body.
+   */
+  method: RouteMethod
+  /**
+   * The path below the feature's address, `{basePath}/{feature}`, such as `/events/:eventId`. A segment that starts with
+   * `:` is a field of the input.
+   */
+  path: string
+  /**
+   * The fields in a `GET` or `DELETE` call's query that aren't text, by name, such as `{ limit: "number" }`. An address
+   * only carries text, so this says how to read them back. Dates are sent as ISO text.
+   */
+  query?: Readonly<Record<string, QueryKind>> | undefined
+  /**
+   * Fields of the input that travel in a header, as the header's name by field. Use it for secrets, such as
+   * `{ key: "booking-key" }`, since an address ends up in logs and browser history.
+   */
+  headers?: Readonly<Record<string, string>> | undefined
+  /**
+   * Where to read what a call made, filled in from its output, such as `/bookings/:booking.id`. The call then answers
+   * 201 with that address in `Location`, or 200 when the output doesn't name it. A `GET` action has to answer there.
+   */
+  created?: string | undefined
+}
+
+/** The method and path of a feature's calls, keyed by action name. The server and the browser's client share it. */
+export type FeatureHttp = Readonly<Record<string, ActionHttp>>
+
+/** An action browsers can call, and how. Without `http`, it answers `POST {basePath}/{feature}/{action}`. */
+export interface ActionTarget {
+  feature: BetterAppsFeature
+  name: string
+  action: ActionDefinition
+  http: ActionHttp | undefined
+}
+
+/** Whether a call's input comes from its address rather than a body. */
+const readsAddress = (method: RouteMethod) => method === "GET" || method === "DELETE"
+
+/** A path with every parameter alike, so two paths that answer the same addresses are equal. */
+const outline = (path: string) => path.replace(/:[^/]+/g, ":")
+
+/** The addresses a feature's actions answer, below the feature's own. Throws for ones that can't work. */
+export function compileActions(feature: BetterAppsFeature): Endpoint<ActionTarget>[] {
+  const http = new Map(Object.entries(feature.http ?? {}))
+  const actions = Object.entries(feature.actions ?? {}).filter(([, action]) => !action.serverOnly)
+  for (const [name, { method, path, query, headers, created }] of http) {
+    const where = `The "${feature.id}" feature's http for "${name}"`
+    if (!actions.some(([action]) => action === name)) {
+      throw new Error(`${where} names an action browsers can't call.`)
+    }
+    if (query && !readsAddress(method)) {
+      throw new Error(`${where} lists a query, but a ${method} call takes its input from a JSON body.`)
+    }
+    const placed = path.split("/").flatMap((part) => (part.startsWith(":") ? [part.slice(1)] : []))
+    for (const field of [...Object.keys(headers ?? {}), ...Object.keys(query ?? {})]) {
+      if (placed.includes(field)) {
+        throw new Error(`${where} takes "${field}" from two places. Use the path, a header or the query.`)
+      }
+      placed.push(field)
+    }
+    if (
+      created &&
+      ![...http.values()].some((other) => other.method === "GET" && outline(other.path) === outline(created))
+    ) {
+      throw new Error(`${where} creates something at "${created}", where no GET action answers.`)
+    }
+  }
+  return compileEndpoints(
+    actions.map(([name, action]) => {
+      const own = http.get(name)
+      return {
+        target: { feature, name, action, http: own },
+        label: `"${feature.id}" action "${name}"`,
+        method: own?.method ?? "POST",
+        path: own?.path ?? `/${name}`
+      }
+    })
+  )
+}
+
+async function readBody(request: Request, limit: number): Promise<string> {
+  const tooLarge = () =>
+    new BetterAppsError("PAYLOAD_TOO_LARGE", `The request body is larger than ${limit} bytes.`, { status: 413 })
+  if (Number(request.headers.get("content-length") ?? 0) > limit) {
+    throw tooLarge()
+  }
+  if (!request.body) {
+    return ""
+  }
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) {
+      break
+    }
+    size += value.byteLength
+    if (size > limit) {
+      await reader.cancel()
+      throw tooLarge()
+    }
+    chunks.push(value)
+  }
+  const body = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    body.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(body)
+}
+
+async function readJson(request: Request, limit: number): Promise<unknown> {
+  // Requiring JSON keeps cross-site forms from calling actions, since browsers preflight JSON requests.
+  if (!/^application\/json\b/i.test(request.headers.get("content-type") ?? "")) {
+    throw new BetterAppsError("UNSUPPORTED_MEDIA_TYPE", "Send the input as application/json.", { status: 415 })
+  }
+  const body = await readBody(request, limit)
+  try {
+    return body.trim() === "" ? undefined : JSON.parse(body)
+  } catch (error) {
+    throw new BetterAppsError("INVALID_INPUT", "The request body isn't valid JSON.", { cause: error })
+  }
+}
+
+const wrongField = (field: string, message: string) =>
+  new BetterAppsError("INVALID_INPUT", message, { issues: [{ message, path: [field] }] })
+
+/** Reads the text an address carries for a field as the kind of value the call takes there. */
+function readField(field: string, texts: readonly string[], kind: QueryKind | undefined): unknown {
+  const [text = ""] = texts
+  if (kind === "list") {
+    // An empty list is sent as one empty value, so it isn't taken for a field that was left out.
+    return texts.length === 1 && text === "" ? [] : texts
+  }
+  if (texts.length > 1) {
+    throw wrongField(field, `Send "${field}" once.`)
+  }
+  switch (kind) {
+    case "number":
+      // Text that isn't a number stays text, so the action's own schema says what's wrong with it.
+      return /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(text) ? Number(text) : text
+    case "boolean":
+      return text === "true" || text === "false" ? text === "true" : text
+    case "json":
+      try {
+        return JSON.parse(text)
+      } catch {
+        throw wrongField(field, `"${field}" isn't valid JSON.`)
+      }
+    default:
+      return text
+  }
+}
+
+/** Reads a call's input from its request: the path, the headers it names, and the query or the JSON body. */
+export async function readInput(
+  request: Request,
+  url: URL,
+  { target: { http }, method }: Endpoint<ActionTarget>,
+  params: Readonly<Record<string, string>>,
+  maxBodySize: number
+): Promise<unknown> {
+  if (!http) {
+    return readJson(request, maxBodySize)
+  }
+  let sent: unknown
+  if (readsAddress(method)) {
+    const { searchParams } = url
+    const { query = {} } = http
+    const kindOf = (field: string) => (Object.hasOwn(query, field) ? query[field] : undefined)
+    sent = Object.fromEntries(
+      [...new Set(searchParams.keys())].map((field) => [
+        field,
+        readField(field, searchParams.getAll(field), kindOf(field))
+      ])
+    )
+  } else {
+    sent = (await readJson(request, maxBodySize)) ?? {}
+    if (typeof sent !== "object" || Array.isArray(sent)) {
+      throw new BetterAppsError("INVALID_INPUT", "Send the input as a JSON object.")
+    }
+  }
+  const input = { ...(sent as Record<string, unknown>) }
+  const placeField = (field: string, value: unknown, place: string) => {
+    // One place for each field, so a request can't name two, and a secret sent in an address is noticed.
+    if (Object.hasOwn(input, field)) {
+      throw wrongField(field, `Send "${field}" in ${place} only.`)
+    }
+    if (value !== null) {
+      input[field] = value
+    }
+  }
+  for (const [field, text] of Object.entries(params)) {
+    placeField(field, text, "the path")
+  }
+  for (const [field, header] of Object.entries(http.headers ?? {})) {
+    placeField(field, request.headers.get(header), `the ${header} header`)
+  }
+  return input
+}
+
+/** Fills in where to read what a call made, or returns `undefined` when its output doesn't name it. */
+function locate(created: string, output: unknown): string | undefined {
+  let isNamed = true
+  const path = created.replace(/:([^/]+)/g, (_, keys: string) => {
+    const value = keys
+      .split(".")
+      .reduce<unknown>((parent, key) => (parent as Record<string, unknown> | null | undefined)?.[key], output)
+    isNamed &&= typeof value === "string" || typeof value === "number"
+    return encodeURIComponent(String(value))
+  })
+  return isNamed ? path : undefined
+}
+
+/**
+ * Answers a call with its output: 201 for something new, 204 for nothing, and 200 for the rest. An action without an
+ * `http` always answers 200, with `null` for nothing.
+ */
+export function answer(output: unknown, http: ActionHttp | undefined, featurePath: string): Response {
+  if (!http) {
+    return Response.json(output ?? null)
+  }
+  if (output === undefined) {
+    return new Response(null, { status: 204 })
+  }
+  const location = http.created === undefined ? undefined : locate(http.created, output)
+  return location === undefined
+    ? Response.json(output)
+    : Response.json(output, { status: 201, headers: { location: `${featurePath}${location}` } })
+}

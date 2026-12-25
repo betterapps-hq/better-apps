@@ -54,6 +54,7 @@ export {
   type LocalUser,
   type RoleMembers
 } from "./identity.js"
+export type { ActionHttp, FeatureHttp, QueryKind } from "./http.js"
 export type { BetterAppsOptions } from "./options.js"
 export type { DeliverOptions, DeliveryReport, ErrorContext } from "./outbox.js"
 export { guestCookie, type GuestCookieOptions } from "./guest.js"

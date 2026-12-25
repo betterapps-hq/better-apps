@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1798106484236,
+      "tag": "20261224100124_hesitant_apocalypse",
+      "breakpoints": true
+    }
+  ]
+}
