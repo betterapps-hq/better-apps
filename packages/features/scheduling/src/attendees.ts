@@ -422,15 +422,16 @@ export async function markAttendance(
   const rows = await findIn<AttendeeRow>(
     engine.db,
     attendeeModel,
-    "id",
-    marks.map(({ id }) => id),
+    "bookingId",
+    marks.map(({ bookingId }) => bookingId),
     isMarked
   )
-  const people = await withBookings(engine, marks.map(({ id }) => rows.find((row) => row.id === id)).filter(isPresent))
+  const placeOf = new Map(rows.map((row) => [row.bookingId, row]))
+  const people = await withBookings(engine, marks.map(({ bookingId }) => placeOf.get(bookingId)).filter(isPresent))
   if (people.length < marks.length) {
     throw new SchedulingError("CONFLICT", "Someone in the list isn't in this event any more. Look at it again.")
   }
-  const wanted = new Map(marks.map(({ id, attended }) => [id, attended]))
+  const wanted = new Map(marks.map(({ bookingId, attended }) => [placeOf.get(bookingId)?.id, attended]))
   const changed = people.filter(({ place }) => place.attended !== wanted.get(place.id))
   if (changed.length > 0) {
     await makeChange(

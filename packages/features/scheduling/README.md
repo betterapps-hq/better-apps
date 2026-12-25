@@ -186,7 +186,8 @@ const { bookings, alreadyIn } = await client.scheduling.invite({
   gives each of them a booking of their own, which they can still say no to.
 - **`listAttendees` has who's in an event**, with their answers, and how many there are of each. Other people in it only
   see names, and only with `showAttendees`.
-- **`markAttendance` says who came**, and `attended: null` takes that back.
+- **`markAttendance` says who came**, by their `bookingId`, and `attended: null` takes that back. Someone who just turns
+  up is added first, with `book` and a `person`, also when it's over.
 
 [Seats](docs/spec.md#seats), [invitations](docs/spec.md#invitations-and-answers) and
 [attendance](docs/spec.md#attendance) have the rest.
@@ -223,6 +224,7 @@ await client.scheduling.book({ seriesId, name: "Sam Reyes", email: "sam@client.e
 - **With `bookedAsWhole: true`, people sign up for the class**, and nobody can take a single date. It has one set of
   seats, and a date that's added later has everyone in it. `listSeriesAttendees` says who's in it. Someone who can't
   make one date says so with `answerBookingEvent`.
+- **To close a class to others**, set its `closesAt` to now. Whoever is in it stays, and a host can still add people.
 - When some dates are full, `book` says which and books none. `skipTaken: true` books the others.
 
 **Appointments can repeat too**, such as six weekly sessions with the same trainer. The event type says how, with a

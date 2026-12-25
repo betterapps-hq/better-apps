@@ -134,6 +134,27 @@ describe("signing up for a whole class", () => {
     checkEverything(test)
   })
 
+  it("can be kept to whoever a host lets in, once it's filled or by the app's own rule", async () => {
+    const canBook = ({ series }: { series?: { title: string } | undefined }) => series?.title !== "Invited only"
+    const filled = await open({}, { canBook })
+    const inIt = await filled.joinAs("theo")
+    await filled.update({ closesAt: new Date() })
+    const invited = await open({ title: "Invited only" }, { canBook })
+    for (const { test, maya, seriesId, joinAs } of [filled, invited]) {
+      expect(["CLOSED", "FORBIDDEN"]).toContain(await refusal(joinAs("priya")))
+      const { viewer } = await test.api.getSeries({ seriesId }, test.as("priya"))
+      expect(viewer.canBook).toBe(false)
+      // A host can still add someone, or ask them.
+      const added = await test.api.book({ seriesId, person: { name: "Ann" } }, maya)
+      expect(added.booking.status).toBe("confirmed")
+      const { bookings } = await test.api.inviteToSeries({ seriesId, people: [{ userId: "priya" }] }, maya)
+      const yes = { bookingId: bookings[0]!.id, answer: "yes" } as const
+      expect((await test.api.answerInvitation(yes, test.as("priya"))).booking.status).toBe("confirmed")
+      checkEverything(test)
+    }
+    expect((await filled.test.api.getBooking(refOf(inIt), filled.test.as("theo"))).booking.status).toBe("confirmed")
+  })
+
   it("keeps the booking someone has when they sign up again", async () => {
     const { test, joinAs, seats } = await open()
     const first = await joinAs("theo")

@@ -445,10 +445,13 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     markAttendance: z.strictObject({
       eventId: id,
       attendees: z
-        .array(z.strictObject({ id, attended: z.boolean().nullable() }))
+        .array(z.strictObject({ bookingId: id, attended: z.boolean().nullable() }))
         .min(1, "Name someone to mark.")
         .max(limits.peoplePerCall, `One call can mark up to ${limits.peoplePerCall} people.`)
-        .refine((list) => new Set(list.map(({ id: one }) => one)).size === list.length, "Mark each person once.")
+        .refine(
+          (list) => new Set(list.map(({ bookingId }) => bookingId)).size === list.length,
+          "Mark each person once."
+        )
     }),
     listEvents: z.strictObject({ ...list, status: eventStatus }).default({}),
     listSeries: z.strictObject({ ...list, status: eventStatus }).default({}),

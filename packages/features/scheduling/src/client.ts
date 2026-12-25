@@ -210,7 +210,7 @@ const idFields = ["eventId", "seriesId", "bookingId", "eventTypeId", "scheduleId
 function idsOf(name: WriteName, input: Answer): string[] {
   const ids = [
     ...idFields.flatMap((field) => (typeof input[field] === "string" ? [input[field]] : [])),
-    ...(name === "markAttendance" ? (input.attendees as { id: string }[]).map(({ id }) => id) : [])
+    ...(name === "markAttendance" ? (input.attendees as { bookingId: string }[]).map(({ bookingId }) => bookingId) : [])
   ]
   return ids.length > 0 ? ids : [name]
 }

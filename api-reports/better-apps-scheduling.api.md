@@ -494,7 +494,7 @@ export type ListSeriesInput<Data extends MaybeSchema = MaybeSchema> = ListEvents
 export type MarkAttendanceInput = {
     eventId: string;
     attendees: readonly {
-        id: string;
+        bookingId: string;
         attended: boolean | null;
     }[];
 };
