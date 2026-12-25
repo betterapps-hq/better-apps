@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "A database `where` can have several lists of conditions with `anyOf`, of which at least one has to match",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
