@@ -31,7 +31,8 @@ export function PageView({ pageId, threadId }: PageViewProps) {
   const { viewer } = useSpace()
   const inkOf = useInkOf()
   const surface = useRef<HTMLElement>(null)
-  const { doc, status, canWrite } = usePageText(pageId)
+  const save = useSavePage(pageId)
+  const { doc, status, canWrite } = usePageText(pageId, save)
   const subject = pageSubject(pageId)
   const { update, ...here } = usePresence<PageRoomTypes>(subject, {
     metadata: { caret: null, isPointing: false, writer: doc.clientID, said: 0 }
@@ -40,7 +41,6 @@ export function PageView({ pageId, threadId }: PageViewProps) {
   const { people: typing, onInput } = useTyping<PageRoomTypes>(subject)
   const comments = usePageComments({ pageId, threadId, others, share: update })
   const shareInSpace = useShareInSpace({ pageId, writer: doc.clientID, isWriter: canWrite })
-  const save = useSavePage(pageId)
   const shareCaret = (caret: Caret) => {
     update({ caret, isPointing: false })
     shareInSpace(caret)

@@ -18,6 +18,8 @@ export interface TextConnectionOptions {
   /** Asks the app's server to let this tab in. */
   open(signal: AbortSignal): Promise<OpenedText>
   onStatus(status: TextStatus): void
+  /** The room has what was written in this tab so far. It says so again after each reconnect. */
+  onSaved?: (() => void) | undefined
   /** Makes each connection. Tests pass their own. */
   createLink?: typeof createTextLink | undefined
 }
@@ -43,7 +45,13 @@ const backoff = (failures: number) => (0.5 + Math.random() / 2) * Math.min(15_00
  * Connects a tab's copy to the page's room. Call what it returns when someone leaves the page: the connection stays
  * until the room has saved everything they wrote, and closing the tab before that asks them first.
  */
-export function connectText({ doc, open, onStatus, createLink = createTextLink }: TextConnectionOptions): () => void {
+export function connectText({
+  doc,
+  open,
+  onStatus,
+  onSaved,
+  createLink = createTextLink
+}: TextConnectionOptions): () => void {
   const stopping = new AbortController()
   const { signal } = stopping
   let status: TextStatus = "opening"
@@ -118,6 +126,9 @@ export function connectText({ doc, open, onStatus, createLink = createTextLink }
       if (message !== ping.response) {
         saved = Number(message)
         show("saved")
+        if (saved > 0) {
+          onSaved?.()
+        }
         stopOnceSaved()
       }
     },

@@ -15,10 +15,12 @@ function setup(open: (signal: AbortSignal) => Promise<OpenedText> = async () => 
   const statuses: TextStatus[] = []
   const links: { events: TextLinkEvents; asked: string[]; close: TextLink["close"] }[] = []
   const opening = vi.fn<typeof open>(open)
+  const onSaved = vi.fn<() => void>()
   const leave = connectText({
     doc,
     open: opening,
     onStatus: (status) => statuses.push(status),
+    onSaved,
     createLink(_doc, _opened, events) {
       const link = { events, asked: [] as string[], close: vi.fn<() => void>() }
       links.push(link)
@@ -30,6 +32,7 @@ function setup(open: (signal: AbortSignal) => Promise<OpenedText> = async () => 
     statuses,
     links,
     opening,
+    onSaved,
     write: () => doc.getText("text").insert(0, "a"),
     /** Whether the browser would ask before closing the tab. */
     asksBeforeClosing: () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
@@ -112,6 +115,48 @@ describe("saving", () => {
     second.events.answered("1")
     expect(asksBeforeClosing()).toBe(false)
     expect(statuses).toEqual(["saved"])
+  })
+})
+
+describe("telling that the room has what was written", () => {
+  it("says nothing for someone who only reads", async () => {
+    const { onSaved, link } = setup()
+    const { events } = await link()
+    events.synced()
+    events.answered("0")
+    events.answered(ping.response)
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  it("says so again after a reconnect", async () => {
+    const { onSaved, write, link } = setup()
+    const first = await link()
+    first.events.synced()
+    write()
+    first.events.answered("1")
+    expect(onSaved).toHaveBeenCalledTimes(1)
+    first.events.gone()
+    await vi.advanceTimersByTimeAsync(600)
+    const second = await link()
+    second.events.synced()
+    expect(onSaved).toHaveBeenCalledTimes(1)
+    second.events.answered("1")
+    expect(onSaved).toHaveBeenCalledTimes(2)
+  })
+
+  it("says so for what was written offline, even after someone left the page", async () => {
+    const { leave, onSaved, write, link } = setup()
+    const first = await link()
+    first.events.synced()
+    first.events.gone()
+    write()
+    leave()
+    await vi.advanceTimersByTimeAsync(600)
+    const second = await link()
+    second.events.synced()
+    expect(onSaved).not.toHaveBeenCalled()
+    second.events.answered("1")
+    expect(onSaved).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -1,6 +1,6 @@
 import { useBetterApps } from "@better-apps/react"
 import type { BetterAppsClient } from "better-apps/client"
-import { useEffect, useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import { Doc } from "yjs"
 import type { App } from "../appTypes"
 import { connectText, type TextStatus } from "./textConnection"
@@ -13,12 +13,16 @@ export interface PageText {
   canWrite: boolean
 }
 
-/** A page's text in this tab, kept in step with everyone else's. */
-export function usePageText(pageId: string): PageText {
+/**
+ * A page's text in this tab, kept in step with everyone else's. `onSaved` runs when the page's room has what the viewer
+ * wrote, which can be after they left the page.
+ */
+export function usePageText(pageId: string, onSaved?: () => void): PageText {
   const client = useBetterApps<BetterAppsClient<App>>()
   const [doc] = useState(() => new Doc())
   const [status, setStatus] = useState<TextStatus>("opening")
   const [canWrite, setCanWrite] = useState(false)
+  const saved = useEffectEvent(() => onSaved?.())
 
   useEffect(
     () =>
@@ -29,7 +33,8 @@ export function usePageText(pageId: string): PageText {
           setCanWrite(opened.canWrite)
           return opened
         },
-        onStatus: setStatus
+        onStatus: setStatus,
+        onSaved: () => saved()
       }),
     [client, doc, pageId]
   )
