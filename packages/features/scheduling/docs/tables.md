@@ -589,6 +589,7 @@ has 361,000 rows:
 | Signing up for it, and leaving it          | 100 ms and 67 ms                       |
 | Cancelling one date, and moving one        | 76 ms and 103 ms                       |
 | Moving all of it                           | a minute, most of it in the background |
+| 100 more places, for people who waited     | 25 seconds, in the background          |
 
 **And with waitlists**, on 2,500 full classes in five years, with 130,000 dates and 4 million rows of people. Each has
 20 seats and 10 people waiting:
