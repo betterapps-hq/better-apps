@@ -127,7 +127,8 @@ export const newReach = (draft: Draft, { id }: SeriesRow, reason: string | null)
   waiting: [],
   messages: [],
   changedAt: draft.engine.now.toISOString(),
-  after: null
+  after: null,
+  ahead: []
 })
 
 /** Cancels some dates of a series. The people in them hear it once, after it, from the message about the series. */

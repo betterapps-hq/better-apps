@@ -41,30 +41,72 @@ export type Reach = {
   changedAt: string
   /** The last booking whose dates were all reached. */
   after: string | null
+  /** The bookings of the next parts, when they're known. */
+  ahead: string[][]
 }
 
 const nobody = { coming: 0, taken: 0, most: 0 }
 
+/** How many parts are looked up at once. Finding the next booking reads every place in the dates. */
+const partsAhead = 20
+
 /** Reads the next bookings in some dates, each with all of its places there. */
-async function readPart({ config, db }: Engine, eventIds: readonly string[], after: string | null) {
+async function readPart(
+  { config, db }: Engine,
+  eventIds: readonly string[],
+  { after, ahead }: Pick<Reach, "after" | "ahead">
+): Promise<{ part: AttendeeRow[]; next: Pick<Reach, "after" | "ahead"> | null }> {
   // Someone has one place in each date at most, so there's always one booking that fits.
   const most = Math.max(config.limits.rowsPerChange, eventIds.length)
-  const rows = await db.findMany<AttendeeRow>({
-    model: attendeeModel,
-    where: [
-      { field: "eventId", operator: "in", value: eventIds },
-      { field: "role", value: "attendee" },
-      ...(after === null ? [] : [{ field: "bookingId", operator: "gt" as const, value: after }])
-    ],
-    sortBy: [
-      { field: "bookingId", direction: "asc" },
-      { field: "id", direction: "asc" }
-    ],
-    limit: most + 1
-  })
-  const cutOff = rows.length > most ? rows.at(-1)?.bookingId : undefined
-  const part = rows.filter(({ bookingId }) => bookingId !== cutOff)
-  return { part, next: cutOff === undefined ? null : (part.at(-1)?.bookingId ?? null) }
+  const placesAfter = async <Row>(last: string | null, limit: number, select?: (keyof AttendeeRow)[]) => {
+    const rows = await db.findMany<Row & Pick<AttendeeRow, "bookingId">>({
+      model: attendeeModel,
+      where: [
+        { field: "eventId", operator: "in", value: eventIds },
+        { field: "role", value: "attendee" },
+        ...(last === null ? [] : [{ field: "bookingId", operator: "gt" as const, value: last }])
+      ],
+      sortBy: [
+        { field: "bookingId", direction: "asc" },
+        { field: "id", direction: "asc" }
+      ],
+      limit: limit + 1,
+      select
+    })
+    // The last booking can have more places than were read.
+    const cutOff = rows.length > limit ? rows.at(-1)?.bookingId : undefined
+    return { rows: rows.filter(({ bookingId }) => bookingId !== cutOff), isAll: cutOff === undefined }
+  }
+
+  const [known, ...others] = ahead
+  if (known) {
+    const theirs = await findIn<AttendeeRow>(db, attendeeModel, "bookingId", known)
+    const part = theirs.filter(({ eventId }) => eventId !== null && eventIds.includes(eventId))
+    return { part, next: { after: known.at(-1)!, ahead: others } }
+  }
+  const { rows: part, isAll } = await placesAfter<AttendeeRow>(after, most)
+  const last = part.at(-1)?.bookingId ?? null
+  if (isAll || last === null) {
+    return { part, next: null }
+  }
+  const { rows } = await placesAfter(last, most * partsAhead, ["bookingId"])
+  const sizes = [...groupsOf(rows, ({ bookingId }) => bookingId!)].map(([id, places]) => ({ id, size: places.length }))
+  return { part, next: { after: last, ahead: inParts(sizes.slice(0, most), most) } }
+}
+
+/** Puts bookings together while their places fit in one part. */
+function inParts(bookings: readonly { id: string; size: number }[], most: number): string[][] {
+  const parts: string[][] = []
+  let left = 0
+  for (const { id, size } of bookings) {
+    if (size > left) {
+      parts.push([])
+      left = most
+    }
+    parts.at(-1)!.push(id)
+    left -= size
+  }
+  return parts
 }
 
 type OnDate = { date: HostedEvent; placed: Placed }
@@ -194,8 +236,7 @@ export async function reachPeople(draft: Draft, reach: Reach, dates: readonly Ho
   const isFirst = reach.after === null
   const byId = new Map(dates.map((date) => [date.event.id, date]))
   const eventIds = unique([...moved, ...messages.flatMap((message) => message.eventIds)]).filter((id) => byId.has(id))
-  const { part, next } =
-    eventIds.length === 0 ? { part: [], next: null } : await readPart(engine, eventIds, reach.after)
+  const { part, next } = eventIds.length === 0 ? { part: [], next: null } : await readPart(engine, eventIds, reach)
   const isOld = ({ place }: Placed) => isFirst || place.createdAt <= new Date(reach.changedAt)
   const places = (await withBookings(engine, part))
     .filter(isOld)
@@ -243,7 +284,7 @@ export async function reachPeople(draft: Draft, reach: Reach, dates: readonly Ho
     !isCancelled && before.get(place.id) === "pending" && moved.includes(date.event.id) && place.status === "confirmed"
   await tellConfirmed(draft, told.filter(isConfirmed))
   if (next !== null) {
-    send(draft, "change.continue", { ...reach, after: next } satisfies Reach)
+    send(draft, "change.continue", { ...reach, ...next } satisfies Reach)
   }
 }
 
