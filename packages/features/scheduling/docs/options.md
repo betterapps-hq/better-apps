@@ -3,9 +3,6 @@
 Everything an app can pass to `scheduling({ … })`. All of it is optional: without any, people can book each other, and
 only see what [the rules](spec.md#the-apps-rules) allow by default.
 
-**This page has the whole design, which is built [a part at a time](spec.md#build-order).** Until its part is there, an
-option isn't in the package's type, so TypeScript refuses it: any hook, setting, limit or filter for resources.
-
 ## An example
 
 A studio with its own data, rules, defaults and limits:
@@ -238,7 +235,7 @@ export type SchedulingLimits = {
   daysPerSearch: number // 62, the days in one `getAvailability` call
   peoplePerSearch: number // 20, the people in `attendeeIds`, or in `userIds`
   datesPerSeries: number // 365, the dates in a series that ends
-  daysPlannedAhead: number // 365, how far ahead a series with no end has its dates on the calendar
+  daysPlannedAhead: number // 365, how far ahead a series with no end has its dates on the calendar, and at least the next one
   peoplePerEvent: number // 1000
   peoplePerWaitlist: number // 1000
   peoplePerCall: number // 100, the people marked, invited or added, or whose keys are read, in one call

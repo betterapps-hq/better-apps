@@ -7,7 +7,7 @@ import type { Parsed } from "./inputs.js"
 import { makeChange } from "./makeChange.js"
 import type { Schedule } from "./records.js"
 import { aboutSchedule, canManageSchedule, runHook, scheduleStanding } from "./rules.js"
-import { eventTypeModel, scheduleModel, type ScheduleRow } from "./schema.js"
+import { eventTypeModel, resourceModel, scheduleModel, type ScheduleRow } from "./schema.js"
 import { toSchedule } from "./views.js"
 
 export async function listSchedules(
@@ -162,9 +162,12 @@ export async function updateSchedule(
 
 /** Refuses to delete a location's hours while something goes by them, or it would be open day and night. */
 async function requireUnused({ db }: Engine, scheduleId: string): Promise<void> {
-  const where = [{ field: "scheduleId", value: scheduleId }]
-  if (await db.findOne({ model: eventTypeModel, where, select: ["id"] })) {
-    throw new SchedulingError("CONFLICT", "An event type goes by these hours. Give it others first.")
+  const isIn = async (model: string) =>
+    db.findOne({ model, where: [{ field: "scheduleId", value: scheduleId }], select: ["id"] })
+  const [eventType, resource] = await Promise.all([isIn(eventTypeModel), isIn(resourceModel)])
+  if (eventType ?? resource) {
+    const user = eventType ? "An event type" : "A resource"
+    throw new SchedulingError("CONFLICT", `${user} goes by these hours. Give it others first.`)
   }
 }
 
@@ -183,7 +186,7 @@ export async function deleteSchedule(config: Config, context: Context, asked: Pa
       ]
     })
     .catch(async (error: unknown) => {
-      // The database keeps one that an event type started to use meanwhile.
+      // The database keeps one that something started to go by meanwhile.
       await requireUnused(engine, row.id)
       throw error
     })

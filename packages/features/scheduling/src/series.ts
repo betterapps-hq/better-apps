@@ -2,12 +2,14 @@
 import { changeSeries, create, logSeries, send, type Draft } from "./change.js"
 import { membersAmong, unique, type Engine } from "./engine.js"
 import { refuseInput } from "./errors.js"
+import { setSeriesResources } from "./eventResources.js"
 import { emptyCrowd, loadSeries, readDirectory, type LoadedEvent, type LoadedSeries } from "./load.js"
 import { addDays, asPicked, dateAt, localTimeAt, minute } from "./localTime.js"
 import { makeChange } from "./makeChange.js"
 import { addEvent } from "./newEvent.js"
 import { readNumbers } from "./numbers.js"
 import { overlaps } from "./ranges.js"
+import type { Overlap } from "./records.js"
 import { hasNoEnd, plannedDates, readRule, writeRule, type Planned } from "./recurrence.js"
 import {
   eventModel,
@@ -18,7 +20,8 @@ import {
   type SeriesRow
 } from "./schema.js"
 import { tellExtended } from "./seriesDates.js"
-import { setSeriesTimer, settleSeries } from "./settleSeries.js"
+import { settleResources } from "./settleResources.js"
+import { lastToPlan, setSeriesTimer, settleSeries } from "./settleSeries.js"
 import { setTimer } from "./timers.js"
 
 /** What a series is made from. Its first date starts at `startTime`. */
@@ -107,30 +110,35 @@ export function addDates(
         position: lastPosition + index + 1,
         originalStartTime: startTime
       },
-      hostIds,
-      loaded
+      { hostIds, resourceIds: loaded.resourceIds, series: loaded }
     )
     setTimer(draft, date)
     return date
   })
 }
 
+/** Who hosts something new, and what it uses. */
+type Uses = { hostIds: readonly string[]; resourceIds: readonly string[] }
+
 /** A series that nobody is in yet. */
-export const newSeries = ({ config }: Engine, series: SeriesRow, hostIds: readonly string[]): LoadedSeries => ({
+export const newSeries = ({ config }: Engine, series: SeriesRow, { hostIds, resourceIds }: Uses): LoadedSeries => ({
   series,
   hostIds: [...hostIds],
+  resourceIds: [...resourceIds],
   crowd: series.bookedAsWhole ? emptyCrowd(config.limits.peoplePerEvent) : null
 })
 
 /** Puts a series with its first dates on the calendar. The numbers of its hosts have to be read before. */
-export function addSeries(
+export async function addSeries(
   draft: Draft,
   { series, planned }: ReturnType<typeof planSeries>,
-  hostIds: readonly string[]
-): { loaded: LoadedSeries; dates: LoadedEvent[] } {
+  { hostIds, resourceIds }: Uses
+): Promise<{ loaded: LoadedSeries; dates: LoadedEvent[] }> {
   // Each try makes its own copy, since a change to it is only saved with the try that gets through.
-  const loaded = newSeries(draft.engine, create(draft, seriesModel, { ...series }), hostIds)
+  const row = create(draft, seriesModel, { ...series })
+  const loaded = newSeries(draft.engine, row, { hostIds, resourceIds: [] })
   addSeriesHosts(draft, series.id, hostIds)
+  await setSeriesResources(draft, loaded, resourceIds)
   const dates = addDates(draft, loaded, planned, { hostIds, lastPosition: 0 })
   setSeriesTimer(draft, loaded.series)
   return { loaded, dates }
@@ -159,14 +167,14 @@ export async function runSeriesTimer(
       return
     }
     const { series, crowd } = loaded
-    const { plannedUntil: after, timeZone } = series
+    const { plannedUntil: after } = series
     changeSeries(draft, series, { nextDueAt: null, updatedAt: series.updatedAt })
     if (crowd && crowd.late > 0) {
       send(draft, "waitlist.continue", { seriesId }, { isInternal: true })
     }
     const next = plannedDates(series, {
       after,
-      to: horizonOf(engine, timeZone),
+      to: lastToPlan(engine, series),
       most: engine.config.limits.daysPlannedAhead + 1
     })
     if (next.length === 0) {
@@ -186,7 +194,8 @@ export async function runSeriesTimer(
     logSeries(draft, series, "extended")
     setSeriesTimer(draft, series)
     await settleSeries(draft)
-    await tellExtended(draft, { loaded, directory: await readDirectory(engine, loaded.hostIds) }, dates)
+    const { missing } = await settleResources(draft, "leaveOut")
+    await tellExtended(draft, { loaded, directory: await readDirectory(engine, loaded.hostIds) }, dates, missing)
   })
 }
 
@@ -196,7 +205,7 @@ type PlacedDate = Pick<LoadedEvent, "event" | "hosts"> & {
 }
 
 /** What two dates of one series do to its own hosts when they're on at the same time. */
-export function overlapsAmong(dates: readonly PlacedDate[]) {
+export function overlapsAmong(dates: readonly PlacedDate[]): Overlap[] {
   const inOrder = [...dates].sort((a, b) => a.event.startTime.getTime() - b.event.startTime.getTime())
   return inOrder.flatMap((date, index) => {
     const { event: one } = date
@@ -213,7 +222,8 @@ export function overlapsAmong(dates: readonly PlacedDate[]) {
       unique([...(date.userIds ?? idsOf(date)), ...(other.userIds ?? idsOf(other))])
         .filter((userId) => userId !== null && idsOf(date).includes(userId) && idsOf(other).includes(userId))
         .map((userId) => ({
-          userId: userId ?? "",
+          userId,
+          resourceId: null,
           startTime: one.startTime,
           endTime: one.endTime,
           eventId: one.id,

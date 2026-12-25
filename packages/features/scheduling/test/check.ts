@@ -66,7 +66,7 @@ export function tables({ database }: Pick<TestApp, "database">) {
     name: string
   }[]
   const all = <Row>(ending: RegExp) => {
-    const name = names.find((table) => ending.test(table.name))!.name
+    const { name } = names.find((table) => ending.test(table.name))!
     return database.sqlite.prepare(`SELECT * FROM "${name}"`).all() as Row[]
   }
   return {
@@ -75,6 +75,8 @@ export function tables({ database }: Pick<TestApp, "database">) {
     series: all<Record<string, unknown>>(/series$/i),
     log: all<Record<string, unknown>>(/log$/i),
     typeHosts: all<Record<string, unknown>>(/type_?host$/i),
+    resources: all<Record<string, unknown>>(/^(?!.*(?:event|series|type)).*resource$/i),
+    uses: all<Record<string, unknown>>(/(?<!series)(?<!type)event_?resource$/i),
     bookings: all<Record<string, unknown>>(/booking$/i)
   }
 }
@@ -318,7 +320,9 @@ export function checkEverything(
     series: seriesRows,
     log,
     typeHosts,
-    bookings: bookingRows
+    bookings: bookingRows,
+    resources,
+    uses
   } = tables(test)
   const events = new Map(eventRows.map((row) => named<EventRow>(row)).map((event) => [event.id, event]))
   const bookings = new Map(bookingRows.map((row) => named<BookingRow>(row)).map((one) => [one.id, one]))
@@ -342,6 +346,20 @@ export function checkEverything(
         const isOverlap = first![0]! < second![1]! && first![1]! > second![0]!
         if (isOverlap && !pair.some((place) => over.has(place.eventId))) {
           problems.push(`${one.userId} is in two places`)
+        }
+      }
+    }
+  }
+  const inRooms = uses
+    .map((row) => named<{ eventId: string; resourceId: string }>(row))
+    .map(({ eventId, resourceId }) => ({ resourceId, ...events.get(eventId)! }))
+    .filter(({ status }) => status === "scheduled")
+  for (const theirs of groupBy(inRooms, ({ resourceId }) => resourceId).values()) {
+    for (const [index, one] of theirs.entries()) {
+      for (const other of theirs.slice(index + 1)) {
+        const isOverlap = one.startTime < other.endTime && one.endTime > other.startTime
+        if (isOverlap && !over.has(one.id) && !over.has(other.id)) {
+          problems.push(`two events use one resource, ${one.id} and ${other.id}`)
         }
       }
     }
@@ -403,15 +421,16 @@ export function checkEverything(
   problems.push(...checkSeries(series, [...events.values()]))
   const counts = new Map<string, number>()
   for (const { logKey } of log.map((row) => named<{ logKey: string }>(row))) {
-    const [, id] = /^(?:event|series):(.+):\d+$/.exec(logKey) ?? []
+    const [, id] = /^(?:event|series|resource):(.+):\d+$/.exec(logKey) ?? []
     if (id) {
       counts.set(id, (counts.get(id) ?? 0) + 1)
     }
   }
-  for (const { id, lastNumber } of [...events.values(), ...series]) {
+  const numbered = resources.map((row) => named<{ id: string; lastNumber: number }>(row))
+  for (const { id, lastNumber } of [...events.values(), ...series, ...numbered]) {
     const count = counts.get(id) ?? 0
     if (count !== lastNumber) {
-      problems.push(`an event or series has ${count} entries, and its last number is ${lastNumber}`)
+      problems.push(`an event, series or resource has ${count} entries, and its last number is ${lastNumber}`)
     }
   }
   expect(problems).toEqual([])

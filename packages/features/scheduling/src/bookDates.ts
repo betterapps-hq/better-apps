@@ -1,5 +1,6 @@
 // Booking an appointment several times over, with the same hosts on every date.
 import {
+  anywhere,
   canHostAt,
   hasSlotAt,
   readDays,
@@ -16,7 +17,7 @@ import { findIn, isPresent, once, unique, type Engine } from "./engine.js"
 import { refuseInput, SchedulingError } from "./errors.js"
 import { isOpenNow, readHosts } from "./eventTypes.js"
 import { readFree } from "./freeTimes.js"
-import { bookableAs, readHostDays } from "./getAvailability.js"
+import { bookableAs, readHostDays, whereaboutsOf } from "./getAvailability.js"
 import { byTurn, everyoneIn, teamOf, withHost, type Team } from "./hosting.js"
 import { answerInvited, joinPlaces } from "./joinEvent.js"
 import { as, isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent } from "./load.js"
@@ -30,9 +31,11 @@ import { isWithin, overlaps, type Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import { plannedDates, withEnd } from "./recurrence.js"
 import { endInTheWay } from "./requests.js"
+import { issuesOf, type InTheWay } from "./resourceDays.js"
 import { eventModel, type EventRow } from "./schema.js"
-import { findShared, hasSameHosts, isInWindow, roomIn, type Shared } from "./seats.js"
+import { findShared, hasSame, isInWindow, isStillWanted, roomIn, type Shared } from "./seats.js"
 import { addSeries, planSeries } from "./series.js"
+import { overlapsOfResources } from "./settleResources.js"
 import {
   fewHosts,
   notAmong,
@@ -63,6 +66,8 @@ type PlannedDate = Range & {
   shared: Shared | null
   /** Whether whoever books has a place in it already. */
   isOwn: boolean
+  /** The resources that a new one can't have. */
+  inTheWay: readonly InTheWay[]
 }
 
 type Plan = { hosts: PickedHost[]; timeZone: string; dates: PlannedDate[] }
@@ -150,20 +155,16 @@ type Outlook = {
 }
 
 async function readOutlook(
-  engine: Engine,
+  { engine, resources: known }: Draft,
   slot: WantedSlot,
   datesIn: (timeZone: string) => number[]
 ): Promise<{ team: Team<PickedHost>; outlook: Outlook; whole: Range }> {
-  const { opened, wanted, hostId, isByStaff, isOver, attendeeIds } = slot
+  const { opened, wanted, hostId, resourceIds, isByStaff, isOver, attendeeIds } = slot
   const { row } = opened
   const first = slot.startTime.getTime()
   const length = row.settings.durationMinutes * minute
   const time = { start: first, end: first + length }
-  const [hosts, placesOf] = await Promise.all([
-    readHosts(engine, [row.id]).then(async (refs) => readHostDays(engine, { orgId: row.orgId, hosts: refs }, time)),
-    readPlaces(engine, [row])
-  ])
-  const bookable = bookableAs(row, placesOf(row))
+  const hosts = await readHostDays(engine, { orgId: row.orgId, hosts: await readHosts(engine, [row.id]) }, time)
   const everyone = teamOf(row.settings.availabilityMethod, hosts)
   const team = hostId === undefined ? everyone : withHost(everyone, hostId)
   const zoneOf = ({ schedule }: PickedHost) => schedule?.timeZone ?? wanted.booker.timeZone ?? "UTC"
@@ -176,7 +177,12 @@ async function readOutlook(
   const later: Asking = { now: engine.now, isStaff: true }
   const asking = (start: number) => (start === first ? { now: engine.now, isStaff: isByStaff } : later)
   const whole = { start: first, end: Math.max(first, ...zones.map((timeZone) => datesIn(timeZone).at(-1)!)) + length }
-  const freeOf = await readFree(engine, attendeeIds, whole)
+  const whereabouts = whereaboutsOf(opened, resourceIds)
+  const [freeOf, placesOf] = await Promise.all([
+    readFree(engine, attendeeIds, whole),
+    isOver ? () => anywhere : readPlaces(engine, [whereabouts], whole, known)
+  ])
+  const bookable = bookableAs(row, placesOf(whereabouts))
   return {
     team,
     whole,
@@ -209,7 +215,8 @@ async function readWhatsThere(
   { asking }: Outlook
 ): Promise<There> {
   const { row } = slot.opened
-  const found = row.settings.capacity === null ? [] : await findShared(engine, [row.id], { starts })
+  const { resourceIds } = slot.input
+  const found = row.settings.capacity === null ? [] : await findShared(engine, [row.id], { starts }, { resourceIds })
   const shared = found.filter((one) => isInWindow(one, asking(one.event.startTime.getTime())))
   const places = await slot.readOwn(shared.map(({ event }) => event))
   const own = shared.filter(({ event }) => places.some(({ eventId }) => eventId === event.id))
@@ -275,13 +282,14 @@ function planWith(
       const [has] = at(own, start)
       if (has) {
         const taken = { start, end: has.event.endTime.getTime() }
-        return { ...taken, refusal: whyNotOwn(has, taken), shared: has, isOwn: true }
+        return { ...taken, refusal: whyNotOwn(has, taken), shared: has, isOwn: true, inTheWay: [] }
       }
-      const theirs = at(shared, start).filter((one) => hasSameHosts(one.hostIds, userIds))
+      const theirs = at(shared, start).filter((one) => hasSame(one.hostIds, userIds))
       const joined = theirs.find((one) => one.seats >= seats) ?? theirs.find((one) => fits(one, seats))
       if (joined) {
         const taken = { start, end: joined.event.endTime.getTime() }
-        return { ...taken, refusal: areFree(along, taken) ? null : isBusy, shared: joined, isOwn: false }
+        const refusal = areFree(along, taken) ? null : isBusy
+        return { ...taken, refusal, shared: joined, isOwn: false, inTheWay: [] }
       }
       const busy = withBreaks(time.start, time.end, settings)
       const canAll = hosts.every((host) => canHost(host, start) || canBeOver(host))
@@ -293,7 +301,8 @@ function planWith(
       ]
       const refusal = refusals.find(isPresent) ?? null
       last = refusal ? last : busy
-      return { ...time, refusal, shared: null, isOwn: false }
+      const inTheWay = refusal === isTaken ? bookable.places.inTheWay(time) : []
+      return { ...time, refusal, shared: null, isOwn: false, inTheWay }
     })
     return { hosts, timeZone, dates }
   }
@@ -344,7 +353,12 @@ function requireDates(engine: Engine, { input }: WantedSlot, plan: Plan | null):
   if (refused.length > 0 && (!input.skipTaken || isAll)) {
     refuseDates(
       engine,
-      refused.map(({ start, refusal }) => ({ path: new Date(start).toISOString(), refusal: refusal! })),
+      refused.flatMap(({ start, refusal, inTheWay }) => {
+        const date = new Date(start).toISOString()
+        return inTheWay.length === 0
+          ? [{ path: [date], refusal: refusal! }]
+          : issuesOf(date, inTheWay).map(({ path, message }) => ({ path, refusal: { ...isTaken, message } }))
+      }),
       isAll
     )
   }
@@ -360,7 +374,7 @@ const firstInLine = 4
  */
 function lookFor(draft: Draft, slot: WantedSlot, datesIn: (timeZone: string) => number[], rush: Rush) {
   const { engine } = draft
-  const read = once(async () => readOutlook(engine, slot, datesIn))
+  const read = once(async () => readOutlook(draft, slot, datesIn))
   /** Whose days were read, and whether that was after their number. */
   const isCurrent = new Map<PickedHost, boolean>()
 
@@ -380,7 +394,8 @@ function lookFor(draft: Draft, slot: WantedSlot, datesIn: (timeZone: string) => 
     }
   }
 
-  const look = async (): Promise<Plan> => {
+  /** What becomes of each date, or why the first one can't be booked at all. */
+  const look = async (): Promise<{ plan: Plan | null; whyNot: Refusal | null }> => {
     const { team, outlook, whole } = await read()
     const { zones, whyNotFirst, isSlot } = outlook
     const starts = unique(zones.flatMap(datesIn)).sort((a, b) => a - b)
@@ -402,11 +417,11 @@ function lookFor(draft: Draft, slot: WantedSlot, datesIn: (timeZone: string) => 
       const isThereFirst = there.shared.some(({ event }) => event.startTime.getTime() === slot.startTime.getTime())
       // Others can have it already. A time that no slot starts at can't be booked, whatever the other dates are.
       if (whyNotFirst && !isThereFirst && (whyNotFirst.code === "CLOSED" || !isSlot)) {
-        refuse(whyNotFirst)
+        return { plan: null, whyNot: whyNotFirst }
       }
       const plan = planWith(slot, some, datesIn, outlook, there, engine.config.limits.peoplePerEvent)
       if (most >= longest || plan?.dates.every(isOpen)) {
-        return requireDates(engine, slot, plan)
+        return { plan, whyNot: null }
       }
     }
   }
@@ -430,12 +445,13 @@ async function loadJoined(
   const userIds = hosts.map(({ userId }) => userId)
   const isAsItWas = ({ start, shared: one, isOwn }: PlannedDate) => {
     const found = loaded.get(one!.event.id)
-    if (found?.event.status !== "scheduled" || found.event.startTime.getTime() !== start) {
+    // They keep a place they have already, whoever hosts it.
+    const wanted = { hostIds: isOwn ? undefined : userIds, resourceIds: input.resourceIds }
+    if (!found || !isStillWanted(found, start, wanted)) {
       return false
     }
     const seats = 1 + notAmong(others, userIds).length
-    const isOpen = roomIn(found, input.allowConflicts === true) >= seats
-    return isOwn ? found.place !== null : hasSameHosts(hostIds(found), userIds) && isOpen
+    return isOwn ? found.place !== null : roomIn(found, input.allowConflicts === true) >= seats
   }
   return shared.every(isAsItWas)
     ? new Map(shared.map((date) => [date.start, loaded.get(date.shared!.event.id)!]))
@@ -451,8 +467,23 @@ async function settle(
 ): Promise<{ plan: Plan; joined: Map<number, LoadedEvent> }> {
   const { settings } = slot.opened.row
   let looking = lookFor(draft, slot, datesIn, rush)
+  /** For when something changed since, so nothing that was read counts. */
+  const startOver = () => {
+    draft.resources.rows.clear()
+    draft.resources.days.clear()
+    looking = lookFor(draft, slot, datesIn, rush)
+  }
+  let isCertain = settings.capacity === null
   for (let looks = 1; looks <= mostLooks; looks += 1) {
-    const plan = await looking.look()
+    const { plan: found, whyNot } = await looking.look()
+    // When a host changes a class between two of these reads, its time looks taken, with nothing there to join. So that's
+    // only an answer when it's so the next time as well.
+    if (!isCertain && !found?.dates.every(({ refusal }) => refusal === null || refusal === isFull)) {
+      isCertain = true
+      startOver()
+      continue
+    }
+    const plan = whyNot ? refuse(whyNot) : requireDates(draft.engine, slot, found)
     const toMake = plan.dates.filter(({ refusal, shared }) => refusal === null && !shared)
     const busy = toMake.map(({ start, end }) => withBreaks(start, end, settings))
     rush.before = new Set(plan.hosts.map(({ userId }) => userId))
@@ -461,8 +492,7 @@ async function settle(
       if (joined) {
         return { plan, joined }
       }
-      // Something changed since, so nothing that was read counts.
-      looking = lookFor(draft, slot, datesIn, rush)
+      startOver()
     }
     await readNumbers(draft, [...rush.before])
   }
@@ -470,7 +500,7 @@ async function settle(
 }
 
 /** Puts the dates that are new on the calendar, as a series of their own. */
-function makeDates(draft: Draft, slot: WantedSlot, { hosts, timeZone, dates }: Plan): LoadedEvent[] {
+async function makeDates(draft: Draft, slot: WantedSlot, { hosts, timeZone, dates }: Plan): Promise<LoadedEvent[]> {
   const { engine } = draft
   const { row } = slot.opened
   const { durationMinutes, description } = row.settings
@@ -491,13 +521,13 @@ function makeDates(draft: Draft, slot: WantedSlot, { hosts, timeZone, dates }: P
     recurrence: ruleOf(slot),
     startTime: slot.startTime
   })
-  const made = addSeries(
+  const made = await addSeries(
     draft,
     {
       series: { ...series, firstStartTime: new Date(starts[0]!), lastStartTime: new Date(starts.at(-1)!) },
       planned: planned.filter(({ startTime }) => starts.includes(startTime.getTime()))
     },
-    hosts.map(({ userId }) => userId)
+    { hostIds: hosts.map(({ userId }) => userId), resourceIds: slot.resourceIds }
   )
   logSeries(draft, made.loaded.series, "created")
   giveTurns(draft, hosts)
@@ -535,7 +565,7 @@ export async function bookDates(
         [wanted.booker.userId, ...others, ...(hosting.length <= fewHosts ? hosting : [])].filter(isPresent)
       )
       const { plan, joined } = await settle(draft, slot, datesIn, rush)
-      const made = new Map(makeDates(draft, slot, plan).map((one) => [one.event.startTime.getTime(), one]))
+      const made = new Map((await makeDates(draft, slot, plan)).map((one) => [one.event.startTime.getTime(), one]))
       const kept = plan.dates.filter(({ refusal }) => refusal === null)
       const own = kept.filter(({ isOwn }) => isOwn).map(({ start }) => joined.get(start)!)
       const answered = await answerInvited(draft, own.filter(isBooked), wanted, lettingIn)
@@ -572,10 +602,9 @@ export async function bookDates(
         event,
         time: { start: event.startTime.getTime(), end: event.endTime.getTime() }
       }))
-      return {
-        loaded: sendNew(draft, booked, directory, along),
-        overlaps: input.allowConflicts ? await readOverlaps(engine, placings, plan.hosts) : []
-      }
+      const loaded = sendNew(draft, booked, directory, along)
+      const overlaps = input.allowConflicts ? await readOverlaps(engine, placings, plan.hosts) : []
+      return { loaded, overlaps: [...overlaps, ...(await overlapsOfResources(draft, input.allowConflicts))] }
     },
     whoBooks(engine, isForPerson)
   )

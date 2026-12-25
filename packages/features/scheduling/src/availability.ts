@@ -1,3 +1,4 @@
+import type { UsesResources } from "./change.js"
 import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
 import { byTurn, everyoneIn, type Team } from "./hosting.js"
 import { openRanges, originOf, slotStarts } from "./hours.js"
@@ -8,6 +9,14 @@ import type { Refusal } from "./notice.js"
 import { intersect, isClear, merge, overlaps, subtract, type Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import {
+  inTheWayOf,
+  readResources,
+  takenBy,
+  type InTheWay,
+  type KnownResources,
+  type ResourceDays
+} from "./resourceDays.js"
+import {
   attendeeModel,
   eventModel,
   eventTypeModel,
@@ -15,7 +24,6 @@ import {
   type AttendeeRow,
   type EventRow,
   type EventSettings,
-  type EventTypeRow,
   type ScheduleRow
 } from "./schema.js"
 
@@ -46,10 +54,14 @@ export type Host = HostSchedules &
     lastTurnAt: Date | null
   }
 
-/** What has to be open for an event besides its hosts, such as the location it's at. */
+/** What has to be free for an event besides its hosts: the location it's at, and what it uses, such as a room. */
 export type Places = {
   /** When all of it is open around some time, or `null` when that's always. The ranges can start before it. */
   openIn: (asked: Range) => Range[] | null
+  /** When something else has any of it on, in as few ranges as possible. */
+  taken: readonly Range[]
+  /** Which of its resources aren't free at a time. */
+  inTheWay: (time: Range) => InTheWay[]
 }
 
 /** What decides when something can be booked. An event has its own copy of the settings. */
@@ -86,15 +98,26 @@ export async function readSchedules(
   }
 }
 
-/** The places with some hours. What's asked for a second time is remembered, since every host of a team asks the same. */
-export function placesOf(schedules: readonly ScheduleRow[]): Places {
-  const [first, ...others] = schedules.map((schedule) => ({ schedule, defaultSchedule: null, hours: null }))
-  if (!first) {
-    return { openIn: () => null }
-  }
+/**
+ * A location by its hours, with some resources. What's asked for a second time is remembered, since every host of a team
+ * asks the same.
+ */
+export function placesOf(location: readonly ScheduleRow[], resources: readonly ResourceDays[] = []): Places {
+  const schedules = new Map(
+    [...location, ...resources.map(({ schedule }) => schedule).filter(isPresent)].map((schedule) => [
+      schedule.id,
+      { schedule, defaultSchedule: null, hours: null }
+    ])
+  )
+  const [first, ...others] = schedules.values()
   const known = new Map<string, Range[]>()
   return {
+    taken: takenBy(resources.flatMap(({ uses }) => uses)),
+    inTheWay: (time) => resources.map((one) => inTheWayOf(one, time)).filter(isPresent),
     openIn({ start, end }) {
+      if (!first) {
+        return null
+      }
       const key = `${start} ${end}`
       const before = known.get(key)
       if (before) {
@@ -110,25 +133,65 @@ export function placesOf(schedules: readonly ScheduleRow[]): Places {
   }
 }
 
-/** The locations of some event types, by the ids of their schedules. */
+/** Nowhere in particular, for something that a host puts there whatever is in the way. */
+export const anywhere = placesOf([])
+
+/** Where something is: a location, by the id of its schedule, and what it uses. */
+export type Whereabouts = { orgId: string; scheduleId: string | null; resourceIds: readonly string[] }
+
+/** Reads when the locations and the resources of several things are free. A change passes the ones it `known`s. */
 export async function readPlaces(
-  { db }: Engine,
-  eventTypes: readonly Pick<EventTypeRow, "scheduleId">[]
-): Promise<(eventType: Pick<EventTypeRow, "scheduleId">) => Places> {
-  const ids = eventTypes.map(({ scheduleId }) => scheduleId).filter(isPresent)
-  const rows = await findIn<ScheduleRow>(db, scheduleModel, "id", unique(ids))
-  return ({ scheduleId }) => placesOf(rows.filter(({ id }) => id === scheduleId))
+  engine: Engine,
+  all: readonly Whereabouts[],
+  time: Range,
+  known?: KnownResources
+): Promise<(one: Whereabouts) => Places> {
+  const [schedules, resources] = await Promise.all([
+    findIn<ScheduleRow>(engine.db, scheduleModel, "id", all.map(({ scheduleId }) => scheduleId).filter(isPresent)),
+    readResources(
+      engine,
+      all.flatMap(({ resourceIds }) => resourceIds),
+      { orgIds: unique(all.map(({ orgId }) => orgId)), time, known }
+    )
+  ])
+  return ({ scheduleId, resourceIds }) =>
+    placesOf(
+      schedules.filter(({ id }) => id === scheduleId),
+      resourceIds.map((id) => resources.get(id)).filter(isPresent)
+    )
 }
 
-/** The location of an event that was booked, by its event type as it is now, which is also how its hosts' hours count. */
-export async function readPlacesOf({ db }: Engine, { eventTypeId }: Pick<EventRow, "eventTypeId">): Promise<Places> {
-  return placesOf(
+/**
+ * The same for an event that moves with what it uses. Its location is the one that its event type has now, which is also
+ * how its hosts' hours count.
+ */
+export async function readPlacesOf(
+  engine: Engine,
+  { event, resourceIds }: UsesResources,
+  time: Range,
+  {
+    isAlone,
+    known
+  }: {
+    /** Whether nobody stays behind, so it's free at the time it had. */
+    isAlone: boolean
+    known?: KnownResources
+  }
+): Promise<Places> {
+  const { id: eventId, orgId, eventTypeId } = event
+  const [schedules, resources] = await Promise.all([
     eventTypeId === null
       ? []
-      : await db.findMany<ScheduleRow>({
+      : engine.db.findMany<ScheduleRow>({
           model: scheduleModel,
           where: [{ from: eventTypeModel, field: "scheduleId", matches: [{ field: "id", value: eventTypeId }] }]
-        })
+        }),
+    readResources(engine, resourceIds, { orgIds: [orgId], time, known })
+  ])
+  const own = resourceIds.map((id) => resources.get(id)).filter(isPresent)
+  return placesOf(
+    schedules,
+    isAlone ? own.map((one) => ({ ...one, uses: one.uses.filter((use) => use.eventId !== eventId) })) : own
   )
 }
 
@@ -319,7 +382,8 @@ function timesOf(bookable: Bookable, host: Host, asked: Range, asking: Asking): 
     start >= window.end ||
     isFullOfThese(start) ||
     isFullOfAnything(start) ||
-    !isFree(host, withBreaks(start, start + duration, settings))
+    !isFree(host, withBreaks(start, start + duration, settings)) ||
+    !isClear(places.taken, { start, end: start + duration })
       ? null
       : originOf(ranges, { start, end: start + duration }, timeZone)
   return {
@@ -466,6 +530,7 @@ export async function readOverlaps(
           ? [
               {
                 userId,
+                resourceId: null,
                 startTime: other.startTime,
                 endTime: other.endTime,
                 eventId: isNamed ? other.id : null,
@@ -477,6 +542,7 @@ export async function readOverlaps(
       }),
       ...outside.map(({ start, end }): Overlap => ({
         userId,
+        resourceId: null,
         startTime: new Date(start),
         endTime: new Date(end),
         eventId: null,

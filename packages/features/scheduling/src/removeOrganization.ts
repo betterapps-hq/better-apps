@@ -10,6 +10,7 @@ import {
   bookingModel,
   eventModel,
   eventTypeModel,
+  resourceModel,
   scheduleModel,
   seriesModel,
   type AttendeeRow,
@@ -42,8 +43,8 @@ async function endedWith({ db }: Engine, gone: readonly AttendeeRow[]): Promise<
 }
 
 /**
- * Deletes a part of an organization's events with their bookings, or once those are gone of its series, its event types
- * and its locations' hours.
+ * Deletes a part of an organization's events with their bookings, or once those are gone of its series, its event types,
+ * its resources and its locations' hours.
  */
 export async function removeOrganization(
   config: Config,
@@ -98,17 +99,18 @@ export async function removeOrganization(
     await db.batch(remove(seriesModel, seriesIds))
     return { done: false }
   }
-  const [eventTypeIds, scheduleIds] = await Promise.all([idsIn(eventTypeModel), idsIn(scheduleModel)])
-  const hasMore = (ids: readonly string[]) => ids.length === deletedAtOnce
-  const isDone = !hasMore(eventTypeIds) && !hasMore(scheduleIds)
+  // Each of these can only go once nothing of the one before it is left, since that can point to it.
+  const models = [eventTypeModel, resourceModel, scheduleModel]
+  const ids = await Promise.all(models.map(idsIn))
+  const [eventTypeIds = []] = ids
+  const hasMore = ids.map((some) => some.length === deletedAtOnce)
+  const isDone = !hasMore.includes(true)
   eventTypeIds.forEach((eventTypeId) => emit("eventType.removed", { eventTypeId, orgId }))
   if (isDone) {
     emit("organization.removed", { orgId })
   }
-  // A location's hours can only go once no event type goes by them.
-  await db.batch([
-    ...remove(eventTypeModel, eventTypeIds),
-    ...(hasMore(eventTypeIds) ? [] : remove(scheduleModel, scheduleIds))
-  ])
+  await db.batch(
+    models.flatMap((model, index) => (hasMore.slice(0, index).includes(true) ? [] : remove(model, ids[index] ?? [])))
+  )
   return { done: isDone }
 }

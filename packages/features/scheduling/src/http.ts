@@ -11,6 +11,7 @@ const list = {
   hostId: "list",
   eventTypeId: "list",
   seriesId: "list",
+  resourceId: "list",
   status: "list"
 } as const
 
@@ -23,7 +24,13 @@ export const schedulingHttp = {
   getAvailability: {
     method: "GET",
     path: "/availability",
-    query: { eventTypeId: "list", userIds: "list", attendeeIds: "list", durationMinutes: "number" },
+    query: {
+      eventTypeId: "list",
+      userIds: "list",
+      resourceIds: "list",
+      attendeeIds: "list",
+      durationMinutes: "number"
+    },
     headers: key
   },
   listEvents: { method: "GET", path: "/events", query: list },

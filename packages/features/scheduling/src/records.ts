@@ -32,6 +32,14 @@ export type Schedule = {
   createdAt: Date
 }
 
+/** Something that only one event can use at a time, such as a room. What it is, only the app knows. */
+export type Resource = {
+  id: string
+  orgId: string | null
+  /** The schedule that says when it's open, or `null` when that's always. */
+  scheduleId: string | null
+}
+
 /** Counted from the start, or from the end. */
 export type Reminder = { recipient: "hosts" | "attendees" } & (
   | { minutesBeforeEvent: number; minutesAfterEvent?: undefined }
@@ -109,6 +117,8 @@ export type EventType<Data = unknown> = SharedSettings & {
   availabilityMethod: AvailabilityMethod
   /** The hours of the location it's at. `null` without one, and for anyone but its hosts and managers. */
   scheduleId: string | null
+  /** What each event that's booked from it uses, such as a room. */
+  resourceIds: string[]
   durationMinutes: number
   intervalMinutes: number | null
   bufferBefore: number
@@ -208,6 +218,8 @@ type EventRecord<Data> = SharedSettings & {
   endTime: Date
   timeZone: string
   hosts: Host[]
+  /** What it uses, such as a room. */
+  resourceIds: string[]
   /** How many people have a place. */
   coming: number
   /** How many more people can get in. `0` for a time that one person booked, and while someone is waiting. */
@@ -253,6 +265,8 @@ export type EventSeries<Data = unknown> = SharedSettings & {
   durationMinutes: number
   /** Who hosts the dates that are added to it. Each date has its own hosts too. */
   hosts: Host[]
+  /** What those dates use, such as a room. Each date has its own too. */
+  resourceIds: string[]
   /** Whether people sign up for all of it, and not for a date. */
   bookedAsWhole: boolean
   /** How many more people can get in. `null` when people book it by the date, since each has its own seats. */
@@ -355,22 +369,25 @@ export type Viewer = {
   mustAnswer: boolean
 }
 
-/** A time that's open to book, or when the people someone asked about are free. */
+/** A time that's open to book, or when the people and resources someone asked about are free. */
 export type Slot = {
   startTime: Date
   endTime: Date
-  /** `null` when it's about people. */
+  /** `null` when it's about people and resources. */
   eventTypeId: string | null
-  /** How many can still book it: 1 without a `capacity`. `null` when it's about people. */
+  /** How many can still book it: 1 without a `capacity`. `null` when it's about people and resources. */
   seatsLeft: number | null
 }
 
-/** What a host already has at a time. */
+/** What a host or a resource already has at a time, or when a resource is closed. */
 export type Overlap = {
-  userId: string
+  /** `null` when it's about a resource. */
+  userId: string | null
+  /** `null` when it's about a host. */
+  resourceId: string | null
   startTime: Date
   endTime: Date
-  /** `null` when it came from the app's `getBusyTimes`. */
+  /** `null` when it came from the app's `getBusyTimes`, and when a resource is closed then. */
   eventId: string | null
   title: string | null
   /** The event it's in the way of. */

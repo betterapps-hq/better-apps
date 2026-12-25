@@ -81,7 +81,7 @@ export type AvailabilityInput<EventTypeId extends Ids = Ids> = Omit<EventTypeTim
     eventTypeId: EventTypeId
   }
 
-/** Whose free time to show, such as to find a time for a meeting. */
+/** Whose free time to show, and of which rooms or other resources, such as to find a time for a meeting. */
 export type PeopleAvailabilityInput = PeopleTimesInput & Showing
 
 type SlotOf<App> = Row<App, "getAvailability", "slots">
@@ -95,20 +95,20 @@ type Times<Slot> = {
 /** What's booked. With a list of event types, it says which one, as the slot that was picked does. */
 export type BookSlotInput<App, EventTypeId extends Ids = Ids> = Omit<
   Extract<InputOf<App, "book">, { eventTypeId: string }>,
-  "eventTypeId" | "eventId" | "hostId" | "attendeeIds" | "idempotencyKey"
+  "eventTypeId" | "eventId" | "hostId" | "resourceIds" | "attendeeIds" | "idempotencyKey"
 > &
   (EventTypeId extends string ? { eventTypeId?: string | undefined } : { eventTypeId: string })
 
 /** What someone gives to sign up for the event that's shown. */
 export type BookEventInput<App> = Omit<
   Extract<InputOf<App, "book">, { eventId: string }>,
-  "eventId" | "eventTypeId" | "startTime" | "hostId" | "attendeeIds" | "idempotencyKey"
+  "eventId" | "eventTypeId" | "startTime" | "hostId" | "resourceIds" | "attendeeIds" | "idempotencyKey"
 >
 
 /** What someone gives to sign up for every date that's left of the series that's shown. */
 export type BookSeriesInput<App> = Omit<
   Extract<InputOf<App, "book">, { seriesId: string }>,
-  "seriesId" | "eventId" | "eventTypeId" | "startTime" | "hostId" | "attendeeIds" | "idempotencyKey"
+  "seriesId" | "eventId" | "eventTypeId" | "startTime" | "hostId" | "resourceIds" | "attendeeIds" | "idempotencyKey"
 >
 
 /** An event whose people to show. Someone who's in it without an account needs their booking's `key`. */
@@ -520,7 +520,7 @@ function useAvailability(input: AvailabilityInput | PeopleAvailabilityInput | nu
     "getAvailability",
     input && (asked as ReadInput<BetterApp, "getAvailability">)
   )
-  const { eventTypeId = none, hostId, attendeeIds } = asked
+  const { eventTypeId = none, hostId, resourceIds, attendeeIds } = asked
   const eventTypeIds = typeof eventTypeId === "string" ? [eventTypeId] : eventTypeId
   const [only, another] = eventTypeIds
   const { write, writes } = useWrites(scheduling, about, eventTypeIds)
@@ -551,12 +551,13 @@ function useAvailability(input: AvailabilityInput | PeopleAvailabilityInput | nu
       write("book", {
         eventTypeId: own,
         ...(hostId === undefined ? {} : { hostId }),
+        ...(resourceIds === undefined ? {} : { resourceIds }),
         ...(attendeeIds === undefined ? {} : { attendeeIds }),
         // Someone else's time zone isn't this browser's.
         ...(booked.person ? {} : { timeZone: timeZone ?? browserTimeZone() }),
         ...booked
       }),
-    [write, own, hostId, attendeeIds, timeZone]
+    [write, own, hostId, resourceIds, attendeeIds, timeZone]
   )
   return { slots, days, ...result, book, ...writes }
 }

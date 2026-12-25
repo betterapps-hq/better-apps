@@ -9,6 +9,7 @@ import {
   isNewBooking,
   ofEvent,
   seriesHostedBy,
+  startingAt,
   waysOf,
   withDate,
   type FilteredRows
@@ -165,19 +166,20 @@ async function waysToSeeOpen({ actor, config }: Engine, rows: "event" | "series"
  * What someone hosts in an organization. Whoever gets the new dates of a series is a host of all of it, and it's theirs
  * with one date. What says whose it is comes with what they host, so that's found first.
  */
-function hostedRows(
-  userId: string,
-  rows: SeenRows,
-  { orgId, isMine, starts }: { orgId: string; isMine: boolean; starts: readonly Where[] }
-): Where[][] {
+function hostedRows(userId: string, rows: SeenRows, { orgId, isMine }: { orgId: string; isMine: boolean }): Where[][] {
   const inOrg: Where = { field: "orgId", value: orgId }
   const hostedSeries = seriesHostedBy([userId])
   if (rows === "series") {
     return [hostedSeries, withDate(hostedBy([userId]))].map((where) => [inOrg, where])
   }
-  // Someone's rows as a host and the events of their classes start when these do, so years of others aren't read.
-  const hosted = [hostedBy([userId], [...starts, inOrgOf(orgId)])]
-  const events = isMine ? [hosted] : [hosted, [{ field: "seriesId", matches: [hostedSeries, inOrg] }, ...starts]]
+  const hosted = [hostedBy([userId], [inOrgOf(orgId)])]
+  // A list of events reads the organization's calendar anyway. So its dates are found there, since a database with few
+  // classes would read every event it has otherwise. Bookings are found by the class, so nobody else's are read.
+  const dates: Where[] =
+    rows === "event"
+      ? [inOrg, { field: "seriesId", matches: [hostedSeries] }]
+      : [{ field: "seriesId", matches: [hostedSeries, inOrg] }]
+  const events = isMine ? [hosted] : [hosted, dates]
   return events.map((where) => (rows === "event" ? where : [isPlace, ofEvent(...where)]))
 }
 
@@ -228,14 +230,14 @@ export async function waysToSee(
   const org = orgId ?? orgOf(actor)
   const open = rows !== "place" && !isMine ? await waysToSeeOpen(engine, rows, org) : []
   if (!actor) {
-    return () => open
+    return (starts = []) => open.map((where) => startingAt(rows, where, starts))
   }
   const isMember = (await membersAmong(engine, [actor.userId], org)).has(actor.userId)
   const own = await ownPlaces(engine, orgId, isMember)
   const rule = config.options.canViewBooking
   const seen = !isMine && rule && org === orgOf(actor) ? await rule({ actor, orgId: org || null }) : false
-  return (starts = [], split = [[]]) => [
-    ...(isMember ? hostedRows(actor.userId, rows, { orgId: org, isMine, starts }) : []),
+  const waysWith = (split: readonly Where[][]) => [
+    ...(isMember ? hostedRows(actor.userId, rows, { orgId: org, isMine }) : []),
     ...own.map((matches) => rowsWith(matches, rows)),
     ...waysOf(seen, rows).flatMap((where) =>
       split.map((part): Where[] => [
@@ -248,6 +250,7 @@ export async function waysToSee(
     ),
     ...open
   ]
+  return (starts = [], split = [[]]) => waysWith(split).map((where) => startingAt(rows, where, starts))
 }
 
 /** What the caller is to an event. */

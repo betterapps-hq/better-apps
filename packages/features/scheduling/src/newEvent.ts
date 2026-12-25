@@ -1,6 +1,7 @@
 // The rows of something new: an event with its hosts, and a booking.
 import { create, type Draft } from "./change.js"
 import type { Engine } from "./engine.js"
+import { setResources } from "./eventResources.js"
 import { randomKey } from "./ids.js"
 import { emptyCrowd, hostsIn, type Directory, type LoadedEvent, type LoadedSeries } from "./load.js"
 import { addHost } from "./places.js"
@@ -38,11 +39,12 @@ export const emptyEvent = (
   { config }: Engine,
   event: EventRow,
   hosts: LoadedEvent["hosts"],
-  series: LoadedSeries | null = null
+  { series = null, resourceIds = [] }: { series?: LoadedSeries | null; resourceIds?: readonly string[] } = {}
 ): LoadedEvent => ({
   event,
   series,
   hosts: hostsIn(hosts),
+  resourceIds: [...resourceIds],
   crowd: emptyCrowd(config.limits.peoplePerEvent),
   maker: null,
   place: null,
@@ -52,20 +54,21 @@ export const emptyEvent = (
   hasEnded: false
 })
 
-/** Puts an event on the calendar. Each of its hosts takes a number. */
+/** Puts an event on the calendar. Each of its hosts takes a number, and what it uses has to be free. */
 export function addEvent(
   draft: Draft,
   fields: NewEvent,
-  hostIds: readonly string[],
-  series: LoadedSeries | null = null
+  {
+    hostIds,
+    resourceIds,
+    series = null
+  }: { hostIds: readonly string[]; resourceIds: readonly string[]; series?: LoadedSeries | null }
 ): LoadedEvent {
   const event = create(draft, eventModel, eventRow(draft.engine, fields))
-  return emptyEvent(
-    draft.engine,
-    event,
-    hostIds.map((userId) => addHost(draft, event, userId)),
-    series
-  )
+  const hosts = hostIds.map((userId) => addHost(draft, event, userId))
+  const loaded = emptyEvent(draft.engine, event, hosts, { series })
+  setResources(draft, loaded, resourceIds)
+  return loaded
 }
 
 /** Whoever a booking is for. */

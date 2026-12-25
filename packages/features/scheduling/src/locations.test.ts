@@ -2,6 +2,7 @@
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import {
   at,
+  everyDay,
   giveHours,
   guest,
   hostedBy,
@@ -9,6 +10,7 @@ import {
   openTeam,
   refusal,
   setup,
+  setupMeanwhile,
   stopTheClock,
   weekdays,
   type TestApp
@@ -17,9 +19,6 @@ import type { CreateScheduleInput } from "./callInputs.js"
 import type { WeeklyHours } from "./records.js"
 
 stopTheClock()
-
-const everyDay = (...ranges: [string, string][]): WeeklyHours =>
-  Object.fromEntries(["MO", "TU", "WE", "TH", "FR", "SA", "SU"].map((day) => [day, ranges]))
 
 const allDay = everyDay(["00:00", "24:00"])
 
@@ -401,24 +400,6 @@ describe("deleting hours that something uses", () => {
     await test.api.deleteSchedule({ scheduleId })
     expect(await refusal(test.api.getSchedule({ scheduleId }))).toBe("NOT_FOUND")
   })
-
-  /** An app where someone else does something right before a write. It's done once. */
-  function setupMeanwhile() {
-    let next: { method: string; run: () => Promise<unknown> } | null = null
-    const onQuery = async (method: string) => {
-      if (next?.method === method) {
-        const { run } = next
-        next = null
-        await run()
-      }
-    }
-    return {
-      test: setup({}, { onQuery }) as TestApp,
-      before: (method: "batch" | "deleteMany", run: () => Promise<unknown>) => {
-        next = { method, run }
-      }
-    }
-  }
 
   it("never leaves an event type without the hours it was given at that moment", async () => {
     const { test, before } = setupMeanwhile()

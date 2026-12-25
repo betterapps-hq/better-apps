@@ -26,6 +26,7 @@ import { promoteBooking, promoteBookingEvent } from "./promote.js"
 import { removeOrganization } from "./removeOrganization.js"
 import { continueRemoval, removePerson, removeUser } from "./removePeople.js"
 import { requestReschedule, rescheduleBooking } from "./reschedule.js"
+import { createResource, deleteResource, updateResource } from "./resources.js"
 import { createSchedule, deleteSchedule, getSchedule, listSchedules, updateSchedule } from "./schedules.js"
 import { schedulingSchema } from "./schema.js"
 import { runSeriesTimer } from "./series.js"
@@ -147,6 +148,9 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       getSchedule: action("getSchedule", inputs.schedule, getSchedule),
       updateSchedule: action("updateSchedule", inputs.updateSchedule, updateSchedule),
       deleteSchedule: action("deleteSchedule", inputs.schedule, deleteSchedule),
+      createResource: serverAction("createResource", inputs.createResource, createResource),
+      updateResource: serverAction("updateResource", inputs.updateResource, updateResource),
+      deleteResource: serverAction("deleteResource", inputs.deleteResource, deleteResource),
       getBookingKeys: serverAction("getBookingKeys", inputs.getBookingKeys, getBookingKeys),
       moveUser: serverAction("moveUser", inputs.moveUser, moveUser),
       removeUser: serverAction("removeUser", inputs.removeUser, removeUser),

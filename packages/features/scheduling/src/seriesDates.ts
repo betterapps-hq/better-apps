@@ -13,6 +13,7 @@ import { runHook } from "./rules.js"
 import { eventModel, type EventRow, type SeriesRow } from "./schema.js"
 import { openSeries, showSeries, type OpenSeries, type ShownSeries } from "./seriesAccess.js"
 import { reachPeople, type Reach } from "./seriesPeople.js"
+import type { MissingResource } from "./settleResources.js"
 import { setTimer } from "./timers.js"
 import { toEndedBy, toSeries } from "./views.js"
 
@@ -182,12 +183,14 @@ export async function tellCancelled(
 export async function tellExtended(
   draft: Draft,
   { loaded, directory }: Pick<Telling, "loaded" | "directory">,
-  dates: readonly HostedEvent[]
+  dates: readonly HostedEvent[],
+  /** What some of them go without, since it was taken or closed. */
+  missingResources: readonly MissingResource[] = []
 ): Promise<void> {
   if (dates.length === 0) {
     return
   }
-  const about = aboutSeries(loaded, dates, directory)
+  const about = { ...aboutSeries(loaded, dates, directory), missingResources }
   if (loaded.series.bookedAsWhole) {
     const { people: _, ...data } = about
     const messages = [{ type: "series.extended", eventIds: data.eventIds, data }]

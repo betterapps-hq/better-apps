@@ -52,7 +52,7 @@ export type AvailabilityInput<EventTypeId extends Ids = Ids> = Omit<EventTypeTim
 // @public
 export type BookEventInput<App> = Omit<Extract<InputOf<App, "book">, {
     eventId: string;
-}>, "eventId" | "eventTypeId" | "startTime" | "hostId" | "attendeeIds" | "idempotencyKey">;
+}>, "eventId" | "eventTypeId" | "startTime" | "hostId" | "resourceIds" | "attendeeIds" | "idempotencyKey">;
 
 // @public
 export type BookingTarget = {
@@ -63,12 +63,12 @@ export type BookingTarget = {
 // @public
 export type BookSeriesInput<App> = Omit<Extract<InputOf<App, "book">, {
     seriesId: string;
-}>, "seriesId" | "eventId" | "eventTypeId" | "startTime" | "hostId" | "attendeeIds" | "idempotencyKey">;
+}>, "seriesId" | "eventId" | "eventTypeId" | "startTime" | "hostId" | "resourceIds" | "attendeeIds" | "idempotencyKey">;
 
 // @public
 export type BookSlotInput<App, EventTypeId extends Ids = Ids> = Omit<Extract<InputOf<App, "book">, {
     eventTypeId: string;
-}>, "eventTypeId" | "eventId" | "hostId" | "attendeeIds" | "idempotencyKey"> & (EventTypeId extends string ? {
+}>, "eventTypeId" | "eventId" | "hostId" | "resourceIds" | "attendeeIds" | "idempotencyKey"> & (EventTypeId extends string ? {
     eventTypeId?: string | undefined;
 } : {
     eventTypeId: string;

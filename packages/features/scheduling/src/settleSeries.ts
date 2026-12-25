@@ -1,7 +1,7 @@
 // What a series says about its dates as a whole: when the first and the last one are, and when its timer runs next.
 import { changeSeries, logSeries, send, type Draft } from "./change.js"
-import { findIn, isPresent, unique } from "./engine.js"
-import { addDays, startOfDay } from "./localTime.js"
+import { findIn, isPresent, unique, type Engine } from "./engine.js"
+import { addDays, dateAt, startOfDay } from "./localTime.js"
 import { hasNoEnd, plannedDates, type Planned } from "./recurrence.js"
 import { eventModel, seriesModel, type EventRow, type SeriesRow } from "./schema.js"
 import { isDue } from "./timers.js"
@@ -11,17 +11,42 @@ import { classWaitlistCloses } from "./waitlistTime.js"
 const nextOf = (series: SeriesRow): Planned | undefined =>
   hasNoEnd(series.recurrence) ? plannedDates(series, { after: series.plannedUntil, most: 1 })[0] : undefined
 
+/** The day of the last date that a series has on the calendar, or today when none of them is on. */
+const lastDayOf = ({ status, lastStartTime, timeZone }: SeriesRow, now: Date): string =>
+  dateAt((status === "scheduled" ? lastStartTime : now).getTime(), timeZone)
+
+/** The last day that a series with no end gets dates for now. When none is after today, that's at least the next one. */
+export function lastToPlan({ config, now }: Engine, series: SeriesRow): string {
+  const today = dateAt(now.getTime(), series.timeZone)
+  const horizon = addDays(today, config.limits.daysPlannedAhead)
+  if (lastDayOf(series, now) > today) {
+    return horizon
+  }
+  const after = series.plannedUntil > today ? series.plannedUntil : today
+  const [next] = plannedDates(series, { after, most: 1 })
+  return next && next.date > horizon ? next.date : horizon
+}
+
+/**
+ * When the next date of a series that goes on has to be on the calendar: as soon as it's near enough, and no later than
+ * the day of the one before it. So there's always one ahead, and a series whose last date is over is over itself.
+ */
+function plansNextAt({ config, now }: Engine, series: SeriesRow): number | undefined {
+  const next = nextOf(series)
+  const days = next && [addDays(next.date, -config.limits.daysPlannedAhead), lastDayOf(series, now)]
+  return days && startOfDay(days.sort()[0]!, series.timeZone)
+}
+
 /**
  * Sets a series' one timer for whatever comes first: when its next date has to be on the calendar, or when the waitlist
  * of a class that's booked as a whole closes. A series with an end has all of its dates.
  */
 export function setSeriesTimer(draft: Draft, series: SeriesRow): void {
-  const { config, now } = draft.engine
+  const { now } = draft.engine
   if (isDue(series.nextDueAt, now)) {
     return
   }
-  const next = nextOf(series)
-  const plansAt = next && startOfDay(addDays(next.date, -config.limits.daysPlannedAhead), series.timeZone)
+  const plansAt = plansNextAt(draft.engine, series)
   const closes = series.bookedAsWhole && series.status === "scheduled" ? classWaitlistCloses(series) : null
   const due = [...(plansAt === undefined ? [] : [plansAt]), ...(closes && closes > now ? [closes.getTime()] : [])]
   const nextDueAt = due.length === 0 ? null : new Date(Math.min(...due))

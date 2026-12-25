@@ -7,22 +7,23 @@ import type {
   AnswerBookingEventInput,
   AnswerInvitationInput,
   AnswerRequestInput,
-  BookInput,
   BookingRef,
+  BookInput,
   CancelBookingEventInput,
   CancelBookingInput,
   CancelSeriesInput,
   CreateEventInput,
   CreateEventTypeInput,
+  CreateResourceInput,
   CreateScheduleInput,
   GetAvailabilityInput,
   InviteInput,
   InviteToSeriesInput,
   ListAttendeesInput,
-  ListSeriesAttendeesInput,
   ListBookingsInput,
   ListEventsInput,
   ListEventTypesInput,
+  ListSeriesAttendeesInput,
   ListSeriesInput,
   MarkAttendanceInput,
   PromoteBookingEventInput,
@@ -32,6 +33,7 @@ import type {
   UpdateBookingInput,
   UpdateEventInput,
   UpdateEventTypeInput,
+  UpdateResourceInput,
   UpdateScheduleInput,
   UpdateSeriesInput
 } from "./callInputs.js"
@@ -43,6 +45,7 @@ import type {
   EventSeries,
   EventType,
   Overlap,
+  Resource,
   Schedule,
   ScheduledEvent,
   Slot,
@@ -100,7 +103,7 @@ export type SchedulingCalls<
     EventAnswer<Data, Fields> & {
       /** What it's the first date of, when it repeats. */
       seriesId: string | null
-      /** What its hosts already have at that time, on every date of it. */
+      /** What its hosts and resources already have at that time, on every date of it. */
       overlaps: Overlap[]
     }
   >
@@ -118,7 +121,7 @@ export type SchedulingCalls<
   updateSeries: Call<
     UpdateSeriesInput<DataInput<Data, "data">>,
     SeriesAnswer<Data> & {
-      /** What its hosts already have on at the new times, on every date that changed. */
+      /** What its hosts and resources already have at the new times, on every date that changed. */
       overlaps: Overlap[]
     }
   >
@@ -172,6 +175,9 @@ export type SchedulingCalls<
   getSchedule: Call<{ scheduleId: string }, { schedule: Schedule; canManage: boolean }>
   updateSchedule: Call<UpdateScheduleInput, { schedule: Schedule }>
   deleteSchedule: Call<{ scheduleId: string }, void>
+  createResource: Call<CreateResourceInput | undefined, { resource: Resource }>
+  updateResource: Call<UpdateResourceInput, { resource: Resource }>
+  deleteResource: Call<{ resourceId: string }, void>
   getBookingKeys: Call<{ bookingIds: readonly string[] }, { keys: Record<string, string> }>
   moveUser: Call<{ fromUserId: string; toUserId: string }, RemovalStep>
   removeUser: Call<{ userId: string; orgId?: string | undefined }, RemovalStep>

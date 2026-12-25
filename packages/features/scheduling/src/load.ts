@@ -2,6 +2,7 @@ import type { IdentityUser, Where } from "better-apps"
 import { findById, findIn, groupsOf, isPresent, listSize, unique, type Engine } from "./engine.js"
 import { pagesOf } from "./pagesOf.js"
 import type { BookingStatus, EndingRule } from "./records.js"
+import { readResourceIds } from "./resourceLinks.js"
 import {
   attendeeModel,
   bookingModel,
@@ -46,6 +47,8 @@ export const emptyCrowd = (most: number): Crowd => ({ coming: 0, taken: 0, offer
 export type LoadedSeries = {
   series: SeriesRow
   hostIds: string[]
+  /** What the dates that are added to it use. */
+  resourceIds: string[]
   /** Who's in the class, when it's booked as a whole. By the date, each date has its own. */
   crowd: Crowd | null
 }
@@ -56,6 +59,8 @@ export type LoadedEvent = {
   /** What it's a date of. */
   series: LoadedSeries | null
   hosts: AttendeeRow[]
+  /** What it uses, such as a room. */
+  resourceIds: string[]
   crowd: Crowd
   /** Whoever booked it for themselves alone. Nobody did with a `capacity`, or when a host made it. */
   maker: Placed | null
@@ -336,24 +341,22 @@ async function addBookings(
   )
 }
 
-/** An event with its hosts, and without the people in it. */
-export type HostedEvent = Pick<LoadedEvent, "event" | "hosts" | "hasEnded">
+/** An event with its hosts and what it uses, and without the people in it. */
+export type HostedEvent = Pick<LoadedEvent, "event" | "hosts" | "resourceIds" | "hasEnded">
 
-/** Reads who hosts some events, and shows the ones that nobody answered in time as cancelled. */
+/** Reads who hosts some events and what they use, and shows the ones that nobody answered in time as cancelled. */
 export async function loadHosts(
   { db, now }: Pick<Reader, "db" | "now">,
   events: readonly EventRow[]
 ): Promise<HostedEvent[]> {
-  const rows = await findIn<AttendeeRow>(
-    db,
-    attendeeModel,
-    "eventId",
-    events.map(({ id }) => id),
-    [
+  const ids = events.map(({ id }) => id)
+  const [rows, resourceIdsOf] = await Promise.all([
+    findIn<AttendeeRow>(db, attendeeModel, "eventId", ids, [
       { field: "role", value: "host" },
       { field: "status", value: "confirmed" }
-    ]
-  )
+    ]),
+    readResourceIds(db, "event", ids)
+  ])
   return events.map((event) => {
     const hosts = hostsIn(rows.filter(({ eventId }) => eventId === event.id))
     // Its hosts keep their time until the last request in it is over, and for good once someone has a place.
@@ -361,7 +364,7 @@ export async function loadHosts(
     if (hasEnded) {
       Object.assign(event, { status: "cancelled", ...byNoAnswer } satisfies Partial<EventRow>)
     }
-    return { event, hosts, hasEnded }
+    return { event, hosts, resourceIds: resourceIdsOf(event.id), hasEnded }
   })
 }
 
@@ -376,24 +379,28 @@ export async function readSeriesHosts(
 }
 
 /**
- * Loads some series by their ids, in any order. Who's in a class as a whole is counted after its row is read, whose
- * number says which change came last, as in `loadEvent`.
+ * Loads some series by their ids, in any order. Their rows come first, whose number says which change came last, as in
+ * `loadEvent`. So a change that goes by their hosts, their resources, or who's in a class as a whole is refused when
+ * another one landed in between.
  */
 export async function loadSeries(reader: Reader, seriesIds: readonly string[]): Promise<LoadedSeries[]> {
   const { db } = reader
-  const [rows, hostsOf] = await Promise.all([
-    findIn<SeriesRow>(db, seriesModel, "id", seriesIds),
-    readSeriesHosts(db, seriesIds)
-  ])
+  const rows = await findIn<SeriesRow>(db, seriesModel, "id", seriesIds)
+  const ids = rows.map(({ id }) => id)
   const whole = rows.filter(({ bookedAsWhole }) => bookedAsWhole).map(({ id }) => id)
-  const counted = await countBy(
-    reader,
-    { model: bookingModel, field: "seriesId" },
-    pagesOf(whole, listSize).map((value): Where[] => [{ field: "seriesId", operator: "in", value }])
-  )
+  const [hostsOf, resourceIdsOf, counted] = await Promise.all([
+    readSeriesHosts(db, ids),
+    readResourceIds(db, "series", ids),
+    countBy(
+      reader,
+      { model: bookingModel, field: "seriesId" },
+      pagesOf(whole, listSize).map((value): Where[] => [{ field: "seriesId", operator: "in", value }])
+    )
+  ])
   return rows.map((series) => ({
     series,
     hostIds: hostsOf(series.id),
+    resourceIds: resourceIdsOf(series.id),
     crowd: series.bookedAsWhole ? crowdOf(reader, counted(series.id), classWaitlistCloses(series)) : null
   }))
 }

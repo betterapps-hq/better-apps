@@ -4,12 +4,14 @@ import type { Engine } from "./engine.js"
 import type { LoadedEvent, LoadedSeries } from "./load.js"
 import { pagesOf } from "./pagesOf.js"
 import type { EndingRule } from "./records.js"
+import type { KnownResources } from "./resourceDays.js"
 import {
   attendeeModel,
   bookingModel,
   eventModel,
   eventTypeModel,
   logModel,
+  resourceModel,
   seriesModel,
   type AttendeeRow,
   type BookingRow,
@@ -17,6 +19,7 @@ import {
   type EventRow,
   type EventTypeRow,
   type LogRow,
+  type ResourceRow,
   type SeriesRow
 } from "./schema.js"
 
@@ -54,6 +57,12 @@ type ForEveryone = {
   update: Partial<AttendeeRow>
 }
 
+/** An event, with what it uses. */
+export type UsesResources = Pick<LoadedEvent, "event" | "resourceIds">
+
+/** Some resources that several events don't use any more, or several of what else has them. */
+type Unlinked = { model: string; field: string; ids: Set<string>; resourceIds: readonly string[] }
+
 /** Something nobody else may have, such as a number. When someone took it first, a change is worked out again. */
 type Claim = { model: string; where: Where[] }
 
@@ -80,10 +89,19 @@ export type Draft = {
   numbers: Map<string, number>
   /** The people whose number this change took. */
   numbered: Set<string>
-  /** The events and series that this change took a number of. */
+  /** The events, series and resources that this change took a number of. */
   counted: Set<string>
   /** The dates of a series that move, end or come back, also when only their end moves. */
   redated: Set<EventRow>
+  /**
+   * The events that get other resources, or that take theirs to another time, by their ids. Each has the resources that
+   * have to be free for it still, which `settleResources` looks at before anything is saved.
+   */
+  taking: Map<string, { loaded: UsesResources; resourceIds: Set<string> }>
+  /** What was read of some resources. Everything in a change goes by the same. */
+  resources: KnownResources
+  /** What events, series and event types don't use any more. */
+  unlinked: Unlinked[]
   /** Where people join, leave or wait, so a place can be free there for whoever is next. By their ids. */
   waitedFor: { events: Map<string, LoadedEvent>; classes: Map<string, LoadedSeries> }
   /** Whether nobody did this, or core would credit it to whoever makes the change. */
@@ -118,6 +136,9 @@ export function newDraft(engine: Engine, by: Draft["by"] = { changedBy: "app", u
     numbered: new Set(),
     counted: new Set(),
     redated: new Set(),
+    taking: new Map(),
+    resources: { rows: new Map(), days: new Map() },
+    unlinked: [],
     waitedFor: { events: new Map(), classes: new Map() },
     isNobodys: false
   }
@@ -144,16 +165,37 @@ export function change<Row extends AnyRow>(draft: Draft, model: string, row: Row
   }
 }
 
+/** Says that an event uses some of its resources at a time that's new to it, so each has to be free then. */
+export function takeResources(draft: Draft, loaded: UsesResources, resourceIds: readonly string[]): void {
+  const taking = draft.taking.get(loaded.event.id)?.resourceIds ?? new Set()
+  resourceIds.forEach((id) => taking.add(id))
+  draft.taking.set(loaded.event.id, { loaded, resourceIds: taking })
+}
+
+/** What a change can say of an event, apart from when it is and that it's on. Its resources have to be free for that. */
+type EventUpdate = Partial<Omit<EventRow, "status" | "startTime" | "endTime">> &
+  Never<"startTime" | "endTime"> & { status?: "cancelled" }
+
+/** Changes an event that stays where it is, or cancels it. */
+export function changeEvent(draft: Draft, event: EventRow, update: EventUpdate): void {
+  if (event.seriesId !== null && update.status !== undefined) {
+    draft.redated.add(event)
+  }
+  change(draft, eventModel, event, { ...update, updatedAt: draft.engine.now })
+}
+
 /**
- * Changes an event. When it starts at another time, the rows of everyone in it say so too, also of whoever left. Those of
- * a series follow a part at a time, with `bringStart`.
+ * Changes an event and when it is, or brings it back. What it uses has to be free then. When it starts at another time,
+ * the rows of everyone in it say so too, also of whoever left. Those of a series follow a part at a time, with
+ * `bringStart`.
  */
-export function changeEvent(
+export function placeEvent(
   draft: Draft,
-  event: EventRow,
+  loaded: UsesResources,
   update: Partial<EventRow>,
   { isPartOfMany = false }: { isPartOfMany?: boolean } = {}
 ): void {
+  const { event } = loaded
   const { status, startTime = event.startTime, endTime = event.endTime } = update
   const isLater = startTime.getTime() !== event.startTime.getTime()
   const isMoved = isLater || endTime.getTime() !== event.endTime.getTime()
@@ -162,6 +204,9 @@ export function changeEvent(
   }
   if (event.seriesId !== null && (status !== undefined || isMoved)) {
     draft.redated.add(event)
+  }
+  if (isMoved || (status === "scheduled" && event.status !== status)) {
+    takeResources(draft, loaded, loaded.resourceIds)
   }
   change(draft, eventModel, event, { ...update, updatedAt: draft.engine.now })
 }
@@ -234,12 +279,27 @@ export function bringStart(draft: Draft, { startTime }: EventRow, placeIds: stri
 
 /** Says that a row has to be there still when this is saved, since something in this change points to it. */
 export function need(draft: Draft, model: string, id: string): void {
-  draft.needs.push({ model, id })
+  if (!draft.needs.some((one) => one.id === id && one.model === model)) {
+    draft.needs.push({ model, id })
+  }
 }
 
 /** Says that a value is this change's alone, such as an idempotency key. */
 export function claim(draft: Draft, model: string, where: Where[]): void {
   draft.claims.push({ model, where })
+}
+
+/** Takes some resources off an event, or what else has them. A year of dates that lose the same ones take one statement. */
+export function unlink(
+  { unlinked }: Draft,
+  { model, field, id, resourceIds }: Omit<Unlinked, "ids"> & { id: string }
+): void {
+  const same = unlinked.find((one) => one.model === model && one.resourceIds.join() === resourceIds.join())
+  if (same) {
+    same.ids.add(id)
+  } else {
+    unlinked.push({ model, field, ids: new Set([id]), resourceIds })
+  }
 }
 
 /** Adds an entry to the log under a key that only one change can have. */
@@ -310,6 +370,18 @@ export function logSeries(
   const isClaimed = !draft.counted.has(series.id)
   draft.counted.add(series.id)
   log(draft, `series:${series.id}:${lastNumber}`, { type, seriesId: series.id, bookingId, details }, { isClaimed })
+}
+
+/**
+ * Takes a resource's next number, so two changes that want it for one time can't both have it. The entry goes with the
+ * event or the series that it's for.
+ */
+export function logResource(draft: Draft, resource: ResourceRow, usedBy: { eventId: string } | { seriesId: string }) {
+  const lastNumber = resource.lastNumber + 1
+  change(draft, resourceModel, resource, { lastNumber })
+  const isClaimed = !draft.counted.has(resource.id)
+  draft.counted.add(resource.id)
+  log(draft, `resource:${resource.id}:${lastNumber}`, { type: "used", ...usedBy }, { isClaimed })
 }
 
 /** The most bytes in one message. Queues and webhooks often stop at a megabyte. */
@@ -404,6 +476,14 @@ export async function save(draft: Draft): Promise<void> {
   const models = [...order, ...[...created.keys()].filter((model) => !order.includes(model))]
   await engine.db.batch([
     ...draft.first,
+    ...draft.unlinked.map(({ model, field, ids, resourceIds }): WriteOperation => ({
+      type: "deleteMany",
+      model,
+      where: [
+        { field, operator: "in", value: [...ids] },
+        { field: "resourceId", operator: "in", value: resourceIds }
+      ]
+    })),
     ...draft.forEveryone.map(toStatement),
     ...models.flatMap((model): WriteOperation[] => {
       const rows = created.get(model)

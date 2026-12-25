@@ -3,9 +3,7 @@
 38 calls a browser can make, as a RESTful API. Pages use the [hooks](hooks.md) or `client.scheduling`, and server code
 uses `app.api.scheduling`. All of them reach the same calls.
 
-The user chose a RESTful API on 2026-12-23, and [core learned it for this](#what-core-needs). It's built
-[a part at a time](spec.md#build-order). Resources aren't there yet: neither their [calls](#calls-still-to-come), nor
-their inputs on the others, such as `resourceIds` in `book`.
+The user chose a RESTful API on 2026-12-23, and [core learned it for this](#what-core-needs).
 
 ## The calls
 
@@ -52,11 +50,8 @@ Paths start at `/api/apps/scheduling`.
 | `PATCH /schedules/:scheduleId`                                | `updateSchedule`      | Whoever can change those hours                                                                                                                                | `schedule`                                                                           |
 | `DELETE /schedules/:scheduleId`                               | `deleteSchedule`      | Whoever can change those hours                                                                                                                                | 204                                                                                  |
 
-Five more are for server code only: `getBookingKeys`, `moveUser`, `removeUser`, `removePerson` and `removeOrganization`.
-
-### Calls still to come
-
-`createResource`, `updateResource` and `deleteResource`, all for server code only.
+Eight more are for server code only: `createResource`, `updateResource`, `deleteResource`, `getBookingKeys`, `moveUser`,
+`removeUser`, `removePerson` and `removeOrganization`.
 
 ### What they take
 
@@ -281,8 +276,7 @@ were checked:
 - 400, 401, 403, 404, 405, 409 and 415 come back when they should
 - a booking's key is refused in the address, and never shown by `getBooking`
 
-**The calls that are built are tested the same way**, over HTTP with their own methods and paths. Of resources, only the
-types were tried.
+**The real calls are tested the same way**, over HTTP with their own methods and paths.
 
 ## What core needs
 

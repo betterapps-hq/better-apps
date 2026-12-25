@@ -111,7 +111,7 @@ export async function joinSeries(
       const open = await Promise.all(
         dates.filter((loaded) => !isTheirs(loaded)).map(async (loaded) => ({ loaded, ...(await entryOf(loaded)) }))
       )
-      const refused = open.flatMap(({ loaded, refusal }) => (refusal ? [{ path: loaded.event.id, refusal }] : []))
+      const refused = open.flatMap(({ loaded, refusal }) => (refusal ? [{ path: [loaded.event.id], refusal }] : []))
       const isAll = refused.length === open.length
       if (refused.length > 0 && (isAll || !skipTaken)) {
         refuseDates(engine, refused, isAll)

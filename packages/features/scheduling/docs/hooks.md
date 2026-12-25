@@ -32,14 +32,6 @@ export const { useAvailability, useBooking, useBookings, useEvent, useEvents } =
 | `useSchedules(userId?)`                                                                                                                   | `schedules` and `canManage`                                                               | `create`, `update`, `remove`                                                                     |
 | `useSchedule(scheduleId)`                                                                                                                 | `schedule` and `canManage`, such as for [a location's hours](spec.md#hours-of-a-location) | `update`, `remove`                                                                               |
 
-These are still to come:
-
-| Hook                                  | Reads                                           | Does |
-| ------------------------------------- | ----------------------------------------------- | ---- |
-| `useAvailability({ resourceIds, … })` | The same for rooms, on their own or with people |      |
-
-It comes with [the part it's for](spec.md#build-order).
-
 What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `additionalFields`:
 
 | From              | Books                                                                                                                                 | Takes                                                                        |
@@ -204,7 +196,4 @@ Then, a booking's `additionalFields` were still called `data`. What came after a
 proposed times in answers, `requestReschedule`, `promote`, the hooks for a series and attendees, availability of people,
 the filters on `data`, and an event's `booking`.
 
-**The hooks for calls, appointments, classes and what repeats are built**: `useAvailability` for event types and for
-people, `useBooking`, `useBookings`, `useEvent`, `useEvents`, `useSeries`, `useSeriesList`, `useAttendees`,
-`useEventType`, `useEventTypes`, `useSchedules` and `useSchedule`. Their tests run them in React against the real calls.
-What they do for rooms isn't built yet.
+**The real hooks are tested in React**, against the real calls.

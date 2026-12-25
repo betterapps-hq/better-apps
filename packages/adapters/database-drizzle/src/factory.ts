@@ -35,7 +35,7 @@ export type ColumnWhere = { connector: "AND" | "OR" } & (
   | { type: "json"; column: string; path: string; values: readonly JsonScalar[] }
   /**
    * On a row of another table, whose `relatedColumn` has the same value as `column`. With `isPointedTo`, that's a row
-   * that references this one, and otherwise the one that this row references.
+   * that references this one, and otherwise the one that this row references. With `isMany`, very many can match.
    */
   | {
       type: "related"
@@ -43,6 +43,7 @@ export type ColumnWhere = { connector: "AND" | "OR" } & (
       table: string
       relatedColumn: string
       isPointedTo: boolean
+      isMany: boolean
       where: ColumnWhere[]
     }
   /** Lists of conditions, of which at least one has to match. */
@@ -339,7 +340,10 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       return { type: "json", column: getColumn(name, field), connector, path, values }
     }
 
-    function toRelatedWhere(modelKey: string, { field: fieldName, from, ...condition }: RelatedWhere): ColumnWhere {
+    function toRelatedWhere(
+      modelKey: string,
+      { field: fieldName, from, isMany = false, ...condition }: RelatedWhere
+    ): ColumnWhere {
       const { matches, connector = "AND" } = condition
       const owner = from === undefined ? modelKey : getModelKey(from)
       const [name, field] = getField(owner, fieldName)
@@ -358,6 +362,7 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         column: from === undefined ? pointing : pointedTo,
         relatedColumn: from === undefined ? pointedTo : pointing,
         isPointedTo: from !== undefined,
+        isMany,
         where: toWhere(other, matches)
       }
     }

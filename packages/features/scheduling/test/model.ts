@@ -31,6 +31,8 @@ export type ModelEventType = {
   requiresConfirmation: boolean
   confirmWithin: number | null
   hosts: readonly ModelHost[]
+  /** What a booking uses unless someone says something else, by the ids of the resources. */
+  rooms?: readonly string[]
 }
 
 /** An event that's on, with its times in minutes since 1970 and when each of its hosts got it. */
@@ -45,6 +47,8 @@ export type ModelEvent = {
   start: number
   /** When it's over unless a host confirms it, in milliseconds. */
   answerBy: number | null
+  /** What it uses, which nothing else can at that time. */
+  rooms?: readonly string[]
 }
 
 export type ModelBusy = { userId: string; start: number; end: number }
@@ -110,13 +114,14 @@ const isDayOff = ({ overrides }: ModelSchedule, date: string) =>
 
 /**
  * Everything that happens between two moments, looked at a minute at a time. `locations` has the hours of the ones that
- * event types are at now, by the ids of those.
+ * event types are at now, by the ids of those, and `rooms` those of each resource, or `null` for one that's always open.
  */
 export function modelOf(
   first: number,
   last: number,
   defaults: ReadonlyMap<string, ModelSchedule>,
-  locations: ReadonlyMap<string, ModelSchedule> = new Map()
+  locations: ReadonlyMap<string, ModelSchedule> = new Map(),
+  rooms: ReadonlyMap<string, ModelSchedule | null> = new Map()
 ) {
   const events: ModelEvent[] = []
   const outside: ModelBusy[] = []
@@ -188,9 +193,8 @@ export function modelOf(
     return open
   }
 
-  /** Which of those minutes the event type's location is open too. */
-  function openThere({ id }: ModelEventType, open: Uint8Array): Uint8Array {
-    const location = locations.get(id)
+  /** Which of some minutes a location or a resource is open too. */
+  function openAt(location: ModelSchedule | null | undefined, open: Uint8Array): Uint8Array {
     if (!location) {
       return open
     }
@@ -205,6 +209,14 @@ export function modelOf(
     found.set(open, both)
     return both
   }
+
+  /** Whether nothing else has some resources on, whatever breaks its hosts have. */
+  const isFree = (ids: readonly string[], [from, to]: readonly [number, number], leaveOut: ModelEvent | null) =>
+    !events.some(({ rooms: used = [], start, eventType: { durationMinutes }, ...event }) =>
+      start !== leaveOut?.start || event.hosts !== leaveOut.hosts
+        ? used.some((id) => ids.includes(id)) && start < to && from < start + durationMinutes
+        : false
+    )
 
   /** What keeps someone from hosting: what they host with its breaks, what they booked, and what the app says. */
   const busyOf = (userId: string, leaveOut: ModelEvent | null) => [
@@ -256,6 +268,8 @@ export function modelOf(
     /** Hosts aren't held to a notice, or to how far ahead it's open. */
     isStaff: boolean
     leaveOut?: ModelEvent | null
+    /** Other resources than the event type's. */
+    rooms?: readonly string[] | undefined
   }
 
   /** Where a host's slots count from at a time, or `null` when they can't host then. */
@@ -263,10 +277,13 @@ export function modelOf(
     eventType: ModelEventType,
     host: ModelHost,
     start: number,
-    { now, isStaff, leaveOut = null }: Asking
+    { now, isStaff, leaveOut = null, rooms: wanted = eventType.rooms ?? [] }: Asking
   ): number | null {
     const { timeZone } = host.schedule
-    const open = openThere(eventType, openFor(eventType, host))
+    const open = [locations.get(eventType.id), ...wanted.map((id) => rooms.get(id))].reduce<Uint8Array>(
+      (left, place) => openAt(place, left),
+      openFor(eventType, host)
+    )
     const end = start + eventType.durationMinutes
     if (start < first || open.subarray(start - first, end - first).includes(0)) {
       return null
@@ -277,6 +294,9 @@ export function modelOf(
       (!isStaff &&
         (start * 60_000 < now + eventType.minimumBookingNotice * 60_000 || dateAt(timeZone, start) > lastDate))
     ) {
+      return null
+    }
+    if (!isFree(wanted, [start, end], leaveOut)) {
       return null
     }
     const [from, to] = [start - eventType.bufferBefore, end + eventType.bufferAfter]
@@ -375,7 +395,8 @@ export function modelOf(
     ): number[] {
       const hosts = [...event.hosts.keys()].map((userId) => hostOf(event.eventType, userId))
       const leaveOut = isKept ? null : event
-      return startsOf(event.eventType, { fixed: hosts, groups: [] }, asked, { ...asking, leaveOut })
+      const { rooms: own = [] } = event
+      return startsOf(event.eventType, { fixed: hosts, groups: [] }, asked, { ...asking, leaveOut, rooms: own })
     },
     /** Whether someone can still get into an event that's there, by when it is. */
     isInWindow({ start, eventType }: ModelEvent, timeZone: string, { now, isStaff }: Asking): boolean {
@@ -389,14 +410,22 @@ export function modelOf(
       const canHost = (host: ModelHost) => originOf(eventType, host, start, asking) !== null
       return [...fixed, ...groups.map((group) => inTurn(eventType, group).find(canHost)!)].map(({ userId }) => userId)
     },
-    /** The stretches when some people are all free. */
     /** Who hosts every event of a type: the fixed ones, and whoever is the only one in a group. */
     alwaysHosting(eventType: ModelEventType): string[] {
       const { fixed, groups } = teamOf(eventType)
       return [...fixed, ...groups.filter((group) => group.length === 1).flat()].map(({ userId }) => userId)
     },
-    sharedTimes(userIds: readonly string[], [from, to]: readonly [number, number]) {
-      const free = new Uint8Array(last - first).fill(1)
+    /** The stretches when some people and resources are all free. */
+    sharedTimes(userIds: readonly string[], [from, to]: readonly [number, number], ids: readonly string[] = []) {
+      const free = ids.reduce<Uint8Array>(
+        (left, id) => openAt(rooms.get(id), left).slice(),
+        new Uint8Array(last - first).fill(1)
+      )
+      for (const { rooms: used = [], start, eventType } of events) {
+        if (used.some((id) => ids.includes(id))) {
+          mark(free, start, start + eventType.durationMinutes, 0)
+        }
+      }
       for (const userId of userIds) {
         const schedule = defaults.get(userId)!
         const open = openMinutes({ schedule, defaultSchedule: schedule })

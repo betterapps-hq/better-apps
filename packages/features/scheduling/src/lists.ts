@@ -103,7 +103,7 @@ async function findPage<Row extends { id: string }>(
       ? []
       : engine.db.findMany<Row>({
           model: modelOf[rows],
-          where: rows === "place" ? startingAt(where, times) : [...times, ...where],
+          where: [...times, ...startingAt(rows, where, times)],
           matchAny,
           distinct,
           sortBy: [
@@ -120,8 +120,8 @@ async function findPage<Row extends { id: string }>(
   return toPage(found, limit, (row) => row[time] as Date)
 }
 
-const filterOf = ({ hostId, eventTypeId, seriesId, data }: ListInput) =>
-  withoutUndefined({ hostId, eventTypeId, seriesId, data })
+const filterOf = ({ hostId, eventTypeId, seriesId, resourceId, data }: ListInput) =>
+  withoutUndefined({ hostId, eventTypeId, seriesId, resourceId, data })
 
 type Searched = Parsed<"listEvents"> | Parsed<"listSeries">
 

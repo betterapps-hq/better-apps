@@ -107,8 +107,8 @@ export async function answerWith(
   return { booking, events, key: isForPerson && !engine.trusted ? null : loaded.booking.key, overlaps }
 }
 
-/** A date that can't be booked: its event, or its start when there's none yet. */
-type RefusedDate = { path: string; refusal: Refusal }
+/** A date that can't be booked: its event, or its start when there's none yet, and what of it isn't free. */
+type RefusedDate = { path: readonly string[]; refusal: Refusal }
 
 /** Refuses the whole booking for some of its dates, and says which they are. */
 export function refuseDates(engine: Engine, refused: readonly RefusedDate[], isAll: boolean): never {
@@ -119,7 +119,7 @@ export function refuseDates(engine: Engine, refused: readonly RefusedDate[], isA
   const isSame = refused.every(({ refusal }) => refusal.message === message)
   const others = "Some of these dates can't be booked. Pick the others, or leave these out."
   throw new SchedulingError(code, isAll && isSame ? message : others, {
-    issues: refused.map(({ path, refusal }) => ({ message: refusal.message, path: [path] }))
+    issues: refused.map(({ path, refusal }) => ({ message: refusal.message, path }))
   })
 }
 

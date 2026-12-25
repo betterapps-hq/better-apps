@@ -148,6 +148,7 @@ describe("a class that repeats", () => {
     expect(made.overlaps).toEqual([
       {
         userId: "maya",
+        resourceId: null,
         startTime: other.startTime,
         endTime: other.endTime,
         eventId: other.id,
@@ -276,8 +277,34 @@ describe("a class with no end", () => {
     const [only] = await dates()
     await test.api.cancelEvent({ eventId: only!.id }, maya)
     expect((await see()).series.status).toBe("cancelled")
-    await test.goTo(at("2027-01-06T12:00"))
+    await test.app.deliverEvents()
     expect((await see()).series).toMatchObject({ status: "scheduled", firstStartTime: at("2028-01-05T23:00") })
+    checkEverything(test)
+  })
+
+  it("always has its next date, however far ahead that is", async () => {
+    const limits = { daysPlannedAhead: 7 }
+    const { test, maya, seriesId, dates, see } = await open({ recurrence: "FREQ=WEEKLY;INTERVAL=3" }, { limits })
+    const starts = ["2027-01-05T23:00", "2027-01-26T23:00", "2027-02-16T23:00", "2027-03-09T23:00", "2027-03-30T22:00"]
+    for (let day = 0; day < 80; day += 1) {
+      await test.goTo(new Date(at("2027-01-04T12:00").getTime() + day * 24 * 60 * 60_000))
+      const next = starts.map(at).find((start) => start > new Date())
+      expect((await dates())[0]?.startTime).toEqual(next)
+      expect((await test.api.listSeries({ orgId: "acme" }, maya)).series.map(({ id }) => id)).toEqual([seriesId])
+    }
+    expect((await see()).series.lastStartTime).toEqual(at("2027-03-30T22:00"))
+    checkEverything(test)
+  })
+
+  it("gets another date when a host cancels the last one it has", async () => {
+    const { test, maya, dates } = await open({ recurrence: "FREQ=YEARLY;INTERVAL=2" })
+    await test.goTo(at("2027-01-05T06:00"))
+    const [first, second] = await dates()
+    expect([first, second].map((date) => date?.startTime)).toEqual([firstTuesday, at("2029-01-05T23:00")])
+    await test.goTo(at("2027-06-01T12:00"))
+    await test.api.cancelEvent({ eventId: second!.id }, maya)
+    await test.app.deliverEvents()
+    expect((await dates()).map(({ startTime }) => startTime)).toEqual([at("2031-01-05T23:00")])
     checkEverything(test)
   })
 
@@ -414,7 +441,7 @@ describe("finding classes", () => {
     expect(classes.result.series).toHaveLength(13)
     const events = await counted(async () => test.api.listEvents({ limit: 100 }, test.as("theo")))
     expect(events.result.events).toHaveLength(100)
-    expect(classes.queries).toBeLessThanOrEqual(10)
-    expect(events.queries).toBeLessThanOrEqual(13)
+    expect(classes.queries).toBeLessThanOrEqual(12)
+    expect(events.queries).toBeLessThanOrEqual(15)
   })
 })

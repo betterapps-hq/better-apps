@@ -26,6 +26,8 @@ import { makeChange } from "./makeChange.js"
 import { pagesOf } from "./pagesOf.js"
 import type { EventType, Viewer } from "./records.js"
 import { hasNoEnd, readRule, writeRule } from "./recurrence.js"
+import { requireResources } from "./resourceDays.js"
+import { changeLinks, readResourceIds } from "./resourceLinks.js"
 import { canManage, runHook, scheduleStanding } from "./rules.js"
 import {
   eventTypeHostModel,
@@ -155,7 +157,7 @@ function membershipOf(engine: Engine): (orgId: string) => Promise<boolean> {
 export async function openEventTypes(
   engine: Engine,
   eventTypeIds: readonly string[],
-  /** To change it, its hosts are read after its number. Otherwise a change that lands in between could be missed. */
+  /** To change it, what it has is read after its number. Otherwise a change that lands in between could be missed. */
   { isForChange = false }: { isForChange?: boolean } = {}
 ): Promise<OpenEventType[]> {
   const ids = unique(eventTypeIds)
@@ -163,7 +165,11 @@ export async function openEventTypes(
   if (isForChange) {
     await finding
   }
-  const [found, allHosts] = await Promise.all([finding, readHosts(engine, ids)])
+  const [found, allHosts, resourceIdsOf] = await Promise.all([
+    finding,
+    readHosts(engine, ids),
+    readResourceIds(engine.db, "eventType", ids)
+  ])
   const rows = ids.map((id) => found.find((row) => row.id === id) ?? notFound("event type"))
   const [seen, directory] = await Promise.all([
     seenEventTypes(engine, rows),
@@ -176,7 +182,8 @@ export async function openEventTypes(
   return Promise.all(
     rows.map(async (row) => {
       const hosts = allHosts.filter(({ eventTypeId }) => eventTypeId === row.id)
-      const opened = { row, hosts, record: toEventType(row, hosts, directory) }
+      const record = toEventType(row, { hosts, resourceIds: resourceIdsOf(row.id) }, directory)
+      const opened = { row, hosts, record }
       const { sees, ...standing } = await standingOf(engine, opened, { isSeen: seen.has(row.id), memberOf })
       return sees ? { ...opened, ...standing } : notFound("event type")
     })
@@ -275,7 +282,8 @@ async function canCreateIn(engine: Engine, orgId: string): Promise<boolean> {
     createdAt: now,
     updatedAt: now
   }
-  const eventType = { ...toEventType(row, [hostRow(engine, row, { userId: actor.userId })], noDirectory), id: null }
+  const hosts = [hostRow(engine, row, { userId: actor.userId })]
+  const eventType = { ...toEventType(row, { hosts, resourceIds: [] }, noDirectory), id: null }
   return canManage(engine, { eventType }, [actor.userId])
 }
 
@@ -304,10 +312,11 @@ export async function listEventTypes(
     })
   const [rows, canCreate] = await Promise.all([readRows(), canCreateIn(engine, org)])
   const { page, cursor: next } = toPage(rows, limit, ({ createdAt }) => createdAt)
-  const allHosts = await readHosts(
-    engine,
-    page.map(({ id }) => id)
-  )
+  const ids = page.map(({ id }) => id)
+  const [allHosts, resourceIdsOf] = await Promise.all([
+    readHosts(engine, ids),
+    readResourceIds(engine.db, "eventType", ids)
+  ])
   const directory = await readDirectory(
     engine,
     allHosts.map(({ userId }) => userId)
@@ -317,7 +326,7 @@ export async function listEventTypes(
     page.map(async (row) => {
       const hosts = allHosts.filter(({ eventTypeId }) => eventTypeId === row.id)
       const userIds = hosts.map(({ userId }) => userId)
-      const record = toEventType(row, hosts, directory)
+      const record = toEventType(row, { hosts, resourceIds: resourceIdsOf(row.id) }, directory)
       const isHost = userIds.includes(engine.actor?.userId ?? "") && (await memberOf(row.orgId))
       return show({ record, isHost, isManager: isHost || (await canManage(engine, { eventType: record }, userIds)) })
     })
@@ -371,7 +380,10 @@ async function requireHosts(engine: Engine, orgId: string, hosts: readonly Event
 }
 
 /** Refuses a schedule that isn't a location's in the same organization. */
-async function requireLocation({ db }: Engine, { orgId, scheduleId }: EventTypeRow): Promise<void> {
+export async function requireLocation(
+  { db }: Engine,
+  { orgId, scheduleId }: Pick<EventTypeRow, "orgId" | "scheduleId">
+): Promise<void> {
   if (scheduleId === null) {
     return
   }
@@ -438,9 +450,9 @@ async function checkOwn<Input extends { data?: unknown }>({ options }: Config, i
 
 function prepare(
   engine: Engine,
-  { title, hosts, data, orgId, scheduleId = null, ...settings }: Parsed<"createEventType">,
+  { title, hosts, data, orgId, scheduleId = null, resourceIds = [], ...settings }: Parsed<"createEventType">,
   actor: Actor | null
-): { row: EventTypeRow; hosts: EventTypeHostRow[] } {
+): { row: EventTypeRow; hosts: EventTypeHostRow[]; resourceIds: readonly string[] } {
   const { config, now } = engine
   const row: EventTypeRow = {
     id: crypto.randomUUID(),
@@ -456,7 +468,7 @@ function prepare(
     updatedAt: now
   }
   const named = hosts ?? (actor ? [{ userId: actor.userId }] : refuseInput("Name who hosts it.", ["hosts"]))
-  return { row, hosts: named.map((host) => hostRow(engine, row, host)) }
+  return { row, hosts: named.map((host) => hostRow(engine, row, host)), resourceIds }
 }
 
 const idsOf = (hosts: readonly EventTypeHostRow[]) => hosts.map(({ userId }) => userId)
@@ -490,12 +502,12 @@ export async function createEventType(
   }
   const checked = await checkOwn(config, asked)
   const wanted = prepare(engine, checked, actor)
-  const record = toEventType(wanted.row, wanted.hosts, await readDirectory(engine, idsOf(wanted.hosts)))
+  const record = toEventType(wanted.row, wanted, await readDirectory(engine, idsOf(wanted.hosts)))
   if (!(await canManage(engine, { eventType: { ...record, id: null } }, idsOf(wanted.hosts)))) {
     forbid("You can't make this event type.")
   }
   const input = await runHook(engine, "createEventType", checked, config.inputs.createEventType)
-  const { row, hosts } = prepare(engine, input, actor)
+  const { row, hosts, resourceIds } = prepare(engine, input, actor)
   requireTeam(engine, row, hosts)
   return makeChange(
     engine,
@@ -503,11 +515,13 @@ export async function createEventType(
       const [directory] = await Promise.all([
         readDirectory(engine, idsOf(hosts)),
         requireHosts(engine, row.orgId, hosts),
-        requireLocation(engine, row)
+        requireLocation(engine, row),
+        requireResources(engine, resourceIds, row.orgId)
       ])
-      const eventType = toEventType(row, hosts, directory)
+      const eventType = toEventType(row, { hosts, resourceIds }, directory)
       const made = create(draft, eventTypeModel, { ...row })
       hosts.forEach((host) => create(draft, eventTypeHostModel, host))
+      changeLinks(draft, "eventType", row.id, { before: [], after: resourceIds })
       needSchedules(draft, row, hosts)
       logEventType(draft, made, "created")
       send(draft, "eventType.created", { eventType })
@@ -570,7 +584,7 @@ export async function updateEventType(
     engine,
     async (draft) => {
       const opened = await open()
-      const { eventTypeId: _, hosts: named, title, data, isArchived, scheduleId, ...settings } = input
+      const { eventTypeId: _, hosts: named, title, data, isArchived, scheduleId, resourceIds, ...settings } = input
       const row = { ...opened.row }
       const hosts = named?.map((host) => hostRow(engine, row, host)) ?? opened.hosts
       const archivedAt = isArchived ? (row.archivedAt ?? engine.now) : null
@@ -582,7 +596,8 @@ export async function updateEventType(
         archivedAt: isArchived === undefined ? row.archivedAt : archivedAt
       }
       const directory = named ? await readDirectory(engine, idsOf(hosts)) : noDirectory
-      const after = toEventType({ ...row, ...update }, hosts, directory)
+      const before = opened.record.resourceIds
+      const after = toEventType({ ...row, ...update }, { hosts, resourceIds: resourceIds ?? before }, directory)
       const { hosts: _hosts, ...fields } = after
       const changed = [
         ...changesIn(opened.record, withoutUndefined(fields)),
@@ -602,6 +617,10 @@ export async function updateEventType(
       change(draft, eventTypeModel, row, { ...update, updatedAt: engine.now })
       if (row.scheduleId !== opened.row.scheduleId) {
         await requireLocation(engine, row)
+      }
+      if (resourceIds) {
+        await requireResources(engine, resourceIds, row.orgId)
+        changeLinks(draft, "eventType", row.id, { before, after: resourceIds })
       }
       needSchedules(draft, row, named ? hosts : [])
       logEventType(draft, row, "updated")

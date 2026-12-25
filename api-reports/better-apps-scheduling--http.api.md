@@ -33,6 +33,7 @@ export const schedulingHttp: {
         readonly query: {
             readonly eventTypeId: "list";
             readonly userIds: "list";
+            readonly resourceIds: "list";
             readonly attendeeIds: "list";
             readonly durationMinutes: "number";
         };
@@ -50,6 +51,7 @@ export const schedulingHttp: {
             readonly hostId: "list";
             readonly eventTypeId: "list";
             readonly seriesId: "list";
+            readonly resourceId: "list";
             readonly status: "list";
         };
     };
@@ -101,6 +103,7 @@ export const schedulingHttp: {
             readonly hostId: "list";
             readonly eventTypeId: "list";
             readonly seriesId: "list";
+            readonly resourceId: "list";
             readonly status: "list";
         };
     };
@@ -143,6 +146,7 @@ export const schedulingHttp: {
             readonly hostId: "list";
             readonly eventTypeId: "list";
             readonly seriesId: "list";
+            readonly resourceId: "list";
             readonly status: "list";
             readonly answer: "list";
             readonly additionalFields: "json";
