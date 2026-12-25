@@ -22,6 +22,7 @@ import type { Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import { askHost, confirmPlace, endInTheWay } from "./requests.js"
 import { requireStaff } from "./rules.js"
+import type { EventRow } from "./schema.js"
 import { setTimer } from "./timers.js"
 import { toEndedBy, toPlaceStatus } from "./views.js"
 
@@ -51,7 +52,17 @@ export async function rescheduleBooking(
       const { event, hosts, place, booking } = loaded
       const start = startTime.getTime()
       const isStaffAsking = isStaff(standing)
-      if (event.status === "scheduled" && isIn(place) && start === event.startTime.getTime()) {
+      const request = requestIn(hosts)
+      const isProposed = request?.proposedStartTime?.getTime() === start
+      const usual = bookableOf(event)
+      const end =
+        isProposed && request.proposedEndTime
+          ? request.proposedEndTime.getTime()
+          : start + usual.durationMinutes * minute
+      const bookable = { ...usual, durationMinutes: (end - start) / minute }
+      // A host can propose another length at the same start.
+      const isThere = start === event.startTime.getTime() && (!isProposed || end === event.endTime.getTime())
+      if (event.status === "scheduled" && isIn(place) && isThere) {
         return []
       }
       const refusal = whyNotReschedule(loaded, { now, isStaff: isStaffAsking })
@@ -61,14 +72,6 @@ export async function rescheduleBooking(
       if (start <= now.getTime()) {
         refuse({ code: "CLOSED", message: "That time has passed." })
       }
-      const request = requestIn(hosts)
-      const isProposed = request?.proposedStartTime?.getTime() === start
-      const usual = bookableOf(event)
-      const end =
-        isProposed && request.proposedEndTime
-          ? request.proposedEndTime.getTime()
-          : start + usual.durationMinutes * minute
-      const bookable = { ...usual, durationMinutes: (end - start) / minute }
       const busy = withBreaks(start, end, event.settings)
       await readNumbers(draft, [...hostIds(loaded), booking.userId].filter(isPresent))
       const refs = { orgId: event.orgId, hosts: await hostsOf(engine, loaded) }
@@ -169,10 +172,7 @@ export async function requestReschedule(
     work: async (draft, opened, { eventId, answer, comment = null, proposedTime }) => {
       const { loaded } = dateIn(opened, eventId)
       const { event, hosts, place, booking } = loaded
-      const proposed = readProposal(answer, proposedTime, {
-        now,
-        length: event.endTime.getTime() - event.startTime.getTime()
-      })
+      const proposed = readProposal(answer, proposedTime, { now, event })
       const waiting = requestIn(hosts)
       if (!isStillOpen(loaded) || (event.status === "cancelled" && !isWaitingForTime(loaded))) {
         throw new SchedulingError("CONFLICT", "This was cancelled, so there's nothing to move.")
@@ -235,13 +235,13 @@ export async function requestReschedule(
 function readProposal(
   answer: "yes" | "no" | "maybe",
   time: { startTime: Date; endTime?: Date | undefined } | undefined,
-  { now, length }: { now: Date; length: number }
+  { now, event }: { now: Date; event: Pick<EventRow, "startTime" | "endTime" | "status"> }
 ): { start: number; end: number } | null {
   if (!time) {
     return null
   }
   const start = time.startTime.getTime()
-  const end = time.endTime?.getTime() ?? start + length
+  const end = time.endTime?.getTime() ?? start + event.endTime.getTime() - event.startTime.getTime()
   if (answer === "yes") {
     refuseInput("A `yes` keeps the time, so there's nothing to propose.", ["proposedTime"])
   }
@@ -250,6 +250,9 @@ function readProposal(
   }
   if (end <= start || end - start > longestEvent * minute) {
     refuseInput("The time has to end after it starts, and 14 days later at most.", ["proposedTime", "endTime"])
+  }
+  if (event.status === "scheduled" && start === event.startTime.getTime() && end === event.endTime.getTime()) {
+    refuseInput("That's the time it has already. Propose another one.", ["proposedTime"])
   }
   return { start, end }
 }
