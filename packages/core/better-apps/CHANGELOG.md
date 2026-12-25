@@ -1,8 +1,17 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Fri, 25 Dec 2026 00:48:13 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 00:59:35 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.6.0
+
+Fri, 25 Dec 2026 00:59:35 GMT
+
+### Minor changes
+
+- A database `where` can compare a value inside a `json` field with `path`, and another row with `matches`. `findMany`
+  takes `matchAny`, for rows that match in any of several ways (ajcraswell@gmail.com)
 
 ## 0.5.0
 
