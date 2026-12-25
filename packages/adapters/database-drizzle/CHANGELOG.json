@@ -2,6 +2,27 @@
   "name": "@better-apps/database-drizzle",
   "entries": [
     {
+      "date": "Fri, 25 Dec 2026 10:55:20 GMT",
+      "version": "0.8.0",
+      "tag": "@better-apps/database-drizzle_v0.8.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "4c9b9c460439a943320585ef49589915f58d21a3",
+            "comment": "Support `anyOf` in a `where`, for several lists of conditions of which at least one has to match"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump better-apps to v0.8.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Fri, 25 Dec 2026 09:32:35 GMT",
       "version": "0.7.5",
       "tag": "@better-apps/database-drizzle_v0.7.5",

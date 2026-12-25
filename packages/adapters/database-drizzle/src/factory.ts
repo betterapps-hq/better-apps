@@ -21,9 +21,10 @@ import type {
 } from "better-apps"
 
 /** A condition with its field mapped to a column, and its value to what the driver stores. */
-export type ColumnWhere = { connector: "AND" | "OR"; column: string } & (
+export type ColumnWhere = { connector: "AND" | "OR" } & (
   | {
       type: "field"
+      column: string
       value: unknown
       operator: WhereOperator
       mode: "sensitive" | "insensitive"
@@ -31,12 +32,21 @@ export type ColumnWhere = { connector: "AND" | "OR"; column: string } & (
       isReference?: boolean
     }
   /** On a value inside a JSON column. Any of the `values` matches. */
-  | { type: "json"; path: string; values: readonly JsonScalar[] }
+  | { type: "json"; column: string; path: string; values: readonly JsonScalar[] }
   /**
    * On a row of another table, whose `relatedColumn` has the same value as `column`. With `isPointedTo`, that's a row
    * that references this one, and otherwise the one that this row references.
    */
-  | { type: "related"; table: string; relatedColumn: string; isPointedTo: boolean; where: ColumnWhere[] }
+  | {
+      type: "related"
+      column: string
+      table: string
+      relatedColumn: string
+      isPointedTo: boolean
+      where: ColumnWhere[]
+    }
+  /** Lists of conditions, of which at least one has to match. */
+  | { type: "anyOf"; lists: ColumnWhere[][] }
 )
 
 /** A sort key mapped to its column. */
@@ -355,6 +365,10 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
     function toWhere(modelKey: string, where: readonly Where[] = []): ColumnWhere[] {
       const table = getTableName(modelKey)
       return where.map((item): ColumnWhere => {
+        if (item.anyOf) {
+          const { anyOf, connector = "AND" } = item
+          return { type: "anyOf", connector, lists: anyOf.map((list) => toWhere(modelKey, list)) }
+        }
         if (item.path !== undefined) {
           return toJsonWhere(modelKey, item)
         }

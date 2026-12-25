@@ -394,7 +394,8 @@ await client.notes.add({ text: "Hi" })
 - Besides reads and writes, `DatabaseAdapter` sorts on several fields with an `after` cursor, counts rows per group,
   creates many rows at once and runs several writes as one atomic `batch`, which can include a `createMany`.
 - A `where` compares fields, values inside a `json` field with a `path`, and rows that a reference joins with `matches`.
-  `matchAny` finds rows that match in any of several ways, and `distinct` keeps the first for each value of a field. See
+  With `anyOf`, one of several lists of conditions has to match. `matchAny` finds rows that match in any of several
+  ways, and `distinct` keeps the first for each value of a field. See
   [how the Drizzle adapter runs them](../../adapters/database-drizzle/README.md#behavior).
 - A unique index can include an optional field. Any number of rows can leave it empty, and no two can have the same
   value.

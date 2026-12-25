@@ -686,6 +686,107 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
     })
   })
 
+  describe("anyOf", () => {
+    const mine: Where[] = [{ field: "authorName", value: "Ada" }]
+    const pinned: Where[] = [{ field: "pinned", value: true }]
+    const find = async (...where: Where[]) =>
+      ids(await adapter.findMany({ model: "comment", where, sortBy: { field: "id", direction: "asc" } }))
+
+    beforeEach(async () => {
+      await adapter.createMany({
+        model: "comment",
+        data: [
+          { id: "a", subjectId: "x", body: "1", authorName: "Ada" },
+          { id: "b", subjectId: "x", body: "2", pinned: true },
+          { id: "c", subjectId: "x", body: "3" },
+          { id: "d", subjectId: "y", body: "4", authorName: "Ada", pinned: true }
+        ]
+      })
+      await adapter.createMany({
+        model: "reaction",
+        data: [
+          { id: "r1", commentId: "a", emoji: "+1" },
+          { id: "r2", commentId: "c", emoji: "eyes" }
+        ]
+      })
+    })
+
+    it("matches when any of its lists does, and every condition next to it", async () => {
+      const onX: Where = { field: "subjectId", value: "x" }
+      expect(await find({ anyOf: [mine, pinned] })).toEqual(["a", "b", "d"])
+      expect(await find(onX, { anyOf: [mine, pinned] })).toEqual(["a", "b"])
+      expect(await find({ anyOf: [[...mine, ...pinned], [{ field: "body", value: "3" }]] })).toEqual(["c", "d"])
+      expect(await find({ anyOf: [mine, pinned] }, { anyOf: [[onX], [{ field: "id", value: "c" }]] })).toEqual([
+        "a",
+        "b"
+      ])
+    })
+
+    it("can be inside another, and next to conditions joined with OR", async () => {
+      const either: Where[] = [
+        { field: "body", value: "1", connector: "OR" },
+        { field: "body", value: "2", connector: "OR" }
+      ]
+      expect(await find({ anyOf: [either, [{ field: "id", value: "d" }]] })).toEqual(["a", "b", "d"])
+      expect(await find(...either, { anyOf: [pinned, [{ field: "id", value: "c" }]] })).toEqual(["b"])
+      expect(await find(either[0]!, { anyOf: [[...mine, ...pinned]], connector: "OR" })).toEqual(["a", "d"])
+      expect(await find({ anyOf: [[{ anyOf: [mine, pinned] }, { field: "subjectId", value: "y" }]] })).toEqual(["d"])
+    })
+
+    it("matches everything with an empty list, and nothing without lists", async () => {
+      expect(await find({ anyOf: [mine, []] })).toHaveLength(4)
+      expect(await find({ anyOf: [] })).toEqual([])
+    })
+
+    it("works on other rows, with matchAny and with distinct", async () => {
+      const withEyes: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "eyes" }] }
+      expect(await find({ anyOf: [[withEyes], pinned] })).toEqual(["b", "c", "d"])
+      const reactions = await adapter.findMany({
+        model: "reaction",
+        where: [{ field: "commentId", matches: [{ anyOf: [mine, pinned] }] }]
+      })
+      expect(ids(reactions)).toEqual(["r1"])
+      const first = await adapter.findMany({
+        model: "comment",
+        where: [{ anyOf: [[withEyes], pinned] }],
+        matchAny: [[{ field: "subjectId", value: "x" }], mine],
+        distinct: "subjectId",
+        sortBy: { field: "id", direction: "asc" }
+      })
+      expect(ids(first)).toEqual(["b", "d"])
+    })
+
+    it("works in writes, also when it leads back to the same table", async () => {
+      const looked: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "eyes" }] }
+      const where: Where[] = [
+        { anyOf: [[{ field: "commentId", matches: [looked] }], [{ field: "emoji", value: "-1" }]] }
+      ]
+      expect(await adapter.updateMany({ model: "reaction", where, update: { emoji: "heart" } })).toBe(1)
+      expect(await adapter.deleteMany({ model: "comment", where: [{ anyOf: [mine, pinned] }] })).toBe(3)
+      expect(await find()).toEqual(["c"])
+    })
+
+    it("sees what the write before it in a batch did", async () => {
+      const seen: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "seen" }] }
+      await adapter.batch([
+        { type: "updateMany", model: "reaction", where: [{ field: "id", value: "r1" }], update: { emoji: "seen" } },
+        {
+          type: "updateMany",
+          model: "comment",
+          where: [{ field: "id", value: "a" }, { anyOf: [[seen]] }],
+          update: { body: "read" }
+        },
+        {
+          type: "updateMany",
+          model: "comment",
+          where: [{ field: "id", value: "b" }, { anyOf: [[seen]] }],
+          update: { body: "read" }
+        }
+      ])
+      expect(await find({ field: "body", value: "read" })).toEqual(["a"])
+    })
+  })
+
   describe("matchAny", () => {
     const at = (day: number) => new Date(Date.UTC(2026, 0, day))
     const mine: Where[] = [{ field: "authorName", value: "Ada" }]
@@ -847,6 +948,97 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(await find({ limit: 1 })).toEqual(["a1"])
       expect(await find({ limit: 1, offset: 1 })).toEqual(["b1"])
       expect(await find({ limit: 5, after: { score: 1, id: "a1" } })).toEqual(["b1"])
+    })
+
+    it("takes any text in far more ways than fit in one statement on D1", async () => {
+      const texts = ["it's", 'a "b"', "x'); drop table comment; --", "100%", "\\", "élan", "line\nbreak", "a:b.c-d", ""]
+      for (const [index, body] of texts.entries()) {
+        await add(`a${index}`, `s${index % 4}`, index, { body })
+      }
+      const others = Array.from({ length: 21 }, (_, index) => `other ${index}`)
+      const matchAny = [...texts, ...others].map((body): Where[] => [
+        { field: "body", value: body },
+        { field: "score", operator: "gte", value: -1 },
+        { field: "subjectId", operator: "in", value: ["s0", "s1", "s2", "s3"] }
+      ])
+      const find = async (more: object) =>
+        ids(await adapter.findMany({ model: "comment", matchAny, sortBy: byScore, ...more }))
+      expect(await find({})).toEqual(texts.map((_, index) => `a${index}`))
+      expect(await find({ limit: 3, offset: 2 })).toEqual(["a2", "a3", "a4"])
+      expect(await find({ distinct: "subjectId" })).toEqual(["a0", "a1", "a2", "a3"])
+      expect(await find({ distinct: "subjectId", limit: 2, after: { score: 1, id: "a1" } })).toEqual(["a2", "a3"])
+      const latest = byScore.map(({ field }) => ({ field, direction: "desc" as const }))
+      expect(await find({ distinct: "subjectId", sortBy: latest })).toEqual(["a8", "a7", "a6", "a5"])
+    })
+
+    it("takes any number of values, whatever is in them", async () => {
+      await add("a1", "a", 1, { body: "É'1" })
+      await add("a2", "a", 2, { body: "É'1", authorName: "Ada" })
+      await add("b1", "b", 3, { body: "é'2" })
+      const bodies = (count: number) => Array.from({ length: count }, (_, index) => `é'${index}`)
+      const page = { model: "comment", sortBy: byScore, limit: 2, offset: 0 }
+      for (const count of [12, 47, 48, 49, 50, 51]) {
+        const matchAny = bodies(count).map((value): Where[] => [{ field: "body", value: value.replace("é", "É") }])
+        expect(ids(await adapter.findMany({ ...page, matchAny }))).toEqual(["a1", "a2"])
+        // Each of the two ways has all of these twice. A list of four is still four values.
+        const other = bodies(count).flatMap((_, index, all): Where[] =>
+          index % 4 === 0
+            ? [{ field: "body", operator: "not_in", value: all.slice(index, index + 4).map((value) => `${value}!`) }]
+            : []
+        )
+        const either: Where[][] = [
+          [{ field: "authorName", value: "Ada" }],
+          [{ field: "score", operator: "gt", value: 0 }]
+        ]
+        const found = await adapter.findMany({ ...page, where: other, matchAny: either, distinct: "subjectId" })
+        expect(ids(found)).toEqual(["a1", "b1"])
+      }
+    })
+
+    it("takes a long list of long texts in any case", async () => {
+      await add("a1", "a", 1, { body: "HELLO" })
+      await add("a2", "a", 2, { body: "hello", authorName: "Ada" })
+      await add("b1", "b", 3, { body: "axb" })
+      const long = Array.from({ length: 51 }, (_, index) => `${index}${"x".repeat(30_000)}`)
+      const either: Where[][] = [[{ field: "authorName", value: "Ada" }], [{ field: "authorName", value: null }]]
+      const find = async (operator: "in" | "not_in", value: string[]) =>
+        ids(
+          await adapter.findMany({
+            model: "comment",
+            where: [{ field: "body", operator, value, mode: "insensitive" }],
+            matchAny: either,
+            sortBy: byScore,
+            distinct: "subjectId"
+          })
+        )
+      expect(await find("in", ["Hello", ...long])).toEqual(["a1"])
+      expect(await find("not_in", ["Hello", ...long])).toEqual(["b1"])
+    })
+
+    // Only SQLite keeps a fraction in a column of whole numbers, and only its queries get values written into them.
+    it("takes a long list of fractions, and finds each of them exactly", async ({ skip }) => {
+      skip(database.provider !== "sqlite", "other databases round a fraction in such a column")
+      const others = Array.from({ length: 44 }, (_, index) => Math.sqrt(index + 2.5) * 10 ** (index - 36))
+      const fractions = [
+        0.1,
+        -1 / 3,
+        1e-7,
+        4.35,
+        123_456.789,
+        1.7976931348623155,
+        5e-324,
+        3.452810679842608e-227,
+        ...others
+      ]
+      for (const [index, score] of fractions.entries()) {
+        await add(`a${index}`, `${index}`, score, index % 2 === 0 ? { authorName: "Ada" } : {})
+      }
+      const either: Where[][] = [[{ field: "authorName", value: "Ada" }], [{ field: "authorName", value: null }]]
+      const find = { model: "comment", matchAny: either, sortBy: byScore, distinct: "subjectId" }
+      const found = await adapter.findMany({ ...find, where: [{ field: "score", operator: "in", value: fractions }] })
+      expect(found.map(({ score }) => score)).toEqual([...fractions].sort((a, b) => a - b))
+      const rest = [{ field: "score", operator: "not_in" as const, value: fractions }]
+      expect(await adapter.findMany({ ...find, where: rest })).toEqual([])
     })
 
     it("sorts by a field that some rows leave empty", async () => {

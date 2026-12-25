@@ -1,8 +1,18 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Fri, 25 Dec 2026 09:32:35 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 10:55:20 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.8.0
+
+Fri, 25 Dec 2026 10:55:20 GMT
+
+### Minor changes
+
+- Support `anyOf` in a `where`, for several lists of conditions of which at least one has to match
+  (ajcraswell@gmail.com)
+- Bump better-apps to v0.8.0
 
 ## 0.7.5
 

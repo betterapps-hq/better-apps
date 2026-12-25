@@ -47,8 +47,13 @@ const adapter = createDatabaseAdapter({
   their types, so `1` isn't `"1"` or `true`. However many other rows match, each row is returned once. Rows that point
   here, with `from`, are found first, so compare a field that has an index.
 
+- `anyOf` is a condition with several lists, of which at least one has to match, such as
+  `{ anyOf: [[isOpen], [isClosed, isMine]] }`. It works in every `where`, also in a write or on another row. Use
+  `matchAny` instead when the rows are found by it, since one query with `OR` often can't use the indexes.
 - `matchAny` finds rows that match `where` and any of several lists, such as what someone made or was asked to do. Each
-  list is a query of its own in a `UNION`, so it can use its own index. A sort and a `limit` let each stop early.
+  list is a query of its own in a `UNION`, so it can use its own index. A sort and a `limit` let each stop early. On
+  SQLite, a query that's longer than D1 takes, which is 100 KB, is split into several. One with more values than D1's
+  100 has the shortest of them written into it.
 - `distinct` keeps the first row for each value of a field, in the order of `sortBy`, such as the newest comment of each
   thread. It leaves out a row when one before it has the same value and matches too, so give that field an index.
 - `countGroups` counts rows for each combination of the `groupBy` fields in one query, with the smallest value of each

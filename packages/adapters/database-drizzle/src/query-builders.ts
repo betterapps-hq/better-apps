@@ -16,31 +16,110 @@ export interface Dialect {
   escapeParam(index: number, value: unknown): string
 }
 
-const given = sql.identifier("given_values")
+/** How long a statement can be on D1, with room for the query around the one that's measured. */
+const maxSqliteText = 95_000
+
+/** How many values it can have, with room for the limit and the offset of the query around it. */
+const maxSqliteValues = maxSqliteParameters - 2
+
+/** Cloudflare D1 takes at most 5 queries in a UNION. */
+const maxSqliteUnion = 5
 
 /**
- * Binds each value in a SQLite query once when it has more than one statement takes. A query with several alternatives
- * has the same conditions in each of them.
+ * A number with a fraction as it's written in a SQLite query: a whole number, halved as often as it takes. Older
+ * versions read the digits of some fractions a tiny bit off, and then they aren't equal any more.
  */
-export function bindOnce(dialect: Dialect, query: SQL): SQL {
-  const names = new Map<unknown, string>()
-  let bound = 0
-  const naming = Object.create(dialect, {
-    escapeParam: {
-      value: (_index: number, value: unknown) => {
-        bound += 1
-        const name = names.get(value) ?? `value${names.size}`
-        names.set(value, name)
-        return `(select "${name}" from "given_values")`
-      }
-    }
-  }) as Dialect
-  const text = naming.sqlToQuery(query).sql
-  if (bound <= maxSqliteParameters) {
-    return query
+function fractionOf(value: number): string {
+  let [whole, halvings] = [value, 0]
+  while (!Number.isInteger(whole)) {
+    whole *= 2
+    halvings += 1
   }
-  const values = [...names].map(([value, name]) => sql`${value} as ${sql.identifier(name)}`)
-  return sql`with ${given} as (select ${sql.join(values, sql`, `)}) ${sql.raw(text)}`
+  // It takes whole numbers of up to 64 bits.
+  const steps = Array.from(
+    { length: Math.ceil(halvings / 62) },
+    (_, index) => 2n ** BigInt(Math.min(62, halvings - index * 62))
+  )
+  return `(${whole} * 1.0${steps.map((step) => ` / ${step}`).join("")})`
+}
+
+/**
+ * A value as it's written in a SQLite query, or `null` for one that can only be bound. In text, only a quote means
+ * something, and two of them are one.
+ */
+function literalOf(value: unknown): string | null {
+  if (typeof value === "string" && !value.includes("\0")) {
+    return `'${value.replaceAll("'", "''")}'`
+  }
+  if (Number.isSafeInteger(value)) {
+    return String(value)
+  }
+  return typeof value === "number" && Number.isFinite(value) && !Number.isInteger(value) ? fractionOf(value) : null
+}
+
+/** The text of a query, split where each of its values goes. */
+function textOf(dialect: Dialect, query: SQL): { texts: string[]; values: unknown[] } {
+  const values: unknown[] = []
+  // No text of a query has this character.
+  const mark = "\0"
+  const marking = Object.create(dialect, {
+    escapeParam: { value: (_index: number, value: unknown) => (values.push(value), mark) }
+  }) as Dialect
+  return { texts: marking.sqlToQuery(query).sql.split(mark), values }
+}
+
+const joined = (texts: readonly string[], values: readonly SQL[]): SQL =>
+  sql.join(texts.flatMap((text, index) => [sql.raw(text), ...(values[index] ? [values[index]] : [])]))
+
+/** Writes a query's text, so that it can be a part of several others without the work of writing it for each. */
+export function written(dialect: Dialect, query: SQL): SQL {
+  const { texts, values } = textOf(dialect, query)
+  return joined(
+    texts,
+    values.map((value) => sql`${value}`)
+  )
+}
+
+/**
+ * Writes the shortest values into a SQLite query when it has more than one statement takes, which leaves as many as it
+ * does. A query with several alternatives has the same conditions in each of them. Says whether it `fits` after that.
+ */
+export function withinSqlite(dialect: Dialect, query: SQL): { query: SQL; fits: boolean } {
+  const { texts, values } = textOf(dialect, query)
+  const tooMany = Math.max(values.length - maxSqliteValues, 0)
+  const literals = values
+    .flatMap((value, index): [number, string][] => {
+      const literal = tooMany > 0 ? literalOf(value) : null
+      return literal === null ? [] : [[index, literal]]
+    })
+    .sort(([, one], [, other]) => one.length - other.length)
+    .slice(0, tooMany)
+  const literalAt = new Map(literals)
+  const { length } = new TextEncoder().encode([...texts, ...literalAt.values()].join("?"))
+  return {
+    query: joined(
+      texts,
+      values.map((value, index) => {
+        const literal = literalAt.get(index)
+        return literal === undefined ? sql`${value}` : sql.raw(literal)
+      })
+    ),
+    fits: length <= maxSqliteText && literals.length === tooMany
+  }
+}
+
+/** A UNION of queries, in groups of groups when there are more than one can have. */
+export function unionOf(queries: readonly SQL[]): SQL {
+  if (queries.length <= maxSqliteUnion) {
+    return sql.join([...queries], sql` union `)
+  }
+  const size = Math.ceil(queries.length / maxSqliteUnion)
+  const groups = Array.from({ length: Math.ceil(queries.length / size) }, (_, index) =>
+    queries.slice(index * size, (index + 1) * size)
+  )
+  return unionOf(
+    groups.map((group, index) => sql`select * from (${unionOf(group)}) as ${sql.identifier(`group${index}`)}`)
+  )
 }
 
 /** Escapes LIKE wildcards so a value matches literally. */
@@ -144,26 +223,23 @@ function sqliteJsonValueIn(column: Column, path: string, values: readonly (strin
   return sql`(${sql.join(found, sql` OR `)})`
 }
 
+/** The values of a case-insensitive list. When they come from a query, that gives them in lower case. */
+const lowered = (values: readonly string[] | SQL): SQL =>
+  Array.isArray(values)
+    ? sql`(${sql.join(
+        values.map((value) => sql`LOWER(${value})`),
+        sql`, `
+      )})`
+    : sql`${values}`
+
 /** Case-insensitive IN for strings. */
-export function insensitiveInArray(column: Column, values: readonly string[]): SQL {
-  if (values.length === 0) {
-    return sql`false`
-  }
-  return sql`LOWER(${column}) IN (${sql.join(
-    values.map((value) => sql`LOWER(${value})`),
-    sql`, `
-  )})`
+export function insensitiveInArray(column: Column, values: readonly string[] | SQL): SQL {
+  return Array.isArray(values) && values.length === 0 ? sql`false` : sql`LOWER(${column}) IN ${lowered(values)}`
 }
 
 /** Case-insensitive NOT IN for strings. */
-export function insensitiveNotInArray(column: Column, values: readonly string[]): SQL {
-  if (values.length === 0) {
-    return sql`true`
-  }
-  return sql`LOWER(${column}) NOT IN (${sql.join(
-    values.map((value) => sql`LOWER(${value})`),
-    sql`, `
-  )})`
+export function insensitiveNotInArray(column: Column, values: readonly string[] | SQL): SQL {
+  return Array.isArray(values) && values.length === 0 ? sql`true` : sql`LOWER(${column}) NOT IN ${lowered(values)}`
 }
 
 /** Case-insensitive equality for strings. */
