@@ -853,6 +853,25 @@ describe("the people in an event", () => {
   })
 
   describe("who came", () => {
+    it("can't be someone whose request ran out, before that's saved as after", async () => {
+      const test = setup()
+      const { eventId, invite, list, maya } = await openClass(test, {
+        isPublic: true,
+        requiresConfirmation: true,
+        confirmWithin: 60
+      })
+      await test.api.book({ eventId, ...visitor }, guest)
+      await invite([typed("Ann")])
+      const [asked, ann] = (await list()).attendees.map(({ id }) => id) as [string, string]
+      const mark = async (id: string) => test.api.markAttendance({ eventId, attendees: [{ id, attended: true }] }, maya)
+      await mark(asked)
+      vi.setSystemTime(at("2027-01-04T09:00"))
+      expect(await refusal(mark(asked))).toBe("CONFLICT")
+      expect((await mark(ann)).attendees).toMatchObject([{ name: "Ann", attended: true }])
+      await test.app.deliverEvents()
+      expect(await refusal(mark(asked))).toBe("CONFLICT")
+    })
+
     it("is what a host marks, and can take back", async () => {
       const { test, eventId, maya, list, refs } = await open()
       const { attendees } = await list()
