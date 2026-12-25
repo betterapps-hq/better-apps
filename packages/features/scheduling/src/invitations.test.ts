@@ -592,7 +592,9 @@ describe("the people in an event", () => {
     await test.api.cancelEvent({ eventId }, maya)
     expect((await list({ status: "cancelled" })).attendees).toHaveLength(7)
     expect((await list({ status: "confirmed" })).attendees).toEqual([])
-    expect((await list()).counts?.status).toEqual({ confirmed: 0, pending: 0, invited: 0, declined: 0, cancelled: 7 })
+    const { attendees: left, counts } = await list()
+    expect(left).toEqual([])
+    expect(counts?.status).toEqual({ confirmed: 0, pending: 0, invited: 0, declined: 0, cancelled: 7 })
   })
 
   it("don't have a request that ran out, before that's saved", async () => {
@@ -604,6 +606,28 @@ describe("the people in an event", () => {
     const { attendees, counts } = await list()
     expect(attendees).toEqual([])
     expect(counts?.status.pending).toBe(0)
+  })
+
+  it("can be asked, or ask again, once a request ran out and before that's saved", async () => {
+    const test = setup()
+    const settings = { isPublic: true, requiresConfirmation: true, confirmWithin: 60 }
+    const { eventId, invite, list } = await openClass(test, settings)
+    const sam = test.as("sam")
+    await test.api.book({ eventId, ...visitor }, guest)
+    await test.api.book({ eventId }, sam)
+    expect((await invite([{ email: visitor.email }])).bookings).toEqual([])
+    vi.setSystemTime(at("2027-01-04T09:00"))
+    expect((await test.api.getEvent({ eventId }, sam)).viewer).toMatchObject({ bookingId: null, canBook: true })
+    const { bookings, refs } = await invite([{ email: visitor.email }])
+    expect(bookings).toMatchObject([{ status: "invited" }])
+    const again = await test.api.book({ eventId }, sam)
+    expect(again.booking.status).toBe("pending")
+    // The timers of the first two end those, and leave the new ones alone.
+    await test.app.deliverEvents()
+    expect((await test.api.getBooking(refs[0]!, guest)).booking.status).toBe("invited")
+    expect((await test.api.getEvent({ eventId }, sam)).viewer.bookingId).toBe(again.booking.id)
+    expect((await list()).counts?.status).toMatchObject({ invited: 1, pending: 1, declined: 2 })
+    checkEverything(test)
   })
 
   describe("who came", () => {

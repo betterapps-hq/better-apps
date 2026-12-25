@@ -82,6 +82,12 @@ export function seatsLeft({ event, crowd }: HasSeats): number {
 export const hasRunOut = ({ answerBy }: Pick<AttendeeRow, "answerBy">, now: Date): boolean =>
   answerBy !== null && answerBy <= now
 
+/** Leaves out the requests whose time is up. */
+export const notRunOut = (now: Date): Where[] => [
+  { field: "answerBy", value: null, connector: "OR" },
+  { field: "answerBy", operator: "gt", value: now, connector: "OR" }
+]
+
 const byNoAnswer = { reason: null, endedBy: "noAnswer", endedById: null } as const
 
 /**
@@ -123,8 +129,7 @@ export async function countWhere(
           ...where,
           isAttendee,
           { field: "status", operator: "in", value: ["confirmed", "pending"] },
-          { field: "answerBy", value: null, connector: "OR" },
-          { field: "answerBy", operator: "gt", value: now, connector: "OR" }
+          ...notRunOut(now)
         ],
         groupBy: ["eventId", "status"]
       })
@@ -243,7 +248,8 @@ export async function loadAround(
   readOwn: ReadOwn = async () => []
 ): Promise<LoadedEvent[]> {
   const findOwn = async () => {
-    const own = await readOwn(events)
+    // Someone whose request ran out has no place any more, so they can ask again before its timer has run.
+    const own = (await readOwn(events)).filter((row) => row.status !== "pending" || !hasRunOut(row, reader.now))
     const ofEvent = (id: string) => own.filter(({ eventId }) => eventId === id).sort(byRank)[0]
     return addBookings(reader.db, new Map(events.map(({ id }) => [id, ofEvent(id)])))
   }
