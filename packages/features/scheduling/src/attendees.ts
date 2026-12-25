@@ -9,7 +9,7 @@ import { engineOf, findIn, isPresent, requireActor, type Context, type Engine } 
 import { forbid, SchedulingError } from "./errors.js"
 import { whereAnswer } from "./filters.js"
 import type { Parsed } from "./inputs.js"
-import { withBookings, isBooked, isPartOfIt, partOfIt } from "./load.js"
+import { isBooked, isPartOfIt, notRunOut, partOfIt, withBookings } from "./load.js"
 import { hasStarted, refuse } from "./notice.js"
 import { pagesOf } from "./pagesOf.js"
 import type { Attendee, AttendeeCounts, BookingStatus } from "./records.js"
@@ -23,10 +23,7 @@ const inEvent = ({ id }: Pick<EventRow, "id">): Where[] => [
 ]
 
 /** The statuses that rows have for the ones that are asked for. In a cancelled event, everyone's place is cancelled. */
-function savedAs(asked: readonly BookingStatus[] | undefined, isCancelled: boolean): BookingStatus[] {
-  if (!asked) {
-    return [...partOfIt]
-  }
+function savedAs(asked: readonly BookingStatus[], isCancelled: boolean): BookingStatus[] {
   const isIn = (status: BookingStatus) => partOfIt.some((one) => one === status)
   const kept = asked.filter((status) => !isCancelled || !isIn(status))
   return isCancelled && asked.includes("cancelled") ? [...kept, ...partOfIt] : kept
@@ -36,11 +33,7 @@ function savedAs(asked: readonly BookingStatus[] | undefined, isCancelled: boole
 async function countAttendees({ db, now }: Engine, event: EventRow): Promise<AttendeeCounts> {
   const groups = await db.countGroups({
     model: attendeeModel,
-    where: [
-      ...inEvent(event),
-      { field: "answerBy", value: null, connector: "OR" },
-      { field: "answerBy", operator: "gt", value: now, connector: "OR" }
-    ],
+    where: [...inEvent(event), ...notRunOut(now)],
     groupBy: ["status", "answer", "attended"]
   })
   const counts: AttendeeCounts = {
@@ -115,7 +108,7 @@ export async function listAttendees(
   const { event } = opened.loaded
   const isForStaff = isStaff(opened.standing)
   const after = cursor === undefined ? undefined : decodeCursor(cursor)
-  const statuses = isForStaff ? savedAs(status, event.status === "cancelled") : (["confirmed"] as const)
+  const statuses = savedAs(isForStaff ? (status ?? partOfIt) : ["confirmed"], event.status === "cancelled")
   const named: Where[] = (isForStaff ? ["name", "email"] : ["name"]).map((field) => ({
     field,
     operator: "contains",
