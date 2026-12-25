@@ -661,7 +661,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
 
 describe("random waitlists", () => {
   // `SEEDS=500 FIRST=1000 vp test run src/stressWaitlist.test.ts` tries others.
-  const { first: firstSeed, seeds } = seedsFor(20)
+  const { first: firstSeed, seeds, tooRare } = seedsFor(20)
 
   it("give everyone the place, and the news, that a second calculation says", async () => {
     const counts: Record<string, number> = {}
@@ -680,6 +680,6 @@ describe("random waitlists", () => {
     }
     expect(failures).toEqual([])
     const usual = ["join waits", "join ok", "offer yes", "offer no", "promote ok", "decide confirmed", "seats", "move"]
-    expect(usual.filter((name) => (counts[name] ?? 0) < seeds / 20)).toEqual([])
+    expect(tooRare(counts, usual, 1 / 20)).toEqual([])
   }, 600_000)
 })

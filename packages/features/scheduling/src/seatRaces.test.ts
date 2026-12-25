@@ -14,6 +14,7 @@ import {
   type TestApp
 } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
+import { isSqlite } from "../test/databases.js"
 
 stopTheClock()
 
@@ -69,9 +70,9 @@ describe("at the same moment, in a class", () => {
     await checkEverything(test)
   })
 
-  // A change gives up after ten seconds, which 300 people can take when other tests keep the computer busy.
+  // A change gives up after ten seconds, which a crowd can take when other tests keep the computer busy.
   it("everyone signs up for as many places, and nobody hears that it's full", { timeout: 30_000 }, async () => {
-    const people = Number(process.env.PEOPLE ?? 100)
+    const people = Number(process.env.PEOPLE ?? (isSqlite ? 100 : 40))
     const { test, join, see } = await openClass({ capacity: people })
     const results = await atOnce(listOf(people, (i) => async () => join(i)))
     expect(new Set(results)).toEqual(new Set(["ok"]))

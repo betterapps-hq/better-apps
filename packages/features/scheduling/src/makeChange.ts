@@ -5,6 +5,7 @@ import { SchedulingError } from "./errors.js"
 import { logModel, type LogRow } from "./schema.js"
 import { settleResources } from "./settleResources.js"
 import { settleSeries } from "./settleSeries.js"
+import { newTurn, whatIsClaimed } from "./turns.js"
 import { passOn } from "./waitlist.js"
 
 async function finish({ engine, after }: Draft): Promise<void> {
@@ -39,44 +40,71 @@ async function wasBeaten({ engine: { db }, claims, needs }: Draft): Promise<bool
 
 /** How long a change keeps trying when others get there first, in milliseconds. */
 const patience = 10_000
-const longestWait = 1000
+/** After this many times that another server was first, the waits don't get longer. */
+const mostLosses = 20
 
 /**
- * Works a change out and saves it. When another one got there first, it's worked out again from what's there now, after
- * a random wait, so many people who want the same thing don't all try again at once. It's as long as a few tries take,
- * which is longer when there are more of them, or when the database is slow.
+ * Works a change out and saves it. When others want to change the same thing, it waits for its turn, and is worked out
+ * again from what's there then. The same goes when another server got there first. That's after a random wait, of up to
+ * as many tries as it lost, so servers don't keep trying at the same moment.
  */
 export async function makeChange<Result>(
   engine: Engine,
   work: (draft: Draft) => Promise<Result>,
   by?: Draft["by"]
 ): Promise<Result> {
-  const started = performance.now()
-  for (;;) {
-    const began = performance.now()
-    const draft = newDraft(engine, by)
-    const result = await work(draft)
-    await settleResources(draft)
-    await settleSeries(draft)
-    await passOn(draft)
-    if (isEmpty(draft)) {
-      return result
-    }
-    try {
-      await save(draft)
-    } catch (error) {
-      if (!(await wasBeaten(draft))) {
-        throw error
-      }
-      if (performance.now() - started > patience) {
-        throw new SchedulingError("CONFLICT", "Too many people are changing this at once. Try again.", { cause: error })
-      }
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.random() * Math.min(longestWait, (performance.now() - began) * 10))
-      )
-      continue
-    }
+  const { draft, result } = await saveInTurn(engine, work, by)
+  if (!isEmpty(draft)) {
     await finish(draft)
-    return result
+  }
+  return result
+}
+
+async function saveInTurn<Result>(
+  engine: Engine,
+  work: (draft: Draft) => Promise<Result>,
+  by?: Draft["by"]
+): Promise<{ draft: Draft; result: Result }> {
+  const deadline = performance.now() + patience
+  const giveUpWhenLate = (cause?: unknown) => {
+    if (performance.now() > deadline) {
+      throw new SchedulingError("CONFLICT", "Too many people are changing this at once. Try again.", { cause })
+    }
+  }
+  const turn = newTurn()
+  let losses = 0
+  let isSaved = false
+  try {
+    for (;;) {
+      const began = performance.now()
+      const draft = newDraft(engine, by)
+      const result = await work(draft)
+      await settleResources(draft)
+      await settleSeries(draft)
+      await passOn(draft)
+      if (isEmpty(draft)) {
+        return { draft, result }
+      }
+      if (await turn.wait(whatIsClaimed(draft), deadline)) {
+        giveUpWhenLate()
+        continue
+      }
+      try {
+        await save(draft)
+        isSaved = true
+        return { draft, result }
+      } catch (error) {
+        if (!(await wasBeaten(draft))) {
+          throw error
+        }
+        giveUpWhenLate(error)
+        losses = Math.min(losses + 1, mostLosses)
+        const now = performance.now()
+        const longest = Math.min((now - began) * losses, deadline - now)
+        await new Promise((resolve) => setTimeout(resolve, Math.random() * longest))
+      }
+    }
+  } finally {
+    turn.leave({ isTurnedDown: !isSaved })
   }
 }

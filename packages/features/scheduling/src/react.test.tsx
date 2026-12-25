@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The hooks in a page that talks to a real app.
 import { BetterAppsProvider } from "@better-apps/react"
-import { act, renderHook, waitFor } from "@testing-library/react"
+import { act, configure, renderHook, waitFor } from "@testing-library/react"
 import { StrictMode, type ReactNode } from "react"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
@@ -37,9 +37,15 @@ function page<Test extends Parameters<typeof browser>[0]>(test: Test, userId: st
   return { ...server, show }
 }
 
+// Some databases that the tests run on take longer than the second that this library waits.
+configure({ asyncUtilTimeout: 10_000 })
+
 /** Waits until nothing newer is on its way. */
-const settled = async ({ result }: { result: { current: { isRefreshing: boolean } } }) =>
-  waitFor(() => expect(result.current.isRefreshing).toBe(false))
+const settled = async ({ result }: { result: { current: { state: string; isRefreshing: boolean } } }) =>
+  waitFor(() => {
+    expect(result.current.state).not.toBe("loading")
+    expect(result.current.isRefreshing).toBe(false)
+  })
 
 const startsOf = (slots: readonly { startTime: string }[]) => slots.map(({ startTime }) => startTime)
 
@@ -96,6 +102,7 @@ describe("useAvailability", () => {
     const [once, twice] = await act(async () => Promise.all([book(ten), book(ten)]))
     expect(twice?.booking.id).toBe(once?.booking.id)
     expect(asked().filter((request) => request === "POST /bookings")).toHaveLength(1)
+    await settled(view)
     // The server booked this one, and the answer got lost.
     dropped.after = 1
     await act(async () => expect(await book(eleven)).toBeNull())

@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything, tables, type Place } from "../test/check.js"
+import { isSqlite } from "../test/databases.js"
 
 stopTheClock()
 
@@ -141,22 +142,24 @@ async function open(kind: Kind, settings: Partial<NewEvent> = {}, limits: { rows
 }
 
 describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
-  it("80 people join and leave, and the seats go to those who came first", { timeout: 60_000 }, async () => {
+  it("a crowd joins and leaves, and the seats go to those who came first", { timeout: 60_000 }, async () => {
+    // A change gives up after ten seconds, which a crowd can take on a database that isn't in memory.
+    const [leaving, joining] = isSqlite ? [25, 40] : [13, 15]
     const { settle, join, leave, dates, namesWith, check, heard } = await open(kind, { capacity: 12 })
     const early: Joined[] = []
     for (const index of listOf(40, (i) => i)) {
       early.push(await join(`early${index}`))
     }
-    const gone = shuffled(early).slice(0, 25)
+    const gone = shuffled(early).slice(0, leaving)
     const results = await atOnce(
-      shuffled([...gone.map((one) => async () => leave(one)), ...listOf(40, (i) => async () => join(`late${i}`))])
+      shuffled([...gone.map((one) => async () => leave(one)), ...listOf(joining, (i) => async () => join(`late${i}`))])
     )
     expect(new Set(results)).toEqual(new Set(["ok"]))
     await settle()
     for (const { id } of await dates()) {
       expect([(await namesWith("confirmed", id)).length, (await namesWith("waitlisted", id)).length]).toEqual([
         12,
-        40 - 25 + 40 - 12
+        40 - leaving + joining - 12
       ])
     }
     await check()

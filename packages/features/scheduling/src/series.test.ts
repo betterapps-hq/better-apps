@@ -293,7 +293,7 @@ describe("a class with no end", () => {
       expect((await test.api.listSeries({ orgId: "acme" }, maya)).series.map(({ id }) => id)).toEqual([seriesId])
     }
     expect((await see()).series.lastStartTime).toEqual(at("2027-03-30T22:00"))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gets another date when a host cancels the last one it has", async () => {
@@ -305,7 +305,7 @@ describe("a class with no end", () => {
     await test.api.cancelEvent({ eventId: second!.id }, maya)
     await test.app.deliverEvents()
     expect((await dates()).map(({ startTime }) => startTime)).toEqual([at("2031-01-05T23:00")])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("adds dates without a host who left the organization", async () => {

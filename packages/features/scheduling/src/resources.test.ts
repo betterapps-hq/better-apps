@@ -144,9 +144,9 @@ describe("a resource", () => {
         api.getAvailability({ resourceIds, ...ask }, maya),
         api.book({ eventTypeId, startTime: at("2027-01-05T12:00"), person, resourceIds }, maya)
       ]
-      for (const call of calls) {
-        expect(await whyNot(call)).toMatchObject({ code: "INVALID_INPUT", paths: [["resourceIds"]] })
-      }
+      const refusals = await Promise.all(calls.map(whyNot))
+      const refused = { code: "INVALID_INPUT", paths: [["resourceIds"]] }
+      expect(refusals).toMatchObject(refusals.map(() => refused))
     }
     await checkEverything(test)
   })
@@ -195,7 +195,7 @@ describe("a resource", () => {
     expect(events).toMatchObject([{ startTime: at("2027-01-26T10:00"), resourceIds: [hallA] }])
     await api.cancelSeries({ seriesId: seriesId! }, maya)
     await api.deleteResource({ resourceId: hallA })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("keeps its location's hours from being deleted", async () => {

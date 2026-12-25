@@ -14,6 +14,7 @@ import {
   type TestApp
 } from "../test/app.js"
 import { checkEverything, tables, type PutOn } from "../test/check.js"
+import { isSqlite } from "../test/databases.js"
 import type { Overlap } from "./index.js"
 
 stopTheClock()
@@ -319,11 +320,14 @@ describe("at the same moment", () => {
     const team = ["ann", "ben", "cat", "dan", "eli"]
     const eventTypeId = await openTeam(test, hostedBy(...team), { durationMinutes: 30 })
     const results = await Promise.allSettled(
-      Array.from({ length: 60 }, async (_, index) =>
-        test.api.book({ eventTypeId, startTime: new Date(ten.getTime() + (index % 12) * halfHour), ...visitor }, guest)
+      Array.from({ length: isSqlite ? 60 : 25 }, async (_, index) =>
+        test.api.book(
+          { eventTypeId, startTime: new Date(ten.getTime() + (index % (isSqlite ? 12 : 5)) * halfHour), ...visitor },
+          guest
+        )
       )
     )
-    // Five hosts, and each of the twelve times for five people.
+    // Five hosts, and each time for five people.
     expect(new Set(results.map(codeOf))).toEqual(new Set(["ok"]))
     await checkEverything(test)
   })

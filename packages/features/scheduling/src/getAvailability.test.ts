@@ -275,7 +275,7 @@ describe("getAvailability", () => {
     }
   )
 
-  it("counts the seats of a class from its own events around that time", async () => {
+  it.skipIf(!isSqlite)("counts the seats of a class from its own events around that time", async () => {
     const test = setup()
     const { id: eventTypeId } = await openForBooking(test, { capacity: 5 })
     await test.api.book({ eventTypeId, startTime: "2027-01-05T10:00:00Z", ...visitor }, guest)

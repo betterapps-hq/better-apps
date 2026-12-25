@@ -10,9 +10,16 @@ const day = 24 * 60
  * Which random runs a test does: as many as usual from the first, or what `FIRST` and `SEEDS` say. A database that isn't
  * in memory takes about twenty times as long, so it gets a tenth of them.
  */
-export function seedsFor(usual: number): { first: number; seeds: number } {
-  const { FIRST: first = 1, SEEDS: seeds = isSqlite ? usual : Math.ceil(usual / 10) } = process.env
-  return { first: Number(first), seeds: Number(seeds) }
+export function seedsFor(usual: number) {
+  const { FIRST: first = 1, SEEDS = isSqlite ? usual : Math.ceil(usual / 10) } = process.env
+  const seeds = Number(SEEDS)
+  return {
+    first: Number(first),
+    seeds,
+    /** What didn't happen often enough for the test to say anything. Fewer runs than usual don't have to have it all. */
+    tooRare: (counts: Readonly<Record<string, number>>, names: readonly string[], share: number) =>
+      names.filter((name) => (counts[name] ?? 0) < (seeds < usual ? 0 : Math.floor(seeds * share)))
+  }
 }
 
 /** Chance that's the same every time for a seed, so a failure can be repeated. */

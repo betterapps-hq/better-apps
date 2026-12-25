@@ -468,7 +468,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
 
 describe("random classes that are booked as a whole", () => {
   // `SEEDS=500 FIRST=1000 vp test run src/stressWhole.test.ts` tries others.
-  const { first: firstSeed, seeds } = seedsFor(30)
+  const { first: firstSeed, seeds, tooRare } = seedsFor(30)
 
   it("have the people, seats and answers that a second calculation says", async () => {
     const counts: Record<string, number> = {}
@@ -487,6 +487,6 @@ describe("random classes that are booked as a whole", () => {
     }
     expect(failures).toEqual([])
     const usual = ["join ok", "join FULL", "answer yes ok", "date no ok", "decide ok", "leave ok", "move ok", "back"]
-    expect(usual.filter((name) => (counts[name] ?? 0) < seeds / 10)).toEqual([])
+    expect(tooRare(counts, usual, 1 / 10)).toEqual([])
   }, 600_000)
 })

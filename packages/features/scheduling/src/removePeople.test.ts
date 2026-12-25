@@ -15,6 +15,7 @@ import {
   type TestApp
 } from "../test/app.js"
 import { checkEverything, tables } from "../test/check.js"
+import { pagesOf } from "./pagesOf.js"
 
 stopTheClock()
 
@@ -231,7 +232,9 @@ describe("a class with very many people", () => {
     const test = setup({}, { people })
     const maya = test.as("maya")
     const { event } = await test.api.createEvent({ title: "Lecture", startTime: dayAt(5), durationMinutes: 60 }, maya)
-    await Promise.all(people.map(async ({ id }) => test.api.book({ eventId: event.id }, test.as(id))))
+    for (const some of pagesOf(people, 50)) {
+      await Promise.all(some.map(async ({ id }) => test.api.book({ eventId: event.id }, test.as(id))))
+    }
     await test.forget()
     expect(await finish(test, async () => test.api.removeOrganization({ orgId: "acme" }))).toBe(4)
     // One run delivers some of that many messages.
