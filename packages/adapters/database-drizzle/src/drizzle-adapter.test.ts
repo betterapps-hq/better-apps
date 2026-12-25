@@ -800,6 +800,28 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(await find({ limit: 5, after: { score: 1, id: "a1" } })).toEqual(["b1"])
     })
 
+    it("sorts by a field that some rows leave empty", async () => {
+      await add("a1", "a", 1)
+      await add("a2", "a", 2)
+      await add("a3", "a", 3, { authorName: "Ada" })
+      await add("b1", "b", 4, { authorName: "Lin" })
+      await add("b2", "b", 5, { authorName: "Eve" })
+      for (const direction of ["asc", "desc"] as const) {
+        const sortBy = [
+          { field: "authorName", direction },
+          { field: "id", direction: "asc" as const }
+        ]
+        const all = await adapter.findMany({ model: "comment", sortBy })
+        // The first of each in the order that the database itself gives.
+        const first = all.filter((row, index) => all.findIndex((one) => one.subjectId === row.subjectId) === index)
+        expect(first).toHaveLength(2)
+        const found = await adapter.findMany({ model: "comment", distinct: "subjectId", sortBy })
+        expect(ids(found)).toEqual(ids(first))
+      }
+      const byName = { field: "authorName", direction: "asc" } as const
+      expect(await adapter.findMany({ model: "comment", distinct: "subjectId", sortBy: byName })).toHaveLength(2)
+    })
+
     it("keeps every row without a value", async () => {
       await add("a1", "a", 1)
       await add("a2", "a", 2)
@@ -982,6 +1004,34 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
         "Four again",
         "Five",
         "6"
+      ])
+    })
+
+    it("finds rows by id as single updates do", async () => {
+      await adapter.createMany({
+        model: "comment",
+        data: ["abc", "one", "two"].map((id) => ({ id, subjectId: "post", body: "Hi" }))
+      })
+      const set = (where: Where, update: Row): WriteOperation => ({
+        type: "updateMany",
+        model: "comment",
+        where: [where],
+        update
+      })
+      const results = await adapter.batch([
+        set({ field: "id", operator: "in", value: ["ABC"], mode: "insensitive" }, { body: "Any case" }),
+        set({ field: "id", value: "ONE", mode: "insensitive" }, { body: "Any case" }),
+        set({ field: "id", operator: "in", value: ["two", "two"] }, { body: "Twice" }),
+        // The second one is about the id that the first one gave it.
+        set({ field: "id", value: "two" }, { id: "three" }),
+        set({ field: "id", value: "three" }, { id: "four" })
+      ])
+      expect(results).toEqual([1, 1, 1, 1, 1])
+      const rows = await adapter.findMany({ model: "comment", sortBy: { field: "id", direction: "asc" } })
+      expect(rows.map(({ id, body }) => [id, body])).toEqual([
+        ["abc", "Any case"],
+        ["four", "Twice"],
+        ["one", "Any case"]
       ])
     })
 
