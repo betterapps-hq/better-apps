@@ -5,89 +5,93 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogTitle,
-  FieldError
+  DialogTitle
 } from "@buildkitgg/shadcn"
-import { useState } from "react"
-import { TextField } from "../components/TextField"
+import { useAppForm } from "../forms/useAppForm"
+import { announce } from "../lib/announce"
 import { formatShortDate, formatTime } from "../lib/dates"
-import { useAction } from "../lib/useAction"
-import { firstName, nounOf } from "../lib/words"
-import { getOpenTimes, requestMove, type BookingDetails } from "../scheduling/host.functions"
+import type { BookingEvent, useBooking } from "../lib/scheduling"
+import { firstName } from "../lib/words"
 import { TimePicker } from "../times/TimePicker"
+import { useTimes } from "../times/useTimes"
+import { useHostTimeZone } from "../timeZones/useHostTimeZone"
 
 interface MoveDialogProps {
-  booking: BookingDetails
-  dateId: string
+  /** The date to move. */
+  event: BookingEvent
+  bookingId: string
+  /** Who booked it. */
+  name: string
+  requestReschedule: ReturnType<typeof useBooking>["requestReschedule"]
+  writeError: Error | null
   onClose: () => void
 }
 
 /** Asks a guest to move one date to another time. It moves once they say yes. */
-export function MoveDialog({ booking, dateId, onClose }: MoveDialogProps) {
-  const { id, name, title, dates, now, eventTypeId } = booking
-  const date = dates.find((entry) => entry.id === dateId)
-  const [start, setStart] = useState<string | null>(null)
-  const [comment, setComment] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const { isBusy, run } = useAction()
-  if (!date || eventTypeId === null) {
-    return null
-  }
-
-  async function send() {
-    if (!start) {
-      setError("Pick a new time first.")
-      return
+export function MoveDialog({ event, bookingId, name, requestReschedule, writeError, onClose }: MoveDialogProps) {
+  const timeZone = useHostTimeZone()
+  const times = useTimes({
+    eventType: event.eventTypeId ? { id: event.eventTypeId } : null,
+    timeZone,
+    near: event.startTime,
+    bookingId,
+    eventId: event.id
+  })
+  const { startTime } = times
+  const form = useAppForm({
+    defaultValues: { comment: "" },
+    onSubmit: async ({ value: { comment } }) => {
+      if (
+        startTime &&
+        (await requestReschedule({
+          eventId: event.id,
+          answer: "maybe",
+          comment: comment || undefined,
+          proposedTime: { startTime }
+        }))
+      ) {
+        announce(`We’ve asked ${firstName(name)}`)
+        onClose()
+      }
     }
-    setError(null)
-    const sent = await run(() => requestMove({ data: { bookingId: id, dateId, start, comment } }), {
-      done: `We’ve asked ${firstName(name)}`,
-      onRefused: setError
-    })
-    if (sent) {
-      onClose()
-    }
-  }
+  })
 
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent className="time-dialog">
         <DialogHeader>
-          <DialogTitle>
-            Move the {nounOf(title)} on {formatShortDate(date.start)}
-          </DialogTitle>
+          <DialogTitle>Move {formatShortDate(event.startTime, timeZone)}</DialogTitle>
           <DialogDescription>
-            It’s at {formatTime(date.start)}, and stays there until {firstName(name)} says yes to the new time.
+            It’s at {formatTime(event.startTime, timeZone)}, and stays there until {firstName(name)} says yes to the new
+            time.
           </DialogDescription>
         </DialogHeader>
-        <TimePicker
-          now={now}
-          loadKey={dateId}
-          near={date.start}
-          load={async (from, to) => {
-            const days = await getOpenTimes({ data: { eventTypeId, from, to, moving: { bookingId: id, dateId } } })
-            return days.map((day) => ({ date: day.date, times: day.times.map((time) => time.start) }))
-          }}
-          selected={start}
-          onSelect={setStart}
-        />
-        <TextField
-          label="Say why"
-          placeholder="I’m at a rehearsal that day."
-          hint="Optional. It goes in the email."
-          maxLength={500}
-          value={comment}
-          onChange={setComment}
-        />
-        {error && <FieldError role="alert">{error}</FieldError>}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Close
-          </Button>
-          <Button aria-disabled={isBusy} onClick={() => void send()}>
-            {start ? `Ask for ${formatShortDate(start)}, ${formatTime(start)}` : "Ask to move"}
-          </Button>
-        </DialogFooter>
+        <form.AppForm>
+          <form.Form className="stack gap-6">
+            <TimePicker times={times} />
+            <form.AppField name="comment">
+              {({ Text }) => (
+                <Text
+                  label="Say why"
+                  placeholder="I’m at a rehearsal that day."
+                  hint="Optional. It goes in the email."
+                  maxLength={500}
+                />
+              )}
+            </form.AppField>
+            <form.Refusal error={writeError} />
+            <DialogFooter>
+              <Button variant="outline" onClick={onClose}>
+                Close
+              </Button>
+              <form.Submit isDisabled={!startTime}>
+                {startTime
+                  ? `Ask for ${formatShortDate(startTime, timeZone)}, ${formatTime(startTime, timeZone)}`
+                  : "Pick a time first"}
+              </form.Submit>
+            </DialogFooter>
+          </form.Form>
+        </form.AppForm>
       </DialogContent>
     </Dialog>
   )

@@ -1,4 +1,5 @@
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@buildkitgg/shadcn"
+import { useDebouncedCallback } from "@mantine/hooks"
 import { SearchIcon } from "lucide-react"
 import { useEffect, useRef } from "react"
 
@@ -12,6 +13,7 @@ interface SearchBoxProps {
 /** A search that lives in the address. The address follows the box a moment later, so the box keeps its own text. */
 export function SearchBox({ label, words, onSearch }: SearchBoxProps) {
   const ref = useRef<HTMLInputElement>(null)
+  const search = useDebouncedCallback(onSearch, 250)
 
   // Catches up when something else changes the address, such as a link in the sidebar.
   useEffect(() => {
@@ -32,7 +34,7 @@ export function SearchBox({ label, words, onSearch }: SearchBoxProps) {
         placeholder={label}
         aria-label={label}
         defaultValue={words}
-        onChange={(event) => onSearch(event.target.value)}
+        onChange={(event) => search(event.target.value)}
       />
     </InputGroup>
   )

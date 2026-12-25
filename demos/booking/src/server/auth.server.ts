@@ -28,7 +28,22 @@ export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "sqlite", schema }),
   emailAndPassword: { enabled: true },
   session: { expiresIn: month },
-  plugins: [organization(), anonymous()],
+  plugins: [
+    organization(),
+    // Someone who booked as a guest and then makes an account keeps their bookings and files.
+    anonymous({
+      onLinkAccount: async ({ anonymousUser, newUser }) => {
+        const { api } = (await import("./app.server")).app
+        const toUserId = newUser.user.id
+        await api.attachments.moveUser({ userId: anonymousUser.user.id, toUserId })
+        // It moves a page of bookings at a time.
+        let isDone = false
+        while (!isDone) {
+          isDone = (await api.scheduling.moveUser({ fromUserId: anonymousUser.user.id, toUserId })).done
+        }
+      }
+    })
+  ],
   databaseHooks: {
     session: {
       create: {

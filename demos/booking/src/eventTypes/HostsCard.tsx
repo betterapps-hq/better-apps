@@ -1,35 +1,32 @@
 import { Card, CardContent, CardHeader, Checkbox, RadioGroup, RadioGroupItem } from "@buildkitgg/shadcn"
 import { useId } from "react"
 import { PersonAvatar } from "../components/PersonAvatar"
-import type { Hosting } from "../scheduling/types"
 import { useViewer } from "../session/useViewer"
+import type { Hosting } from "./hosting"
 
 interface HostsCardProps {
-  hosting: Hosting
-  hostIds: readonly string[]
-  /** How many each person has this month, or `null` before it can be booked. */
-  hosted: Record<string, number> | null
-  nextHostId: string | null
-  onChange: (change: { hosting: Hosting; hostIds: string[] }) => void
+  value: Hosting
+  onChange: (value: Hosting) => void
   isDisabled: boolean
 }
 
-const ways: { value: Hosting; title: string; about: string }[] = [
+const ways: { value: Hosting["way"]; title: string; about: string }[] = [
   { value: "one", title: "One host", about: "Always the same person." },
-  { value: "turns", title: "Take turns", about: "Whoever is free and has had the fewest calls." },
-  { value: "together", title: "Everyone together", about: "All hosts have to be free." }
+  { value: "maxAvailability", title: "Take turns", about: "Whoever is free and was booked longest ago." },
+  { value: "maxFairness", title: "Share evenly", about: "Hosts who were just booked wait their turn." },
+  { value: "collective", title: "Everyone together", about: "All hosts have to be free." }
 ]
 
 /** Who hosts an event type, and how several people share it. */
-export function HostsCard({ hosting, hostIds, hosted, nextHostId, onChange, isDisabled }: HostsCardProps) {
+export function HostsCard({ value: { way, userIds }, onChange, isDisabled }: HostsCardProps) {
   const { people } = useViewer()
   const id = useId()
-  const pick = (hostId: string, isPicked: boolean) => {
-    if (hosting === "one") {
-      onChange({ hosting, hostIds: [hostId] })
+  const pick = (userId: string, isPicked: boolean) => {
+    if (way === "one") {
+      onChange({ way, userIds: [userId] })
       return
     }
-    onChange({ hosting, hostIds: isPicked ? [...hostIds, hostId] : hostIds.filter((other) => other !== hostId) })
+    onChange({ way, userIds: isPicked ? [...userIds, userId] : userIds.filter((other) => other !== userId) })
   }
   return (
     <Card>
@@ -40,12 +37,11 @@ export function HostsCard({ hosting, hostIds, hosted, nextHostId, onChange, isDi
         <RadioGroup
           className="options"
           aria-labelledby={`${id}-title`}
-          value={hosting}
+          value={way}
           disabled={isDisabled}
-          onValueChange={(next) => {
-            const way = next as Hosting
-            onChange({ hosting: way, hostIds: way === "one" ? hostIds.slice(0, 1) : [...hostIds] })
-          }}
+          onValueChange={(next: Hosting["way"]) =>
+            onChange({ way: next, userIds: next === "one" ? userIds.slice(0, 1) : userIds })
+          }
         >
           {ways.map(({ value, title, about }) => (
             <label key={value} className="option option-tinted" htmlFor={`${id}-${value}-choice`}>
@@ -68,18 +64,12 @@ export function HostsCard({ hosting, hostIds, hosted, nextHostId, onChange, isDi
               <label className="host-choice">
                 <Checkbox
                   aria-label={person.name}
-                  checked={hostIds.includes(person.id)}
+                  checked={userIds.includes(person.id)}
                   disabled={isDisabled}
                   onCheckedChange={(isPicked) => pick(person.id, isPicked)}
                 />
                 <PersonAvatar name={person.name} size={28} />
                 <span className="grow">{person.name}</span>
-                {hosted && (
-                  <span className="muted">
-                    {hosted[person.id] ?? 0} this month
-                    {hosting === "turns" && nextHostId === person.id && ", next"}
-                  </span>
-                )}
               </label>
             </li>
           ))}

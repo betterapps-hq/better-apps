@@ -1,4 +1,4 @@
-import type { Domain, DomainCall } from "@better-apps/domains/react"
+import type { Domain, DomainCall, useDomains } from "@better-apps/domains/react"
 import {
   Badge,
   Button,
@@ -11,19 +11,18 @@ import {
 } from "@buildkitgg/shadcn"
 import { CheckIcon, CopyIcon, EllipsisIcon, ExternalLinkIcon, RefreshCwIcon, StarIcon, TrashIcon } from "lucide-react"
 import { StatusBadge } from "../components/StatusBadge"
-import { attempt } from "../lib/attempt"
 import { copyText } from "../lib/copyText"
 import { useAction } from "../lib/useAction"
+import { useRefusal } from "../lib/useRefusal"
 import { modals } from "../ui"
 import { DomainRecords } from "./DomainRecords"
 import { aboutDomain, describeChecks } from "./domainWords"
-import type { StudioDomains } from "./useStudioDomains"
 
 interface DomainCardProps {
   domain: Domain
   /** Where it opens. */
   address: string
-  domains: Pick<StudioDomains, "check" | "remove" | "setPrimary">
+  domains: Pick<ReturnType<typeof useDomains>, "check" | "remove" | "setPrimary">
   /** What it's waiting for. */
   call: DomainCall | undefined
   canManage: boolean
@@ -43,13 +42,14 @@ const badges = {
 
 /** One of the organization's addresses, with the records it needs until it's ready. */
 export function DomainCard({ domain, address, domains, call, canManage, now }: DomainCardProps) {
-  const { run } = useAction()
+  const { writeError, run } = useAction()
+  useRefusal(writeError)
   const { id, hostname, kind, status, primary, records } = domain
   const isReady = status === "active"
 
-  const checkNow = () => run(() => attempt(domains.check(id)), { done: `Checked ${hostname}` })
+  const checkNow = () => run(() => domains.check(id), `Checked ${hostname}`)
 
-  const makePrimary = () => run(() => attempt(domains.setPrimary(id)), { done: `New links use ${hostname}` })
+  const makePrimary = () => run(() => domains.setPrimary(id), `New links use ${hostname}`)
 
   async function remove() {
     const confirmed = await modals.confirm({
@@ -59,7 +59,7 @@ export function DomainCard({ domain, address, domains, call, canManage, now }: D
       cancelLabel: "Keep it"
     })
     if (confirmed) {
-      await run(() => attempt(domains.remove(id)), { done: `${hostname} is removed` })
+      await run(() => domains.remove(id), `${hostname} is removed`)
     }
   }
 

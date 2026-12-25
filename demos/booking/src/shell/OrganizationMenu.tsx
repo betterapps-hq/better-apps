@@ -15,24 +15,24 @@ import {
 import { ChevronsUpDownIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
 import { BrandMark } from "../components/BrandMark"
-import { authRequest } from "../session/authRequest"
+import { useAction } from "../lib/useAction"
+import { useRefusal } from "../lib/useRefusal"
+import { authClient } from "../session/authClient"
 import { useViewer } from "../session/useViewer"
-import { alerts } from "../ui"
 import { NewOrganizationDialog } from "./NewOrganizationDialog"
 
 /** The organization someone is in, the others they can switch to, and a way to make another. */
 export function OrganizationMenu() {
   const { organization, organizations } = useViewer()
   const [isAdding, setAdding] = useState(false)
+  const { writeError, run } = useAction()
+  useRefusal(writeError)
 
   async function switchTo(organizationId: string) {
-    const failure = await authRequest("organization/set-active", { organizationId })
-    if (failure) {
-      alerts.error({ id: "organization", title: failure })
-      return
+    if (await run(() => authClient.organization.setActive({ organizationId }))) {
+      // A full load, so nothing loaded for the other organization stays in the browser.
+      window.location.assign("/")
     }
-    // A full load, so nothing loaded for the other organization stays in the browser.
-    window.location.assign("/")
   }
 
   return (

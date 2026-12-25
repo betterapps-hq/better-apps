@@ -1,0 +1,188 @@
+// Fills the sample studio's calendar with scheduling's own calls. Each is made at the time it would have happened, the
+// way an app brings in its history: `createdAt` is the moment a call counts from.
+import { tz, TZDate } from "@date-fns/tz"
+import type { Actor } from "better-apps"
+import {
+  addMinutes,
+  addWeeks,
+  differenceInCalendarWeeks,
+  format,
+  isBefore,
+  min,
+  parseISO,
+  subDays,
+  subHours,
+  subWeeks
+} from "date-fns"
+import { app } from "../server/app.server"
+import * as sample from "./sampleStudio"
+
+const { scheduling } = app.api
+const inZone = { in: tz(sample.timeZone) }
+
+const personOf = (name: string) => ({ name, email: `${name.toLowerCase().split(" ")[0]}@example.com` })
+
+/** Adds hours, event types, bookings and classes. Gives back what links and files go on, by its name in the samples. */
+export async function addSampleSchedule(orgId: string, actorOf: (host: sample.HostName) => Actor) {
+  const now = new TZDate(new Date(), sample.timeZone)
+  const weeks = differenceInCalendarWeeks(now, parseISO(sample.monday, inZone), { weekStartsOn: 1 })
+  /** A moment in the samples, moved to this week. Its time of day stays when the clocks change. */
+  const at = (local: string) => addWeeks(parseISO(local, inZone), weeks)
+  const dateOf = (date: string) => format(at(date), "yyyy-MM-dd")
+  const opened = subWeeks(at(sample.monday), 10)
+  /** A few days before something, or a little while ago. */
+  const before = (start: Date, days = 5) => min([subDays(start, days), subHours(now, 1)])
+  const options = (actor: Actor | null, createdAt: Date) => ({ actor, createdAt, silent: true })
+  const { timeZone } = sample
+
+  for (const { id } of sample.hosts) {
+    await scheduling.createSchedule(
+      {
+        name: "Working hours",
+        timeZone,
+        hours: sample.hours,
+        isDefault: true,
+        overrides:
+          id === "ada"
+            ? sample.adaChanges.map((change) => ({ ...change, from: dateOf(change.from), to: dateOf(change.to) }))
+            : []
+      },
+      options(actorOf(id), opened)
+    )
+  }
+
+  const ids = new Map<string, string>()
+  for (const [index, { id, hosts, ...entry }] of sample.eventTypes.toReversed().entries()) {
+    const { canAddFiles = false, ...settings } = { canAddFiles: false, ...entry }
+    const { eventType } = await scheduling.createEventType(
+      {
+        isPublic: true,
+        availableDaysInFuture: 60,
+        bufferAfter: 10,
+        ...settings,
+        hosts: hosts.map((host) => ({ userId: actorOf(host).userId })),
+        data: { canAddFiles }
+      },
+      // The list has the newest first.
+      options(actorOf("ada"), addMinutes(opened, index))
+    )
+    ids.set(id, eventType.id)
+  }
+
+  /** Marks who came to something that's over: everyone but the last of a class. */
+  async function markCame(eventId: string, start: Date): Promise<void> {
+    if (isBefore(start, subHours(now, 2))) {
+      const { attendees } = await scheduling.listAttendees({ eventId, status: "confirmed" })
+      const marks = attendees.flatMap(({ bookingId }, index) =>
+        bookingId ? { bookingId, attended: index === 0 || index < attendees.length - 1 } : []
+      )
+      await scheduling.markAttendance({ eventId, attendees: marks }, { createdAt: now, silent: true })
+    }
+  }
+
+  async function addBooking({ at: local, eventType, name, host, isRequest, via }: sample.SampleBooking): Promise<void> {
+    const startTime = at(local)
+    const more = { eventTypeId: ids.get(eventType)!, startTime, additionalFields: { via } }
+    const booked = isRequest
+      ? await scheduling.book({ ...more, ...personOf(name), timeZone }, options(null, before(startTime)))
+      : await scheduling.book(
+          { ...more, person: personOf(name), hostId: host && actorOf(host).userId },
+          options(actorOf("ada"), before(startTime))
+        )
+    if (!isRequest) {
+      await markCame(booked.events[0]!.id, startTime)
+    }
+  }
+
+  async function addWeekly(): Promise<void> {
+    const { name, start, weeks: recurrenceCount, missed, move } = sample.weekly
+    const lessons = await scheduling.book(
+      { eventTypeId: ids.get("piano-lesson")!, startTime: at(start), recurrenceCount, person: personOf(name) },
+      options(actorOf("ada"), before(at(start)))
+    )
+    const bookingId = lessons.booking.id
+    const lessonAt = (local: string) =>
+      lessons.events.find(({ startTime }) => startTime.getTime() === at(local).getTime())!.id
+    const key = (await scheduling.getBookingKeys({ bookingIds: [bookingId] })).keys[bookingId]
+    for (const { at: local, on, reason } of missed) {
+      await scheduling.cancelBookingEvent({ bookingId, eventId: lessonAt(local), key, reason }, options(null, at(on)))
+    }
+    for (const { id, startTime } of lessons.events) {
+      if (!missed.some((each) => lessonAt(each.at) === id)) {
+        await markCame(id, startTime)
+      }
+    }
+    await scheduling.requestReschedule(
+      {
+        bookingId,
+        eventId: lessonAt(move.from),
+        answer: "maybe",
+        comment: move.comment,
+        proposedTime: { startTime: at(move.to) }
+      },
+      options(actorOf("ada"), subHours(now, 1))
+    )
+    ids.set("weekly", bookingId)
+  }
+
+  async function addClass(entry: sample.SampleClass): Promise<void> {
+    const host = actorOf(entry.host)
+    const { seriesId } = await scheduling.createEvent(
+      {
+        title: entry.title,
+        description: entry.description,
+        startTime: at(entry.start),
+        timeZone,
+        durationMinutes: entry.durationMinutes,
+        recurrence: entry.recurrence,
+        bookedAsWhole: entry.bookedAsWhole,
+        closesAt: entry.closesAt ? at(entry.closesAt) : null,
+        capacity: entry.capacity,
+        waitlist: entry.hasWaitlist ? { mustConfirm: true, confirmWithin: 10 } : null,
+        location: entry.location,
+        isPublic: true,
+        data: { question: entry.question }
+      },
+      options(host, opened)
+    )
+    ids.set(entry.id, seriesId!)
+    const { events } = await scheduling.listEvents({ orgId, seriesId: seriesId!, from: opened, limit: 100 })
+    const dateAt = (local: string) => events.find(({ startTime }) => startTime.getTime() === at(local).getTime())!
+    for (const { at: local, reason } of entry.cancelled) {
+      await scheduling.cancelEvent({ eventId: dateAt(local).id, reason }, options(host, subWeeks(at(entry.start), 2)))
+    }
+
+    const fieldsOf = (index: number) => ({
+      additionalFields: { answer: entry.question ? sample.answers[index % 3] : undefined }
+    })
+    const people = sample.classPeople.map((each, index) => ({ ...personOf(each), ...fieldsOf(index) }))
+    await scheduling.addSeriesAttendees(
+      { seriesId: seriesId!, people: people.slice(0, entry.regulars) },
+      options(host, before(at(entry.start)))
+    )
+    const isCancelled = (id: string) => entry.cancelled.some((each) => dateAt(each.at).id === id)
+    const dates = events.filter(({ id }) => !isCancelled(id))
+    await Promise.all(
+      dates.map(async ({ id: eventId, startTime }, index) => {
+        for (const { additionalFields, ...person } of people.slice(
+          entry.regulars,
+          entry.seats?.[index] ?? entry.regulars
+        )) {
+          await scheduling.book({ eventId, person, additionalFields }, options(host, before(startTime, 4)))
+        }
+      })
+    )
+    for (const waiting of entry.waiting?.names ?? []) {
+      const { id: eventId, startTime } = dateAt(entry.waiting!.at)
+      await scheduling.book(
+        { eventId, ...personOf(waiting), timeZone, waitlist: true, ...fieldsOf(1) },
+        options(null, before(startTime, 3))
+      )
+    }
+    await Promise.all(dates.map(({ id, startTime }) => markCame(id, startTime)))
+  }
+
+  // None of these are about the same people or times, so they don't wait for each other.
+  await Promise.all([...sample.bookings.map(addBooking), addWeekly(), ...sample.classes.map(addClass)])
+  return ids
+}

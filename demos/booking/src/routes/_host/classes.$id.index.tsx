@@ -1,16 +1,22 @@
 import { Button, Card, CardAction, CardContent, CardDescription, CardHeader } from "@buildkitgg/shadcn"
 import { createFileRoute, Link } from "@tanstack/react-router"
+import { addMinutes } from "date-fns"
 import { CopyIcon, PencilIcon } from "lucide-react"
+import { useState } from "react"
 import { z } from "zod"
 import { ClassDateCard } from "../../classes/ClassDateCard"
-import { ClassDatesTable } from "../../classes/ClassDatesTable"
+import { ClassDates } from "../../classes/ClassDates"
+import { LoadError } from "../../components/LoadError"
 import { PageHeader } from "../../components/PageHeader"
+import { PageSkeleton } from "../../components/PageSkeleton"
+import { handoutsType } from "../../files/handoutsType"
 import { RecordFiles } from "../../files/RecordFiles"
 import { copyText } from "../../lib/copyText"
-import { formatTimes } from "../../lib/dates"
-import { atPlace, describeWeekdays, firstName, placeName } from "../../lib/words"
-import { subjectTypes } from "../../scheduling/feature"
-import { getClass } from "../../scheduling/host.functions"
+import { formatSpan, formatTimes } from "../../lib/dates"
+import { useEvents, useSeries, type Series } from "../../lib/scheduling"
+import { getClassTitle } from "../../lib/titles.functions"
+import { useNow } from "../../lib/useNow"
+import { joinNames } from "../../lib/words"
 import { useViewer } from "../../session/useViewer"
 
 export const Route = createFileRoute("/_host/classes/$id/")({
@@ -18,36 +24,48 @@ export const Route = createFileRoute("/_host/classes/$id/")({
     /** The id of the date that's open. The next one without it. */
     date: z.string().optional().catch(undefined)
   }),
-  loader: ({ params: { id } }) => getClass({ data: { id } }),
-  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.title ?? "Class"} | Better Booking` }] }),
+  loader: ({ params: { id } }) => getClassTitle({ data: { id } }),
+  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData ?? "Class"} | Better Booking` }] }),
   component: ClassPage
 })
 
-function ClassPage() {
-  const series = Route.useLoaderData()
-  const search = Route.useSearch()
-  const { people } = useViewer()
-  const { id, title, dates, now, hostId, location, canEdit, address } = series
-  const [first] = dates
-  const host = firstName(people.find((person) => person.id === hostId)?.name ?? "someone who left")
-  const open =
-    dates.find((date) => date.id === search.date) ??
-    dates.find(({ end, isCancelled }) => end > now && !isCancelled) ??
-    first
+/** Such as "Jan 12 to Mar 11, 6:00 to 7:30 PM, with Grace Hopper". */
+function describe({ firstStartTime, lastStartTime, startTime, durationMinutes, timeZone, hosts }: Series): string {
+  const endTime = addMinutes(startTime, durationMinutes)
+  const names = joinNames(hosts.map(({ name }) => name ?? "someone who left"))
+  return `${formatSpan(firstStartTime, lastStartTime, timeZone)}, ${formatTimes(startTime, endTime, timeZone)}, with ${names}`
+}
 
+function ClassPage() {
+  const { id } = Route.useParams()
+  const { date } = Route.useSearch()
+  const title = Route.useLoaderData()
+  const { site } = useViewer().organization
+  const now = useNow()
+  // When the page opened, so the lists aren't asked for again each moment.
+  const [openedAt] = useState(() => new Date().toISOString())
+  const { series, viewer, state, error, refresh } = useSeries(id)
+  const shown = { seriesId: id, status: ["scheduled", "cancelled"], limit: 12 } as const
+  const ahead = useEvents({ ...shown, from: openedAt })
+  const past = useEvents({ ...shown, to: openedAt, direction: "desc" })
+  if (!series) {
+    return (
+      <>
+        <PageHeader title={title} />
+        {state === "error" ? <LoadError error={error} onRetry={refresh} /> : <PageSkeleton />}
+      </>
+    )
+  }
+  const next = ahead.events.find(({ status }) => status === "scheduled") ?? past.events[0]
+  const openId = date ?? next?.id ?? null
   return (
     <>
-      <PageHeader
-        title={title}
-        about={`${
-          first ? `${describeWeekdays(dates.map(({ start }) => start))}, ${formatTimes(first.start, first.end)}, ` : ""
-        }with ${host} ${atPlace(placeName(location))}`}
-      >
-        <Button variant="outline" onClick={() => void copyText(address, "Link")}>
+      <PageHeader title={series.title} about={describe(series)}>
+        <Button variant="outline" onClick={() => void copyText(`${site}/${series.data?.slug}`, "Link")}>
           <CopyIcon />
           Copy link
         </Button>
-        {canEdit && (
+        {viewer.canManage && (
           <Button variant="outline" nativeButton={false} render={<Link to="/classes/$id/edit" params={{ id }} />}>
             <PencilIcon />
             Edit
@@ -55,10 +73,17 @@ function ClassPage() {
         )}
       </PageHeader>
       <div className="columns class-columns">
-        <ClassDatesTable key={id} series={series} openDateId={open?.id} />
+        <ClassDates key={id} series={series} ahead={ahead} past={past} now={now} openId={openId} />
         <div className="stack gap-6">
-          {open && <ClassDateCard series={series} date={open} />}
-          <RecordFiles subjectType={subjectTypes.class} subjectId={id} canChange={canEdit} addLabel="Add">
+          {openId && (
+            <ClassDateCard
+              key={openId}
+              dateId={openId}
+              waitingForClass={series.bookedAsWhole ? (series.waitlisted ?? 0) : null}
+              now={now}
+            />
+          )}
+          <RecordFiles subjectType={handoutsType} subjectId={id} canChange={viewer.canManage} addLabel="Add">
             {({ add, list }) => (
               <Card>
                 <CardHeader>

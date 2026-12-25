@@ -25,7 +25,7 @@ Each app in [`demos`](demos) runs the features that fit it:
 - [Collaborative editor](demos/collab-editor/README.md): a letter several people write together, with presence, on
   Cloudflare Workers.
 - [Better Booking](demos/booking/README.md): one-on-one meetings and classes that guests book on an organization's own
-  domain, with short links and attachments, on Cloudflare Workers. Scheduling is a stand-in for now.
+  domain, with scheduling, short links and attachments, on Cloudflare Workers.
 
 ## Working in this repo
 

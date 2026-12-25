@@ -1,18 +1,39 @@
 import { attachments, type StorageAdapter } from "@better-apps/attachments"
-import { domainHosts, domains, type HostnameProvider, type LocalHostnames } from "@better-apps/domains"
+import {
+  defaultReservedSubdomains,
+  domainHosts,
+  domains,
+  type HostnameProvider,
+  type LocalHostnames
+} from "@better-apps/domains"
+import { schedulingSubjectTypes } from "@better-apps/scheduling"
 import { shortLinks } from "@better-apps/short-links"
-import type { Actor } from "better-apps"
+import { defineFeature, type SubjectArgs, type SubjectRef } from "better-apps"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
-import { schedulingStandIn, subjectTypes, type SchedulingRecords } from "../scheduling/feature.ts"
+import { handoutsType } from "../files/handoutsType.ts"
+import { guestEmails, type SendGuestEmail } from "./guestEmails.ts"
 import { linkAddress } from "./linkAddress.ts"
 import { localDns } from "./localDns.ts"
+import { bookingScheduling, isManager, type FreeSlug } from "./schedulingRules.ts"
 
 /** The largest file, in bytes. */
 const maxSize = 10 * 1024 * 1024
 
 /** What every organization's own data on a link is: where it's shared. */
 const linkNotes = z.object({ sharedOn: z.string().trim().max(60) })
+
+/** What links and files ask about event types, classes and bookings. Scheduling has the answers. */
+export interface RecordRules {
+  /** The organization something belongs to. */
+  orgOf(ref: SubjectRef): Promise<string | null>
+  /** Whether someone hosts it, or runs its organization. */
+  canManage(args: SubjectArgs): Promise<boolean>
+  /** Whether someone booked it for themselves. */
+  isGuest(args: SubjectArgs): Promise<boolean>
+  /** Where its page is. */
+  urlOf(ref: SubjectRef): Promise<string>
+}
 
 /** What changes between the running app and generating its schema. */
 export interface FeatureOptions {
@@ -25,16 +46,14 @@ export interface FeatureOptions {
   storage: StorageAdapter
   /** Signs download addresses. */
   secret: string
-  /** What the features ask about event types, classes and bookings. */
-  records: SchedulingRecords
+  records: RecordRules
+  freeSlug: FreeSlug
+  sendEmail: SendGuestEmail
 }
 
-/** Whether someone runs the organization they're in. */
-export const isManager = (actor: Pick<Actor, "roles">) =>
-  actor.roles.some((role) => role === "owner" || role === "admin")
-
 /** The app's features, and the hosts its short links open on. */
-export function createFeatures({ url, zone, hostnames, storage, secret, records }: FeatureOptions) {
+export function createFeatures(options: FeatureOptions) {
+  const { url, zone, hostnames, storage, secret, records, freeSlug, sendEmail } = options
   const local = "dns" in hostnames ? hostnames : null
   const links = linkAddress(url)
 
@@ -49,27 +68,44 @@ export function createFeatures({ url, zone, hostnames, storage, secret, records 
   })
   const { hosts } = linkHosts
 
-  const shared = { url: records.urlOf, canShare: records.canShare, metadata: linkNotes }
+  const isInOrganization = async ({ actor, ...ref }: SubjectArgs) =>
+    actor.orgId !== null && (await records.orgOf(ref)) === actor.orgId
+
+  const page = {
+    url: records.urlOf,
+    metadata: linkNotes,
+    // Anyone in the organization shares its pages. A link that lets people see something private takes someone who runs it.
+    canShare: async ({ link, ...args }: SubjectArgs & { link: { grantsView: boolean } }) =>
+      (await isInOrganization(args)) && (!link.grantsView || (await records.canManage(args)))
+  }
   return {
     linkHosts,
     features: [
-      schedulingStandIn(records),
+      bookingScheduling(freeSlug),
+      guestEmails(sendEmail),
+      // Anyone can see a public class, and only its people get what the teacher hands out. So that's a record of its own.
+      defineFeature({
+        id: "handouts",
+        subjects: { [handoutsType]: { canView: isInOrganization, getOrgId: records.orgOf } }
+      }),
       domains({
-        ...(zone ? { subdomains: { zone, reserved: ["www", "app", "api", "admin", "mail", "customers"] } } : {}),
+        ...(zone ? { subdomains: { zone, reserved: [...defaultReservedSubdomains, "customers"] } } : {}),
         custom: { provider: hostnames },
         ...(local ? { dns: local.dns } : {})
       }),
       ...(local ? [localDns(local)] : []),
       shortLinks({
         subjects: {
-          [subjectTypes.eventType]: shared,
-          [subjectTypes.class]: shared,
-          // The link a guest opens their booking with. Only the app makes one.
-          [subjectTypes.booking]: { url: records.urlOf, canShare: () => false }
+          [schedulingSubjectTypes.eventType]: page,
+          [schedulingSubjectTypes.series]: page,
+          // The link a guest opens their booking with. Only the app's server makes one.
+          [schedulingSubjectTypes.booking]: { url: records.urlOf, canShare: () => false }
         },
         ...links,
         hosts,
-        source: { param: "via" }
+        source: { param: "via" },
+        // Everyone else changes only the links they made.
+        canManage: ({ actor }) => isManager(actor)
       }),
       attachments({
         storage,
@@ -77,8 +113,11 @@ export function createFeatures({ url, zone, hostnames, storage, secret, records 
         maxSize,
         contentTypes: ["application/pdf", "image/*", "audio/*", "text/plain"],
         subjects: {
-          [subjectTypes.class]: { canUpload: records.canEdit, canModerate: records.canEdit },
-          [subjectTypes.booking]: { canUpload: records.canAddFiles, canModerate: records.canEdit }
+          [handoutsType]: { canUpload: records.canManage, canModerate: records.canManage },
+          [schedulingSubjectTypes.booking]: {
+            canUpload: async (args) => (await records.isGuest(args)) || records.canManage(args),
+            canModerate: records.canManage
+          }
         }
       })
     ] as const

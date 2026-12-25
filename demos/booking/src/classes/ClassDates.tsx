@@ -1,0 +1,114 @@
+import { Button, Progress, Tabs, TabsContent, TabsList, TabsTrigger } from "@buildkitgg/shadcn"
+import { Link } from "@tanstack/react-router"
+import { useState } from "react"
+import { DataTable, type Column } from "../components/DataTable"
+import { LoadError } from "../components/LoadError"
+import { formatDay, formatTime } from "../lib/dates"
+import type { CalendarEvent, Series, useEvents } from "../lib/scheduling"
+import { DateStatus } from "./DateStatus"
+
+const columns: Column[] = [
+  { title: "Date", width: 190 },
+  { title: "Coming", width: 210 },
+  { title: "Status", align: "end", isTitleHidden: true }
+]
+
+type Dates = ReturnType<typeof useEvents>
+
+interface ClassDatesProps {
+  series: Series
+  ahead: Dates
+  past: Dates
+  now: Date
+  /** The date that's open beside the table. */
+  openId: string | null
+}
+
+/** A class's dates, with how full each one is. */
+export function ClassDates({ series, ahead, past, now, openId }: ClassDatesProps) {
+  const isOver = ahead.state === "ready" && !ahead.events.length
+  const [picked, setPicked] = useState<string | null>(null)
+  const list = (dates: Dates, empty: string) => (
+    <DatesTable series={series} dates={dates} now={now} openId={openId} empty={empty} />
+  )
+  return (
+    <Tabs value={picked ?? (isOver ? "past" : "ahead")} onValueChange={(next: string) => setPicked(next)}>
+      <TabsList aria-label="Dates">
+        <TabsTrigger value="ahead">Coming up</TabsTrigger>
+        <TabsTrigger value="past">Past</TabsTrigger>
+      </TabsList>
+      <TabsContent value="ahead">{list(ahead, "No dates left.")}</TabsContent>
+      <TabsContent value="past">{list(past, "No dates yet.")}</TabsContent>
+    </Tabs>
+  )
+}
+
+interface DatesTableProps {
+  series: Series
+  dates: Dates
+  now: Date
+  openId: string | null
+  empty: string
+}
+
+function DatesTable({ series, dates, now, openId, empty }: DatesTableProps) {
+  const { title, timeZone } = series
+  const usual = formatTime(series.startTime, timeZone)
+  const dayOf = ({ startTime }: CalendarEvent) => {
+    const time = formatTime(startTime, timeZone)
+    return `${formatDay(startTime, now, timeZone)}${time === usual ? "" : `, ${time}`}`
+  }
+  if (dates.state === "error") {
+    return <LoadError error={dates.error} onRetry={dates.refresh} />
+  }
+  return (
+    <div className="stack gap-3">
+      <DataTable
+        label={`Dates of ${title}`}
+        columns={columns}
+        rowHeight={48}
+        empty={dates.state === "ready" ? empty : "Loading dates"}
+        rows={dates.events.map((event) => ({
+          id: event.id,
+          isSelected: event.id === openId,
+          cells: [
+            <Link
+              key="date"
+              to="/classes/$id"
+              params={{ id: series.id }}
+              search={{ date: event.id }}
+              replace
+              resetScroll={false}
+              className="row-link item-name"
+            >
+              {dayOf(event)}
+            </Link>,
+            event.status !== "cancelled" && (
+              <span key="seats" className="row">
+                {event.capacity !== null && (
+                  <Progress
+                    className="seats-bar"
+                    value={Math.min(event.coming, event.capacity)}
+                    max={event.capacity}
+                    aria-label="People coming"
+                  />
+                )}
+                <span className="muted">
+                  {event.capacity === null ? event.coming : `${event.coming} of ${event.capacity}`}
+                </span>
+              </span>
+            ),
+            <DateStatus key="status" event={event} now={now} />
+          ]
+        }))}
+      />
+      {dates.hasMore && (
+        <div>
+          <Button variant="outline" size="sm" onClick={() => void dates.loadMore()}>
+            Show more
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -3,6 +3,9 @@
   "compilerOptions": {
     "types": ["vite/client", "node"],
     "jsx": "react-jsx",
+    // Nothing imports an app, so nobody needs its declarations.
+    "declaration": false,
+    "declarationMap": false,
     "allowImportingTsExtensions": true,
     "noUnusedLocals": false,
     "noUnusedParameters": false,

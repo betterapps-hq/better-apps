@@ -12,24 +12,23 @@ import {
 } from "@buildkitgg/shadcn"
 import { createRouterAdapter, useRouteTabs } from "@buildkitgg/tanstack-router"
 import { createFileRoute, useRouter } from "@tanstack/react-router"
-import { ListFilterIcon, PlusIcon } from "lucide-react"
+import { ListFilterIcon, PlusIcon, XIcon } from "lucide-react"
 import { useState } from "react"
 import { z } from "zod"
 import { BookingSheet } from "../../bookings/BookingSheet"
 import { BookingsTable } from "../../bookings/BookingsTable"
+import { bookingTabs } from "../../bookings/bookingTabs"
 import { NewBookingDialog } from "../../bookings/NewBookingDialog"
 import { SearchBox } from "../../bookings/SearchBox"
+import { useToConfirm } from "../../bookings/useToConfirm"
+import { LoadError } from "../../components/LoadError"
 import { PageHeader } from "../../components/PageHeader"
-import { getBooking, listBookings, type BookingRow } from "../../scheduling/host.functions"
+import { useBookings, useEventTypes } from "../../lib/scheduling"
+import { useEveryPage } from "../../lib/useEveryPage"
+import { useNow } from "../../lib/useNow"
+import { useRefusal } from "../../lib/useRefusal"
 import { useViewer } from "../../session/useViewer"
-
-const tabs = [
-  { id: "upcoming", title: "Upcoming" },
-  { id: "to-confirm", title: "To confirm" },
-  { id: "past", title: "Past" },
-  { id: "cancelled", title: "Cancelled" }
-] as const
-type TabId = (typeof tabs)[number]["id"]
+import { useHostTimeZone } from "../../timeZones/useHostTimeZone"
 
 const searchSchema = z.object({
   tab: z.enum(["to-confirm", "past", "cancelled"]).optional().catch(undefined),
@@ -37,6 +36,8 @@ const searchSchema = z.object({
   q: z.string().max(100).optional().catch(undefined),
   type: z.string().optional().catch(undefined),
   host: z.string().optional().catch(undefined),
+  /** The code of the short link they came from. */
+  via: z.string().optional().catch(undefined),
   /** The booking that's open. */
   booking: z.string().optional().catch(undefined)
 })
@@ -45,44 +46,56 @@ type Search = z.infer<typeof searchSchema>
 
 export const Route = createFileRoute("/_host/bookings")({
   validateSearch: searchSchema,
-  loaderDeps: ({ search: { booking } }) => ({ booking }),
-  loader: async ({ deps: { booking } }) => {
-    const [list, open] = await Promise.all([
-      listBookings(),
-      booking === undefined ? null : getBooking({ data: { id: booking } })
-    ])
-    return { ...list, open }
-  },
   head: () => ({ meta: [{ title: "Bookings | Better Booking" }] }),
   component: BookingsPage
 })
 
-/** Which tab a booked date is under. */
-function tabOf({ status, end }: BookingRow, now: string): TabId {
-  if (status === "cancelled" || status === "declined") {
-    return "cancelled"
-  }
-  return end <= now ? "past" : "upcoming"
-}
-
-const empty: Record<TabId, string> = {
-  upcoming: "Nothing booked yet. Share a link to your booking page to get your first one.",
-  "to-confirm": "No requests waiting for you.",
-  past: "Nothing here yet.",
-  cancelled: "Nothing cancelled."
+/**
+ * Finds bookings by who made them, what they're for and where they came from. A class has its own page with its people,
+ * so this has the bookings of event types, unless it's about everything that came from one link.
+ */
+function useFoundBookings({ q, type, host, via }: Search, tabId: string) {
+  // When the page opened, so the list isn't asked for again each moment.
+  const [openedAt] = useState(() => new Date().toISOString())
+  const orgId = useViewer().organization.id
+  const current = useEveryPage(useEventTypes({ orgId, limit: 100 }))
+  const archived = useEveryPage(useEventTypes({ orgId, limit: 100, isArchived: true }))
+  const isReady = [current, archived].every(({ state, hasMore }) => state === "ready" && !hasMore)
+  const all = [...current.eventTypes, ...archived.eventTypes].map(({ id }) => id)
+  // Scheduling takes up to 100 of them. Past that, the list has places in classes too.
+  const appointments = all.length > 100 ? undefined : all
+  const tab = bookingTabs.find(({ id }) => id === tabId)!
+  const isLatestFirst = tabId === "past" || tabId === "cancelled"
+  const list = useBookings(
+    isReady
+      ? {
+          status: tab.status,
+          search: q?.trim() || undefined,
+          eventTypeId: type ?? (via === undefined ? appointments : undefined),
+          hostId: host,
+          additionalFields: via === undefined ? undefined : { via },
+          ...(tabId === "past" ? { to: openedAt } : {}),
+          ...(isLatestFirst ? { direction: "desc" as const } : {})
+        }
+      : null
+  )
+  return { list, tab, eventTypes: current.eventTypes, error: current.error ?? archived.error ?? list.error }
 }
 
 function BookingsPage() {
-  const { now, rows, eventTypes, open } = Route.useLoaderData()
-  const { q = "", type = "", host = "" } = Route.useSearch()
+  const search = Route.useSearch()
+  const { q, type = "", host = "", via, booking = null } = search
   const navigate = Route.useNavigate()
-  const { people, toConfirm } = useViewer()
+  const { people } = useViewer()
+  const timeZone = useHostTimeZone()
+  const now = useNow()
+  const toConfirm = useToConfirm()
   const [isAdding, setAdding] = useState(false)
   const router = useRouter()
   const [adapter] = useState(() => createRouterAdapter(router))
   // Every address without a tab matches Upcoming, so it's compared last.
   const { activeTab = "upcoming", select } = useRouteTabs(adapter, {
-    tabs: tabs.toReversed().map(({ id }) => ({
+    tabs: bookingTabs.toReversed().map(({ id }) => ({
       id,
       route: adapter.route({
         to: "/bookings",
@@ -90,16 +103,12 @@ function BookingsPage() {
       })
     }))
   })
-
-  const words = q.trim().toLowerCase()
-  const shown = rows.filter(
-    (row) =>
-      (activeTab === "to-confirm" ? row.status === "pending" && row.end > now : tabOf(row, now) === activeTab) &&
-      (!type || row.itemId === type) &&
-      (!host || row.hostIds.includes(host)) &&
-      (!words || `${row.name} ${row.email}`.toLowerCase().includes(words))
-  )
-  const isFiltered = Boolean(words || type || host)
+  const { list, tab, eventTypes, error } = useFoundBookings(search, activeTab)
+  useRefusal(list.writeError)
+  const isFiltered = Boolean(q?.trim() || type || host || via)
+  const whyNone = isFiltered ? "Nobody matches. Try fewer filters." : tab.empty
+  const filterBy = (changed: Partial<Search>) =>
+    void navigate({ search: (previous) => ({ ...previous, ...changed }), replace: true })
 
   return (
     <>
@@ -110,52 +119,61 @@ function BookingsPage() {
         </Button>
       </PageHeader>
       <div className="bookings-toolbar">
-        <Tabs value={activeTab} onValueChange={(id: TabId) => void select(id)}>
+        <Tabs value={activeTab} onValueChange={(id: typeof activeTab) => void select(id)}>
           <TabsList aria-label="Bookings">
-            {tabs.map(({ id, title }) => (
+            {bookingTabs.map(({ id, title }) => (
               <TabsTrigger key={id} value={id}>
                 {title}
-                {id === "to-confirm" && toConfirm > 0 && <Badge variant="secondary">{toConfirm}</Badge>}
+                {id === "to-confirm" && toConfirm && <Badge variant="secondary">{toConfirm}</Badge>}
               </TabsTrigger>
             ))}
           </TabsList>
         </Tabs>
-        <div className="row push">
-          <SearchBox
-            label="Search people"
-            words={q}
-            onSearch={(next) =>
-              void navigate({ search: (previous) => ({ ...previous, q: next || undefined }), replace: true })
-            }
-          />
+        <div className="row row-wrap push">
+          {via !== undefined && (
+            <Button variant="secondary" onClick={() => filterBy({ via: undefined })}>
+              From /s/{via}
+              <XIcon />
+              <span className="visually-hidden">Show bookings from everywhere</span>
+            </Button>
+          )}
+          <SearchBox label="Search people" words={q ?? ""} onSearch={(next) => filterBy({ q: next || undefined })} />
           <Filter
             title="Event type"
             all="All event types"
             items={eventTypes.map(({ id, title }) => ({ value: id, label: title }))}
             value={type}
-            onChange={(next) =>
-              void navigate({ search: (previous) => ({ ...previous, type: next || undefined }), replace: true })
-            }
+            onChange={(next) => filterBy({ type: next || undefined })}
           />
           <Filter
             title="Host"
             all="All hosts"
             items={people.map(({ id, name }) => ({ value: id, label: name }))}
             value={host}
-            onChange={(next) =>
-              void navigate({ search: (previous) => ({ ...previous, host: next || undefined }), replace: true })
-            }
+            onChange={(next) => filterBy({ host: next || undefined })}
           />
         </div>
       </div>
-      <BookingsTable
-        rows={activeTab === "past" || activeTab === "cancelled" ? shown.toReversed() : shown}
-        now={now}
-        empty={isFiltered ? "Nobody matches. Try fewer filters." : empty[activeTab]}
-        openId={open?.id ?? null}
-      />
+      {error ? (
+        <LoadError error={error} onRetry={list.refresh} />
+      ) : (
+        <BookingsTable
+          list={list}
+          now={now}
+          timeZone={timeZone}
+          empty={list.state === "ready" ? whyNone : "Loading bookings"}
+          openId={booking}
+        />
+      )}
+      {list.hasMore && (
+        <div>
+          <Button variant="outline" onClick={() => void list.loadMore()}>
+            Show more
+          </Button>
+        </div>
+      )}
       <BookingSheet
-        booking={open}
+        bookingId={booking}
         onClose={() =>
           void navigate({ search: (previous) => ({ ...previous, booking: undefined }), resetScroll: false })
         }

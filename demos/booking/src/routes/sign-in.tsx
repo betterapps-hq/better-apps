@@ -1,8 +1,8 @@
-import { Button, FieldError, FieldGroup } from "@buildkitgg/shadcn"
+import { FieldGroup } from "@buildkitgg/shadcn"
 import { createFileRoute, Link, redirect } from "@tanstack/react-router"
-import { useState, type FormEvent } from "react"
-import { TextField } from "../components/TextField"
-import { authRequest } from "../session/authRequest"
+import { useAppForm } from "../forms/useAppForm"
+import { useAction } from "../lib/useAction"
+import { authClient } from "../session/authClient"
 import { DemoAccounts } from "../session/DemoAccounts"
 import { SignInFrame } from "../session/SignInFrame"
 import { sitePath } from "../session/sitePath"
@@ -26,72 +26,54 @@ export const Route = createFileRoute("/sign-in")({
 
 function SignIn() {
   const { returnTo, demo } = Route.useLoaderData()
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [isBusy, setBusy] = useState(false)
+  const { writeError, run } = useAction()
 
-  async function signIn(asEmail: string, asPassword: string) {
-    if (isBusy) {
-      return
+  async function signIn(account: { email: string; password: string }) {
+    if (await run(() => authClient.signIn.email(account))) {
+      // A full load, so nothing loaded for a visitor stays in the browser.
+      window.location.assign(returnTo)
     }
-    setBusy(true)
-    setError(null)
-    const failure = await authRequest("sign-in/email", { email: asEmail, password: asPassword })
-    if (failure) {
-      setError(failure)
-      setBusy(false)
-      return
-    }
-    // A full load, so nothing loaded for a visitor stays in the browser.
-    window.location.assign(returnTo)
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    void signIn(email, password)
-  }
+  const form = useAppForm({
+    defaultValues: { email: "", password: "" },
+    onSubmit: ({ value }) => signIn(value)
+  })
 
   return (
     <SignInFrame
       title="Sign in to your account"
       about="Manage your calendar, bookings and classes."
-      below={demo && <DemoAccounts people={demo.people} onSignIn={(asEmail) => void signIn(asEmail, demo.password)} />}
+      below={
+        demo && (
+          <DemoAccounts people={demo.people} onSignIn={(email) => void signIn({ email, password: demo.password })} />
+        )
+      }
     >
-      <form onSubmit={handleSubmit}>
-        <FieldGroup>
-          <TextField
-            label="Email"
-            type="email"
-            autoComplete="username"
-            placeholder="you@example.com"
-            required
-            value={email}
-            onChange={setEmail}
-          />
-          <TextField
-            label="Password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={setPassword}
-          />
-          {error && <FieldError role="alert">{error}</FieldError>}
-          <div className="stack gap-3">
-            {/* aria-disabled rather than disabled, so the button keeps focus while it works. */}
-            <Button type="submit" aria-disabled={isBusy}>
-              {isBusy ? "Signing in" : "Sign in"}
-            </Button>
-            <p className="sign-in-switch">
-              Don’t have an account?{" "}
-              <Link to="/sign-up" className="text-link">
-                Sign up
-              </Link>
-            </p>
-          </div>
-        </FieldGroup>
-      </form>
+      <form.AppForm>
+        <form.Form>
+          <FieldGroup>
+            <form.AppField name="email">
+              {({ Text }) => (
+                <Text label="Email" type="email" autoComplete="username" placeholder="you@example.com" required />
+              )}
+            </form.AppField>
+            <form.AppField name="password">
+              {({ Text }) => <Text label="Password" type="password" autoComplete="current-password" required />}
+            </form.AppField>
+            <form.Refusal error={writeError} />
+            <div className="stack gap-3">
+              <form.Submit busy="Signing in">Sign in</form.Submit>
+              <p className="sign-in-switch">
+                Don’t have an account?{" "}
+                <Link to="/sign-up" className="text-link">
+                  Sign up
+                </Link>
+              </p>
+            </div>
+          </FieldGroup>
+        </form.Form>
+      </form.AppForm>
     </SignInFrame>
   )
 }

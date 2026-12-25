@@ -1,188 +1,115 @@
-import { Button, Card, CardAction, CardContent, CardFooter, CardHeader, FieldError } from "@buildkitgg/shadcn"
+import { Card, CardContent, CardFooter, CardHeader } from "@buildkitgg/shadcn"
 import { getRouteApi } from "@tanstack/react-router"
-import { ChevronDownIcon } from "lucide-react"
-import { useState, type FormEvent } from "react"
-import { TextField } from "../components/TextField"
-import { formatTimes } from "../lib/dates"
+import { useState } from "react"
+import { useAppForm } from "../forms/useAppForm"
+import { formatShortDate, formatSpan } from "../lib/dates"
+import { hostNames } from "../lib/hosts"
+import { useEvent, useEvents, useSeries } from "../lib/scheduling"
 import { useAction } from "../lib/useAction"
-import { atPlace, count, describeWeekdays, firstName } from "../lib/words"
-import { joinClass, type BookableClass } from "../scheduling/guest.functions"
 import { startGuestSession } from "../session/guestSession"
+import type { BookableClass } from "../site/site.functions"
 import { SiteTitle } from "../site/SiteTitle"
-import { ClassDateChoice } from "./ClassDateChoice"
+import { useGuestTimeZone } from "../timeZones/useGuestTimeZone"
+import { ClassDates, everyDate } from "./ClassDates"
 
 const route = getRouteApi("/book/$org/$slug")
 
-/** Dates to show before someone asks for the rest. */
-const shownAtFirst = 7
-
-interface SignUpLabelOptions {
-  /** Dates with a seat. */
-  seats: number
-  /** Full dates to wait for. */
-  waiting: number
-  /** How many dates the class has, when people sign up for all of it. */
-  whole: number | null
-  isFull: boolean
-}
-
-function signUpLabel({ seats, waiting, whole, isFull }: SignUpLabelOptions): string {
-  if (whole !== null) {
-    return isFull ? "Join the waitlist" : `Sign up for all ${count(whole, "date")}`
-  }
-  if (!seats && !waiting) {
-    return "Sign up"
-  }
-  if (!seats) {
-    return waiting === 1 ? "Join the waitlist" : `Join ${waiting} waitlists`
-  }
-  return `Sign up for ${count(seats, "date")}${waiting ? ` and ${count(waiting, "waitlist")}` : ""}`
-}
-
-/** Signs someone up for a class: the dates they want, and who they are. */
-export function JoinClass({ item }: { item: BookableClass }) {
-  const { title, dates, hosts, location, bookedAsWhole, question, hasWaitlist, seatsLeft, now } = item
-  const { org, slug } = route.useParams()
+/** Signs someone up for a class: for one of its dates, or for all of them. */
+export function JoinClass({ series: loaded }: { series: BookableClass }) {
+  const { id, orgId, title, description, bookedAsWhole, hosts, data, firstStartTime, lastStartTime } = loaded
+  const { org } = route.useParams()
   const { via } = route.useSearch()
   const navigate = route.useNavigate()
-  const { isBusy, run } = useAction()
-  const [picked, setPicked] = useState<readonly string[]>([])
-  const [isShowingAll, setShowingAll] = useState(false)
-  const [name, setName] = useState("")
-  const [email, setEmail] = useState("")
-  const [answer, setAnswer] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [first] = dates
-  const [place = location, ...address] = location.split(", ")
-  const open = dates.filter((date) => date.seatsLeft > 0)
-  const seats = open.filter(({ id }) => picked.includes(id)).length
-  const hasAll = open.length > 0 && seats === open.length
-  const isFull = seatsLeft === 0
-  const canSignUp = !bookedAsWhole || !isFull || hasWaitlist
-  const shown = isShowingAll ? dates : dates.slice(0, shownAtFirst)
+  const { timeZone } = useGuestTimeZone()
+  const session = useAction()
+  const [picked, setPicked] = useState<string | null>(bookedAsWhole ? everyDate : null)
+  const series = useSeries(id)
+  const dates = useEvents({ orgId: orgId ?? undefined, seriesId: id, limit: 12 })
+  const isEvery = picked === everyDate
+  const date = useEvent(isEvery ? null : picked)
+  const { waitlist } = series.series ?? loaded
+  const place = isEvery ? series : date
+  const isWaiting = !place.viewer.canBook && place.viewer.canJoinWaitlist
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!bookedAsWhole && !picked.length) {
-      setError("Pick a date first.")
-      return
-    }
-    setError(null)
-    const joined = await run(
-      async () => {
-        await startGuestSession()
-        const dateIds = bookedAsWhole ? dates.map(({ id }) => id) : [...picked]
-        return joinClass({ data: { org, slug, dateIds, guest: { name, email }, answer: answer || null, via } })
-      },
-      { onRefused: setError }
-    )
-    if (joined) {
-      await navigate({
-        to: "/book/$org/bookings/$id",
-        params: { org, id: joined.value.bookingId },
-        search: { isNew: true }
+  const form = useAppForm({
+    defaultValues: { name: "", email: "", answer: "" },
+    onSubmit: async ({ value: { name, email, answer } }) => {
+      if (!(await session.run(startGuestSession))) {
+        return
+      }
+      const booked = await place.book({
+        name,
+        email,
+        timeZone,
+        waitlist: waitlist !== null,
+        // Without a waitlist, someone who wants every date gets the ones with a seat.
+        ...(isEvery && !bookedAsWhole && !waitlist ? { skipTaken: true } : {}),
+        additionalFields: { answer: answer || undefined, via }
       })
+      if (booked) {
+        await navigate({
+          to: "/book/$org/bookings/$id",
+          params: { org, id: booked.booking.id },
+          search: { isNew: true }
+        })
+      }
     }
+  })
+
+  function describeButton(): string {
+    if (!picked) {
+      return "Pick a date first"
+    }
+    if (isEvery) {
+      const whole = bookedAsWhole ? "the whole class" : "every date"
+      return isWaiting ? "Join the waitlist" : `Sign up for ${whole}`
+    }
+    const day = date.event && ` for ${formatShortDate(date.event.startTime, timeZone)}`
+    return `${isWaiting ? "Join the waitlist" : "Sign up"}${day ?? ""}`
   }
 
+  const isClosed = place.state === "ready" && !place.viewer.canBook && !place.viewer.canJoinWaitlist
+  const seatsLeft = isEvery ? series.series?.seatsLeft : date.event?.seatsLeft
+  const whyNot = seatsLeft === 0 ? "This is full." : "Sign-up isn’t open."
   return (
     <>
       <SiteTitle
         title={title}
-        about={
-          <>
-            {first && `${describeWeekdays(dates.map(({ start }) => start))}, ${formatTimes(first.start, first.end)}, `}
-            with {hosts.map(firstName).join(" and ")} {atPlace(place)}
-            {address.length > 0 && <span className="desktop-only">, {address.join(", ")}</span>}
-          </>
-        }
+        about={`${formatSpan(firstStartTime, lastStartTime, timeZone)}, with ${hostNames(hosts)}.`}
       />
-      <form className="columns join-columns" onSubmit={(event) => void handleSubmit(event)}>
-        <Card className="join-dates">
-          <CardHeader>
-            <h2>{bookedAsWhole ? `All ${dates.length} dates` : "Pick your dates"}</h2>
-            {bookedAsWhole
-              ? seatsLeft !== null && (
-                  <CardAction className="muted">{isFull ? "Full" : `${count(seatsLeft, "seat")} left`}</CardAction>
-                )
-              : open.length > 1 && (
-                  <CardAction>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setPicked(hasAll ? [] : open.map(({ id }) => id))}
-                    >
-                      {hasAll ? "Clear" : "Pick all"}
-                    </Button>
-                  </CardAction>
+      {description && <p>{description}</p>}
+      <form.AppForm>
+        <form.Form className="columns join-columns">
+          <ClassDates series={series.series ?? loaded} dates={dates} picked={picked} onPick={setPicked} />
+          <Card>
+            <CardHeader>
+              <h2>Your details</h2>
+            </CardHeader>
+            <CardContent className="stack gap-6">
+              <form.AppField name="name">
+                {({ Text }) => <Text label="Name" name="name" autoComplete="name" required maxLength={100} />}
+              </form.AppField>
+              <form.AppField name="email">
+                {({ Text }) => (
+                  <Text label="Email" name="email" type="email" autoComplete="email" required maxLength={200} />
                 )}
-          </CardHeader>
-          <CardContent>
-            <ul className="lined">
-              {shown.map((date) => (
-                <li key={date.id}>
-                  <ClassDateChoice
-                    date={date}
-                    now={now}
-                    isWhole={bookedAsWhole}
-                    hasWaitlist={hasWaitlist}
-                    isPicked={picked.includes(date.id)}
-                    onPick={(isPicked) =>
-                      setPicked(isPicked ? [...picked, date.id] : picked.filter((id) => id !== date.id))
-                    }
-                  />
-                </li>
-              ))}
-              {shown.length < dates.length && (
-                <li className="join-more">
-                  <Button variant="ghost" size="sm" onClick={() => setShowingAll(true)}>
-                    Show {count(dates.length - shown.length, "more date")}
-                    <ChevronDownIcon />
-                  </Button>
-                </li>
+              </form.AppField>
+              {data?.question && (
+                <form.AppField name="answer">
+                  {({ Text }) => <Text label={data.question} maxLength={500} />}
+                </form.AppField>
               )}
-            </ul>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <h2>Your details</h2>
-          </CardHeader>
-          <CardContent className="stack gap-6">
-            <TextField
-              label="Name"
-              name="name"
-              autoComplete="name"
-              required
-              maxLength={100}
-              value={name}
-              onChange={setName}
-            />
-            <TextField
-              label="Email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              maxLength={200}
-              value={email}
-              onChange={setEmail}
-            />
-            {question && <TextField label={question} maxLength={500} value={answer} onChange={setAnswer} />}
-            {error && <FieldError role="alert">{error}</FieldError>}
-          </CardContent>
-          <CardFooter className="site-footer">
-            <Button type="submit" aria-disabled={isBusy} disabled={!canSignUp}>
-              {signUpLabel({
-                seats,
-                waiting: picked.length - seats,
-                whole: bookedAsWhole ? dates.length : null,
-                isFull
-              })}
-            </Button>
-          </CardFooter>
-        </Card>
-      </form>
+              {isClosed && <p className="muted">{place.viewer.bookingId ? "You’ve signed up for this." : whyNot}</p>}
+              <form.Refusal error={session.writeError ?? place.writeError} />
+            </CardContent>
+            <CardFooter className="site-footer">
+              <form.Submit busy="Signing up" isDisabled={!picked || isClosed}>
+                {describeButton()}
+              </form.Submit>
+            </CardFooter>
+          </Card>
+        </form.Form>
+      </form.AppForm>
     </>
   )
 }

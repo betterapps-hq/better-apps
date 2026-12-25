@@ -1,63 +1,104 @@
-import { Button, Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@buildkitgg/shadcn"
+import {
+  Button,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  Skeleton
+} from "@buildkitgg/shadcn"
 import { Clock3Icon } from "lucide-react"
 import { useState } from "react"
+import { LoadError } from "../components/LoadError"
 import { Person } from "../components/Person"
 import { RecordFiles } from "../files/RecordFiles"
-import { formatLongDate, formatMonthDay, formatShortDate, formatTime, formatTimes } from "../lib/dates"
-import { useAction } from "../lib/useAction"
-import { atPlace, describeWeekdays, firstName, nounOf } from "../lib/words"
-import { subjectTypes } from "../scheduling/feature"
-import { cancelBooking, type BookingDetails } from "../scheduling/host.functions"
+import { announce } from "../lib/announce"
+import { formatLongDate, formatShortDate, formatTime, formatTimes } from "../lib/dates"
+import { useBooking, type BookingEvent } from "../lib/scheduling"
+import { useNow } from "../lib/useNow"
+import { useRefusal } from "../lib/useRefusal"
+import { firstName, joinNames } from "../lib/words"
 import { useViewer } from "../session/useViewer"
-import { modals } from "../ui"
+import { timeZoneName } from "../timeZones/TimeZoneField"
+import { useHostTimeZone } from "../timeZones/useHostTimeZone"
 import { BookingDates } from "./BookingDates"
-import { cancelMessage } from "./cancelMessage"
+import { confirmCancel, confirmDecline } from "./confirmations"
 import { MoveDialog } from "./MoveDialog"
-import { useAnswer } from "./useAnswer"
 
 interface BookingSheetProps {
   /** The open booking, or `null` for none. */
-  booking: BookingDetails | null
+  bookingId: string | null
   onClose: () => void
 }
 
 /** A booking beside the page: its dates, files, and what a host can do about it. */
-export function BookingSheet({ booking, onClose }: BookingSheetProps) {
+export function BookingSheet({ bookingId, onClose }: BookingSheetProps) {
   // Keeps what it shows while it slides away.
-  const [shown, setShown] = useState(booking)
-  if (booking && booking !== shown) {
-    setShown(booking)
+  const [shownId, setShownId] = useState(bookingId)
+  if (bookingId && bookingId !== shownId) {
+    setShownId(bookingId)
   }
   return (
-    <Sheet open={booking !== null} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <SheetContent className="booking-sheet">{shown && <BookingContent booking={shown} />}</SheetContent>
+    <Sheet open={bookingId !== null} onOpenChange={(isOpen) => !isOpen && onClose()}>
+      <SheetContent className="booking-sheet">
+        {shownId && <BookingContent key={shownId} bookingId={shownId} />}
+      </SheetContent>
     </Sheet>
   )
 }
 
-function BookingContent({ booking }: { booking: BookingDetails }) {
+function BookingContent({ bookingId }: { bookingId: string }) {
   const { people } = useViewer()
-  const { isBusy, run } = useAction()
-  const answer = useAnswer({ bookingId: booking.id, name: booking.name })
-  const [movingId, setMovingId] = useState<string | null>(null)
-  const { id, name, email, title, hostIds, dates, now, canEdit, location } = booking
-  const noun = nounOf(title)
-  const nameOf = (userId: string) => {
-    const person = people.find((entry) => entry.id === userId)
-    return person && firstName(person.name)
+  const timeZone = useHostTimeZone()
+  const now = useNow()
+  const open = useBooking({ bookingId })
+  const { booking, events, viewer, state, error, writeError } = open
+  useRefusal(writeError)
+  const [moving, setMoving] = useState<BookingEvent | null>(null)
+  const [first] = events
+  if (!booking || !first) {
+    return (
+      <>
+        <SheetHeader>
+          <SheetTitle>Booking</SheetTitle>
+          <SheetDescription>{state === "error" ? "It didn’t load." : "Loading the booking"}</SheetDescription>
+        </SheetHeader>
+        {state === "error" ? (
+          <LoadError error={error} onRetry={open.refresh} />
+        ) : (
+          <div className="stack gap-3">
+            <Skeleton style={{ height: 40 }} />
+            <Skeleton style={{ height: 160 }} />
+          </div>
+        )}
+      </>
+    )
   }
-  const hosts = hostIds.map((hostId) => nameOf(hostId) ?? "someone who left").join(" and ")
-  const [first] = dates
-  const upcoming = dates.filter(({ end, status }) => end > now && (status === "confirmed" || status === "pending"))
-  const isRequest = upcoming.some(({ status }) => status === "pending")
-  const asked = dates.find(({ moveRequest, end }) => moveRequest && end > now)
 
-  async function cancel(dateIds: string[]) {
-    const starts = dates.filter((date) => dateIds.includes(date.id)).map(({ start }) => start)
-    if (await modals.confirm(cancelMessage({ title, name, starts }))) {
-      await run(() => cancelBooking({ data: { bookingId: id, dateIds } }), {
-        done: starts.length === 1 ? `The ${noun} is cancelled` : `The ${noun}s are cancelled`
-      })
+  const name = booking.name ?? "Someone"
+  // The first date that can still move. A class's date is everyone's, so that moves on the class's own page.
+  const next = events.find(({ canReschedule, eventTypeId }) => canReschedule && eventTypeId !== null)
+  const asked = events.find(({ canReschedule, rescheduleRequest }) => canReschedule && rescheduleRequest)
+  const guestZone = booking.timeZone && booking.timeZone !== timeZone ? booking.timeZone : null
+
+  async function cancel(event?: BookingEvent) {
+    const only = event ?? (events.length === 1 ? first : undefined)
+    const what = only ? formatShortDate(only.startTime, timeZone) : "every date that’s left"
+    if ((await confirmCancel(name, what)) && (await open.cancel({ eventId: event?.id }))) {
+      announce("Cancelled")
+    }
+  }
+
+  async function decline() {
+    if ((await confirmDecline(name)) && (await open.decline())) {
+      announce(`${name} is declined`)
+    }
+  }
+
+  async function confirm() {
+    if (await open.confirm()) {
+      announce(`${name} is booked`)
     }
   }
 
@@ -65,40 +106,52 @@ function BookingContent({ booking }: { booking: BookingDetails }) {
     <>
       <SheetHeader>
         <SheetTitle render={<div />}>
-          <Person name={name} about={email} size={40} />
+          <Person name={name} about={booking.email} size={40} />
         </SheetTitle>
       </SheetHeader>
       <div className="stack gap-1">
         <h3>
-          {dates.length > 1 ? `${title}, ${dates.length} weekly ${noun}s with ${hosts}` : `${title} with ${hosts}`}
+          {first.title} with {joinNames(first.hosts.map((host) => firstName(host.name ?? "someone who left")))}
         </h3>
-        {first && (
-          <SheetDescription>
-            {dates.length > 1 ? describeWeekdays([first.start]) : formatLongDate(first.start)},{" "}
-            {formatTimes(first.start, first.end)}, London time
-            {dates.length === 1 && `, ${atPlace(location)}`}
-          </SheetDescription>
+        <SheetDescription>
+          {events.length > 1 ? `${events.length} dates` : formatLongDate(first.startTime, timeZone)},{" "}
+          {formatTimes(first.startTime, first.endTime, timeZone)}
+          {first.location && `. ${first.location}`}
+        </SheetDescription>
+        {guestZone && (
+          <p className="muted">
+            {formatTime(first.startTime, guestZone)} for {firstName(name)}, in {timeZoneName(guestZone)}
+          </p>
         )}
       </div>
-      <BookingDates booking={booking} onMove={setMovingId} onCancel={(dateId) => void cancel([dateId])} />
-      {asked?.moveRequest && (
+      <BookingDates
+        events={events}
+        now={now}
+        timeZone={timeZone}
+        viewer={viewer}
+        onMove={setMoving}
+        onCancel={(event) => void cancel(event)}
+      />
+      {asked?.rescheduleRequest?.proposedTime && (
         <div className="booking-waiting">
           <Clock3Icon aria-hidden="true" />
           <div className="stack">
             <h3>Waiting for {firstName(name)}</h3>
             <p className="muted">
-              You asked to move {formatMonthDay(asked.start)} to {formatShortDate(asked.moveRequest.start)},{" "}
-              {formatTime(asked.moveRequest.start)}. It stays put until {firstName(name)} says yes.
+              You asked to move {formatShortDate(asked.startTime, timeZone)} to{" "}
+              {formatShortDate(asked.rescheduleRequest.proposedTime.startTime, timeZone)},{" "}
+              {formatTime(asked.rescheduleRequest.proposedTime.startTime, timeZone)}. It stays put until{" "}
+              {firstName(name)} says yes.
             </p>
           </div>
         </div>
       )}
       <RecordFiles
-        subjectType={subjectTypes.booking}
-        subjectId={id}
-        canChange={canEdit}
+        subjectType="scheduling.booking"
+        subjectId={bookingId}
+        canChange={viewer.canManage}
         addLabel="Add file"
-        nameOf={(userId) => nameOf(userId) ?? firstName(name)}
+        nameOf={(userId) => firstName(people.find(({ id }) => id === userId)?.name ?? name)}
       >
         {({ add, list }) => (
           <section className="stack booking-files" aria-label="Files">
@@ -110,35 +163,38 @@ function BookingContent({ booking }: { booking: BookingDetails }) {
           </section>
         )}
       </RecordFiles>
-      {canEdit && upcoming[0] && (
+      {viewer.canDecide && (
         <SheetFooter className="booking-actions">
-          {isRequest ? (
-            <>
-              <Button variant="outline" aria-disabled={answer.isBusy} onClick={() => void answer.decline()}>
-                Decline
-              </Button>
-              <Button aria-disabled={answer.isBusy} onClick={() => void answer.confirm()}>
-                Confirm
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="outline" onClick={() => setMovingId(upcoming[0]!.id)}>
-                Ask to move
-              </Button>
-              <Button
-                variant="destructive"
-                aria-disabled={isBusy}
-                onClick={() => void cancel(upcoming.map((date) => date.id))}
-              >
-                Cancel {noun}
-                {upcoming.length > 1 && "s"}
-              </Button>
-            </>
-          )}
+          <Button variant="outline" aria-disabled={open.isPending()} onClick={() => void decline()}>
+            Decline
+          </Button>
+          <Button aria-disabled={open.isPending()} onClick={() => void confirm()}>
+            Confirm
+          </Button>
         </SheetFooter>
       )}
-      {movingId && <MoveDialog booking={booking} dateId={movingId} onClose={() => setMovingId(null)} />}
+      {!viewer.canDecide && viewer.canCancel && (
+        <SheetFooter className="booking-actions">
+          {viewer.canManage && next && (
+            <Button variant="outline" onClick={() => setMoving(next)}>
+              Ask to move
+            </Button>
+          )}
+          <Button variant="destructive" aria-disabled={open.isPending()} onClick={() => void cancel()}>
+            Cancel booking
+          </Button>
+        </SheetFooter>
+      )}
+      {moving && (
+        <MoveDialog
+          event={moving}
+          bookingId={bookingId}
+          name={name}
+          requestReschedule={open.requestReschedule}
+          writeError={writeError}
+          onClose={() => setMoving(null)}
+        />
+      )}
     </>
   )
 }

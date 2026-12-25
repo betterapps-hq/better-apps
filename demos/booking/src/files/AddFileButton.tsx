@@ -1,31 +1,28 @@
+import { useAttachmentSettings } from "@better-apps/attachments/react"
 import { Button } from "@buildkitgg/shadcn"
+import { useFileDialog } from "@mantine/hooks"
 import { UploadIcon } from "lucide-react"
-import { useRef } from "react"
+import type { AttachmentTypes } from "../appTypes"
 
 interface AddFileButtonProps {
+  /** What the files go on, which says what kinds it takes. */
+  subjectType: AttachmentTypes["subjectType"]
   label: string
   onAdd: (files: File[]) => void
 }
 
-export function AddFileButton({ label, onAdd }: AddFileButtonProps) {
-  const input = useRef<HTMLInputElement>(null)
+export function AddFileButton({ subjectType, label, onAdd }: AddFileButtonProps) {
+  // It starts empty each time, so picking the same file again counts as a change.
+  const { settings } = useAttachmentSettings<AttachmentTypes>(subjectType)
+  const { open } = useFileDialog({
+    resetOnOpen: true,
+    ...(settings?.contentTypes ? { accept: settings.contentTypes.join(",") } : {}),
+    onChange: (files) => files?.length && onAdd([...files])
+  })
   return (
-    <>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        onChange={(event) => {
-          onAdd([...(event.target.files ?? [])])
-          // So picking the same file again counts as a change.
-          event.target.value = ""
-        }}
-      />
-      <Button variant="outline" size="sm" onClick={() => input.current?.click()}>
-        <UploadIcon />
-        {label}
-      </Button>
-    </>
+    <Button variant="outline" size="sm" onClick={open}>
+      <UploadIcon />
+      {label}
+    </Button>
   )
 }
