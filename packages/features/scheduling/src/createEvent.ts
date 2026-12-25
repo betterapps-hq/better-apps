@@ -1,7 +1,7 @@
 import type { Actor } from "better-apps"
 import { canBookEvent, eventViewer, showEvent, standingsIn } from "./access.js"
 import { readOverlaps } from "./availability.js"
-import { byStaff, logEvent, makeChange, send } from "./change.js"
+import { byStaff, logEvent, logSeries, makeChange, send, type Draft } from "./change.js"
 import { readStart } from "./changeEvent.js"
 import { checkData, keptData, type Config } from "./config.js"
 import { engineOf, orgOf, requireActor, type Context, type Engine } from "./engine.js"
@@ -9,24 +9,32 @@ import { forbid, refuseInput } from "./errors.js"
 import { withSettings } from "./eventTypes.js"
 import { readHostDays } from "./getAvailability.js"
 import type { Parsed } from "./inputs.js"
-import { readDirectory, type Directory } from "./load.js"
+import { readDirectory, type Directory, type LoadedEvent } from "./load.js"
 import { minute } from "./localTime.js"
-import { aboutEvent } from "./messages.js"
+import { aboutEvent, aboutSeries } from "./messages.js"
 import { addEvent, emptyEvent, eventRow, type NewEvent } from "./newEvent.js"
 import { refuse } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import type { Overlap, ScheduledEvent, Viewer } from "./records.js"
 import { canManage, requireMembers, runHook } from "./rules.js"
+import { addSeries, overlapsAmong, planSeries } from "./series.js"
 import { setTimer } from "./timers.js"
-import { toEvent, toHost } from "./views.js"
+import { toEvent, toHost, toSeries } from "./views.js"
 
-type Wanted = { fields: NewEvent; hostIds: string[]; directory: Directory }
+type Wanted = {
+  fields: NewEvent
+  hostIds: string[]
+  directory: Directory
+  /** What it's the first date of, when it repeats. */
+  repeats: ReturnType<typeof planSeries> | null
+}
 
 /** Works out what someone wants to put on the calendar. */
 async function prepare(engine: Engine, input: Parsed<"createEvent">, actor: Actor | null): Promise<Wanted> {
   const { config, now } = engine
   const { durationMinutes: usual, ...defaults } = config.eventSettings
-  const { title, description, hosts, startTime, durationMinutes, timeZone, data, orgId, ...settings } = input
+  const { title, description, hosts, startTime, durationMinutes = usual, timeZone, data, orgId, ...others } = input
+  const { recurrence, bookedAsWhole = false, ...typed } = others
   const hostIds =
     hosts?.map(({ userId }) => userId) ?? (actor ? [actor.userId] : refuseInput("Name who hosts it.", ["hosts"]))
   const directory = await readDirectory(engine, [...hostIds, actor?.userId ?? null])
@@ -35,26 +43,37 @@ async function prepare(engine: Engine, input: Parsed<"createEvent">, actor: Acto
   if (start <= now) {
     refuse({ code: "CLOSED", message: "That time has passed. Pick one that's still ahead." })
   }
+  if (bookedAsWhole && recurrence === undefined) {
+    refuseInput("Only something that repeats can be booked as a whole.", ["bookedAsWhole"])
+  }
+  const settings = withSettings(defaults, typed)
+  const shared = {
+    orgId: orgId ?? orgOf(actor),
+    eventTypeId: null,
+    title,
+    description: description ?? null,
+    startTime: start,
+    timeZone: zone,
+    data: keptData(config.options.data?.event, data, "data"),
+    createdBy: actor?.userId ?? null
+  }
   return {
     hostIds,
     directory,
-    fields: {
-      orgId: orgId ?? orgOf(actor),
-      eventTypeId: null,
-      title,
-      description: description ?? null,
-      startTime: start,
-      endTime: new Date(start.getTime() + (durationMinutes ?? usual) * minute),
-      timeZone: zone,
-      settings: withSettings(defaults, settings),
-      data: keptData(config.options.data?.event, data, "data"),
-      createdBy: actor?.userId ?? null
-    }
+    fields: { ...shared, settings, endTime: new Date(start.getTime() + durationMinutes * minute) },
+    repeats:
+      recurrence === undefined
+        ? null
+        : planSeries(engine, { ...shared, settings: { ...settings, durationMinutes }, recurrence, bookedAsWhole })
   }
 }
 
-/** Whether someone can put an event on the calendar. It has no `id` yet when the app's rule is asked. */
-async function canMake(engine: Engine, { fields, hostIds, directory }: Wanted): Promise<boolean> {
+/** Whether someone can put something on the calendar. It has no `id` yet when the app's rule is asked. */
+async function canMake(engine: Engine, { fields, hostIds, directory, repeats }: Wanted): Promise<boolean> {
+  if (repeats) {
+    const series = toSeries({ series: repeats.series, hostIds }, directory)
+    return canManage(engine, { series: { ...series, id: null } }, hostIds)
+  }
   const record = toEvent(emptyEvent(engine, eventRow(engine, fields), []), directory)
   const hosts = hostIds.map((userId) => toHost(directory, userId))
   return canManage(engine, { event: { ...record, id: null, hosts } }, hostIds)
@@ -79,14 +98,30 @@ export async function canCreateEvent(engine: Engine, orgId: string): Promise<boo
     data: config.options.data?.event ? {} : null,
     createdBy: actor.userId
   }
-  return canMake(engine, { fields, hostIds: [actor.userId], directory: { users: new Map(), schedules: new Map() } })
+  const directory: Directory = { users: new Map(), schedules: new Map() }
+  return canMake(engine, { fields, hostIds: [actor.userId], directory, repeats: null })
+}
+
+/** Puts one event or a whole series on the calendar. Returns all of its dates. */
+function addWanted(draft: Draft, { fields, hostIds, directory, repeats }: Wanted): LoadedEvent[] {
+  if (repeats) {
+    const { loaded, dates } = addSeries(draft, repeats, hostIds)
+    logSeries(draft, loaded.series, "created")
+    send(draft, "series.created", aboutSeries(loaded, dates, directory))
+    return dates
+  }
+  const loaded = addEvent(draft, fields, hostIds)
+  logEvent(draft, loaded.event, "created")
+  setTimer(draft, loaded.event)
+  send(draft, "event.created", aboutEvent(draft.engine, loaded, directory, []))
+  return [loaded]
 }
 
 export async function createEvent(
   config: Config,
   context: Context,
   asked: Parsed<"createEvent">
-): Promise<{ event: ScheduledEvent; viewer: Viewer; overlaps: Overlap[] }> {
+): Promise<{ event: ScheduledEvent; seriesId: string | null; viewer: Viewer; overlaps: Overlap[] }> {
   const engine = engineOf(config, context)
   const actor = engine.trusted ? null : requireActor(engine)
   if (!engine.trusted && asked.orgId !== undefined) {
@@ -98,28 +133,32 @@ export async function createEvent(
     forbid("You can't make this event.")
   }
   const input = await runHook(engine, "createEvent", checked, config.inputs.createEvent)
-  const { fields, hostIds, directory } = await prepare(engine, input, actor)
-  await requireMembers(engine, hostIds, fields.orgId)
+  const wanted = await prepare(engine, input, actor)
+  const { hostIds, directory } = wanted
+  const { orgId } = wanted.fields
+  await requireMembers(engine, hostIds, orgId)
   return makeChange(
     engine,
     async (draft) => {
       await readNumbers(draft, hostIds)
-      const loaded = addEvent(draft, fields, hostIds)
-      const { event } = loaded
-      logEvent(draft, event, "created")
-      setTimer(draft, event)
-      send(draft, "event.created", aboutEvent(engine, loaded, directory, []))
+      const dates = addWanted(draft, wanted)
+      const placings = dates.map(({ event }) => ({
+        event,
+        time: { start: event.startTime.getTime(), end: event.endTime.getTime() }
+      }))
       // A host can put something on top of their own events, so this says what's there and refuses nothing.
-      const time = { start: event.startTime.getTime(), end: event.endTime.getTime() }
       const refs = hostIds.map((userId) => ({ userId, scheduleId: null, lastTurnAt: null }))
-      const days = await readHostDays(engine, { orgId: event.orgId, hosts: refs }, time)
+      const time = { start: placings[0]!.time.start, end: placings.at(-1)!.time.end }
+      const days = await readHostDays(engine, { orgId, hosts: refs }, time)
+      const loaded = dates[0]!
       const [standing] = await standingsIn(engine, [loaded], directory)
       const opened = { loaded, directory, standing: standing! }
       const viewer = eventViewer(engine, { ...opened, canBook: await canBookEvent(engine, opened) })
       return {
         event: showEvent(loaded, directory, opened.standing),
+        seriesId: loaded.event.seriesId,
         viewer,
-        overlaps: await readOverlaps(engine, event, time, days)
+        overlaps: [...(await readOverlaps(engine, placings, days)), ...overlapsAmong(dates)]
       }
     },
     byStaff(engine)

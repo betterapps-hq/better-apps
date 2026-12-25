@@ -253,6 +253,10 @@ type EventInput<Time> = {
 /** An event for people to sign up for. Whoever makes it hosts it, unless `hosts` names others. */
 export type CreateEventInput<Data = { data?: Record<string, unknown> }, Time = When> = EventInput<Time> &
   Data & {
+    /** Repeats it by an `RRULE`, such as `FREQ=WEEKLY;BYDAY=TU,TH;COUNT=16`. Each date is an event of its own. */
+    recurrence?: string | undefined
+    /** Whether people sign up for all of its dates at once. By the date, unless it's given. */
+    bookedAsWhole?: boolean | undefined
     /** Which organization it's for. Only for the app's own server code. */
     orgId?: string | null | undefined
   }
@@ -303,6 +307,8 @@ type ListInput<Data extends MaybeSchema> = PageInput & {
   data?: DataFilter<Data> | undefined
   hostId?: OneOrMore<string> | undefined
   eventTypeId?: OneOrMore<string> | undefined
+  /** The class it's a date of. */
+  seriesId?: OneOrMore<string> | undefined
   /** What the caller hosts or attends. */
   mine?: boolean | undefined
   updatedAfter?: When | undefined
@@ -316,6 +322,8 @@ export type ListEventsInput<Data extends MaybeSchema = MaybeSchema> = ListInput<
   /** `scheduled` unless it's given. */
   status?: OneOrMore<EventStatus> | undefined
 }
+
+export type ListSeriesInput<Data extends MaybeSchema = MaybeSchema> = ListEventsInput<Data>
 
 export type ListBookingsInput<
   Data extends MaybeSchema = MaybeSchema,

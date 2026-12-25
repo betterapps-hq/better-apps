@@ -8,11 +8,15 @@ import {
   eventModel,
   logModel,
   scheduleModel,
+  seriesHostModel,
+  seriesModel,
   type AttendeeRow,
   type BookingRow,
   type EventRow,
   type LogRow,
-  type ScheduleRow
+  type ScheduleRow,
+  type SeriesHostRow,
+  type SeriesRow
 } from "./schema.js"
 
 /** Someone's place in an event, with their booking. */
@@ -28,9 +32,14 @@ export type Crowd = {
   most: number
 }
 
+/** A series, with who hosts the dates that are added to it. */
+export type LoadedSeries = { series: SeriesRow; hostIds: string[] }
+
 /** An event with its hosts, and one place in it: that of the booking it was opened for, or the caller's own. */
 export type LoadedEvent = {
   event: EventRow
+  /** What it's a date of. */
+  series: LoadedSeries | null
   hosts: AttendeeRow[]
   crowd: Crowd
   /** Whoever booked it for themselves alone. Nobody did with a `capacity`, or when a host made it. */
@@ -213,19 +222,46 @@ export async function loadHosts(
   })
 }
 
+/** Reads who hosts the new dates of some series, by the series. The order is always the same. */
+export async function readSeriesHosts(
+  db: Reader["db"],
+  seriesIds: readonly string[]
+): Promise<(seriesId: string) => string[]> {
+  const rows = await findIn<SeriesHostRow>(db, seriesHostModel, "seriesId", seriesIds)
+  rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.userId < b.userId ? -1 : 1))
+  return (id) => rows.filter(({ seriesId }) => seriesId === id).map(({ userId }) => userId)
+}
+
+/** Loads some series by their ids, in any order. */
+export async function loadSeries(db: Reader["db"], seriesIds: readonly string[]): Promise<LoadedSeries[]> {
+  const [rows, hostsOf] = await Promise.all([
+    findIn<SeriesRow>(db, seriesModel, "id", seriesIds),
+    readSeriesHosts(db, seriesIds)
+  ])
+  return rows.map((series) => ({ series, hostIds: hostsOf(series.id) }))
+}
+
 /** What everyone who looks at an event gets. The same event is the same object, whichever of its places it's for. */
-type Frame = HostedEvent & Pick<LoadedEvent, "crowd">
+type Frame = HostedEvent & Pick<LoadedEvent, "crowd" | "series">
 
 async function loadFrames(reader: Reader, events: readonly EventRow[]): Promise<Map<string, Frame>> {
   const ids = events.map(({ id }) => id)
-  const [hosted, crowdOf] = await Promise.all([
+  const seriesIds = unique(events.map(({ seriesId }) => seriesId).filter(isPresent))
+  const [series, hosted, crowdOf] = await Promise.all([
+    loadSeries(reader.db, seriesIds),
     loadHosts(reader, events),
     countWhere(
       reader,
       pagesOf(ids, listSize).map((value): Where[] => [{ field: "eventId", operator: "in", value }])
     )
   ])
-  return new Map(hosted.map((one) => [one.event.id, { ...one, crowd: crowdOf(one.event.id) }]))
+  const seriesOf = new Map(series.map((one) => [one.series.id, one]))
+  return new Map(
+    hosted.map((one) => [
+      one.event.id,
+      { ...one, crowd: crowdOf(one.event.id), series: seriesOf.get(one.event.seriesId ?? "") ?? null }
+    ])
+  )
 }
 
 /** Puts a place in its event. A place that's read twice is one object, so a change to it shows everywhere. */
@@ -345,6 +381,29 @@ export async function loadBookings(reader: Reader, bookingIds: readonly string[]
   ])
   const events = await findIn<EventRow>(db, eventModel, "id", places.map(({ eventId }) => eventId).filter(isPresent))
   return joinPlaces(reader, { bookings, events }, async () => findIn(db, attendeeModel, "bookingId", bookingIds))
+}
+
+/** Loads what someone can do with some places goes by: the event with its hosts, and nothing of who else is in it. */
+export async function loadLightly(reader: Reader, places: readonly AttendeeRow[]): Promise<BookedEvent[]> {
+  const { db, now } = reader
+  const [bookings, events] = await Promise.all([
+    findIn<BookingRow>(db, bookingModel, "id", places.map(({ bookingId }) => bookingId).filter(isPresent)),
+    findIn<EventRow>(db, eventModel, "id", places.map(({ eventId }) => eventId).filter(isPresent))
+  ])
+  const hosted = new Map((await loadHosts(reader, events)).map((one) => [one.event.id, one]))
+  const byId = new Map(bookings.map((one) => [one.id, one]))
+  const crowd = { coming: 0, taken: 0, most: 0 }
+  return places
+    .flatMap((place): BookedEvent[] => {
+      const booking = byId.get(place.bookingId ?? "")
+      const one = hosted.get(place.eventId ?? "")
+      if (!booking || !one) {
+        return []
+      }
+      const ranOut = endIfRunOut(place, one.event, now)
+      return [{ ...one, series: null, crowd, maker: null, place, booking, ranOut }]
+    })
+    .sort(byStart)
 }
 
 /** Loads the booking of each of some places, with that event only, for a list. */

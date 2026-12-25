@@ -33,6 +33,9 @@ export const dataFilter = z.record(
   z.union([scalar.transform((value) => [value]), z.array(scalar).max(100)])
 )
 
+/** An `RRULE` value. What it says is checked where it's read. */
+const recurrence = z.string().trim().min(1).max(1000)
+
 const booking = { bookingId: id, key: z.string().max(200).optional() }
 const page = {
   cursor: z.string().max(500).optional(),
@@ -202,6 +205,7 @@ export function createInputs(limits: SchedulingLimits) {
       oneOrMore(z.enum(["yes", "no", "maybe"]))
     ])
     .optional()
+  const eventStatus = oneOrMore(z.enum(["scheduled", "cancelled"])).optional()
   const attendeeStatus = z.enum(["confirmed", "pending", "invited", "declined", "cancelled"])
   const list = {
     ...page,
@@ -211,6 +215,7 @@ export function createInputs(limits: SchedulingLimits) {
     data: dataFilter.optional(),
     hostId: oneOrMore(id).optional(),
     eventTypeId: oneOrMore(id).optional(),
+    seriesId: oneOrMore(id).optional(),
     mine: z.boolean().optional(),
     updatedAfter: moment.optional(),
     orgId: id.optional(),
@@ -334,7 +339,12 @@ export function createInputs(limits: SchedulingLimits) {
       bookingIds: z.array(id).max(limits.peoplePerCall, `One call can ask for up to ${limits.peoplePerCall} keys.`)
     }),
     getEvent: z.strictObject({ eventId: id }),
-    createEvent: z.strictObject({ ...event, orgId: id.nullish() }),
+    createEvent: z.strictObject({
+      ...event,
+      recurrence: recurrence.optional(),
+      bookedAsWhole: z.boolean().optional(),
+      orgId: id.nullish()
+    }),
     updateEvent: z.strictObject({
       ...z.object(event).partial().shape,
       eventId: id,
@@ -367,9 +377,9 @@ export function createInputs(limits: SchedulingLimits) {
         .max(limits.peoplePerCall, `One call can mark up to ${limits.peoplePerCall} people.`)
         .refine((list) => new Set(list.map(({ id: one }) => one)).size === list.length, "Mark each person once.")
     }),
-    listEvents: z
-      .strictObject({ ...list, status: oneOrMore(z.enum(["scheduled", "cancelled"])).optional() })
-      .default({}),
+    listEvents: z.strictObject({ ...list, status: eventStatus }).default({}),
+    listSeries: z.strictObject({ ...list, status: eventStatus }).default({}),
+    getSeries: z.strictObject({ seriesId: id }),
     listBookings: z
       .strictObject({
         ...list,

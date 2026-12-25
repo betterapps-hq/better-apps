@@ -17,6 +17,7 @@ import type {
   ListBookingsInput,
   ListEventsInput,
   ListEventTypesInput,
+  ListSeriesInput,
   MarkAttendanceInput,
   RequestRescheduleInput,
   RescheduleBookingInput,
@@ -30,6 +31,7 @@ import type {
   Attendee,
   Booking,
   BookingEvent,
+  EventSeries,
   EventType,
   Overlap,
   Schedule,
@@ -49,6 +51,8 @@ type EventAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = {
   event: ScheduledEvent<DataOf<Data>, DataOf<Fields>>
   viewer: Viewer
 }
+
+type SeriesAnswer<Data extends MaybeSchema> = { series: EventSeries<DataOf<Data>>; viewer: Viewer }
 
 type EventTypeAnswer<TypeData extends MaybeSchema> = { eventType: EventType<DataOf<TypeData>>; viewer: Viewer }
 
@@ -79,7 +83,9 @@ export type SchedulingCalls<
   createEvent: Call<
     CreateEventInput<DataInput<Data, "data">>,
     EventAnswer<Data, Fields> & {
-      /** What its hosts already have at that time. */
+      /** What it's the first date of, when it repeats. */
+      seriesId: string | null
+      /** What its hosts already have at that time, on every date of it. */
       overlaps: Overlap[]
     }
   >
@@ -96,6 +102,11 @@ export type SchedulingCalls<
   >
   listAttendees: Call<ListAttendeesInput, AttendeePage>
   markAttendance: Call<MarkAttendanceInput, { attendees: Attendee[] }>
+  listSeries: Call<
+    ListSeriesInput<Data> | undefined,
+    { series: (EventSeries<DataOf<Data>> & { viewer: Viewer })[]; cursor: string | null }
+  >
+  getSeries: Call<{ seriesId: string }, SeriesAnswer<Data>>
   listBookings: Call<
     ListBookingsInput<Data, Fields> | undefined,
     { bookings: BookingAnswer<Data, Fields>[]; cursor: string | null }

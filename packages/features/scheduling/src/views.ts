@@ -9,8 +9,10 @@ import {
   type Directory,
   type LoadedBooking,
   type LoadedEvent,
+  type LoadedSeries,
   type Placed
 } from "./load.js"
+import { momentOfLocal } from "./localTime.js"
 import { isStillOpen, whyNotCancel, whyNotReschedule, type Asking } from "./notice.js"
 import type {
   Attendee,
@@ -18,17 +20,20 @@ import type {
   BookingEvent,
   BookingStatus,
   EndedBy,
+  EventSeries,
   EventType,
   Host,
   ProposedTime,
   Schedule,
-  ScheduledEvent
+  ScheduledEvent,
+  SharedSettings
 } from "./records.js"
 import type {
   AttendeeRow,
   BookingRow,
   ChangedBy,
   EventRow,
+  EventSettings,
   EventTypeHostRow,
   EventTypeRow,
   ScheduleRow
@@ -131,51 +136,70 @@ function toRequest(hosts: readonly AttendeeRow[]): BookingEvent["rescheduleReque
     : null
 }
 
+/** The settings that an event and a series show. What else an event keeps of its event type is for scheduling. */
+const toShared = (settings: EventSettings): SharedSettings => ({
+  capacity: settings.capacity,
+  requiresConfirmation: settings.requiresConfirmation,
+  confirmWithin: settings.confirmWithin,
+  minimumBookingNotice: settings.minimumBookingNotice,
+  minimumRescheduleNotice: settings.minimumRescheduleNotice,
+  minimumCancellationNotice: settings.minimumCancellationNotice,
+  disableRescheduling: settings.disableRescheduling,
+  disableCancelling: settings.disableCancelling,
+  opensAt: dateOrNull(settings.opensAt),
+  closesAt: dateOrNull(settings.closesAt),
+  reminders: settings.reminders,
+  isPublic: settings.isPublic,
+  showAttendees: settings.showAttendees,
+  hideHostEmail: settings.hideHostEmail
+})
+
+export function toSeries({ series, hostIds }: LoadedSeries, directory: Directory): EventSeries {
+  const { orgId, startTime, timeZone, settings } = series
+  return {
+    id: series.id,
+    orgId: orgId || null,
+    eventTypeId: series.eventTypeId,
+    status: series.status,
+    title: series.title,
+    description: series.description,
+    location: settings.location,
+    recurrence: series.recurrence,
+    startTime: momentOfLocal(startTime, timeZone),
+    timeZone,
+    durationMinutes: settings.durationMinutes,
+    hosts: hostIds.map((userId) => toHost(directory, userId)),
+    bookedAsWhole: series.bookedAsWhole,
+    seatsLeft: null,
+    ...toShared(settings),
+    firstStartTime: series.firstStartTime,
+    lastStartTime: series.lastStartTime,
+    data: series.data,
+    createdAt: series.createdAt,
+    updatedAt: series.updatedAt
+  }
+}
+
 function toEventRecord(loaded: LoadedEvent, directory: Directory) {
-  const { event, hosts, crowd } = loaded
+  const { event, series, hosts, crowd } = loaded
   const { id, orgId, eventTypeId, title, description, startTime, endTime, timeZone, settings, data } = event
-  const {
-    location,
-    capacity,
-    requiresConfirmation,
-    confirmWithin,
-    minimumBookingNotice,
-    minimumRescheduleNotice,
-    minimumCancellationNotice,
-    disableRescheduling,
-    disableCancelling,
-    reminders,
-    isPublic,
-    showAttendees,
-    hideHostEmail
-  } = settings
   return {
     id,
     orgId: orgId || null,
     eventTypeId,
+    seriesId: event.seriesId,
     title,
     description,
-    location,
+    location: settings.location,
     startTime,
     endTime,
+    originalStartTime: event.originalStartTime,
     timeZone,
     hosts: hosts.flatMap(({ userId }) => (userId === null ? [] : [toHost(directory, userId)])),
+    bookedAsWhole: series?.series.bookedAsWhole ?? false,
     coming: event.status === "cancelled" ? 0 : crowd.coming,
     seatsLeft: seatsLeft(loaded),
-    capacity,
-    requiresConfirmation,
-    confirmWithin,
-    minimumBookingNotice,
-    minimumRescheduleNotice,
-    minimumCancellationNotice,
-    disableRescheduling,
-    disableCancelling,
-    opensAt: dateOrNull(settings.opensAt),
-    closesAt: dateOrNull(settings.closesAt),
-    reminders,
-    isPublic,
-    showAttendees,
-    hideHostEmail,
+    ...toShared(settings),
     sequence: event.lastNumber,
     data,
     createdAt: event.createdAt,

@@ -32,7 +32,7 @@ export function refuseInput(message: string, path?: readonly PropertyKey[]): nev
   throw new SchedulingError("INVALID_INPUT", message, path && { issues: [{ message, path }] })
 }
 
-type Thing = "booking" | "event" | "event type" | "schedule"
+type Thing = "booking" | "event" | "event type" | "schedule" | "series"
 
 /** Refuses something that isn't there, or that the caller can't know is there. */
 export function notFound(what: Thing): never {

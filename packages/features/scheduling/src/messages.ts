@@ -1,8 +1,16 @@
 // What the app hears, made of the same records the calls return, with everything in them.
 import type { Engine } from "./engine.js"
-import { as, type BookedEvent, type Directory, type LoadedBooking, type LoadedEvent, type Placed } from "./load.js"
-import type { BookingStatus, Person, ScheduledEvent } from "./records.js"
-import { toBooking, toBookingEvent, toEvent, toPlaceStatus, toRights } from "./views.js"
+import {
+  as,
+  type BookedEvent,
+  type Directory,
+  type LoadedBooking,
+  type LoadedEvent,
+  type LoadedSeries,
+  type Placed
+} from "./load.js"
+import type { BookingStatus, EventSeries, Person, ScheduledEvent } from "./records.js"
+import { toBooking, toBookingEvent, toEvent, toPlaceStatus, toRights, toSeries } from "./views.js"
 
 function toPerson({ now }: Engine, loaded: BookedEvent): Person {
   const { id, userId, name, email, timeZone, additionalFields } = loaded.booking
@@ -30,6 +38,15 @@ export function aboutEvent(
     event: toEvent(loaded, directory),
     people: people.map((placed) => toPerson(engine, as(loaded, placed)))
   }
+}
+
+/** What a message about a series has: the series, the dates it's about, and everyone to tell besides its hosts. */
+export function aboutSeries(
+  loaded: LoadedSeries,
+  dates: readonly Pick<LoadedEvent, "event">[],
+  directory: Directory
+): { series: EventSeries; eventIds: string[]; people: Person[] } {
+  return { series: toSeries(loaded, directory), eventIds: dates.map(({ event }) => event.id), people: [] }
 }
 
 /**

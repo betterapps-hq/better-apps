@@ -30,6 +30,17 @@ type EventRow = {
   endedBy: string | null
   settings: string
   lastNumber: number
+  seriesId: string | null
+  position: number | null
+  originalStartTime: number | null
+}
+
+type SeriesRow = {
+  id: string
+  status: string
+  firstStartTime: number
+  lastStartTime: number
+  lastNumber: number
 }
 
 type BookingRow = { id: string; email: string | null; isInvited: number }
@@ -45,6 +56,7 @@ export function tables({ database }: Pick<TestApp, "database">) {
   return {
     places: all<Record<string, unknown>>(/attendee/i),
     events: all<Record<string, unknown>>(/event$/i),
+    series: all<Record<string, unknown>>(/series$/i),
     log: all<Record<string, unknown>>(/log$/i),
     typeHosts: all<Record<string, unknown>>(/type_?host$/i),
     bookings: all<Record<string, unknown>>(/booking$/i)
@@ -134,6 +146,26 @@ function checkTimes(event: EventRow, places: readonly Place[]): string[] {
   })
 }
 
+/** What a series keeps of its dates: the first and last one that's on, and whether any is. */
+function checkSeries(series: readonly SeriesRow[], events: readonly EventRow[]): string[] {
+  return series.flatMap(({ id, status, firstStartTime, lastStartTime }) => {
+    const dates = events.filter(({ seriesId }) => seriesId === id)
+    const starts = dates.filter((event) => event.status === "scheduled").map(({ startTime }) => startTime)
+    const [first, last] = [Math.min(...starts), Math.max(...starts)]
+    const isRight =
+      starts.length === 0
+        ? status === "cancelled"
+        : status === "scheduled" && firstStartTime === first && lastStartTime === last
+    const has = `${status} from ${firstStartTime} to ${lastStartTime}`
+    return [
+      ...(isRight ? [] : [`a series is ${has}, and has ${starts.length} dates from ${first} to ${last}`]),
+      ...(dates.some(({ position, originalStartTime }) => !position || !originalStartTime)
+        ? ["a date of a series has no position or original start"]
+        : [])
+    ]
+  })
+}
+
 /**
  * Fails when someone is in two places, when more people are in an event than it has seats, or when a value that's kept
  * twice isn't the same in both. A turn that's given back is settled just after it's saved, so while other calls are
@@ -144,7 +176,14 @@ export function checkEverything(
   { all, over, crowded = new Set() }: PutOn = { all: new Set(), over: new Set() },
   { isStillGoing = false } = {}
 ) {
-  const { places: placeRows, events: eventRows, log, typeHosts, bookings: bookingRows } = tables(test)
+  const {
+    places: placeRows,
+    events: eventRows,
+    series: seriesRows,
+    log,
+    typeHosts,
+    bookings: bookingRows
+  } = tables(test)
   const events = new Map(eventRows.map((row) => named<EventRow>(row)).map((event) => [event.id, event]))
   const bookings = new Map(bookingRows.map((row) => named<BookingRow>(row)).map((one) => [one.id, one]))
   const places = placeRows
@@ -206,16 +245,19 @@ export function checkEverything(
       problems.push(`${userId} gave a turn back that still counts`)
     }
   }
+  const series = seriesRows.map((row) => named<SeriesRow>(row))
+  problems.push(...checkSeries(series, [...events.values()]))
   const counts = new Map<string, number>()
   for (const { logKey } of log.map((row) => named<{ logKey: string }>(row))) {
-    const [, eventId] = /^event:(.+):\d+$/.exec(logKey) ?? []
-    if (eventId) {
-      counts.set(eventId, (counts.get(eventId) ?? 0) + 1)
+    const [, id] = /^(?:event|series):(.+):\d+$/.exec(logKey) ?? []
+    if (id) {
+      counts.set(id, (counts.get(id) ?? 0) + 1)
     }
   }
-  for (const { id, lastNumber } of events.values()) {
-    if (counts.get(id) !== lastNumber) {
-      problems.push(`an event has ${counts.get(id)} entries, and its last number is ${lastNumber}`)
+  for (const { id, lastNumber } of [...events.values(), ...series]) {
+    const count = counts.get(id) ?? 0
+    if (count !== lastNumber) {
+      problems.push(`an event or series has ${count} entries, and its last number is ${lastNumber}`)
     }
   }
   expect(problems).toEqual([])

@@ -24,6 +24,7 @@ import type {
   AvailabilityMethod,
   Booking,
   BookingEvent,
+  EventSeries,
   EventType,
   Reminder,
   Schedule,
@@ -41,6 +42,8 @@ type Sees<Args, Filter> = (args: Args) => Seen<Filter> | Promise<Seen<Filter>>
 export type EventFilter<Data extends MaybeSchema = MaybeSchema> = {
   hostId?: OneOrMore<string>
   eventTypeId?: OneOrMore<string>
+  /** The class it's a date of. Event types have none. */
+  seriesId?: OneOrMore<string>
   data?: DataFilter<Data>
 }
 
@@ -58,8 +61,9 @@ export type SchedulingSubject<
   Data extends MaybeSchema = MaybeSchema,
   Fields extends MaybeSchema = MaybeSchema
 > =
-  | { eventType: OrNew<EventType<DataOf<TypeData>>>; event?: undefined }
-  | { eventType?: undefined; event: OrNew<ScheduledEvent<DataOf<Data>, DataOf<Fields>>> }
+  | { eventType: OrNew<EventType<DataOf<TypeData>>>; event?: undefined; series?: undefined }
+  | { eventType?: undefined; event: OrNew<ScheduledEvent<DataOf<Data>, DataOf<Fields>>>; series?: undefined }
+  | { eventType?: undefined; event?: undefined; series: OrNew<EventSeries<DataOf<Data>>> }
 
 /** A time someone is busy, as a `Date` or ISO text. */
 export type BusyTime = { userId: string; startTime: Date | string; endTime: Date | string }
@@ -161,21 +165,23 @@ export type SchedulingOptions<
   Data extends MaybeSchema = MaybeSchema,
   Fields extends MaybeSchema = MaybeSchema
 > = {
-  /** What the app keeps with each of these, checked by its own schemas. */
+  /** What the app keeps with each of these, checked by its own schemas. A series uses the `event` one. */
   data?: { eventType?: (TypeData & DataSchema) | undefined; event?: (Data & DataSchema) | undefined } | undefined
   /** The questions someone answers when they book. */
   additionalFields?: (Fields & DataSchema) | undefined
-  /** Who makes and changes event types and events. A signed-in person who's their only host, by default. */
+  /** Who makes and changes event types, series and events. A signed-in person who's their only host, by default. */
   canManage?:
     | Check<
         { actor: Actor; orgId: string | null; hosts: readonly string[] } & SchedulingSubject<TypeData, Data, Fields>
       >
     | undefined
   /**
-   * What someone sees of the private event types, or of the private events that hosts made. All of it for the
-   * organization's members, by default.
+   * What someone sees of the private event types, or of the private events and series that hosts made. All of it for
+   * the organization's members, by default.
    */
-  canView?: Sees<{ actor: Actor | null; orgId: string | null; type: "eventType" | "event" }, EventFilter> | undefined
+  canView?:
+    | Sees<{ actor: Actor | null; orgId: string | null; type: "eventType" | "event" | "series" }, EventFilter>
+    | undefined
   /** Which bookings someone sees, besides their own and those they host. No others, by default. */
   canViewBooking?: Sees<{ actor: Actor; orgId: string | null }, BookingFilter<Data, Fields>> | undefined
   /** Who can book it. Anyone who sees it by the app's rules, by default. */

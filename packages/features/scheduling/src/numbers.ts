@@ -34,10 +34,14 @@ export function takeNumber(draft: Draft, userId: string): number {
   }
   const busyNumber = last + 1
   draft.numbers.set(userId, busyNumber)
-  claim(draft, attendeeModel, [
-    { field: "userId", value: userId },
-    { field: "busyNumber", value: busyNumber }
-  ])
+  // Someone's numbers in one change follow each other, so whoever took the first one has them all.
+  if (!draft.numbered.has(userId)) {
+    draft.numbered.add(userId)
+    claim(draft, attendeeModel, [
+      { field: "userId", value: userId },
+      { field: "busyNumber", value: busyNumber }
+    ])
+  }
   return busyNumber
 }
 

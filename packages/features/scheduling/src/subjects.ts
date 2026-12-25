@@ -1,5 +1,5 @@
 import type { Actor, SubjectContext, SubjectDefinition } from "better-apps"
-import { seenBookings, seenEvents } from "./access.js"
+import { seenBookings, seenEvents, seenSeries } from "./access.js"
 import type { Config } from "./config.js"
 import { findIn, isPresent, readVerifiedEmail, unique, type Engine } from "./engine.js"
 import { seenEventTypes } from "./eventTypes.js"
@@ -7,9 +7,11 @@ import {
   attendeeModel,
   eventModel,
   eventTypeModel,
+  seriesModel,
   type AttendeeRow,
   type EventRow,
-  type EventTypeRow
+  type EventTypeRow,
+  type SeriesRow
 } from "./schema.js"
 import { schedulingSubjectTypes } from "./subjectTypes.js"
 
@@ -117,7 +119,7 @@ async function seenInEach<Row extends { orgId: string }>(
   return new Set(found.flatMap((ids) => [...ids]))
 }
 
-/** Event types, events and bookings as subject types. Whoever can open one sees what's attached to it. */
+/** Event types, events, series and bookings as subject types. Whoever can open one sees what's attached to it. */
 export function schedulingSubjects(config: Config): Record<string, SubjectDefinition> {
   const readEventTypes = async ({ db }: SubjectContext, ids: readonly string[]) =>
     findIn<EventTypeRow>(db, eventTypeModel, "id", ids)
@@ -145,6 +147,12 @@ export function schedulingSubjects(config: Config): Record<string, SubjectDefini
       idOf,
       see: async (context, actor, rows) =>
         seenInEach(rows, idOf, async (ids, orgId) => seenEvents(engineFor(config, context, actor), ids, orgId))
+    }),
+    [schedulingSubjectTypes.series]: defineRecords<SeriesRow>({
+      read: async ({ db }, ids) => findIn<SeriesRow>(db, seriesModel, "id", ids),
+      idOf,
+      see: async (context, actor, rows) =>
+        seenInEach(rows, idOf, async (ids, orgId) => seenSeries(engineFor(config, context, actor), ids, orgId))
     }),
     [schedulingSubjectTypes.booking]: defineRecords<AttendeeRow>({
       read: async ({ db }, ids) => findIn<AttendeeRow>(db, attendeeModel, "bookingId", ids),

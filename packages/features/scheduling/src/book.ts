@@ -362,7 +362,10 @@ async function bookSlot(
       const { loaded, type, data } = aboutNew(engine, booked, directory, along)
       send(draft, type, data)
       const isOverSomething = allowConflicts && hosts.length > 0
-      return { loaded, overlaps: isOverSomething ? await readOverlaps(engine, booked.event, time, hosts) : [] }
+      return {
+        loaded,
+        overlaps: isOverSomething ? await readOverlaps(engine, [{ event: booked.event, time }], hosts) : []
+      }
     },
     whoBooks(engine, isForPerson)
   )

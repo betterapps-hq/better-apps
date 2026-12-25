@@ -13,6 +13,12 @@ export type SchedulingLimits = {
   peoplePerSearch: number
   /** The people who are invited or marked in one call, or the bookings whose keys are read. */
   peoplePerCall: number
+  /** The dates in a series that ends. */
+  datesPerSeries: number
+  /** How many days ahead a series with no end has its dates on the calendar. */
+  daysPlannedAhead: number
+  /** The people times the dates in one change to a series. */
+  rowsPerChange: number
   remindersPerEvent: number
   /** The date overrides in a schedule. Two weeks off is one. */
   overridesPerSchedule: number
@@ -32,6 +38,9 @@ export const defaultLimits: SchedulingLimits = {
   daysPerSearch: 62,
   peoplePerSearch: 20,
   peoplePerCall: 100,
+  datesPerSeries: 365,
+  daysPlannedAhead: 365,
+  rowsPerChange: 1000,
   remindersPerEvent: 5,
   overridesPerSchedule: 100,
   rangesPerDay: 4,

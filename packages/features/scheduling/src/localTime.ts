@@ -108,6 +108,10 @@ export function minutesOf(time: string): number | null {
   return minutes < 60 && total <= 24 * 60 ? total : null
 }
 
+/** The moment of a local time that was checked before. */
+export const momentOfLocal = (text: string, timeZone: string): Date =>
+  new Date(momentOf(text.slice(0, 10), minutesOf(text.slice(11, 16)) ?? 0, timeZone).time)
+
 /** The moment of a local date and time without a zone, such as `2027-01-12T18:00`, or `null` for one that never comes. */
 export function readLocalTime(text: string, timeZone: string): Date | null {
   const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::00(?:\.0+)?)?$/.exec(text)

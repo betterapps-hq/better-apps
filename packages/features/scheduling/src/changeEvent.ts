@@ -320,7 +320,7 @@ export async function updateEvent(
       endTime: times.previousEndTime,
       newHostIds: added
     })
-    return readOverlaps(engine, event, time, days)
+    return readOverlaps(engine, [{ event, time }], days)
   }
   const check = async (input: typeof asked) => {
     const data = input.data === undefined ? null : await checkData(config.options.data?.event, input.data, "data")

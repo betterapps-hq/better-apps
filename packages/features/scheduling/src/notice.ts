@@ -2,8 +2,12 @@
 import { SchedulingError, type SchedulingErrorCode } from "./errors.js"
 import { isMadeByHost, isPartOfIt, requestIn, seatsLeft, type BookedEvent, type LoadedEvent } from "./load.js"
 import { minute } from "./localTime.js"
+import type { EventRow } from "./schema.js"
 
 export type Refusal = { code: SchedulingErrorCode; message: string }
+
+/** Something with a start and its settings: an event, or the last date of a series. */
+type Starting = { event: Pick<EventRow, "startTime" | "settings"> }
 
 export type Asking = {
   now: Date
@@ -15,9 +19,9 @@ export function refuse({ code, message }: Refusal): never {
   throw new SchedulingError(code, message)
 }
 
-export const hasStarted = ({ event }: Pick<BookedEvent, "event">, now: Date): boolean => event.startTime <= now
+export const hasStarted = ({ event }: Starting, now: Date): boolean => event.startTime <= now
 
-const isTooLate = ({ event }: Pick<BookedEvent, "event">, notice: number, now: Date) =>
+const isTooLate = ({ event }: Starting, notice: number, now: Date) =>
   event.startTime.getTime() - notice * minute < now.getTime()
 
 /** Whether a host needs another time and has let the old one go. */
@@ -31,31 +35,32 @@ export const isWaitingForTime = ({ event, hosts }: Pick<BookedEvent, "event" | "
 export const isStillOpen = (loaded: BookedEvent): boolean =>
   isPartOfIt(loaded.place) || (loaded.place.status === "declined" && isWaitingForTime(loaded))
 
+/** Why it's not the time to sign up, or `null` when it is. */
+export function whyNotSignUp(starting: Starting, now: Date): Refusal | null {
+  const { opensAt, closesAt, minimumBookingNotice } = starting.event.settings
+  const time = now.getTime()
+  const closed = (message: string): Refusal => ({ code: "CLOSED", message })
+  if (hasStarted(starting, now)) {
+    return closed("This has already started.")
+  }
+  if (opensAt !== null && time < Date.parse(opensAt)) {
+    return closed("Sign-up hasn't opened yet.")
+  }
+  return (closesAt !== null && time >= Date.parse(closesAt)) || isTooLate(starting, minimumBookingNotice, now)
+    ? closed("Sign-up has closed.")
+    : null
+}
+
 /**
  * Why nobody can be added to an event, or `null` when someone can. Hosts and managers can add someone at any time, also
  * once it has started.
  */
 export function whyNotJoin(loaded: LoadedEvent, { now, isStaff }: Asking): Refusal | null {
-  const { event } = loaded
-  const { opensAt, closesAt, minimumBookingNotice } = event.settings
-  const time = now.getTime()
-  const closed = (message: string): Refusal => ({ code: "CLOSED", message })
-  if (event.status === "cancelled") {
+  if (loaded.event.status === "cancelled") {
     return { code: "CONFLICT", message: "This event was cancelled." }
   }
-  if (!isStaff && hasStarted(loaded, now)) {
-    return closed("This has already started.")
-  }
-  if (!isStaff && opensAt !== null && time < Date.parse(opensAt)) {
-    return closed("Sign-up hasn't opened yet.")
-  }
-  if (
-    !isStaff &&
-    ((closesAt !== null && time >= Date.parse(closesAt)) || isTooLate(loaded, minimumBookingNotice, now))
-  ) {
-    return closed("Sign-up has closed.")
-  }
-  return seatsLeft(loaded) === 0 ? { code: "FULL", message: "This is full." } : null
+  const refusal = isStaff ? null : whyNotSignUp(loaded, now)
+  return refusal ?? (seatsLeft(loaded) === 0 ? { code: "FULL", message: "This is full." } : null)
 }
 
 /** Why someone can't move a booking, or `null` when they can. */

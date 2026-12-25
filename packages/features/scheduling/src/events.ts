@@ -8,6 +8,7 @@ import type {
   BookingEvent,
   BookingStatus,
   EndedBy,
+  EventSeries,
   EventType,
   Host,
   Person,
@@ -61,6 +62,10 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
   }
   "event.cancelled": AboutEvent<Data, Fields, unknown, Before> & { reason: string | null; endedBy: EndedBy }
   "event.reminder": AboutEvent<Data, Fields> & { reminder: Reminder }
+  /** Something that repeats, with the dates it has at first. */
+  "series.created": AboutSeries<Data, Fields>
+  /** More dates of it are on the calendar. */
+  "series.extended": AboutSeries<Data, Fields>
   "eventType.created": { eventType: EventType<DataOf<TypeData>> }
   "eventType.updated": { eventType: EventType<DataOf<TypeData>>; changed: string[] }
   "schedule.created": { schedule: Schedule }
@@ -74,6 +79,8 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
   "organization.removed": { orgId: string }
   /** One of scheduling's own timers. An app doesn't listen for it. */
   "event.due": { eventId: string; dueAt: string }
+  /** The same for a series, for when its next dates have to be on the calendar. */
+  "series.due": { seriesId: string; dueAt: string }
   /** Scheduling's own, for when a request's time is up. */
   "request.expire": { bookingId: string }
   /** Scheduling's own, for what's left of removing someone. */
@@ -91,6 +98,13 @@ type About<Data extends MaybeSchema, Fields extends MaybeSchema, Previous = unkn
 type AboutEvent<Data extends MaybeSchema, Fields extends MaybeSchema, Previous = unknown, PreviousPlace = unknown> = {
   event: ScheduledEvent<DataOf<Data>, DataOf<Fields>> & Previous
   people: (Person<DataOf<Fields>> & PreviousPlace)[]
+}
+
+/** A series, the dates of it that a message is about, and everyone to tell besides its hosts. */
+type AboutSeries<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+  series: EventSeries<DataOf<Data>>
+  eventIds: string[]
+  people: Person<DataOf<Fields>>[]
 }
 
 /** What each message carries. Dates are ISO text, as messages are kept as JSON. */
@@ -123,6 +137,8 @@ const types: { [Type in keyof SchedulingEventData]: true } = {
   "event.rescheduled": true,
   "event.cancelled": true,
   "event.reminder": true,
+  "series.created": true,
+  "series.extended": true,
   "eventType.created": true,
   "eventType.updated": true,
   "schedule.created": true,
@@ -135,6 +151,7 @@ const types: { [Type in keyof SchedulingEventData]: true } = {
   "person.removed": true,
   "organization.removed": true,
   "event.due": true,
+  "series.due": true,
   "request.expire": true,
   "removal.continue": true
 }

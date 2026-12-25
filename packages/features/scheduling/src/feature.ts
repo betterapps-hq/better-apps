@@ -16,7 +16,7 @@ import { getAvailability } from "./getAvailability.js"
 import { getBooking, getBookingKeys } from "./getBooking.js"
 import { schedulingHttp } from "./http.js"
 import { invite } from "./invite.js"
-import { listBookings, listEvents } from "./lists.js"
+import { listBookings, listEvents, listSeries } from "./lists.js"
 import { moveUser } from "./moveUser.js"
 import type { SchedulingOptions } from "./options.js"
 import { removeOrganization } from "./removeOrganization.js"
@@ -25,6 +25,8 @@ import { expireRequest } from "./requests.js"
 import { requestReschedule, rescheduleBooking } from "./reschedule.js"
 import { createSchedule, deleteSchedule, getSchedule, listSchedules, updateSchedule } from "./schedules.js"
 import { schedulingSchema } from "./schema.js"
+import { runSeriesTimer } from "./series.js"
+import { getSeries } from "./seriesAccess.js"
 import { schedulingSubjects } from "./subjects.js"
 import { runTimer } from "./timers.js"
 
@@ -76,6 +78,9 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
         "event.due": async (event, context) => {
           await runTimer(engineFor(config, event, context), event.data as SchedulingEventData["event.due"])
         },
+        "series.due": async (event, context) => {
+          await runSeriesTimer(engineFor(config, event, context), event.data as SchedulingEventData["series.due"])
+        },
         "request.expire": async (event, context) => {
           await expireRequest(engineFor(config, event, context), event.data as SchedulingEventData["request.expire"])
         },
@@ -101,6 +106,8 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       invite: action("invite", inputs.invite, invite),
       listAttendees: action("listAttendees", inputs.listAttendees, listAttendees),
       markAttendance: action("markAttendance", inputs.markAttendance, markAttendance),
+      listSeries: action("listSeries", inputs.listSeries, listSeries),
+      getSeries: action("getSeries", inputs.getSeries, getSeries),
       listBookings: action("listBookings", inputs.listBookings, listBookings),
       book: action("book", inputs.book, book),
       getBooking: action("getBooking", inputs.getBooking, getBooking),

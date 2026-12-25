@@ -151,28 +151,29 @@ export function localTimeAt(time: Date, timeZone: string): string {
 }
 
 /**
- * The dates a rule gives in order, up to a day or a number of them. A day without that local time, such as when the
- * clocks jump over it, isn't one of them, so it doesn't count.
+ * The dates a rule gives in order, after one day and up to another, and never more than `most`. A day without that local
+ * time, such as when the clocks jump over it, isn't one of them, so it doesn't count.
  */
 export function plannedDates(
   { recurrence, startTime, timeZone }: Repeat,
-  { to = null, most }: { to?: string | null; most: number }
+  { after = "", to = null, most }: { after?: string; to?: string | null; most: number }
 ): Planned[] {
   const rule = ruleOf(recurrence)
   const until = untilOf(rule)
-  const left = Math.min(most, countOf(rule) ?? most)
+  let left = countOf(rule) ?? Infinity
   const last = [to, until].filter((date) => date !== null).sort()[0]
   const found: Planned[] = []
   const addDay = (day: { toString(): string }) => {
     const date = day.toString().slice(0, 10)
-    if (found.length >= left || (last !== undefined && date > last)) {
+    if (last !== undefined && date > last) {
       return false
     }
     const { time, exists } = momentOf(date, minutesIn(startTime), timeZone)
-    if (exists) {
+    left -= Number(exists)
+    if (exists && date > after) {
       found.push({ date, startTime: new Date(time) })
     }
-    return found.length < left
+    return left > 0 && found.length < most
   }
   try {
     toLibrary(rule, dayOf(startTime)).all(addDay)

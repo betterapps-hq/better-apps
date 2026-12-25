@@ -110,7 +110,7 @@ type Extra = {
   audited?: readonly string[]
 }
 
-const ownMessages = ["event.due", "request.expire", "removal.continue"]
+const ownMessages = ["event.due", "series.due", "request.expire", "removal.continue"]
 
 export function setup<
   TypeData extends MaybeSchema = undefined,

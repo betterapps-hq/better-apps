@@ -359,14 +359,18 @@ export function teamAt<Member extends Host>(bookable: Bookable, team: Team<Membe
   }
 }
 
-/** What some hosts already have at an event's time. What's from another organization stays unnamed. */
+/** An event, and the time of it that something can be in the way of. */
+export type Placing = { event: Pick<EventRow, "id" | "orgId">; time: Range }
+
+/** What some hosts already have at the time of some events. What's from another organization stays unnamed. */
 export async function readOverlaps(
   { db, actor }: Engine,
-  event: Pick<EventRow, "id" | "orgId">,
-  time: Range,
+  placings: readonly Placing[],
   hosts: readonly (HostDays & { userId: string })[]
 ): Promise<Overlap[]> {
-  const found = hosts.map((host) => ({ userId: host.userId, ...inTheWay(host, time) }))
+  const found = placings.flatMap(({ event, time }) =>
+    hosts.map((host) => ({ event, time, userId: host.userId, ...inTheWay(host, time) }))
+  )
   const events = new Map(
     (
       await findIn<EventRow>(
@@ -378,7 +382,7 @@ export async function readOverlaps(
     ).map((other) => [other.id, other])
   )
   return found
-    .flatMap(({ userId, rows, outside }) => [
+    .flatMap(({ event, time, userId, rows, outside }) => [
       ...rows.flatMap(({ eventId }): Overlap[] => {
         const other = events.get(eventId ?? "")
         const isNamed = other && (other.orgId === event.orgId || userId === actor?.userId)

@@ -13,6 +13,8 @@ import type {
 export const scheduleModel = "schedule"
 export const eventTypeModel = "eventType"
 export const eventTypeHostModel = "eventTypeHost"
+export const seriesModel = "eventSeries"
+export const seriesHostModel = "eventSeriesHost"
 export const eventModel = "scheduledEvent"
 export const bookingModel = "booking"
 export const attendeeModel = "eventAttendee"
@@ -80,11 +82,59 @@ export const schedulingSchema = {
     },
     indexes: [{ fields: ["eventTypeId", "userId"], unique: true }, { fields: ["userId"] }]
   },
+  [seriesModel]: {
+    fields: {
+      orgId: text,
+      /** The event type of appointments that repeat. Empty for a class that a host made. */
+      eventTypeId: {
+        ...optionalText,
+        references: { model: eventTypeModel, field: "id", onDelete: "set null" },
+        index: true
+      },
+      status: text,
+      title: text,
+      description: optionalText,
+      /** The local time of the rule's first date, such as `2027-01-12T18:00`. */
+      startTime: text,
+      timeZone: text,
+      /** The `RRULE` that says which days. */
+      recurrence: text,
+      /** The rule's last day that's on the calendar. The next dates are the ones after it. */
+      plannedUntil: text,
+      /** Whether people sign up for all of it, and not for a date. */
+      bookedAsWhole: flag,
+      settings: json,
+      data: optionalJson,
+      createdBy: optionalText,
+      /** The start of its first and last date that's on, wherever a host moved them. */
+      firstStartTime: date,
+      lastStartTime: date,
+      nextDueAt: optionalDate,
+      lastNumber: number,
+      createdAt: date,
+      updatedAt: date
+    },
+    indexes: [{ fields: ["orgId", "lastStartTime"] }]
+  },
+  /** Who hosts the dates that are added to a series. */
+  [seriesHostModel]: {
+    fields: {
+      seriesId: { ...text, references: { model: seriesModel, field: "id", onDelete: "cascade" } },
+      userId: text,
+      createdAt: date
+    },
+    indexes: [{ fields: ["seriesId", "userId"], unique: true }, { fields: ["userId"] }]
+  },
   [eventModel]: {
     fields: {
       orgId: text,
       /** Empty for an event that a host made. */
       eventTypeId: { ...optionalText, references: { model: eventTypeModel, field: "id", onDelete: "set null" } },
+      seriesId: { ...optionalText, references: { model: seriesModel, field: "id", onDelete: "set null" } },
+      /** Which date of its series it is. Unique, so two changes can't add the same one. */
+      position: optionalNumber,
+      /** The start that the rule of its series gave it. */
+      originalStartTime: optionalDate,
       status: text,
       title: text,
       description: optionalText,
@@ -110,7 +160,12 @@ export const schedulingSchema = {
       createdAt: date,
       updatedAt: date
     },
-    indexes: [{ fields: ["orgId", "startTime"] }, { fields: ["eventTypeId", "startTime"] }]
+    indexes: [
+      { fields: ["orgId", "startTime"] },
+      { fields: ["eventTypeId", "startTime"] },
+      { fields: ["seriesId", "startTime"] },
+      { fields: ["seriesId", "position"], unique: true }
+    ]
   },
   [bookingModel]: {
     fields: {
@@ -186,6 +241,7 @@ export const schedulingSchema = {
         index: true
       },
       eventId: { ...optionalText, references: { model: eventModel, field: "id", onDelete: "cascade" }, index: true },
+      seriesId: { ...optionalText, references: { model: seriesModel, field: "id", onDelete: "cascade" }, index: true },
       bookingId: {
         ...optionalText,
         references: { model: bookingModel, field: "id", onDelete: "cascade" },
@@ -226,6 +282,9 @@ export type EventSettings = Omit<
   "description" | "availabilityMethod" | "durationMinutes" | "isPaused"
 >
 
+/** What a series keeps in `settings`, for the dates that are added to it. */
+export type SeriesSettings = EventSettings & { durationMinutes: number }
+
 export type ScheduleRow = {
   id: string
   userId: string
@@ -265,10 +324,38 @@ export type EventTypeHostRow = {
 /** Who did something, as it's kept: a kind of person, the app, or a rule. */
 export type ChangedBy = "attendee" | "user" | "app" | EndingRule
 
+export type SeriesRow = {
+  id: string
+  orgId: string
+  eventTypeId: string | null
+  status: EventStatus
+  title: string
+  description: string | null
+  startTime: string
+  timeZone: string
+  recurrence: string
+  plannedUntil: string
+  bookedAsWhole: boolean
+  settings: SeriesSettings
+  data: Record<string, unknown> | null
+  createdBy: string | null
+  firstStartTime: Date
+  lastStartTime: Date
+  nextDueAt: Date | null
+  lastNumber: number
+  createdAt: Date
+  updatedAt: Date
+}
+
+export type SeriesHostRow = { id: string; seriesId: string; userId: string; createdAt: Date }
+
 export type EventRow = {
   id: string
   orgId: string
   eventTypeId: string | null
+  seriesId: string | null
+  position: number | null
+  originalStartTime: Date | null
   status: EventStatus
   title: string
   description: string | null
@@ -336,6 +423,7 @@ export type LogRow = {
   id: string
   eventTypeId: string | null
   eventId: string | null
+  seriesId: string | null
   bookingId: string | null
   logKey: string
   changedBy: ChangedBy

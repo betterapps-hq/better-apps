@@ -291,7 +291,7 @@ async function move(
       setTimer(draft, there)
       opened.events[opened.events.indexOf(loaded)] = moved
       tellMoved(draft, opened, { moved, before, status, needsAnswer, reason, people })
-      return allowConflicts && !toJoin ? readOverlaps(engine, there, time, current) : []
+      return allowConflicts && !toJoin ? readOverlaps(engine, [{ event: there, time }], current) : []
     }
   })
 }
