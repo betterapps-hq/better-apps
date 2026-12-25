@@ -86,6 +86,7 @@ export interface DrizzleAdapterConfig {
 // awaiting the last one runs the query.
 interface Query extends PromiseLike<unknown> {
   values(values: Row | Row[]): Query
+  select(rows: SQL): Query
   returning(fields?: Record<string, Column>): Query
   from(table: Table): Query
   where(condition: SQL | undefined): Query
@@ -110,6 +111,8 @@ interface Database {
 
 // Cloudflare D1 binds at most 100 parameters per statement, so multi-row SQLite inserts stay under it.
 const maxSqliteParameters = 100
+// The most characters in one parameter: D1 takes values of up to 2 MB, and a character takes up to 3 bytes.
+const maxSqliteText = 600_000
 const maxRowsPerInsert = 1000
 
 const isJsonField = (type: unknown) => type === "json" || type === "string[]" || type === "number[]"
@@ -126,6 +129,15 @@ function getAffectedRowCount(result: unknown): number {
     throw new Error("The MySQL driver didn't report how many rows the write changed.")
   }
   return affected
+}
+
+/** Whether SQLite reads a value back from JSON as it was. A zero byte would end its text. */
+function isKeptInJson(value: unknown): boolean {
+  return (
+    value === null ||
+    Number.isSafeInteger(value) ||
+    (typeof value === "string" && !value.includes("\0") && !/\p{Surrogate}/u.test(value))
+  )
 }
 
 function chunk<T>(items: readonly T[], size: number): T[][] {
@@ -431,6 +443,51 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     return inserts
   }
 
+  // Many rows as JSON, in as few parameters as D1 has room for, or `null` when JSON can't hold one of their values. An
+  // insert from JSON names every column, so one with a default needs a value in every row.
+  function jsonOfInserts(columns: readonly [string, Column][], data: readonly Row[]): string[] | null {
+    const parts: string[] = []
+    for (const row of data) {
+      const values = columns.map(([name, column]) => {
+        const value = row[name] === undefined && !column.hasDefault ? null : row[name]
+        return value === null || value === undefined ? value : column.mapToDriverValue(value)
+      })
+      const text = JSON.stringify(values)
+      if (text.length > maxSqliteText || !values.every(isKeptInJson)) {
+        return null
+      }
+      const last = parts.at(-1)
+      if (last === undefined || last.length + text.length >= maxSqliteText) {
+        parts.push(text)
+      } else {
+        parts[parts.length - 1] = `${last},${text}`
+      }
+    }
+    return parts.map((part) => `[${part}]`)
+  }
+
+  // The inserts that create some rows on PostgreSQL and SQLite. D1 limits the statements in a request and the parameters
+  // in each, so rows that need several inserts go to SQLite as JSON, which is one parameter for all of them.
+  function insertQueries(database: Database, table: Table, data: readonly Row[], fields?: Record<string, Column>) {
+    const inserts = rowsOfInserts(table, data)
+    if (provider === "sqlite" && inserts.length > 1) {
+      // Drizzle leaves out the columns that the database works out.
+      const isWritten = ({ generated }: Column) => generated === undefined || generated.type === "byDefault"
+      const columns = Object.entries(getTableColumns(table)).filter(([, column]) => isWritten(column))
+      const values = columns.map((_, index) => sql.raw(`json_extract(value, '$[${index}]')`))
+      const parts = jsonOfInserts(columns, data)
+      if (parts) {
+        return parts.map((part) =>
+          database
+            .insert(table)
+            .select(sql`select ${sql.join(values, sql`, `)} from json_each(${part})`)
+            .returning(fields)
+        )
+      }
+    }
+    return inserts.map((rows) => database.insert(table).values(rows).returning(fields))
+  }
+
   function readWrite(write: SingleWrite, result: unknown): WriteResult {
     const rows = result as Row[]
     return write.type === "updateMany" || write.type === "deleteMany" ? rows.length : (rows[0] ?? null)
@@ -502,14 +559,11 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       },
       async createMany({ table: name, data }) {
         const table = getTable(name)
-        const inserts = rowsOfInserts(table, data)
         if (provider !== "mysql") {
-          const results = await runAtomic((database) =>
-            inserts.map((rows) => database.insert(table).values(rows).returning())
-          )
+          const results = await runAtomic((database) => insertQueries(database, table, data))
           return (results as Row[][]).flat()
         }
-        await runAtomic((database) => inserts.map((rows) => database.insert(table).values(rows)))
+        await runAtomic((database) => rowsOfInserts(table, data).map((rows) => database.insert(table).values(rows)))
         const id = getColumn(table, name, "id")
         const found = new Map<unknown, Row>()
         for (const ids of chunk(
@@ -645,7 +699,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
           }
           const table = getTable(write.table)
           const id = getColumn(table, write.table, "id")
-          return rowsOfInserts(table, write.data).map((rows) => database.insert(table).values(rows).returning({ id }))
+          return insertQueries(database, table, write.data, { id })
         }
         const counts: number[] = []
         const results = await runAtomic((database) =>

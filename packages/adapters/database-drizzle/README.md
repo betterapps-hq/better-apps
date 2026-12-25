@@ -57,9 +57,9 @@ const adapter = createDatabaseAdapter({
   have synchronous transactions, so batches of more than one write fail on them.
 - On SQLite, an `in` or `not_in` with more than 4 values is one bound parameter, as JSON, so a long list fits D1's limit
   of 100, also when `matchAny` repeats it.
-- `createMany` inserts rows in chunks, atomically like `batch`. SQLite statements stay under D1's limit of 100 bound
-  parameters. Other databases take up to 1,000 rows per statement. A `createMany` inside a `batch` is chunked the same
-  way, and returns how many rows it made.
+- `createMany` inserts rows with as few statements as it can, atomically like `batch`. On SQLite, rows that don't fit in
+  D1's 100 bound parameters go in as one JSON value, split when it's larger than D1 takes. Other databases take up to
+  1,000 rows per statement. A `createMany` inside a `batch` works the same way, and returns how many rows it made.
 - `update` and `incrementOne` change the first matching row only. `incrementOne` checks its `where` again as it writes,
   so a guard such as `score < 10` holds when several requests write at once.
 - `contains`, `starts_with` and `ends_with` match the value literally. `%`, `_` and `\` aren't wildcards. SQLite does
