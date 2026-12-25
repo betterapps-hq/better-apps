@@ -988,6 +988,8 @@ const { bookings, alreadyIn, noRoom } = await client.scheduling.addSeriesAttende
 
 - **An event type has none unless it's set.** A time is then for one booking, and the people a host invites come along.
   With a capacity, such as 5 for office hours, other people can book the same time until it's full.
+- **Clearing an event type's capacity makes each time one booking's again.** Whoever is in an event already stays, and
+  nobody else can book that time. Its host can still [invite](#invitations-and-answers) people to it.
 - **An event a host makes takes up to 1,000 people**, or the app's own `peoplePerEvent`, unless it says fewer.
 - With a capacity, everyone who's coming takes a seat, one for each booking.
 - When it drops below who's coming, nobody loses their place, and nobody new gets in until there's room. Only a host or

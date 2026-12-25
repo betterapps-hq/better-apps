@@ -1,4 +1,5 @@
 // Signing up for an event that's on the calendar.
+import type { Where } from "better-apps"
 import { isStaff, openEvent, ownPlacesIn } from "./access.js"
 import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields.js"
 import { aboutNew, placeBooker, readBooker, whoBooks, type BookInput, type NewBooking } from "./booker.js"
@@ -19,32 +20,50 @@ import {
   type ReadOwn
 } from "./load.js"
 import { aboutBooking, statusBefore } from "./messages.js"
+import type { Booker } from "./newEvent.js"
 import { hasStarted, refuse, whyNotJoin } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { comeIn, hostIds } from "./places.js"
 import type { Overlap } from "./records.js"
 import { requireStaff, runHook } from "./rules.js"
-import { attendeeModel } from "./schema.js"
+import { attendeeModel, type AttendeeRow } from "./schema.js"
 import { setTimer } from "./timers.js"
 import { toEvent } from "./views.js"
 
-/** Reads the places that someone with an account has in some events. */
-export const placesOf =
-  ({ db }: Engine, userId: string | null): ReadOwn =>
-  async (events) =>
-    userId === null
-      ? []
-      : findIn(
-          db,
-          attendeeModel,
-          "eventId",
-          events.map(({ id }) => id),
-          [
-            { field: "role", value: "attendee" },
-            { field: "userId", value: userId },
-            { field: "status", operator: "in", value: partOfIt }
-          ]
-        )
+/** Reads the places that someone with an account has in some events, by that or by their address. */
+const placesOf =
+  ({ db }: Engine, { userId, email }: Booker): ReadOwn =>
+  async (events) => {
+    if (userId === null) {
+      return []
+    }
+    const eventIds = events.map(({ id }) => id)
+    const theirs: Where[] = [
+      { field: "userId", value: userId },
+      ...(email === null ? [] : [{ field: "email", value: email }])
+    ]
+    const found = await Promise.all(
+      theirs.map(async (one) =>
+        findIn<AttendeeRow>(db, attendeeModel, "eventId", eventIds, [
+          one,
+          { field: "role", value: "attendee" },
+          { field: "status", operator: "in", value: partOfIt }
+        ])
+      )
+    )
+    return found.flat()
+  }
+
+/**
+ * Reads the places that whoever a booking is for has in some events. A host can have invited someone with an account by
+ * their address, so they're found by that too. Someone who books for themselves has to have a verified one.
+ */
+export const readOwnOf = (
+  engine: Engine,
+  { person }: Pick<BookInput, "person">,
+  booker: Booker,
+  orgId: string
+): ReadOwn => (person !== undefined || engine.trusted ? placesOf(engine, booker) : ownPlacesIn(engine, orgId))
 
 /** Gives someone who was invited their place, since booking is a yes too. */
 export function sayYes(draft: Draft, loaded: BookedEvent): void {
@@ -126,7 +145,7 @@ export async function joinEvent(
     request
   }
   const { userId } = wanted.booker
-  const readOwn = isForPerson || engine.trusted ? placesOf(engine, userId) : ownPlacesIn(engine, orgId)
+  const readOwn = readOwnOf(engine, input, wanted.booker, orgId)
 
   let isRetry = false
   // Very many people can sign up at the same moment, so each try reads as little as it can.
