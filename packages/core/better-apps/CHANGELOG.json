@@ -2,6 +2,21 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Fri, 25 Dec 2026 00:48:13 GMT",
+      "version": "0.5.0",
+      "tag": "better-apps_v0.5.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "65e40247c3880cca17224a1c4482c2f2fd455330",
+            "comment": "Features can give each action its own method and path with `http`, such as `GET /events/:eventId`, so their calls are a RESTful API. The client takes the same list. Actions without one keep `POST /{action}`"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 23 Dec 2026 10:58:14 GMT",
       "version": "0.4.0",
       "tag": "better-apps_v0.4.0",
