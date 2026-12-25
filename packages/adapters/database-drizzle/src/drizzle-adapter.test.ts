@@ -1,4 +1,5 @@
-import { createDatabaseAdapter, type DatabaseAdapter, type Row } from "better-apps"
+import { createDatabaseAdapter, type DatabaseAdapter, type JsonWhere, type Row, type Where } from "better-apps"
+import { sql, type SQL } from "drizzle-orm"
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vite-plus/test"
 import { comments, databases, type TestDatabase } from "../test/databases.js"
@@ -9,7 +10,7 @@ const duplicateId =
   /UNIQUE constraint failed: comment\.id|duplicate key value violates unique constraint "comment_pkey"|Duplicate entry '.+' for key 'comment\.PRIMARY'|Failed query: insert into/
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
-describe.each(databases)("drizzleAdapter on $name", ({ connect, dispose, unavailable }) => {
+describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, unavailable }) => {
   let database: TestDatabase
   let adapter: DatabaseAdapter
 
@@ -193,6 +194,48 @@ describe.each(databases)("drizzleAdapter on $name", ({ connect, dispose, unavail
       expect(ids(rows)).toEqual(expected)
     })
 
+    const findText = async (operator: "contains" | "starts_with" | "ends_with", value: string, mode?: "insensitive") =>
+      ids(await adapter.findMany({ model: "comment", where: [{ field: "body", operator, value, mode }] }))
+
+    it("ignores capitals in text when it's told to", async () => {
+      expect(await findText("contains", "ELL", "insensitive")).toEqual(["e"])
+      expect(await findText("ends_with", "LLO", "insensitive")).toEqual(["e"])
+    })
+
+    it("counts capitals in text otherwise", async ({ skip }) => {
+      skip(database.provider === "mysql", "In MySQL, the column's collation decides.")
+      expect(await findText("contains", "ELL")).toEqual([])
+      expect(await findText("contains", "ell")).toEqual(["e"])
+      expect(await findText("starts_with", "he")).toEqual([])
+      expect(await findText("ends_with", "LLO")).toEqual([])
+    })
+
+    it("searches for text longer than D1 allows in a LIKE pattern", async () => {
+      const address = `${"long".repeat(20)}@client.example`
+      await addComment({ id: "f", body: `From ${address} today` })
+      expect(await findText("contains", address)).toEqual(["f"])
+      expect(await findText("starts_with", `From ${address}`)).toEqual(["f"])
+      expect(await findText("ends_with", `${address} today`)).toEqual(["f"])
+      expect(await findText("ends_with", `Much more before it. From ${address} today`)).toEqual([])
+    })
+
+    it("finds the same with a long list of values", async () => {
+      const find = async (field: string, operator: "in" | "not_in", value: (string | number | Date)[]) => {
+        const where: Where[] = [{ field, operator, value }]
+        return ids(await adapter.findMany({ model: "comment", where, sortBy: { field: "id", direction: "asc" } }))
+      }
+      const others = Array.from({ length: 150 }, (_, index) => `it's "${index}"`)
+      expect(await find("subjectId", "in", ["x", ...others, "z"])).toEqual(["a", "b", "e"])
+      expect(await find("subjectId", "not_in", ["x", ...others, "z"])).toEqual(["c", "d"])
+      expect(await find("score", "in", [2, 3, 4, 5, 6, 7])).toEqual(["c", "d", "e"])
+      const { createdAt } = (await adapter.findOne({ model: "comment", where: [{ field: "id", value: "a" }] })) as {
+        createdAt: Date
+      }
+      const times = [1, 2, 3, 4, 5].map((hours) => new Date(createdAt.getTime() + hours * 3_600_000))
+      expect(await find("createdAt", "in", times)).toEqual([])
+      expect(await find("createdAt", "in", [...times, createdAt])).toContain("a")
+    })
+
     it("needs a list for in and not_in", async () => {
       await expect(
         adapter.findMany({ model: "comment", where: [{ field: "subjectId", operator: "in", value: "x" }] })
@@ -296,6 +339,285 @@ describe.each(databases)("drizzleAdapter on $name", ({ connect, dispose, unavail
     })
   })
 
+  describe("conditions on a value inside a json field", () => {
+    beforeEach(async () => {
+      await addComment({ id: "a", metadata: { level: "beginner", seats: 1, open: true, "skill level": "low" } })
+      await addComment({ id: "b", metadata: { level: "Beginner", seats: 2.5, open: false } })
+      await addComment({ id: "c", metadata: { level: 'it\'s "new" ü', seats: "1", nested: { level: "beginner" } } })
+      await addComment({ id: "d", metadata: { level: null, open: 1 } })
+      await addComment({ id: "e", metadata: ["level", "beginner"] })
+      await addComment({ id: "f" })
+    })
+
+    it.each([
+      ["text, with its capitals", { path: "level", value: "beginner" }, ["a"]],
+      ["text with quotes and accents", { path: "level", value: 'it\'s "new" ü' }, ["c"]],
+      ["a number, not the text or true", { path: "seats", value: 1 }, ["a"]],
+      ["a decimal", { path: "seats", value: 2.5 }, ["b"]],
+      ["the text of a number", { path: "seats", value: "1" }, ["c"]],
+      ["true, not 1", { path: "open", value: true }, ["a"]],
+      ["false", { path: "open", value: false }, ["b"]],
+      ["1, not true", { path: "open", value: 1 }, ["d"]],
+      ["any of several values", { path: "level", operator: "in", value: ["beginner", "Beginner", 7] }, ["a", "b"]],
+      ["none of no values", { path: "level", operator: "in", value: [] }, []],
+      ["a key with a space", { path: "skill level", value: "low" }, ["a"]],
+      ["a key that isn't there", { path: "studio", value: "downtown" }, []]
+    ] as const)("finds %s", async (_, condition, expected) => {
+      const rows = await adapter.findMany({
+        model: "comment",
+        where: [{ field: "metadata", ...condition }],
+        sortBy: { field: "id", direction: "asc" }
+      })
+      expect(ids(rows)).toEqual(expected)
+    })
+
+    it("finds a value however its JSON was written", async ({ skip }) => {
+      skip(name === "MySQL dialect on SQLite", "MySQL reads JSON when it's stored, and here it's stored as text")
+      const written = String.raw`{ "level": "\u0062eginner", "seats": 1.0, "open" : true }`
+      const text = database.provider === "mysql" ? written.replaceAll("\\", "\\\\") : written
+      const { comment } = database.schema as Record<string, unknown>
+      const update = database.db.update as (table: unknown) => { set(values: Record<string, SQL>): Promise<unknown> }
+      await update.call(database.db, comment).set({ metadata: sql`${sql.raw(`'${text}'`)}` })
+      const count = async (path: string, value: string | number | boolean) =>
+        adapter.count({ model: "comment", where: [{ field: "metadata", path, value }] })
+      expect([await count("level", "beginner"), await count("seats", 1), await count("open", true)]).toEqual([6, 6, 6])
+      expect([await count("level", "Beginner"), await count("seats", "1"), await count("open", 1)]).toEqual([0, 0, 0])
+    })
+
+    it("finds any of several values of different types", async () => {
+      const find = async (path: string, value: (string | number | boolean)[]) =>
+        ids(
+          await adapter.findMany({
+            model: "comment",
+            where: [{ field: "metadata", path, operator: "in", value }],
+            sortBy: { field: "id", direction: "asc" }
+          })
+        )
+      expect(await find("seats", ["1", 2.5])).toEqual(["b", "c"])
+      expect(await find("open", [false, 1])).toEqual(["b", "d"])
+      expect(await find("open", ["true", 0])).toEqual([])
+    })
+
+    it("joins them with other conditions, also in writes", async () => {
+      expect(
+        await adapter.updateMany({
+          model: "comment",
+          where: [
+            { field: "subjectId", value: "post" },
+            { field: "metadata", path: "level", value: "Beginner", connector: "OR" },
+            { field: "metadata", path: "open", value: 1, connector: "OR" }
+          ],
+          update: { score: 9 }
+        })
+      ).toBe(2)
+      expect(await adapter.count({ model: "comment", where: [{ field: "score", value: 9 }] })).toBe(2)
+    })
+
+    it("refuses what it can't compare", async () => {
+      const find = async (condition: object) =>
+        adapter.findMany({ model: "comment", where: [{ field: "metadata", ...condition } as JsonWhere] })
+      await expect(find({ field: "body", path: "level", value: "x" })).rejects.toThrow("Only json fields")
+      await expect(find({ path: 'a"b', value: "x" })).rejects.toThrow("has a quote or a backslash")
+      await expect(find({ path: "level", value: ["x"] })).rejects.toThrow('needs the "in" operator')
+      await expect(find({ path: "level", operator: "in", value: "x" })).rejects.toThrow("needs a list of values")
+      await expect(find({ path: "level", value: null })).rejects.toThrow("only be compared with text")
+      await expect(find({ path: "level", operator: "in", value: [undefined] })).rejects.toThrow("only be compared")
+    })
+  })
+
+  describe("conditions on another row", () => {
+    beforeEach(async () => {
+      await addComment({ id: "a", subjectId: "x", metadata: { level: "beginner" }, authorName: "Ada" })
+      await addComment({ id: "b", subjectId: "x" })
+      await addComment({ id: "c", subjectId: "y" })
+      await adapter.createMany({
+        model: "reaction",
+        data: [
+          { id: "r1", commentId: "a", emoji: "+1" },
+          { id: "r2", commentId: "a", emoji: "eyes" },
+          { id: "r3", commentId: "b", emoji: "+1" }
+        ]
+      })
+    })
+
+    it("finds rows by the one they point to", async () => {
+      const find = async (matches: readonly Where[]) =>
+        ids(
+          await adapter.findMany({
+            model: "reaction",
+            where: [{ field: "commentId", matches }],
+            sortBy: { field: "id", direction: "asc" }
+          })
+        )
+      expect(await find([{ field: "author", value: "Ada" }])).toEqual(["r1", "r2"])
+      expect(await find([{ field: "metadata", path: "level", value: "beginner" }])).toEqual(["r1", "r2"])
+      expect(await find([{ field: "subjectId", value: "y" }])).toEqual([])
+    })
+
+    it("finds rows by those that point to them, each once", async () => {
+      const find = async (matches: readonly Where[]) =>
+        ids(
+          await adapter.findMany({
+            model: "comment",
+            where: [
+              { field: "subjectId", value: "x" },
+              { from: "reaction", field: "commentId", matches }
+            ],
+            sortBy: { field: "id", direction: "asc" }
+          })
+        )
+      expect(await find([])).toEqual(["a", "b"])
+      expect(await find([{ field: "emoji", value: "eyes" }])).toEqual(["a"])
+      expect(await find([{ field: "emoji", operator: "in", value: ["+1", "eyes"] }])).toEqual(["a", "b"])
+    })
+
+    it("follows rows through others, also back to the same table", async () => {
+      // Reactions to comments that someone also looked at.
+      const looked: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "eyes" }] }
+      const where: Where[] = [
+        { field: "emoji", value: "+1" },
+        { field: "commentId", matches: [looked] }
+      ]
+      expect(ids(await adapter.findMany({ model: "reaction", where }))).toEqual(["r1"])
+      expect(await adapter.count({ model: "reaction", where })).toBe(1)
+    })
+
+    it("works in writes", async () => {
+      const reacted: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "eyes" }] }
+      const [updated, changed] = await adapter.batch([
+        { type: "update", model: "comment", where: [reacted], update: { body: "Seen" } },
+        {
+          type: "updateMany",
+          model: "comment",
+          where: [{ from: "reaction", field: "commentId", matches: [] }],
+          update: { pinned: true }
+        }
+      ])
+      expect(updated).toMatchObject({ id: "a", body: "Seen" })
+      expect(changed).toBe(2)
+      expect(
+        await adapter.deleteMany({
+          model: "reaction",
+          where: [{ field: "commentId", matches: [{ field: "subjectId", value: "x" }] }]
+        })
+      ).toBe(3)
+    })
+
+    it("changes and deletes by conditions that lead back to the same table", async () => {
+      const looked: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "eyes" }] }
+      const where: Where[] = [
+        { field: "emoji", value: "+1" },
+        { field: "commentId", matches: [looked] }
+      ]
+      expect(await adapter.updateMany({ model: "reaction", where, update: { emoji: "heart" } })).toBe(1)
+      expect(ids(await adapter.findMany({ model: "reaction", where: [{ field: "emoji", value: "heart" }] }))).toEqual([
+        "r1"
+      ])
+      const [deleted] = await adapter.batch([
+        { type: "deleteMany", model: "reaction", where: [{ field: "commentId", matches: [looked] }] }
+      ])
+      expect(deleted).toBe(2)
+      expect(ids(await adapter.findMany({ model: "reaction" }))).toEqual(["r3"])
+    })
+
+    it("needs a reference between the two", async () => {
+      await expect(
+        adapter.findMany({ model: "comment", where: [{ field: "subjectId", matches: [] }] })
+      ).rejects.toThrow('The "subjectId" field of the "comment" model doesn\'t reference another row')
+      await expect(
+        adapter.findMany({ model: "reaction", where: [{ from: "reaction", field: "commentId", matches: [] }] })
+      ).rejects.toThrow('The "commentId" field of the "reaction" model doesn\'t reference the "reaction" model')
+    })
+  })
+
+  describe("matchAny", () => {
+    const at = (day: number) => new Date(Date.UTC(2026, 0, day))
+    const mine: Where[] = [{ field: "authorName", value: "Ada" }]
+    const pinned: Where[] = [{ field: "pinned", value: true }]
+
+    it("takes a long list for every way, within what D1 binds", async () => {
+      const subjects = ["y", ...Array.from({ length: 60 }, (_, index) => `subject${index}`)]
+      const rows = await adapter.findMany({
+        model: "comment",
+        where: [{ field: "subjectId", operator: "in", value: subjects }],
+        matchAny: [mine, pinned, [{ field: "body", value: "6" }]]
+      })
+      expect(ids(rows)).toEqual(["f"])
+    })
+
+    beforeEach(async () => {
+      await adapter.createMany({
+        model: "comment",
+        data: [
+          { id: "a", subjectId: "x", body: "1", authorName: "Ada", createdAt: at(1) },
+          { id: "b", subjectId: "x", body: "2", pinned: true, createdAt: at(2) },
+          { id: "c", subjectId: "x", body: "3", createdAt: at(3) },
+          { id: "d", subjectId: "x", body: "4", authorName: "Ada", pinned: true, createdAt: at(4) },
+          { id: "e", subjectId: "x", body: "5", pinned: true, createdAt: at(4) },
+          { id: "f", subjectId: "y", body: "6", authorName: "Ada", createdAt: at(5) }
+        ]
+      })
+    })
+
+    it("finds what matches any of the lists once, in order", async () => {
+      const rows = await adapter.findMany({
+        model: "comment",
+        where: [{ field: "subjectId", value: "x" }],
+        matchAny: [mine, pinned],
+        sortBy: { field: "createdAt", direction: "desc" }
+      })
+      expect(ids(rows).sort()).toEqual(["a", "b", "d", "e"])
+      expect(rows.map(({ createdAt }) => (createdAt as Date).getTime())).toEqual(
+        [4, 4, 2, 1].map((n) => at(n).getTime())
+      )
+      expect(rows.find(({ id }) => id === "d")).toMatchObject({ body: "4", pinned: true, authorName: "Ada" })
+    })
+
+    it.each(["asc", "desc"] as const)("pages through all of it, %s", async (direction) => {
+      const sortBy = [
+        { field: "createdAt", direction },
+        { field: "id", direction }
+      ] as const
+      const found: unknown[] = []
+      let after: Row | undefined
+      for (;;) {
+        const page = await adapter.findMany({
+          model: "comment",
+          matchAny: [mine, pinned, [{ field: "id", value: "a" }]],
+          sortBy,
+          after,
+          limit: 2,
+          select: ["id", "createdAt"]
+        })
+        found.push(...ids(page))
+        after = page.at(-1)
+        if (page.length < 2) {
+          break
+        }
+      }
+      const all = ["a", "b", "d", "e", "f"]
+      expect(found).toEqual(direction === "asc" ? all : all.reverse())
+    })
+
+    it("takes a limit with an offset, or either alone", async () => {
+      const matchAny = [mine, pinned]
+      const sortBy = { field: "id", direction: "asc" } as const
+      expect(ids(await adapter.findMany({ model: "comment", matchAny, sortBy, limit: 2, offset: 1 }))).toEqual([
+        "b",
+        "d"
+      ])
+      expect(ids(await adapter.findMany({ model: "comment", matchAny, sortBy, offset: 2 }))).toEqual(["d", "e", "f"])
+      expect(await adapter.findMany({ model: "comment", matchAny, limit: 3 })).toHaveLength(3)
+    })
+
+    it("takes one list, a list that matches everything, and none", async () => {
+      const sortBy = { field: "id", direction: "asc" } as const
+      expect(ids(await adapter.findMany({ model: "comment", matchAny: [pinned], sortBy }))).toEqual(["b", "d", "e"])
+      expect(await adapter.findMany({ model: "comment", matchAny: [pinned, []] })).toHaveLength(6)
+      expect(await adapter.findMany({ model: "comment", matchAny: [] })).toEqual([])
+    })
+  })
+
   describe("update, updateMany and deleteMany", () => {
     beforeEach(async () => {
       await addComment({ id: "a", subjectId: "x" })
@@ -384,7 +706,7 @@ describe.each(databases)("drizzleAdapter on $name", ({ connect, dispose, unavail
       ])
       expect(results).toEqual([
         expect.objectContaining({ id: "a", score: 0 }),
-        { id: "r", commentId: "a", emoji: "+1" },
+        { id: "r", commentId: "a", emoji: "+1", place: null },
         expect.objectContaining({ id: "a", score: 2 }),
         expect.objectContaining({ id: "a", body: "Edited", score: 2 }),
         null,
@@ -424,6 +746,23 @@ describe.each(databases)("drizzleAdapter on $name", ({ connect, dispose, unavail
         ])
       ).rejects.toThrow(duplicateId)
       expect(await adapter.count({ model: "comment" })).toBe(24)
+    })
+
+    it("lets one write take a unique number, and any number leave it empty", async () => {
+      await addComment({ id: "a" })
+      const react = async (place: number | null) =>
+        adapter.batch([
+          { type: "create", model: "reaction", data: { commentId: "a", emoji: "+1", place } },
+          { type: "incrementOne", model: "comment", where: [{ field: "id", value: "a" }], increment: { score: 1 } }
+        ])
+      await react(null)
+      await react(null)
+      const results = await Promise.allSettled([react(1), react(1), react(1)])
+      expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1)
+      expect(await adapter.count({ model: "reaction" })).toBe(3)
+      expect(await adapter.findOne({ model: "comment", where: [{ field: "id", value: "a" }] })).toMatchObject({
+        score: 3
+      })
     })
 
     it("runs a single write and no writes", async () => {

@@ -28,6 +28,80 @@ export function escapedLike(
   return sql`${column} LIKE ${pattern} ESCAPE ${escape}`
 }
 
+/**
+ * Finds text in a SQLite column without LIKE, whose pattern can only be 50 bytes long on Cloudflare D1. It also ignores
+ * the case of ASCII letters, even where it should count.
+ */
+export function sqliteTextMatch(
+  column: Column,
+  text: string,
+  position: "contains" | "starts_with" | "ends_with",
+  mode: "sensitive" | "insensitive"
+): SQL {
+  const inside = mode === "insensitive" ? sql`LOWER(${column})` : sql`${column}`
+  const wanted = mode === "insensitive" ? sql`LOWER(${text})` : sql`${text}`
+  switch (position) {
+    case "contains":
+      return sql`INSTR(${inside}, ${wanted}) > 0`
+    case "starts_with":
+      return sql`SUBSTR(${inside}, 1, LENGTH(${text})) = ${wanted}`
+    case "ends_with":
+      return sql`LENGTH(${column}) >= LENGTH(${text}) AND SUBSTR(${inside}, LENGTH(${column}) - LENGTH(${text}) + 1) = ${wanted}`
+  }
+}
+
+/** Compares a value at the top of a JSON column with some others, by type as well: `1` is neither `"1"` nor `true`. */
+export function jsonValueIn(
+  column: Column,
+  path: string,
+  values: readonly (string | number | boolean)[],
+  provider: Provider
+): SQL {
+  if (values.length === 0) {
+    return sql`false`
+  }
+  if (provider === "sqlite") {
+    return sqliteJsonValueIn(column, `$."${path}"`, values)
+  }
+  const texts = values.map((value) => JSON.stringify(value))
+  if (provider === "mysql") {
+    // MySQL's IN doesn't compare JSON values.
+    const found = sql`JSON_EXTRACT(${column}, ${`$."${path}"`})`
+    const equal = texts.map((text) => sql`${found} = CAST(${text} AS JSON)`)
+    return sql`(${sql.join(equal, sql` OR `)})`
+  }
+  const wanted = texts.map((text) => sql`${text}::jsonb`)
+  return sql`(${column}::jsonb -> ${path}::text) IN (${sql.join(wanted, sql`, `)})`
+}
+
+/**
+ * SQLite reads `true` as 1, and keeps a value as it was written, such as `1.0`. So a value is compared once it's read,
+ * with others of its own type.
+ */
+function sqliteJsonValueIn(column: Column, path: string, values: readonly (string | number | boolean)[]): SQL {
+  const type = sql`JSON_TYPE(${column}, ${path})`
+  const list = (some: readonly unknown[]) =>
+    sql.join(
+      some.map((value) => sql`${value}`),
+      sql`, `
+    )
+  const isOneOf = (types: SQL, some: readonly unknown[]) =>
+    some.length === 0 ? [] : [sql`(${type} IN (${types}) AND (${column} ->> ${path}) IN (${list(some)}))`]
+  const named = values.filter((value) => typeof value === "boolean").map(String)
+  const found = [
+    ...isOneOf(
+      sql`'text'`,
+      values.filter((value) => typeof value === "string")
+    ),
+    ...isOneOf(
+      sql`'integer', 'real'`,
+      values.filter((value) => typeof value === "number")
+    ),
+    ...(named.length === 0 ? [] : [sql`${type} IN (${list(named)})`])
+  ]
+  return sql`(${sql.join(found, sql` OR `)})`
+}
+
 /** Case-insensitive IN for strings. */
 export function insensitiveInArray(column: Column, values: readonly string[]): SQL {
   if (values.length === 0) {

@@ -25,7 +25,8 @@ those files too.
 - `findMany` sorts on several fields and takes an `after` cursor.
 - `countGroups`, `batch` and `createMany` are new.
 - `update` changes the first matching row only, the way `incrementOne` already did.
-- `contains`, `starts_with` and `ends_with` escape `%`, `_` and `\` in the value.
+- `contains`, `starts_with` and `ends_with` escape `%`, `_` and `\` in the value, and don't use `LIKE` on SQLite.
+- A `where` can compare a value inside a `json` field and look at another row, and `findMany` takes `matchAny`.
 - JSON and list values are encoded only for columns that store plain text (`src/json-columns.ts`). Upstream encoded them
   for every database except PostgreSQL, so the JSON-mode text that generated SQLite schemas use, and MySQL's `json`
   column, stored a JSON string of the JSON.

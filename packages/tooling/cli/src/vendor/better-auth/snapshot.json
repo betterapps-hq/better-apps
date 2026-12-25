@@ -29,7 +29,7 @@
     },
     "packages/core/src/db/database-index.ts": {
       "upstream": "f93512de6a82de95e06cd789309d8e10b70509222b738b6a78952d910202cb55",
-      "vendored": "b9ac05546f1b280f9d1dc41e54e526f59505e8ec37769522efe7f096fcc7298a"
+      "vendored": "01d39d86bcbdb94d3a9effafad4d64d9f578b0e37fc84e13d49caa37db075360"
     },
     "packages/core/src/utils/string.ts": {
       "upstream": "977205a86cf405b41d9e5bddb2a094a1489b99de20c1173c75abfa7540d5a7b5",

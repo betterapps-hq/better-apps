@@ -16,18 +16,57 @@ export type WhereOperator =
   | "starts_with"
   | "ends_with"
 
-/**
- * One condition on a field. Conditions joined with `AND`, the default, must all match. Those joined with `OR` match
- * when any of them does, and a list with both needs both groups to match.
- */
-export interface Where {
+/** A condition on a field of the row. */
+export interface FieldWhere {
   field: string
+  path?: undefined
+  matches?: undefined
   value: FieldValue | readonly FieldValue[]
   operator?: WhereOperator | undefined
   connector?: "AND" | "OR" | undefined
   /** Compares strings without regard to case. The default is `sensitive`. */
   mode?: "sensitive" | "insensitive" | undefined
 }
+
+/** A value inside a `json` field that a condition can compare. */
+export type JsonScalar = string | number | boolean
+
+/**
+ * A condition on a value inside a `json` field, such as `{ field: "data", path: "level", value: "beginner" }`. Values
+ * keep their types, so `1` doesn't match `"1"` or `true`. A row without the value doesn't match.
+ */
+export interface JsonWhere {
+  /** The `json` field. */
+  field: string
+  /** The value's key, at the top of the JSON. */
+  path: string
+  matches?: undefined
+  value: JsonScalar | readonly JsonScalar[]
+  operator?: "eq" | "in" | undefined
+  connector?: "AND" | "OR" | undefined
+}
+
+/**
+ * A condition on another row that a reference joins to this one. `{ field: "projectId", matches: […] }` matches tasks
+ * whose project does. With `from`, it's a row that points here: `{ from: "task", field: "projectId", matches: […] }`
+ * matches projects with at least one such task.
+ */
+export interface RelatedWhere {
+  /** The field with the `references`, on this row, or on the `from` model's. */
+  field: string
+  /** The model whose rows point to this one. */
+  from?: string | undefined
+  path?: undefined
+  /** What the other row has to match. */
+  matches: readonly Where[]
+  connector?: "AND" | "OR" | undefined
+}
+
+/**
+ * One condition. Conditions joined with `AND`, the default, must all match. Those joined with `OR` match when any of
+ * them does, and a list with both needs both groups to match.
+ */
+export type Where = FieldWhere | JsonWhere | RelatedWhere
 
 /** One key of a sort order. */
 export interface SortBy {
@@ -87,10 +126,15 @@ export interface DatabaseAdapter {
    * Lists rows. `sortBy` may name several keys. `after` holds the sort keys' values from the last row of the previous
    * page and returns the rows that follow it in that order, so rows that tie on the first key are never skipped or
    * repeated. Every sort key must be non-null for `after` to work.
+   *
+   * `matchAny` is for rows that can match in several ways, such as what someone made or what's shared with them. A row
+   * matches `where` and at least one of these lists. Each list is looked up by itself, so it can use its own index, and
+   * a row that several of them find is returned once.
    */
   findMany<T extends Row = Row>(input: {
     model: string
     where?: readonly Where[] | undefined
+    matchAny?: readonly (readonly Where[])[] | undefined
     sortBy?: SortBy | readonly SortBy[] | undefined
     after?: Row | undefined
     limit?: number | undefined

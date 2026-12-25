@@ -1,12 +1,15 @@
 // Forked from Better Auth's drizzle-adapter/src/drizzle-adapter.ts. It builds the Drizzle queries for the factory and
-// adds cursors on several columns, grouped counts, atomic batches and createMany. See docs/fork.md for what changed.
+// adds cursors on several columns, grouped counts, atomic batches, createMany, and conditions on JSON values and other
+// rows. See docs/fork.md for what changed.
 import type { DatabaseAdapterFactory, Row, WriteResult } from "better-apps"
 import {
+  aliasedTable,
   and,
   asc,
   count,
   desc,
   eq,
+  exists,
   getTableColumns,
   gt,
   gte,
@@ -40,7 +43,9 @@ import {
   insensitiveEq,
   insensitiveInArray,
   insensitiveNe,
-  insensitiveNotInArray
+  insensitiveNotInArray,
+  jsonValueIn,
+  sqliteTextMatch
 } from "./query-builders.js"
 
 /** A Drizzle database for PostgreSQL, MySQL or SQLite, including Cloudflare D1. */
@@ -93,6 +98,7 @@ interface Query extends PromiseLike<unknown> {
 
 interface Database {
   select(fields?: Record<string, unknown>): Query
+  selectDistinct(fields: Record<string, unknown>): Query
   insert(table: Table): Query
   update(table: Table): Query
   delete(table: Table): Query
@@ -103,6 +109,8 @@ interface Database {
 
 // Cloudflare D1 binds at most 100 parameters per statement, so multi-row SQLite inserts stay under it.
 const maxSqliteParameters = 100
+// A longer list of values is one parameter in SQLite, since a statement can hold the same list several times.
+const maxSqliteListed = 4
 const maxRowsPerInsert = 1000
 
 const isJsonField = (type: unknown) => type === "json" || type === "string[]" || type === "number[]"
@@ -188,23 +196,67 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     return column
   }
 
-  function condition(table: Table, name: string, { column: key, value, operator, mode }: ColumnWhere): SQL {
-    const column = getColumn(table, name, key)
+  // A condition on another row. The other table gets an alias, since it can be the same one. The row this one points to
+  // is looked up by its id, as an EXISTS. Rows that point here are found first, by their own conditions, as an IN: there
+  // can be many of this row's kind and few of theirs, such as the projects someone commented on.
+  function relatedCondition(column: Column, where: Extract<ColumnWhere, { type: "related" }>, depth: number): SQL {
+    const other = aliasedTable(getTable(where.table), `related${depth}`)
+    const related = getColumn(other, where.table, where.relatedColumn)
+    const matches = whereClause(other, where.table, where.where, depth + 1)
+    if (where.isPointedTo) {
+      const found = root.select({ found: related }).from(other).where(matches) as unknown as SQL
+      return sql`${column} in ${found}`
+    }
+    return exists(
+      root
+        .select({ found: sql`1` })
+        .from(other)
+        .where(and(eq(related, column), matches)) as unknown as SQL
+    )
+  }
+
+  // The values of an `in` or `not_in`, each its own parameter, or for a long list in SQLite one JSON text with them all.
+  function listed(column: Column, values: unknown[]): unknown[] | SQL {
+    if (provider !== "sqlite" || values.length <= maxSqliteListed) {
+      return values
+    }
+    const bound = values.map((value) => (value === null ? null : column.mapToDriverValue(value)))
+    const isPlain = bound.every((value) => value === null || typeof value === "string" || Number.isSafeInteger(value))
+    return isPlain ? sql`(select value from json_each(${JSON.stringify(bound)}))` : values
+  }
+
+  function condition(table: Table, name: string, where: ColumnWhere, depth: number): SQL {
+    const column = getColumn(table, name, where.column)
+    if (where.type === "related") {
+      return relatedCondition(column, where, depth)
+    }
+    if (where.type === "json") {
+      return jsonValueIn(column, where.path, where.values, provider)
+    }
+    const { value, operator, mode } = where
     const insensitive =
       mode === "insensitive" &&
       (typeof value === "string" || (Array.isArray(value) && value.every((item) => typeof item === "string")))
     const likeMode = insensitive ? "insensitive" : "sensitive"
     switch (operator) {
       case "in":
-        return insensitive ? insensitiveInArray(column, value as string[]) : inArray(column, value as unknown[])
+        return insensitive
+          ? insensitiveInArray(column, value as string[])
+          : inArray(column, listed(column, value as unknown[]) as SQL)
       case "not_in":
-        return insensitive ? insensitiveNotInArray(column, value as string[]) : notInArray(column, value as unknown[])
+        return insensitive
+          ? insensitiveNotInArray(column, value as string[])
+          : notInArray(column, listed(column, value as unknown[]) as SQL)
       case "contains":
-        return escapedLike(column, `%${escapeLikePattern(String(value))}%`, provider, likeMode)
       case "starts_with":
-        return escapedLike(column, `${escapeLikePattern(String(value))}%`, provider, likeMode)
-      case "ends_with":
-        return escapedLike(column, `%${escapeLikePattern(String(value))}`, provider, likeMode)
+      case "ends_with": {
+        if (provider === "sqlite") {
+          return sqliteTextMatch(column, String(value), operator, likeMode)
+        }
+        const text = escapeLikePattern(String(value))
+        const pattern = `${operator === "starts_with" ? "" : "%"}${text}${operator === "ends_with" ? "" : "%"}`
+        return escapedLike(column, pattern, provider, likeMode)
+      }
       case "lt":
         return lt(column, value)
       case "lte":
@@ -227,10 +279,25 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   }
 
   // Conditions joined with AND must all match, and when there are OR conditions, at least one of them must too.
-  function whereClause(table: Table, name: string, where: readonly ColumnWhere[]): SQL | undefined {
-    const all = where.filter((item) => item.connector === "AND").map((item) => condition(table, name, item))
-    const any = where.filter((item) => item.connector === "OR").map((item) => condition(table, name, item))
+  function whereClause(table: Table, name: string, where: readonly ColumnWhere[], depth = 0): SQL | undefined {
+    const all = where.filter((item) => item.connector === "AND").map((item) => condition(table, name, item, depth))
+    const any = where.filter((item) => item.connector === "OR").map((item) => condition(table, name, item, depth))
     return and(...all, any.length ? or(...any) : undefined)
+  }
+
+  // MySQL can't change a table that a condition of the same write reads, which one on another row can lead back to. The
+  // rows are found first, and DISTINCT keeps MySQL from joining the two steps into one again.
+  function mysqlWriteClause(table: Table, name: string, where: readonly ColumnWhere[]): SQL | undefined {
+    const clause = whereClause(table, name, where)
+    if (!where.some(({ type }) => type === "related")) {
+      return clause
+    }
+    const id = getColumn(table, name, "id")
+    const found = root
+      .selectDistinct({ id: sql`${id}`.as("id") })
+      .from(table)
+      .where(clause) as unknown as SQL
+    return sql`${id} in (select ${sql.identifier("id")} from ${found} as ${sql.identifier("found")})`
   }
 
   // Rows after a cursor: for some sort key, every earlier key equals the cursor's value and this key passes it.
@@ -243,6 +310,55 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         )
       )
     )
+  }
+
+  // SQLite and MySQL accept OFFSET only after LIMIT.
+  const limitFor = (limit: number | undefined, offset: number | undefined) =>
+    limit ?? (offset !== undefined && provider !== "pg" ? Number.MAX_SAFE_INTEGER : undefined)
+
+  const order = (key: ColumnSort, column: Column | SQL) => (key.direction === "desc" ? desc : asc)(column)
+
+  // The ids of the rows that match any of several clauses, as a UNION of a query for each. Written as one query with OR,
+  // databases tend to read far more rows than match. Each query stops at the page's last row, and so does the union.
+  function idsOfAny(
+    table: Table,
+    name: string,
+    clauses: readonly (SQL | undefined)[],
+    {
+      sortBy,
+      limit,
+      offset
+    }: { sortBy: readonly ColumnSort[]; limit?: number | undefined; offset?: number | undefined }
+  ): SQL {
+    const id = getColumn(table, name, "id")
+    // Sort keys are selected under positional names, which the union can sort by.
+    const keys = sortBy.map((key, index) => [`key${index}`, getColumn(table, name, key.column)] as const)
+    const fields = {
+      id: sql`${id}`.as("id"),
+      ...Object.fromEntries(keys.map(([alias, column]) => [alias, sql`${column}`.as(alias)]))
+    }
+    const last = limit === undefined ? undefined : limit + (offset ?? 0)
+    const parts = clauses.map((clause, index) => {
+      let query = root.select(fields).from(table).where(clause)
+      if (last !== undefined) {
+        query = sortBy.length ? query.orderBy(...sortBy.map((key, j) => order(key, keys[j]![1]))) : query
+        query = query.limit(last)
+      }
+      return sql`select * from ${query as unknown as SQL} as ${sql.identifier(`part${index}`)}`
+    })
+    const most = limitFor(limit, offset)
+    const sorted =
+      sortBy.length && (limit !== undefined || offset !== undefined)
+        ? sql` order by ${sql.join(
+            sortBy.map((key, index) => order(key, sql`${sql.identifier(`key${index}`)}`)),
+            sql`, `
+          )}`
+        : undefined
+    const page = sql`${sorted}${most === undefined ? undefined : sql` limit ${most}`}${
+      offset === undefined ? undefined : sql` offset ${offset}`
+    }`
+    const union = sql`${sql.join(parts, sql` union `)}${page}`
+    return sql`${id} in (select ${sql.identifier("id")} from (${union}) as ${sql.identifier("found")})`
   }
 
   function selection(table: Table, name: string, select: readonly string[] | undefined) {
@@ -403,23 +519,30 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
             .limit(1)
         )
       },
-      async findMany({ table: name, where, sortBy, after, limit, offset, select }) {
+      async findMany({ table: name, where, matchAny, sortBy, after, limit, offset, select }) {
         const table = getTable(name)
         const clause = and(whereClause(table, name, where), after ? afterClause(table, name, sortBy, after) : undefined)
+        if (matchAny && matchAny.length > 1) {
+          const clauses = matchAny.map((list) => and(clause, whereClause(table, name, list)))
+          const found = idsOfAny(table, name, clauses, { sortBy, limit, offset })
+          const query = database
+            .select(selection(table, name, select))
+            .from(table)
+            .where(found)
+          return (await (sortBy.length
+            ? query.orderBy(...sortBy.map((key) => order(key, getColumn(table, name, key.column))))
+            : query)) as Row[]
+        }
         let query = database
           .select(selection(table, name, select))
           .from(table)
-          .where(clause)
+          .where(and(clause, matchAny?.[0] && whereClause(table, name, matchAny[0])))
         if (sortBy.length) {
-          query = query.orderBy(
-            ...sortBy.map((key) => (key.direction === "desc" ? desc : asc)(getColumn(table, name, key.column)))
-          )
+          query = query.orderBy(...sortBy.map((key) => order(key, getColumn(table, name, key.column))))
         }
-        if (limit !== undefined) {
-          query = query.limit(limit)
-        } else if (offset !== undefined && provider !== "pg") {
-          // SQLite and MySQL accept OFFSET only after LIMIT.
-          query = query.limit(Number.MAX_SAFE_INTEGER)
+        const most = limitFor(limit, offset)
+        if (most !== undefined) {
+          query = query.limit(most)
         }
         if (offset !== undefined) {
           query = query.offset(offset)
@@ -468,7 +591,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
             await database
               .update(table)
               .set(write.update)
-              .where(whereClause(table, write.table, write.where))
+              .where(mysqlWriteClause(table, write.table, write.where))
           )
         }
         return ((await writeQuery(database, { type: "updateMany", ...write })) as Row[]).length
@@ -484,7 +607,9 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       async deleteMany(write) {
         if (provider === "mysql") {
           const table = getTable(write.table)
-          return getAffectedRowCount(await database.delete(table).where(whereClause(table, write.table, write.where)))
+          return getAffectedRowCount(
+            await database.delete(table).where(mysqlWriteClause(table, write.table, write.where))
+          )
         }
         return ((await writeQuery(database, { type: "deleteMany", ...write })) as Row[]).length
       },
