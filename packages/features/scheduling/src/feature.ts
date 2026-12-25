@@ -1,7 +1,8 @@
 import { defineAction, defineFeature, type StandardSchemaV1 } from "better-apps"
+import { addSeriesAttendees } from "./addAttendees.js"
 import { answerRequest } from "./answerRequest.js"
 import { answerBookingEvent, answerInvitation } from "./answers.js"
-import { listAttendees, markAttendance } from "./attendees.js"
+import { listAttendees, listSeriesAttendees, markAttendance } from "./attendees.js"
 import { book } from "./book.js"
 import type { SchedulingCalls } from "./calls.js"
 import { cancelSeries } from "./cancelSeries.js"
@@ -117,6 +118,8 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       updateSeries: action("updateSeries", inputs.updateSeries, updateSeries),
       cancelSeries: action("cancelSeries", inputs.cancelSeries, cancelSeries),
       inviteToSeries: action("inviteToSeries", inputs.inviteToSeries, inviteToSeries),
+      listSeriesAttendees: action("listSeriesAttendees", inputs.listSeriesAttendees, listSeriesAttendees),
+      addSeriesAttendees: action("addSeriesAttendees", inputs.addSeriesAttendees, addSeriesAttendees),
       listBookings: action("listBookings", inputs.listBookings, listBookings),
       book: action("book", inputs.book, book),
       getBooking: action("getBooking", inputs.getBooking, getBooking),

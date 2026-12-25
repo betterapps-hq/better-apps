@@ -1,7 +1,9 @@
 // What each call takes and answers, typed by the app's own schemas.
 import type { ShownBooking } from "./access.js"
-import type { AttendeePage } from "./attendees.js"
+import type { AttendeePage, SeriesAttendeePage } from "./attendees.js"
 import type {
+  AddedPerson,
+  AddSeriesAttendeesInput,
   AnswerBookingEventInput,
   AnswerInvitationInput,
   AnswerRequestInput,
@@ -17,6 +19,7 @@ import type {
   InviteInput,
   InviteToSeriesInput,
   ListAttendeesInput,
+  ListSeriesAttendeesInput,
   ListBookingsInput,
   ListEventsInput,
   ListEventTypesInput,
@@ -119,6 +122,17 @@ export type SchedulingCalls<
   >
   cancelSeries: Call<CancelSeriesInput, SeriesAnswer<Data>>
   inviteToSeries: Call<InviteToSeriesInput, InviteAnswer<Fields>>
+  listSeriesAttendees: Call<ListSeriesAttendeesInput, SeriesAttendeePage>
+  addSeriesAttendees: Call<
+    AddSeriesAttendeesInput<DataInput<Fields, "additionalFields">>,
+    {
+      bookings: Booking<DataOf<Fields>>[]
+      /** Who was in it, had asked to be, or was invited, as they were sent. They aren't told again. */
+      alreadyIn: AddedPerson[]
+      /** Who didn't fit, as they were sent. */
+      noRoom: AddedPerson[]
+    }
+  >
   listBookings: Call<
     ListBookingsInput<Data, Fields> | undefined,
     { bookings: BookingAnswer<Data, Fields>[]; cursor: string | null }

@@ -125,12 +125,15 @@ const noData = (value: unknown, name: string) =>
 export async function checkData(
   schema: AppSchema,
   value: unknown,
-  name: "data" | "additionalFields"
+  name: "data" | "additionalFields",
+  /** Where the input has it, when that isn't at the top. */
+  inside: readonly (string | number)[] = []
 ): Promise<AppData> {
   if (!schema) {
     return noData(value, name)
   }
-  const data = await check(schema, value ?? {}, { path: [name], message: `The \`${name}\` isn't valid.` })
+  const path = [...inside, name]
+  const data = await check(schema, value ?? {}, { path, message: `The \`${name}\` isn't valid.` })
   if (!isJson(data)) {
     throw new Error(`The scheduling \`${name}\` schema has to return JSON. Check a date with \`z.iso.datetime()\`.`)
   }

@@ -1,5 +1,5 @@
 export type { ShownBooking } from "./access.js"
-export type { AttendeePage } from "./attendees.js"
+export type { AttendeePage, SeriesAttendeePage } from "./attendees.js"
 export type {
   AnswerBookingEventInput,
   AnswerInvitationInput,

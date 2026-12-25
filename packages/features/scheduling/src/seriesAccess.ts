@@ -1,6 +1,16 @@
 // Who can see a series and what they can do with it. A date is an event, which goes by its own rules.
 import type { Where } from "better-apps"
-import { hideFor, isStaff, mustAnswer, ownPlaces, roleOf, seenSeries, sharesOf, type Standing } from "./access.js"
+import {
+  hideFor,
+  isStaff,
+  mustAnswer,
+  ownPlaces,
+  roleOf,
+  seenSeries,
+  seriesStandings,
+  sharesOf,
+  type Standing
+} from "./access.js"
 import type { Config } from "./config.js"
 import { engineOf, membersAmong, type Context, type Engine } from "./engine.js"
 import { notFound } from "./errors.js"
@@ -14,9 +24,8 @@ import {
   type Directory,
   type LoadedSeries
 } from "./load.js"
-import { whyNotSignUp } from "./notice.js"
+import { whyNotJoinClass, whyNotLeave, whyNotSignUp } from "./notice.js"
 import type { EventSeries, Viewer } from "./records.js"
-import { canManage } from "./rules.js"
 import { attendeeModel, eventModel, type AttendeeRow, type SeriesRow } from "./schema.js"
 import { toRights, toSeries } from "./views.js"
 
@@ -36,17 +45,11 @@ export type ShownSeries = { series: EventSeries; viewer: Viewer }
 async function standOf(engine: Engine, all: readonly LoadedSeries[], directory: Directory): Promise<OpenSeries[]> {
   const { actor, config } = engine
   const { canBook } = config.options
-  const isIn = ({ hostIds }: LoadedSeries) => actor !== null && hostIds.includes(actor.userId)
-  const orgId = all.find(isIn)?.series.orgId
-  const isMember =
-    actor !== null && orgId !== undefined && (await membersAmong(engine, [actor.userId], orgId)).has(actor.userId)
+  const standings = await seriesStandings(engine, all, directory)
   return Promise.all(
     all.map(async (loaded) => {
       const series = toSeries(loaded, directory)
-      const standing = {
-        isHost: isMember && isIn(loaded),
-        isManager: await canManage(engine, { series }, loaded.hostIds)
-      }
+      const standing = standings.get(loaded.series.id)!
       const isAllowed = isStaff(standing) || !canBook || (await canBook({ actor, series })) === true
       return { loaded, directory, standing, canBook: isAllowed, isByLink: false }
     })
@@ -91,10 +94,14 @@ async function readOwnDates(
   return loadLightly(engine, [...rows.values()])
 }
 
+/** The dates of a series that are on and haven't started: how many there are, and when the next one starts. */
+type Ahead = { count: number; next: Date | null }
+
 /** Counts the dates that can still be booked, by the series. */
-async function countAhead(engine: Engine, seriesIds: readonly string[]): Promise<(seriesId: string) => number> {
+async function countAhead(engine: Engine, seriesIds: readonly string[]): Promise<(seriesId: string) => Ahead> {
+  const none: Ahead = { count: 0, next: null }
   if (seriesIds.length === 0) {
-    return () => 0
+    return () => none
   }
   const groups = await engine.db.countGroups({
     model: eventModel,
@@ -103,10 +110,35 @@ async function countAhead(engine: Engine, seriesIds: readonly string[]): Promise
       ...isAhead(engine),
       { field: "startTime", operator: "gt", value: engine.now }
     ],
-    groupBy: ["seriesId"]
+    groupBy: ["seriesId"],
+    min: ["startTime"]
   })
-  const counts = new Map(groups.map(({ group, count }) => [group["seriesId"], count]))
-  return (seriesId) => counts.get(seriesId) ?? 0
+  const found = new Map(
+    groups.map(({ group, count, min }) => [group["seriesId"], { count, next: min?.["startTime"] as Date }])
+  )
+  return (seriesId) => found.get(seriesId) ?? none
+}
+
+/** What the caller can do with a class that's booked as a whole. `dates` are their places in it. */
+function wholeRights(
+  { now }: Engine,
+  { loaded: { series, crowd }, standing, canBook }: OpenSeries,
+  dates: readonly BookedEvent[],
+  { next }: Ahead
+): Pick<Viewer, "canBook" | "canReschedule" | "canCancel" | "canDecide"> {
+  const asking = { now, isStaff: isStaff(standing) }
+  const booking = dates[0]?.booking
+  const isInIt = booking !== undefined && booking.status !== "invited"
+  const isOpen = crowd !== null && whyNotJoinClass({ series, crowd, next }, asking) === null
+  return {
+    canBook: canBook && !isInIt && isOpen,
+    canReschedule: false,
+    canCancel:
+      series.status === "scheduled" &&
+      booking !== undefined &&
+      whyNotLeave({ booking, series, events: dates }, asking) === null,
+    canDecide: asking.isStaff && series.status === "scheduled" && crowd !== null && crowd.taken > crowd.coming
+  }
 }
 
 /** Shows some series as the caller sees them, in as many queries as for one. */
@@ -121,10 +153,11 @@ async function showAll(engine: Engine, orgId: string | undefined, all: readonly 
   const ahead = await countAhead(
     engine,
     all
-      .filter(({ loaded, canBook }) => canBook && ownIn(loaded.series).length > 0)
+      .filter(({ loaded: { series }, canBook }) => canBook && (series.bookedAsWhole || ownIn(series).length > 0))
       .map(({ loaded }) => loaded.series.id)
   )
-  return all.map(({ loaded, directory, standing, canBook }) => {
+  return all.map((opened) => {
+    const { loaded, directory, standing, canBook } = opened
     const { series } = loaded
     const isStaffHere = isStaff(standing)
     const dates = ownIn(series)
@@ -142,12 +175,13 @@ async function showAll(engine: Engine, orgId: string | undefined, all: readonly 
       viewer: {
         bookingId: dates[0]?.booking.id ?? null,
         role: roleOf({ isHost: standing.isHost, isBooker }),
-        canBook: canBook && isOpen && (!isBooker || booked.length < ahead(series.id)),
+        canBook: canBook && isOpen && (!isBooker || booked.length < ahead(series.id).count),
         canManage: isStaffHere,
         canReschedule: rights.some(({ canReschedule }) => canReschedule),
         canCancel: rights.some(({ canCancel }) => canCancel),
         canDecide: false,
-        mustAnswer: dates.some((date) => mustAnswer(engine, date, { isBooker }))
+        mustAnswer: dates.some((date) => mustAnswer(engine, date, { isBooker })),
+        ...(series.bookedAsWhole ? wholeRights(engine, opened, dates, ahead(series.id)) : {})
       }
     }
   })
@@ -160,7 +194,7 @@ export async function showSeries(
   rows: readonly SeriesRow[]
 ): Promise<ShownSeries[]> {
   const loaded = await loadSeries(
-    engine.db,
+    engine,
     rows.map(({ id }) => id)
   )
   const inOrder = rows.flatMap(({ id }) => loaded.find(({ series }) => series.id === id) ?? [])
@@ -174,7 +208,7 @@ export async function showSeries(
 /** Opens a series for whoever can see it: its hosts, whoever has a date of it, whom the app's rules let, and with a link. */
 export async function openSeries(engine: Engine, seriesId: string): Promise<OpenSeries> {
   const { actor, config, trusted } = engine
-  const [loaded] = await loadSeries(engine.db, [seriesId])
+  const [loaded] = await loadSeries(engine, [seriesId])
   if (!loaded) {
     return notFound("series")
   }

@@ -197,6 +197,7 @@ export function createInputs(limits: SchedulingLimits) {
     z.strictObject({ userId: id }),
     z.strictObject({ name: personName, email: email.optional() })
   ])
+  const added = { timeZone: timeZone.optional(), additionalFields: z.unknown().optional() }
   // Nobody is picked yet when a page sends an empty list.
   const attendeeIds = z
     .array(id)
@@ -420,6 +421,27 @@ export function createInputs(limits: SchedulingLimits) {
       fromEventId: id.optional(),
       people: invited,
       comment: note.optional()
+    }),
+    listSeriesAttendees: z.strictObject({
+      ...page,
+      seriesId: id,
+      status: oneOrMore(attendeeStatus).optional(),
+      answer: answered,
+      search: z.string().trim().max(200).optional()
+    }),
+    addSeriesAttendees: z.strictObject({
+      seriesId: id,
+      people: z
+        .array(
+          z.union([
+            z.strictObject({ userId: id, ...added }),
+            z
+              .strictObject({ name: personName.nullish(), email: email.nullish(), ...added })
+              .refine((one) => Boolean(one.name ?? one.email), "Give a name or an email address.")
+          ])
+        )
+        .min(1, "Name someone to add.")
+        .max(limits.peoplePerCall, `One call can add up to ${limits.peoplePerCall} people.`)
     }),
     listBookings: z
       .strictObject({

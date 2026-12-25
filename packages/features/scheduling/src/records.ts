@@ -138,10 +138,19 @@ export type ProposedTime = { startTime: Date; endTime: Date }
 export type Booking<AdditionalFields = unknown> = {
   id: string
   orgId: string | null
-  /** The first of `confirmed`, `pending`, `invited`, `declined` and `cancelled` that any of its dates has. */
+  /**
+   * The first of `confirmed`, `pending`, `invited`, `declined` and `cancelled` that any of its dates has. For a class
+   * booked as a whole, it's what they have in the class.
+   */
   status: BookingStatus
   /** What an answer names, while a host still has to confirm it. */
   requestId: string | null
+  /** For a class booked as a whole: until when a host can confirm it. Otherwise each date has its own. */
+  answerBy: Date | null
+  /** For a class booked as a whole: why it ended. Otherwise each date has its own. */
+  reason: string | null
+  /** For a class booked as a whole: who ended it. Otherwise each date has its own. */
+  endedBy: EndedBy | null
   userId: string | null
   name: string | null
   email: string | null

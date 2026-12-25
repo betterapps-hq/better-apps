@@ -130,6 +130,48 @@ describe("listBookings", () => {
     }
     expect(found).toEqual(vips)
   })
+
+  it("has the same bookings whichever way it's paged, near and far ahead", async () => {
+    const test = setup()
+    const klass = { durationMinutes: 60, capacity: 20, isPublic: true, timeZone: "Europe/London" }
+    const ofMaya: string[] = []
+    // Some start this week, and others months from now.
+    for (const [index, day] of ["01-05", "01-08", "01-14", "02-20", "05-01"].entries()) {
+      const repeats = { recurrence: `FREQ=WEEKLY;COUNT=${3 + index}`, bookedAsWhole: index % 2 === 1 }
+      const { seriesId } = await test.api.createEvent(
+        { ...klass, title: day, startTime: `2027-${day}T1${index}:00`, hosts: [{ userId: "maya" }], ...repeats },
+        test.as("ada")
+      )
+      ofMaya.push(seriesId!)
+      for (const name of ["a", "b", "c", "d"].slice(index % 3)) {
+        await test.api.book({ seriesId: seriesId!, name, email: `${name}${day}@client.test` }, guest)
+      }
+    }
+    const list = async (input: object) => test.api.listBookings(input, test.as("maya"))
+    const times = { from: "2027-01-01T00:00:00Z", to: "2027-09-01T00:00:00Z" }
+    const filters = [
+      {},
+      times,
+      { seriesId: ofMaya[3]! },
+      { seriesId: ofMaya },
+      { hostId: "maya" },
+      { status: ["confirmed"] }
+    ]
+    for (const filter of filters) {
+      for (const direction of ["asc", "desc"] as const) {
+        const { bookings: all } = await list({ ...filter, direction, limit: 100 })
+        expect(all.length).toBeGreaterThan(1)
+        const paged: typeof all = []
+        let cursor: string | null | undefined
+        while (cursor !== null) {
+          const page = await list({ ...filter, direction, limit: 3, ...(cursor ? { cursor } : {}) })
+          paged.push(...page.bookings)
+          cursor = page.cursor
+        }
+        expect(paged.map(({ booking }) => booking.id)).toEqual(all.map(({ booking }) => booking.id))
+      }
+    }
+  })
 })
 
 describe("listEvents", () => {

@@ -5,8 +5,7 @@ only see what [the rules](spec.md#the-apps-rules) allow by default.
 
 **This page has the whole design, which is built [a part at a time](spec.md#build-order).** Until its part is there, an
 option isn't in the package's type, so TypeScript refuses it: a hook of
-[a call that's still to come](api.md#calls-still-to-come), and any setting, limit or filter for classes booked as a
-whole, waitlists or resources.
+[a call that's still to come](api.md#calls-still-to-come), and any setting, limit or filter for waitlists or resources.
 
 ## An example
 

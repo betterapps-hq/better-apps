@@ -14,6 +14,7 @@ import {
   as,
   isIn,
   isMadeByHost,
+  isWhole,
   loadPeople,
   requestIn,
   type BookedEvent,
@@ -230,6 +231,9 @@ async function move(
     work: async (draft, opened, input) => {
       const { eventId, startTime, toEventId, reason = null, allowConflicts = false } = input
       const { loaded, standing } = dateIn(opened, eventId)
+      if (isWhole(opened.booking)) {
+        throw new SchedulingError("CONFLICT", "This class is booked as a whole, so it has no single dates to move.")
+      }
       if (toEventId !== undefined) {
         await moveToDate(draft, opened, { ...input, toEventId })
         return []

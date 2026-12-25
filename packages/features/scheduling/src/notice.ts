@@ -1,8 +1,18 @@
 // Whether a booking can still be moved or cancelled. The same answer is behind a button and the call it makes.
-import { SchedulingError, type SchedulingErrorCode } from "./errors.js"
-import { isMadeByHost, isPartOfIt, requestIn, seatsLeft, type BookedEvent, type LoadedEvent } from "./load.js"
+import { refuseInput, SchedulingError, type SchedulingErrorCode } from "./errors.js"
+import {
+  isLeft,
+  isMadeByHost,
+  isMovedAlone,
+  isPartOfIt,
+  requestIn,
+  seatsLeft,
+  type BookedEvent,
+  type Crowd,
+  type LoadedEvent
+} from "./load.js"
 import { minute } from "./localTime.js"
-import type { EventRow } from "./schema.js"
+import type { BookingRow, EventRow, SeriesRow } from "./schema.js"
 
 export type Refusal = { code: SchedulingErrorCode; message: string }
 
@@ -14,6 +24,8 @@ export type Asking = {
   /** Hosts and managers aren't held to what an event type says about notice. */
   isStaff: boolean
 }
+
+export const full: Refusal = { code: "FULL", message: "This is full." }
 
 export function refuse({ code, message }: Refusal): never {
   throw new SchedulingError(code, message)
@@ -60,7 +72,85 @@ export function whyNotJoin(loaded: LoadedEvent, { now, isStaff }: Asking): Refus
     return { code: "CONFLICT", message: "This event was cancelled." }
   }
   const refusal = isStaff ? null : whyNotSignUp(loaded, now)
-  return refusal ?? (seatsLeft(loaded) === 0 ? { code: "FULL", message: "This is full." } : null)
+  return refusal ?? (seatsLeft(loaded) === 0 ? full : null)
+}
+
+/** What's about a class that's booked as a whole, and never about one of its dates. */
+const settingsOfClass = [
+  "capacity",
+  "waitlist",
+  "isPublic",
+  "opensAt",
+  "closesAt",
+  "minimumBookingNotice",
+  "requiresConfirmation",
+  "confirmWithin",
+  "minimumCancellationNotice",
+  "disableCancelling"
+] as const
+
+/** Refuses a change to some dates of a class that's booked as a whole when it's about the class. */
+export function refuseClassSettings(input: Partial<Record<(typeof settingsOfClass)[number], unknown>>): void {
+  const found = settingsOfClass.filter((name) => input[name] !== undefined)
+  if (found.length > 0) {
+    refuseInput(
+      `This class is booked as a whole, so its \`${found[0]}\` is for all of it. Change it with \`updateSeries\`.`,
+      [found[0]!]
+    )
+  }
+}
+
+/** A class that's booked as a whole, with who's in it. */
+export type WholeClass = {
+  series: SeriesRow
+  crowd: Crowd
+  /** When its next date starts, or `null` when none is left. */
+  next: Date | null
+}
+
+/**
+ * Why nobody can be added to a class that's booked as a whole, or `null` when someone can. Once it's under way, only a
+ * later `closesAt` keeps it open, and hosts and managers can add someone while there's a date left.
+ */
+export function whyNotJoinClass({ series, crowd, next }: WholeClass, { now, isStaff }: Asking): Refusal | null {
+  const { settings, status, firstStartTime } = series
+  if (status === "cancelled") {
+    return { code: "CONFLICT", message: "This class was cancelled." }
+  }
+  if (next === null) {
+    return { code: "CLOSED", message: "There are no dates left to book." }
+  }
+  const starting = { event: { startTime: settings.closesAt === null ? firstStartTime : next, settings } }
+  const refusal = isStaff ? null : whyNotSignUp(starting, now)
+  return refusal ?? (crowd.taken >= (settings.capacity ?? crowd.most) ? full : null)
+}
+
+/** Someone's booking of a class as a whole, with the class and their places on its dates. */
+export type Membership = { booking: BookingRow; series: SeriesRow; events: readonly BookedEvent[] }
+
+/**
+ * Why someone can't leave a class that's booked as a whole, or `null` when they can. The start is its next date, and
+ * they give up the dates that are left.
+ */
+export function whyNotLeave({ booking, series, events }: Membership, { now, isStaff }: Asking): Refusal | null {
+  const { disableCancelling, minimumCancellationNotice } = series.settings
+  const left = events.filter(({ event, place }) => isLeft(event, now) && isPartOfIt(place))
+  const ahead = left.filter(({ event }) => event.status === "scheduled")
+  if (left.length === 0) {
+    return { code: "CLOSED", message: "Every date of this has started, so it can't be cancelled." }
+  }
+  // Nobody has to come at times a host picked for the class since they said yes. For one date, they say no to that.
+  const hasNewTime = ahead.some(({ event, place }) => place.answeredAt === null && !isMovedAlone(event))
+  if (ahead.length === 0 || isStaff || booking.isInvited || hasNewTime) {
+    return null
+  }
+  if (disableCancelling) {
+    return { code: "FORBIDDEN", message: "Only a host can cancel this booking." }
+  }
+  const next = Math.min(...ahead.map(({ event }) => event.startTime.getTime()))
+  return next - minimumCancellationNotice * minute < now.getTime()
+    ? { code: "CLOSED", message: "It's too late to cancel this booking." }
+    : null
 }
 
 /** Why someone can't move a booking, or `null` when they can. */

@@ -14,6 +14,8 @@ export type Place = {
   busyFrom: number | null
   busyTo: number | null
   busyNumber: number | null
+  answer: string | null
+  requestId: string | null
   answerBy: number | null
   orgId: string
   eventTypeId: string | null
@@ -37,13 +39,25 @@ type EventRow = {
 
 type SeriesRow = {
   id: string
+  bookedAsWhole: number
+  settings: string
   status: string
   firstStartTime: number
   lastStartTime: number
   lastNumber: number
 }
 
-type BookingRow = { id: string; email: string | null; isInvited: number }
+type BookingRow = {
+  id: string
+  name: string | null
+  email: string | null
+  userId: string | null
+  isInvited: number
+  seriesId: string | null
+  status: string | null
+  requestId: string | null
+  answerBy: number | null
+}
 
 export function tables({ database }: Pick<TestApp, "database">) {
   const names = database.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
@@ -91,6 +105,10 @@ const groupBy = <Item>(items: readonly Item[], keyOf: (item: Item) => string): M
   return groups
 }
 
+/** Whether a request is over that its timer hasn't ended yet. Whoever asked can ask again, and its seat is free. */
+const hasRunOut = ({ status, answerBy }: { status: string | null; answerBy: number | null }) =>
+  status === "pending" && answerBy !== null && answerBy <= Date.now()
+
 /** Who's in one event: whether there's room for them, and until when their time is held. */
 function checkPeople(event: EventRow, places: readonly Place[], isInvited: (place: Place) => boolean): string[] {
   const problems: string[] = []
@@ -105,6 +123,7 @@ function checkPeople(event: EventRow, places: readonly Place[], isInvited: (plac
     problems.push(`${booked.length} people booked the same time`)
   }
   const accounts = [...taken, ...people.filter(({ status }) => status === "invited")]
+    .filter((place) => !hasRunOut(place))
     .map(({ userId }) => userId)
     .filter((userId) => userId !== null)
   if (new Set(accounts).size < accounts.length) {
@@ -126,10 +145,16 @@ function checkPeople(event: EventRow, places: readonly Place[], isInvited: (plac
 }
 
 /** When everyone in an event is busy, and the values that their rows share with it. */
-function checkTimes(event: EventRow, places: readonly Place[]): string[] {
+function checkTimes(
+  event: EventRow,
+  places: readonly Place[],
+  { isWhole, isGone }: { isWhole: boolean; isGone: (place: Place) => boolean }
+): string[] {
   const settings = JSON.parse(event.settings) as { bufferBefore: number; bufferAfter: number }
   return places.flatMap((place) => {
-    const isOn = event.status === "scheduled" && ["confirmed", "pending"].includes(place.status)
+    // Someone in a class as a whole can say no to one date, and keeps their place.
+    const isFree = (isWhole && place.role === "attendee" && place.answer === "no") || isGone(place)
+    const isOn = event.status === "scheduled" && ["confirmed", "pending"].includes(place.status) && !isFree
     const [before, after] = place.role === "host" ? [settings.bufferBefore, settings.bufferAfter] : [0, 0]
     const expected = {
       startTime: event.startTime,
@@ -166,6 +191,48 @@ function checkSeries(series: readonly SeriesRow[], events: readonly EventRow[]):
   })
 }
 
+const isPart = ({ status }: { status: string | null }) => ["confirmed", "pending", "invited"].includes(status ?? "")
+
+/**
+ * What a class that's booked as a whole has to have: a seat for everyone who's in it, one booking for each of them, and
+ * the same on their row for every date that's left as on their booking.
+ */
+function checkWhole(
+  { id, settings }: SeriesRow,
+  { events, bookings, places }: { events: EventRow[]; bookings: BookingRow[]; places: Place[] },
+  now: number
+): string[] {
+  const { capacity } = JSON.parse(settings) as { capacity: number | null }
+  const own = bookings.filter(({ seriesId }) => seriesId === id)
+  const taken = own.filter((one) => (one.status === "confirmed" || one.status === "pending") && !hasRunOut(one))
+  const accounts = own
+    .filter((one) => isPart(one) && !hasRunOut(one))
+    .map(({ userId }) => userId)
+    .filter((userId) => userId !== null)
+  const left = events.filter(
+    ({ seriesId, status, startTime }) => seriesId === id && (status === "cancelled" || startTime > now)
+  )
+  const problems = [
+    ...(capacity !== null && taken.length > capacity ? [`${taken.length} people have ${capacity} seats`] : []),
+    ...(new Set(accounts).size < accounts.length ? ["someone is in a class twice"] : [])
+  ]
+  for (const booking of own) {
+    const theirs = places.filter(({ bookingId }) => bookingId === booking.id)
+    for (const event of left) {
+      const row = theirs.find(({ eventId }) => eventId === event.id)
+      if (!row) {
+        problems.push(...(isPart(booking) ? [`a ${booking.status} booking has no place on a date that's left`] : []))
+      } else if (row.status !== booking.status || row.answerBy !== booking.answerBy) {
+        problems.push(`a ${booking.status} booking until ${booking.answerBy} is ${row.status} until ${row.answerBy}`)
+      }
+      if (row && booking.status === "pending" && row.requestId !== booking.requestId) {
+        problems.push("a request isn't the same on a date as on its booking")
+      }
+    }
+  }
+  return problems
+}
+
 /**
  * Fails when someone is in two places, when more people are in an event than it has seats, or when a value that's kept
  * twice isn't the same in both. A turn that's given back is settled just after it's saved, so while other calls are
@@ -174,7 +241,7 @@ function checkSeries(series: readonly SeriesRow[], events: readonly EventRow[]):
 export function checkEverything(
   test: Pick<TestApp, "database">,
   { all, over, crowded = new Set() }: PutOn = { all: new Set(), over: new Set() },
-  { isStillGoing = false } = {}
+  { isStillGoing = false, seats = true }: { isStillGoing?: boolean; seats?: boolean } = {}
 ) {
   const {
     places: placeRows,
@@ -222,15 +289,30 @@ export function checkEverything(
     }
   }
   const isInvited = ({ bookingId }: Place) => bookings.get(bookingId ?? "")?.isInvited === 1
+  const series = seriesRows.map((row) => named<SeriesRow>(row))
+  const whole = series.filter(({ bookedAsWhole }) => bookedAsWhole === 1)
+  // Whose data was removed. The row stays, without a time that they're busy.
+  const isGone = ({ role, userId, email, bookingId }: Place) =>
+    role === "attendee" && userId === null && email === null && bookings.get(bookingId ?? "")?.name === null
+  const isInWhole = ({ seriesId }: EventRow) => whole.some(({ id }) => id === seriesId)
+  const isAboutSeats = (problem: string) => problem.endsWith(" seats")
   for (const [eventId, own] of groupBy(places, (place) => place.eventId)) {
     const event = events.get(eventId)!
     problems.push(
-      ...checkPeople(event, own, isInvited).filter((problem) => !(crowded.has(eventId) && problem.endsWith(" seats"))),
+      ...checkPeople(event, own, isInvited).filter(
+        (problem) => !((crowded.has(eventId) || !seats) && isAboutSeats(problem))
+      ),
       ...checkTimes(
         event,
-        own.filter(({ status }) => status !== "replaced")
+        own.filter(({ status }) => status !== "replaced"),
+        { isWhole: isInWhole(event), isGone }
       )
     )
+  }
+  for (const one of whole) {
+    const all = { events: [...events.values()], bookings: [...bookings.values()], places }
+    const isCrowded = !seats || all.events.some(({ id, seriesId }) => seriesId === one.id && crowded.has(id))
+    problems.push(...checkWhole(one, all, Date.now()).filter((problem) => !(isCrowded && isAboutSeats(problem))))
   }
   for (const { userId, eventTypeId, lastTurnAt } of typeHosts.map((row) =>
     named<{ userId: string; eventTypeId: string; lastTurnAt: number | null }>(row)
@@ -245,7 +327,6 @@ export function checkEverything(
       problems.push(`${userId} gave a turn back that still counts`)
     }
   }
-  const series = seriesRows.map((row) => named<SeriesRow>(row))
   problems.push(...checkSeries(series, [...events.values()]))
   const counts = new Map<string, number>()
   for (const { logKey } of log.map((row) => named<{ logKey: string }>(row))) {

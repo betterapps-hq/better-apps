@@ -3,7 +3,9 @@
 import {
   as,
   isPartOfIt,
+  isWhole,
   requestIn,
+  seatsIn,
   seatsLeft,
   type BookedEvent,
   type Directory,
@@ -36,7 +38,8 @@ import type {
   EventSettings,
   EventTypeHostRow,
   EventTypeRow,
-  ScheduleRow
+  ScheduleRow,
+  SeriesRow
 } from "./schema.js"
 
 const dateOrNull = (text: string | null) => (text === null ? null : new Date(text))
@@ -154,7 +157,7 @@ const toShared = (settings: EventSettings): SharedSettings => ({
   hideHostEmail: settings.hideHostEmail
 })
 
-export function toSeries({ series, hostIds }: LoadedSeries, directory: Directory): EventSeries {
+export function toSeries({ series, hostIds, crowd }: LoadedSeries, directory: Directory): EventSeries {
   const { orgId, startTime, timeZone, settings } = series
   return {
     id: series.id,
@@ -170,7 +173,7 @@ export function toSeries({ series, hostIds }: LoadedSeries, directory: Directory
     durationMinutes: settings.durationMinutes,
     hosts: hostIds.map((userId) => toHost(directory, userId)),
     bookedAsWhole: series.bookedAsWhole,
-    seatsLeft: null,
+    seatsLeft: crowd && (series.status === "cancelled" ? 0 : seatsIn(crowd, settings.capacity ?? crowd.most)),
     ...toShared(settings),
     firstStartTime: series.firstStartTime,
     lastStartTime: series.lastStartTime,
@@ -214,7 +217,8 @@ export function toEvent(loaded: LoadedEvent, directory: Directory): ScheduledEve
     status: event.status,
     reason: event.reason,
     endedBy: toEndedBy(directory, maker?.booking ?? null, event.endedBy, event.endedById),
-    booking: maker && toBooking({ booking: maker.booking, events: [as(loaded, maker)], invitationComment: null })
+    booking:
+      maker && toBooking({ booking: maker.booking, events: [as(loaded, maker)], invitationComment: null }, directory)
   }
 }
 
@@ -222,9 +226,9 @@ export function toEvent(loaded: LoadedEvent, directory: Directory): ScheduledEve
 const isOpenIn = (loaded: BookedEvent) =>
   isStillOpen(loaded) && (loaded.event.status === "scheduled" || requestIn(loaded.hosts) !== null)
 
-/** What can still be changed about someone's place. */
+/** What can still be changed about someone's place. In a class as a whole, a date can't be moved or given up. */
 export function toRights(loaded: BookedEvent, asking: Asking): Pick<BookingEvent, "canReschedule" | "canCancel"> {
-  const isOpen = isOpenIn(loaded)
+  const isOpen = isOpenIn(loaded) && !isWhole(loaded.booking)
   return {
     canReschedule: isOpen && whyNotReschedule(loaded, asking) === null,
     canCancel: isOpen && whyNotCancel(loaded, asking) === null
@@ -260,15 +264,61 @@ const inOrder: readonly BookingStatus[] = ["confirmed", "pending", "invited", "d
 export const firstStatus = (statuses: readonly BookingStatus[]): BookingStatus =>
   inOrder.find((status) => statuses.includes(status)) ?? "cancelled"
 
-export function toBooking({ booking, events, invitationComment, leftOut = [] }: LoadedBooking): Booking {
+type InClass = Pick<LoadedBooking, "booking" | "events">
+
+/** Whether someone would be in a class, if it weren't cancelled. */
+const isCalledOffWith = (series: Pick<SeriesRow, "status"> | undefined, booking: BookingRow) =>
+  series?.status === "cancelled" && isPartOfIt(booking)
+
+function statusIn(series: SeriesRow | undefined, booking: BookingRow): BookingStatus {
+  const { status } = booking
+  return isCalledOffWith(series, booking) || status === "replaced" || status === null ? "cancelled" : status
+}
+
+/** The status of a booking of a class as a whole. */
+export const statusInClass = ({ booking, events }: InClass): BookingStatus =>
+  statusIn(events[0]?.series?.series, booking)
+
+/**
+ * What someone has in a class as a whole. A class that was cancelled leaves its bookings as they are, so it can come
+ * back with the same people. They say `cancelled` until then, with why its last date ended.
+ */
+function toWholeStatus(loaded: InClass, directory: Directory) {
+  const { booking, events } = loaded
+  const { status, requestId, answerBy } = booking
+  const cancelled = events
+    .map(({ event }) => event)
+    .filter((event) => event.status === "cancelled")
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+  const isCalledOff = isCalledOffWith(events[0]?.series?.series, booking)
+  const { reason, endedBy, endedById } = isCalledOff ? (cancelled[0] ?? booking) : booking
+  return {
+    status: statusInClass(loaded),
+    requestId: !isCalledOff && status === "pending" ? requestId : null,
+    answerBy: isCalledOff ? null : answerBy,
+    reason,
+    endedBy: toEndedBy(directory, isCalledOff ? null : booking, endedBy, endedById)
+  } satisfies Partial<Booking>
+}
+
+export function toBooking(loaded: LoadedBooking, directory: Directory): Booking {
+  const { booking, events, invitationComment, leftOut = [] } = loaded
   const { id, userId, name, email, timeZone, isInvited, additionalFields, createdAt } = booking
   const dates = [...events.map((event) => ({ ...event.place, status: toPlaceStatus(event).status })), ...leftOut]
   const updated = [booking.updatedAt, ...dates.map(({ updatedAt }) => updatedAt)]
+  const has = isWhole(booking)
+    ? toWholeStatus(loaded, directory)
+    : {
+        status: firstStatus(dates.map(({ status }) => status)),
+        requestId: dates.find(({ status }) => status === "pending")?.requestId ?? null,
+        answerBy: null,
+        reason: null,
+        endedBy: null
+      }
   return {
     id,
     orgId: events[0]?.event.orgId || null,
-    status: firstStatus(dates.map(({ status }) => status)),
-    requestId: dates.find(({ status }) => status === "pending")?.requestId ?? null,
+    ...has,
     userId,
     name,
     email,
@@ -281,25 +331,46 @@ export function toBooking({ booking, events, invitationComment, leftOut = [] }: 
   }
 }
 
+const toPerson = ({ id, name, userId, email, timeZone, isInvited }: BookingRow) => ({
+  name,
+  bookingId: id,
+  userId,
+  email,
+  timeZone,
+  isInvited
+})
+
+/** What someone said about a date. */
+const toAnswer = (place: AttendeeRow) => ({
+  answer: place.answer,
+  comment: place.comment,
+  proposedTime: toProposal(place),
+  answeredBefore: place.answer !== null && place.answeredAt === null
+})
+
 /** Someone in an event, as its hosts and managers see them. */
 export function toAttendee(event: EventRow, { place, booking }: Placed): Attendee {
   const { status } = toPlaceStatus({ event, place })
-  const { answer, comment, answeredAt, answerBy, attended } = place
-  const { name, userId, email, timeZone, isInvited } = booking
   return {
+    ...toPerson(booking),
+    ...toAnswer(place),
     id: place.id,
-    name,
     status,
-    bookingId: booking.id,
-    userId,
-    email,
-    timeZone,
-    isInvited,
-    answer,
-    comment,
-    proposedTime: toProposal(place),
-    answeredBefore: answer !== null && answeredAt === null,
-    answerBy: status === "pending" ? answerBy : null,
-    attended
+    answerBy: status === "pending" ? place.answerBy : null,
+    attended: place.attended
+  }
+}
+
+/** Someone in a class as a whole, with what they said about one of its dates. */
+export function toMember(series: SeriesRow, booking: BookingRow, place: AttendeeRow | undefined): Attendee {
+  const status = statusIn(series, booking)
+  const said = { answer: null, comment: null, proposedTime: null, answeredBefore: false }
+  return {
+    ...toPerson(booking),
+    ...(place ? toAnswer(place) : said),
+    id: booking.id,
+    status,
+    answerBy: status === "pending" ? booking.answerBy : null,
+    attended: null
   }
 }

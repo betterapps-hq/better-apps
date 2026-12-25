@@ -42,6 +42,38 @@ export const whereAnswer = (answer: "none" | readonly Answer[]): Where =>
 /** The same condition on a place, about its event. */
 export const ofEvent = (...matches: Where[]): Where => ({ field: "eventId", matches })
 
+/** What has to be true of a place's event, out of the conditions on it, and the conditions that are about the place. */
+const splitByEvent = (where: readonly Where[]): { event: Where[]; place: Where[] } => {
+  const event: Where[] = []
+  const place = where.filter((item) => {
+    const isOnEvent = item.field === "eventId" && item.matches !== undefined && item.from === undefined
+    if (!isOnEvent || item.connector === "OR" || item.matches.some(({ connector }) => connector === "OR")) {
+      return true
+    }
+    event.push(...item.matches)
+    return false
+  })
+  return { event, place }
+}
+
+/**
+ * The same conditions on places, and when they start. That's asked of the place and of its event, so the database doesn't
+ * read everyone on each date of a class to find those of one week.
+ */
+export function startingAt(where: readonly Where[], starts: readonly Where[]): Where[] {
+  const { event, place } = splitByEvent(where)
+  return [...starts, ...place, ...(event.length > 0 ? [ofEvent(...event, ...starts)] : [])]
+}
+
+/**
+ * A place in one of some events, to look up what one person has there. The database goes through what that person has
+ * then, which is far less than everyone in a few large classes.
+ */
+export const inSomeOf = (eventIds: readonly string[]): Where =>
+  eventIds.length === 1
+    ? { field: "eventId", value: eventIds[0]! }
+    : ofEvent({ field: "id", operator: "in", value: eventIds })
+
 const inJson = (field: string, values: Readonly<Record<string, OneOrMore<Scalar> | undefined>>, name: string) =>
   Object.entries(values).map(([path, value]): Where => {
     if (value === undefined) {

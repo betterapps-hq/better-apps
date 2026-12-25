@@ -1,13 +1,13 @@
 // Asking people to come to an event, or to every date of a series that's ahead.
 import { openEvent } from "./access.js"
-import { readAlreadyIn } from "./alreadyIn.js"
-import { byStaff, logEvent, logSeries, makeChange, send } from "./change.js"
+import { readAlreadyIn, readInClass } from "./alreadyIn.js"
+import { byStaff, logEvent, logSeries, makeChange, send, type Draft } from "./change.js"
 import { requireStaffOf } from "./changeEvent.js"
 import type { Config } from "./config.js"
 import { engineOf, unique, type Context, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
 import type { Parsed } from "./inputs.js"
-import { loadAround, readDirectory, type BookedEvent } from "./load.js"
+import { isInWhole, loadAround, readDirectory, type BookedEvent, type LoadedSeries } from "./load.js"
 import { aboutBooking } from "./messages.js"
 import { addBooking, toBooker, type Booker } from "./newEvent.js"
 import { hasStarted, refuse } from "./notice.js"
@@ -16,36 +16,53 @@ import type { Booking } from "./records.js"
 import { requireMembers, runHook } from "./rules.js"
 import { isOn, openAndChange, readReached } from "./seriesDates.js"
 import { toBooking, toEvent } from "./views.js"
+import { addMember, aheadIn, readClassDates, whyNotIn } from "./wholeClass.js"
 
 type Named = Parsed<"invite">["people"][number]
+type Added = Parsed<"addSeriesAttendees">["people"][number]
 
 export type Invited = { bookings: Booking[]; alreadyIn: Named[] }
 
 /** Finds out who each person is, by their account or as they were typed. */
-async function readNamed(
+export async function readNamed<Person extends Named | Added>(
   engine: Engine,
-  people: readonly Named[],
-  orgId: string
-): Promise<{ person: Named; booker: Booker }[]> {
+  people: readonly Person[],
+  orgId: string,
+  instead: "address" | "name" = "address"
+): Promise<{ person: Person; booker: Booker }[]> {
   const userIds = people.flatMap((one) => ("userId" in one ? [one.userId] : []))
   if (userIds.length > 0 && orgId === "" && !engine.trusted) {
-    forbid("Without an organization, only the app's server can invite someone's account. Use their address instead.")
+    forbid(`Without an organization, only the app's server can name someone's account. Use their ${instead} instead.`)
   }
   await requireMembers(engine, userIds, orgId, {
-    message: "They have to be members of the organization. Use their address instead.",
+    message: `They have to be members of the organization. Use their ${instead} instead.`,
     pathOf: (userId) => ["people", people.findIndex((one) => "userId" in one && one.userId === userId)]
   })
   const known = await readDirectory(engine, userIds)
-  return people.map((person) => ({
-    person,
-    booker:
+  return people.map((person) => {
+    const booker =
       "userId" in person
         ? toBooker(known, person.userId)
-        : { userId: null, name: person.name ?? null, email: person.email, timeZone: null }
-  }))
+        : { userId: null, name: person.name ?? null, email: person.email ?? null, timeZone: null }
+    const timeZone = "timeZone" in person ? person.timeZone : undefined
+    return { person, booker: { ...booker, timeZone: timeZone ?? booker.timeZone } }
+  })
 }
 
-const asHosts = (userIds: readonly string[]) => userIds.map((userId) => ({ userId, email: null }))
+/** Refuses more people than one change can give a place on some dates. One person always fits. */
+export function requireRoomFor(
+  { config }: Engine,
+  people: readonly unknown[],
+  dates: readonly unknown[],
+  doing: "invite" | "add"
+): void {
+  const most = Math.max(1, Math.floor(config.limits.rowsPerChange / Math.max(1, dates.length)))
+  if (people.length > most) {
+    refuseInput(`With ${dates.length} dates, one call can ${doing} up to ${most} people.`, ["people"])
+  }
+}
+
+export const asHosts = (userIds: readonly string[]) => userIds.map((userId) => ({ userId, email: null }))
 
 export async function invite(config: Config, context: Context, asked: Parsed<"invite">): Promise<Invited> {
   const engine = engineOf(config, context)
@@ -71,6 +88,9 @@ export async function invite(config: Config, context: Context, asked: Parsed<"in
       if (event.status === "cancelled") {
         throw new SchedulingError("CONFLICT", "This event was cancelled.")
       }
+      if (isInWhole(loaded)) {
+        throw new SchedulingError("CONFLICT", "This class is booked as a whole. Invite people with `inviteToSeries`.")
+      }
       if (hasStarted(loaded, engine.now)) {
         refuse({ code: "CLOSED", message: "This has already started." })
       }
@@ -90,7 +110,7 @@ export async function invite(config: Config, context: Context, asked: Parsed<"in
         const invited = addPlace(draft, loaded, booking, { status: "invited", takesNumber: false })
         logEvent(draft, event, "invited", { bookingId: booking.id, details: comment === null ? null : { comment } })
         const one = { booking, events: [invited], invitationComment: comment }
-        bookings.push(toBooking(one))
+        bookings.push(toBooking(one, directory))
         send(draft, "attendee.invited", {
           ...aboutBooking(engine, one, directory, [{ loaded: invited, before: {} }]),
           comment
@@ -100,6 +120,46 @@ export async function invite(config: Config, context: Context, asked: Parsed<"in
     },
     byStaff(engine)
   )
+}
+
+/** Asks people to join a class that's booked as a whole. They get a row on each of its dates, and a seat with their yes. */
+async function inviteToClass(
+  draft: Draft,
+  loaded: LoadedSeries,
+  people: readonly Named[],
+  comment: string | null
+): Promise<Invited> {
+  const { engine } = draft
+  const { series, hostIds: hosts } = loaded
+  const dates = await readClassDates(engine, loaded)
+  const refusal = whyNotIn(loaded, dates, engine.now, { isByStaff: true })
+  if (refusal && refusal.code !== "FULL") {
+    refuse(refusal)
+  }
+  requireRoomFor(engine, people, dates, "invite")
+  const named = await readNamed(engine, people, series.orgId)
+  const [known, directory] = await Promise.all([
+    readInClass(engine, series.id, [...named.map(({ booker }) => booker), ...asHosts(hosts)]),
+    readDirectory(engine, [...hosts, ...dates.flatMap(hostIds)])
+  ])
+  asHosts(hosts).forEach(known.add)
+  const alreadyIn: Named[] = []
+  const bookings: Booking[] = []
+  for (const { person, booker } of named) {
+    if (known.has(booker)) {
+      alreadyIn.push(person)
+      continue
+    }
+    known.add(booker)
+    const booking = addBooking(draft, { ...booker, isInvited: true, seriesId: series.id, status: "invited" })
+    const events = addMember(draft, { loaded, dates }, booking, { status: "invited", takesNumber: false })
+    logSeries(draft, series, "invited", { bookingId: booking.id, details: comment === null ? null : { comment } })
+    const one = { booking, events, invitationComment: comment }
+    bookings.push(toBooking(one, directory))
+    const ahead = aheadIn(events, engine.now).map((date) => ({ loaded: date, before: {} }))
+    send(draft, "attendee.invited", { ...aboutBooking(engine, one, directory, ahead), comment })
+  }
+  return { bookings, alreadyIn }
 }
 
 /**
@@ -117,7 +177,14 @@ export async function inviteToSeries(
     { name: "inviteToSeries", refusal: "Only its hosts and managers can invite people." },
     asked,
     config.inputs.inviteToSeries,
-    async (draft, { loaded: { series } }, { fromEventId, people, comment = null }): Promise<Invited> => {
+    async (draft, { loaded: known }, { fromEventId, people, comment = null }): Promise<Invited> => {
+      const { series } = known
+      if (series.bookedAsWhole) {
+        if (fromEventId !== undefined) {
+          throw new SchedulingError("CONFLICT", "This class is booked as a whole, so people are invited to all of it.")
+        }
+        return inviteToClass(draft, known, people, comment)
+      }
       const { dates } = await readReached(engine, series, fromEventId)
       const open = dates.filter(isOn)
       if (open.length === 0) {
@@ -127,11 +194,7 @@ export async function inviteToSeries(
             : { code: "CONFLICT", message: "Every date that's ahead was cancelled." }
         )
       }
-      // One person always fits, however many dates there are.
-      const most = Math.max(1, Math.floor(config.limits.rowsPerChange / open.length))
-      if (people.length > most) {
-        refuseInput(`With ${open.length} dates, one call can invite up to ${most} people.`, ["people"])
-      }
+      requireRoomFor(engine, people, open, "invite")
       const named = await readNamed(engine, people, series.orgId)
       const bookers = named.map(({ booker }) => booker)
       const events = await loadAround(
@@ -173,7 +236,7 @@ export async function inviteToSeries(
           details: comment === null ? null : { comment }
         })
         const one = { booking, events: invited, invitationComment: comment }
-        bookings.push(toBooking(one))
+        bookings.push(toBooking(one, directory))
         send(draft, "attendee.invited", {
           ...aboutBooking(
             engine,

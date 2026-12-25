@@ -81,7 +81,8 @@ export function toBooker({ users, schedules }: Directory, userId: string): Booke
   }
 }
 
-type NewBooking = Booker & Partial<Pick<BookingRow, "isInvited" | "additionalFields" | "idempotencyKey">>
+type NewBooking = Booker &
+  Partial<Pick<BookingRow, "isInvited" | "additionalFields" | "idempotencyKey" | "seriesId" | "status">>
 
 export function addBooking(draft: Draft, fields: NewBooking): BookingRow {
   const { now } = draft.engine
@@ -91,6 +92,13 @@ export function addBooking(draft: Draft, fields: NewBooking): BookingRow {
     idempotencyKey: null,
     isInvited: false,
     additionalFields: null,
+    seriesId: null,
+    status: null,
+    requestId: null,
+    answerBy: null,
+    reason: null,
+    endedBy: null,
+    endedById: null,
     lastNumber: 0,
     createdAt: now,
     updatedAt: now,

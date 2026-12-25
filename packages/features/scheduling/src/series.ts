@@ -1,12 +1,11 @@
+// The dates of a series: the first ones when it's made, and the ones that are added as time passes.
 import { changeSeries, create, logSeries, makeChange, send, settleSeries, type Draft } from "./change.js"
 import { membersAmong, unique, type Engine } from "./engine.js"
 import { refuseInput } from "./errors.js"
 import { loadSeries, readDirectory, type LoadedEvent, type LoadedSeries } from "./load.js"
 import { addDays, asPicked, dateAt, localTimeAt, minute, startOfDay } from "./localTime.js"
-import { aboutSeries } from "./messages.js"
 import { addEvent } from "./newEvent.js"
 import { readNumbers } from "./numbers.js"
-// The dates of a series: the first ones when it's made, and the ones that are added as time passes.
 import { overlaps } from "./ranges.js"
 import { hasNoEnd, plannedDates, readRule, writeRule, type Planned } from "./recurrence.js"
 import {
@@ -17,6 +16,7 @@ import {
   type SeriesHostRow,
   type SeriesRow
 } from "./schema.js"
+import { tellExtended } from "./seriesDates.js"
 import { setTimer } from "./timers.js"
 
 /** What a series is made from. Its first date starts at `startTime`. */
@@ -113,6 +113,13 @@ export function addDates(
   })
 }
 
+/** A series that nobody is in yet. */
+export const newSeries = ({ config }: Engine, series: SeriesRow, hostIds: readonly string[]): LoadedSeries => ({
+  series,
+  hostIds: [...hostIds],
+  crowd: series.bookedAsWhole ? { coming: 0, taken: 0, most: config.limits.peoplePerEvent } : null
+})
+
 /** Puts a series with its first dates on the calendar. The numbers of its hosts have to be read before. */
 export function addSeries(
   draft: Draft,
@@ -120,7 +127,7 @@ export function addSeries(
   hostIds: readonly string[]
 ): { loaded: LoadedSeries; dates: LoadedEvent[] } {
   // Each try makes its own copy, since a change to it is only saved with the try that gets through.
-  const loaded: LoadedSeries = { series: create(draft, seriesModel, { ...series }), hostIds: [...hostIds] }
+  const loaded = newSeries(draft.engine, create(draft, seriesModel, { ...series }), hostIds)
   addSeriesHosts(draft, series.id, hostIds)
   const dates = addDates(draft, loaded, planned, { hostIds, lastPosition: 0 })
   setSeriesTimer(draft, loaded.series)
@@ -164,7 +171,7 @@ export async function runSeriesTimer(
   { seriesId, dueAt }: { seriesId: string; dueAt: string }
 ): Promise<void> {
   await makeChange(engine, async (draft) => {
-    const [loaded] = await loadSeries(engine.db, [seriesId])
+    const [loaded] = await loadSeries(engine, [seriesId])
     if (loaded?.series.nextDueAt?.getTime() !== new Date(dueAt).getTime()) {
       return
     }
@@ -187,10 +194,7 @@ export async function runSeriesTimer(
     logSeries(draft, series, "extended")
     setSeriesTimer(draft, series)
     await settleSeries(draft)
-    if (dates.length > 0) {
-      const directory = await readDirectory(engine, loaded.hostIds)
-      send(draft, "series.extended", aboutSeries(loaded, dates, directory))
-    }
+    await tellExtended(draft, { loaded, directory: await readDirectory(engine, loaded.hostIds) }, dates)
   })
 }
 

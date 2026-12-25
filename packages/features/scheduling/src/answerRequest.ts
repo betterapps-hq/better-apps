@@ -1,4 +1,4 @@
-import { isStaff, type ShownBooking } from "./access.js"
+import { isStaff, standingsFor, type ShownBooking } from "./access.js"
 import { changeOpened } from "./bookingChange.js"
 import { byStaff, logBooking, logEvent, send } from "./change.js"
 import type { Config } from "./config.js"
@@ -12,6 +12,7 @@ import { clearRequest } from "./places.js"
 import { confirmPlace } from "./requests.js"
 import { setTimer } from "./timers.js"
 import { toPlaceStatus } from "./views.js"
+import { endMember, letIn } from "./wholeClass.js"
 
 export async function answerRequest(
   config: Config,
@@ -20,17 +21,25 @@ export async function answerRequest(
 ): Promise<ShownBooking> {
   const engine = engineOf(config, context)
   const { shown } = await changeOpened(engine, "answerRequest", asked, config.inputs.answerRequest, {
-    allow: ({ standings }) => {
-      if (!standings.some(isStaff)) {
+    allow: (opened) => {
+      if (!standingsFor(opened).some(isStaff)) {
         requireActor(engine)
         forbid("Only a host or manager can confirm or decline this.")
       }
     },
     by: () => byStaff(engine),
     work: async (draft, opened, { requestId, status, reason = null }) => {
-      const { standings, directory } = opened
+      const { booking, standings, inClass, directory } = opened
+      if (inClass && booking.requestId === requestId && booking.status === "pending") {
+        if (status === "declined") {
+          endMember(draft, opened, { status, reason })
+        } else {
+          letIn(draft, opened)
+        }
+        return
+      }
       const asking = opened.events.filter(
-        ({ place }, index) => place.requestId === requestId && isStaff(standings[index]!)
+        ({ place }, index) => place.requestId === requestId && isStaff(inClass ?? standings[index]!)
       )
       if (asking.length === 0) {
         throw new SchedulingError(

@@ -45,6 +45,7 @@ const reads = [
   "getEvent",
   "listEvents",
   "listAttendees",
+  "listSeriesAttendees",
   "getSeries",
   "listSeries",
   "getEventType",
@@ -57,7 +58,13 @@ const reads = [
 export type ReadName = (typeof reads)[number]
 
 /** The lists that come a page at a time. */
-export type PagedName = "listBookings" | "listEvents" | "listAttendees" | "listSeries" | "listEventTypes"
+export type PagedName =
+  | "listBookings"
+  | "listEvents"
+  | "listAttendees"
+  | "listSeriesAttendees"
+  | "listSeries"
+  | "listEventTypes"
 
 /** The calls that change something. */
 export type WriteName = Exclude<CallName, ReadName>
@@ -124,6 +131,7 @@ const pagedRows: Partial<Record<ReadName, Rows>> = {
   listBookings: "bookings",
   listEvents: "events",
   listAttendees: "attendees",
+  listSeriesAttendees: "attendees",
   listSeries: "series",
   listEventTypes: "eventTypes"
 }

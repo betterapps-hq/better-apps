@@ -13,6 +13,7 @@ import { longestEvent } from "./limits.js"
 import {
   as,
   hostsIn,
+  isInWhole,
   isMadeByHost,
   loadPeople,
   peopleIn,
@@ -22,7 +23,7 @@ import {
 } from "./load.js"
 import { minute, readLocalTime } from "./localTime.js"
 import { aboutBooking, aboutEvent, statusBefore } from "./messages.js"
-import { isStillOpen, isWaitingForTime, refuse } from "./notice.js"
+import { isStillOpen, isWaitingForTime, refuse, refuseClassSettings } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import {
   addHost,
@@ -44,6 +45,7 @@ import { canManage, requireMembers, runHook } from "./rules.js"
 import { attendeeModel, type AttendeeRow, type EventRow, type EventSettings } from "./schema.js"
 import { setTimer } from "./timers.js"
 import { toEndedBy, toEvent, toHost } from "./views.js"
+import { endRequests, hasDateAhead, noLonger } from "./wholeClass.js"
 
 export type ShownEvent = { event: ScheduledEvent; viewer: Viewer }
 
@@ -176,6 +178,10 @@ export async function updateEvent(
     const { loaded } = opened
     const { event } = loaded
     const { eventId: _, reason = null, status, startTime, durationMinutes, hosts, data, ...others } = input
+    const isWhole = isInWhole(loaded)
+    if (isWhole) {
+      refuseClassSettings(input)
+    }
     const { added, removed } = swapOf(loaded, hosts)
     const isSwapped = added.length + removed.length > 0
     const { title, description, timeZone, ...typed } = others
@@ -221,14 +227,15 @@ export async function updateEvent(
     }
     await readNumbers(draft, [...(isSetAgain ? hostIds(loaded) : []), ...added])
     const everyone = await readEveryone(engine, loaded)
-    const gone = isBack ? await whoLeft(engine, everyone, event.orgId) : []
+    // In a class that's booked as a whole, everyone who's still in the class is in it again.
+    const gone = isBack && !isWhole ? await whoLeft(engine, everyone, event.orgId) : []
     const people = everyone.filter((one) => !gone.includes(one))
     if (isBack && !isMadeByHost(event) && people.every(({ booking }) => booking.isInvited)) {
       throw new SchedulingError("CONFLICT", "Nobody has a place in this any more, so it can't come back.")
     }
     // A host agrees to a time by picking it, so whoever waits for one gets their place.
     const isWaiting = ({ place }: Placed) => place.status === "pending" || place.status === "declined"
-    const asking = (isSetAgain ? people.filter(isWaiting) : []).map((one) => ({
+    const asking = (isSetAgain && !isWhole ? people.filter(isWaiting) : []).map((one) => ({
       one,
       before: statusBefore(as(loaded, one))
     }))
@@ -352,6 +359,11 @@ export async function cancelEvent(config: Config, context: Context, asked: Parse
       const waiting = people.map(({ place }) => place).filter(({ status }) => status === "declined")
       waiting.forEach((place) => setPlace(draft, loaded, place, { status: "cancelled", ...ending }))
       freeEveryone(draft, loaded, people, ending, waiting)
+      if (loaded.series && isInWhole(loaded) && !(await hasDateAhead(engine, row))) {
+        endRequests(draft, loaded.series.series, ending)
+        const asked = people.filter(({ place }) => place.status === "pending")
+        asked.forEach(({ place, booking }) => [place, booking].forEach((one) => Object.assign(one, noLonger(ending))))
+      }
       clearRequest(draft, loaded)
       freeHosts(draft, [loaded])
       logEvent(draft, row, "cancelled")

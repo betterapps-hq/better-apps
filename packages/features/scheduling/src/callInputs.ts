@@ -336,6 +336,20 @@ export type InviteToSeriesInput = Invitation & {
   fromEventId?: string | undefined
 }
 
+export type ListSeriesAttendeesInput = Omit<ListAttendeesInput, "eventId" | "key" | "attended"> & { seriesId: string }
+
+/** Someone to add to a class, with what the app's form has of them. Without an account they need a name or an address. */
+export type AddedPerson<Fields = { additionalFields?: unknown }> = (
+  | { userId: string; name?: undefined; email?: undefined }
+  | { userId?: undefined; name?: string | null | undefined; email?: string | null | undefined }
+) & { timeZone?: string | undefined } & Partial<Fields>
+
+export type AddSeriesAttendeesInput<Fields = { additionalFields?: Record<string, unknown> }> = {
+  seriesId: string
+  /** Who gets a place, in this order while there are seats. */
+  people: readonly AddedPerson<Fields>[]
+}
+
 export type ListAttendeesInput = PageInput & {
   eventId: string
   /** The caller's own booking's, when they have no account. */

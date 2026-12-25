@@ -1,7 +1,7 @@
 // The dates of a series that a call about all of it reaches: every one that's ahead, or those from one of them on.
 import type { StandardSchemaV1 } from "better-apps"
 import { isStaff } from "./access.js"
-import { byStaff, changeEvent, logEvent, makeChange, type Draft } from "./change.js"
+import { byStaff, changeEvent, logEvent, makeChange, send, type Draft } from "./change.js"
 import { requireActor, type Engine } from "./engine.js"
 import { forbid, notFound } from "./errors.js"
 import { loadHosts, type HostedEvent, type LoadedSeries } from "./load.js"
@@ -117,13 +117,16 @@ export async function readReached(
 
 export const isOn = ({ event }: Pick<HostedEvent, "event">): boolean => event.status === "scheduled"
 
-export const newReach = (draft: Draft, { id }: SeriesRow, reason: string | null): Reach => ({
+export const newReach = (draft: Draft, { id, bookedAsWhole }: SeriesRow, reason: string | null): Reach => ({
   id: crypto.randomUUID(),
   seriesId: id,
   by: draft.by,
   reason,
+  isWhole: bookedAsWhole,
+  added: [],
   moved: [],
   isCancelled: false,
+  isOver: false,
   waiting: [],
   messages: [],
   // The call's own time is from before someone who made it start over.
@@ -151,11 +154,45 @@ export async function tellCancelled(
   draft: Draft,
   { loaded, directory, reason }: Telling,
   dates: readonly HostedEvent[],
-  /** Those where whoever booked was picking another time, which is over too. */
-  waiting: string[]
+  {
+    waiting,
+    isOver
+  }: {
+    /** Those where whoever booked was picking another time, which is over too. */
+    waiting: readonly HostedEvent[]
+    /** Whether that leaves nothing ahead. */
+    isOver: boolean
+  }
 ): Promise<void> {
   const { series, eventIds } = aboutSeries(loaded, dates, directory)
   const endedBy = toEndedBy(directory, null, draft.by.changedBy, draft.by.userId)
   const messages = [{ type: "series.cancelled", eventIds, data: { series, eventIds, reason, endedBy } }]
-  await reachPeople(draft, { ...newReach(draft, loaded.series, reason), isCancelled: true, waiting, messages }, dates)
+  const reach: Reach = {
+    ...newReach(draft, loaded.series, reason),
+    isCancelled: true,
+    isOver,
+    waiting: waiting.map(({ event }) => event.id),
+    messages
+  }
+  await reachPeople(draft, reach, loaded, dates)
+}
+
+/** Tells the app about dates that a series got. In a class that's booked as a whole, everyone in it has them. */
+export async function tellExtended(
+  draft: Draft,
+  { loaded, directory }: Pick<Telling, "loaded" | "directory">,
+  dates: readonly HostedEvent[]
+): Promise<void> {
+  if (dates.length === 0) {
+    return
+  }
+  const about = aboutSeries(loaded, dates, directory)
+  if (loaded.series.bookedAsWhole) {
+    const { people: _, ...data } = about
+    const messages = [{ type: "series.extended", eventIds: data.eventIds, data }]
+    const reach = { ...newReach(draft, loaded.series, null), added: data.eventIds, messages }
+    await reachPeople(draft, reach, loaded, dates)
+  } else {
+    send(draft, "series.extended", about)
+  }
 }

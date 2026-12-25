@@ -180,12 +180,21 @@ export const schedulingSchema = {
       /** Whether a host asked them to come, and they didn't book it themselves. */
       isInvited: flag,
       additionalFields: optionalJson,
+      /** The class it's for, when that's booked as a whole. Empty when it's for dates, which have all of this themselves. */
+      seriesId: { ...optionalText, references: { model: seriesModel, field: "id", onDelete: "cascade" } },
+      /** What they have in the class, such as `confirmed`. Their row on each date that's left says the same. */
+      status: optionalText,
+      requestId: optionalText,
+      answerBy: optionalDate,
+      reason: optionalText,
+      endedBy: optionalText,
+      endedById: optionalText,
       /** Taken by what's about several of its dates at once, such as a request. */
       lastNumber: number,
       createdAt: date,
       updatedAt: date
     },
-    indexes: [{ fields: ["userId"] }, { fields: ["email"] }]
+    indexes: [{ fields: ["userId"] }, { fields: ["email"] }, { fields: ["seriesId", "status", "answerBy"] }]
   },
   [attendeeModel]: {
     fields: {
@@ -391,6 +400,13 @@ export type BookingRow = {
   timeZone: string | null
   isInvited: boolean
   additionalFields: Record<string, unknown> | null
+  seriesId: string | null
+  status: AttendeeRow["status"] | null
+  requestId: string | null
+  answerBy: Date | null
+  reason: string | null
+  endedBy: ChangedBy | null
+  endedById: string | null
   lastNumber: number
   createdAt: Date
   updatedAt: Date

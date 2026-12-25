@@ -15,6 +15,7 @@ import { eventModel, type EventRow } from "./schema.js"
 import { openSeries, type OpenSeries } from "./seriesAccess.js"
 import { setTimer } from "./timers.js"
 import { toSeries } from "./views.js"
+import { joinClass } from "./wholeClass.js"
 
 /** Reads the dates of a series that are still ahead and that the caller can see, the soonest first. */
 async function readDatesLeft(
@@ -87,6 +88,9 @@ export async function joinSeries(
       isRetry = true
       if (again) {
         return { loaded: again, overlaps: [] }
+      }
+      if (series.bookedAsWhole) {
+        return { loaded: await joinClass(draft, { opened, wanted, readOwn, lettingIn, isForPerson }), overlaps: [] }
       }
       const [dates] = await Promise.all([
         readDatesLeft(engine, opened, readOwn),

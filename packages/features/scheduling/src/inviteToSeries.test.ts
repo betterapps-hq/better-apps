@@ -173,6 +173,17 @@ describe("inviting people to a class", () => {
     checkEverything(test)
   })
 
+  it("takes a yes to every date of a year within that too", async () => {
+    const { test, maya, seriesId } = await open({ recurrence: "FREQ=WEEKLY;COUNT=52" })
+    const { bookings } = await test.api.inviteToSeries({ seriesId, people: [{ userId: "theo" }] }, maya)
+    const { id: bookingId } = bookings[0]!
+    const { result } = await limitQueries(test.database)(async () =>
+      test.api.answerInvitation({ bookingId, answer: "yes" }, test.as("theo"))
+    )
+    expect(new Set(result.events.map(({ status }) => status))).toEqual(new Set(["confirmed"]))
+    checkEverything(test)
+  })
+
   it("asks nobody twice when two hosts invite the same people at once", async () => {
     const test = setup({}, { isShuffled: true }) as TestApp
     const ada = test.as("ada")

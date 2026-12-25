@@ -7,8 +7,7 @@ seats. Scheduling decides which times are open and what happens when something m
 sends the emails and draws the screens.
 
 **Not all of it is built yet.** The [spec](docs/spec.md) covers the whole design, and its
-[build order](docs/spec.md#build-order) says what's still to come: classes that are only booked as a whole, waitlists
-and rooms.
+[build order](docs/spec.md#build-order) says what's still to come: waitlists and rooms.
 
 ## Usage
 
@@ -204,7 +203,11 @@ await client.scheduling.book({ seriesId, name: "Sam Reyes", email: "sam@client.e
   Wednesdays at 19:00.
 - **Another `COUNT` or `UNTIL` ends it sooner or later.** Without either it goes on, and its next dates are added by
   `app.deliverEvents()`, a year ahead.
-- **`inviteToSeries` asks people to all of it**, with one message each.
+- **`inviteToSeries` asks people to all of it**, with one message each. `addSeriesAttendees` gives everyone in a list
+  their place at once, such as last month's class.
+- **With `bookedAsWhole: true`, people sign up for the class**, and nobody can take a single date. It has one set of
+  seats, and a date that's added later has everyone in it. `listSeriesAttendees` says who's in it. Someone who can't
+  make one date says so with `answerBookingEvent`.
 - When some dates are full, `book` says which and books none. `skipTaken: true` books the others.
 
 **Appointments can repeat too**, such as six weekly sessions with the same trainer. The event type says how, with a
@@ -300,9 +303,10 @@ function BookCall({ eventTypeId, month }: BookCallProps) {
 | `useBookings({ from?, to?, search?, status?, … })`                              | `bookings`, a page at a time                                | `confirm`, `decline` and `cancel`                                                        |
 | `useEvent(eventId)`                                                             | `event` and `viewer`                                        | `book`, `invite`, `update` and `cancel`                                                  |
 | `useEvents({ from?, to?, search?, data?, … })`                                  | `events`, all of them with `from` and `to`, and `canCreate` | `create`, `update` and `cancel`                                                          |
-| `useSeries(seriesId)`                                                           | `series` and `viewer`                                       | `book`, `invite`, `update` and `cancel`                                                  |
+| `useSeries(seriesId)`                                                           | `series` and `viewer`                                       | `book`, `invite`, `addAttendees`, `update` and `cancel`                                  |
 | `useSeriesList({ from?, to?, search?, data?, … })`                              | `series`, a page at a time                                  | `update` and `cancel`                                                                    |
 | `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })`     | `attendees`, a page at a time, and `counts`                 | `mark`                                                                                   |
+| `useAttendees({ seriesId }, { status?, answer?, search? })`                     | The same, for a class booked as a whole                     |                                                                                          |
 | `useEventType(eventTypeId)`                                                     | `eventType` and `viewer`                                    | `update`                                                                                 |
 | `useEventTypes({ isArchived? })`                                                | `eventTypes`, a page at a time, and `canCreate`             | `create`                                                                                 |
 | `useSchedules(userId?)`                                                         | `schedules` and `canManage`                                 | `create`, `update` and `remove`                                                          |

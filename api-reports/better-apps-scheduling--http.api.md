@@ -120,6 +120,19 @@ export const schedulingHttp: {
         readonly method: "POST";
         readonly path: "/series/:seriesId/invitations";
     };
+    readonly listSeriesAttendees: {
+        readonly method: "GET";
+        readonly path: "/series/:seriesId/attendees";
+        readonly query: {
+            readonly limit: "number";
+            readonly status: "list";
+            readonly answer: "list";
+        };
+    };
+    readonly addSeriesAttendees: {
+        readonly method: "POST";
+        readonly path: "/series/:seriesId/attendees";
+    };
     readonly listBookings: {
         readonly method: "GET";
         readonly path: "/bookings";

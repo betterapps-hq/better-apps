@@ -995,7 +995,10 @@ const { bookings, alreadyIn, noRoom } = await client.scheduling.addSeriesAttende
 - **With fewer seats than people, places go in the order of the list.** `noRoom` has the others, as they were sent, and
   nothing is booked for them, so the host decides.
 - **It can be sent again**, and adds only those who aren't in the class. `alreadyIn` has the others, who aren't told
-  twice.
+  twice. That includes whoever was invited and hasn't said yes, or waits for a host's yes, and they stay as they are. To
+  give one of them a place, a host sends `book({ seriesId, person })`.
+- **It works for both kinds of class.** By the date, each person gets a place on every date that's ahead, and `noRoom`
+  has whoever doesn't fit on all of them.
 - A longer list than [fits in one change](#big-changes) is `INVALID_INPUT`. The hooks send it in groups.
 
 ## Seats
@@ -1049,12 +1052,15 @@ event that repeats does that. It's chosen when the class is made, and can't be c
 | **Dates added later** | Don't have them. `series.extended` lets the app invite them | Have everyone in the class                                          |
 
 - Booking ends when the first date starts. A later `closesAt` lets people join a class that's under way, for the dates
-  that are left.
+  that are left. Hosts and managers can add someone until the last date starts.
 - Once it's under way, the start means its next date, for leaving, answering and confirming. Leaving gives up the dates
   that are left.
 - Someone who can't make one date says so with `answerBookingEvent({ bookingId, eventId, answer: "no" })`, also when
   they booked, until that date starts and whatever `minimumCancellationNotice` says. They keep their place in the class,
   and the host sees it.
+- **A request to join is for the class**, so a host answers it once. Moving the class, or one date of it, answers no
+  requests. When the class has no date left ahead, whoever still waits is told it's cancelled.
+- **Someone who's in it already keeps their booking** when they sign up again.
 - **Some settings belong to the class**, so only `updateSeries` changes them, for all of it: `capacity`, `waitlist`,
   `isPublic`, `opensAt`, `closesAt`, `minimumBookingNotice`, `requiresConfirmation`, `confirmWithin`,
   `minimumCancellationNotice` and `disableCancelling`. In `updateEvent`, or with a `fromEventId`, they're
@@ -1255,14 +1261,16 @@ removed, or a setting, a default or a limit changes.
   was invited and hasn't said anything, so a host can remind only them.
 - **Its first page has `counts`**, for hosts and managers: how many people have each `status`, gave each `answer`, and
   came or didn't. They're for everyone in the event, whatever was asked for, so a page with tabs such as "Requests 3"
-  and "Maybe 5" needs one call. `listSeriesAttendees` has the first two for a class.
+  and "Maybe 5" needs one call. `listSeriesAttendees` has the first two.
 - **`markAttendance({ eventId, attendees: [{ id, attended }] })`** says who came and who didn't. Someone can be marked
   as there before the start, such as at the door, and as missed once it has started. Moving the event takes its marks
   off. It changes only the people it names, so two hosts can mark at once. `attended: null` takes a mark back.
-- **`listSeriesAttendees({ seriesId })`** has each person in a class once. Whether they came is about one date, so
-  `attended` is `null` there.
+- **`listSeriesAttendees({ seriesId })`** has each person in a [class booked as a whole](#a-class-booked-as-a-whole)
+  once, for its hosts and managers. Whether they came is about one date, so `attended` is `null` there. In a class
+  booked by the date, everyone can be in other dates, so it's a `CONFLICT`: `listAttendees` has who's in one date, and
+  `listBookings({ seriesId })` everyone's bookings with their dates.
 - `listAttendees` and `listSeriesAttendees` leave out people who are waitlisted, declined or cancelled, unless `status`
-  asks for them. For a class booked as a whole, the waitlist is in `listSeriesAttendees`.
+  asks for them. For a class booked as a whole, the waitlist is in `listSeriesAttendees`, and so is whoever left.
 
 Marking sends `attendance.marked`, with who did it, so the app can charge for a missed appointment or give a
 certificate. Someone sees their own mark in their booking. **Reports are the app's**, such as 11 classes out of 12 or
@@ -1863,8 +1871,8 @@ Better Booking gets a page for each part, so a real app uses it before the next 
 3. **Confirming requests**, which is built as well. Tried with approvals.
 4. **Events that hosts make**, which is built too: seats, signing up, invitations, `attendeeIds`, answers and
    attendance. Tried with a class list and its sign-up and attendance pages, as are the two after it.
-5. **Repeating**: series, changing one date, the whole class or from a date on, and appointments that repeat, which are
-   built. Classes booked as a whole come next, in a pull request of their own.
+5. **Repeating**, which is built as well: series, changing one date, the whole class or from a date on, appointments
+   that repeat, and classes booked as a whole.
 6. **Waitlist**: for a date and for a class, confirming a place, promoting someone and closing it.
 7. **Resources**: rooms and the hours of locations, on event types, classes and events. Tried with a club that has two
    buildings.

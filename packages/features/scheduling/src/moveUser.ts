@@ -47,6 +47,7 @@ export async function moveUser(
       })
       draft.first.push(
         move(logModel, "userId", { field: "bookingId", operator: "in", value: ids }),
+        move(bookingModel, "endedById", { field: "id", operator: "in", value: ids }),
         move(attendeeModel, "endedById", { field: "eventId", operator: "in", value: eventIds }),
         move(eventModel, "endedById", { field: "id", operator: "in", value: eventIds })
       )

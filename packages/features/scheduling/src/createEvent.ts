@@ -17,7 +17,7 @@ import { refuse } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import type { Overlap, ScheduledEvent, Viewer } from "./records.js"
 import { canManage, requireMembers, runHook } from "./rules.js"
-import { addSeries, overlapsAmong, planSeries } from "./series.js"
+import { addSeries, newSeries, overlapsAmong, planSeries } from "./series.js"
 import { setTimer } from "./timers.js"
 import { toEvent, toHost, toSeries } from "./views.js"
 
@@ -71,7 +71,7 @@ async function prepare(engine: Engine, input: Parsed<"createEvent">, actor: Acto
 /** Whether someone can put something on the calendar. It has no `id` yet when the app's rule is asked. */
 async function canMake(engine: Engine, { fields, hostIds, directory, repeats }: Wanted): Promise<boolean> {
   if (repeats) {
-    const series = toSeries({ series: repeats.series, hostIds }, directory)
+    const series = toSeries(newSeries(engine, repeats.series, hostIds), directory)
     return canManage(engine, { series: { ...series, id: null } }, hostIds)
   }
   const record = toEvent(emptyEvent(engine, eventRow(engine, fields), []), directory)

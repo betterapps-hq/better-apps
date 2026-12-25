@@ -614,6 +614,45 @@ describe("a class that repeats", () => {
     expect(asked()).toEqual(["POST /series/:id/invitations"])
   })
 
+  it("shows who's in a class as a whole, adds a long list to it, and takes a no for one date", async () => {
+    const { test, seriesId } = await openSeries({
+      recurrence: "FREQ=DAILY;COUNT=30",
+      bookedAsWhole: true,
+      capacity: 60,
+      startTime: ten
+    })
+    const { booking } = await test.api.book({ seriesId }, test.as("theo"))
+    const desk = page(test, "maya")
+    const { result } = await desk.show(() => ({
+      ...hooks.useSeries(seriesId),
+      list: hooks.useAttendees({ seriesId }, { status: "confirmed" })
+    }))
+    expect(result.current.list).toMatchObject({
+      attendees: [{ userId: "theo", status: "confirmed", attended: null }],
+      counts: { status: { confirmed: 1 }, answer: { yes: 1 } },
+      hasMore: false
+    })
+    desk.asked()
+    const people = Array.from({ length: 70 }, (_, index) => ({ name: `P${index}`, email: `p${index}@client.test` }))
+    const answer = await act(async () => result.current.addAttendees({ people: [{ userId: "theo" }, ...people] }))
+    expect(answer?.bookings.map(({ email }) => email)).toEqual(people.slice(0, 59).map(({ email }) => email))
+    expect(answer?.alreadyIn).toEqual([{ userId: "theo" }])
+    expect(answer?.noRoom).toEqual(people.slice(59))
+    expect(desk.asked().filter((request) => request === "POST /series/:id/attendees").length).toBeGreaterThan(2)
+    await waitFor(() => expect(result.current.list.counts?.status.confirmed).toBe(60))
+    expect(result.current.list).toMatchObject({ hasMore: true })
+    await act(async () => result.current.list.loadMore())
+    expect(result.current.list.attendees).toHaveLength(60)
+
+    const own = await page(test, "theo").show(() => hooks.useBooking({ bookingId: booking.id }))
+    const { id: eventId } = own.result.current.events[3]!
+    await act(async () => own.result.current.answer({ eventId, answer: "no", comment: "Away" }))
+    expect(own.result.current.events[3]).toMatchObject({ status: "confirmed", answer: "no", comment: "Away" })
+    expect(own.result.current.viewer).toMatchObject({ canCancel: true, canReschedule: false })
+    await act(async () => own.result.current.cancel())
+    expect(own.result.current.booking).toMatchObject({ status: "cancelled" })
+  })
+
   it("books an appointment several times", async () => {
     const test = setup()
     const { id: eventTypeId } = await openForBooking(test, { recurrence: "FREQ=WEEKLY", maxOccurrences: 4 })

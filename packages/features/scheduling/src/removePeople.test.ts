@@ -14,6 +14,7 @@ import {
   visitor,
   type TestApp
 } from "../test/app.js"
+import { checkEverything } from "../test/check.js"
 
 stopTheClock()
 
@@ -325,6 +326,115 @@ describe("a class that repeats", () => {
     const { bookings } = await test.api.listBookings({}, test.as("nina"))
     expect(bookings).toHaveLength(1)
     expect(everything(test, /eventAttendee|booking$/i)).not.toContain('"anon"')
+  })
+})
+
+describe("a class that's booked as a whole", () => {
+  const open = async (settings: object = {}) => {
+    const test = setup()
+    const maya = test.as("maya")
+    const { seriesId } = await test.api.createEvent(
+      {
+        title: "Epee",
+        startTime: dayAt(5, "18:00"),
+        durationMinutes: 60,
+        timeZone: "UTC",
+        recurrence: "FREQ=WEEKLY;COUNT=3",
+        bookedAsWhole: true,
+        isPublic: true,
+        capacity: 2,
+        hosts: hostedBy("maya"),
+        ...settings
+      },
+      test.as("ada")
+    )
+    return { test, maya, seriesId: seriesId! }
+  }
+  const last = async ({ test, seriesId }: Awaited<ReturnType<typeof open>>) =>
+    (await test.api.listEvents({ seriesId, status: ["scheduled", "cancelled"], direction: "desc" }, test.as("ada")))
+      .events
+
+  it("gives the seat of someone who's removed to the next one, and hosts hear it once", async () => {
+    const opened = await open()
+    const { test, maya, seriesId } = opened
+    await test.api.book({ seriesId }, test.as("sam"))
+    const left = await test.api.book({ seriesId, ...visitor }, guest)
+    await test.api.cancelBooking({ bookingId: left.booking.id, key: left.key!, reason: "A private reason" }, guest)
+    await test.api.book({ seriesId, person: { userId: "priya" } }, maya)
+    await test.goTo(dayAt(5, "19:00"))
+    await test.forget()
+    await finish(test, async () => test.api.removeUser({ userId: "sam" }))
+    const sent = await test.sent("booking.cancelled")
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.data).toMatchObject({ booking: { userId: null, name: null }, endedBy: { rule: "removed" } })
+    expect((await test.api.getSeries({ seriesId }, maya)).series.seatsLeft).toBe(1)
+    await finish(test, async () => test.api.removePerson({ id: visitor.email }))
+    await test.app.deliverEvents()
+    expect(everything(test, /eventAttendee|booking$|log$/i)).not.toMatch(/sam|private|client/i)
+    checkEverything(test)
+  })
+
+  it("doesn't come back for them when it was cancelled, or gets more dates once it's over", async () => {
+    const cancelled = await open()
+    const over = await open()
+    for (const { test, maya, seriesId } of [cancelled, over]) {
+      vi.setSystemTime(at("2027-01-04T08:00"))
+      await test.api.book({ seriesId }, test.as("sam"))
+      if (test === cancelled.test) {
+        await test.api.cancelSeries({ seriesId }, maya)
+      } else {
+        await test.goTo(dayAt(25))
+      }
+      await test.forget()
+      await finish(test, async () => test.api.removeUser({ userId: "sam" }))
+      expect(await test.sent("booking.cancelled")).toEqual([])
+      expect(everything(test, /eventAttendee|booking$/i)).not.toContain("sam")
+    }
+    vi.setSystemTime(at("2027-01-04T08:00"))
+    const [event] = await last(cancelled)
+    await cancelled.test.api.updateEvent({ eventId: event!.id, status: "scheduled" }, cancelled.maya)
+    expect((await last(cancelled)).map(({ coming }) => coming)).toEqual([0, 0, 0])
+    checkEverything(cancelled.test)
+    vi.setSystemTime(dayAt(25))
+    await over.test.api.updateSeries({ seriesId: over.seriesId, recurrence: "FREQ=WEEKLY;COUNT=6" }, over.maya)
+    expect((await last(over)).map(({ coming }) => coming)).toEqual([0, 0, 0, 1, 1, 1])
+    checkEverything(over.test)
+  })
+
+  it("lets go of a request that ran out before anyone was told", async () => {
+    const { test, seriesId } = await open({ requiresConfirmation: true, confirmWithin: 60 })
+    await test.api.book({ seriesId }, test.as("sam"))
+    vi.setSystemTime(at("2027-01-04T10:00"))
+    await finish(test, async () => test.api.removeUser({ userId: "sam" }))
+    await test.app.deliverEvents()
+    expect((await test.sent()).filter(({ type }) => /cancelled|declined/.test(type))).toHaveLength(1)
+    expect(everything(test, /eventAttendee|booking$/i)).not.toContain("sam")
+    checkEverything(test)
+  })
+
+  it("clears who let nobody in", async () => {
+    const { test, maya, seriesId } = await open({ requiresConfirmation: true, hosts: hostedBy("maya", "theo") })
+    const { booking } = await test.api.book({ seriesId }, test.as("sam"))
+    const answer = { bookingId: booking.id, requestId: booking.requestId!, status: "declined" as const }
+    await test.api.answerRequest(answer, test.as("theo"))
+    expect((await test.api.getBooking({ bookingId: booking.id }, maya)).booking.endedBy?.userId).toBe("theo")
+    await finish(test, async () => test.api.removeUser({ userId: "theo", orgId: "acme" }))
+    await test.app.deliverEvents()
+    expect(everything(test, /eventAttendee|booking$/i)).not.toMatch(/ended\w+":"theo"/i)
+    expect(everything(test, /log$/i)).not.toContain("theo")
+  })
+
+  it("moves to another account, also after it was given up", async () => {
+    const { test, seriesId } = await open()
+    const nina = { name: "Nina", email: "nina@client.test" }
+    const { booking } = await test.api.book({ seriesId, ...nina }, test.as("anon"))
+    await test.api.cancelBooking({ bookingId: booking.id }, test.as("anon"))
+    await test.api.book({ seriesId, ...nina }, test.as("anon"))
+    await finish(test, async () => test.api.moveUser({ fromUserId: "anon", toUserId: "nina" }))
+    const statuses = (await test.api.listBookings({}, test.as("nina"))).bookings.map(({ booking }) => booking.status)
+    expect(statuses.sort()).toEqual(["cancelled", "confirmed"])
+    expect(everything(test, /eventAttendee|booking$/i)).not.toContain('"anon"')
+    checkEverything(test)
   })
 })
 

@@ -9,6 +9,7 @@ import { notFound, SchedulingError } from "./errors.js"
 import { requireBooking } from "./getAvailability.js"
 import {
   isBooked,
+  isInWhole,
   isMadeByHost,
   loadBooking,
   loadEvent,
@@ -129,6 +130,9 @@ export async function joinEvent(
   const opened = await openEvent(engine, eventId)
   const isByStaff = isStaff(opened.standing)
   requireBooking(engine, opened)
+  if (isInWhole(opened.loaded)) {
+    throw new SchedulingError("CONFLICT", "This class is booked as a whole. Book it with its `seriesId`.")
+  }
   requireStaff(isByStaff || !isForPerson, "Only a host or manager can book for someone else.")
   requireStaff(isByStaff || !asked.allowConflicts, "Only a host or manager can add someone when it's full.")
   const checked = await checkAdditionalFields(config, asked)
