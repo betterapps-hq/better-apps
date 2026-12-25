@@ -1,5 +1,5 @@
-import { findIn, isPresent, type Engine } from "./engine.js"
-import { notRunOut, partOfIt } from "./load.js"
+import { findIn, isPresent, once, readVerifiedEmails, type Engine } from "./engine.js"
+import { notRunOut, partOfIt, type ReadOwn } from "./load.js"
 import type { Booker } from "./newEvent.js"
 import { attendeeModel, bookingModel, type AttendeeRow, type BookingRow } from "./schema.js"
 
@@ -59,4 +59,43 @@ export async function readAlreadyIn(
     userIds: new Set(byAccount.filter(inEvent(eventId)).map(({ userId }) => userId)),
     emails: new Set(byAddress.filter(inEvent(eventId)).map(({ bookingId }) => emails.get(bookingId ?? "") ?? null))
   })
+}
+
+/**
+ * Reads the places that some people with an account have in some events, the ones with their account first. A host can
+ * have invited them by their address, so they're found by that too, when their provider has checked that it's theirs.
+ */
+export function placesOf(
+  { db, identity }: Engine,
+  userIds: readonly string[]
+): (eventIds: readonly string[]) => Promise<(userId: string) => AttendeeRow[]> {
+  const readEmails = once(async () => readVerifiedEmails(identity, userIds))
+  return async (eventIds) => {
+    const emails = eventIds.length > 0 ? await readEmails() : new Map<string, string>()
+    const read = async (field: "userId" | "email", value: string[]) =>
+      value.length === 0
+        ? []
+        : findIn<AttendeeRow>(db, attendeeModel, "eventId", eventIds, [
+            { field, operator: "in", value },
+            { field: "role", value: "attendee" },
+            { field: "status", operator: "in", value: partOfIt }
+          ])
+    const [byAccount, byAddress] = await Promise.all([
+      read("userId", [...userIds]),
+      read("email", [...emails.values()])
+    ])
+    return (userId) => [
+      ...byAccount.filter((place) => place.userId === userId),
+      ...byAddress.filter(({ email }) => email !== null && email === emails.get(userId))
+    ]
+  }
+}
+
+/** Reads the places that someone has in some events. Without an account, nobody knows which are theirs. */
+export function placesOfOne(engine: Engine, userId: string | null): ReadOwn {
+  if (userId === null) {
+    return async () => []
+  }
+  const read = placesOf(engine, [userId])
+  return async (events) => (await read(events.map(({ id }) => id)))(userId)
 }
