@@ -862,10 +862,16 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
         ]
         const all = await adapter.findMany({ model: "comment", sortBy })
         // The first of each in the order that the database itself gives.
-        const first = all.filter((row, index) => all.findIndex((one) => one.subjectId === row.subjectId) === index)
-        expect(first).toHaveLength(2)
-        const found = await adapter.findMany({ model: "comment", distinct: "subjectId", sortBy })
-        expect(ids(found)).toEqual(ids(first))
+        const firstOf = (rows: Row[]) =>
+          rows.filter((row, index) => rows.findIndex((one) => one.subjectId === row.subjectId) === index)
+        const find = async (where: Where[]) =>
+          ids(await adapter.findMany({ model: "comment", distinct: "subjectId", sortBy, where }))
+        expect(firstOf(all)).toHaveLength(2)
+        expect(await find([])).toEqual(ids(firstOf(all)))
+        // With a condition on it, only rows that have it are left.
+        const named = firstOf(all.filter(({ authorName }) => authorName !== null))
+        expect(named).toHaveLength(2)
+        expect(await find([{ field: "authorName", operator: "gte", value: "A" }])).toEqual(ids(named))
       }
       const byName = { field: "authorName", direction: "asc" } as const
       expect(await adapter.findMany({ model: "comment", distinct: "subjectId", sortBy: byName })).toHaveLength(2)
@@ -1233,6 +1239,56 @@ describe("drizzleAdapter", () => {
       ids: ["bricks"],
       scans: ["SCAN task"]
     })
+    await database.close?.()
+  })
+
+  it("looks for an earlier row by an index on SQLite", async () => {
+    const visit = sqliteTable("visit", {
+      id: text("id").primaryKey(),
+      person: text("person").notNull(),
+      at: integer("at", { mode: "timestamp_ms" })
+    })
+    const database = await databases[0]!.connect()
+    const db = database.db as unknown as { run: (query: SQL) => Promise<unknown> }
+    await db.run(sql`create table visit (id text primary key, person text not null, at integer)`)
+    await db.run(sql`create index visit_person_at on visit (person, at)`)
+    const adapter = createDatabaseAdapter({
+      database: drizzleAdapter(database.db, { provider: "sqlite", schema: { visit } }),
+      features: [
+        {
+          id: "visits",
+          schema: { visit: { fields: { person: { type: "string" }, at: { type: "date", required: false } } } }
+        }
+      ]
+    })
+    await adapter.createMany({
+      model: "visit",
+      data: [1, 2, 3].flatMap((day) => ["ada", "lin"].map((person) => ({ person, at: new Date(day * 1000) })))
+    })
+    const prepare = vi.spyOn(DatabaseSync.prototype, "prepare")
+    const find = async (direction: "asc" | "desc") => {
+      const visits = await adapter.findMany({
+        model: "visit",
+        where: [{ field: "at", operator: "gte", value: new Date(2000) }],
+        distinct: "person",
+        sortBy: [{ field: "at", direction }]
+      })
+      return visits.map(({ at }) => at)
+    }
+    expect(await find("asc")).toEqual([new Date(2000), new Date(2000)])
+    expect(await find("desc")).toEqual([new Date(3000), new Date(3000)])
+    const [sqlite] = prepare.mock.contexts as DatabaseSync[]
+    const plans = prepare.mock.calls.map(([query]) =>
+      sqlite!
+        .prepare(`explain query plan ${query}`)
+        .all(...Array.from(query.matchAll(/\?/g), () => 0))
+        .map(({ detail }) => String(detail))
+        .find((step) => step.startsWith("SEARCH earlier"))
+    )
+    prepare.mockRestore()
+    // It stops at the row itself, and doesn't go through everything the same person has later.
+    expect(plans[0]).toContain("(person=? AND at>? AND at<?)")
+    expect(plans[1]).toContain("(person=? AND at>?)")
     await database.close?.()
   })
 
