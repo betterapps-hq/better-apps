@@ -108,6 +108,44 @@ describe("listBookings", () => {
     expect((await test.api.listBookings({ orgId: "acme" })).bookings).toHaveLength(1)
   })
 
+  it("keeps to the organization someone is in, with a status too", async () => {
+    const test = setup()
+    const { event } = await test.api.createEvent(
+      { title: "Open mat", startTime: dayAt(6), durationMinutes: 60, capacity: 5 },
+      test.as("maya")
+    )
+    await test.api.invite({ eventId: event.id, people: [{ userId: "theo" }] }, test.as("maya"))
+    const list = async (input: object, orgId: string) =>
+      (await test.api.listBookings(input, { actor: { ...test.identity.actor("theo"), orgId } })).bookings.length
+    for (const input of [{}, { status: "invited" }, { status: ["invited", "declined", "cancelled"] }]) {
+      expect(await list(input, "acme")).toBe(1)
+      expect(await list(input, "globex")).toBe(0)
+    }
+  })
+
+  it("asks for any statuses in a query that's short enough for Cloudflare D1", async () => {
+    const test = setup({
+      additionalFields: z.object({ studio: z.string() }),
+      canViewBooking: () => [{ additionalFields: { studio: ["north"] } }, { hostId: "theo" }, { hostId: "priya" }]
+    })
+    const { id: eventTypeId } = await openForBooking(test)
+    const { events } = await test.api.book(
+      { eventTypeId, startTime: dayAt(5), ...visitor, additionalFields: { studio: "north" } },
+      guest
+    )
+    const eventId = events[0]!.id
+    const all = ["confirmed", "pending", "invited", "declined", "cancelled"] as const
+    const counted = limitQueries(test.database)
+    for (let which = 1; which < 2 ** all.length; which += 1) {
+      const status = all.filter((_, index) => Math.floor(which / 2 ** index) % 2 === 1)
+      const about = { search: "vic", updatedAfter: dayAt(1), additionalFields: { studio: "north" }, eventId }
+      const { result } = await counted(async () =>
+        test.api.listBookings({ status, ...about, limit: 100 }, test.as("maya"))
+      )
+      expect(result.bookings).toHaveLength(status.includes("confirmed") ? 1 : 0)
+    }
+  })
+
   it("leaves nothing out and shows nothing twice when a rule lets a few through", async () => {
     const test = setup({
       additionalFields: z.object({ vip: z.boolean() }),
