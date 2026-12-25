@@ -28,7 +28,7 @@ function EditClassPage() {
     return (
       <>
         <PageHeader title={`Edit ${title}`} />
-        <p className="muted">Only its hosts can change this class.</p>
+        <p className="muted">You can only change classes you host.</p>
       </>
     )
   }

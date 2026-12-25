@@ -4,15 +4,16 @@ A booking app for people who run one-on-one meetings and repeating classes. It's
 [TanStack Start](https://tanstack.com/start) app on Cloudflare Workers, built with [Void](https://void.cloud), and it
 runs these features together:
 
+- [`@better-apps/scheduling`](../../packages/features/scheduling/README.md) has the event types, classes, hours,
+  bookings and waitlists.
 - [`@better-apps/domains`](../../packages/features/domains/README.md) puts an organization's booking pages and links on
   its own domain.
 - [`@better-apps/short-links`](../../packages/features/short-links/README.md) makes links to share, counts their clicks
   and lets guests open their own bookings.
 - [`@better-apps/attachments`](../../packages/features/attachments/README.md) keeps files on bookings and classes.
 
-Sign-in, organizations, domains, short links and files are real. Scheduling is a stand-in until
-`@better-apps/scheduling` exists: it works, but it keeps everything in one table of the app's own. The
-[spec](docs/spec.md) describes what the app does.
+The app only shows what these features do. When one of them can't do something, the app goes without it. The
+[spec](docs/spec.md) describes what the app does, and [lists what's missing](docs/spec.md#not-in-the-app).
 
 ## Run it
 
@@ -24,7 +25,7 @@ pnpm --filter @better-apps/booking dev
 ```
 
 Open <http://booking.localhost:4192> and choose one of the sample accounts on the sign-in page. The first start fills an
-empty database with a sample music studio, so its first page can take about a minute.
+empty database with a sample music studio, so its first page takes about half a minute.
 
 Browsers send every address that ends in `.localhost` to your own machine, so domains work without any setup:
 
@@ -40,13 +41,14 @@ Browsers send every address that ends in `.localhost` to your own machine, so do
 
 1. Sign in as Ada, who owns the studio. Open Mira Chen's booking in the calendar, and ask to move one of her lessons.
 2. Open the studio's booking page in a private window. Book a piano lesson every week for four weeks, or sign up for a
-   few dates of Beginner guitar.
+   date of Beginner guitar. Pick another time zone to see the times move.
 3. Read the guest's email in Void's local inbox, whose address `dev` prints when it starts. The link in it opens the
-   booking in any browser, where the guest can move or cancel it and add files.
+   booking in any browser, where the guest can move or cancel it.
 4. Back as Ada, open Beginner guitar and check people in, or give someone on the waitlist a seat.
-5. In **Links**, make a short link to an event type. In **Domains**, add a domain of your own. The app plays its DNS
+5. In **Availability**, add time off, or change the time zone of your hours. Your open times on the booking page follow.
+6. In **Links**, make a short link to an event type. In **Domains**, add a domain of your own. The app plays its DNS
    provider, so **Check now** finds the records.
-6. Sign in as Alan to see an organization that's just starting.
+7. Sign in as Alan to see an organization that's just starting.
 
 ## Start over
 
@@ -56,8 +58,7 @@ Stop the server, then remove the data and start again:
 pnpm --filter @better-apps/booking exec void db reset --yes
 ```
 
-Dates in the samples move to the week you start in. To stop the clock, such as to compare a page with the design, put
-`BOOKING_NOW=2027-01-12T14:50:00Z` in `demos/booking/.env` before the first start.
+Dates in the samples move to the week you start in.
 
 After changing a feature's options or the app's own tables, run `pnpm --filter @better-apps/booking db:generate` for a
 migration.

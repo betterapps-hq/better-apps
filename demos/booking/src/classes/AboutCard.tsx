@@ -29,7 +29,14 @@ export const AboutCard = withForm({
               )}
             </form.AppField>
             <form.AppField name="location">
-              {({ Text }) => <Text label="Where" placeholder="18 Hollis Street" maxLength={200} />}
+              {({ Text }) => (
+                <Text
+                  label="Where"
+                  placeholder="18 Hollis Street"
+                  hint="People see it once they’ve signed up."
+                  maxLength={200}
+                />
+              )}
             </form.AppField>
           </div>
         </CardContent>

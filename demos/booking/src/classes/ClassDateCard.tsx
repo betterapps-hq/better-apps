@@ -77,7 +77,7 @@ export function ClassDateCard({ dateId, waitingForClass, now }: ClassDateCardPro
       </CardHeader>
       {!isCancelled && !viewer.canManage && (
         <CardContent className="muted">
-          {count(coming, "person", "people")} {isOver ? "signed up" : "coming"}. Only its hosts can see who.
+          {count(coming, "person", "people")} {isOver ? "signed up" : "coming"}. You can see who in classes you host.
         </CardContent>
       )}
       {!isCancelled && viewer.canManage && (

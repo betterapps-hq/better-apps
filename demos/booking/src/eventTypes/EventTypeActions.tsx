@@ -17,7 +17,7 @@ export function EventTypeActions({ eventType }: { eventType: EventType }) {
   async function archive() {
     const confirmed = await modals.confirm({
       title: `Archive ${title}?`,
-      description: "Nobody can book it any more. What’s booked already stays.",
+      description: "Nobody can book it anymore. What’s booked already stays.",
       confirmLabel: "Archive",
       cancelLabel: "Keep it"
     })
