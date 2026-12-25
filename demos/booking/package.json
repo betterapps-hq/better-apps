@@ -27,6 +27,7 @@
     "@buildkitgg/shadcn-alerts-manager": "0.2.0",
     "@buildkitgg/shadcn-modals-manager": "2.0.0",
     "@buildkitgg/shadcn-theme": "0.3.0",
+    "@buildkitgg/tanstack-router": "0.1.1",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/react-start": "^1.170.1",
     "better-apps": "workspace:*",
