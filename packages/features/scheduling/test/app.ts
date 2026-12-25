@@ -45,6 +45,10 @@ export const weekdays: WeeklyHours = {
   FR: [["09:00", "17:00"]]
 }
 
+/** The same hours on every day of the week. */
+export const everyDay = (...ranges: [string, string][]): WeeklyHours =>
+  Object.fromEntries(["MO", "TU", "WE", "TH", "FR", "SA", "SU"].map((day) => [day, ranges]))
+
 /** Stops the clock on a Monday morning for each test in a file, so only `after` moves it. */
 export function stopTheClock(now = "2027-01-04T08:00:00.000Z"): void {
   beforeEach(() => void vi.useFakeTimers({ now: new Date(now), toFake: ["Date"] }))
@@ -164,7 +168,7 @@ export function setup<
   })
   const app = createBetterApps({
     features: [feature, audit, links],
-    database: isShuffled ? shuffled(database) : around(database, { before: async (method) => onQuery?.(method) }),
+    database: around(isShuffled ? shuffled(database) : database, { before: async (method) => onQuery?.(method) }),
     identity,
     onError: (error) => void errors.push(error)
   })
@@ -199,6 +203,24 @@ export function setup<
 }
 
 export type TestApp = ReturnType<typeof setup<undefined, undefined, undefined>>
+
+/** An app where someone else does something right before a write. It's done once. */
+export function setupMeanwhile(options: SchedulingOptions = {}) {
+  let next: { method: string; run: () => Promise<unknown> } | null = null
+  const onQuery = async (method: string) => {
+    if (next?.method === method) {
+      const { run } = next
+      next = null
+      await run()
+    }
+  }
+  return {
+    test: setup(options, { onQuery }) as TestApp,
+    before: (method: "batch" | "deleteMany", run: () => Promise<unknown>) => {
+      next = { method, run }
+    }
+  }
+}
 
 type Hosted = { hostId?: UserId | (string & {}); hours?: WeeklyHours; timeZone?: string }
 

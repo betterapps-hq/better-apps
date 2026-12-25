@@ -58,6 +58,11 @@ export interface RelatedWhere {
   field: string
   /** The model whose rows point to this one. */
   from?: string | undefined
+  /**
+   * Whether very many of the `from` rows can match, such as everything a busy room was ever used for. They aren't found
+   * first then. Each row that the other conditions find is checked for one instead, so those have to find few.
+   */
+  isMany?: boolean | undefined
   path?: undefined
   /** What the other row has to match. */
   matches: readonly Where[]

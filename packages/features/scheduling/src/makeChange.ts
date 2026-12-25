@@ -3,6 +3,7 @@ import { newDraft, save } from "./change.js"
 import { findIn, type Engine } from "./engine.js"
 import { SchedulingError } from "./errors.js"
 import { logModel, type LogRow } from "./schema.js"
+import { settleResources } from "./settleResources.js"
 import { settleSeries } from "./settleSeries.js"
 import { passOn } from "./waitlist.js"
 
@@ -14,8 +15,8 @@ async function finish({ engine, after }: Draft): Promise<void> {
   }
 }
 
-const isEmpty = ({ created, updated, first, forEveryone, messages }: Draft) =>
-  created.size + updated.size + first.length + forEveryone.length + messages.length === 0
+const isEmpty = ({ created, updated, first, unlinked, forEveryone, messages }: Draft) =>
+  created.size + updated.size + first.length + unlinked.length + forEveryone.length + messages.length === 0
 
 /**
  * Whether another change took something this one wanted, or deleted something it points to. A change to many events
@@ -55,6 +56,7 @@ export async function makeChange<Result>(
     const began = performance.now()
     const draft = newDraft(engine, by)
     const result = await work(draft)
+    await settleResources(draft)
     await settleSeries(draft)
     await passOn(draft)
     if (isEmpty(draft)) {

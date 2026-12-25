@@ -156,12 +156,18 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       .max(limits.datesPerSeries, `One booking can have up to ${limits.datesPerSeries} dates.`)
       .optional()
   }
+  const resourceIds = z
+    .array(id)
+    .max(limits.resourcesPerEvent, `One event can use up to ${limits.resourcesPerEvent} resources.`)
+    .transform((ids) => [...new Set(ids)].sort())
+    .optional()
   const isOnce = (hosts: readonly { userId: string }[]) =>
     new Set(hosts.map(({ userId }) => userId)).size === hosts.length
   const eventType = {
     ...eventTypeDefaults,
     title,
     scheduleId: id.nullish(),
+    resourceIds,
     description: description.nullish(),
     hosts: z
       .array(
@@ -182,6 +188,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     isPaused: z.boolean().optional(),
     data: z.unknown().optional()
   }
+  const allowConflicts = z.boolean().optional()
   /** What an event is, for the call that makes one and the one that changes it. */
   const event = {
     ...sharedDefaults,
@@ -194,6 +201,8 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       .max(limits.hostsPerEvent, `Up to ${limits.hostsPerEvent} hosts can attend one event.`)
       .refine(isOnce, "Name each host once.")
       .optional(),
+    resourceIds,
+    allowConflicts,
     startTime: z.union([eventTime, localMoment]),
     timeZone: timeZone.optional(),
     opensAt: moment.nullish(),
@@ -201,7 +210,6 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     data: z.unknown().optional()
   }
   const reason = note.optional()
-  const allowConflicts = z.boolean().optional()
   const proposedTime = z.strictObject({ startTime: eventTime, endTime: eventTime.optional() }).optional()
   const answer = {
     answer: z.enum(["yes", "no", "maybe"]),
@@ -251,6 +259,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     hostId: oneOrMore(id).optional(),
     eventTypeId: oneOrMore(id).optional(),
     seriesId: oneOrMore(id).optional(),
+    resourceId: oneOrMore(id).optional(),
     mine: z.boolean().optional(),
     updatedAfter: moment.optional(),
     orgId: id.optional(),
@@ -295,6 +304,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
           .min(1)
           .max(limits.peoplePerSearch, `One call can ask about up to ${limits.peoplePerSearch} people.`)
           .optional(),
+        resourceIds,
         durationMinutes: minutes(longestEvent, 1).optional(),
         from: eventTime,
         to: eventTime,
@@ -304,19 +314,28 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         eventId: id.optional(),
         key: booking.key
       })
-      .refine(({ eventTypeId, userIds }) => (eventTypeId === undefined) !== (userIds === undefined), {
+      .refine(({ eventTypeId, userIds }) => eventTypeId === undefined || userIds === undefined, {
         message: "Ask about either an `eventTypeId` or some `userIds`.",
         path: ["eventTypeId"]
       })
+      .refine(
+        ({ eventTypeId, userIds, resourceIds: asked = [] }) =>
+          eventTypeId !== undefined || userIds !== undefined || asked.length > 0,
+        { message: "Ask about an `eventTypeId`, or some `userIds` or `resourceIds`.", path: ["eventTypeId"] }
+      )
       .refine(({ eventTypeId, durationMinutes }) => eventTypeId === undefined || durationMinutes === undefined, {
         message: "An event type has its own length.",
         path: ["durationMinutes"]
       })
       .refine(
-        ({ userIds, hostId, attendeeIds: others, bookingId, eventId, key }) =>
-          userIds === undefined || [hostId, others, bookingId, eventId, key].every((value) => value === undefined),
+        ({ eventTypeId, hostId, attendeeIds: others, bookingId, eventId, key }) =>
+          eventTypeId !== undefined || [hostId, others, bookingId, eventId, key].every((value) => value === undefined),
         { message: "Someone's own time isn't about a host or a booking.", path: ["userIds"] }
       )
+      .refine(({ resourceIds: asked, bookingId }) => asked === undefined || bookingId === undefined, {
+        message: "A booking that moves keeps its resources.",
+        path: ["resourceIds"]
+      })
       .refine(({ attendeeIds: others, bookingId }) => others === undefined || bookingId === undefined, {
         message: "A booking that moves takes the people in it along.",
         path: ["attendeeIds"]
@@ -339,6 +358,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         skipTaken: z.boolean().optional(),
         recurrenceCount: z.int().min(1).optional(),
         hostId: id.optional(),
+        resourceIds,
         attendeeIds,
         name: personName.optional(),
         email: email.optional(),
@@ -367,6 +387,10 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
           eventTypeId !== undefined || (hostId === undefined && others === undefined),
         { message: "An event already has its hosts. To add others, invite them.", path: ["eventId"] }
       )
+      .refine(({ eventTypeId, resourceIds: asked }) => eventTypeId !== undefined || asked === undefined, {
+        message: "An event already has its resources. To change them, update the event.",
+        path: ["resourceIds"]
+      })
       .refine(({ eventTypeId, recurrenceCount }) => eventTypeId !== undefined || recurrenceCount === undefined, {
         message: "Only an open slot of an `eventTypeId` can be booked several times over.",
         path: ["recurrenceCount"]
@@ -500,6 +524,9 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         additionalFields: dataFilter.optional()
       })
       .default({}),
+    createResource: z.strictObject({ scheduleId: id.nullish(), orgId: id.nullish() }).default({}),
+    updateResource: z.strictObject({ resourceId: id, scheduleId: id.nullable() }),
+    deleteResource: z.strictObject({ resourceId: id }),
     moveUser: z
       .strictObject({ fromUserId: id, toUserId: id })
       .refine(({ fromUserId, toUserId }) => fromUserId !== toUserId, "Name two different people."),

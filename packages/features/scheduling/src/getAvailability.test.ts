@@ -252,9 +252,11 @@ describe("getAvailability", () => {
     const one = await ask(first.id)
     const ten = await ask([first.id, ...others.map(({ id }) => id)])
     expect(ten.queries).toBe(one.queries)
-    expect(one.queries).toBeLessThanOrEqual(6)
+    expect(one.queries).toBeLessThanOrEqual(7)
     expect(ten.result.slots).toHaveLength(one.result.slots.length * 10)
   })
+
+  const isByIndex = (plan: string) => /USING (COVERING )?INDEX/.test(plan) && !plan.includes("SCAN")
 
   it("finds everything by an index, and only what's on around that time, so years of events don't slow it down", async () => {
     const test = setup()
@@ -263,7 +265,7 @@ describe("getAvailability", () => {
       await test.api.getAvailability({ eventTypeId, ...tuesday }, guest)
       await test.api.getAvailability({ userIds: ["maya", "theo"], ...tuesday }, test.as("maya"))
     })
-    expect(plans.filter((plan) => !plan.includes("USING INDEX") || plan.includes("SCAN"))).toEqual([])
+    expect(plans.filter((plan) => !isByIndex(plan))).toEqual([])
     const people = plans.filter((plan) => plan.includes("eventAttendee"))
     expect(people).toHaveLength(3)
     expect(people.filter((plan) => !plan.includes("startTime>? AND startTime<?"))).toEqual([])
@@ -275,7 +277,7 @@ describe("getAvailability", () => {
     await test.api.book({ eventTypeId, startTime: "2027-01-05T10:00:00Z", ...visitor }, guest)
     await test.forget()
     const plans = await plansOf(test.database, async () => test.api.getAvailability({ eventTypeId, ...tuesday }, guest))
-    expect(plans.filter((plan) => !plan.includes("USING INDEX") || plan.includes("SCAN"))).toEqual([])
+    expect(plans.filter((plan) => !isByIndex(plan))).toEqual([])
     const seats = plans.filter((plan) => plan.includes("eventTypeId=? AND startTime>? AND startTime<?"))
     expect(seats.length).toBeGreaterThanOrEqual(2)
   })

@@ -12,6 +12,7 @@ import { readOwnOf, sayYes } from "./joinEvent.js"
 import { as, readDirectory, withBookings, type BookedEvent, type Directory, type Placed, type ReadOwn } from "./load.js"
 import { addBooking, toBooker } from "./newEvent.js"
 import { addPlace, hostIds } from "./places.js"
+import { requireResources } from "./resourceDays.js"
 import { requireAttendees, requireStaff, runHook } from "./rules.js"
 import type { EventSettings, EventTypeHostRow, EventTypeSettings } from "./schema.js"
 
@@ -55,6 +56,8 @@ export type WantedSlot = {
   isByStaff: boolean
   isForPerson: boolean
   hostId: string | undefined
+  /** What it uses, such as a room. */
+  resourceIds: readonly string[]
   /** Who can be booked over a conflict. Nobody, without `allowConflicts`. */
   isOver: ((host: Pick<Host, "userId">) => boolean) | null
   /** Everyone whose time has to be free, next to the hosts'. */
@@ -84,6 +87,7 @@ export async function readSlot(
   requireStaff(isByStaff || !isForPerson, "Only a host or manager can book for someone else.")
   requireStaff(isByStaff || !asked.allowConflicts, "Only a host or manager can book over something else.")
   requireStaff(isByStaff || asked.hostId === undefined, "Only a host or manager can pick a host.")
+  requireStaff(isByStaff || asked.resourceIds === undefined, "Only a host or manager can pick other resources.")
   // Over a conflict, it's the caller's own calendar unless they say whose.
   const ownId = opened.isHost && asked.allowConflicts ? engine.actor?.userId : undefined
   requireStaff(
@@ -101,6 +105,10 @@ export async function readSlot(
   if (attendeeIds.length > 0) {
     await requireAttendees(engine, attendeeIds, row.orgId)
   }
+  const { resourceIds = opened.record.resourceIds } = input
+  if (input.resourceIds) {
+    await requireResources(engine, resourceIds, row.orgId)
+  }
   const others = attendeeIds.filter((userId) => userId !== booker.userId)
   return {
     opened,
@@ -110,6 +118,7 @@ export async function readSlot(
     isByStaff,
     isForPerson,
     hostId,
+    resourceIds,
     isOver: whoseConflicts(engine, opened, input),
     attendeeIds,
     others,

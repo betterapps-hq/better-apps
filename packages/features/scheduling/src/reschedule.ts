@@ -1,9 +1,9 @@
 // Moving a booking, and a host who asks for another time.
 import { isStaff, type ShownBooking } from "./access.js"
 import { accountOf, placesOfOne, readSamePeople } from "./alreadyIn.js"
-import { isFree, readOverlaps, readPlacesOf, teamAt, withBreaks, type Host } from "./availability.js"
+import { anywhere, isFree, readOverlaps, readPlacesOf, teamAt, withBreaks, type Host } from "./availability.js"
 import { byForDate, changeOpened, dateIn, isTheirs, requireTheirs } from "./bookingChange.js"
-import { byStaff, changeEvent, changePlace, logEvent, send, type Draft } from "./change.js"
+import { byStaff, changeEvent, changePlace, logEvent, placeEvent, send, type Draft } from "./change.js"
 import type { Config } from "./config.js"
 import { engineOf, findIn, isPresent, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
@@ -58,6 +58,7 @@ import {
   seatsToMove,
   type AlreadyThere
 } from "./seats.js"
+import { overlapsOfResources, refuseTaken } from "./settleResources.js"
 import { tellMoved } from "./tellMoved.js"
 import { setTimer } from "./timers.js"
 
@@ -164,7 +165,7 @@ type Move = {
 async function moveEvent(draft: Draft, loaded: BookedEvent, move: Move): Promise<BookedEvent> {
   const { event } = loaded
   const wasCancelled = event.status === "cancelled"
-  changeEvent(draft, event, {
+  placeEvent(draft, loaded, {
     status: "scheduled",
     startTime: new Date(move.start),
     endTime: new Date(move.end),
@@ -191,7 +192,7 @@ async function moveOut(draft: Draft, loaded: BookedEvent, move: Move): Promise<B
     const time = { startTime: new Date(move.start), endTime: new Date(move.end) }
     const changedAlone = withStartTime(event.changedAlone, move.isByBooker)
     const copy = { eventTypeId, orgId, title, description, timeZone, settings, data, changedAlone, ...time }
-    there = addEvent(draft, copy, hostIds(loaded))
+    there = addEvent(draft, copy, { hostIds: hostIds(loaded), resourceIds: loaded.resourceIds })
     await giveTurnsFor(draft, [there], hostIds(there))
   }
   const joined = there
@@ -281,7 +282,10 @@ async function move(
           current = await readCurrent()
         }
         const team = { fixed: current, groups: [] }
-        const bookable = bookableOf({ ...event, startTime, endTime: new Date(end) }, await readPlacesOf(engine, event))
+        const places = allowConflicts
+          ? anywhere
+          : await readPlacesOf(engine, loaded, time, { isAlone, known: draft.resources })
+        const bookable = bookableOf({ ...event, startTime, endTime: new Date(end) }, places)
         const then = teamAt(bookable, team, start, asking)
         if (allowConflicts) {
           // Someone who only hosts it can go over their own calendar, and not over another host's.
@@ -296,6 +300,10 @@ async function move(
           }
         } else {
           const whyNot = then.whyNotOpen()
+          const inTheWay = whyNot?.code === "TAKEN" ? places.inTheWay(time) : []
+          if (inTheWay.length > 0) {
+            refuseTaken([{ date: isAlone ? event.id : startTime.toISOString(), inTheWay }])
+          }
           if (whyNot) {
             refuse(whyNot)
           }
@@ -331,7 +339,8 @@ async function move(
       // Whoever was invited there has their place on that booking now.
       const along = people.map((one) => invitations.get(one) ?? one)
       tellMoved(draft, opened, { moved, before, status, asked, reason, people: along })
-      return allowConflicts && !toJoin ? readOverlaps(engine, [{ event: there, time }], current) : []
+      const overlaps = allowConflicts && !toJoin ? await readOverlaps(engine, [{ event: there, time }], current) : []
+      return [...overlaps, ...(await overlapsOfResources(draft, allowConflicts))]
     }
   })
 }
@@ -418,6 +427,10 @@ export async function requestReschedule(
         const current = await readHostDays(engine, refs, proposed, [event])
         if (!areFree(current, withBreaks(proposed.start, proposed.end, event.settings))) {
           refuse({ code: "TAKEN", message: "That time isn't free. Propose another one." })
+        }
+        const inTheWay = (await readPlacesOf(engine, loaded, proposed, { isAlone: true })).inTheWay(proposed)
+        if (inTheWay.length > 0) {
+          refuseTaken([{ date: event.id, inTheWay }])
         }
       }
       clearRequest(draft, loaded)

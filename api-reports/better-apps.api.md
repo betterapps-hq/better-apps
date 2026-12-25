@@ -552,6 +552,7 @@ export interface RelatedWhere {
     connector?: "AND" | "OR" | undefined;
     field: string;
     from?: string | undefined;
+    isMany?: boolean | undefined;
     matches: readonly Where[];
     // (undocumented)
     path?: undefined;

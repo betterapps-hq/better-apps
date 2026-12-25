@@ -1,8 +1,9 @@
 // What someone can see, and what a list asks for, as conditions for the database.
-import type { Where } from "better-apps"
+import type { RelatedWhere, Where } from "better-apps"
 import type { OneOrMore } from "./data.js"
 import type { BookingFilter, Seen } from "./options.js"
 import type { Answer } from "./records.js"
+import { usesOneOf } from "./resourceLinks.js"
 import { attendeeModel, eventModel, eventTypeHostModel, seriesHostModel } from "./schema.js"
 
 /** What the rows are that a condition is for. A place is a row of whoever booked. */
@@ -60,12 +61,18 @@ const splitByEvent = (where: readonly Where[]): { event: Where[]; place: Where[]
 }
 
 /**
- * The same conditions on places, and when they start. That's asked of the place and of its event, so the database doesn't
- * read everyone on each date of a class to find those of one week.
+ * The same conditions on places or events that start at some time, which is asked of their other rows too: a place's event
+ * and whoever is in it. So the database doesn't read everyone on each date of a class to find those of one week, or all
+ * that someone ever hosted.
  */
-export function startingAt(where: readonly Where[], starts: readonly Where[]): Where[] {
-  const { event, place } = splitByEvent(where)
-  return [...starts, ...place, ...(event.length > 0 ? [ofEvent(...event, ...starts)] : [])]
+export function startingAt(rows: FilteredRows, where: readonly Where[], starts: readonly Where[]): Where[] {
+  if (rows === "place") {
+    const { event, place } = splitByEvent(where)
+    return [...place, ...(event.length > 0 ? [ofEvent(...starts, ...startingAt("event", event, starts))] : [])]
+  }
+  const isInEvent = (item: Where): item is RelatedWhere =>
+    rows === "event" && item.matches !== undefined && item.from === attendeeModel
+  return where.map((item) => (isInEvent(item) ? { ...item, matches: [...item.matches, ...starts] } : item))
 }
 
 /**
@@ -109,6 +116,10 @@ const conditions: {
   seriesId: (value, rows) => {
     const where: Where = { field: rows === "series" ? "id" : "seriesId", operator: "in", value: asList(value) }
     return [rows === "place" ? ofEvent(where) : where]
+  },
+  resourceId: (value, rows) => {
+    const ids = asList(value)
+    return [rows === "place" ? ofEvent(usesOneOf("event", ids)) : usesOneOf(rows, ids)]
   },
   data: (value, rows) => {
     const where = inJson("data", value, "data")

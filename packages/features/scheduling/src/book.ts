@@ -1,5 +1,5 @@
 // Booking a time: an open slot, or a seat in an event that someone else booked at that time.
-import { readOverlaps, readPlaces, teamAt, withBreaks, type Host } from "./availability.js"
+import { anywhere, readOverlaps, readPlaces, teamAt, withBreaks, type Host } from "./availability.js"
 import { bookDates } from "./bookDates.js"
 import {
   answerWith,
@@ -17,7 +17,7 @@ import { engineOf, isPresent, type Context, type Engine } from "./engine.js"
 import { SchedulingError } from "./errors.js"
 import { isOpenNow, readHosts, type OpenEventType } from "./eventTypes.js"
 import { freeRanges } from "./freeTimes.js"
-import { bookableAs, readHostDays } from "./getAvailability.js"
+import { bookableAs, readHostDays, whereaboutsOf } from "./getAvailability.js"
 import { alwaysIn, sizeOf, teamOf, withHost } from "./hosting.js"
 import { joinEvent, joinPlaces } from "./joinEvent.js"
 import { joinSeries } from "./joinSeries.js"
@@ -25,13 +25,14 @@ import { as, readDirectory, type LoadedBooking, type LoadedEvent, type ReadOwn }
 import { minute } from "./localTime.js"
 import { makeChange } from "./makeChange.js"
 import { addEvent } from "./newEvent.js"
-import { refuse } from "./notice.js"
+import { refuse, type Refusal } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { giveTurns, hostIds } from "./places.js"
 import { isWithin } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import { endInTheWay } from "./requests.js"
-import { findShared, isInWindow, loadShared, roomIn, type Shared } from "./seats.js"
+import { findShared, isInWindow, loadShared, roomIn, usingOnly, type Shared } from "./seats.js"
+import { overlapsOfResources, refuseTaken } from "./settleResources.js"
 import {
   fewHosts,
   notAmong,
@@ -48,6 +49,8 @@ type Picking = {
   startTime: Date
   isByStaff: boolean
   hostId: string | undefined
+  /** What it uses, such as a room. */
+  resourceIds: readonly string[]
   /** Who can be booked over a conflict. Nobody, without `allowConflicts`. */
   isOver: ((host: Pick<Host, "userId">) => boolean) | null
   /** How often this booking looked at who can host it, over all its tries. */
@@ -60,12 +63,9 @@ type Picking = {
  * book at once, whose turn it is changes with every look. Then each takes one of the first few in line, and stays with
  * them, or they'd all go for the same host and only one of them would get through at a time.
  */
-async function readPicked(
-  draft: Draft,
-  { row, hosts: opened }: OpenEventType,
-  picking: Picking
-): Promise<PickedHost[]> {
-  const { startTime, isByStaff, hostId, isOver } = picking
+async function readPicked(draft: Draft, eventType: OpenEventType, picking: Picking): Promise<PickedHost[]> {
+  const { row, hosts: opened } = eventType
+  const { startTime, isByStaff, hostId, resourceIds, isOver } = picking
   const { engine } = draft
   const start = startTime.getTime()
   const time = { start, end: start + row.settings.durationMinutes * minute }
@@ -76,29 +76,33 @@ async function readPicked(
       opened.map(({ userId }) => userId)
     )
   }
+  const whereabouts = whereaboutsOf(eventType, resourceIds)
+  const placesOf = isOver ? () => anywhere : await readPlaces(engine, [whereabouts], time, draft.resources)
+  const places = placesOf(whereabouts)
+  const refuseTime = (refusal: Refusal): never => {
+    const inTheWay = refusal.code === "TAKEN" ? places.inTheWay(time) : []
+    return inTheWay.length > 0 ? refuseTaken([{ date: startTime.toISOString(), inTheWay }]) : refuse(refusal)
+  }
   let before = new Set<string>()
   for (;;) {
     const known = new Set(draft.numbers.keys())
     picking.looks += 1
     const rush = Math.max(0, picking.looks - patientLooks)
-    const [hosts, placesOf] = await Promise.all([
-      readHosts(engine, [row.id]).then(async (refs) => readHostDays(engine, { orgId: row.orgId, hosts: refs }, time)),
-      readPlaces(engine, [row])
-    ])
-    const bookable = bookableAs(row, placesOf(row))
+    const hosts = await readHostDays(engine, { orgId: row.orgId, hosts: await readHosts(engine, [row.id]) }, time)
+    const bookable = bookableAs(row, places)
     const everyone = teamOf(row.settings.availabilityMethod, hosts)
     const team = hostId === undefined ? everyone : withHost(everyone, hostId)
     const then = teamAt(bookable, team, start, asking)
     const refusal = isOver ? null : then.whyNotOpen()
     if (refusal) {
-      refuse(refusal)
+      refuseTime(refusal)
     }
     const picked =
       sizeOf(team) === 0
         ? null
         : then.pick({ isOver: isOver ?? undefined, among: 2 ** rush, ...(rush > 0 ? { before } : {}) })
     if (!picked) {
-      return refuse({ code: "TAKEN", message: "That time isn't open. Pick another one." })
+      return refuseTime({ code: "TAKEN", message: "That time isn't open. Pick another one." })
     }
     const others = picked.map(({ userId }) => userId).filter((userId) => !known.has(userId))
     if (others.length === 0 && (await endInTheWay(draft, picked, [withBreaks(time.start, time.end, row.settings)]))) {
@@ -113,6 +117,8 @@ type Seating = {
   startTime: Date
   isByStaff: boolean
   hostId: string | undefined
+  /** What it has to use, when whoever books says so. */
+  resourceIds: readonly string[] | undefined
   /** The people who come along. */
   others: readonly string[]
   /** Finds the place that whoever it's for has already. */
@@ -123,13 +129,13 @@ type Seating = {
 async function findAt(
   engine: Engine,
   { row }: OpenEventType,
-  { startTime, isByStaff, hostId }: Seating
+  { startTime, isByStaff, hostId, resourceIds }: Seating
 ): Promise<Shared[]> {
   if (row.settings.capacity === null) {
     return []
   }
   const start = startTime.getTime()
-  const found = await findShared(engine, [row.id], { start, end: start + 1 })
+  const found = await usingOnly(engine, await findShared(engine, [row.id], { start, end: start + 1 }), resourceIds)
   return found.filter(
     (one) =>
       (hostId === undefined || one.hostIds.includes(hostId)) && isInWindow(one, { now: engine.now, isStaff: isByStaff })
@@ -171,8 +177,8 @@ async function bookSlot(
   { readFirst, request }: { readFirst: () => Promise<LoadedBooking | null>; request: string | null }
 ): Promise<{ loaded: LoadedBooking; overlaps: Overlap[] }> {
   const slot = await readSlot(engine, asked, request)
-  const { opened, input, wanted, startTime, isByStaff, isForPerson, hostId, isOver, attendeeIds, others, readOwn } =
-    slot
+  const { opened, input, wanted, startTime, isByStaff, isForPerson, hostId, resourceIds, isOver, attendeeIds } = slot
+  const { others, readOwn } = slot
   if ((input.recurrenceCount ?? 1) > 1) {
     return bookDates(engine, slot, readFirst)
   }
@@ -184,8 +190,8 @@ async function bookSlot(
   const { capacity } = row.settings
   const team = teamOf(row.settings.availabilityMethod, opened.hosts)
   const always = alwaysIn(hostId === undefined ? team : withHost(team, hostId)).map(({ userId }) => userId)
-  const seating: Seating = { startTime, isByStaff, hostId, others, readOwn }
-  const picking: Picking = { startTime, isByStaff, hostId, isOver, looks: 0 }
+  const seating: Seating = { startTime, isByStaff, hostId, resourceIds: input.resourceIds, others, readOwn }
+  const picking: Picking = { startTime, isByStaff, hostId, resourceIds, isOver, looks: 0 }
 
   /** Finds an event to join, or picks hosts for a new one. */
   const findPlace = async (draft: Draft): Promise<{ joined: LoadedEvent } | { hosts: PickedHost[] }> => {
@@ -280,7 +286,7 @@ async function bookSlot(
             timeZone: hosts[0]?.schedule?.timeZone ?? booker.timeZone ?? "UTC",
             settings: settingsOf(row.settings)
           },
-          hosts.map(({ userId }) => userId)
+          { hostIds: hosts.map(({ userId }) => userId), resourceIds }
         )
       // The ones who attend every time had a turn too, for when that changes.
       giveTurns(draft, hosts)
@@ -294,10 +300,8 @@ async function bookSlot(
       setTimer(draft, booked)
       const loaded = sendNew(draft, [booked], directory, along)
       const isOverSomething = allowConflicts && hosts.length > 0
-      return {
-        loaded,
-        overlaps: isOverSomething ? await readOverlaps(engine, [{ event: booked.event, time }], hosts) : []
-      }
+      const overlaps = isOverSomething ? await readOverlaps(engine, [{ event: booked.event, time }], hosts) : []
+      return { loaded, overlaps: [...overlaps, ...(await overlapsOfResources(draft, allowConflicts))] }
     },
     whoBooks(engine, isForPerson)
   )

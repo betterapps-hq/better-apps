@@ -7,7 +7,20 @@ const day = 24 * 60
 const far = 1500
 
 /** What a series and its dates both have, and one of them can have for itself. */
-type Shared = { title: string; location: string | null; length: number; hosts: readonly string[] }
+type Shared = {
+  title: string
+  location: string | null
+  length: number
+  hosts: readonly string[]
+  /** What it uses, by the ids of the resources. */
+  rooms: readonly string[]
+}
+
+/** Something else that uses rooms. */
+export type ModelOther = { id: string; start: number; length: number; rooms: readonly string[] }
+
+/** What's in the way of a date in a room: something else that has it on, or that it's closed. */
+export type ModelClash = { date: ModelDate; other: { id: string }; room: string }
 
 /** One date, with its times in minutes since 1970. */
 export type ModelDate = Shared & {
@@ -71,12 +84,26 @@ export function seriesModel(
   shared: Shared,
   { end, ...typed }: Omit<ModelRule, "last" | "until"> & { end: ModelEnd },
   { daysPlannedAhead, datesPerSeries }: Limits,
-  clock: () => number
+  clock: () => number,
+  isClosed: (room: string, start: number, length: number) => boolean
 ) {
   const own = { ...shared }
   let dates: ModelDate[] = []
   const rule: ModelRule = { ...typed, last: null, until: typed.first - 1 }
   let isMonthly = false
+  const others: ModelOther[] = []
+
+  /** What's in the way of some dates in the rooms that each wants. */
+  const clashesOf = (wanted: ReadonlyMap<ModelDate, readonly string[]>): ModelClash[] =>
+    [...wanted].flatMap(([date, ids]) =>
+      (date.isOn ? ids : []).flatMap((room) => [
+        ...[...dates.filter((other) => other !== date && other.isOn), ...others]
+          .filter(({ rooms }) => rooms.includes(room))
+          .filter((other) => date.start < other.start + other.length && other.start < date.start + date.length)
+          .map((other) => ({ date, other, room })),
+        ...(isClosed(room, date.start, date.length) ? [{ date, other: { id: "closed" }, room }] : [])
+      ])
+    )
 
   const isAhead = ({ start }: ModelDate) => start * 60_000 > clock()
   const today = () => dateAt(rule.timeZone, Math.floor(clock() / 60_000))
@@ -107,7 +134,13 @@ export function seriesModel(
       return
     }
     const next = daysUntil(today() + daysPlannedAhead).filter((date) => date > rule.until)
-    add(next)
+    for (const one of next) {
+      // Nobody can be asked, so a date goes without a room that isn't free.
+      for (const date of add([one])) {
+        const taken = clashesOf(new Map([[date, date.rooms]])).map(({ room }) => room)
+        date.rooms = date.rooms.filter((room) => !taken.includes(room))
+      }
+    }
     rule.until = next.at(-1) ?? rule.until
   }
 
@@ -201,8 +234,9 @@ export function seriesModel(
     const ended = ahead.filter((date) => date.isOn && isPast(date))
     const moved: ModelDate[] = []
     const joined = new Map<ModelDate, string[]>()
+    const refitted = new Map<ModelDate, string[]>()
     for (const date of reached.filter((one) => !ended.includes(one))) {
-      const was = { start: date.start, length: date.length, hosts: date.hosts }
+      const was = { start: date.start, length: date.length, hosts: date.hosts, rooms: date.rooms }
       for (const name of Object.keys(fields) as (keyof Shared)[]) {
         if (!date.own.has(name) || isSame(date[name], own[name])) {
           Object.assign(date, { [name]: fields[name] })
@@ -222,6 +256,10 @@ export function seriesModel(
         date,
         date.hosts.filter((userId) => !was.hosts.includes(userId))
       )
+      refitted.set(
+        date,
+        date.rooms.filter((room) => !was.rooms.includes(room))
+      )
     }
     Object.assign(own, fields)
     ended.forEach((date) => (date.isOn = false))
@@ -230,7 +268,8 @@ export function seriesModel(
       rule.last = ending.last
       rule.until = ending.last ?? ending.added.at(-1) ?? rule.until
     }
-    return { moved, joined, added }
+    const placed = [...moved, ...added].map((date) => [date, date.rooms] as const)
+    return { moved, joined, added, clashes: clashesOf(new Map([...refitted, ...placed])) }
   }
 
   /** Cancels what's ahead, or refuses to. */
@@ -248,6 +287,18 @@ export function seriesModel(
     }
   }
 
+  /** Keeps everything as it is now. What this returns brings that back. */
+  const save = () => {
+    const before = { own: { ...own }, rule: { ...rule }, dates: [...dates] }
+    const each = dates.map((date) => ({ ...date, own: new Set(date.own), people: new Set(date.people) }))
+    return () => {
+      Object.assign(own, before.own)
+      Object.assign(rule, before.rule)
+      dates = before.dates
+      dates.forEach((date, index) => Object.assign(date, each[index]))
+    }
+  }
+
   const { last, added } = setEnd(end)
   rule.last = last
   add(added)
@@ -255,6 +306,9 @@ export function seriesModel(
   return {
     own,
     rule,
+    others,
+    clashesOf,
+    save,
     dates: () => dates,
     isAhead,
     today,

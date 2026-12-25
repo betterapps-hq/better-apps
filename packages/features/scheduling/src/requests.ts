@@ -3,7 +3,7 @@
 import { rowsInTheWay, type HostDays } from "./availability.js"
 import { byRule, changeEvent, changePlace, logBooking, logEvent, send, type Draft } from "./change.js"
 import { findIn, isPresent } from "./engine.js"
-import { loadHosts, type BookedEvent, type LoadedBooking } from "./load.js"
+import { loadHosts, type BookedEvent, type HostedEvent, type LoadedBooking } from "./load.js"
 import { minute } from "./localTime.js"
 import { freeHosts, holdHosts, setPlace, type Hold } from "./places.js"
 import type { Range } from "./ranges.js"
@@ -62,6 +62,32 @@ export function confirmPlace(draft: Draft, loaded: BookedEvent): void {
   holdHosts(draft, loaded, "forGood")
 }
 
+/** Ends events that nobody answered in time, in a change that needs what they hold. */
+function endOver(draft: Draft, over: readonly HostedEvent[]): void {
+  for (const { event } of over) {
+    const { reason, endedBy, endedById } = event
+    changeEvent(draft, event, { status: "cancelled", reason, endedBy, endedById })
+    logEvent(byRule(draft, "noAnswer"), event, "cancelled")
+    setTimer(draft, { event, series: null })
+  }
+  freeHosts(draft, over)
+}
+
+/**
+ * Does that by the ids of the events. Returns those that are still on, since someone said yes to them just before. That's
+ * read last, or one that ended while this read its hosts would look like one of those.
+ */
+export async function endUnanswered(draft: Draft, eventIds: readonly string[]): Promise<EventRow[]> {
+  const { engine } = draft
+  const events = await loadHosts(engine, await findIn<EventRow>(engine.db, eventModel, "id", eventIds))
+  endOver(
+    draft,
+    events.filter(({ hasEnded }) => hasEnded)
+  )
+  const others = events.filter(({ hasEnded }) => !hasEnded).map(({ event }) => event.id)
+  return findIn<EventRow>(engine.db, eventModel, "id", others, [{ field: "status", value: "scheduled" }])
+}
+
 /**
  * Ends the events that nobody answered in time and that still have some hosts at times that are taken now, in the same
  * change. Whoever asked for one hears it from their own timer, which is due already. A yes that's on its way wants that
@@ -97,13 +123,9 @@ export async function endInTheWay(
   if (isTaken) {
     return false
   }
-  const over = events.filter(({ hasEnded }) => hasEnded)
-  for (const { event } of over) {
-    const { status, reason, endedBy, endedById } = event
-    changeEvent(draft, event, { status, reason, endedBy, endedById })
-    logEvent(byRule(draft, "noAnswer"), event, "cancelled")
-    setTimer(draft, { event, series: null })
-  }
-  freeHosts(draft, over)
+  endOver(
+    draft,
+    events.filter(({ hasEnded }) => hasEnded)
+  )
   return true
 }

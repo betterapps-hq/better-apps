@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "A `where` on rows that point to this one takes `isMany` for when very many of them can match, so each row is checked for one instead of finding all of them first",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

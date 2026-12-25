@@ -519,7 +519,7 @@ describe("fifty hosts", () => {
     const counted = limitQueries(test.database)
     const ask = async (eventTypeId: string) => (await counted(async () => times(test, eventTypeId))).queries
     expect(await ask(fifty)).toBe(await ask(one))
-    expect((await counted(async () => bookAt(test, fifty, "09:00"))).queries).toBeLessThanOrEqual(20)
+    expect((await counted(async () => bookAt(test, fifty, "09:00"))).queries).toBeLessThanOrEqual(21)
     const { result: made, queries } = await counted(async () => bookAt(test, ten, "10:00"))
     expect(made.hosts).toHaveLength(10)
     expect(queries).toBeLessThanOrEqual(45)

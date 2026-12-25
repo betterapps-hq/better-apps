@@ -61,6 +61,8 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
     reason: string | null
     /** `null` for the first one, and when the place didn't change. */
     previousLocation: string | null
+    /** `null` when what it uses didn't change. */
+    previousResourceIds: string[] | null
     /** Who hosts it now and didn't, and who was taken off. */
     addedHosts: Host[]
     removedHosts: Host[]
@@ -74,13 +76,18 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
   /** Something that repeats, with the dates it has at first. */
   "series.created": AboutSeries<Data, Fields>
   /** More dates of it are on the calendar. */
-  "series.extended": AboutSeries<Data, Fields>
+  "series.extended": AboutSeries<Data, Fields> & {
+    /** What some of them go without, since it was taken or closed then. */
+    missingResources: { eventId: string; resourceId: string }[]
+  }
   /** Dates of it changed together, or when it ends did. One date that changes is an `event.updated`. */
   "series.updated": AboutSeries<Data, Fields> & {
     changed: string[]
     reason: string | null
     /** `null` for the first one, and when the place didn't change. */
     previousLocation: string | null
+    /** `null` when what its dates use didn't change. */
+    previousResourceIds: string[] | null
     addedHosts: Host[]
     removedHosts: Host[]
   }

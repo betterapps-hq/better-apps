@@ -17,6 +17,10 @@ export const eventTypeHostModel = "eventTypeHost"
 export const seriesModel = "eventSeries"
 export const seriesHostModel = "eventSeriesHost"
 export const eventModel = "scheduledEvent"
+export const resourceModel = "resource"
+export const eventTypeResourceModel = "eventTypeResource"
+export const seriesResourceModel = "eventSeriesResource"
+export const eventResourceModel = "eventResource"
 export const bookingModel = "booking"
 export const attendeeModel = "eventAttendee"
 export const logModel = "eventLog"
@@ -49,6 +53,22 @@ export const schedulingSchema = {
       createdAt: date
     },
     indexes: [{ fields: ["userId"] }, { fields: ["orgId"] }]
+  },
+  /** Something that only one event can use at a time. What it is, only the app knows. */
+  [resourceModel]: {
+    fields: {
+      /** `""` without an organization, so an index finds those too. */
+      orgId: text,
+      /** When it's open. Empty when that's always. */
+      scheduleId: {
+        ...optionalText,
+        references: { model: scheduleModel, field: "id", onDelete: "restrict" },
+        index: true
+      },
+      /** The number of the last change that gave it to an event or a series, or that moved an event that has it. */
+      lastNumber: number
+    },
+    indexes: [{ fields: ["orgId"] }]
   },
   [eventTypeModel]: {
     fields: {
@@ -91,6 +111,14 @@ export const schedulingSchema = {
       createdAt: date
     },
     indexes: [{ fields: ["eventTypeId", "userId"], unique: true }, { fields: ["userId"] }]
+  },
+  /** What each event that's booked from an event type uses. */
+  [eventTypeResourceModel]: {
+    fields: {
+      eventTypeId: { ...text, references: { model: eventTypeModel, field: "id", onDelete: "cascade" } },
+      resourceId: { ...text, references: { model: resourceModel, field: "id", onDelete: "restrict" } }
+    },
+    indexes: [{ fields: ["eventTypeId", "resourceId"], unique: true }, { fields: ["resourceId"] }]
   },
   [seriesModel]: {
     fields: {
@@ -135,6 +163,14 @@ export const schedulingSchema = {
     },
     indexes: [{ fields: ["seriesId", "userId"], unique: true }, { fields: ["userId"] }]
   },
+  /** What the dates that are added to a series use. */
+  [seriesResourceModel]: {
+    fields: {
+      seriesId: { ...text, references: { model: seriesModel, field: "id", onDelete: "cascade" } },
+      resourceId: { ...text, references: { model: resourceModel, field: "id", onDelete: "cascade" } }
+    },
+    indexes: [{ fields: ["seriesId", "resourceId"], unique: true }, { fields: ["resourceId"] }]
+  },
   [eventModel]: {
     fields: {
       orgId: text,
@@ -176,6 +212,14 @@ export const schedulingSchema = {
       { fields: ["seriesId", "startTime"] },
       { fields: ["seriesId", "position"], unique: true }
     ]
+  },
+  /** What an event uses. Only these say that a resource is taken, from the event's start to its end. */
+  [eventResourceModel]: {
+    fields: {
+      eventId: { ...text, references: { model: eventModel, field: "id", onDelete: "cascade" } },
+      resourceId: { ...text, references: { model: resourceModel, field: "id", onDelete: "cascade" } }
+    },
+    indexes: [{ fields: ["eventId", "resourceId"], unique: true }, { fields: ["resourceId"] }]
   },
   [bookingModel]: {
     fields: {
@@ -362,6 +406,8 @@ export type EventTypeHostRow = {
   lastTurnAt: Date | null
   createdAt: Date
 }
+
+export type ResourceRow = { id: string; orgId: string; scheduleId: string | null; lastNumber: number }
 
 /** Who did something, as it's kept: a kind of person, the app, or a rule. */
 export type ChangedBy = "attendee" | "user" | "app" | EndingRule

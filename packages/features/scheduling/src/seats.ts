@@ -19,6 +19,7 @@ import {
 } from "./load.js"
 import { pagesOf } from "./pagesOf.js"
 import type { Range } from "./ranges.js"
+import { readResourceIds } from "./resourceLinks.js"
 import { attendeeModel, eventModel, type AttendeeRow, type EventRow } from "./schema.js"
 
 const eventFields = [
@@ -108,6 +109,23 @@ export async function findShared(
         : []
     })
     .sort((a, b) => a.event.createdAt.getTime() - b.event.createdAt.getTime() || (a.event.id < b.event.id ? -1 : 1))
+}
+
+/** Leaves out the events that use anything else than these resources, when someone says which. */
+export async function usingOnly(
+  { db }: Engine,
+  shared: readonly Shared[],
+  resourceIds: readonly string[] | undefined
+): Promise<readonly Shared[]> {
+  if (resourceIds === undefined || shared.length === 0) {
+    return shared
+  }
+  const idsOf = await readResourceIds(
+    db,
+    "event",
+    shared.map(({ event }) => event.id)
+  )
+  return shared.filter(({ event }) => idsOf(event.id).join() === resourceIds.join())
 }
 
 /** How many more people can get into an event, or how many a host or manager can let in when it's full. */

@@ -45,7 +45,9 @@ const adapter = createDatabaseAdapter({
 
   `path` is a key at the top of the JSON, and its text, numbers and booleans are compared with `eq` or `in`. They keep
   their types, so `1` isn't `"1"` or `true`. However many other rows match, each row is returned once. Rows that point
-  here, with `from`, are found first, so compare a field that has an index.
+  here, with `from`, are found first, so compare a field that has an index. When very many of them can match, such as
+  every task a busy person ever had, add `isMany: true`. Each row that the other conditions find is checked for one
+  then.
 
 - `anyOf` is a condition with several lists, of which at least one has to match, such as
   `{ anyOf: [[isOpen], [isClosed, isMine]] }`. It works in every `where`, also in a write or on another row. Use

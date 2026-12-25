@@ -781,6 +781,84 @@ describe("a waitlist", () => {
   })
 })
 
+describe("rooms", () => {
+  const openHalls = async () => {
+    const test = setup()
+    const addHall = async () => (await test.api.createResource({ orgId: "acme" })).resource.id
+    const [hallA, hallB] = [await addHall(), await addHall()]
+    const { id: eventTypeId } = await openForBooking(test, { durationMinutes: 60, resourceIds: [hallA] })
+    const camp = { title: "Camp", startTime: "2027-01-05T09:00:00Z", durationMinutes: 420, resourceIds: [hallA] }
+    await test.api.createEvent(camp, test.as("ada"))
+    return { test, hallA, hallB, eventTypeId }
+  }
+
+  it("shows staff what's open in another room, books it there, and lists what each has on", async () => {
+    const { test, hallA, hallB, eventTypeId } = await openHalls()
+    const { show } = page(test, "maya")
+    const own = await show(() => hooks.useAvailability({ eventTypeId, ...day("2027-01-05") }))
+    expect(startsOf(own.result.current.slots)).toEqual(["2027-01-05T16:00:00.000Z"])
+    const other = await show(() => hooks.useAvailability({ eventTypeId, resourceIds: [hallB], ...day("2027-01-05") }))
+    expect(startsOf(other.result.current.slots)).toContain(ten)
+    const free = await show(() => hooks.useAvailability({ resourceIds: [hallA, hallB], ...day("2027-01-05") }))
+    const inHalls = await show(() =>
+      hooks.useEvents({ resourceId: [hallA, hallB], from: "2027-01-05T00:00:00Z", to: "2027-01-06T00:00:00Z" })
+    )
+    expect(inHalls.result.current.events.map(({ title }) => title)).toEqual(["Camp"])
+    const booked = await act(async () =>
+      other.result.current.book({ startTime: ten, person: { name: "Kim Lee", email: "kim@client.test" } })
+    )
+    expect(booked?.events).toMatchObject([{ startTime: ten, resourceIds: [hallB] }])
+    await settled(other)
+    expect(startsOf(other.result.current.slots)).not.toContain(ten)
+    await waitFor(() => expect(inHalls.result.current.events).toHaveLength(2))
+    const onlyB = await show(() => hooks.useEvents({ resourceId: hallB }))
+    expect(onlyB.result.current.events.map(({ id }) => id)).toEqual([booked!.events[0]!.id])
+    await settled(free)
+    expect(free.result.current.slots).toEqual([
+      {
+        startTime: "2027-01-05T00:00:00.000Z",
+        endTime: "2027-01-05T09:00:00.000Z",
+        eventTypeId: null,
+        seatsLeft: null
+      },
+      { startTime: "2027-01-05T16:00:00.000Z", endTime: "2027-01-05T23:59:00.000Z", eventTypeId: null, seatsLeft: null }
+    ])
+  })
+
+  it("says for which dates a room is taken, and goes over them when a host says so", async () => {
+    const { test, hallA } = await openHalls()
+    const { show } = page(test, "maya")
+    const list = await show(() => hooks.useEvents({ mine: true }))
+    const lesson = {
+      title: "Epee",
+      startTime: ten,
+      durationMinutes: 60,
+      timeZone: "UTC",
+      recurrence: "FREQ=WEEKLY;COUNT=3",
+      resourceIds: [hallA]
+    }
+    await act(async () => expect(await list.result.current.create(lesson)).toBeNull())
+    expect(list.result.current.writeError).toMatchObject({
+      code: "TAKEN",
+      issues: [{ message: "Another event has this resource at that time.", path: [ten, hallA] }]
+    })
+    const made = await act(async () => list.result.current.create({ ...lesson, allowConflicts: true }))
+    expect(made?.overlaps).toMatchObject([{ resourceId: hallA, userId: null, title: "Camp" }])
+    expect(list.result.current.writeError).toBeNull()
+    const one = await show(() => hooks.useSeries(made!.seriesId!))
+    expect(one.result.current.series?.resourceIds).toEqual([hallA])
+    await act(async () => one.result.current.update({ resourceIds: [] }))
+    expect(one.result.current.series?.resourceIds).toEqual([])
+    await waitFor(() =>
+      expect(list.result.current.events.map(({ title, resourceIds }) => [title, resourceIds.length])).toEqual([
+        ["Epee", 0],
+        ["Epee", 0],
+        ["Epee", 0]
+      ])
+    )
+  })
+})
+
 describe("the other hooks", () => {
   it("shows one event, and changes and cancels it", async () => {
     const test = setup()

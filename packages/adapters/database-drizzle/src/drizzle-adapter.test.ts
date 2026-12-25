@@ -609,6 +609,18 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(await find([{ field: "emoji", operator: "in", value: ["+1", "eyes"] }])).toEqual(["a", "b"])
     })
 
+    it("finds the same rows when very many can point to them", async () => {
+      const eyes: Where = { field: "emoji", operator: "in", value: ["eyes"] }
+      const looked: Where = { from: "reaction", field: "commentId", isMany: true, matches: [eyes] }
+      const sortBy = { field: "id", direction: "asc" } as const
+      expect(ids(await adapter.findMany({ model: "comment", where: [looked], sortBy }))).toEqual(["a"])
+      expect(await adapter.count({ model: "comment", where: [{ ...looked, matches: [] }] })).toBe(2)
+      const onLooked: Where = { field: "commentId", matches: [looked] }
+      expect(ids(await adapter.findMany({ model: "reaction", where: [onLooked], sortBy }))).toEqual(["r1", "r2"])
+      expect(await adapter.updateMany({ model: "comment", where: [looked], update: { pinned: true } })).toBe(1)
+      expect(await adapter.deleteMany({ model: "reaction", where: [eyes, onLooked] })).toBe(1)
+    })
+
     it("follows rows through others, also back to the same table", async () => {
       // Reactions to comments that someone also looked at.
       const looked: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "eyes" }] }
@@ -1403,11 +1415,10 @@ describe("drizzleAdapter", () => {
       { id: "none" }
     ])
 
-    /** The tasks of the projects that match, and the steps of how they're found that read a whole table or join one. */
-    const find = async (project: Where, distinct?: string) => {
+    /** The rows that match, and the steps of how they're found that read a whole table or join one. */
+    const read = async (model: string, where: Where, distinct?: string) => {
       const prepare = vi.spyOn(DatabaseSync.prototype, "prepare")
-      const where: Where[] = [{ field: "parentId", matches: [project] }]
-      const tasks = await adapter.findMany({ model: "task", where, distinct })
+      const rows = await adapter.findMany({ model, where: [where], distinct })
       const [query] = prepare.mock.calls[0]!
       const [sqlite] = prepare.mock.contexts as DatabaseSync[]
       prepare.mockRestore()
@@ -1416,8 +1427,11 @@ describe("drizzleAdapter", () => {
         .prepare(`explain query plan ${query}`)
         .all(...values)
         .map(({ detail }) => String(detail))
-      return { ids: tasks.map(({ id }) => id), scans: plan.filter((step) => /^SCAN|EXISTS/.test(step)) }
+      return { ids: rows.map(({ id }) => id), scans: plan.filter((step) => /^SCAN|EXISTS/.test(step)) }
     }
+    /** Does that for the tasks of the projects that match. */
+    const find = async (project: Where, distinct?: string) =>
+      read("task", { field: "parentId", matches: [project] }, distinct)
     // Of the teams that someone is in.
     const inTeam: Where = { from: "member", field: "parentId", matches: [{ field: "id", value: "ada" }] }
     expect(await find({ field: "parentId", matches: [inTeam] })).toEqual({ ids: ["tiles"], scans: [] })
@@ -1426,6 +1440,10 @@ describe("drizzleAdapter", () => {
     expect(await find({ field: "parentId", operator: "in", value: ["red"] })).toEqual({ ids: ["tiles"], scans: [] })
     // Many projects can be of no team, so each task's own project is looked up.
     expect(await find({ field: "parentId", value: null })).toEqual({ ids: ["bricks"], scans: ["SCAN task"] })
+    // Rows that point to a team are found first, unless very many can match. Then each team is checked for one.
+    const ofRoof: Where = { from: "project", field: "parentId", matches: [{ field: "id", value: "roof" }] }
+    expect(await read("team", ofRoof)).toEqual({ ids: ["red"], scans: [] })
+    expect(await read("team", { ...ofRoof, isMany: true })).toEqual({ ids: ["red"], scans: ["SCAN team"] })
     // That comes before looking for an earlier task of the same project, and isn't joined after it.
     expect(await find({ field: "parentId", value: null }, "parentId")).toEqual({
       ids: ["bricks"],

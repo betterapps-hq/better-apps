@@ -27,6 +27,7 @@ import type {
   EventType,
   Host,
   ProposedTime,
+  Resource,
   Schedule,
   ScheduledEvent,
   SharedSettings
@@ -39,11 +40,18 @@ import type {
   EventSettings,
   EventTypeHostRow,
   EventTypeRow,
+  ResourceRow,
   ScheduleRow,
   SeriesRow
 } from "./schema.js"
 
 const dateOrNull = (text: string | null) => (text === null ? null : new Date(text))
+
+export const toResource = ({ id, orgId, scheduleId }: ResourceRow): Resource => ({
+  id,
+  orgId: orgId || null,
+  scheduleId
+})
 
 export function toSchedule({ defaultKey, orgId, ...schedule }: ScheduleRow): Schedule {
   return { ...schedule, orgId: orgId || null, isDefault: defaultKey !== null }
@@ -62,7 +70,7 @@ export function toHost({ users, schedules }: Directory, userId: string): Host {
 
 export function toEventType(
   { id, orgId, title, scheduleId, settings, data, archivedAt, createdAt, updatedAt }: EventTypeRow,
-  hosts: readonly EventTypeHostRow[],
+  { hosts, resourceIds }: { hosts: readonly EventTypeHostRow[]; resourceIds: readonly string[] },
   directory: Directory
 ): EventType {
   return {
@@ -70,6 +78,7 @@ export function toEventType(
     orgId: orgId || null,
     title,
     scheduleId,
+    resourceIds: [...resourceIds],
     ...settings,
     opensAt: dateOrNull(settings.opensAt),
     closesAt: dateOrNull(settings.closesAt),
@@ -162,7 +171,7 @@ const toShared = (settings: EventSettings): SharedSettings => ({
   hideHostEmail: settings.hideHostEmail
 })
 
-export function toSeries({ series, hostIds, crowd }: LoadedSeries, directory: Directory): EventSeries {
+export function toSeries({ series, hostIds, resourceIds, crowd }: LoadedSeries, directory: Directory): EventSeries {
   const { orgId, startTime, timeZone, settings } = series
   return {
     id: series.id,
@@ -177,6 +186,7 @@ export function toSeries({ series, hostIds, crowd }: LoadedSeries, directory: Di
     timeZone,
     durationMinutes: settings.durationMinutes,
     hosts: hostIds.map((userId) => toHost(directory, userId)),
+    resourceIds: [...resourceIds],
     bookedAsWhole: series.bookedAsWhole,
     seatsLeft: crowd && (series.status === "cancelled" ? 0 : seatsIn(crowd, settings.capacity ?? crowd.most)),
     ...toShared(settings),
@@ -191,7 +201,7 @@ export function toSeries({ series, hostIds, crowd }: LoadedSeries, directory: Di
 }
 
 function toEventRecord(loaded: LoadedEvent, directory: Directory) {
-  const { event, series, hosts, crowd } = loaded
+  const { event, series, hosts, resourceIds, crowd } = loaded
   const { id, orgId, eventTypeId, title, description, startTime, endTime, timeZone, settings, data } = event
   return {
     id,
@@ -206,6 +216,7 @@ function toEventRecord(loaded: LoadedEvent, directory: Directory) {
     originalStartTime: event.originalStartTime,
     timeZone,
     hosts: hosts.flatMap(({ userId }) => (userId === null ? [] : [toHost(directory, userId)])),
+    resourceIds: [...resourceIds],
     bookedAsWhole: series?.series.bookedAsWhole ?? false,
     coming: event.status === "cancelled" ? 0 : crowd.coming,
     seatsLeft: seatsLeft(loaded),

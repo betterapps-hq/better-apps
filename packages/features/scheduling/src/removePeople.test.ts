@@ -279,7 +279,7 @@ describe("a class that repeats", () => {
     expect(of("booking.removed")).toHaveLength(2)
     expect(of("series.removed")).toHaveLength(2)
     expect(of("series.removed")).toContainEqual({ seriesId, orgId: "acme" })
-    expect(everything(test, /eventSeries|scheduledEvent|^.*booking$/i)).toBe("[[],[],[],[]]")
+    expect(everything(test, /eventSeries|scheduledEvent|^.*booking$/i)).toBe("[[],[],[],[],[]]")
     // Its timer finds nothing to do.
     test.errors.length = 0
     await test.goTo(dayAt(29))

@@ -9,7 +9,8 @@ import {
   type Bookable,
   type Host,
   type OwnTime,
-  type Places
+  type Places,
+  type Whereabouts
 } from "./availability.js"
 import type { EventTypeTimesInput } from "./callInputs.js"
 import type { Config } from "./config.js"
@@ -24,6 +25,8 @@ import { minute } from "./localTime.js"
 import { holdWithout, hostIds } from "./places.js"
 import { intersect, isWithin, type Range } from "./ranges.js"
 import type { Slot } from "./records.js"
+import { requireResources } from "./resourceDays.js"
+import { readResourceIds } from "./resourceLinks.js"
 import { requireAttendees, requireStaff, runHook } from "./rules.js"
 import {
   eventTypeHostModel,
@@ -32,7 +35,7 @@ import {
   type EventTypeHostRow,
   type EventTypeRow
 } from "./schema.js"
-import { findShared, hasSameHosts, isInWindow, readAlreadyThere, seatsToMove, type Shared } from "./seats.js"
+import { findShared, hasSameHosts, isInWindow, readAlreadyThere, seatsToMove, usingOnly, type Shared } from "./seats.js"
 import { toEventType } from "./views.js"
 
 /** Who hosts, by which of their schedules, and when they last had a turn. */
@@ -87,6 +90,12 @@ export const bookableAs = ({ id, settings }: EventTypeRow, places: Places): Book
   places
 })
 
+/** Where an event type is, with what it uses unless someone says something else. */
+export const whereaboutsOf = (
+  { row, record }: Pick<OpenEventType, "row" | "record">,
+  resourceIds: readonly string[] = record.resourceIds
+): Whereabouts => ({ orgId: row.orgId, scheduleId: row.scheduleId, resourceIds })
+
 /** The hosts of an event, with the schedules their event type books them by. */
 export async function hostsOf(
   engine: Engine,
@@ -111,7 +120,7 @@ export function eventIn(opened: OpenBooking, eventId: string | undefined): { loa
   return loaded ? { loaded, index } : notFound("event")
 }
 
-type Asked = Pick<EventTypeTimesInput<Date>, "from" | "to" | "hostId" | "attendeeIds">
+type Asked = Pick<EventTypeTimesInput<Date>, "from" | "to" | "hostId" | "resourceIds" | "attendeeIds">
 
 type Open = {
   eventTypeId: string
@@ -170,19 +179,15 @@ async function slotsToMove(
     return []
   }
   const time = { start: from.getTime(), end: to.getTime() }
+  const whole = { start: time.start, end: time.end + minutesIn(event) * minute }
   const hasSeats = event.settings.capacity !== null
   const isAlone = !hasSeats || (await holdWithout(engine, loaded, [loaded])) === null
-  // It keeps its hosts, so they all have to be free. While others keep the old time, they still have that on.
+  // It keeps its hosts and its resources, so all of them have to be free. While others keep the old time, that's still on.
   const [hosts, places, shared] = await Promise.all([
     hostsOf(engine, loaded).then(async (refs) =>
-      readHostDays(
-        engine,
-        { orgId: event.orgId, hosts: refs },
-        { start: time.start, end: time.end + minutesIn(event) * minute },
-        isAlone ? [event] : []
-      )
+      readHostDays(engine, { orgId: event.orgId, hosts: refs }, whole, isAlone ? [event] : [])
     ),
-    readPlacesOf(engine, event),
+    readPlacesOf(engine, loaded, whole, { isAlone }),
     findShared(engine, hasSeats ? [eventTypeId] : [], time)
   ])
   const asking = { now: engine.now, isStaff: isStaff(standing) }
@@ -210,7 +215,7 @@ async function slotsToMove(
 async function slotsToBook(
   engine: Engine,
   opened: readonly OpenEventType[],
-  { from, to, hostId, attendeeIds = [] }: Asked
+  { from, to, hostId, resourceIds, attendeeIds = [] }: Asked
 ): Promise<Slot[]> {
   const time = { start: from.getTime(), end: to.getTime() }
   const open = opened.filter((eventType) => isOpenNow(eventType, engine.now))
@@ -227,10 +232,11 @@ async function slotsToBook(
     ),
     readPlaces(
       engine,
-      open.map(({ row }) => row)
+      open.map((eventType) => whereaboutsOf(eventType, resourceIds)),
+      whole
     ),
     readDays(engine, userIds, whole),
-    findShared(engine, withSeats, time),
+    findShared(engine, withSeats, time).then(async (found) => usingOnly(engine, found, resourceIds)),
     attendeeIds.length === 0 ? null : readFree(engine, attendeeIds, whole),
     ...open.map(async ({ row, hosts }) =>
       membersAmong(
@@ -258,7 +264,7 @@ async function slotsToBook(
     )
   return open.flatMap((eventType, index) => {
     const { row } = eventType
-    const bookable = bookableAs(row, placesOf(row))
+    const bookable = bookableAs(row, placesOf(whereaboutsOf(eventType, resourceIds)))
     const team = teamOf(
       row.settings.availabilityMethod,
       eventType.hosts.map((host) => ({
@@ -299,9 +305,10 @@ async function slotsToBook(
 
 /** An event type for a hook, also one that whoever booked can't see any more. */
 async function recordsOf(engine: Engine, eventTypeIds: readonly string[]) {
-  const [rows, hosts] = await Promise.all([
+  const [rows, hosts, resourceIdsOf] = await Promise.all([
     findIn<EventTypeRow>(engine.db, eventTypeModel, "id", eventTypeIds),
-    readHosts(engine, eventTypeIds)
+    readHosts(engine, eventTypeIds),
+    readResourceIds(engine.db, "eventType", eventTypeIds)
   ])
   const directory = await readDirectory(
     engine,
@@ -310,7 +317,7 @@ async function recordsOf(engine: Engine, eventTypeIds: readonly string[]) {
   return rows.map((row) =>
     toEventType(
       row,
-      hosts.filter(({ eventTypeId }) => eventTypeId === row.id),
+      { hosts: hosts.filter(({ eventTypeId }) => eventTypeId === row.id), resourceIds: resourceIdsOf(row.id) },
       directory
     )
   )
@@ -343,6 +350,10 @@ async function ofEventTypes(
       asked.hostId === undefined || isStaffOf(eventType),
       "Only a host or manager can ask about one host's times."
     )
+    requireStaff(
+      asked.resourceIds === undefined || isStaffOf(eventType),
+      "Only a host or manager can ask about other resources."
+    )
   }
   await requireEveryone(asked.attendeeIds)
   const hasHook = config.options.hooks?.before?.getAvailability !== undefined
@@ -352,16 +363,18 @@ async function ofEventTypes(
   if (hasHook) {
     await requireEveryone(input.attendeeIds)
   }
+  const { resourceIds = [] } = input
+  await Promise.all(opened.map(async ({ row }) => requireResources(engine, resourceIds, row.orgId)))
   return booking
     ? slotsToMove(engine, booking, { ...input, eventId: input.eventId, eventTypeIds })
     : slotsToBook(engine, opened, input)
 }
 
-async function ofPeople(engine: Engine, asked: Parsed<"getAvailability">, userIds: readonly string[]): Promise<Slot[]> {
-  await requireColleagues(engine, userIds)
+async function ofPeople(engine: Engine, asked: Parsed<"getAvailability">): Promise<Slot[]> {
+  await requireColleagues(engine, asked)
   const { config } = engine
   const input = await runHook(engine, "getAvailability", asked, config.inputs.getAvailability, { eventTypes: [] })
-  return freeTimes(engine, { ...input, userIds: input.userIds ?? userIds })
+  return freeTimes(engine, input)
 }
 
 export async function getAvailability(
@@ -370,9 +383,8 @@ export async function getAvailability(
   asked: Parsed<"getAvailability">
 ): Promise<{ slots: Slot[] }> {
   const engine = engineOf(config, context)
-  const { eventTypeId = [], userIds } = asked
-  const slots = userIds
-    ? await ofPeople(engine, asked, userIds)
-    : await ofEventTypes(engine, asked, listOf(eventTypeId))
+  const { eventTypeId } = asked
+  const slots =
+    eventTypeId === undefined ? await ofPeople(engine, asked) : await ofEventTypes(engine, asked, listOf(eventTypeId))
   return { slots: slots.sort((a, b) => a.startTime.getTime() - b.startTime.getTime()) }
 }

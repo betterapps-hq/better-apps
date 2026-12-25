@@ -148,6 +148,7 @@ describe("a class that repeats", () => {
     expect(made.overlaps).toEqual([
       {
         userId: "maya",
+        resourceId: null,
         startTime: other.startTime,
         endTime: other.endTime,
         eventId: other.id,
@@ -414,7 +415,7 @@ describe("finding classes", () => {
     expect(classes.result.series).toHaveLength(13)
     const events = await counted(async () => test.api.listEvents({ limit: 100 }, test.as("theo")))
     expect(events.result.events).toHaveLength(100)
-    expect(classes.queries).toBeLessThanOrEqual(10)
-    expect(events.queries).toBeLessThanOrEqual(13)
+    expect(classes.queries).toBeLessThanOrEqual(12)
+    expect(events.queries).toBeLessThanOrEqual(15)
   })
 })

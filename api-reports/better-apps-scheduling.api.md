@@ -259,6 +259,12 @@ export type CreateEventTypeInput<Data = {
     orgId?: string | null | undefined;
 };
 
+// @public
+export type CreateResourceInput = {
+    scheduleId?: string | null | undefined;
+    orgId?: string | null | undefined;
+};
+
 // Warning: (ae-forgotten-export) The symbol "PersonScheduleInput" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "LocationScheduleInput" needs to be exported by the entry point index.d.ts
 //
@@ -324,6 +330,7 @@ export type EventFilter<Data extends MaybeSchema = MaybeSchema> = {
     hostId?: OneOrMore<string>;
     eventTypeId?: OneOrMore<string>;
     seriesId?: OneOrMore<string>;
+    resourceId?: OneOrMore<string>;
     data?: DataFilter<Data>;
 };
 
@@ -342,6 +349,7 @@ export type EventSeries<Data = unknown> = SharedSettings & {
     timeZone: string;
     durationMinutes: number;
     hosts: Host[];
+    resourceIds: string[];
     bookedAsWhole: boolean;
     seatsLeft: number | null;
     waitlisted: number | null;
@@ -365,6 +373,7 @@ export type EventType<Data = unknown> = SharedSettings & {
     hosts: EventTypeHost[];
     availabilityMethod: AvailabilityMethod;
     scheduleId: string | null;
+    resourceIds: string[];
     durationMinutes: number;
     intervalMinutes: number | null;
     bufferBefore: number;
@@ -416,6 +425,7 @@ export type EventTypeTimesInput<Time = When> = {
     from: Time;
     to: Time;
     hostId?: string | undefined;
+    resourceIds?: readonly string[] | undefined;
     attendeeIds?: readonly string[] | undefined;
     bookingId?: string | undefined;
     eventId?: string | undefined;
@@ -507,7 +517,8 @@ export type OneOrMore<Value> = Value | readonly Value[];
 
 // @public
 export type Overlap = {
-    userId: string;
+    userId: string | null;
+    resourceId: string | null;
     startTime: Date;
     endTime: Date;
     eventId: string | null;
@@ -522,8 +533,13 @@ export type PageInput = {
 };
 
 // @public
-export type PeopleTimesInput<Time = When> = {
+export type PeopleTimesInput<Time = When> = ({
     userIds: readonly string[];
+    resourceIds?: readonly string[] | undefined;
+} | {
+    userIds?: undefined;
+    resourceIds: readonly string[];
+}) & {
     eventTypeId?: undefined;
     hostId?: undefined;
     attendeeIds?: undefined;
@@ -617,6 +633,13 @@ export type RescheduleBookingInput<Time = When> = BookingRef & {
     reason?: string | undefined;
     allowConflicts?: boolean | undefined;
 } & NewTime<Time>;
+
+// @public
+export type Resource = {
+    id: string;
+    orgId: string | null;
+    scheduleId: string | null;
+};
 
 // @public
 export type Schedule = {
@@ -752,6 +775,15 @@ export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data ext
     deleteSchedule: Call<{
         scheduleId: string;
     }, void>;
+    createResource: Call<CreateResourceInput | undefined, {
+        resource: Resource;
+    }>;
+    updateResource: Call<UpdateResourceInput, {
+        resource: Resource;
+    }>;
+    deleteResource: Call<{
+        resourceId: string;
+    }, void>;
     getBookingKeys: Call<{
         bookingIds: readonly string[];
     }, {
@@ -806,6 +838,7 @@ export type SchedulingFeature<TypeData extends MaybeSchema = MaybeSchema, Data e
 export type SchedulingLimits = {
     hostsPerEventType: number;
     hostsPerEvent: number;
+    resourcesPerEvent: number;
     peoplePerEvent: number;
     peoplePerWaitlist: number;
     eventTypesPerSearch: number;
@@ -992,6 +1025,12 @@ export type UpdateEventTypeInput<Data = {
 } & Partial<EventTypeInput<Time> & Data>;
 
 // @public
+export type UpdateResourceInput = {
+    resourceId: string;
+    scheduleId: string | null;
+};
+
+// @public
 export type UpdateScheduleInput = {
     scheduleId: string;
 } & Partial<Omit<PersonScheduleInput, "userId" | "orgId">>;
@@ -1052,14 +1091,14 @@ export type When = Date | string;
 // dist/calls.d.ts:97:9 - (ae-forgotten-export) The symbol "AddedPerson" needs to be exported by the entry point index.d.ts
 // dist/calls.d.ts:102:9 - (ae-forgotten-export) The symbol "BookingAnswer" needs to be exported by the entry point index.d.ts
 // dist/groupByDay.d.ts:12:5 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:29:5 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:106:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:123:5 - (ae-forgotten-export) The symbol "AboutEvent_2" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:129:5 - (ae-forgotten-export) The symbol "AboutSeries_2" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:132:5 - (ae-forgotten-export) The symbol "AddSeriesAttendeesInput" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:135:5 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:165:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:174:5 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:31:5 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:108:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:125:5 - (ae-forgotten-export) The symbol "AboutEvent_2" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:131:5 - (ae-forgotten-export) The symbol "AboutSeries_2" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:134:5 - (ae-forgotten-export) The symbol "AddSeriesAttendeesInput" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:137:5 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:167:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:176:5 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -235,10 +235,11 @@ const namesOwner = (where: ColumnWhere): boolean =>
 
 /**
  * Whether a condition on another row is about few of them, so they're found first: rows that point to this one, or ones
- * found by what they belong to or by what points to them, however many rows further.
+ * found by what they belong to or by what points to them, however many rows further. Not when it says there are many.
  */
 const isAboutFew = (where: ColumnWhere): boolean =>
   where.type === "related" &&
+  !where.isMany &&
   (where.isPointedTo || where.where.some((item) => item.connector === "AND" && (namesOwner(item) || isAboutFew(item))))
 
 /** Whether a condition reads other rows, which a write before it can change. */
@@ -275,7 +276,8 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   // is looked up by its id, as an EXISTS. Rows that point here are found first, by their own conditions, as an IN: there
   // can be many of this row's kind and few of theirs, such as the projects someone commented on. A row this one points
   // to is found first too when it goes by rows that point to it, such as the tasks of those projects, or by what it
-  // belongs to, such as the comments on the tasks of one project.
+  // belongs to, such as the comments on the tasks of one project. When a condition says that very many rows can match, each
+  // of this row's kind is checked for one.
   function relatedCondition(column: Column, where: Extract<ColumnWhere, { type: "related" }>, depth: number): SQL {
     const other = aliasedTable(getTable(where.table), `related${depth}`)
     const related = getColumn(other, where.table, where.relatedColumn)

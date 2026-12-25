@@ -66,6 +66,8 @@ type EventTypeInput<Time> = {
   location?: string | null | undefined
   /** The hours of the location it's at. A slot has to be inside those too. */
   scheduleId?: string | null | undefined
+  /** What each event that's booked from it uses, such as a room. A slot is only open when all of it is free. */
+  resourceIds?: readonly string[] | undefined
   durationMinutes?: number | undefined
   intervalMinutes?: number | null | undefined
   bufferBefore?: number | undefined
@@ -128,6 +130,8 @@ export type EventTypeTimesInput<Time = When> = {
   to: Time
   /** Only the slots this host would take. For hosts and managers. */
   hostId?: string | undefined
+  /** Other resources than the event type's own, such as another room. For hosts and managers. */
+  resourceIds?: readonly string[] | undefined
   /** Members of the organization who come along, and who all have to be free. */
   attendeeIds?: readonly string[] | undefined
   /** The booking that moves, so its own time doesn't block it. */
@@ -137,9 +141,14 @@ export type EventTypeTimesInput<Time = When> = {
   key?: string | undefined
 }
 
-/** When people are free: one, or several who all are. For themselves and the members of their organization. */
-export type PeopleTimesInput<Time = When> = {
-  userIds: readonly string[]
+/**
+ * When people and resources are free: one, or several that all are. For themselves and the members of their
+ * organization.
+ */
+export type PeopleTimesInput<Time = When> = (
+  | { userIds: readonly string[]; resourceIds?: readonly string[] | undefined }
+  | { userIds?: undefined; resourceIds: readonly string[] }
+) & {
   eventTypeId?: undefined
   hostId?: undefined
   attendeeIds?: undefined
@@ -148,7 +157,7 @@ export type PeopleTimesInput<Time = When> = {
   key?: undefined
   from: Time
   to: Time
-  /** How long each slot is. Without it, each is as long as they're free. */
+  /** How long each slot is. Without it, each is as long as they're all free. */
   durationMinutes?: number | undefined
 }
 
@@ -165,6 +174,8 @@ type OpenSlot<Time> = {
   seriesId?: undefined
   startTime: Time
   hostId?: string | undefined
+  /** Other resources than the event type's own, such as another room. For hosts, managers and server code. */
+  resourceIds?: readonly string[] | undefined
   /** Members of the organization who come along. Each of them gets a booking of their own. */
   attendeeIds?: readonly string[] | undefined
   /** How many times over, when the event type has a `recurrence`. `startTime` is the first. */
@@ -178,6 +189,7 @@ type PlaceInEvent<Time> = {
   /** The start that was shown, so nobody signs up for a time they haven't seen. */
   startTime?: Time | undefined
   hostId?: undefined
+  resourceIds?: undefined
   attendeeIds?: undefined
   recurrenceCount?: undefined
 }
@@ -188,6 +200,7 @@ type EveryDate = {
   eventId?: undefined
   startTime?: undefined
   hostId?: undefined
+  resourceIds?: undefined
   attendeeIds?: undefined
   recurrenceCount?: undefined
 }
@@ -293,6 +306,10 @@ type EventInput<Time> = {
   timeZone?: string | undefined
   description?: string | null | undefined
   location?: string | null | undefined
+  /** What it uses, such as a room. One that's taken or closed then is refused. */
+  resourceIds?: readonly string[] | undefined
+  /** Uses those also when they're taken or closed. The answer's `overlaps` says what's in the way. */
+  allowConflicts?: boolean | undefined
   /** The most people it takes. */
   capacity?: number | null | undefined
   /** Lets people wait for a place when it's full. They can't, unless it's given. */
@@ -412,6 +429,8 @@ type ListInput<Data extends MaybeSchema> = PageInput & {
   eventTypeId?: OneOrMore<string> | undefined
   /** The class it's a date of. */
   seriesId?: OneOrMore<string> | undefined
+  /** What it uses, such as a room. */
+  resourceId?: OneOrMore<string> | undefined
   /** What the caller hosts or attends. */
   mine?: boolean | undefined
   updatedAfter?: When | undefined
@@ -438,3 +457,14 @@ export type ListBookingsInput<
   answer?: OneOrMore<Answer> | "none" | undefined
   additionalFields?: DataFilter<Fields> | undefined
 }
+
+/** Something only one event can use at a time. Without a schedule, it's always open. */
+export type CreateResourceInput = {
+  /** The hours of the location it's at. */
+  scheduleId?: string | null | undefined
+  /** Which organization it's in. The caller's own, unless it's given. */
+  orgId?: string | null | undefined
+}
+
+/** Gives it other hours, or none. What's booked stays. */
+export type UpdateResourceInput = { resourceId: string; scheduleId: string | null }

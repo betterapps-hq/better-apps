@@ -1,4 +1,4 @@
-// Random teams, hours and time zones, checked against a second calculation that shares no code with the real one.
+// Random teams, hours, time zones and rooms, checked against a second calculation that shares no code with the real one.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { colleagues, guest, setup, stopTheClock, visitor, type TestApp } from "../test/app.js"
 import { modelOf, type ModelEvent, type ModelEventType, type ModelHost, type ModelSchedule } from "../test/model.js"
@@ -19,7 +19,8 @@ async function tryOut(seed: number) {
   const today = Math.floor(began / 60_000)
   const defaults = new Map<string, ModelSchedule>()
   const locations = new Map<string, ModelSchedule>()
-  const model = modelOf(today - 12 * day, today + 16 * day, defaults, locations)
+  const rooms = new Map<string, ModelSchedule | null>()
+  const model = modelOf(today - 12 * day, today + 16 * day, defaults, locations, rooms)
   const test = setup(
     {
       getBusyTimes: () =>
@@ -45,24 +46,33 @@ async function tryOut(seed: number) {
   }
 
   /** Somewhere to be, or nowhere in particular. A location has no daily limit. */
-  const saveLocation = async () => {
-    if (random.isLikely(0.6)) {
+  const saveLocation = async (by = random) => {
+    if (by.isLikely(0.6)) {
       return { location: null, scheduleId: null }
     }
-    const own = someSchedule(random, timeZones, today)
+    const own = someSchedule(by, timeZones, today)
     // Most are open long enough for there to be something left to book.
-    const long = random.pick([
+    const long = by.pick([
       ["06:00", "23:00"],
       ["00:00", "24:00"],
       ["10:20", "21:45"]
     ] as [string, string][])
     const hours = Object.fromEntries(["MO", "TU", "WE", "TH", "FR", "SA", "SU"].map((name) => [name, [long]]))
-    const location = { ...own, ...(random.isLikely(0.75) ? { hours } : {}), maxPerDay: null }
+    const location = { ...own, ...(by.isLikely(0.75) ? { hours } : {}), maxPerDay: null }
     const { schedule } = await api.createSchedule({ userId: null, orgId: "acme", name: "Club", ...location })
     return { location, scheduleId: schedule.id }
   }
   const moveTo = (eventTypeId: string, location: ModelSchedule | null) =>
     location ? locations.set(eventTypeId, location) : locations.delete(eventTypeId)
+
+  // Rooms are of their own chance, so what else happens for a seed stays the same.
+  const inRooms = chance(seed + 700_000)
+  for (let count = inRooms.isLikely(0.6) ? 1 + inRooms.below(3) : 0; count > 0; count -= 1) {
+    const { location, scheduleId } = await saveLocation(inRooms)
+    rooms.set((await api.createResource({ orgId: "acme", scheduleId })).resource.id, location)
+  }
+  /** Up to two of them, or often none. */
+  const someRooms = () => (rooms.size === 0 || inRooms.isLikely(0.4) ? [] : inRooms.some([...rooms.keys()], 2).sort())
 
   const eventTypes: ModelEventType[] = []
   for (let count = 1 + random.below(3); count > 0; count -= 1) {
@@ -96,20 +106,22 @@ async function tryOut(seed: number) {
       confirmWithin: random.pick([null, 30, 90, 600])
     }
     const { location, scheduleId: there } = await saveLocation()
+    const resourceIds = someRooms()
     const { eventType } = await api.createEventType({
       title: "Demo",
+      resourceIds,
       isPublic: true,
       orgId: "acme",
       scheduleId: there,
       ...settings,
       hosts: hosts.map(({ userId, isFixed, group, scheduleId }) => ({ userId, isFixed, group, scheduleId }))
     })
-    eventTypes.push({ id: eventType.id, ...settings, hosts })
+    eventTypes.push({ id: eventType.id, ...settings, hosts, rooms: resourceIds })
     moveTo(eventType.id, location)
   }
 
   const booked: { event: ModelEvent; bookingId: string; eventId: string; key: string }[] = []
-  const counts = { booked: 0, moved: 0, shown: 0, answered: 0, ranOut: 0 }
+  const counts = { booked: 0, moved: 0, shown: 0, answered: 0, ranOut: 0, inRooms: 0, noRoom: 0 }
   /** Whether a request ran out and nothing has saved that yet. Until then its hosts still had a turn with it. */
   let isBehind = false
   const startsOf = (slots: readonly { startTime: Date }[]) => slots.map(({ startTime }) => startTime.toISOString())
@@ -164,9 +176,13 @@ async function tryOut(seed: number) {
     const bookedBy = random.isLikely(0.25) ? random.pick(team) : null
     const isStaff = eventType.hosts.some(({ userId }) => userId === bookedBy)
     const asker = bookedBy ? test.as(bookedBy) : guest
-    const { slots } = await api.getAvailability({ eventTypeId: eventType.id, ...between(asked) }, asker)
+    // A host can book something into other rooms.
+    const other = isStaff && rooms.size > 0 && inRooms.isLikely(0.4) ? someRooms() : undefined
+    const asking = { now, isStaff, rooms: other }
+    const inOther = other ? { resourceIds: other } : {}
+    const { slots } = await api.getAvailability({ eventTypeId: eventType.id, ...between(asked), ...inOther }, asker)
     if (!isBehind || eventType.availabilityMethod !== "maxFairness") {
-      compare(`${about}: open times`, startsOf(slots), texts(model.shownStarts(eventType, asked, { now, isStaff })))
+      compare(`${about}: open times`, startsOf(slots), texts(model.shownStarts(eventType, asked, asking)))
     }
     counts.shown += slots.length
 
@@ -178,6 +194,44 @@ async function tryOut(seed: number) {
         free.slots.map(({ startTime, endTime }) => [startTime, endTime]),
         model.sharedTimes(people, asked).map(({ start, end }) => [new Date(start * 60_000), new Date(end * 60_000)])
       )
+    }
+
+    if (rooms.size > 0 && inRooms.isLikely(0.4)) {
+      const people = inRooms.isLikely(0.5) ? inRooms.some(team, 2) : []
+      const resourceIds = inRooms.some([...rooms.keys()], 2)
+      const who = people.length > 0 ? { userIds: people } : {}
+      const free = await api.getAvailability({ ...who, resourceIds, ...between(asked) })
+      compare(
+        `${about}: when ${resourceIds.length} rooms and ${people.join(" and ")} are free`,
+        free.slots.map(({ startTime, endTime }) => [startTime, endTime]),
+        model
+          .sharedTimes(people, asked, resourceIds)
+          .map(({ start, end }) => [new Date(start * 60_000), new Date(end * 60_000)])
+      )
+    }
+    // Something of someone else's, which needs its rooms and doesn't mind what its host has on.
+    if (rooms.size > 0 && inRooms.isLikely(0.35)) {
+      const start = Math.max(Math.floor(now / 60_000) + 1, asked[0] + inRooms.below(asked[1] - asked[0]))
+      const durationMinutes = inRooms.pick([30, 60, 300])
+      const resourceIds = inRooms.some([...rooms.keys()], 2)
+      const free = model.sharedTimes([], [start, start + durationMinutes], resourceIds)
+      const isOpen = free.length === 1 && free[0]!.end - free[0]!.start === durationMinutes
+      const startTime = new Date(start * 60_000)
+      const made = await api
+        .createEvent({ title: "Social", startTime, durationMinutes, resourceIds }, test.as("priya"))
+        .catch((error: unknown) => {
+          if (error instanceof SchedulingError && error.code === "TAKEN") {
+            return null
+          }
+          throw error
+        })
+      compare(`${about}: whether its rooms are free`, [made !== null], [isOpen])
+      counts[made ? "inRooms" : "noRoom"] += 1
+      if (made) {
+        const shape = { ...eventTypes[0]!, id: "", durationMinutes, bufferBefore: 0, bufferAfter: 0 }
+        const hosts = new Map([["priya", now]])
+        model.events.push({ eventType: shape, hosts, bookedBy: null, start, answerBy: null, rooms: resourceIds })
+      }
     }
 
     if (random.isLikely(0.15)) {
@@ -195,8 +249,9 @@ async function tryOut(seed: number) {
         hours: random.isLikely(0.3) ? someHours(random) : null
       }
       const { location, scheduleId } = await saveLocation()
-      await api.updateEventType({ eventTypeId: eventType.id, scheduleId, ...settings })
-      eventTypes.splice(eventTypes.indexOf(eventType), 1, { ...eventType, ...settings })
+      const resourceIds = someRooms()
+      await api.updateEventType({ eventTypeId: eventType.id, scheduleId, resourceIds, ...settings })
+      eventTypes.splice(eventTypes.indexOf(eventType), 1, { ...eventType, ...settings, rooms: resourceIds })
       moveTo(eventType.id, location)
       continue
     }
@@ -208,7 +263,9 @@ async function tryOut(seed: number) {
       await api.updateEvent({
         eventId,
         startTime: new Date(start * 60_000),
-        hosts: hosts.map((userId) => ({ userId }))
+        hosts: hosts.map((userId) => ({ userId })),
+        resourceIds: (event.rooms = someRooms()),
+        allowConflicts: true
       })
       event.answerBy = start === event.start ? event.answerBy : null
       event.start = start
@@ -227,7 +284,7 @@ async function tryOut(seed: number) {
     const mover = moving?.event.bookedBy
     const open = moving
       ? model.startsToMove(moving.event, asked, { now, isStaff: moving.event.hosts.has(mover ?? "") })
-      : model.openStarts(eventType, asked, { now, isStaff })
+      : model.openStarts(eventType, asked, asking)
     if (moving) {
       const { slots: toMove } = await api.getAvailability(
         { eventTypeId: moving.event.eventType.id, bookingId: moving.bookingId, key: moving.key, ...between(asked) },
@@ -246,7 +303,7 @@ async function tryOut(seed: number) {
             { bookingId: moving.bookingId, eventId: moving.eventId, key: moving.key, startTime },
             mover ? test.as(mover) : guest
           )
-        : api.book({ eventTypeId: eventType.id, startTime, ...(bookedBy ? {} : visitor) }, asker)
+        : api.book({ eventTypeId: eventType.id, startTime, ...inOther, ...(bookedBy ? {} : visitor) }, asker)
     ).catch((error: unknown) => {
       if (error instanceof SchedulingError && ["TAKEN", "CLOSED"].includes(error.code)) {
         return null
@@ -267,12 +324,15 @@ async function tryOut(seed: number) {
       moving.event.start = start
       counts.moved += 1
     } else {
-      const wanted = model.hostsFor(eventType, start, { now, isStaff })
+      const wanted = model.hostsFor(eventType, start, asking)
       if (!isBehind) {
         compare(`${about}: whose turn it is`, hosts.sort(), wanted.sort())
       }
       const answerBy = answerByOf(eventType, start)
-      const made = { eventType, hosts: new Map(hosts.map((userId) => [userId, now])), bookedBy, start, answerBy }
+      const uses = other ?? eventType.rooms ?? []
+      compare(`${about}: what it uses`, event!.resourceIds, uses)
+      const by = new Map(hosts.map((userId) => [userId, now]))
+      const made = { eventType, hosts: by, bookedBy, start, answerBy, rooms: uses }
       model.events.push(made)
       const { keys } = await api.getBookingKeys({ bookingIds: [result.booking.id] })
       booked.push({ event: made, bookingId: result.booking.id, eventId: event!.id, key: keys[result.booking.id]! })
@@ -290,7 +350,7 @@ describe("random teams", () => {
   const [first, seeds] = [Number(process.env["FIRST"] ?? 1), Number(process.env["SEEDS"] ?? 60)]
 
   it("are open, picked, moved and freed just as a second calculation says", async () => {
-    const totals = { booked: 0, moved: 0, shown: 0, answered: 0, ranOut: 0 }
+    const totals = { booked: 0, moved: 0, shown: 0, answered: 0, ranOut: 0, inRooms: 0, noRoom: 0 }
     const failures: string[] = []
     for (let seed = first; seed < first + seeds; seed += 1) {
       try {
@@ -308,5 +368,6 @@ describe("random teams", () => {
     expect(totals.booked).toBeGreaterThan(seeds)
     expect(totals.shown).toBeGreaterThan(20 * seeds)
     expect(Math.min(totals.moved, totals.answered, totals.ranOut)).toBeGreaterThan(seeds / 5)
+    expect(Math.min(totals.inRooms, totals.noRoom)).toBeGreaterThan(seeds / 5)
   }, 600_000)
 })

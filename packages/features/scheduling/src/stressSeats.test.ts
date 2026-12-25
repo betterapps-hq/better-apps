@@ -1,7 +1,7 @@
 // Random classes and times with seats: people sign up, are asked along, answer, move and leave, and hosts change what's
 // planned. Everything is checked against a second calculation that shares no code with the real one.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { colleagues, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
+import { colleagues, everyDay, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
 import { modelOf, type ModelEvent, type ModelEventType, type ModelSchedule } from "../test/model.js"
 import { chance, compare, places, someHours, someSchedule } from "../test/random.js"
@@ -72,7 +72,8 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   vi.setSystemTime(began)
   const today = Math.floor(began / 60_000)
   const defaults = new Map<string, ModelSchedule>()
-  const model = modelOf(today - 12 * day, today + 16 * day, defaults)
+  const rooms = new Map<string, ModelSchedule | null>()
+  const model = modelOf(today - 12 * day, today + 16 * day, defaults, new Map(), rooms)
   const test = setup({}, { people: colleagues }) as TestApp
   const { api } = test
   const count = (name: string) => void (counts[name] = (counts[name] ?? 0) + 1)
@@ -82,6 +83,21 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     const { schedule: saved } = await api.createSchedule({ userId, name: "Hours", isDefault: true, ...schedule })
     defaults.set(saved.userId ?? userId, schedule)
   }
+
+  // Rooms are of their own chance, so what else happens for a seed stays the same. One has long hours of its own.
+  const inRooms = chance(seed + 700_000)
+  if (inRooms.isLikely(0.6)) {
+    const own = {
+      timeZone: inRooms.pick(timeZones),
+      hours: everyDay(["06:00", "22:00"]),
+      overrides: [],
+      maxPerDay: null
+    }
+    const { schedule } = await api.createSchedule({ userId: null, orgId: "acme", name: "Club", ...own })
+    rooms.set((await api.createResource({ orgId: "acme" })).resource.id, null)
+    rooms.set((await api.createResource({ orgId: "acme", scheduleId: schedule.id })).resource.id, own)
+  }
+  const someRooms = () => (rooms.size === 0 || inRooms.isLikely(0.3) ? [] : inRooms.some([...rooms.keys()], 2).sort())
 
   const eventTypes: SeatedType[] = []
   for (let made = 1 + random.below(2); made > 0; made -= 1) {
@@ -101,8 +117,10 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       requiresConfirmation: random.isLikely(0.35),
       confirmWithin: random.pick([null, 90, 600])
     }
+    const resourceIds = someRooms()
     const { eventType } = await api.createEventType({
       title: "Open mat",
+      resourceIds,
       isPublic: true,
       orgId: "acme",
       ...settings,
@@ -112,7 +130,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       const schedule = defaults.get(userId)!
       return { userId, schedule, defaultSchedule: schedule, isFixed: false, group: null }
     })
-    eventTypes.push({ id: eventType.id, ...settings, hosts })
+    eventTypes.push({ id: eventType.id, ...settings, hosts, rooms: resourceIds })
   }
 
   // Oldest first.
@@ -334,6 +352,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
           timeZone: event!.timeZone,
           hosts: new Map(hosts.map((hostId) => [hostId, now])),
           start,
+          rooms: event!.resourceIds,
           people: []
         })
       const isRequest = eventType.requiresConfirmation
@@ -379,8 +398,11 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       const capacity = random.pick([null, 1, 2, 4])
       const durationMinutes = random.pick([45, 60, 120])
       const requiresConfirmation = random.isLikely(0.25)
+      const resourceIds = someRooms()
       const { event } = await api.createEvent({
         title: "Class",
+        resourceIds,
+        allowConflicts: true,
         orgId: "acme",
         isPublic: true,
         startTime: new Date(start * 60_000),
@@ -409,6 +431,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         timeZone: event.timeZone,
         hosts: new Map(hosts.map((userId) => [userId, now])),
         start,
+        rooms: resourceIds,
         people: []
       })
       count("class")
@@ -557,7 +580,8 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       await api.updateEvent({
         eventId,
         startTime: new Date(start * 60_000),
-        hosts: hosts.map((userId) => ({ userId }))
+        hosts: hosts.map((userId) => ({ userId })),
+        allowConflicts: true
       })
       if (start !== meeting.start) {
         meeting.people.forEach((person) => {
@@ -577,9 +601,15 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         return
       }
       const meeting = random.pick(gone)
-      const { code } = await outcome(api.updateEvent({ eventId: meeting.id, status: "scheduled" }))
+      // Its rooms have to be free, unless whoever brings it back says otherwise.
+      const allowConflicts = inRooms.isLikely(0.5)
+      const [from, to] = [meeting.start, meeting.start + meeting.eventType.durationMinutes]
+      const [free] = model.sharedTimes([], [from, to], meeting.rooms)
+      const isFree = allowConflicts || (free?.start === from && free.end === to)
+      const { code } = await outcome(api.updateEvent({ eventId: meeting.id, status: "scheduled", allowConflicts }))
       const isWanted = meeting.typeId === null || bookedOf(meeting).length > 0
-      compare(`${about}: comes back`, [code], [isWanted ? "ok" : "CONFLICT"])
+      const wanted = isFree ? "ok" : "TAKEN"
+      compare(`${about}: comes back`, [code], [isWanted ? wanted : "CONFLICT"])
       count(`back ${code}`)
       if (code !== "ok") {
         return

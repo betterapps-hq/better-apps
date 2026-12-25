@@ -1,11 +1,12 @@
 import type { StandardSchemaV1 } from "better-apps"
 import { eventViewer, isStaff, openEvent, showEvent, standingsIn, whoActs, whoLeft, type OpenEvent } from "./access.js"
 import { readOverlaps } from "./availability.js"
-import { changeEvent, logEvent, send, type Draft } from "./change.js"
-import { changesIn } from "./changesIn.js"
+import { changeEvent, logEvent, placeEvent, send, type Draft } from "./change.js"
+import { changesIn, isSame } from "./changesIn.js"
 import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
 import { engineOf, findIn, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
+import { setResources } from "./eventResources.js"
 import { withSettings } from "./eventTypes.js"
 import { hostsOf, readHostDays } from "./getAvailability.js"
 import type { Parsed } from "./inputs.js"
@@ -45,6 +46,7 @@ import {
 import type { Overlap, ScheduledEvent, Viewer } from "./records.js"
 import { canManage, requireMembers, runHook } from "./rules.js"
 import { attendeeModel, type AttendeeRow, type EventRow, type EventSettings } from "./schema.js"
+import { overlapsOfResources } from "./settleResources.js"
 import { setTimer } from "./timers.js"
 import { toEndedBy, toEvent, toHost } from "./views.js"
 import { passOn } from "./waitlist.js"
@@ -181,7 +183,8 @@ export async function updateEvent(
   const work = async (draft: Draft, opened: OpenEvent, input: Parsed<"updateEvent">) => {
     const { loaded } = opened
     const { event } = loaded
-    const { eventId: _, reason = null, status, startTime, durationMinutes, hosts, data, ...others } = input
+    const { eventId: _, reason = null, status, startTime, durationMinutes, hosts, data, ...rest } = input
+    const { resourceIds = loaded.resourceIds, allowConflicts, ...others } = rest
     const isWhole = isInWhole(loaded)
     if (isWhole) {
       refuseClassSettings(input)
@@ -190,7 +193,9 @@ export async function updateEvent(
     const isSwapped = added.length + removed.length > 0
     const { title, description, timeZone, ...typed } = others
     const settings = withSettings(event.settings, typed)
-    const isForNew = isSwapped || startTime !== undefined || durationMinutes !== undefined
+    const previousResourceIds = isSame(resourceIds, loaded.resourceIds) ? null : loaded.resourceIds
+    const isForNew =
+      isSwapped || startTime !== undefined || durationMinutes !== undefined || previousResourceIds !== null
     if (event.status === "cancelled" && status === undefined && isForNew) {
       throw new SchedulingError("CONFLICT", 'This event was cancelled. Send `status: "scheduled"` to bring it back.')
     }
@@ -216,7 +221,8 @@ export async function updateEvent(
     }
     const changed = [
       ...changesIn(fieldsOf(event), { ...settings, ...update, status: isBack ? "scheduled" : event.status }),
-      ...(isSwapped ? ["hosts"] : [])
+      ...(isSwapped ? ["hosts"] : []),
+      ...(previousResourceIds ? ["resourceIds"] : [])
     ]
     if (changed.length === 0) {
       return []
@@ -245,7 +251,7 @@ export async function updateEvent(
     }))
     const heldUntil = isSetAgain ? null : (loaded.hosts[0]?.answerBy ?? null)
 
-    changeEvent(draft, event, {
+    placeEvent(draft, loaded, {
       ...update,
       settings,
       // Why it was cancelled stays while it is.
@@ -253,6 +259,10 @@ export async function updateEvent(
       changedAlone: unique([...event.changedAlone, ...changed.filter((name) => name !== "status")]),
       ...(isBack ? { status: "scheduled", endedBy: null, endedById: null } : {})
     })
+    if (previousResourceIds) {
+      setResources(draft, loaded, resourceIds)
+    }
+    const taken = await overlapsOfResources(draft, allowConflicts)
     takeOffHosts(draft, loaded, removed)
     for (const { place } of gone) {
       const { changedBy: endedBy, userId: endedById } = draft.by
@@ -300,6 +310,7 @@ export async function updateEvent(
       changed,
       reason,
       previousLocation: changed.includes("location") ? previousLocation : null,
+      previousResourceIds,
       addedHosts: added.map((userId) => toHost(directory, userId)),
       removedHosts: removed.map((userId) => toHost(directory, userId))
     })
@@ -322,7 +333,7 @@ export async function updateEvent(
       opened.standing = standing ?? opened.standing
     }
     if (!isSetAgain && added.length === 0) {
-      return []
+      return taken
     }
     // A host can put something on top of their own events, so this says what's there and refuses nothing.
     const time = { start: event.startTime.getTime(), end: event.endTime.getTime() }
@@ -333,7 +344,7 @@ export async function updateEvent(
     const days = await readHostDays(engine, { orgId: event.orgId, hosts: placed }, time, [
       { id: event.id, startTime: previousStartTime, endTime: previousEndTime, newHostIds: added }
     ])
-    return readOverlaps(engine, [{ event, time }], days)
+    return [...(await readOverlaps(engine, [{ event, time }], days)), ...taken]
   }
   const check = async (input: typeof asked) => {
     const data = input.data === undefined ? null : await checkData(config.options.data?.event, input.data, "data")

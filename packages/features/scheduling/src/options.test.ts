@@ -218,6 +218,7 @@ describe("the app's calendar", () => {
     expect(overlaps).toEqual([
       {
         userId: "maya",
+        resourceId: null,
         startTime: eleven,
         endTime: at("2027-01-05T12:00"),
         eventId: null,

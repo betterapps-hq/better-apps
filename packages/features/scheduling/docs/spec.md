@@ -3,11 +3,10 @@
 `@better-apps/scheduling` puts people and times together: a call someone books, an appointment, or a class people sign
 up for.
 
-**Status (2026-12-24):** approved, and being built [a part at a time](#build-order). The first four parts are there:
-calls with one host, with several, requests that a host confirms, and events that hosts make, with sign-up, invitations
-and attendance. The [README](../README.md) says how to use them. These pages also describe the parts that are still to
-come. [Tables](tables.md), the [API](api.md) and the [hooks](hooks.md) have pages of their own, and
-[options](options.md) has the type of everything an app can set. [Decided](#decided) has the choices that are made.
+**Status (2026-12-25):** approved and built, [a part at a time](#build-order). What's left is testing and tuning it on
+Postgres and D1. The [README](../README.md) says how to use it. [Tables](tables.md), the [API](api.md) and the
+[hooks](hooks.md) have pages of their own, and [options](options.md) has the type of everything an app can set.
+[Decided](#decided) has the choices that are made.
 
 ## In brief
 
@@ -1926,8 +1925,8 @@ Better Booking gets a page for each part, so a real app uses it before the next 
 5. **Repeating**, which is built as well: series, changing one date, the whole class or from a date on, appointments
    that repeat, and classes booked as a whole.
 6. **Waitlist**, which is built too: for a date and for a class, confirming a place, promoting someone and closing it.
-7. **Resources**. The hours of locations on event types are built. Rooms, on event types, classes and events, are next.
-   Tried with a club that has two buildings.
+7. **Resources**, which is built as well: the hours of a location, and rooms on event types, classes and events. Tried
+   with a club that has two buildings.
 
 **Then a follow-up of its own: stress testing and database tuning**, once all of it works.
 

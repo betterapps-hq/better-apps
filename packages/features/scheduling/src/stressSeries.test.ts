@@ -1,7 +1,7 @@
 // Random series: classes that are moved, changed, ended sooner or later and cancelled, all of them or one date alone,
 // while people sign up and leave. Everything is checked against a second calculation that shares no code with this one.
 import { describe, expect, it, vi } from "vite-plus/test"
-import { colleagues, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
+import { colleagues, everyDay, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
 import { dateAt } from "../test/model.js"
 import { chance, compare, places } from "../test/random.js"
@@ -11,11 +11,13 @@ import {
   Refused,
   seriesModel,
   type ModelChange,
+  type ModelClash,
   type ModelDate,
   type ModelEnd
 } from "../test/seriesModel.js"
 import { checkStatuses } from "../test/statuses.js"
 import { SchedulingError } from "./errors.js"
+import type { Overlap } from "./records.js"
 
 stopTheClock()
 
@@ -87,6 +89,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   const random = chance(seed)
   // Of its own, so what people and hosts do for a seed stays the same.
   const looking = chance(seed + 500_000)
+  const inRooms = chance(seed + 700_000)
   const { near, timeZones } = random.pick(places)
   const began = Date.parse(`${near}:00.000Z`)
   vi.setSystemTime(began)
@@ -95,6 +98,33 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   const { api } = test
   const ada = test.as("ada")
   const now = () => Math.floor(Date.now() / 60_000)
+
+  // One hall is always open, and the other from five in the morning until half past eleven at night.
+  const { schedule } = await api.createSchedule({
+    userId: null,
+    orgId: "acme",
+    name: "Club",
+    timeZone: "UTC",
+    hours: everyDay(["05:00", "23:30"])
+  })
+  const halls = [
+    (await api.createResource({ orgId: "acme" })).resource.id,
+    (await api.createResource({ orgId: "acme", scheduleId: schedule.id })).resource.id
+  ]
+  const isClosed = (hall: string, start: number, length: number) =>
+    hall === halls[1] && (start % day < 300 || (start % day) + length > 1410)
+  const someHalls = () => (inRooms.isLikely(0.3) ? [] : inRooms.some(halls, 2).sort())
+  const pairsOf = (clashes: readonly ModelClash[]) =>
+    [...new Set(clashes.map(({ date, other, room }) => `${[date.id, other.id].sort().join(" ")} ${room}`))].sort()
+  /** What an answer says is in the way in each hall, in no order. */
+  const hallsIn = (overlaps: readonly Overlap[]) =>
+    [
+      ...new Set(
+        overlaps.flatMap(({ eventId, forEventId, resourceId }) =>
+          resourceId ? [`${[eventId ?? "closed", forEventId].sort().join(" ")} ${resourceId}`] : []
+        )
+      )
+    ].sort()
 
   // What repeats, and from when on.
   const timeZone: string = random.pick(timeZones)
@@ -129,7 +159,8 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     title: "Epee",
     location: random.pick([null, "Hall 1"]),
     length: random.pick([45, 90, 600]),
-    hosts: random.some(team, 2)
+    hosts: random.some(team, 2),
+    rooms: someHalls()
   }
   const hosts = (userIds: readonly string[]) => userIds.map((userId) => ({ userId }))
   // The first date has to be one of its days.
@@ -137,7 +168,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     first += 1
   }
   const model = expected(() =>
-    seriesModel(shared, { isOnDay, first, time, timeZone, end: wantedEnd }, limits, () => Date.now())
+    seriesModel(shared, { isOnDay, first, time, timeZone, end: wantedEnd }, limits, () => Date.now(), isClosed)
   ).result
   const made = await outcome(
     api.createEvent(
@@ -149,7 +180,9 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         startTime: localText(first, time),
         timeZone,
         recurrence: `${rule}${endText(wantedEnd)}`,
-        isPublic: true
+        isPublic: true,
+        resourceIds: shared.rooms,
+        allowConflicts: true
       },
       ada
     )
@@ -194,6 +227,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
           title: event.title,
           location: event.location,
           hosts: event.hosts.map(({ userId }) => userId).sort(),
+          rooms: event.resourceIds,
           coming: event.status === "scheduled" ? event.coming : 0
         }))
       ),
@@ -207,6 +241,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
           title: date.title,
           location: date.location,
           hosts: [...date.hosts].sort(),
+          rooms: date.rooms,
           coming: date.isOn ? date.people.size : 0
         }))
       )
@@ -217,6 +252,28 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     }
   }
   await look(`seed ${seed}, at first`)
+  const atFirst = model.clashesOf(new Map(model.dates().map((date) => [date, date.rooms])))
+  compare(`seed ${seed}: halls in use at first`, hallsIn(made.result.overlaps), pairsOf(atFirst))
+
+  /** Changes one date alone. Its halls have to be free for that, unless whoever does it says otherwise. */
+  const changeOne = async (about: string, date: ModelDate, input: object, apply: () => readonly string[]) => {
+    const undo = model.save()
+    const clashes = model.clashesOf(new Map([[date, apply()]]))
+    const allowConflicts = inRooms.isLikely(0.5)
+    const isRefused = clashes.length > 0 && !allowConflicts
+    const real = await outcome(api.updateEvent({ eventId: date.id, allowConflicts, ...input }, ada))
+    compare(
+      `${about}: whether its halls are free for ${JSON.stringify(input)}`,
+      [real.code],
+      [isRefused ? "TAKEN" : "ok"]
+    )
+    count(`hall of one ${clashes.length > 0 ? "taken" : "free"} ${real.code}`)
+    if (isRefused) {
+      undo()
+    } else {
+      compare(`${about}: halls in use`, hallsIn(real.result?.overlaps ?? []), pairsOf(clashes))
+    }
+  }
 
   for (let step = 0; step < 16; step += 1) {
     vi.setSystemTime(Date.now() + 1000 + random.pick([0, 0, 3, 20, 50, 200]) * 3_600_000)
@@ -233,8 +290,35 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     const from = random.isLikely(0.5) && some ? { from: some.id } : {}
     const fromEvent = "from" in from ? { fromEventId: from.from } : {}
 
+    // Something else in one of the halls.
+    if (inRooms.isLikely(0.3)) {
+      const start = now() + 60 + inRooms.below(20 * day)
+      const [length, rooms] = [inRooms.pick([240, 600, 1200]), inRooms.some(halls, 2).sort()]
+      const isTaken = [...model.others, ...model.dates().filter(({ isOn }) => isOn)].some(
+        (other) =>
+          other.rooms.some((hall) => rooms.includes(hall)) &&
+          start < other.start + other.length &&
+          other.start < start + length
+      )
+      const isOpen = !isTaken && !rooms.some((hall) => isClosed(hall, start, length))
+      const real = await outcome(
+        api.createEvent(
+          { title: "Social", startTime: instant(start), durationMinutes: length, resourceIds: rooms },
+          test.as("priya")
+        )
+      )
+      compare(`${about}: whether something else can be there`, [real.code], [isOpen ? "ok" : "TAKEN"])
+      if (real.result) {
+        model.others.push({ id: real.result.event.id, start, length, rooms })
+      }
+      count(`something else ${real.code}`)
+    }
+
     if (action === "change" || action === "move" || action === "end") {
       const change: ModelChange = { ...from }
+      if (inRooms.isLikely(0.3)) {
+        change.rooms = someHalls()
+      }
       if (action === "change" || random.isLikely(0.2)) {
         Object.assign(
           change,
@@ -265,8 +349,14 @@ async function tryOut(seed: number, counts: Record<string, number>) {
           { last: model.today() + random.below(200) }
         ])
       }
-      const { to, length, end, hosts: hostIds, from: _from, ...plain } = change
-      const wanted = expected(() => model.update(change))
+      const { to, length, end, hosts: hostIds, rooms, from: _from, ...plain } = change
+      const undo = model.save()
+      const allowConflicts = inRooms.isLikely(0.6)
+      let wanted = expected(() => model.update(change))
+      if (!allowConflicts && wanted.result && wanted.result.clashes.length > 0) {
+        undo()
+        wanted = { result: null, code: "TAKEN" }
+      }
       const real = await outcome(
         api.updateSeries(
           {
@@ -276,6 +366,8 @@ async function tryOut(seed: number, counts: Record<string, number>) {
             ...(to && { startTime: localText(to.day, to.time) }),
             ...(length && { durationMinutes: length }),
             ...(hostIds && { hosts: hosts(hostIds) }),
+            ...(rooms && { resourceIds: rooms }),
+            allowConflicts,
             ...(end !== undefined && {
               recurrence: `${recurrence.replace(/;(?:COUNT|UNTIL)=\w+/, "")}${endText(end)}`
             })
@@ -288,9 +380,12 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       if (real.result && wanted.result) {
         recurrence = real.result.series.recurrence
         await look(`${about} ${JSON.stringify(change)}`)
-        const pairs = real.result.overlaps.map(
-          ({ eventId, forEventId, userId }) => `${[eventId, forEventId].sort().join(" ")} ${userId}`
+        const pairs = real.result.overlaps.flatMap(({ eventId, forEventId, userId }) =>
+          userId ? [`${[eventId, forEventId].sort().join(" ")} ${userId}`] : []
         )
+        const inHalls = hallsIn(real.result.overlaps)
+        compare(`${about}: halls in use ${JSON.stringify(change)}`, inHalls, pairsOf(wanted.result.clashes))
+        count(inHalls.length > 0 ? "halls in use" : "halls free")
         compare(`${about}: overlaps`, [...new Set(pairs)].sort(), overlapsOf(model.dates(), wanted.result).sort())
         count(pairs.length > 0 ? "overlaps" : "no overlaps")
       }
@@ -302,20 +397,35 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       recurrence = real.result?.series.recurrence ?? recurrence
     } else if (action === "date" && some) {
       const kind = random.pick(["title", "location", "length", "hosts", "start", "start", "cancel"] as const)
-      if (!some.isOn) {
-        await api.updateEvent({ eventId: some.id, status: "scheduled" }, ada)
-        some.isOn = true
+      if (inRooms.isLikely(0.25) && some.isOn) {
+        const rooms = someHalls()
+        await changeOne(about, some, { resourceIds: rooms }, () => {
+          const fresh = rooms.filter((hall) => !some.rooms.includes(hall))
+          if (rooms.join() !== some.rooms.join()) {
+            some.own.add("rooms")
+          }
+          some.rooms = rooms
+          return fresh
+        })
+      } else if (!some.isOn) {
+        await changeOne(about, some, { status: "scheduled" }, () => {
+          some.isOn = true
+          return some.rooms
+        })
         count("date back")
       } else if (kind === "cancel") {
         await api.cancelEvent({ eventId: some.id }, ada)
         some.isOn = false
       } else if (kind === "start") {
         const start = Math.max(now() + 5, some.start + random.pick([-2 * day, -60, 60, 200, 3 * day]))
-        await api.updateEvent({ eventId: some.id, startTime: instant(start) }, ada)
-        if (start !== some.start) {
-          some.own.add("length")
-        }
-        some.start = start
+        await changeOne(about, some, { startTime: instant(start) }, () => {
+          const isElsewhere = start !== some.start
+          if (isElsewhere) {
+            some.own.add("length")
+          }
+          some.start = start
+          return isElsewhere ? some.rooms : []
+        })
         count(isMoved(some) ? "date moved" : "date moved back")
       } else {
         const value = {
@@ -328,19 +438,17 @@ async function tryOut(seed: number, counts: Record<string, number>) {
           kind === "hosts"
             ? [...(value as string[])].sort().join() !== [...some.hosts].sort().join()
             : value !== some[kind]
-        await api.updateEvent(
-          {
-            eventId: some.id,
-            ...(kind === "hosts"
-              ? { hosts: hosts(value as string[]) }
-              : { [kind === "length" ? "durationMinutes" : kind]: value })
-          },
-          ada
-        )
-        Object.assign(some, { [kind]: value })
-        if (isOther) {
-          some.own.add(kind)
-        }
+        const input =
+          kind === "hosts"
+            ? { hosts: hosts(value as string[]) }
+            : { [kind === "length" ? "durationMinutes" : kind]: value }
+        await changeOne(about, some, input, () => {
+          Object.assign(some, { [kind]: value })
+          if (isOther) {
+            some.own.add(kind)
+          }
+          return isOther && kind === "length" ? some.rooms : []
+        })
       }
       count("date")
     } else if (action === "book") {
@@ -371,7 +479,8 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       }
     }
     await look(about)
-    const all = new Set(model.dates().map(({ id }) => id))
+    // Two of the others can have the same host at once, in different halls.
+    const all = new Set([...model.dates(), ...model.others].map(({ id }) => id))
     checkEverything(test, { all, over: all })
   }
   // Everything that goes out later gets there, and leaves things as they are.
@@ -404,6 +513,14 @@ describe("random series", () => {
     expect(failures).toEqual([])
     // Enough of each has to happen for this to say anything.
     const usual = ["change ok", "move ok", "end ok", "cancel ok", "date moved", "date back", "book ok", "leave ok"]
+    usual.push(
+      "halls in use",
+      "halls free",
+      "move TAKEN",
+      "something else TAKEN",
+      "hall of one taken TAKEN",
+      "hall of one taken ok"
+    )
     expect(usual.filter((name) => (counts[name] ?? 0) < seeds / 10)).toEqual([])
   }, 600_000)
 })
