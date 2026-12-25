@@ -574,6 +574,33 @@ describe("a time that several people book", () => {
     checkEverything(test)
   })
 
+  it("gives nobody a second place by moving a booking to where they were invited by their address", async () => {
+    const { test, eventTypeId, book } = await open()
+    const later = (await book("Ann", eleven)).events[0]!.id
+    await test.api.invite({ eventId: later, people: [{ email: "sam@client.test" }] }, test.as("maya"))
+    const move = async (startTime: Date, caller: "sam" | "eve") => {
+      const { booking, events } = await test.api.book({ eventTypeId, startTime }, test.as(caller))
+      const ref = { bookingId: booking.id, eventId: events[0]!.id }
+      return test.api.rescheduleBooking({ ...ref, startTime: eleven }, test.as(caller))
+    }
+    expect(await refusal(move(ten, "sam"))).toBe("CONFLICT")
+    // Nobody has checked that this address is theirs.
+    expect((await move(ten, "eve")).events[0]).toMatchObject({ id: later, coming: 2 })
+    checkEverything(test)
+  })
+
+  it("knows someone's place there when they move what they booked without signing in", async () => {
+    const { test, eventTypeId } = await open()
+    const { booking, events } = await test.api.book(
+      { eventTypeId, startTime: ten, name: "Sam", email: "sam@client.test" },
+      guest
+    )
+    await test.api.book({ eventTypeId, startTime: eleven }, test.as("sam"))
+    const move = { bookingId: booking.id, eventId: events[0]!.id, startTime: eleven }
+    expect(await refusal(test.api.rescheduleBooking(move, test.as("sam")))).toBe("CONFLICT")
+    checkEverything(test)
+  })
+
   it("is for one booking again once a host clears the seats, and whoever is there stays", async () => {
     const { test, eventTypeId, book, seatsAt } = await open()
     const { events } = await book("Ann")
