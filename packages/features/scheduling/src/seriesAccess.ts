@@ -4,6 +4,7 @@ import { hideFor, isStaff, mustAnswer, ownPlaces, roleOf, seenSeries, sharesOf, 
 import type { Config } from "./config.js"
 import { engineOf, membersAmong, type Context, type Engine } from "./engine.js"
 import { notFound } from "./errors.js"
+import { ofEvent } from "./filters.js"
 import {
   loadLightly,
   loadSeries,
@@ -52,9 +53,8 @@ async function standOf(engine: Engine, all: readonly LoadedSeries[], directory: 
   )
 }
 
-/** The dates of some series that are on and not over, by the series. */
-const datesAhead = ({ now }: Engine, seriesIds: readonly string[]): Where[] => [
-  { field: "seriesId", operator: "in", value: seriesIds },
+/** A date that's on and not over. */
+const isAhead = ({ now }: Engine): Where[] => [
   { field: "status", value: "scheduled" },
   { field: "endTime", operator: "gt", value: now }
 ]
@@ -78,7 +78,11 @@ async function readOwnDates(
         where: [
           ...where,
           { field: "status", operator: "in", value: partOfIt },
-          { field: "eventId", matches: datesAhead(engine, seriesIds) }
+          // A class can have far more people than someone has places, so the series of each of theirs is looked up.
+          ofEvent(...isAhead(engine), {
+            field: "seriesId",
+            matches: [{ field: "id", operator: "in", value: seriesIds }]
+          })
         ]
       })
     )
@@ -94,7 +98,11 @@ async function countAhead(engine: Engine, seriesIds: readonly string[]): Promise
   }
   const groups = await engine.db.countGroups({
     model: eventModel,
-    where: [...datesAhead(engine, seriesIds), { field: "startTime", operator: "gt", value: engine.now }],
+    where: [
+      { field: "seriesId", operator: "in", value: seriesIds },
+      ...isAhead(engine),
+      { field: "startTime", operator: "gt", value: engine.now }
+    ],
     groupBy: ["seriesId"]
   })
   const counts = new Map(groups.map(({ group, count }) => [group["seriesId"], count]))

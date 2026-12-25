@@ -125,14 +125,15 @@ export function ownPlacesIn(engine: Engine, orgId: string | undefined): ReadOwn 
 export type SeenRows = Exclude<FilteredRows, "eventType">
 
 /** Each way in which someone can see the events or series that hosts made in an organization, besides being in one. */
-async function waysToSeeOpen({ actor, config }: Engine, rows: "event" | "series", orgId: string): Promise<Where[][]> {
+async function waysToSeeOpen(
+  { actor, config }: Engine,
+  rows: "event" | "series",
+  { orgId, inOrg }: { orgId: string; inOrg: readonly Where[] }
+): Promise<Where[][]> {
   const isInOrg = orgId !== "" && orgOf(actor) === orgId
   const rule = config.options.canView
   const seen = rule ? await rule({ actor, orgId: orgId || null, type: rows }) : isInOrg
-  const byHost: Where[] = [
-    { field: "orgId", value: orgId },
-    { field: "eventTypeId", value: null }
-  ]
+  const byHost: Where[] = [...inOrg, { field: "eventTypeId", value: null }]
   return [
     ...(seen === true ? [] : [[...byHost, { field: "settings", path: "isPublic", value: true }]]),
     ...(actor && orgId === "" ? [[...byHost, { field: "createdBy", value: actor.userId }]] : []),
@@ -144,14 +145,19 @@ async function waysToSeeOpen({ actor, config }: Engine, rows: "event" | "series"
  * What someone hosts in an organization. Whoever gets the new dates of a series is a host of all of it, and it's theirs
  * with one date. What says whose it is comes with what they host, so that's found first.
  */
-function hostedRows(userId: string, rows: SeenRows, { orgId, isMine }: { orgId: string; isMine: boolean }): Where[][] {
-  const inOrg: Where = { field: "orgId", value: orgId }
+function hostedRows(
+  userId: string,
+  rows: SeenRows,
+  { orgId, inOrg, isMine }: { orgId: string; inOrg: readonly Where[]; isMine: boolean }
+): Where[][] {
   const hostedSeries = seriesHostedBy([userId])
   if (rows === "series") {
-    return [hostedSeries, withDate(hostedBy([userId]))].map((where) => [inOrg, where])
+    return [hostedSeries, withDate(hostedBy([userId]))].map((where) => [...inOrg, where])
   }
   const hosted = hostedBy([userId], [inOrgOf(orgId)])
-  const events = isMine ? [hosted] : [hosted, { field: "seriesId", matches: [hostedSeries, inOrg] }]
+  const events = isMine
+    ? [hosted]
+    : [hosted, { field: "seriesId", matches: [hostedSeries, { field: "orgId", value: orgId }] }]
   return events.map((where) => (rows === "event" ? [where] : [isPlace, ofEvent(where)]))
 }
 
@@ -179,6 +185,8 @@ type Looking = {
   isMine?: boolean | undefined
   /** Whether it's about events that are named, or the dates of series that are. */
   isNamed?: boolean | undefined
+  /** Whether the ids are known, and what's of another organization is left out once they're read. */
+  isOrgChecked?: boolean | undefined
 }
 
 /**
@@ -188,16 +196,17 @@ type Looking = {
 export async function waysToSee(
   engine: Engine,
   rows: SeenRows,
-  { orgId, isMine = false, isNamed = false }: Looking = {}
+  { orgId, isMine = false, isNamed = false, isOrgChecked = false }: Looking = {}
 ): Promise<Where[][]> {
   const { actor, trusted, config } = engine
   const ofPlace = rows === "place" ? [isPlace] : []
-  const ofOrg = (value: string): Where => (rows === "place" && isNamed ? inOrgOf(value) : { field: "orgId", value })
+  const org = orgId ?? (trusted ? "" : orgOf(actor))
+  const ofOrg: Where = rows === "place" && isNamed ? inOrgOf(org) : { field: "orgId", value: org }
+  const inOrg = isOrgChecked ? [] : [ofOrg]
   if (trusted) {
-    return isMine ? [] : [[...ofPlace, ofOrg(orgId ?? "")]]
+    return isMine ? [] : [[...ofPlace, ...inOrg]]
   }
-  const org = orgId ?? orgOf(actor)
-  const open = rows !== "place" && !isMine ? await waysToSeeOpen(engine, rows, org) : []
+  const open = rows !== "place" && !isMine ? await waysToSeeOpen(engine, rows, { orgId: org, inOrg }) : []
   if (!actor) {
     return open
   }
@@ -206,11 +215,11 @@ export async function waysToSee(
   const rule = config.options.canViewBooking
   const seen = !isMine && rule && org === orgOf(actor) ? await rule({ actor, orgId: org || null }) : false
   return [
-    ...(isMember ? hostedRows(actor.userId, rows, { orgId: org, isMine }) : []),
+    ...(isMember ? hostedRows(actor.userId, rows, { orgId: org, inOrg, isMine }) : []),
     ...own.map((matches) => rowsWith(matches, rows)),
     ...waysOf(seen, rows).map((where): Where[] => [
       ...ofPlace,
-      ofOrg(org),
+      ...inOrg,
       ...(rows === "place" ? [] : [{ field: "eventTypeId", operator: "ne" as const, value: null }]),
       ...where
     ]),
@@ -492,14 +501,17 @@ export const modelOf: { [Rows in SeenRows]: string } = {
   place: attendeeModel
 }
 
-async function findSeen<Row extends Record<string, unknown>>(
+/** Which of some ids the caller can see, in one organization. */
+async function findSeen<Row extends { orgId: string }>(
   engine: Engine,
   rows: SeenRows,
-  { field, ids, orgId }: { field: string; ids: readonly string[]; orgId: string }
-): Promise<Row[]> {
-  const matchAny = await waysToSee(engine, rows, { orgId })
+  { field, ids, orgId }: { field: keyof Row & string; ids: readonly string[]; orgId: string }
+): Promise<Set<string>> {
+  // An index finds everything an organization has, and a database without statistics takes that one before the ids. So
+  // whose they are is read with them.
+  const matchAny = await waysToSee(engine, rows, { orgId, isOrgChecked: true })
   if (matchAny.length === 0) {
-    return []
+    return new Set()
   }
   const found = await Promise.all(
     pagesOf(ids, listSize).map(async (value) =>
@@ -507,29 +519,27 @@ async function findSeen<Row extends Record<string, unknown>>(
         model: modelOf[rows],
         where: [{ field, operator: "in", value }],
         matchAny,
-        select: [field]
+        select: [field, "orgId"]
       })
     )
   )
-  return found.flat()
+  const inOrg = found.flat().filter((row) => row.orgId === orgId)
+  return new Set(inOrg.map((row) => row[field] as string))
 }
 
 /** Which of an organization's events the caller can see. */
 export async function seenEvents(engine: Engine, ids: readonly string[], orgId: string): Promise<Set<string>> {
-  const rows = await findSeen<Pick<EventRow, "id">>(engine, "event", { field: "id", ids, orgId })
-  return new Set(rows.map(({ id }) => id))
+  return findSeen<EventRow>(engine, "event", { field: "id", ids, orgId })
 }
 
 /** Which of an organization's series the caller can see. */
 export async function seenSeries(engine: Engine, ids: readonly string[], orgId: string): Promise<Set<string>> {
-  const rows = await findSeen<Pick<SeriesRow, "id">>(engine, "series", { field: "id", ids, orgId })
-  return new Set(rows.map(({ id }) => id))
+  return findSeen<SeriesRow>(engine, "series", { field: "id", ids, orgId })
 }
 
 /** Which of an organization's bookings the caller can see. */
 export async function seenBookings(engine: Engine, ids: readonly string[], orgId: string): Promise<Set<string>> {
-  const rows = await findSeen<Pick<AttendeeRow, "bookingId">>(engine, "place", { field: "bookingId", ids, orgId })
-  return new Set(rows.map(({ bookingId }) => bookingId).filter(isPresent))
+  return findSeen<AttendeeRow>(engine, "place", { field: "bookingId", ids, orgId })
 }
 
 /** Whether the app's rules let someone book an event they can see. */
