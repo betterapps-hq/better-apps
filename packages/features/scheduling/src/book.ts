@@ -343,9 +343,9 @@ async function bookSlot(
         }
         const invited = along.filter((userId) => placeOf(userId)?.place.status === "invited")
         await requireFree(invited)
-        const loaded = await joinPlace(draft, joined, wanted)
+        const loaded = await joinPlace(draft, joined, wanted, allowConflicts)
         for (const placed of invited.map(placeOf).filter(isPresent)) {
-          await joinPlace(draft, as(joined, placed), { additionalFields: null })
+          await joinPlace(draft, as(joined, placed), { additionalFields: null }, allowConflicts)
         }
         return { loaded, overlaps: [] }
       }

@@ -55,7 +55,9 @@ export function sayYes(draft: Draft, loaded: BookedEvent): void {
 export async function joinPlace(
   draft: Draft,
   loaded: LoadedEvent,
-  { additionalFields }: Pick<NewBooking, "additionalFields">
+  { additionalFields }: Pick<NewBooking, "additionalFields">,
+  /** Whether a host or manager lets them in when it's full. */
+  isOver = false
 ): Promise<LoadedBooking> {
   const { engine } = draft
   const known = (await loadBooking(engine, loaded.booking?.id ?? "")) ?? notFound("booking")
@@ -75,7 +77,8 @@ export async function joinPlace(
   if (hasStarted(loaded, engine.now)) {
     refuse({ code: "CLOSED", message: "This has already started." })
   }
-  if (loaded.crowd.taken >= (event.settings.capacity ?? loaded.crowd.most)) {
+  const { taken, most } = loaded.crowd
+  if (taken >= (isOver ? most : (event.settings.capacity ?? most))) {
     refuse({ code: "FULL", message: "This is full." })
   }
   const before = statusBefore(loaded)
@@ -139,7 +142,7 @@ export async function joinEvent(
         throw new SchedulingError("CONFLICT", "This was moved to another time. Look at it again, then book.")
       }
       if (place && isOn) {
-        return { loaded: await joinPlace(draft, loaded, wanted), overlaps: [] }
+        return { loaded: await joinPlace(draft, loaded, wanted, allowConflicts), overlaps: [] }
       }
       if (!isMadeByHost(event) && event.settings.capacity === null) {
         throw new SchedulingError("CONFLICT", "This time is for one booking. Invite people to it instead.")

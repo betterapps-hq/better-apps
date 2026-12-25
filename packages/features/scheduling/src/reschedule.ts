@@ -1,6 +1,6 @@
 // Moving a booking, and a host who asks for another time.
 import { isStaff, type OpenBooking, type ShownBooking } from "./access.js"
-import { placesOfOne } from "./alreadyIn.js"
+import { placesOfOne, readSamePeople } from "./alreadyIn.js"
 import { isFree, readOverlaps, teamAt, withBreaks, type Host } from "./availability.js"
 import { byForDate, changeOpened, dateIn, isTheirs, requireTheirs } from "./bookingChange.js"
 import { byStaff, changeEvent, changePlace, logEvent, send, type Draft } from "./change.js"
@@ -9,6 +9,7 @@ import { engineOf, findIn, isPresent, requireActor, unique, type Context, type E
 import { forbid, SchedulingError } from "./errors.js"
 import { bookableOf, hostsOf, readHostDays } from "./getAvailability.js"
 import type { Parsed } from "./inputs.js"
+import { sayYes } from "./joinEvent.js"
 import {
   as,
   isIn,
@@ -72,6 +73,32 @@ async function accountOf({ actor, verifiedEmail }: Engine, { userId, email }: Bo
   return isCallers ? (actor?.userId ?? null) : userId
 }
 
+type Joining = {
+  joined: LoadedEvent
+  isThere: AlreadyThere["isThere"]
+  /** The invitations there of people who come along and have a place now. Moving is a yes to them. */
+  invitations: ReadonlyMap<Placed, Placed>
+}
+
+/** Finds the invitations to an event that some people have. */
+async function readInvitationsOf(
+  engine: Engine,
+  joined: LoadedEvent,
+  people: readonly Placed[]
+): Promise<Map<Placed, Placed>> {
+  const invited = people.length === 0 ? [] : await loadPeople(engine, joined, ["invited"])
+  const isSame = await readSamePeople(
+    engine,
+    [...people, ...invited].map(({ booking }) => booking)
+  )
+  return new Map(
+    people.flatMap((one) => {
+      const invitation = invited.find(({ booking }) => isSame(booking, one.booking))
+      return invitation ? [[one, invitation] as const] : []
+    })
+  )
+}
+
 /**
  * The event that a booking can join at another time: one of the same event type, with the same hosts. `null` when they
  * have none then.
@@ -81,7 +108,7 @@ async function findToJoin(
   loaded: BookedEvent,
   start: number,
   { seats, people, asking }: { seats: number; people: readonly Placed[]; asking: Asking }
-): Promise<{ joined: LoadedEvent; isThere: AlreadyThere["isThere"] } | null> {
+): Promise<Joining | null> {
   const { event, booking } = loaded
   if (event.settings.capacity === null || event.eventTypeId === null) {
     return null
@@ -113,11 +140,12 @@ async function findToJoin(
   }
   const { capacity } = joined?.event.settings ?? {}
   const most = asking.allowConflicts ? joined?.crowd.most : capacity
-  const { isThere, count } = (await readAlreadyThere(engine, [roomy.event.id], people))(roomy.event.id)
+  const { isThere, isOnlyInvited, count } = (await readAlreadyThere(engine, [roomy.event.id], people))(roomy.event.id)
   // It filled up or moved since it was found.
-  return joined && (most ?? 0) - joined.crowd.taken + count >= seats
-    ? { joined, isThere }
-    : refuse({ code: "FULL", message: "That time is full. Pick another one." })
+  if (!joined || (most ?? 0) - joined.crowd.taken + count < seats) {
+    return refuse({ code: "FULL", message: "That time is full. Pick another one." })
+  }
+  return { joined, isThere, invitations: await readInvitationsOf(engine, joined, people.filter(isOnlyInvited)) }
 }
 
 type Move = {
@@ -133,6 +161,8 @@ type Move = {
   people: readonly Placed[]
   /** Whether one of them is already in the event to join. */
   isThere: AlreadyThere["isThere"]
+  /** The invitations that some of them have there. */
+  invitations: Joining["invitations"]
 }
 
 /** Moves the event itself, when nobody else booked it. */
@@ -159,7 +189,7 @@ async function moveEvent(draft: Draft, loaded: BookedEvent, move: Move): Promise
 /** Moves a booking out of an event, to one that's there or to a new one like it. */
 async function moveOut(draft: Draft, loaded: BookedEvent, move: Move): Promise<BookedEvent> {
   const { event, booking } = loaded
-  const { reason, toJoin, hold, people, isThere } = move
+  const { reason, toJoin, hold, people, isThere, invitations } = move
   const { eventTypeId, orgId, title, description, timeZone, settings, data } = event
   let there = toJoin
   if (!there) {
@@ -169,7 +199,9 @@ async function moveOut(draft: Draft, loaded: BookedEvent, move: Move): Promise<B
     there = addEvent(draft, copy, hostIds(loaded))
     await giveTurnsFor(draft, there, hostIds(there))
   }
-  const moved = movePlaces(draft, loaded, there, { people, isThere, reason })
+  const joined = there
+  const moved = movePlaces(draft, loaded, joined, { people, isThere, reason })
+  invitations.forEach((invitation) => sayYes(draft, as(joined, invitation)))
   const left: LoadedEvent = { ...loaded, place: null, booking: null }
   if (hold) {
     holdHosts(draft, left, hold)
@@ -233,6 +265,8 @@ async function move(
       const found = await findToJoin(engine, loaded, start, { seats: seatsToMove(loaded, isAlone), people, asking })
       const toJoin = found?.joined ?? null
       const isThere = found?.isThere ?? (() => false)
+      const invitations = found?.invitations ?? new Map<Placed, Placed>()
+      await readNumbers(draft, Array.from(invitations.values(), ({ place: { userId } }) => userId).filter(isPresent))
       let current: Awaited<ReturnType<typeof readHostDays>> = []
       if (!toJoin) {
         const busy = withBreaks(start, end, event.settings)
@@ -270,7 +304,7 @@ async function move(
         previousStartTime: event.startTime,
         previousEndTime: event.endTime
       }
-      const plan: Move = { ...time, reason, isByBooker, toJoin, hold, people, isThere }
+      const plan: Move = { ...time, reason, isByBooker, toJoin, hold, people, isThere, invitations }
       const staysInEvent = isAlone && !toJoin
       const moved = await (staysInEvent ? moveEvent : moveOut)(draft, loaded, plan)
       const { event: there } = moved
@@ -290,7 +324,9 @@ async function move(
       logEvent(draft, there, "rescheduled", { bookingId: booking.id, details })
       setTimer(draft, there)
       opened.events[opened.events.indexOf(loaded)] = moved
-      tellMoved(draft, opened, { moved, before, status, needsAnswer, reason, people })
+      // Whoever was invited there has their place on that booking now.
+      const along = people.map((one) => invitations.get(one) ?? one)
+      tellMoved(draft, opened, { moved, before, status, needsAnswer, reason, people: along })
       return allowConflicts && !toJoin ? readOverlaps(engine, there, time, current) : []
     }
   })

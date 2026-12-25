@@ -631,6 +631,31 @@ describe("people who come along with a booking", () => {
     checkEverything(test)
   })
 
+  it("keep their place when the booking moves to where they were only invited", async () => {
+    const { test, eventTypeId, book } = await open({ capacity: 3 })
+    const later = await test.api.book({ eventTypeId, startTime: eleven, ...visitor }, guest)
+    const eventId = later.events[0]!.id
+    const { bookings } = await test.api.invite({ eventId, people: [{ userId: "priya" }] }, test.as("ann"))
+    const { booking, events } = await book(["priya"])
+    const move = { bookingId: booking.id, eventId: events[0]!.id, startTime: eleven }
+    // They need a seat there, since an invitation has none.
+    await test.api.updateEvent({ eventId, capacity: 2 }, test.as("ann"))
+    expect(await refusal(test.api.rescheduleBooking(move, test.as("maya")))).toBe("FULL")
+    await test.api.updateEvent({ eventId, capacity: 3 }, test.as("ann"))
+    await test.forget()
+    const moved = await test.api.rescheduleBooking(move, test.as("maya"))
+    expect(moved.events[0]).toMatchObject({ id: eventId, coming: 3, seatsLeft: 0 })
+    const { attendees } = await test.api.listAttendees({ eventId, search: "priya" }, test.as("ann"))
+    expect(attendees).toMatchObject([{ status: "confirmed", answer: "yes", bookingId: bookings[0]!.id }])
+    const [message] = await test.sent("booking.rescheduled")
+    const { people } = message!.data as { people: { bookingId: string }[] }
+    expect(people.map(({ bookingId }) => bookingId)).toEqual([booking.id, bookings[0]!.id])
+    // Their time is held there now.
+    const theirs = await test.api.getAvailability({ eventTypeId, ...tuesday, attendeeIds: ["priya"] }, test.as("theo"))
+    expect(theirs.slots.some(({ startTime }) => startTime.getTime() === eleven.getTime())).toBe(false)
+    checkEverything(test)
+  })
+
   it("have to be free, and to fit, when they were invited to what someone booked already", async () => {
     const { test, book } = await open({ capacity: 2 })
     const eventId = (await book([])).events[0]!.id

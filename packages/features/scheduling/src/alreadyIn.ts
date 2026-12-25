@@ -1,6 +1,7 @@
 import { findIn, isPresent, once, readVerifiedEmails, unique, type Engine } from "./engine.js"
 import { hasRunOut, notRunOut, partOfIt, type ReadOwn } from "./load.js"
 import type { Booker } from "./newEvent.js"
+import type { BookingStatus } from "./records.js"
 import { attendeeModel, bookingModel, type AttendeeRow, type BookingRow } from "./schema.js"
 
 type Named = Pick<Booker, "userId" | "email">
@@ -16,7 +17,7 @@ export async function readAlreadyIn(
   { db, identity, now }: Engine,
   eventIds: readonly string[],
   people: readonly Named[]
-): Promise<(eventId: string) => Known> {
+): Promise<(eventId: string, statuses?: readonly BookingStatus[]) => Known> {
   const inEvents = [
     { field: "eventId", operator: "in" as const, value: eventIds },
     { field: "role", value: "attendee" },
@@ -28,10 +29,14 @@ export async function readAlreadyIn(
   const checked = await readVerifiedEmails(identity, accountsOf(asked))
   const addressOf = ({ userId, email }: Named) => (userId === null ? email : (checked.get(userId) ?? null))
   const [byAccount, bookings] = await Promise.all([
-    findIn<Pick<AttendeeRow, "eventId" | "userId">>(db, attendeeModel, "userId", accountsOf(asked), inEvents, [
-      "eventId",
-      "userId"
-    ]),
+    findIn<Pick<AttendeeRow, "eventId" | "userId" | "status">>(
+      db,
+      attendeeModel,
+      "userId",
+      accountsOf(asked),
+      inEvents,
+      ["eventId", "userId", "status"]
+    ),
     findIn<Pick<BookingRow, "id" | "userId" | "email">>(
       db,
       bookingModel,
@@ -47,16 +52,17 @@ export async function readAlreadyIn(
   )
   others.forEach((email, userId) => checked.set(userId, email))
   const emails = new Map(bookings.filter((one) => addressOf(one) === one.email).map(({ id, email }) => [id, email]))
-  const byAddress = await findIn<Pick<AttendeeRow, "eventId" | "bookingId">>(
+  const byAddress = await findIn<Pick<AttendeeRow, "eventId" | "bookingId" | "status">>(
     db,
     attendeeModel,
     "bookingId",
     emails.keys(),
     inEvents,
-    ["eventId", "bookingId"]
+    ["eventId", "bookingId", "status"]
   )
-  return (id) => {
-    const isHere = ({ eventId }: Pick<AttendeeRow, "eventId">) => eventId === id
+  return (id, statuses = partOfIt) => {
+    const isHere = ({ eventId, status }: Pick<AttendeeRow, "eventId" | "status">) =>
+      eventId === id && statuses.some((one) => one === status)
     const userIds = new Set<string | null>(byAccount.filter(isHere).map(({ userId }) => userId))
     const addresses = new Set<string | null>(
       byAddress.filter(isHere).map(({ bookingId }) => emails.get(bookingId ?? "") ?? null)
@@ -71,6 +77,19 @@ export async function readAlreadyIn(
         addresses.add(addressOf(person))
       }
     }
+  }
+}
+
+/** Finds out which of some people are the same person, by their account or an address that their provider has checked. */
+export async function readSamePeople(
+  { identity }: Engine,
+  people: readonly Named[]
+): Promise<(one: Named, other: Named) => boolean> {
+  const checked = await readVerifiedEmails(identity, unique(people.map(({ userId }) => userId).filter(isPresent)))
+  const addressOf = ({ userId, email }: Named) => (userId === null ? email : (checked.get(userId) ?? null))
+  return (one, other) => {
+    const address = addressOf(one)
+    return (one.userId !== null && one.userId === other.userId) || (address !== null && address === addressOf(other))
   }
 }
 
