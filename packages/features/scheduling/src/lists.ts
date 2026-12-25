@@ -20,7 +20,7 @@ import { engineOf, orgOf, requireActor, unique, type Context, type Engine } from
 import { whereAnswer, whereOf } from "./filters.js"
 import type { Parsed } from "./inputs.js"
 import { longestEvent } from "./limits.js"
-import { loadAround, loadPlaces, partOfIt, peopleIn, readDirectory } from "./load.js"
+import { loadAround, loadListed, notRunOut, partOfIt, peopleIn, readDirectory } from "./load.js"
 import { minute } from "./localTime.js"
 import type { BookingStatus, EventSeries, EventStatus, ScheduledEvent, Viewer } from "./records.js"
 import type { AttendeeRow, EventRow, SeriesRow } from "./schema.js"
@@ -63,7 +63,9 @@ async function findPage<Row extends { id: string }>(
   /** What it's sorted by. */
   time: keyof Row & string,
   { orgId, mine, cursor, limit, direction = "asc" }: ListInput,
-  where: Where[]
+  where: Where[],
+  /** What the list has once, however many rows are about it. */
+  distinct?: keyof Row & string
 ): Promise<{ page: Row[]; cursor: string | null }> {
   const after = cursor === undefined ? undefined : decodeCursor(cursor)
   const matchAny = await waysToSee(engine, rows, { orgId, isMine: mine })
@@ -74,6 +76,7 @@ async function findPage<Row extends { id: string }>(
     model: modelOf[rows],
     where,
     matchAny,
+    distinct,
     sortBy: [
       { field: time, direction },
       { field: "id", direction }
@@ -191,7 +194,7 @@ function whereStatus(status: readonly BookingStatus[] | undefined, now: Date): W
           { field: "status", operator: "in", value: unique([...status, "pending"]) },
           ...either({ field: "status", value: "declined" }, ranOut, nobodyAnswered, ...isOn)
         ]
-      : [{ field: "status", operator: "in", value: status }, ...isOn]
+      : [{ field: "status", operator: "in", value: status }, ...isOn, ...notRunOut(now)]
   }
   const others = partOfIt.filter((one) => !isAsked(one))
   return [
@@ -223,18 +226,25 @@ export async function listBookings(
     return { bookings: [], cursor: null }
   }
   const { starts, ends } = whereTime(input, engine.now)
-  const { page, cursor } = await findPage<AttendeeRow>(engine, "place", "startTime", input, [
-    { field: "role", value: "attendee" },
-    ...starts,
-    ...(ends.length > 0 ? [{ field: "eventId", matches: ends }] : []),
-    ...(eventId === undefined ? [] : [{ field: "eventId", value: eventId }]),
-    ...whereStatus(status, engine.now),
-    ...(answer ? [whereAnswer(answer)] : []),
-    ...filters,
-    ...(updatedAfter ? [{ field: "updatedAt", operator: "gt" as const, value: updatedAfter }] : []),
-    ...(search ? [{ field: "bookingId", matches: containsIn(["name", "email"], search) }] : [])
-  ])
-  const loaded = (await loadPlaces(engine, page))
+  const { page, cursor } = await findPage<AttendeeRow>(
+    engine,
+    "place",
+    "startTime",
+    input,
+    [
+      { field: "role", value: "attendee" },
+      ...starts,
+      ...(ends.length > 0 ? [{ field: "eventId", matches: ends }] : []),
+      ...(eventId === undefined ? [] : [{ field: "eventId", value: eventId }]),
+      ...whereStatus(status, engine.now),
+      ...(answer ? [whereAnswer(answer)] : []),
+      ...filters,
+      ...(updatedAfter ? [{ field: "updatedAt", operator: "gt" as const, value: updatedAfter }] : []),
+      ...(search ? [{ field: "bookingId", matches: containsIn(["name", "email"], search) }] : [])
+    ],
+    "bookingId"
+  )
+  const loaded = (await loadListed(engine, page, { isLatestFirst: input.direction === "desc" }))
     // One that ran out is declined, also before its timer has saved that.
     .filter(({ events }) => events.some((event) => status?.includes(toPlaceStatus(event).status) ?? true))
   const dates = loaded.flatMap(({ events }) => events)

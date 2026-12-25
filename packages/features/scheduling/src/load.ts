@@ -58,7 +58,12 @@ export type LoadedBooking = {
   events: BookedEvent[]
   /** What a host wrote when they invited this person. */
   invitationComment: string | null
+  /** The other dates, when a list doesn't have them all. */
+  leftOut?: readonly DateLeftOut[]
 }
+
+/** What a booking still says about a date that a list leaves out. */
+type DateLeftOut = { status: BookingStatus; requestId: string | null; updatedAt: Date }
 
 export type BookedEvent = LoadedEvent & Placed
 
@@ -406,15 +411,88 @@ export async function loadLightly(reader: Reader, places: readonly AttendeeRow[]
     .sort(byStart)
 }
 
-/** Loads the booking of each of some places, with that event only, for a list. */
-export async function loadPlaces(reader: Reader, places: readonly AttendeeRow[]): Promise<LoadedBooking[]> {
+/** How many of a booking's dates a list has. */
+const datesListed = 10
+
+/** What a date says about a booking when a list leaves the date out. */
+const summary = ["id", "bookingId", "eventId", "startTime", "status", "requestId", "answerBy", "updatedAt"] as const
+type Summary = Pick<AttendeeRow, (typeof summary)[number]>
+
+/** Works out what someone has on the dates that a list leaves out. */
+async function readLeftOut({ db, now }: Reader, rows: readonly Summary[]): Promise<(DateLeftOut & Summary)[]> {
+  const cancelled = await findIn<Pick<EventRow, "id" | "endedBy">>(
+    db,
+    eventModel,
+    "id",
+    rows.map(({ eventId }) => eventId).filter(isPresent),
+    [{ field: "status", value: "cancelled" }],
+    ["id", "endedBy"]
+  )
+  const endedBy = new Map(cancelled.map((event) => [event.id, event.endedBy]))
+  const statusOf = ({ eventId, status, answerBy }: Summary): BookingStatus => {
+    const isOver = endedBy.get(eventId ?? "") === "noAnswer" || hasRunOut({ answerBy }, now)
+    if (status === "pending" && isOver) {
+      return "declined"
+    }
+    const isCalledOff = endedBy.has(eventId ?? "") && isPartOfIt({ status })
+    return isCalledOff || status === "replaced" ? "cancelled" : status
+  }
+  return rows.map((row) => ({ ...row, status: statusOf(row) }))
+}
+
+/**
+ * Loads the booking of each of some places for a list. It has the date that was found first, then the ones that come
+ * after it in the list's order, and then the others, up to ten.
+ */
+export async function loadListed(
+  reader: Reader,
+  found: readonly AttendeeRow[],
+  { isLatestFirst }: { isLatestFirst: boolean }
+): Promise<LoadedBooking[]> {
   const { db } = reader
-  const [bookings, events] = await Promise.all([
-    findIn<BookingRow>(db, bookingModel, "id", places.map(({ bookingId }) => bookingId).filter(isPresent)),
-    findIn<EventRow>(db, eventModel, "id", places.map(({ eventId }) => eventId).filter(isPresent))
+  const bookingIds = found.map(({ bookingId }) => bookingId).filter(isPresent)
+  const [bookings, rows] = await Promise.all([
+    findIn<BookingRow>(db, bookingModel, "id", bookingIds),
+    findIn<Summary>(db, attendeeModel, "bookingId", bookingIds, [], summary)
   ])
-  const loaded = await joinPlaces(reader, { bookings, events }, async () => [...places])
-  return places.map(({ bookingId }) => loaded.find(({ booking }) => booking.id === bookingId)).filter(isPresent)
+  const ofBooking = new Map<string | null, Summary[]>(found.map(({ bookingId }) => [bookingId, []]))
+  rows.forEach((row) => ofBooking.get(row.bookingId)?.push(row))
+  const isListed = new Map<string, number>()
+  for (const { id, bookingId, startTime } of found) {
+    const after = ({ startTime: time }: Summary) => (time.getTime() - startTime.getTime()) * (isLatestFirst ? -1 : 1)
+    const rank = (row: Summary) => (row.id === id ? -1 : Number(after(row) < 0))
+    const inOrder = (ofBooking.get(bookingId) ?? []).sort(
+      (a, b) => rank(a) - rank(b) || Math.abs(after(a)) - Math.abs(after(b))
+    )
+    inOrder.slice(0, datesListed).forEach((row, index) => isListed.set(row.id, index))
+  }
+  const known = new Set(found.map(({ id }) => id))
+  const [listed, leftOut] = [rows.filter(({ id }) => isListed.has(id)), rows.filter(({ id }) => !isListed.has(id))]
+  const [others, events, rest] = await Promise.all([
+    findIn<AttendeeRow>(
+      db,
+      attendeeModel,
+      "id",
+      listed.map(({ id }) => id).filter((id) => !known.has(id))
+    ),
+    findIn<EventRow>(db, eventModel, "id", listed.map(({ eventId }) => eventId).filter(isPresent)),
+    readLeftOut(reader, leftOut)
+  ])
+  const loaded = await joinPlaces(reader, { bookings, events }, async () => [...found, ...others])
+  return bookingIds.flatMap((bookingId): LoadedBooking[] => {
+    const one = loaded.find(({ booking }) => booking.id === bookingId)
+    if (!one) {
+      return []
+    }
+    const place = ({ place: { id } }: BookedEvent) => isListed.get(id) ?? datesListed
+    return [
+      {
+        ...one,
+        events: [...one.events].sort((a, b) => place(a) - place(b)),
+        leftOut: rest.filter((row) => row.bookingId === bookingId)
+      }
+    ]
+  })
 }
 
 async function joinPlaces(

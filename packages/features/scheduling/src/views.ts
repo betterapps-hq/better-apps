@@ -258,16 +258,16 @@ export function toBookingEvent(
 /** The one a booking has when its dates have several. */
 const firstOf: readonly BookingStatus[] = ["confirmed", "pending", "invited", "declined", "cancelled"]
 
-export function toBooking({ booking, events, invitationComment }: LoadedBooking): Booking {
+export function toBooking({ booking, events, invitationComment, leftOut = [] }: LoadedBooking): Booking {
   const { id, userId, name, email, timeZone, isInvited, additionalFields, createdAt } = booking
-  const updated = [booking.updatedAt, ...events.map(({ place }) => place.updatedAt)]
-  const statuses = events.map((event) => toPlaceStatus(event).status)
-  const waiting = events[statuses.indexOf("pending")]
+  const dates = [...events.map((event) => ({ ...event.place, status: toPlaceStatus(event).status })), ...leftOut]
+  const updated = [booking.updatedAt, ...dates.map(({ updatedAt }) => updatedAt)]
+  const statuses = dates.map(({ status }) => status)
   return {
     id,
     orgId: events[0]?.event.orgId || null,
     status: firstOf.find((status) => statuses.includes(status)) ?? "cancelled",
-    requestId: waiting?.place.requestId ?? null,
+    requestId: dates.find(({ status }) => status === "pending")?.requestId ?? null,
     userId,
     name,
     email,
