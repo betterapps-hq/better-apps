@@ -25,6 +25,10 @@ const maxSqliteValues = maxSqliteParameters - 2
 /** Cloudflare D1 takes at most 5 queries in a UNION. */
 const maxSqliteUnion = 5
 
+/** Whether SQLite gets the same number from its digits. It reads those of a whole one past 53 bits as another number. */
+export const isReadable = (value: unknown): boolean =>
+  Number.isSafeInteger(value) || (Number.isFinite(value) && !Number.isInteger(value))
+
 /**
  * A value as it's written in a SQLite query, or `null` for one that can only be bound. In text, only a quote means
  * something, and two of them are one.
@@ -33,7 +37,7 @@ function literalOf(value: unknown): string | null {
   if (typeof value === "string" && !value.includes("\0")) {
     return `'${value.replaceAll("'", "''")}'`
   }
-  return Number.isSafeInteger(value) ? String(value) : null
+  return isReadable(value) ? String(value) : null
 }
 
 /** The text of a query, split where each of its values goes. */

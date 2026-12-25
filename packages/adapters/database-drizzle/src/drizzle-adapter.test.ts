@@ -1015,6 +1015,22 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(await find("not_in", ["Hello", ...long])).toEqual(["b1"])
     })
 
+    // Only SQLite keeps a fraction in a column of whole numbers, and only its queries get values written into them.
+    it("takes a long list of fractions, and finds each of them exactly", async ({ skip }) => {
+      skip(database.provider !== "sqlite", "other databases round a fraction in such a column")
+      const others = Array.from({ length: 45 }, (_, index) => Math.sqrt(index + 2.5) * 10 ** (index - 36))
+      const fractions = [0.1, -1 / 3, 1e-7, 4.35, 123_456.789, 1.7976931348623155, 5e-324, ...others]
+      for (const [index, score] of fractions.entries()) {
+        await add(`a${index}`, `${index}`, score, index % 2 === 0 ? { authorName: "Ada" } : {})
+      }
+      const either: Where[][] = [[{ field: "authorName", value: "Ada" }], [{ field: "authorName", value: null }]]
+      const find = { model: "comment", matchAny: either, sortBy: byScore, distinct: "subjectId" }
+      const found = await adapter.findMany({ ...find, where: [{ field: "score", operator: "in", value: fractions }] })
+      expect(found.map(({ score }) => score)).toEqual([...fractions].sort((a, b) => a - b))
+      const rest = [{ field: "score", operator: "not_in" as const, value: fractions }]
+      expect(await adapter.findMany({ ...find, where: rest })).toEqual([])
+    })
+
     it("sorts by a field that some rows leave empty", async () => {
       await add("a1", "a", 1)
       await add("a2", "a", 2)
