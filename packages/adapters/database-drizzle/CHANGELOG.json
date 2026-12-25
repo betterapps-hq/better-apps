@@ -2,6 +2,27 @@
   "name": "@better-apps/database-drizzle",
   "entries": [
     {
+      "date": "Fri, 25 Dec 2026 06:12:30 GMT",
+      "version": "0.7.3",
+      "tag": "@better-apps/database-drizzle_v0.7.3",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "94cb401d11197ad42501ebbe98e0802aea2fc741",
+            "comment": "Find the rows of a named row first, such as the comments on one project's tasks, so a condition on them no longer reads the whole table."
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump better-apps to v0.7.3",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Fri, 25 Dec 2026 05:24:53 GMT",
       "version": "0.7.2",
       "tag": "@better-apps/database-drizzle_v0.7.2",
