@@ -80,8 +80,16 @@ export async function ownPlaces(engine: Engine, orgId: string | undefined, isMem
   ]
 }
 
-/** Reads the caller's places in some events that they still have. Without an `orgId`, it's as in a list without one. */
-export function ownPlacesIn(engine: Engine, orgId: string | undefined): ReadOwn {
+/**
+ * Reads the caller's places in some events that they still have. Without an `orgId`, it's as in a list without one. The
+ * places in a very large class follow its events a moment later when it moves. `isForPage` goes by when they start, so it
+ * can miss those.
+ */
+export function ownPlacesIn(
+  engine: Engine,
+  orgId: string | undefined,
+  { isForPage = false }: { isForPage?: boolean } = {}
+): ReadOwn {
   return async (events) => {
     const { actor, db } = engine
     if (!actor || events.length === 0) {
@@ -91,13 +99,12 @@ export function ownPlacesIn(engine: Engine, orgId: string | undefined): ReadOwn 
     const ways = await ownPlaces(engine, orgId, isMember)
     // For a page of events, this finds someone's rows around that time, and not all they ever had.
     const starts = events.map(({ startTime }) => startTime.getTime())
-    const around: Where[] =
-      events.length === 1
-        ? []
-        : [
-            { field: "startTime", operator: "gte", value: new Date(Math.min(...starts)) },
-            { field: "startTime", operator: "lte", value: new Date(Math.max(...starts)) }
-          ]
+    const around: Where[] = isForPage
+      ? [
+          { field: "startTime", operator: "gte", value: new Date(Math.min(...starts)) },
+          { field: "startTime", operator: "lte", value: new Date(Math.max(...starts)) }
+        ]
+      : []
     const pages = pagesOf(
       events.map(({ id }) => id),
       listSize

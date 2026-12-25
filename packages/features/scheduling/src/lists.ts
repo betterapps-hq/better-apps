@@ -131,7 +131,7 @@ export async function listEvents(config: Config, context: Context, input: Parsed
     ...whereListed(input, status)
   ])
   // A request that ran out is over, also before its timer has saved that.
-  const around = await loadAround(engine, page, ownPlacesIn(engine, orgId))
+  const around = await loadAround(engine, page, ownPlacesIn(engine, orgId, { isForPage: true }))
   const loaded = around.filter(({ event }) => status.includes(event.status))
   const directory = await readDirectory(engine, peopleIn(loaded))
   const standings = await standingsIn(engine, loaded, directory)

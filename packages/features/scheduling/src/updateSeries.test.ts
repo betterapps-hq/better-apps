@@ -749,6 +749,70 @@ describe("a class with very many people", () => {
     checkEverything(test)
   })
 
+  it("keeps the places of someone who signs up again before they're reached", async () => {
+    let meanwhile: (() => Promise<unknown>) | null = null
+    const { test, seriesId, ids, update } = await open(
+      {},
+      { limits: { rowsPerChange: 8 } },
+      {
+        onMessage: async () => {
+          const run = meanwhile
+          meanwhile = null
+          await run?.()
+        }
+      }
+    )
+    const people = ["theo", "priya", "sam", "eve", "nina"]
+    const join = async () =>
+      Promise.all(
+        people.map(async (name) => {
+          const { booking, events } = await test.api.book({ seriesId }, test.as(name))
+          return [name, booking.id, events.length]
+        })
+      )
+    const before = await join()
+    await test.forget()
+    let again: unknown = null
+    meanwhile = async () => {
+      again = await join()
+    }
+    await update({ startTime: at("2027-03-02T18:00") })
+    expect(again).toEqual(before)
+    const { counts } = await test.api.listAttendees({ eventId: ids[0]! }, test.as("maya"))
+    expect(counts?.status.confirmed).toBe(people.length)
+    checkEverything(test)
+  })
+
+  it("confirms every request, also when it would have run out before it's reached", async () => {
+    let meanwhile: (() => void) | null = null
+    const { test, maya, ids, join, update } = await open(
+      { requiresConfirmation: true, confirmWithin: 60 },
+      { limits: { rowsPerChange: 8 } },
+      {
+        onMessage: async () => {
+          const run = meanwhile
+          meanwhile = null
+          run?.()
+        }
+      }
+    )
+    const booked = []
+    for (const name of names) {
+      booked.push((await join(name)).booking.id)
+    }
+    await test.forget()
+    meanwhile = () => vi.setSystemTime(at("2027-01-04T10:00"))
+    await update({ startTime: at("2027-01-05T17:00") })
+    const confirmed = (await test.sent("booking.confirmed")).map(
+      ({ data }) => (data as { booking: { id: string } }).booking.id
+    )
+    expect(confirmed.sort()).toEqual(booked.sort())
+    expect(await test.sent("booking.declined")).toEqual([])
+    const { counts } = await test.api.listAttendees({ eventId: ids[7]! }, maya)
+    expect(counts?.status).toMatchObject({ confirmed: names.length, pending: 0, declined: 0 })
+    checkEverything(test)
+  })
+
   it("moves within what Cloudflare D1 allows per request", async () => {
     const { test, seriesId, join } = await open({
       recurrence: "FREQ=WEEKLY;COUNT=52",

@@ -1,7 +1,7 @@
 // What a change to a series does to the people in its dates: when they're busy, and what they hear. The dates and their
 // hosts change at once. Very many people can be in them, so those follow a part at a time.
 import type { Where, WriteOperation } from "better-apps"
-import { log, logSeries, makeChange, send, type Draft } from "./change.js"
+import { changeForEveryone, log, logSeries, makeChange, send, type Draft } from "./change.js"
 import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
 import {
   endIfRunOut,
@@ -158,6 +158,17 @@ function bringPeople(draft: Draft, places: readonly OnDate[], reason: string | n
   }
 }
 
+/** Lets the requests in dates that moved wait for their part. A host has agreed to all of them, so none runs out now. */
+function keepRequests(draft: Draft, eventIds: readonly string[]): void {
+  for (const eventId of eventIds) {
+    changeForEveryone(draft, eventId, {
+      where: [{ field: "status", value: "pending" }, ...notRunOut(draft.engine.now)],
+      except: [],
+      update: { answerBy: null }
+    })
+  }
+}
+
 /** Frees people whose dates were cancelled. Whoever still waited for a yes never had a place. */
 function freePeople(draft: Draft, places: readonly OnDate[], { reason, by, waiting }: Reach): void {
   const { now } = draft.engine
@@ -284,6 +295,9 @@ export async function reachPeople(draft: Draft, reach: Reach, dates: readonly Ho
     !isCancelled && before.get(place.id) === "pending" && moved.includes(date.event.id) && place.status === "confirmed"
   await tellConfirmed(draft, told.filter(isConfirmed))
   if (next !== null) {
+    if (isFirst && !isCancelled) {
+      keepRequests(draft, moved)
+    }
     send(draft, "change.continue", { ...reach, ...next } satisfies Reach)
   }
 }
