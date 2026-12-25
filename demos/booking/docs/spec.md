@@ -78,6 +78,9 @@ Changed hours on a date replace that day's usual ones, and time off leaves none.
 fewest of these bookings that month comes first, then whoever hosted longest ago. Someone without hours of their own is
 open Monday to Friday, 9 to 5.
 
+Hosts pick their hours from a list of quarter hours. A day has up to two parts, such as before and after lunch, and the
+lists only offer times that keep them in order.
+
 An event type or class that's turned off isn't on the booking page, and nobody can book it. One with bookings still to
 come can't be deleted. Its address stays the same when its name changes.
 

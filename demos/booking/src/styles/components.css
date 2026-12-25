@@ -243,6 +243,16 @@
   line-height: 1.25rem;
 }
 
+/* A long list, such as the times in a day, scrolls instead of filling the window. */
+[data-slot="select-content"] {
+  max-height: min(var(--available-height), 20rem);
+}
+
+/* It opens with what's chosen in the middle, so what's before and after it both show. */
+[data-slot="select-item"][data-selected] {
+  scroll-margin-block: 9rem;
+}
+
 /* An icon at the start of a choice stays quieter than what's chosen. */
 [data-slot="select-trigger"] > svg:first-child {
   color: var(--muted-foreground);
