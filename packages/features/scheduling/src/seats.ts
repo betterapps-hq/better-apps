@@ -42,22 +42,25 @@ export type Shared = {
 }
 
 /**
- * Finds the events of some event types that start in a stretch of time and that several people can book, the first made
- * first. It takes three queries for a month as for a moment, since each finds its rows by event type and start.
+ * Finds the events of some event types that start in a stretch of time, or at some moments, and that several people can
+ * book, the first made first. It takes three queries for a month as for a moment, since each finds its rows by event type and start.
  */
 export async function findShared(
   engine: Engine,
   eventTypeIds: readonly string[],
-  { start, end }: Range
+  time: Range | { starts: readonly number[] }
 ): Promise<Shared[]> {
   const { db, now } = engine
   if (eventTypeIds.length === 0) {
     return []
   }
-  const inTime: Where[] = [
-    { field: "startTime", operator: "gte", value: new Date(start) },
-    { field: "startTime", operator: "lt", value: new Date(end) }
-  ]
+  const inTime: Where[] =
+    "starts" in time
+      ? [{ field: "startTime", operator: "in", value: time.starts.map((start) => new Date(start)) }]
+      : [
+          { field: "startTime", operator: "gte", value: new Date(time.start) },
+          { field: "startTime", operator: "lt", value: new Date(time.end) }
+        ]
   const [events, hosts, crowdOf] = await Promise.all([
     findIn<Shared["event"]>(
       db,

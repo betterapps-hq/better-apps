@@ -76,7 +76,7 @@ export async function expireRequest(engine: Engine, { bookingId }: { bookingId: 
 }
 
 /**
- * Ends the events that nobody answered in time and that still have some hosts at a time that's taken now, in the same
+ * Ends the events that nobody answered in time and that still have some hosts at times that are taken now, in the same
  * change. Whoever asked for one hears it from their own timer, which is due already. A yes that's on its way wants that
  * event's next number too, so only one of the two gets through. Returns whether that's enough: when a yes was saved
  * after the hosts' days were read, the time is taken after all, and nothing ends here.
@@ -84,10 +84,12 @@ export async function expireRequest(engine: Engine, { bookingId }: { bookingId: 
 export async function endInTheWay(
   draft: Draft,
   hosts: readonly (HostDays & { userId: string })[],
-  time: Range
+  times: readonly Range[]
 ): Promise<boolean> {
   const { engine } = draft
-  const inTheWay = hosts.flatMap(({ ranOut }) => rowsInTheWay(ranOut, time).map(({ eventId }) => eventId))
+  const inTheWay = hosts.flatMap(({ ranOut }) =>
+    times.flatMap((time) => rowsInTheWay(ranOut, time).map(({ eventId }) => eventId))
+  )
   if (inTheWay.length === 0) {
     return true
   }
@@ -97,10 +99,13 @@ export async function endInTheWay(
   const isTaken = events.some(
     (loaded) =>
       !loaded.hasEnded &&
-      rowsInTheWay(
-        loaded.hosts.filter(({ userId }) => userIds.has(userId)),
-        time
-      ).length > 0
+      times.some(
+        (time) =>
+          rowsInTheWay(
+            loaded.hosts.filter(({ userId }) => userIds.has(userId)),
+            time
+          ).length > 0
+      )
   )
   if (isTaken) {
     return false

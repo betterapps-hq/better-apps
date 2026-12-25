@@ -2,12 +2,13 @@
 import { showBooking, standingsIn, type OpenBooking } from "./access.js"
 import { byStaff, claim, logEvent, send, type Draft } from "./change.js"
 import { toText } from "./changesIn.js"
-import { membersAmong, type Engine } from "./engine.js"
+import { membersAmong, requireActor, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
 import type { Parsed } from "./inputs.js"
 import { loadBooking, readDirectory, type BookedEvent, type LoadedBooking, type LoadedEvent } from "./load.js"
 import { aboutBooking } from "./messages.js"
 import { addBooking, toBooker, type Booker } from "./newEvent.js"
+import type { Refusal } from "./notice.js"
 import { addPlace, holdHosts, holdOf } from "./places.js"
 import type { Booking, BookingEvent, Overlap } from "./records.js"
 import { askHosts } from "./requests.js"
@@ -109,6 +110,22 @@ export async function answerWith(
   const opened: OpenBooking = { ...loaded, directory, standings, hasKey: !isForPerson }
   const { booking, events } = showBooking(engine, opened)
   return { booking, events, key: isForPerson && !engine.trusted ? null : loaded.booking.key, overlaps }
+}
+
+/** A date that can't be booked: its event, or its start when there's none yet. */
+type RefusedDate = { path: string; refusal: Refusal }
+
+/** Refuses the whole booking for some of its dates, and says which they are. */
+export function refuseDates(engine: Engine, refused: readonly RefusedDate[], isAll: boolean): never {
+  const { code, message } = refused[0]!.refusal
+  if (code === "FORBIDDEN" && !engine.trusted) {
+    requireActor(engine)
+  }
+  const isSame = refused.every(({ refusal }) => refusal.message === message)
+  const others = "Some of these dates can't be booked. Pick the others, or leave these out."
+  throw new SchedulingError(code, isAll && isSame ? message : others, {
+    issues: refused.map(({ path, refusal }) => ({ message: refusal.message, path: [path] }))
+  })
 }
 
 /** Who books: the app, a host or manager for someone else, or whoever it's for. */

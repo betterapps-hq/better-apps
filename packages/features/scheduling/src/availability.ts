@@ -185,15 +185,21 @@ const inTheWay = ({ rows, outside }: HostDays, time: Range) => ({
 
 export const isFree = ({ busy }: Pick<HostDays, "busy">, time: Range): boolean => isClear(busy, time)
 
-/** Says for a local date whether a host has reached a limit of events that day. */
-function dailyLimit(rows: readonly BusyRow[], most: number | null, timeZone: string): (start: number) => boolean {
+/** Says for a local date in a stretch of time whether a host has reached a limit of events that day. */
+function dailyLimit(
+  rows: readonly BusyRow[],
+  { start: from, end: to }: Range,
+  most: number | null,
+  timeZone: string
+): (start: number) => boolean {
   if (most === null) {
     return () => false
   }
   const counts = new Map<string, number>()
   for (const row of rows) {
-    if (row.role === "host" && row.busyFrom !== null) {
-      const date = dateAt(row.startTime.getTime(), timeZone)
+    const time = row.startTime.getTime()
+    if (row.role === "host" && row.busyFrom !== null && time >= from - margin && time < to + margin) {
+      const date = dateAt(time, timeZone)
       counts.set(date, (counts.get(date) ?? 0) + 1)
     }
   }
@@ -248,11 +254,17 @@ function timesOf(bookable: Bookable, host: Host, asked: Range, asking: Asking): 
     { start: window.start, end: window.end + duration }
   )
   const isFullOfThese = dailyLimit(
-    rows.filter((row) => eventTypeId !== null && row.eventTypeId === eventTypeId),
+    settings.maxPerDay === null ? [] : rows.filter((row) => eventTypeId !== null && row.eventTypeId === eventTypeId),
+    window,
     settings.maxPerDay,
     timeZone
   )
-  const isFullOfAnything = dailyLimit(rows, defaultSchedule?.maxPerDay ?? null, defaultSchedule?.timeZone ?? timeZone)
+  const isFullOfAnything = dailyLimit(
+    rows,
+    window,
+    defaultSchedule?.maxPerDay ?? null,
+    defaultSchedule?.timeZone ?? timeZone
+  )
   const known = new Map<number, number | null>()
   const findOrigin = (start: number) =>
     start < window.start ||
@@ -309,6 +321,14 @@ function startsOf(team: Team<Host>, times: Times): number[] {
  */
 export const openStarts = (bookable: Bookable, team: Team<Host>, asked: Range, asking: Asking): number[] =>
   startsOf(team, timesIn(bookable, team, asked, asking))
+
+/** Whether a host is open and free at a moment, whatever the others in their team do. */
+export const canHostAt = (bookable: Bookable, host: Host, start: number, asking: Asking): boolean =>
+  timesOf(bookable, host, { start, end: start + 1 }, asking).originAt(start) !== null
+
+/** Whether one of a team's own slots starts at a moment, also when it's taken. */
+export const hasSlotAt = (bookable: Bookable, team: Team<Host>, start: number, asking: Asking): boolean =>
+  everyoneIn(team).some((host) => timesOf(bookable, host, { start, end: start + 1 }, asking).starts.includes(start))
 
 type Preference = {
   /** Who may be booked over a conflict. They always can, and are only picked when nobody else can. */

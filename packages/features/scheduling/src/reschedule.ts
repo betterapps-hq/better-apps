@@ -243,7 +243,7 @@ async function move(
         // While others keep the old event, its hosts still have that on.
         const readCurrent = async () => readHostDays(engine, refs, time, isAlone ? event : undefined)
         current = await readCurrent()
-        while (!(await endInTheWay(draft, current, busy))) {
+        while (!(await endInTheWay(draft, current, [busy]))) {
           current = await readCurrent()
         }
         const team = { fixed: current, groups: [] }

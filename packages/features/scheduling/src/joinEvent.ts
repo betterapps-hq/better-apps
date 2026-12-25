@@ -4,7 +4,7 @@ import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields.
 import { placesOfOne } from "./alreadyIn.js"
 import { placeBooker, readBooker, sendNew, whoBooks, type BookInput, type NewBooking } from "./booker.js"
 import { changeBooking, changePlace, logEvent, makeChange, send, type Draft } from "./change.js"
-import { isPresent, type Engine } from "./engine.js"
+import { isPresent, unique, type Engine } from "./engine.js"
 import { notFound, SchedulingError } from "./errors.js"
 import { requireBooking } from "./getAvailability.js"
 import {
@@ -91,6 +91,21 @@ export async function joinPlaces(
   const directory = await readDirectory(engine, invited.flatMap(hostIds))
   send(draft, "booking.confirmed", aboutBooking(engine, own, directory, about))
   return own
+}
+
+/** Gives someone who books their place on each date they were invited to, on the bookings they have for them. */
+export async function answerInvited(
+  draft: Draft,
+  dates: readonly BookedEvent[],
+  wanted: Pick<NewBooking, "additionalFields">
+): Promise<LoadedBooking[]> {
+  const invited = dates.filter(({ place }) => place.status === "invited")
+  const answered: LoadedBooking[] = []
+  for (const bookingId of unique(invited.map(({ booking }) => booking.id))) {
+    const theirs = invited.filter(({ booking }) => booking.id === bookingId)
+    answered.push(await joinPlaces(draft, theirs, wanted))
+  }
+  return answered
 }
 
 export async function joinEvent(

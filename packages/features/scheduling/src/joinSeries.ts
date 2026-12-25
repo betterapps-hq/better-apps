@@ -1,12 +1,10 @@
 // Signing up for every date of a series that's left.
-import type { StandardSchemaIssue } from "better-apps"
 import { canBookEvent, isStaff, seenEvents } from "./access.js"
 import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields.js"
-import { placeBooker, readBooker, sendNew, whoBooks, type BookInput, type NewBooking } from "./booker.js"
+import { placeBooker, readBooker, refuseDates, sendNew, whoBooks, type BookInput, type NewBooking } from "./booker.js"
 import { makeChange } from "./change.js"
-import { isPresent, requireActor, unique, type Engine } from "./engine.js"
-import { SchedulingError } from "./errors.js"
-import { joinPlaces, readOwnOf, whyNotCome } from "./joinEvent.js"
+import { isPresent, type Engine } from "./engine.js"
+import { answerInvited, joinPlaces, readOwnOf, whyNotCome } from "./joinEvent.js"
 import { isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent, type ReadOwn } from "./load.js"
 import { refuse, whyNotJoin, type Refusal } from "./notice.js"
 import { readNumbers } from "./numbers.js"
@@ -47,25 +45,6 @@ async function readDatesLeft(
     rows.filter(({ id }) => seen === null || seen.has(id)),
     readOwn
   )
-}
-
-/** A date that can't be booked. */
-type Refused = { loaded: LoadedEvent; refusal: Refusal }
-
-const toIssue = ({ loaded, refusal }: Refused): StandardSchemaIssue => ({
-  message: refusal.message,
-  path: [loaded.event.id]
-})
-
-/** Refuses the whole booking for some of its dates, and says which they are. */
-function refuseDates(engine: Engine, refused: readonly Refused[], isAll: boolean): never {
-  const { code, message } = refused[0]!.refusal
-  if (code === "FORBIDDEN" && !engine.trusted) {
-    requireActor(engine)
-  }
-  const isSame = refused.every(({ refusal }) => refusal.message === message)
-  const others = "Some of these dates can't be booked. Pick the others, or leave these out."
-  throw new SchedulingError(code, isAll && isSame ? message : others, { issues: refused.map(toIssue) })
 }
 
 /**
@@ -129,19 +108,14 @@ export async function joinSeries(
       const open = await Promise.all(
         dates.filter((loaded) => !isTheirs(loaded)).map(async (loaded) => ({ loaded, refusal: await whyNot(loaded) }))
       )
-      const refused = open.flatMap(({ loaded, refusal }) => (refusal ? [{ loaded, refusal }] : []))
+      const refused = open.flatMap(({ loaded, refusal }) => (refusal ? [{ path: loaded.event.id, refusal }] : []))
       const isAll = refused.length === open.length
       if (refused.length > 0 && (isAll || !skipTaken)) {
         refuseDates(engine, refused, isAll)
       }
       const joining = open.filter(({ refusal }) => refusal === null).map(({ loaded }) => loaded)
 
-      const invited = joining.filter(isBooked)
-      const answered: LoadedBooking[] = []
-      for (const bookingId of unique(invited.map(({ booking }) => booking.id))) {
-        const theirs = invited.filter(({ booking }) => booking.id === bookingId)
-        answered.push(await joinPlaces(draft, theirs, wanted))
-      }
+      const answered = await answerInvited(draft, joining.filter(isBooked), wanted)
       const rest = joining.filter((loaded) => !isBooked(loaded))
       if (rest.length === 0) {
         const first = dates.find(isTheirs)
