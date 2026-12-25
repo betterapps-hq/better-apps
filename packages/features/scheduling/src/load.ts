@@ -234,7 +234,7 @@ function placeIn(frame: Frame, maker: Placed | null, own: Placed | null, now: Da
 }
 
 /** Reads the places in some events that they're opened for, such as the caller's own. */
-export type ReadOwn = (events: readonly Pick<EventRow, "id" | "orgId">[]) => Promise<AttendeeRow[]>
+export type ReadOwn = (events: readonly Pick<EventRow, "id" | "orgId" | "startTime">[]) => Promise<AttendeeRow[]>
 
 /** Loads some events, in the same order. */
 export async function loadAround(

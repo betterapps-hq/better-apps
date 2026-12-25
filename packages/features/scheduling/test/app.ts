@@ -301,3 +301,21 @@ export async function refusal(call: Promise<unknown>): Promise<string> {
     ? String(error.code)
     : Promise.reject(error instanceof Error ? error : new Error(String(error)))
 }
+
+/** Runs something, and returns how SQLite looked up the rows for each of its queries. */
+export async function plansOf(
+  { sqlite }: Pick<TestDatabase, "sqlite">,
+  run: () => Promise<unknown>
+): Promise<string[]> {
+  const prepare = vi.spyOn(sqlite, "prepare")
+  await run()
+  const asked = prepare.mock.calls.map(([sql]) => sql)
+  prepare.mockRestore()
+  return asked.map((sql) =>
+    sqlite
+      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all()
+      .map(({ detail }) => String(detail))
+      .join(", ")
+  )
+}

@@ -173,6 +173,7 @@ export const schedulingSchema = {
       { fields: ["orgId", "startTime"] },
       { fields: ["orgId", "status", "startTime"] },
       { fields: ["bookingId", "startTime"] },
+      { fields: ["eventTypeId", "startTime"] },
       { fields: ["eventTypeId", "userId", "createdAt"] },
       { fields: ["userId", "busyNumber"], unique: true }
     ]

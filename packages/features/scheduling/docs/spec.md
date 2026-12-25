@@ -3,11 +3,11 @@
 `@better-apps/scheduling` puts people and times together: a call someone books, an appointment, or a class people sign
 up for.
 
-**Status (2026-12-24):** approved, and being built [a part at a time](#build-order). The first three parts are there:
-calls with one host, with several, and requests that a host confirms. The [README](../README.md) says how to use them.
-These pages also describe the parts that are still to come. [Tables](tables.md), the [API](api.md) and the
-[hooks](hooks.md) have pages of their own, and [options](options.md) has the type of everything an app can set.
-[Decided](#decided) has the choices that are made.
+**Status (2026-12-24):** approved, and being built [a part at a time](#build-order). The first four parts are there:
+calls with one host, with several, requests that a host confirms, and events that hosts make, with sign-up, invitations
+and attendance. The [README](../README.md) says how to use them. These pages also describe the parts that are still to
+come. [Tables](tables.md), the [API](api.md) and the [hooks](hooks.md) have pages of their own, and
+[options](options.md) has the type of everything an app can set. [Decided](#decided) has the choices that are made.
 
 ## In brief
 
@@ -679,7 +679,8 @@ const { booking, overlaps } = await client.scheduling.book({
   up to `peoplePerEvent`. They get a place whoever is waiting, and nobody else gets in until there's room again. Someone
   who's on the waitlist already is [promoted](#promoting-someone) instead.
 - **A host can do this in their own calendar, and a manager in anyone's.** `hostId` says whose, or it's the caller's
-  own. When a host books it, the others who attend still have to be free. For a class, it's for its hosts and managers.
+  own. When a host books it, the others who attend still have to be free, and so do the people in `attendeeIds`. For a
+  class, it's for its hosts and managers.
 - **Without it, the same time is `TAKEN`, and a full class `FULL`.** So a page can ask "This class is full. Add them
   anyway?" and send it again. From anyone else, `allowConflicts` is `FORBIDDEN`.
 - `rescheduleBooking` takes it as well. The name is Cal.com's.
@@ -751,7 +752,7 @@ await client.scheduling.requestReschedule({
   a different time. The host calls the whole thing off with `cancelBookingEvent`.
 - When several hosts attend, a `no` from one of them is enough. In a round robin, [swapping the host](#who-hosts) may
   mean nobody has to move.
-- **It's for a time that one person booked.** For a class, or a time that several people booked, it's a `CONFLICT`. The
+- **It's for a time that one person booked.** For a class, or anything else with a `capacity`, it's a `CONFLICT`. The
   host moves or cancels that date, and everyone hears about it.
 
 ### People without an account
@@ -1658,9 +1659,11 @@ A change writes a row for each person on each date, so 100 people in a class of 
 - **Inviting or adding more people than fits in one change is `INVALID_INPUT`**, and the message says how many fit. The
   hooks send a long list in groups, so a host can add everyone at once. If a group fails, those before it are in.
   Sending the whole list again only adds the rest.
-- **Moving, cancelling or making room in a class is never refused for its size.** The class, its hosts and its resources
-  change at once, so nobody can book what's gone and none of them is booked twice. The people in it follow, a part at a
-  time. The message with everyone to tell goes out once.
+- **Moving or cancelling an event takes everyone in it along at once.** It's a few statements for 1,000 people as for
+  one, so it's never refused for its size.
+- **Moving, cancelling or making room in a series isn't either.** The class, its hosts and its resources change at once,
+  so nobody can book what's gone and none of them is booked twice. The people in it follow, a part at a time. The
+  message with everyone to tell goes out once.
 - **A message with very many people goes out in parts.** One that would be over 1 MB, such as when 1,000 people each
   filled in a long form, is sent as several. Each has the same `event` or `series` and some of the `people`, so an email
   still reaches everyone once.
@@ -1833,8 +1836,8 @@ Better Booking gets a page for each part, so a real app uses it before the next 
 2. **Several hosts**, which is built too: collective, round robin, fixed hosts, groups, swapping one, and when people
    are free without an event type. Tried with a team's booking page.
 3. **Confirming requests**, which is built as well. Tried with approvals.
-4. **Events that hosts make**: seats, signing up, invitations, `attendeeIds`, answers and attendance. Tried with a class
-   list and its sign-up and attendance pages, as are the two after it.
+4. **Events that hosts make**, which is built too: seats, signing up, invitations, `attendeeIds`, answers and
+   attendance. Tried with a class list and its sign-up and attendance pages, as are the two after it.
 5. **Repeating**: series, changing one date, the whole class or from a date on, classes booked as a whole, and
    appointments that repeat.
 6. **Waitlist**: for a date and for a class, confirming a place, promoting someone and closing it.

@@ -81,6 +81,15 @@ export function ownPlacesIn(engine: Engine, orgId: string | undefined): ReadOwn 
     }
     const isMember = orgId !== undefined && (await membersAmong(engine, [actor.userId], orgId)).has(actor.userId)
     const ways = await ownPlaces(engine, orgId, isMember)
+    // For a page of events, this finds someone's rows around that time, and not all they ever had.
+    const starts = events.map(({ startTime }) => startTime.getTime())
+    const around: Where[] =
+      events.length === 1
+        ? []
+        : [
+            { field: "startTime", operator: "gte", value: new Date(Math.min(...starts)) },
+            { field: "startTime", operator: "lte", value: new Date(Math.max(...starts)) }
+          ]
     const pages = pagesOf(
       events.map(({ id }) => id),
       seenByOneWay
@@ -93,6 +102,7 @@ export function ownPlacesIn(engine: Engine, orgId: string | undefined): ReadOwn 
             where: [
               { field: "eventId", operator: "in", value },
               { field: "status", operator: "in", value: partOfIt },
+              ...around,
               ...where
             ]
           })

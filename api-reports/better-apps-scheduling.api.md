@@ -21,11 +21,19 @@ import { SubjectDefinition } from 'better-apps';
 // @public
 export type Answer = "yes" | "no" | "maybe";
 
-// @public (undocumented)
-export type AnswerBookingEventInput = BookingRef & {
+// @public
+export type AnswerBookingEventInput<Time = When> = AnswerInvitationInput<Time> & {
     eventId: string;
-    answer: "yes";
+};
+
+// @public (undocumented)
+export type AnswerInvitationInput<Time = When> = BookingRef & {
+    answer: Answer;
     comment?: string | undefined;
+    proposedTime?: {
+        startTime: Time;
+        endTime?: Time | undefined;
+    } | undefined;
     timeZone?: string | undefined;
 };
 
@@ -35,6 +43,38 @@ export type AnswerRequestInput = {
     requestId: string;
     status: "confirmed" | "declined";
     reason?: string | undefined;
+};
+
+// @public
+export type Attendee = {
+    id: string;
+    name: string | null;
+    status: BookingStatus | null;
+    bookingId: string | null;
+    userId: string | null;
+    email: string | null;
+    timeZone: string | null;
+    isInvited: boolean | null;
+    answer: Answer | null;
+    comment: string | null;
+    proposedTime: ProposedTime | null;
+    answeredBefore: boolean | null;
+    answerBy: Date | null;
+    attended: boolean | null;
+};
+
+// @public
+export type AttendeeCounts = {
+    status: Record<BookingStatus, number>;
+    answer: Record<Answer | "none", number>;
+    attended: Record<"true" | "false" | "none", number>;
+};
+
+// @public (undocumented)
+export type AttendeePage = {
+    attendees: Attendee[];
+    counts: AttendeeCounts | null;
+    cursor: string | null;
 };
 
 // @public
@@ -58,15 +98,14 @@ export type BeforeHooks<TypeData extends MaybeSchema = MaybeSchema, Data extends
     getAvailability?: Hook<GetAvailabilityInput<Date>, {
         eventTypes: readonly EventType<DataOf<TypeData>>[];
     }> | undefined;
-    updateEvent?: Hook<UpdateEventInput<CheckedData<Data, "data">, Date>, {
-        event: ScheduledEvent<DataOf<Data>, DataOf<Fields>>;
-    }> | undefined;
+    createEvent?: Hook<CreateEventInput<CheckedData<Data, "data">, Date | string>> | undefined;
+    updateEvent?: Hook<UpdateEventInput<CheckedData<Data, "data">, Date>, AboutEvent_2<Data, Fields>> | undefined;
     cancelEvent?: Hook<{
         eventId: string;
         reason?: string | undefined;
-    }, {
-        event: ScheduledEvent<DataOf<Data>, DataOf<Fields>>;
-    }> | undefined;
+    }, AboutEvent_2<Data, Fields>> | undefined;
+    invite?: Hook<InviteInput, AboutEvent_2<Data, Fields>> | undefined;
+    markAttendance?: Hook<MarkAttendanceInput, AboutEvent_2<Data, Fields>> | undefined;
     book?: Hook<BookInput<CheckedData<Fields, "additionalFields">, Date>, SchedulingSubject<TypeData, Data, Fields>> | undefined;
     updateBooking?: Hook<UpdateBookingInput<CheckedData<Fields, "additionalFields">>, AboutBooking<Data, Fields>> | undefined;
     rescheduleBooking?: Hook<RescheduleBookingInput<Date>, AboutBooking<Data, Fields>> | undefined;
@@ -75,7 +114,8 @@ export type BeforeHooks<TypeData extends MaybeSchema = MaybeSchema, Data extends
     cancelBookingEvent?: Hook<CancelBookingInput & {
         eventId: string;
     }, AboutBooking<Data, Fields>> | undefined;
-    answerBookingEvent?: Hook<AnswerBookingEventInput, AboutBooking<Data, Fields>> | undefined;
+    answerBookingEvent?: Hook<AnswerBookingEventInput<Date>, AboutBooking<Data, Fields>> | undefined;
+    answerInvitation?: Hook<AnswerInvitationInput<Date>, AboutBooking<Data, Fields>> | undefined;
     answerRequest?: Hook<AnswerRequestInput, AboutBooking<Data, Fields>> | undefined;
 };
 
@@ -89,6 +129,8 @@ export type Booking<AdditionalFields = unknown> = {
     name: string | null;
     email: string | null;
     timeZone: string | null;
+    isInvited: boolean;
+    invitationComment: string | null;
     additionalFields: AdditionalFields | null;
     createdAt: Date;
     updatedAt: Date;
@@ -104,6 +146,8 @@ export type BookingEvent<Data = unknown> = EventRecord<Data> & {
     endedBy: EndedBy | null;
     answer: Answer | null;
     comment: string | null;
+    proposedTime: ProposedTime | null;
+    attended: boolean | null;
     rescheduleRequest: {
         answer: "maybe" | "no";
         comment: string | null;
@@ -125,15 +169,15 @@ export type BookingRef = {
 };
 
 // @public
-export type BookingStatus = "confirmed" | "pending" | "declined" | "cancelled";
+export type BookingStatus = "confirmed" | "pending" | "invited" | "declined" | "cancelled";
 
-// @public (undocumented)
+// Warning: (ae-forgotten-export) The symbol "OpenSlot" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "PlaceInEvent" needs to be exported by the entry point index.d.ts
+//
+// @public
 export type BookInput<Fields = {
     additionalFields?: Record<string, unknown>;
-}, Time = When> = {
-    eventTypeId: string;
-    startTime: Time;
-    hostId?: string | undefined;
+}, Time = When> = (OpenSlot<Time> | PlaceInEvent<Time>) & {
     name?: string | undefined;
     email?: string | undefined;
     timeZone?: string | undefined;
@@ -157,6 +201,15 @@ export type CancelBookingInput = BookingRef & {
 // @public
 export type CheckedData<Schema extends MaybeSchema, Key extends string> = {
     [Name in Key]?: (undefined extends Schema ? Record<string, unknown> : DataOf<Schema>) | undefined;
+};
+
+// Warning: (ae-forgotten-export) The symbol "EventInput" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type CreateEventInput<Data = {
+    data?: Record<string, unknown>;
+}, Time = When> = EventInput<Time> & Data & {
+    orgId?: string | null | undefined;
 };
 
 // Warning: (ae-forgotten-export) The symbol "EventTypeInput" needs to be exported by the entry point index.d.ts
@@ -229,6 +282,24 @@ export type EndedBy = {
 export type EndingRule = "noAnswer" | "removed";
 
 // @public
+export type EventDefaults = {
+    location?: string | null | undefined;
+    durationMinutes?: number | undefined;
+    capacity?: number | null | undefined;
+    minimumBookingNotice?: number | undefined;
+    requiresConfirmation?: boolean | undefined;
+    confirmWithin?: number | null | undefined;
+    minimumRescheduleNotice?: number | undefined;
+    minimumCancellationNotice?: number | undefined;
+    disableRescheduling?: boolean | undefined;
+    disableCancelling?: boolean | undefined;
+    reminders?: readonly Reminder[] | undefined;
+    isPublic?: boolean | undefined;
+    showAttendees?: boolean | undefined;
+    hideHostEmail?: boolean | undefined;
+};
+
+// @public
 export type EventFilter<Data extends MaybeSchema = MaybeSchema> = {
     hostId?: OneOrMore<string>;
     eventTypeId?: OneOrMore<string>;
@@ -251,13 +322,9 @@ export type EventType<Data = unknown> = SharedSettings & {
     intervalMinutes: number | null;
     bufferBefore: number;
     bufferAfter: number;
-    minimumBookingNotice: number;
     availableDaysInFuture: number;
     maxPerDay: number | null;
     hours: WeeklyHours | null;
-    opensAt: Date | null;
-    closesAt: Date | null;
-    isPublic: boolean;
     isPaused: boolean;
     isArchived: boolean;
     data: Data;
@@ -266,26 +333,14 @@ export type EventType<Data = unknown> = SharedSettings & {
 };
 
 // @public
-export type EventTypeDefaults = {
-    location?: string | null | undefined;
+export type EventTypeDefaults = EventDefaults & {
     availabilityMethod?: AvailabilityMethod | undefined;
-    durationMinutes?: number | undefined;
     intervalMinutes?: number | null | undefined;
     bufferBefore?: number | undefined;
     bufferAfter?: number | undefined;
-    minimumBookingNotice?: number | undefined;
     availableDaysInFuture?: number | undefined;
     maxPerDay?: number | null | undefined;
     hours?: WeeklyHours | null | undefined;
-    requiresConfirmation?: boolean | undefined;
-    confirmWithin?: number | null | undefined;
-    minimumRescheduleNotice?: number | undefined;
-    minimumCancellationNotice?: number | undefined;
-    disableRescheduling?: boolean | undefined;
-    disableCancelling?: boolean | undefined;
-    reminders?: readonly Reminder[] | undefined;
-    isPublic?: boolean | undefined;
-    hideHostEmail?: boolean | undefined;
 };
 
 // @public
@@ -311,6 +366,7 @@ export type EventTypeTimesInput<Time = When> = {
     from: Time;
     to: Time;
     hostId?: string | undefined;
+    attendeeIds?: readonly string[] | undefined;
     bookingId?: string | undefined;
     eventId?: string | undefined;
     key?: string | undefined;
@@ -337,12 +393,38 @@ export type Host = {
     timeZone: string | null;
 };
 
+// @public (undocumented)
+export type InviteInput = {
+    eventId: string;
+    people: readonly ({
+        userId: string;
+        name?: undefined;
+        email?: undefined;
+    } | {
+        userId?: undefined;
+        name?: string | undefined;
+        email: string;
+    })[];
+    comment?: string | undefined;
+};
+
+// @public (undocumented)
+export type ListAttendeesInput = PageInput & {
+    eventId: string;
+    key?: string | undefined;
+    status?: OneOrMore<BookingStatus> | undefined;
+    answer?: OneOrMore<Answer> | "none" | undefined;
+    attended?: boolean | "none" | undefined;
+    search?: string | undefined;
+};
+
 // Warning: (ae-forgotten-export) The symbol "ListInput" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
 export type ListBookingsInput<Data extends MaybeSchema = MaybeSchema, Fields extends MaybeSchema = MaybeSchema> = ListInput<Data> & {
     eventId?: string | undefined;
     status?: OneOrMore<BookingStatus> | undefined;
+    answer?: OneOrMore<Answer> | "none" | undefined;
     additionalFields?: DataFilter<Fields> | undefined;
 };
 
@@ -355,6 +437,15 @@ export type ListEventsInput<Data extends MaybeSchema = MaybeSchema> = ListInput<
 export type ListEventTypesInput = PageInput & {
     isArchived?: boolean | undefined;
     orgId?: string | undefined;
+};
+
+// @public (undocumented)
+export type MarkAttendanceInput = {
+    eventId: string;
+    attendees: readonly {
+        id: string;
+        attended: boolean | null;
+    }[];
 };
 
 // @public
@@ -384,6 +475,7 @@ export type PeopleTimesInput<Time = When> = {
     userIds: readonly string[];
     eventTypeId?: undefined;
     hostId?: undefined;
+    attendeeIds?: undefined;
     bookingId?: undefined;
     eventId?: undefined;
     key?: undefined;
@@ -400,6 +492,7 @@ export type Person<AdditionalFields = unknown> = {
     email: string | null;
     timeZone: string | null;
     status: BookingStatus;
+    answer: Answer | null;
     additionalFields: AdditionalFields | null;
     canReschedule: boolean;
     canCancel: boolean;
@@ -503,7 +596,11 @@ export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data ext
         events: (ScheduledEvent<DataOf<Data>, DataOf<Fields>> & {
             viewer: Viewer;
         })[];
+        canCreate: boolean;
         cursor: string | null;
+    }>;
+    createEvent: Call<CreateEventInput<DataInput<Data, "data">>, EventAnswer<Data, Fields> & {
+        overlaps: Overlap[];
     }>;
     getEvent: Call<{
         eventId: string;
@@ -515,6 +612,14 @@ export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data ext
         eventId: string;
         reason?: string | undefined;
     }, EventAnswer<Data, Fields>>;
+    invite: Call<InviteInput, {
+        bookings: Booking<DataOf<Fields>>[];
+        alreadyIn: InviteInput["people"][number][];
+    }>;
+    listAttendees: Call<ListAttendeesInput, AttendeePage>;
+    markAttendance: Call<MarkAttendanceInput, {
+        attendees: Attendee[];
+    }>;
     listBookings: Call<ListBookingsInput<Data, Fields> | undefined, {
         bookings: BookingAnswer<Data, Fields>[];
         cursor: string | null;
@@ -538,6 +643,7 @@ export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data ext
         eventId: string;
     }, BookingAnswer<Data, Fields>>;
     answerBookingEvent: Call<AnswerBookingEventInput, BookingAnswer<Data, Fields>>;
+    answerInvitation: Call<AnswerInvitationInput, BookingAnswer<Data, Fields>>;
     answerRequest: Call<AnswerRequestInput, BookingAnswer<Data, Fields>>;
     listSchedules: Call<{
         userId?: string | undefined;
@@ -591,7 +697,7 @@ export class SchedulingError extends BetterAppsError {
 }
 
 // @public
-export type SchedulingErrorCode = "INVALID_INPUT" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "TAKEN" | "CLOSED" | "CONFLICT" | "RATE_LIMITED" | "REJECTED_BY_HOOK";
+export type SchedulingErrorCode = "INVALID_INPUT" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "TAKEN" | "FULL" | "CLOSED" | "CONFLICT" | "RATE_LIMITED" | "REJECTED_BY_HOOK";
 
 // Warning: (ae-forgotten-export) The symbol "Messages" needs to be exported by the entry point index.d.ts
 //
@@ -614,6 +720,7 @@ export type SchedulingFeature<TypeData extends MaybeSchema = MaybeSchema, Data e
 export type SchedulingLimits = {
     hostsPerEventType: number;
     hostsPerEvent: number;
+    peoplePerEvent: number;
     eventTypesPerSearch: number;
     daysPerSearch: number;
     peoplePerSearch: number;
@@ -640,8 +747,8 @@ export type SchedulingOptions<TypeData extends MaybeSchema = MaybeSchema, Data e
     canView?: Sees<{
         actor: Actor | null;
         orgId: string | null;
-        type: "eventType";
-    }, EventFilter<TypeData>> | undefined;
+        type: "eventType" | "event";
+    }, EventFilter> | undefined;
     canViewBooking?: Sees<{
         actor: Actor;
         orgId: string | null;
@@ -670,6 +777,7 @@ export type SchedulingOptions<TypeData extends MaybeSchema = MaybeSchema, Data e
     }) => readonly BusyTime[] | Promise<readonly BusyTime[]>) | undefined;
     defaults?: {
         eventType?: EventTypeDefaults | undefined;
+        event?: EventDefaults | undefined;
     } | undefined;
     limits?: Partial<SchedulingLimits> | undefined;
     hooks?: {
@@ -683,7 +791,7 @@ export type SchedulingSubject<TypeData extends MaybeSchema = MaybeSchema, Data e
     event?: undefined;
 } | {
     eventType?: undefined;
-    event: ScheduledEvent<DataOf<Data>, DataOf<Fields>>;
+    event: OrNew<ScheduledEvent<DataOf<Data>, DataOf<Fields>>>;
 };
 
 // @public
@@ -698,6 +806,7 @@ export type Seen<Filter> = boolean | Filter | readonly Filter[];
 
 // @public
 export type SharedSettings = {
+    capacity: number | null;
     requiresConfirmation: boolean;
     confirmWithin: number | null;
     minimumRescheduleNotice: number;
@@ -706,6 +815,11 @@ export type SharedSettings = {
     disableCancelling: boolean;
     reminders: readonly Reminder[];
     hideHostEmail: boolean;
+    showAttendees: boolean;
+    minimumBookingNotice: number;
+    opensAt: Date | null;
+    closesAt: Date | null;
+    isPublic: boolean;
 };
 
 // @public
@@ -720,6 +834,7 @@ export type Slot = {
     startTime: Date;
     endTime: Date;
     eventTypeId: string | null;
+    seatsLeft: number | null;
 };
 
 // @public
@@ -743,25 +858,8 @@ export type UpdateEventInput<Data = {
 }, Time = When> = {
     eventId: string;
     status?: "scheduled" | undefined;
-    hosts?: readonly {
-        userId: string;
-    }[] | undefined;
-    startTime?: Time | undefined;
-    durationMinutes?: number | undefined;
-    timeZone?: string | undefined;
-    title?: string | undefined;
-    description?: string | null | undefined;
-    location?: string | null | undefined;
-    requiresConfirmation?: boolean | undefined;
-    confirmWithin?: number | null | undefined;
-    minimumRescheduleNotice?: number | undefined;
-    minimumCancellationNotice?: number | undefined;
-    disableRescheduling?: boolean | undefined;
-    disableCancelling?: boolean | undefined;
-    reminders?: readonly Reminder[] | undefined;
-    hideHostEmail?: boolean | undefined;
     reason?: string | undefined;
-} & Partial<Data>;
+} & Partial<EventInput<Time> & Data>;
 
 // @public (undocumented)
 export type UpdateEventTypeInput<Data = {
@@ -800,16 +898,17 @@ export type When = Date | string;
 
 // Warnings were encountered during analysis:
 //
-// dist/calls.d.ts:24:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:32:5 - (ae-forgotten-export) The symbol "EventTypeAnswer" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:45:5 - (ae-forgotten-export) The symbol "EventAnswer" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:56:9 - (ae-forgotten-export) The symbol "BookingAnswer" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:25:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:33:5 - (ae-forgotten-export) The symbol "EventTypeAnswer" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:48:5 - (ae-forgotten-export) The symbol "EventAnswer" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:72:9 - (ae-forgotten-export) The symbol "BookingAnswer" needs to be exported by the entry point index.d.ts
 // dist/groupByDay.d.ts:12:5 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:27:5 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:81:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:107:5 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:131:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:137:5 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:88:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:105:5 - (ae-forgotten-export) The symbol "AboutEvent_2" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:113:5 - (ae-forgotten-export) The symbol "AboutBooking" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:141:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:150:5 - (ae-forgotten-export) The symbol "Sees" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

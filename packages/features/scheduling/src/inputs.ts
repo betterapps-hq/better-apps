@@ -188,14 +188,20 @@ export function createInputs(limits: SchedulingLimits) {
     z.strictObject({ userId: id }),
     z.strictObject({ name: personName, email: email.optional() })
   ])
+  // Nobody is picked yet when a page sends an empty list.
   const attendeeIds = z
     .array(id)
-    .min(1)
     .max(limits.peoplePerSearch, `One call can be about up to ${limits.peoplePerSearch} people.`)
-    .transform((ids) => [...new Set(ids)])
+    .transform((ids) => (ids.length === 0 ? undefined : [...new Set(ids)]))
     .optional()
-  /** `none` finds whoever was invited and hasn't said anything. */
-  const answered = z.union([z.literal("none"), oneOrMore(z.enum(["yes", "no", "maybe"]))]).optional()
+  /** `none` finds whoever was invited and hasn't said anything. An address carries it as a list of one. */
+  const answered = z
+    .union([
+      z.literal("none"),
+      z.tuple([z.literal("none")]).transform(() => "none" as const),
+      oneOrMore(z.enum(["yes", "no", "maybe"]))
+    ])
+    .optional()
   const attendeeStatus = z.enum(["confirmed", "pending", "invited", "declined", "cancelled"])
   const list = {
     ...page,

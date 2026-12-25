@@ -292,21 +292,21 @@ An event that a booking made has a copy of its event type's settings, breaks inc
 
 Besides the primary keys and the unique columns in the diagram:
 
-| Table                 | Indexes                                                                                                                                                                                                |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `schedule`            | `userId` and `orgId`                                                                                                                                                                                   |
-| `eventType`           | `orgId, createdAt` and `scheduleId`                                                                                                                                                                    |
-| `eventTypeHost`       | `eventTypeId, userId`, which is unique, `userId` and `scheduleId`                                                                                                                                      |
-| `eventSeries`         | `orgId, lastStartTime` and `eventTypeId`                                                                                                                                                               |
-| `eventSeriesHost`     | `seriesId, userId`, which is unique, and `userId`                                                                                                                                                      |
-| `scheduledEvent`      | `seriesId, position`, which is unique, `orgId, startTime`, `eventTypeId, startTime` and `seriesId, startTime`                                                                                          |
-| `booking`             | `userId`, `email` and `seriesId, status`                                                                                                                                                               |
-| `eventAttendee`       | `eventId`, `userId, startTime`, `email, startTime`, `orgId, startTime`, `orgId, status, startTime`, `bookingId, startTime`, `eventTypeId, userId, createdAt` and `userId, busyNumber`, which is unique |
-| `resource`            | `orgId` and `scheduleId`                                                                                                                                                                               |
-| `eventTypeResource`   | `eventTypeId, resourceId`, which is unique, and `resourceId`                                                                                                                                           |
-| `eventSeriesResource` | `seriesId, resourceId`, which is unique, and `resourceId`                                                                                                                                              |
-| `eventResource`       | `eventId, resourceId`, which is unique, and `resourceId`                                                                                                                                               |
-| `eventLog`            | `eventTypeId`, `eventId`, `seriesId`, `bookingId` and `userId`, so removing someone finds what the log says about them                                                                                 |
+| Table                 | Indexes                                                                                                                                                                                                                          |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schedule`            | `userId` and `orgId`                                                                                                                                                                                                             |
+| `eventType`           | `orgId, createdAt` and `scheduleId`                                                                                                                                                                                              |
+| `eventTypeHost`       | `eventTypeId, userId`, which is unique, `userId` and `scheduleId`                                                                                                                                                                |
+| `eventSeries`         | `orgId, lastStartTime` and `eventTypeId`                                                                                                                                                                                         |
+| `eventSeriesHost`     | `seriesId, userId`, which is unique, and `userId`                                                                                                                                                                                |
+| `scheduledEvent`      | `seriesId, position`, which is unique, `orgId, startTime`, `eventTypeId, startTime` and `seriesId, startTime`                                                                                                                    |
+| `booking`             | `userId`, `email` and `seriesId, status`                                                                                                                                                                                         |
+| `eventAttendee`       | `eventId`, `userId, startTime`, `email, startTime`, `orgId, startTime`, `orgId, status, startTime`, `bookingId, startTime`, `eventTypeId, startTime`, `eventTypeId, userId, createdAt` and `userId, busyNumber`, which is unique |
+| `resource`            | `orgId` and `scheduleId`                                                                                                                                                                                                         |
+| `eventTypeResource`   | `eventTypeId, resourceId`, which is unique, and `resourceId`                                                                                                                                                                     |
+| `eventSeriesResource` | `seriesId, resourceId`, which is unique, and `resourceId`                                                                                                                                                                        |
+| `eventResource`       | `eventId, resourceId`, which is unique, and `resourceId`                                                                                                                                                                         |
+| `eventLog`            | `eventTypeId`, `eventId`, `seriesId`, `bookingId` and `userId`, so removing someone finds what the log says about them                                                                                                           |
 
 - **Busy times are found by when they start**, as in Cal.com, so asking about one day doesn't read everything after it.
   An event lasts 14 days at most, and a break one, so the search starts that long before `from` and compares `busyFrom`
@@ -370,18 +370,18 @@ unless a table says otherwise, so each of them says:
 
 It's the call every visitor makes, so it asks the database the same few questions for 1 host as for 50:
 
-| Reads                                                                         | From                                     | By                       |
-| ----------------------------------------------------------------------------- | ---------------------------------------- | ------------------------ |
-| The event type                                                                | `eventType`                              | `id`                     |
-| Who can host it, and whose turn it is                                         | `eventTypeHost`                          | `eventTypeId`            |
-| All of those hosts' hours                                                     | `schedule`                               | `userId`                 |
-| When they and the `attendeeIds` are busy, and how many each host has that day | `eventAttendee`                          | `userId, startTime`      |
-| Its other events, for seats and for how many of them a host has that day      | `scheduledEvent`                         | `eventTypeId, startTime` |
-| The resources of the event type                                               | `eventTypeResource`                      | `eventTypeId`            |
-| Which schedule each of those follows                                          | `resource`                               | `id`                     |
-| When those and the event type's own location are open                         | `schedule`                               | `id`                     |
-| Which events have those resources in that time                                | `eventResource` and its `scheduledEvent` | `resourceId`             |
-| How many places are taken in its events, and which requests have run out      | `eventAttendee`                          | `eventId`                |
+| Reads                                                                                    | From                                     | By                       |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------ |
+| The event type                                                                           | `eventType`                              | `id`                     |
+| Who can host it, and whose turn it is                                                    | `eventTypeHost`                          | `eventTypeId`            |
+| All of those hosts' hours                                                                | `schedule`                               | `userId`                 |
+| When they and the `attendeeIds` are busy, and how many each host has that day            | `eventAttendee`                          | `userId, startTime`      |
+| Its other events, for seats and for how many of them a host has that day                 | `scheduledEvent`                         | `eventTypeId, startTime` |
+| The resources of the event type                                                          | `eventTypeResource`                      | `eventTypeId`            |
+| Which schedule each of those follows                                                     | `resource`                               | `id`                     |
+| When those and the event type's own location are open                                    | `schedule`                               | `id`                     |
+| Which events have those resources in that time                                           | `eventResource` and its `scheduledEvent` | `resourceId`             |
+| How many places are taken in its events, who hosts them, and which requests have run out | `eventAttendee`                          | `eventTypeId, startTime` |
 
 - **An event type without resources, a location or a `capacity` skips the reads for those**, so an app that doesn't use
   rooms pays for one lookup.
@@ -457,50 +457,75 @@ Five details make it work:
 
 ## What was tested
 
-**The first three parts are built: one host, several, and requests that a host confirms.** Their tests run real bookings
-on SQLite, with the reads and writes of different people mixed up at random:
+**The first four parts are built: one host, several, requests that a host confirms, and events that hosts make.** Their
+tests run real bookings on SQLite, with the reads and writes of different people mixed up at random:
 
-| Case                                                                     | Result                                                                                                           |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 40 people pick the same time                                             | 1 gets it, 39 are told it was just taken                                                                         |
-| Someone books the time another call is moving to                         | One of the two goes through                                                                                      |
-| One call is moved twice at once                                          | It ends in one place, and the other move is refused                                                              |
-| Someone takes the time a host proposed, while someone else books it      | One of the two gets it                                                                                           |
-| A host says no while whoever booked moves the call                       | One of the two counts, and the call is never in two places                                                       |
-| A host books over a conflict, while someone books the open slot          | Both are saved, and nothing else is double booked                                                                |
-| Two people book different event types with one place left in the day     | One of the two gets it                                                                                           |
-| 12 people pick the same time with a team of 3, and with 2 groups         | 3 get it, and 2 do, each with hosts of their own                                                                 |
-| A host is put on an event twice at once, while someone books them        | They're on it once, and an overlap is always in the answer                                                       |
-| 60 people book a team of 5 at once, 5 for each of 12 times               | All 60 get in, and no host is in two places                                                                      |
-| 150 random bookings, swaps, moves and cancellations in a team            | No one is in two places by accident, and no turn is forgotten                                                    |
-| Two hosts answer the same request differently at once                    | One answer counts, and the other host hears that it was answered                                                 |
-| A host says yes while whoever booked moves or cancels the call           | Nobody is held to a time the host hasn't agreed to                                                               |
-| A yes at the last moment, a booking of the same time, and the timer      | One of the first two gets it, and one answer is sent                                                             |
-| 200 random requests, answers, moves and cancellations in a team          | No one is in two places by accident, and nothing is left waiting                                                 |
-| 40 random teams, with time off, clock changes, daily limits and requests | The same open times as a simple count, minute by minute                                                          |
-| Open times for 1 host and for 50                                         | The same number of queries                                                                                       |
-| The same booking sent five times at once, also with a team               | It's booked once, and all five get the same answer                                                               |
-| An event is moved and moved back, or gets another reminder               | Each reminder is sent once                                                                                       |
-| An event is moved while its reminder is being sent                       | The reminder for the new time is sent too                                                                        |
-| Three managers give an event type to someone else at once                | One of the three has it                                                                                          |
-| Someone's address and name are corrected at once                         | Both are saved, on the booking and on its place                                                                  |
-| 8 people book one day, move and cancel, and some are held up             | No host is ever in two places, alone or in a team                                                                |
-| 200 random bookings, moves and cancellations                             | No one is ever in two places, and every copy matches its source                                                  |
-| A list where the app's rule lets few through                             | Nothing is left out or shown twice                                                                               |
-| 300 people book a team of 10 at once                                     | 270 to 300 get in, and the rest are told to try again                                                            |
-| Every call on D1's free plan                                             | 48 queries at most, also for 10 hosts and two requests that ran out. A list takes as many for 50 events as for 1 |
-| Someone or an organization is removed, a part at a time                  | Each part stays under 50 queries                                                                                 |
+| Case                                                                        | Result                                                                                                           |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 40 people pick the same time                                                | 1 gets it, 39 are told it was just taken                                                                         |
+| Someone books the time another call is moving to                            | One of the two goes through                                                                                      |
+| One call is moved twice at once                                             | It ends in one place, and the other move is refused                                                              |
+| Someone takes the time a host proposed, while someone else books it         | One of the two gets it                                                                                           |
+| A host says no while whoever booked moves the call                          | One of the two counts, and the call is never in two places                                                       |
+| A host books over a conflict, while someone books the open slot             | Both are saved, and nothing else is double booked                                                                |
+| Two people book different event types with one place left in the day        | One of the two gets it                                                                                           |
+| 12 people pick the same time with a team of 3, and with 2 groups            | 3 get it, and 2 do, each with hosts of their own                                                                 |
+| A host is put on an event twice at once, while someone books them           | They're on it once, and an overlap is always in the answer                                                       |
+| 60 people book a team of 5 at once, 5 for each of 12 times                  | All 60 get in, and no host is in two places                                                                      |
+| 150 random bookings, swaps, moves and cancellations in a team               | No one is in two places by accident, and no turn is forgotten                                                    |
+| Two hosts answer the same request differently at once                       | One answer counts, and the other host hears that it was answered                                                 |
+| A host says yes while whoever booked moves or cancels the call              | Nobody is held to a time the host hasn't agreed to                                                               |
+| A yes at the last moment, a booking of the same time, and the timer         | One of the first two gets it, and one answer is sent                                                             |
+| 200 random requests, answers, moves and cancellations in a team             | No one is in two places by accident, and nothing is left waiting                                                 |
+| 40 random teams, with time off, clock changes, daily limits and requests    | The same open times as a simple count, minute by minute                                                          |
+| 80 people sign up for 12 places                                             | 12 get in, and 68 are told it's full                                                                             |
+| 300 people sign up at once for 300 places                                   | All 300 get in, and nobody is told it's full                                                                     |
+| Two people without an account say yes to the last seat                      | One of the two gets it                                                                                           |
+| A host adds someone while others go for the last seat                       | Nobody gets a seat that isn't there                                                                              |
+| Someone leaves while two want their seat                                    | One of the two gets it                                                                                           |
+| People sign up while the class is cancelled, or its capacity drops          | They're refused, or told it's cancelled with everyone else                                                       |
+| Someone says yes and no at once, while a class comes back with another host | They're in it once, or not at all                                                                                |
+| Everyone is moved while someone signs up and someone leaves                 | Everyone in it is at the new time                                                                                |
+| A host makes an event, or brings one back, while someone books that time    | The event is always saved. The booking is either in its `overlaps`, or refused                                   |
+| Two people ask the same colleague along to two calls at that time           | One of the two goes through                                                                                      |
+| 40 people book one time of two hosts with 5 seats each                      | 10 get in                                                                                                        |
+| 40 random sets of classes, seats, invitations and answers                   | The same people, seats and times as a second calculation                                                         |
+| Open times for 1 host and for 50                                            | The same number of queries                                                                                       |
+| The same booking sent five times at once, also with a team                  | It's booked once, and all five get the same answer                                                               |
+| An event is moved and moved back, or gets another reminder                  | Each reminder is sent once                                                                                       |
+| An event is moved while its reminder is being sent                          | The reminder for the new time is sent too                                                                        |
+| Three managers give an event type to someone else at once                   | One of the three has it                                                                                          |
+| Someone's address and name are corrected at once                            | Both are saved, on the booking and on its place                                                                  |
+| 8 people book one day, move and cancel, and some are held up                | No host is ever in two places, alone or in a team                                                                |
+| 200 random bookings, moves and cancellations                                | No one is ever in two places, and every copy matches its source                                                  |
+| A list where the app's rule lets few through                                | Nothing is left out or shown twice                                                                               |
+| 300 people book a team of 10 at once                                        | 270 to 300 get in, and the rest are told to try again                                                            |
+| Every call on D1's free plan                                                | 48 queries at most, also for 10 hosts and two requests that ran out. A list takes as many for 50 events as for 1 |
+| Someone or an organization is removed, a part at a time                     | Each part stays under 50 queries                                                                                 |
 
 **How long open times take**, on SQLite with 142,800 events and 1.6 million rows of people, on one computer. With half
 as much history it takes just as long:
 
 | Open times of            | A day | A month |
 | ------------------------ | ----- | ------- |
-| 1 host                   | 1 ms  | 2 ms    |
-| 10 hosts who take turns  | 2 ms  | 9 ms    |
-| 50 hosts who take turns  | 10 ms | 42 ms   |
-| 10 hosts who all attend  | 2 ms  | 10 ms   |
-| 20 people, when all free | 3 ms  | 14 ms   |
+| 1 host                   | 1 ms  | 1 ms    |
+| 10 hosts who take turns  | 1 ms  | 4 ms    |
+| 50 hosts who take turns  | 6 ms  | 19 ms   |
+| 10 hosts who all attend  | 1 ms  | 5 ms    |
+| 20 people, when all free | 1 ms  | 5 ms    |
+
+**And with classes**, on 142,800 of them with 3 million rows of people:
+
+| What                                                          | Time           |
+| ------------------------------------------------------------- | -------------- |
+| Open times of a class with 5 hosts, for a day and for a month | 2 ms and 5 ms  |
+| The same with 50 hosts                                        | 5 ms and 39 ms |
+| The same with 10 colleagues who come along, for a month       | 11 ms          |
+| Ten kinds of class at once, for a month                       | 78 ms          |
+| A week of the class list, 50 on a page                        | 12 ms          |
+| Who's in a class of 1,000, 50 on a page, with the counts      | 7 ms           |
+| Signing up, for an empty class and for one of 990 people      | 2 ms and 4 ms  |
+| Moving a class of 1,000 people                                | 27 ms          |
 
 **Before that, a prototype** made all of these but `eventSeriesHost`, `resource` and the three that link to it, and ran
 the same kind of test for what comes later.
@@ -526,29 +551,24 @@ All of these bookings ran on SQLite only, so Postgres and MySQL are still to be 
 **Three reviews of these pages changed the design after the prototype.** These parts haven't been tried, and each has to
 pass the same kind of test in the pull request that builds it:
 
-- two people without an account who say yes to the last seat, and a request that's confirmed while it's cancelled
 - 80 people joining and leaving a waitlist at random, with nobody skipped who fits and no place lost
 - a class booked as a whole that fills up, and loses a date, while people join
 - a series that's cancelled while its next date is being added
 - a host raises the capacity of a class booked as a whole while someone joins its waitlist
 - two dates of one booking moved at once, when a host has to confirm
 - two dates of one booking that end at once, when a host has to confirm, and an answer that's sent twice
-- a cancelled date that comes back while someone joins or leaves, for a class booked by the date and one booked as a
-  whole
-- a class that comes back after its host was swapped and someone said yes twice, with each person in it once
-- a booking while an event with the same host is made, added or brought back
+- a cancelled date that comes back while someone joins or leaves, for a class booked as a whole
 - a class that moves to other days, or ends sooner or later, with no end, with a `COUNT`, every 2 weeks, and with dates
   that were moved or cancelled alone
 - a host who promotes someone while the last seat is being booked
-- 300 people who sign up at once for 300 places, on D1, with the time it takes, and nobody told that it's full
+- 300 people who sign up at once for 300 places, on D1, with the time it takes
 - a class of 365 dates and 1,000 people that's moved, cancelled or gets 100 more places, on D1, a part at a time, with
   someone booking or leaving meanwhile
 - 100 people invited to 365 dates, in groups, when one group fails
-- a request or a held place that has run out before the timer gets to it, while someone else books that time
 - a booking for someone while their other organization is removed, or while `moveUser` moves their bookings
+- a held place that has run out before the timer gets to it, while someone else books that time
 - a host who adds someone to a full class, while a place opens and goes to someone waiting
 - lists for someone whose rule lets through 3 of 12,000 bookings, or none, with the time it takes
-- moving a class of 1,000 people, with D1's queries counted
 - busy times next to an event of 14 days
 - one room that two people book at the same moment, for different event types, or while a class is made in it or moved
   to it

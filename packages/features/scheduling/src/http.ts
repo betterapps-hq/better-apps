@@ -34,7 +34,7 @@ export const schedulingHttp = {
   listAttendees: {
     method: "GET",
     path: "/events/:eventId/attendees",
-    query: { limit: "number", status: "list", answer: "list" },
+    query: { limit: "number", status: "list", answer: "list", attended: "boolean" },
     headers: key
   },
   markAttendance: { method: "PATCH", path: "/events/:eventId/attendees" },

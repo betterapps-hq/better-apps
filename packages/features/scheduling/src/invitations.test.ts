@@ -412,6 +412,25 @@ describe("people who come along with a booking", () => {
     checkEverything(test)
   })
 
+  it("hear once that nobody answered in time, also when someone else has the time by then", async () => {
+    const { test, eventTypeId, book } = await open({ requiresConfirmation: true, confirmWithin: 90, capacity: 5 })
+    const { booking, events } = await book(["priya"])
+    const asTheo = test.api.book({ eventTypeId, startTime: ten }, test.as("theo"))
+    expect((await asTheo).events[0]!.id).toBe(events[0]!.id)
+    await test.forget()
+    vi.setSystemTime(Date.now() + 91 * 60_000)
+    // It's over, and the next booking of that time ends it before its own timer does.
+    const next = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
+    expect(next.events[0]!.id).not.toBe(events[0]!.id)
+    const declined = (await test.sent("booking.declined")).map(({ data }) => data as { people: { userId: string }[] })
+    // Each request has a message of its own, and whoever came along is in one of them.
+    expect(declined).toHaveLength(2)
+    const told = declined.flatMap(({ people }) => people.map(({ userId }) => userId))
+    expect(told.sort()).toEqual(["maya", "priya", "theo"])
+    expect((await test.api.getBooking({ bookingId: booking.id }, test.as("maya"))).booking.status).toBe("declined")
+    checkEverything(test)
+  })
+
   it("are only for colleagues to name, and have to be members", async () => {
     const { test, eventTypeId, book } = await open()
     const attendeeIds = ["priya"]
@@ -421,6 +440,44 @@ describe("people who come along with a booking", () => {
       "UNAUTHENTICATED"
     )
     expect(await refusal(book(["gus"]))).toBe("INVALID_INPUT")
+  })
+
+  it("take the place they were invited to before", async () => {
+    const { test, eventTypeId, book } = await open({ capacity: 4 })
+    await book([])
+    const { events } = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
+    const eventId = events[0]!.id
+    const { bookings } = await test.api.invite({ eventId, people: [{ userId: "priya" }] }, test.as("ann"))
+    // Theo books the same time, and names someone who hadn't answered yet.
+    const input = { eventTypeId, startTime: ten, attendeeIds: ["priya"] }
+    expect((await test.api.book(input, test.as("theo"))).events[0]).toMatchObject({ id: eventId, coming: 4 })
+    const { attendees } = await test.api.listAttendees({ eventId }, test.as("ann"))
+    expect(attendees.filter(({ userId }) => userId === "priya")).toMatchObject([
+      { bookingId: bookings[0]!.id, isInvited: true, status: "confirmed", answer: "yes" }
+    ])
+    checkEverything(test)
+  })
+
+  it("aren't left out in silence when whoever books has a place then already", async () => {
+    const { test, book } = await open({ capacity: 4 })
+    const first = await book([])
+    expect(await refusal(book(["priya"]))).toBe("CONFLICT")
+    await test.api.invite({ eventId: first.events[0]!.id, people: [{ userId: "priya" }] }, test.as("ann"))
+    expect((await book(["priya"])).booking.id).toBe(first.booking.id)
+    checkEverything(test)
+  })
+
+  it("keep the one place they have where the booking moves to", async () => {
+    const { test, eventTypeId, book } = await open({ capacity: 4 })
+    const later = await test.api.book({ eventTypeId, startTime: eleven, attendeeIds: ["priya"] }, test.as("theo"))
+    const { booking, events } = await book(["priya"])
+    const eventId = events[0]!.id
+    const move = { bookingId: booking.id, eventId, startTime: eleven }
+    const moved = await test.api.rescheduleBooking(move, test.as("maya"))
+    expect(moved.events[0]).toMatchObject({ id: later.events[0]!.id, coming: 3, seatsLeft: 1 })
+    const { attendees } = await test.api.listAttendees({ eventId: later.events[0]!.id }, test.as("ann"))
+    expect(attendees.map(({ userId }) => userId).sort()).toEqual(["maya", "priya", "theo"])
+    checkEverything(test)
   })
 
   it("don't get a second place in what they host", async () => {

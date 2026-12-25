@@ -1,5 +1,5 @@
 import type { Actor } from "better-apps"
-import { describe, expect, it, vi } from "vite-plus/test"
+import { describe, expect, it } from "vite-plus/test"
 import {
   at,
   guest,
@@ -8,6 +8,7 @@ import {
   refusal,
   setup,
   stopTheClock,
+  plansOf,
   visitor,
   weekdays
 } from "../test/app.js"
@@ -258,23 +259,25 @@ describe("getAvailability", () => {
   it("finds everything by an index, and only what's on around that time, so years of events don't slow it down", async () => {
     const test = setup()
     const { id: eventTypeId } = await openForBooking(test)
-    const { sqlite } = test.database
-    const prepare = vi.spyOn(sqlite, "prepare")
-    await test.api.getAvailability({ eventTypeId, ...tuesday }, guest)
-    await test.api.getAvailability({ userIds: ["maya", "theo"], ...tuesday }, test.as("maya"))
-    const asked = prepare.mock.calls.map(([sql]) => sql)
-    prepare.mockRestore()
-    const plans = asked.map((sql) =>
-      sqlite
-        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
-        .all()
-        .map(({ detail }) => String(detail))
-        .join(", ")
-    )
+    const plans = await plansOf(test.database, async () => {
+      await test.api.getAvailability({ eventTypeId, ...tuesday }, guest)
+      await test.api.getAvailability({ userIds: ["maya", "theo"], ...tuesday }, test.as("maya"))
+    })
     expect(plans.filter((plan) => !plan.includes("USING INDEX") || plan.includes("SCAN"))).toEqual([])
     const people = plans.filter((plan) => plan.includes("eventAttendee"))
     expect(people).toHaveLength(3)
     expect(people.filter((plan) => !plan.includes("startTime>? AND startTime<?"))).toEqual([])
+  })
+
+  it("counts the seats of a class from its own events around that time", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test, { capacity: 5 })
+    await test.api.book({ eventTypeId, startTime: "2027-01-05T10:00:00Z", ...visitor }, guest)
+    await test.forget()
+    const plans = await plansOf(test.database, async () => test.api.getAvailability({ eventTypeId, ...tuesday }, guest))
+    expect(plans.filter((plan) => !plan.includes("USING INDEX") || plan.includes("SCAN"))).toEqual([])
+    const seats = plans.filter((plan) => plan.includes("eventTypeId=? AND startTime>? AND startTime<?"))
+    expect(seats.length).toBeGreaterThanOrEqual(2)
   })
 
   it("is open day and night when the hours are", async () => {

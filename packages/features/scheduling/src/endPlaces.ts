@@ -1,6 +1,7 @@
 import type { OpenBooking } from "./access.js"
 import { changeEvent, logEvent, send, type Draft } from "./change.js"
-import { as, loadPeople, type BookedEvent } from "./load.js"
+import type { Engine } from "./engine.js"
+import { as, loadPeople, type BookedEvent, type Placed } from "./load.js"
 import { aboutBooking, statusBefore } from "./messages.js"
 import { clearRequest, freeEveryone, freeHosts, holdHosts, holdWithout, setPlace } from "./places.js"
 import { setTimer } from "./timers.js"
@@ -12,6 +13,19 @@ export type Ending = Pick<OpenBooking, "booking" | "events" | "invitationComment
 }
 
 type How = { status: "cancelled" | "declined"; reason: string | null }
+
+/**
+ * Finds who came along to an event that nobody answered in time, and wasn't told yet. A booking that needs its time ends
+ * such an event and frees its hosts. The rest is for the timer of the request.
+ */
+async function leftBehind(engine: Engine, loaded: BookedEvent): Promise<Placed[]> {
+  const { event, place } = loaded
+  if (event.status !== "cancelled" || event.endedBy !== "noAnswer" || place.status !== "declined") {
+    return []
+  }
+  const people = await loadPeople(engine, loaded)
+  return people.filter((one) => one.place.busyFrom !== null || one.place.updatedAt < event.updatedAt)
+}
 
 /** Ends the places that some bookings have in one event. Returns who else that's the end of the event for. */
 async function endIn(draft: Draft, dates: readonly BookedEvent[], { status, reason }: How): Promise<BookedEvent[]> {
@@ -26,14 +40,15 @@ async function endIn(draft: Draft, dates: readonly BookedEvent[], { status, reas
   const hold = isOn ? await holdWithout(engine, first, dates) : null
   const places = dates.map(({ place }) => place)
   const isOver = isOn && hold === null
-  const others = isOver ? (await loadPeople(engine, first)).filter(({ place }) => !places.includes(place)) : []
+  const everyone = isOver ? await loadPeople(engine, first) : await leftBehind(engine, first)
+  const others = everyone.filter(({ place }) => !places.includes(place))
   if (isOver) {
     // Nobody else booked this, so it's cancelled, also for the people who were asked along.
     changeEvent(draft, event, { status: "cancelled", ...ending })
     freeHosts(draft, [first])
-    if (others.length > 0) {
-      freeEveryone(draft, first, others, ending, places)
-    }
+  }
+  if (others.length > 0) {
+    freeEveryone(draft, first, others, ending, places)
   }
   if (dates.some(({ booking }) => !booking.isInvited)) {
     clearRequest(draft, first)
