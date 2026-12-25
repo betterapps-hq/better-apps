@@ -26,13 +26,15 @@ const maxSqliteValues = maxSqliteParameters - 2
 const maxSqliteUnion = 5
 
 /**
- * Whether a value can be written into a query as it is. In SQLite, only a quote ends such text, so plain ASCII without
- * one is always just text.
+ * A value as it's written in a SQLite query, or `null` for one that can only be bound. In text, only a quote means
+ * something, and two of them are one.
  */
-const isPlain = (value: unknown): value is string | number =>
-  Number.isSafeInteger(value) || (typeof value === "string" && /^[ -&(-~]{0,64}$/.test(value))
-
-const literalOf = (value: string | number) => (typeof value === "string" ? `'${value}'` : String(value))
+function literalOf(value: unknown): string | null {
+  if (typeof value === "string" && !value.includes("\0")) {
+    return `'${value.replaceAll("'", "''")}'`
+  }
+  return Number.isSafeInteger(value) ? String(value) : null
+}
 
 /** The text of a query, split where each of its values goes. */
 function textOf(dialect: Dialect, query: SQL): { texts: string[]; values: unknown[] } {
@@ -58,21 +60,30 @@ export function written(dialect: Dialect, query: SQL): SQL {
 }
 
 /**
- * Writes numbers and simple text into a SQLite query when it has more values than one statement takes. A query with
- * several alternatives has the same conditions in each of them. Says whether it `fits` in a statement after that.
+ * Writes the shortest values into a SQLite query when it has more than one statement takes, which leaves as many as it
+ * does. A query with several alternatives has the same conditions in each of them. Says whether it `fits` after that.
  */
 export function withinSqlite(dialect: Dialect, query: SQL): { query: SQL; fits: boolean } {
   const { texts, values } = textOf(dialect, query)
-  const isLong = values.length > maxSqliteValues
-  const literals = values.map((value) => (isLong && isPlain(value) ? literalOf(value) : null))
-  const length = [...texts, ...literals].reduce((sum, text) => sum + (text?.length ?? 1), 0)
-  const bound = literals.filter((literal) => literal === null).length
+  const tooMany = Math.max(values.length - maxSqliteValues, 0)
+  const literals = values
+    .flatMap((value, index): [number, string][] => {
+      const literal = tooMany > 0 ? literalOf(value) : null
+      return literal === null ? [] : [[index, literal]]
+    })
+    .sort(([, one], [, other]) => one.length - other.length)
+    .slice(0, tooMany)
+  const literalAt = new Map(literals)
+  const { length } = new TextEncoder().encode([...texts, ...literalAt.values()].join("?"))
   return {
     query: joined(
       texts,
-      literals.map((literal, index) => (literal === null ? sql`${values[index]}` : sql.raw(literal)))
+      values.map((value, index) => {
+        const literal = literalAt.get(index)
+        return literal === undefined ? sql`${value}` : sql.raw(literal)
+      })
     ),
-    fits: length <= maxSqliteText && bound <= maxSqliteValues
+    fits: length <= maxSqliteText && literals.length === tooMany
   }
 }
 

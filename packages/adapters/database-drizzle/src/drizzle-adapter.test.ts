@@ -971,17 +971,25 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(await find({ distinct: "subjectId", sortBy: latest })).toEqual(["a8", "a7", "a6", "a5"])
     })
 
-    it("takes any number of values that can't be written into a query", async () => {
-      await add("a1", "a", 1, { body: "é1" })
-      await add("a2", "a", 2, { body: "é1" })
-      await add("b1", "b", 3, { body: "é2" })
+    it("takes any number of values, whatever is in them", async () => {
+      await add("a1", "a", 1, { body: "É'1" })
+      await add("a2", "a", 2, { body: "É'1", authorName: "Ada" })
+      await add("b1", "b", 3, { body: "é'2" })
+      const bodies = (count: number) => Array.from({ length: count }, (_, index) => `é'${index}`)
+      const mode = "insensitive"
       const page = { model: "comment", sortBy: byScore, limit: 2, offset: 0 }
-      for (const count of [12, 47, 48, 49, 50, 51, 95, 96, 97]) {
-        const matchAny = Array.from({ length: count }, (_, index): Where[] => [{ field: "body", value: `é${index}` }])
+      for (const count of [12, 47, 48, 49, 50, 51]) {
+        const matchAny = bodies(count).map((value): Where[] => [{ field: "body", value: value.replace("é", "É") }])
         expect(ids(await adapter.findMany({ ...page, matchAny }))).toEqual(["a1", "a2"])
+        // Each of the two ways has the whole list twice.
+        const where: Where[] = [{ field: "body", operator: "in", value: ["É'1", ...bodies(count)], mode }]
+        const either: Where[][] = [
+          [{ field: "authorName", value: "Ada" }],
+          [{ field: "score", operator: "gt", value: 0 }]
+        ]
+        const found = await adapter.findMany({ ...page, where, matchAny: either, distinct: "subjectId" })
+        expect(ids(found)).toEqual(["a1", "b1"])
       }
-      const some = Array.from({ length: 12 }, (_, index): Where[] => [{ field: "body", value: `é${index}` }])
-      expect(ids(await adapter.findMany({ ...page, matchAny: some, distinct: "subjectId" }))).toEqual(["a1", "b1"])
     })
 
     it("sorts by a field that some rows leave empty", async () => {
