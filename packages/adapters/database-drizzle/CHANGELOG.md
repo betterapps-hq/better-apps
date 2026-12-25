@@ -1,8 +1,18 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Fri, 25 Dec 2026 05:24:53 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 06:12:30 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.7.3
+
+Fri, 25 Dec 2026 06:12:30 GMT
+
+### Patches
+
+- Find the rows of a named row first, such as the comments on one project's tasks, so a condition on them no longer
+  reads the whole table. (ajcraswell@gmail.com)
+- Bump better-apps to v0.7.3
 
 ## 0.7.2
 
