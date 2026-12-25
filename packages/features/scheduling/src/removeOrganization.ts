@@ -1,8 +1,9 @@
 import type { WriteOperation } from "better-apps"
 import type { Config } from "./config.js"
-import { engineOf, isPresent, pagesOf, unique, type Context } from "./engine.js"
+import { engineOf, isPresent, unique, type Context } from "./engine.js"
 import type { Parsed } from "./inputs.js"
 import { keepNumbers } from "./numbers.js"
+import { pagesOf } from "./pagesOf.js"
 import type { RemovalStep } from "./removePeople.js"
 import { attendeeModel, bookingModel, eventModel, eventTypeModel, type AttendeeRow } from "./schema.js"
 

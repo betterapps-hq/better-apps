@@ -3,13 +3,15 @@ export type SchedulingLimits = {
   hostsPerEventType: number
   /** The hosts who attend one event. */
   hostsPerEvent: number
+  /** The people in one event, and the most seats it can have. */
+  peoplePerEvent: number
   /** The event types in one `getAvailability` call. */
   eventTypesPerSearch: number
   /** The days in one `getAvailability` call. */
   daysPerSearch: number
-  /** The people in `userIds`. */
+  /** The people in `userIds`, or in `attendeeIds`. */
   peoplePerSearch: number
-  /** The bookings whose keys are read in one call. */
+  /** The people who are invited or marked in one call, or the bookings whose keys are read. */
   peoplePerCall: number
   remindersPerEvent: number
   /** The date overrides in a schedule. Two weeks off is one. */
@@ -25,6 +27,7 @@ export type SchedulingLimits = {
 export const defaultLimits: SchedulingLimits = {
   hostsPerEventType: 50,
   hostsPerEvent: 10,
+  peoplePerEvent: 1000,
   eventTypesPerSearch: 10,
   daysPerSearch: 62,
   peoplePerSearch: 20,

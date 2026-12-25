@@ -60,8 +60,10 @@ export type EventTypeHost = Host & {
  */
 export type AvailabilityMethod = "collective" | "maxAvailability" | "maxFairness"
 
-/** Settings that an event type and its events have. An event keeps its own copy. */
+/** Settings that an event type and an event have. An event that's booked keeps its own copy. */
 export type SharedSettings = {
+  /** The most people one event takes. Without it, each time is for one booking. */
+  capacity: number | null
   /** Whether a booking waits for a host to say yes. */
   requiresConfirmation: boolean
   /** The minutes a host has to answer. Without it, a request waits until the start. */
@@ -72,6 +74,12 @@ export type SharedSettings = {
   disableCancelling: boolean
   reminders: readonly Reminder[]
   hideHostEmail: boolean
+  /** Whether the people in it see each other's names. */
+  showAttendees: boolean
+  minimumBookingNotice: number
+  opensAt: Date | null
+  closesAt: Date | null
+  isPublic: boolean
 }
 
 /** Something people can book again and again, such as "Intro call". */
@@ -88,13 +96,9 @@ export type EventType<Data = unknown> = SharedSettings & {
   intervalMinutes: number | null
   bufferBefore: number
   bufferAfter: number
-  minimumBookingNotice: number
   availableDaysInFuture: number
   maxPerDay: number | null
   hours: WeeklyHours | null
-  opensAt: Date | null
-  closesAt: Date | null
-  isPublic: boolean
   isPaused: boolean
   isArchived: boolean
   data: Data
@@ -115,8 +119,11 @@ export type EndedBy = {
 export type EndingRule = "noAnswer" | "removed"
 
 export type EventStatus = "scheduled" | "cancelled"
-/** Where a booking stands on a date. It's `pending` until a host says yes, and `declined` when they don't. */
-export type BookingStatus = "confirmed" | "pending" | "declined" | "cancelled"
+/**
+ * Where a booking stands on a date. It's `pending` until a host says yes, and `declined` when they don't. Someone a host
+ * asked to come is `invited` until they say yes.
+ */
+export type BookingStatus = "confirmed" | "pending" | "invited" | "declined" | "cancelled"
 
 /** What someone answered. */
 export type Answer = "yes" | "no" | "maybe"
@@ -127,7 +134,7 @@ export type ProposedTime = { startTime: Date; endTime: Date }
 export type Booking<AdditionalFields = unknown> = {
   id: string
   orgId: string | null
-  /** The first of `confirmed`, `pending`, `declined` and `cancelled` that any of its dates has. */
+  /** The first of `confirmed`, `pending`, `invited`, `declined` and `cancelled` that any of its dates has. */
   status: BookingStatus
   /** What an answer names, while a host still has to confirm it. */
   requestId: string | null
@@ -135,6 +142,11 @@ export type Booking<AdditionalFields = unknown> = {
   name: string | null
   email: string | null
   timeZone: string | null
+  /** Whether a host asked them to come, and they didn't book it themselves. */
+  isInvited: boolean
+  /** What a host wrote with the invitation. */
+  invitationComment: string | null
+  /** `null` for someone who was invited, who filled in nothing. */
   additionalFields: AdditionalFields | null
   createdAt: Date
   updatedAt: Date
@@ -152,6 +164,10 @@ type EventRecord<Data> = SharedSettings & {
   endTime: Date
   timeZone: string
   hosts: Host[]
+  /** How many people have a place. */
+  coming: number
+  /** How many more people can get in. `0` for a time that one person booked. */
+  seatsLeft: number
   /** Goes up with every change, for a calendar file. */
   sequence: number
   data: Data | null
@@ -165,7 +181,7 @@ export type ScheduledEvent<Data = unknown, AdditionalFields = unknown> = EventRe
   /** What someone typed when it was last changed, moved or cancelled. */
   reason: string | null
   endedBy: EndedBy | null
-  /** The booking that made it, for someone who can see it. */
+  /** The booking that made it, for someone who can see it. `null` with a `capacity`, and when a host made it. */
   booking: Booking<AdditionalFields> | null
 }
 
@@ -179,6 +195,10 @@ export type BookingEvent<Data = unknown> = EventRecord<Data> & {
   answer: Answer | null
   /** What they said with their answer. */
   comment: string | null
+  /** Another time that someone who was invited would like. */
+  proposedTime: ProposedTime | null
+  /** Whether they came. `null` until a host says. */
+  attended: boolean | null
   /** A host asks them to move it. A `maybe` keeps the old time, and a `no` has freed it. */
   rescheduleRequest: { answer: "maybe" | "no"; comment: string | null; proposedTime: ProposedTime | null } | null
   canReschedule: boolean
@@ -193,9 +213,39 @@ export type Person<AdditionalFields = unknown> = {
   email: string | null
   timeZone: string | null
   status: BookingStatus
+  /** What they said to an invitation. */
+  answer: Answer | null
   additionalFields: AdditionalFields | null
   canReschedule: boolean
   canCancel: boolean
+}
+
+/** Someone in an event. For anyone but its hosts and managers, there's only the `id` and the `name`. */
+export type Attendee = {
+  id: string
+  name: string | null
+  status: BookingStatus | null
+  bookingId: string | null
+  userId: string | null
+  email: string | null
+  timeZone: string | null
+  isInvited: boolean | null
+  /** Booking is a yes too. */
+  answer: Answer | null
+  comment: string | null
+  proposedTime: ProposedTime | null
+  /** Whether they answered before the event moved to the time it has now. */
+  answeredBefore: boolean | null
+  /** Until when a host can confirm a request. */
+  answerBy: Date | null
+  attended: boolean | null
+}
+
+/** How many people in an event have each status, gave each answer, and came or didn't. `none` is still to be said. */
+export type AttendeeCounts = {
+  status: Record<BookingStatus, number>
+  answer: Record<Answer | "none", number>
+  attended: Record<"true" | "false" | "none", number>
 }
 
 /** What the caller can do. */
@@ -210,7 +260,7 @@ export type Viewer = {
   canCancel: boolean
   /** Whether they can confirm or decline a request that's waiting. */
   canDecide: boolean
-  /** Whether something waits for their answer, such as a host who asks for another time. */
+  /** Whether something waits for their answer, such as an invitation, or a host who asks for another time. */
   mustAnswer: boolean
 }
 
@@ -220,6 +270,8 @@ export type Slot = {
   endTime: Date
   /** `null` when it's about people. */
   eventTypeId: string | null
+  /** How many can still book it: 1 without a `capacity`. `null` when it's about people. */
+  seatsLeft: number | null
 }
 
 /** What a host already has at a time. */

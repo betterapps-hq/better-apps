@@ -19,6 +19,8 @@ import {
   type SlotDay,
   type WriteName
 } from "./client.js"
+import { defaultLimits } from "./limits.js"
+import { pagesOf } from "./pagesOf.js"
 
 /** Where a read stands. */
 export type ReadResult = {
@@ -56,7 +58,7 @@ type Row<App, Name extends ReadName, Rows extends string> =
 type Field<App, Name extends ReadName, Key extends string> =
   OutputOf<App, Name> extends { [Each in Key]: infer Value } ? Value : never
 
-/** Something from a list, or only its id. */
+/** Something from a list, or only its `id`. */
 type Listed = { id: string }
 
 /** A booking that's shown. Its `requestId` says which request the answer is about. */
@@ -90,10 +92,22 @@ type Times<Slot> = {
 
 /** What's booked. With a list of event types, it says which one, as the slot that was picked does. */
 export type BookSlotInput<App, EventTypeId extends Ids = Ids> = Omit<
-  InputOf<App, "book">,
-  "eventTypeId" | "hostId" | "idempotencyKey"
+  Extract<InputOf<App, "book">, { eventTypeId: string }>,
+  "eventTypeId" | "eventId" | "hostId" | "attendeeIds" | "idempotencyKey"
 > &
   (EventTypeId extends string ? { eventTypeId?: string | undefined } : { eventTypeId: string })
+
+/** What someone gives to sign up for the event that's shown. */
+export type BookEventInput<App> = Omit<
+  Extract<InputOf<App, "book">, { eventId: string }>,
+  "eventId" | "eventTypeId" | "startTime" | "hostId" | "attendeeIds" | "idempotencyKey"
+>
+
+/** An event whose people to show. Someone who's in it without an account needs their booking's `key`. */
+export type AttendeesTarget = { eventId: string; key?: string | undefined }
+
+/** Which of an event's people to show. */
+export type AttendeesFilter<App = BetterApp> = Omit<ReadInput<App, "listAttendees">, "eventId" | "key">
 
 /** A booking to open. Someone without an account needs its `key`. */
 export type BookingTarget = { bookingId: string; key?: string | undefined }
@@ -133,9 +147,10 @@ export type SchedulingHooks<App = BetterApp> = {
       update(input: Omit<InputOf<App, "updateBooking">, "bookingId" | "key">): Written<App, "updateBooking">
       /** Cancels the booking, or one date of it. */
       cancel(input?: { reason?: string | undefined } & OneDate): Written<App, "cancelBooking">
+      /** Answers an invitation, or a host who asked for another time. An `eventId` makes it about that date alone. */
       answer(
-        input: Omit<InputOf<App, "answerBookingEvent">, "bookingId" | "key" | "eventId"> & OneDate
-      ): Written<App, "answerBookingEvent">
+        input: Omit<InputOf<App, "answerInvitation">, "bookingId" | "key"> & OneDate
+      ): Written<App, "answerInvitation">
       /** Says yes to the request that's shown. For hosts and managers. */
       confirm(): Written<App, "answerRequest">
       /** Says no to it. */
@@ -156,6 +171,10 @@ export type SchedulingHooks<App = BetterApp> = {
     WriteResult & {
       event: Field<App, "getEvent", "event"> | null
       viewer: ShownViewer
+      /** Signs up for it at the time that's shown. A double click, or another try, signs up once. */
+      book(input?: BookEventInput<App>): Written<App, "book">
+      /** Invites a list of any length, in groups that fit. For hosts and managers. */
+      invite(input: Omit<InputOf<App, "invite">, "eventId">): Written<App, "invite">
       update(input: Omit<InputOf<App, "updateEvent">, "eventId">): Written<App, "updateEvent">
       cancel(input?: { reason?: string | undefined }): Written<App, "cancelEvent">
     }
@@ -163,8 +182,23 @@ export type SchedulingHooks<App = BetterApp> = {
   useEvents(filter?: ReadInput<App, "listEvents"> | null): PagedResult &
     WriteResult & {
       events: Field<App, "listEvents", "events">
+      /** Whether the caller can make one that they host. */
+      canCreate: boolean
+      create(input: InputOf<App, "createEvent">): Written<App, "createEvent">
       update(event: Listed, input: Omit<InputOf<App, "updateEvent">, "eventId">): Written<App, "updateEvent">
       cancel(event: Listed, input?: { reason?: string | undefined }): Written<App, "cancelEvent">
+    }
+  /** Who's in an event. With `showAttendees`, its people see each other's names, and hosts and managers see it all. */
+  useAttendees(
+    target: AttendeesTarget | null,
+    filter?: AttendeesFilter<App>
+  ): PagedResult &
+    WriteResult & {
+      attendees: Field<App, "listAttendees", "attendees">
+      /** How many have each status, gave each answer, and came. `null` for whoever isn't a host or manager. */
+      counts: Field<App, "listAttendees", "counts">
+      /** Says whether some of them came. `null` takes that back. For hosts and managers. */
+      mark(attendees: Listed | readonly Listed[], attended: boolean | null): Written<App, "markAttendance">
     }
   /** Something people can book, such as "Intro call". */
   useEventType(eventTypeId: string | null): ReadResult &
@@ -217,6 +251,9 @@ const nobody: ShownViewer = {
   mustAnswer: false
 }
 const none: never[] = []
+
+/** The people in one call, when a hook gets a longer list. An app that lowers `peoplePerCall` sends its own groups. */
+const peopleAtOnce = defaultLimits.peoplePerCall
 
 const browserTimeZone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -353,7 +390,7 @@ function useAvailability(input: AvailabilityInput | PeopleAvailabilityInput | nu
     "getAvailability",
     input && (asked as ReadInput<BetterApp, "getAvailability">)
   )
-  const { eventTypeId = none, hostId } = asked
+  const { eventTypeId = none, hostId, attendeeIds } = asked
   const eventTypeIds = typeof eventTypeId === "string" ? [eventTypeId] : eventTypeId
   const [only, another] = eventTypeIds
   const { write, writes } = useWrites(scheduling, about, eventTypeIds)
@@ -384,11 +421,12 @@ function useAvailability(input: AvailabilityInput | PeopleAvailabilityInput | nu
       write("book", {
         eventTypeId: own,
         ...(hostId === undefined ? {} : { hostId }),
+        ...(attendeeIds === undefined ? {} : { attendeeIds }),
         // Someone else's time zone isn't this browser's.
         ...(booked.person ? {} : { timeZone: timeZone ?? browserTimeZone() }),
         ...booked
       }),
-    [write, own, hostId, timeZone]
+    [write, own, hostId, attendeeIds, timeZone]
   )
   return { slots, days, ...result, book, ...writes }
 }
@@ -404,7 +442,7 @@ function useBooking(target: BookingTarget | null) {
   const [only, another] = events
   const onlyId = another === undefined ? only?.id : undefined
   const decide = useDecide({ write, refuse })
-  const requestId = data?.booking?.requestId ?? null
+  const { requestId = null, isInvited = false } = data?.booking ?? {}
   const calls = useMemo(() => {
     /** Makes a change to one of the dates: the one that's named, or the only one. */
     const change = async (
@@ -420,8 +458,12 @@ function useBooking(target: BookingTarget | null) {
     return {
       reschedule: async (input: OneDate & AnyInput) => change("rescheduleBooking", input),
       requestReschedule: async (input: OneDate & AnyInput) => change("requestReschedule", input),
-      answer: async (input: OneDate & AnyInput) =>
-        change("answerBookingEvent", { timeZone: browserTimeZone(), ...input }),
+      answer: async ({ eventId, ...input }: OneDate & AnyInput) => {
+        const said = { timeZone: browserTimeZone(), ...input }
+        return isInvited && eventId === undefined
+          ? write("answerInvitation", { ...ref, ...said })
+          : change("answerBookingEvent", { eventId, ...said })
+      },
       update: async (input: AnyInput) => write("updateBooking", { ...ref, ...input }),
       cancel: async ({ eventId, ...input }: OneDate & AnyInput = {}) =>
         eventId === undefined
@@ -431,7 +473,7 @@ function useBooking(target: BookingTarget | null) {
       decline: async (input: { reason?: string | undefined } = {}) =>
         decide({ id: bookingId, requestId }, { status: "declined", ...input })
     }
-  }, [write, refuse, decide, ref, bookingId, requestId, onlyId])
+  }, [write, refuse, decide, ref, bookingId, requestId, isInvited, onlyId])
   return { booking: data?.booking ?? null, events, viewer: data?.viewer ?? nobody, ...result, ...calls, ...writes }
 }
 
@@ -459,12 +501,34 @@ function useBookings(filter: ReadInput<BetterApp, "listBookings"> | null = {}) {
 function useEvent(eventId: string | null) {
   const { scheduling, about, data, result } = useRead("getEvent", eventId === null ? null : { eventId })
   const { write, writes } = useWrites(scheduling, about, [eventId ?? ""])
+  const startTime = data?.event?.startTime
   const calls = useMemo(
     () => ({
+      book: async (input: AnyInput = {}) =>
+        write("book", {
+          eventId,
+          // Someone else's time zone isn't this browser's.
+          ...(input.person ? {} : { timeZone: browserTimeZone() }),
+          ...input,
+          startTime
+        }),
+      async invite({ people, ...input }: { people: readonly unknown[] } & AnyInput) {
+        const all: Pick<OutputOf<BetterApp, "invite">, "bookings" | "alreadyIn"> = { bookings: [], alreadyIn: [] }
+        for (const group of pagesOf(people, peopleAtOnce)) {
+          // One after the other, so those before a group that fails are in.
+          const invited = await write("invite", { eventId, people: group, ...input })
+          if (!invited) {
+            return null
+          }
+          all.bookings.push(...invited.bookings)
+          all.alreadyIn.push(...invited.alreadyIn)
+        }
+        return all
+      },
       update: async (input: AnyInput) => write("updateEvent", { eventId, ...input }),
       cancel: async (input: AnyInput = {}) => write("cancelEvent", { eventId, ...input })
     }),
-    [write, eventId]
+    [write, eventId, startTime]
   )
   return { event: data?.event ?? null, viewer: data?.viewer ?? nobody, ...result, ...calls, ...writes }
 }
@@ -472,19 +536,38 @@ function useEvent(eventId: string | null) {
 function useEvents(filter: ReadInput<BetterApp, "listEvents"> | null = {}) {
   const { scheduling, about, data, result } = usePages("listEvents", filter)
   const events = data?.events ?? none
-  const { write, writes } = useWrites(
-    scheduling,
-    about,
-    events.map(({ id }) => id)
-  )
+  const { write, writes } = useWrites(scheduling, about, ["createEvent", ...events.map(({ id }) => id)])
   const calls = useMemo(
     () => ({
+      create: async (input: unknown) => write("createEvent", input),
       update: async ({ id }: Listed, input: AnyInput) => write("updateEvent", { eventId: id, ...input }),
       cancel: async ({ id }: Listed, input: AnyInput = {}) => write("cancelEvent", { eventId: id, ...input })
     }),
     [write]
   )
-  return { events, ...result, ...calls, ...writes }
+  return { events, canCreate: data?.canCreate ?? false, ...result, ...calls, ...writes }
+}
+
+function useAttendees(target: AttendeesTarget | null, filter: AttendeesFilter = {}) {
+  const { scheduling, about, data, result } = usePages("listAttendees", target && { ...filter, ...target })
+  const { eventId = "" } = target ?? {}
+  const { write, writes } = useWrites(scheduling, about, [eventId])
+  const mark = useCallback(
+    async (named: Listed | readonly Listed[], attended: boolean | null) => {
+      const all: OutputOf<BetterApp, "markAttendance"> = { attendees: [] }
+      for (const group of pagesOf("id" in named ? [named] : named, peopleAtOnce)) {
+        const attendees = group.map(({ id }) => ({ id, attended }))
+        const marked = await write("markAttendance", { eventId, attendees })
+        if (!marked) {
+          return null
+        }
+        all.attendees.push(...marked.attendees)
+      }
+      return all
+    },
+    [write, eventId]
+  )
+  return { attendees: data?.attendees ?? none, counts: data?.counts ?? null, ...result, mark, ...writes }
 }
 
 function useEventType(eventTypeId: string | null) {
@@ -546,6 +629,7 @@ const hooks = {
   useBookings,
   useEvent,
   useEvents,
+  useAttendees,
   useEventType,
   useEventTypes,
   useSchedules,

@@ -160,8 +160,16 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       return usePlural ? `${name}s` : name
     }
 
+    // Kept for each model, since every row that's read goes through its fields.
+    const fieldsOf = new Map<string, [string, FieldAttribute][]>()
     function getFields(modelKey: string): [string, FieldAttribute][] {
-      return [["id", idAttribute], ...Object.entries(schema[modelKey]!.fields)]
+      const known = fieldsOf.get(modelKey)
+      if (known) {
+        return known
+      }
+      const fields: [string, FieldAttribute][] = [["id", idAttribute], ...Object.entries(schema[modelKey]!.fields)]
+      fieldsOf.set(modelKey, fields)
+      return fields
     }
 
     // Resolves a field name or a custom fieldName to the logical field. Every model has an implicit `id`.

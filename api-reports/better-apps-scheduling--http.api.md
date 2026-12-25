@@ -33,6 +33,7 @@ export const schedulingHttp: {
         readonly query: {
             readonly eventTypeId: "list";
             readonly userIds: "list";
+            readonly attendeeIds: "list";
             readonly durationMinutes: "number";
         };
         readonly headers: {
@@ -51,6 +52,11 @@ export const schedulingHttp: {
             readonly status: "list";
         };
     };
+    readonly createEvent: {
+        readonly method: "POST";
+        readonly path: "/events";
+        readonly created: "/events/:event.id";
+    };
     readonly getEvent: {
         readonly method: "GET";
         readonly path: "/events/:eventId";
@@ -63,6 +69,27 @@ export const schedulingHttp: {
         readonly method: "PUT";
         readonly path: "/events/:eventId/cancellation";
     };
+    readonly invite: {
+        readonly method: "POST";
+        readonly path: "/events/:eventId/invitations";
+    };
+    readonly listAttendees: {
+        readonly method: "GET";
+        readonly path: "/events/:eventId/attendees";
+        readonly query: {
+            readonly limit: "number";
+            readonly status: "list";
+            readonly answer: "list";
+            readonly attended: "boolean";
+        };
+        readonly headers: {
+            readonly key: "booking-key";
+        };
+    };
+    readonly markAttendance: {
+        readonly method: "PATCH";
+        readonly path: "/events/:eventId/attendees";
+    };
     readonly listBookings: {
         readonly method: "GET";
         readonly path: "/bookings";
@@ -73,6 +100,7 @@ export const schedulingHttp: {
             readonly hostId: "list";
             readonly eventTypeId: "list";
             readonly status: "list";
+            readonly answer: "list";
             readonly additionalFields: "json";
         };
     };
@@ -126,6 +154,13 @@ export const schedulingHttp: {
     readonly answerBookingEvent: {
         readonly method: "PUT";
         readonly path: "/bookings/:bookingId/events/:eventId/answer";
+        readonly headers: {
+            readonly key: "booking-key";
+        };
+    };
+    readonly answerInvitation: {
+        readonly method: "PUT";
+        readonly path: "/bookings/:bookingId/answer";
         readonly headers: {
             readonly key: "booking-key";
         };

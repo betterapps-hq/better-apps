@@ -25,7 +25,8 @@ describe("over HTTP", () => {
     expect(slots[0]).toEqual({
       startTime: "2027-01-05T09:00:00.000Z",
       endTime: "2027-01-05T09:30:00.000Z",
-      eventTypeId
+      eventTypeId,
+      seatsLeft: 1
     })
     const booked = await api.book({
       eventTypeId,
@@ -48,6 +49,39 @@ describe("over HTTP", () => {
       "PUT /bookings/:id/events/:id/time",
       "PUT /bookings/:id/events/:id/cancellation",
       "PUT /bookings/:id/cancellation"
+    ])
+  })
+
+  it("has an address for each call about a class", async () => {
+    const test = setup()
+    const { client, asked } = browser(test, "maya")
+    const { scheduling: api } = client
+    const input = { title: "Beginner epee", startTime: ten.toISOString(), durationMinutes: 60 }
+    const { event } = await api.createEvent(input)
+    expect(event).toMatchObject({ eventTypeId: null, startTime: ten.toISOString(), coming: 0 })
+    const eventId = event.id
+    const { bookings } = await api.invite({ eventId, people: [{ email: "ann@client.test" }] })
+    const { attendees } = await api.listAttendees({ eventId, status: ["invited"], answer: "none" })
+    expect(attendees).toHaveLength(1)
+    await api.markAttendance({ eventId, attendees: [{ id: attendees[0]!.id, attended: true }] })
+    const came = async (attended: boolean | "none") => (await api.listAttendees({ eventId, attended })).attendees.length
+    expect([await came(true), await came(false), await came("none")]).toEqual([1, 0, 0])
+    expect((await api.listAttendees({ eventId, answer: ["no", "maybe"] })).attendees).toEqual([])
+    const { keys } = await test.api.getBookingKeys({ bookingIds: [bookings[0]!.id] })
+    const answer = { bookingId: bookings[0]!.id, key: keys[bookings[0]!.id]!, answer: "yes" } as const
+    expect(await browser(test).client.scheduling.answerInvitation(answer)).toMatchObject({
+      booking: { status: "confirmed" }
+    })
+    await api.updateEvent({ eventId, capacity: 8 })
+    await api.cancelEvent({ eventId, reason: "Closed" })
+    expect(asked()).toEqual([
+      "POST /events",
+      "POST /events/:id/invitations",
+      "GET /events/:id/attendees",
+      "PATCH /events/:id/attendees",
+      ...Array.from({ length: 4 }, () => "GET /events/:id/attendees"),
+      "PATCH /events/:id",
+      "PUT /events/:id/cancellation"
     ])
   })
 

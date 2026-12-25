@@ -5,8 +5,8 @@ only see what [the rules](spec.md#the-apps-rules) allow by default.
 
 **This page has the whole design, which is built [a part at a time](spec.md#build-order).** Until its part is there, an
 option isn't in the package's type, so TypeScript refuses it: a hook of
-[a call that's still to come](api.md#calls-still-to-come), `defaults.event`, and any setting, limit or filter for
-classes, waitlists or resources.
+[a call that's still to come](api.md#calls-still-to-come), and any setting, limit or filter for series, waitlists or
+resources.
 
 ## An example
 
@@ -244,7 +244,7 @@ export type SchedulingLimits = {
   peoplePerEvent: number // 1000
   peoplePerWaitlist: number // 1000
   peoplePerCall: number // 100, the people marked, invited or added, or whose keys are read, in one call
-  rowsPerChange: number // 1000, people times dates in one change
+  rowsPerChange: number // 1000, people times dates in one change to a series
   remindersPerEvent: number // 5
   overridesPerSchedule: number // 100, the date overrides in a schedule. Two weeks off is one
   rangesPerDay: number // 4, the ranges of hours in one day
@@ -257,8 +257,11 @@ export type SchedulingLimits = {
 - **Lowering one is always safe.** It's for what's made or changed from then on, and leaves what's there as it was.
 - **Raising one makes the slowest calls slower.** Working out two months of slots for 50 hosts already takes more
   computing than the free plan of Cloudflare Workers allows. The paid plan has plenty.
-- **`rowsPerChange` is a guess until it's measured** on D1, which gives a whole change 30 seconds.
-  [Stress testing](spec.md#build-order) sets it, and checks the others.
+- **`rowsPerChange` is a guess until series are built**, and [stress testing](spec.md#build-order) checks the others.
+  One event needs no such limit, since [everyone in it moves at once](spec.md#big-changes).
+- **Inviting 100 people sends 100 messages**, and each takes two queries to send. They go out after the answer. On D1's
+  free plan, which allows 50 queries a request, the rest wait for the next `app.deliverEvents()`. An app with bigger
+  classes runs it every minute, or uses D1's paid plan.
 
 Five numbers are fixed. Finding busy times quickly depends on the first two, and no app gains from changing the others:
 

@@ -2,6 +2,7 @@
 import type { Where } from "better-apps"
 import type { OneOrMore } from "./data.js"
 import type { BookingFilter, Seen } from "./options.js"
+import type { Answer } from "./records.js"
 import { attendeeModel, eventTypeHostModel } from "./schema.js"
 
 /** What the rows are that a condition is for. A place is a row of whoever booked. */
@@ -23,6 +24,10 @@ export const hostedBy = (userIds: readonly string[], where: readonly Where[] = [
     ...where
   ]
 })
+
+/** What someone answered, or that they haven't. */
+export const whereAnswer = (answer: "none" | readonly Answer[]): Where =>
+  answer === "none" ? { field: "answer", value: null } : { field: "answer", operator: "in", value: answer }
 
 /** The same condition on a place, about its event. */
 export const ofEvent = (...matches: Where[]): Where => ({ field: "eventId", matches })

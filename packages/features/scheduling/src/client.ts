@@ -44,6 +44,7 @@ const reads = [
   "listBookings",
   "getEvent",
   "listEvents",
+  "listAttendees",
   "getEventType",
   "listEventTypes",
   "listSchedules",
@@ -54,7 +55,7 @@ const reads = [
 export type ReadName = (typeof reads)[number]
 
 /** The lists that come a page at a time. */
-export type PagedName = "listBookings" | "listEvents" | "listEventTypes"
+export type PagedName = "listBookings" | "listEvents" | "listAttendees" | "listEventTypes"
 
 /** The calls that change something. */
 export type WriteName = Exclude<CallName, ReadName>
@@ -80,7 +81,7 @@ export type Read<Answer = unknown> = {
 export type SchedulingState = {
   /** By `readKey`. */
   reads: Readonly<Record<string, Read>>
-  /** What's being changed or booked now, as the ids of the bookings, events, event types and schedules. */
+  /** What's being changed or booked now, as the ids of the bookings, events, attendees, event types and schedules. */
   pending: readonly string[]
   /** Goes up with each `reset()`, when someone else signs in. */
   person: number
@@ -115,11 +116,12 @@ export function readKey(name: ReadName, input: object): string {
 
 type Answer = Record<string, unknown>
 type Row = { id?: string; viewer?: Viewer }
-type Rows = "bookings" | "events" | "eventTypes" | "schedules"
+type Rows = "bookings" | "events" | "attendees" | "eventTypes" | "schedules"
 
 const pagedRows: Partial<Record<ReadName, Rows>> = {
   listBookings: "bookings",
   listEvents: "events",
+  listAttendees: "attendees",
   listEventTypes: "eventTypes"
 }
 
@@ -168,6 +170,10 @@ function follow(data: Answer, changed: Answer): Answer {
       })
     }
   }
+  const { attendees: marked } = changed
+  if (Array.isArray(marked) && Array.isArray(data.attendees)) {
+    next.attendees = (data.attendees as Row[]).map((row) => (marked as Row[]).find(({ id }) => id === row.id) ?? row)
+  }
   return next
 }
 
@@ -188,7 +194,10 @@ const idFields = ["eventId", "bookingId", "eventTypeId", "scheduleId"] as const
 
 /** What a change is about, for `pending`. Something new has no id yet, so it goes by the name of its call. */
 function idsOf(name: WriteName, input: Answer): string[] {
-  const ids = idFields.flatMap((field) => (typeof input[field] === "string" ? [input[field]] : []))
+  const ids = [
+    ...idFields.flatMap((field) => (typeof input[field] === "string" ? [input[field]] : [])),
+    ...(name === "markAttendance" ? (input.attendees as { id: string }[]).map(({ id }) => id) : [])
+  ]
   return ids.length > 0 ? ids : [name]
 }
 
@@ -233,6 +242,8 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
     const firstPage = (input.limit as number | undefined) ?? pageSize
     const wanted = isWhole ? Infinity : Math.max(before.length, firstPage)
     let cursor = isMore ? held?.cursor : undefined
+    // What's about the whole list, such as its counts, comes with the first page.
+    let whole = isMore ? held : null
     const found: Row[] = isMore ? [...before] : []
     for (;;) {
       const left = isMore ? 0 : wanted - found.length
@@ -241,8 +252,9 @@ function createClientFor(api: Record<CallName, (input: unknown, options: CallOpt
       const has = new Set(found.map(idOfRow))
       found.push(...(page[rows] as Row[]).filter((row) => !has.has(idOfRow(row))))
       cursor = page.cursor
+      whole ??= page
       if (!cursor || isMore || found.length >= wanted) {
-        return { ...page, [rows]: found }
+        return { ...whole, cursor, [rows]: found }
       }
     }
   }

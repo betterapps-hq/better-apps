@@ -1,18 +1,38 @@
 // Rows as the records an app gets: everything in them, for its rules, its hooks and its messages. What someone who asks
 // can't see is taken out afterwards.
-import { isIn, requestIn, type BookedEvent, type Directory, type LoadedBooking, type LoadedEvent } from "./load.js"
-import { isStillOpen, whyNotCancel, whyNotReschedule } from "./notice.js"
+import {
+  as,
+  isPartOfIt,
+  requestIn,
+  seatsLeft,
+  type BookedEvent,
+  type Directory,
+  type LoadedBooking,
+  type LoadedEvent,
+  type Placed
+} from "./load.js"
+import { isStillOpen, whyNotCancel, whyNotReschedule, type Asking } from "./notice.js"
 import type {
+  Attendee,
   Booking,
   BookingEvent,
   BookingStatus,
   EndedBy,
   EventType,
   Host,
+  ProposedTime,
   Schedule,
   ScheduledEvent
 } from "./records.js"
-import type { AttendeeRow, BookingRow, ChangedBy, EventTypeHostRow, EventTypeRow, ScheduleRow } from "./schema.js"
+import type {
+  AttendeeRow,
+  BookingRow,
+  ChangedBy,
+  EventRow,
+  EventTypeHostRow,
+  EventTypeRow,
+  ScheduleRow
+} from "./schema.js"
 
 const dateOrNull = (text: string | null) => (text === null ? null : new Date(text))
 
@@ -56,7 +76,7 @@ export function toEventType(
   }
 }
 
-/** Who or what ended something, with their name. An attendee's is the one on their booking. */
+/** Who or what ended something, with their name. An attendee's is the one on their booking, when there's only one. */
 export function toEndedBy(
   { users }: Directory,
   booking: BookingRow | null,
@@ -67,11 +87,12 @@ export function toEndedBy(
     return null
   }
   const nobody = { userId: null, name: null, rule: null }
+  const known = (userId && users.get(userId)?.name) || null
   switch (changedBy) {
     case "attendee":
-      return { ...nobody, type: changedBy, userId, name: booking?.name ?? null }
+      return { ...nobody, type: changedBy, userId, name: booking ? booking.name : known }
     case "user":
-      return { ...nobody, type: changedBy, userId, name: (userId && users.get(userId)?.name) || null }
+      return { ...nobody, type: changedBy, userId, name: known }
     case "app":
       return { ...nobody, type: changedBy }
     default:
@@ -79,11 +100,16 @@ export function toEndedBy(
   }
 }
 
+type HasPlace = Pick<BookedEvent, "event" | "place">
+
+/** Whether someone has nothing any more because the whole event was cancelled. */
+const isCalledOffFor = ({ event, place }: HasPlace) => event.status === "cancelled" && isPartOfIt(place)
+
 /** The status, the reason and who ended it of someone's place, which the whole event's counts for while they're in it. */
-export function toPlaceStatus({ event, place }: BookedEvent): Pick<AttendeeRow, "reason" | "endedBy" | "endedById"> & {
+export function toPlaceStatus({ event, place }: HasPlace): Pick<AttendeeRow, "reason" | "endedBy" | "endedById"> & {
   status: BookingStatus
 } {
-  const isCalledOff = event.status === "cancelled" && isIn(place)
+  const isCalledOff = isCalledOffFor({ event, place })
   const { reason, endedBy, endedById } = isCalledOff ? event : place
   return {
     // Only a host's row is ever `replaced`.
@@ -94,31 +120,33 @@ export function toPlaceStatus({ event, place }: BookedEvent): Pick<AttendeeRow, 
   }
 }
 
+/** The time someone proposed instead, a host or someone who was invited. */
+const toProposal = ({ proposedStartTime, proposedEndTime }: AttendeeRow): ProposedTime | null =>
+  proposedStartTime && proposedEndTime ? { startTime: proposedStartTime, endTime: proposedEndTime } : null
+
 function toRequest(hosts: readonly AttendeeRow[]): BookingEvent["rescheduleRequest"] {
   const row = requestIn(hosts)
-  if (!row || (row.answer !== "maybe" && row.answer !== "no")) {
-    return null
-  }
-  const { answer, comment, proposedStartTime, proposedEndTime } = row
-  return {
-    answer,
-    comment,
-    proposedTime:
-      proposedStartTime && proposedEndTime ? { startTime: proposedStartTime, endTime: proposedEndTime } : null
-  }
+  return row?.answer === "maybe" || row?.answer === "no"
+    ? { answer: row.answer, comment: row.comment, proposedTime: toProposal(row) }
+    : null
 }
 
-function toEventRecord({ event, hosts }: LoadedEvent, directory: Directory) {
+function toEventRecord(loaded: LoadedEvent, directory: Directory) {
+  const { event, hosts, crowd } = loaded
   const { id, orgId, eventTypeId, title, description, startTime, endTime, timeZone, settings, data } = event
   const {
     location,
+    capacity,
     requiresConfirmation,
     confirmWithin,
+    minimumBookingNotice,
     minimumRescheduleNotice,
     minimumCancellationNotice,
     disableRescheduling,
     disableCancelling,
     reminders,
+    isPublic,
+    showAttendees,
     hideHostEmail
   } = settings
   return {
@@ -132,13 +160,21 @@ function toEventRecord({ event, hosts }: LoadedEvent, directory: Directory) {
     endTime,
     timeZone,
     hosts: hosts.flatMap(({ userId }) => (userId === null ? [] : [toHost(directory, userId)])),
+    coming: event.status === "cancelled" ? 0 : crowd.coming,
+    seatsLeft: seatsLeft(loaded),
+    capacity,
     requiresConfirmation,
     confirmWithin,
+    minimumBookingNotice,
     minimumRescheduleNotice,
     minimumCancellationNotice,
     disableRescheduling,
     disableCancelling,
+    opensAt: dateOrNull(settings.opensAt),
+    closesAt: dateOrNull(settings.closesAt),
     reminders,
+    isPublic,
+    showAttendees,
     hideHostEmail,
     sequence: event.lastNumber,
     data,
@@ -148,13 +184,26 @@ function toEventRecord({ event, hosts }: LoadedEvent, directory: Directory) {
 }
 
 export function toEvent(loaded: LoadedEvent, directory: Directory): ScheduledEvent {
-  const { event, place, booking } = loaded
+  const { event, maker } = loaded
   return {
     ...toEventRecord(loaded, directory),
     status: event.status,
     reason: event.reason,
-    endedBy: toEndedBy(directory, booking, event.endedBy, event.endedById),
-    booking: booking && place ? toBooking({ booking, events: [{ ...loaded, booking, place }] }) : null
+    endedBy: toEndedBy(directory, maker?.booking ?? null, event.endedBy, event.endedById),
+    booking: maker && toBooking({ booking: maker.booking, events: [as(loaded, maker)], invitationComment: null })
+  }
+}
+
+/** Whether something is still open on a date: the event is on, or its host asks for another time. */
+const isOpenIn = (loaded: BookedEvent) =>
+  isStillOpen(loaded) && (loaded.event.status === "scheduled" || requestIn(loaded.hosts) !== null)
+
+/** What can still be changed about someone's place. */
+export function toRights(loaded: BookedEvent, asking: Asking): Pick<BookingEvent, "canReschedule" | "canCancel"> {
+  const isOpen = isOpenIn(loaded)
+  return {
+    canReschedule: isOpen && whyNotReschedule(loaded, asking) === null,
+    canCancel: isOpen && whyNotCancel(loaded, asking) === null
   }
 }
 
@@ -164,28 +213,29 @@ export function toBookingEvent(
   directory: Directory,
   { now, isStaff = false }: { now: Date; isStaff?: boolean }
 ): BookingEvent {
-  const { event, hosts, place, booking } = loaded
+  const { hosts, place, booking, maker } = loaded
   const { status, reason, endedBy, endedById } = toPlaceStatus(loaded)
-  const isOpen = isStillOpen(loaded) && (event.status === "scheduled" || requestIn(hosts) !== null)
+  const endedWith = isCalledOffFor(loaded) ? (maker?.booking ?? null) : booking
   return {
     ...toEventRecord(loaded, directory),
     status,
     answerBy: status === "pending" ? place.answerBy : null,
     reason,
-    endedBy: toEndedBy(directory, booking, endedBy, endedById),
+    endedBy: toEndedBy(directory, endedWith, endedBy, endedById),
     answer: place.answer,
     comment: place.comment,
-    rescheduleRequest: isOpen ? toRequest(hosts) : null,
-    canReschedule: isOpen && whyNotReschedule(loaded, { now, isStaff }) === null,
-    canCancel: isOpen && whyNotCancel(loaded, { now, isStaff }) === null
+    proposedTime: toProposal(place),
+    attended: place.attended,
+    rescheduleRequest: isOpenIn(loaded) && !booking.isInvited ? toRequest(hosts) : null,
+    ...toRights(loaded, { now, isStaff })
   }
 }
 
 /** The one a booking has when its dates have several. */
-const firstOf: readonly BookingStatus[] = ["confirmed", "pending", "declined", "cancelled"]
+const firstOf: readonly BookingStatus[] = ["confirmed", "pending", "invited", "declined", "cancelled"]
 
-export function toBooking({ booking, events }: LoadedBooking): Booking {
-  const { id, userId, name, email, timeZone, additionalFields, createdAt } = booking
+export function toBooking({ booking, events, invitationComment }: LoadedBooking): Booking {
+  const { id, userId, name, email, timeZone, isInvited, additionalFields, createdAt } = booking
   const updated = [booking.updatedAt, ...events.map(({ place }) => place.updatedAt)]
   const statuses = events.map((event) => toPlaceStatus(event).status)
   const waiting = events[statuses.indexOf("pending")]
@@ -198,8 +248,33 @@ export function toBooking({ booking, events }: LoadedBooking): Booking {
     name,
     email,
     timeZone,
+    isInvited,
+    invitationComment,
     additionalFields,
     createdAt,
     updatedAt: new Date(Math.max(...updated.map((date) => date.getTime())))
+  }
+}
+
+/** Someone in an event, as its hosts and managers see them. */
+export function toAttendee(event: EventRow, { place, booking }: Placed): Attendee {
+  const { status } = toPlaceStatus({ event, place })
+  const { answer, comment, answeredAt, answerBy, attended } = place
+  const { name, userId, email, timeZone, isInvited } = booking
+  return {
+    id: place.id,
+    name,
+    status,
+    bookingId: booking.id,
+    userId,
+    email,
+    timeZone,
+    isInvited,
+    answer,
+    comment,
+    proposedTime: toProposal(place),
+    answeredBefore: answer !== null && answeredAt === null,
+    answerBy: status === "pending" ? answerBy : null,
+    attended
   }
 }

@@ -57,6 +57,8 @@ type EventTypeInput<Time> = {
   hours?: WeeklyHours | null | undefined
   opensAt?: Time | null | undefined
   closesAt?: Time | null | undefined
+  /** The most people at one time. Each time is for one booking, unless it's given. */
+  capacity?: number | null | undefined
   /** Whether a booking waits for a host to say yes. */
   requiresConfirmation?: boolean | undefined
   /** The minutes a host has to answer. Until the start, unless it's given. */
@@ -67,6 +69,8 @@ type EventTypeInput<Time> = {
   disableCancelling?: boolean | undefined
   reminders?: readonly Reminder[] | undefined
   isPublic?: boolean | undefined
+  /** Whether the people in one see each other's names. */
+  showAttendees?: boolean | undefined
   isPaused?: boolean | undefined
   hideHostEmail?: boolean | undefined
 }
@@ -101,6 +105,8 @@ export type EventTypeTimesInput<Time = When> = {
   to: Time
   /** Only the slots this host would take. For hosts and managers. */
   hostId?: string | undefined
+  /** Members of the organization who come along, and who all have to be free. */
+  attendeeIds?: readonly string[] | undefined
   /** The booking that moves, so its own time doesn't block it. */
   bookingId?: string | undefined
   /** Which of its dates moves, when it has several. */
@@ -113,6 +119,7 @@ export type PeopleTimesInput<Time = When> = {
   userIds: readonly string[]
   eventTypeId?: undefined
   hostId?: undefined
+  attendeeIds?: undefined
   bookingId?: undefined
   eventId?: undefined
   key?: undefined
@@ -129,17 +136,36 @@ export type PersonInput =
   | { userId: string; name?: undefined; email?: undefined }
   | { userId?: undefined; name: string; email?: string | undefined }
 
-export type BookInput<Fields = { additionalFields?: Record<string, unknown> }, Time = When> = {
+type OpenSlot<Time> = {
   eventTypeId: string
+  eventId?: undefined
   startTime: Time
   hostId?: string | undefined
+  /** Members of the organization who come along. Each of them gets a booking of their own. */
+  attendeeIds?: readonly string[] | undefined
+}
+
+type PlaceInEvent<Time> = {
+  eventId: string
+  eventTypeId?: undefined
+  /** The start that was shown, so nobody signs up for a time they haven't seen. */
+  startTime?: Time | undefined
+  hostId?: undefined
+  attendeeIds?: undefined
+}
+
+/** Books an open slot of an event type, or a place in an event that's on the calendar. */
+export type BookInput<Fields = { additionalFields?: Record<string, unknown> }, Time = When> = (
+  | OpenSlot<Time>
+  | PlaceInEvent<Time>
+) & {
   /** What a signed-in person's provider has, unless it's typed. Someone without an account has to type both. */
   name?: string | undefined
   email?: string | undefined
   timeZone?: string | undefined
   /** Books for someone else. For hosts, managers and server code. */
   person?: PersonInput | undefined
-  /** Books over whatever is in the way. For hosts, managers and server code. */
+  /** Books over whatever is in the way, and past the seats. For hosts, managers and server code. */
   allowConflicts?: boolean | undefined
   /** Sent twice with the same one, it's booked once. */
   idempotencyKey?: string | undefined
@@ -173,13 +199,16 @@ export type RequestRescheduleInput<Time = When> = {
 
 export type CancelBookingInput = BookingRef & { reason?: string | undefined }
 
-export type AnswerBookingEventInput = BookingRef & {
-  eventId: string
-  /** Keeps the time when a host has asked for another. */
-  answer: "yes"
+export type AnswerInvitationInput<Time = When> = BookingRef & {
+  answer: Answer
   comment?: string | undefined
+  /** Another time they'd like, with a `maybe` or a `no`. It's as long as the event unless it has an `endTime`. */
+  proposedTime?: { startTime: Time; endTime?: Time | undefined } | undefined
   timeZone?: string | undefined
 }
+
+/** The same for one date. Someone who booked it can say `yes`, which keeps the time when a host asked for another. */
+export type AnswerBookingEventInput<Time = When> = AnswerInvitationInput<Time> & { eventId: string }
 
 export type AnswerRequestInput = {
   bookingId: string
@@ -190,20 +219,24 @@ export type AnswerRequestInput = {
   reason?: string | undefined
 }
 
-export type UpdateEventInput<Data = { data?: Record<string, unknown> }, Time = When> = {
-  eventId: string
-  /** Brings back a cancelled event. */
-  status?: "scheduled" | undefined
-  /** Everyone who hosts it from now on. */
-  hosts?: readonly { userId: string }[] | undefined
+type EventInput<Time> = {
+  title: string
   /** A moment, or local time such as `2027-01-12T18:00`, which is read in the event's `timeZone`. */
-  startTime?: Time | undefined
+  startTime: Time
+  /** Who hosts it. */
+  hosts?: readonly { userId: string }[] | undefined
   durationMinutes?: number | undefined
+  /** The first host's own, unless it's given. */
   timeZone?: string | undefined
-  title?: string | undefined
   description?: string | null | undefined
   location?: string | null | undefined
-  /** For the next time whoever booked moves it. What they booked already stays as it is. */
+  /** The most people it takes. */
+  capacity?: number | null | undefined
+  /** When people can sign up. */
+  opensAt?: Time | null | undefined
+  closesAt?: Time | null | undefined
+  minimumBookingNotice?: number | undefined
+  /** Whether someone who signs up waits for a host to say yes. */
   requiresConfirmation?: boolean | undefined
   confirmWithin?: number | null | undefined
   minimumRescheduleNotice?: number | undefined
@@ -211,9 +244,56 @@ export type UpdateEventInput<Data = { data?: Record<string, unknown> }, Time = W
   disableRescheduling?: boolean | undefined
   disableCancelling?: boolean | undefined
   reminders?: readonly Reminder[] | undefined
+  isPublic?: boolean | undefined
+  /** Whether the people in it see each other's names. */
+  showAttendees?: boolean | undefined
   hideHostEmail?: boolean | undefined
+}
+
+/** An event for people to sign up for. Whoever makes it hosts it, unless `hosts` names others. */
+export type CreateEventInput<Data = { data?: Record<string, unknown> }, Time = When> = EventInput<Time> &
+  Data & {
+    /** Which organization it's for. Only for the app's own server code. */
+    orgId?: string | null | undefined
+  }
+
+export type UpdateEventInput<Data = { data?: Record<string, unknown> }, Time = When> = {
+  eventId: string
+  /** Brings back a cancelled event. */
+  status?: "scheduled" | undefined
   reason?: string | undefined
-} & Partial<Data>
+} & Partial<EventInput<Time> & Data>
+
+export type InviteInput = {
+  eventId: string
+  /** Members of the organization, or anyone with an address. */
+  people: readonly (
+    | { userId: string; name?: undefined; email?: undefined }
+    | { userId?: undefined; name?: string | undefined; email: string }
+  )[]
+  /** For everyone in this call. */
+  comment?: string | undefined
+}
+
+export type ListAttendeesInput = PageInput & {
+  eventId: string
+  /** The caller's own booking's, when they have no account. */
+  key?: string | undefined
+  /** Everyone who's in it or was invited, unless it's given. For hosts and managers, as is what follows. */
+  status?: OneOrMore<BookingStatus> | undefined
+  /** `none` finds whoever was invited and hasn't said anything. */
+  answer?: OneOrMore<Answer> | "none" | undefined
+  /** `none` finds whoever nobody has marked. */
+  attended?: boolean | "none" | undefined
+  /** Text in a name, or in an address for hosts and managers. */
+  search?: string | undefined
+}
+
+export type MarkAttendanceInput = {
+  eventId: string
+  /** The `id` of each attendee, and whether they came. `null` takes a mark back. */
+  attendees: readonly { id: string; attended: boolean | null }[]
+}
 
 type ListInput<Data extends MaybeSchema> = PageInput & {
   /** Now, unless it's given. */
@@ -243,5 +323,7 @@ export type ListBookingsInput<
 > = ListInput<Data> & {
   eventId?: string | undefined
   status?: OneOrMore<BookingStatus> | undefined
+  /** `none` finds the invitations that nobody has answered. */
+  answer?: OneOrMore<Answer> | "none" | undefined
   additionalFields?: DataFilter<Fields> | undefined
 }

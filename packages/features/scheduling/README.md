@@ -1,12 +1,13 @@
 # @better-apps/scheduling
 
-Lets people book time with each other. Hosts set the hours they can be booked and make event types, such as "Intro
-call". Visitors see which times are open, book one with or without an account, and move or cancel it later. An open time
-is never booked twice. Scheduling decides which times are open and what happens when something moves. The app decides
-who may do what, sends the emails and draws the screens.
+Lets people book time with each other, and sign up for classes. Hosts set the hours they can be booked and make event
+types, such as "Intro call", or put a class on the calendar. Visitors see which times are open, book one with or without
+an account, and move or cancel it later. An open time is never booked twice, and a class never has more people than
+seats. Scheduling decides which times are open and what happens when something moves. The app decides who may do what,
+sends the emails and draws the screens.
 
-**So far, people book calls and appointments, one at a time.** The [spec](docs/spec.md) covers the whole design, and its
-[build order](docs/spec.md#build-order) says what's still to come: classes, repeating, waitlists and rooms.
+**So far, people book one time or one class at a time.** The [spec](docs/spec.md) covers the whole design, and its
+[build order](docs/spec.md#build-order) says what's still to come: repeating, waitlists and rooms.
 
 ## Usage
 
@@ -127,17 +128,64 @@ await client.scheduling.createEventType({
 
 [Who hosts](docs/spec.md#who-hosts) has the rest.
 
+## Classes and seats
+
+A host puts an event on the calendar, and people sign up for it:
+
+```ts
+const { event } = await client.scheduling.createEvent({
+  title: "Beginner epee",
+  startTime: "2027-01-05T18:00",
+  timeZone: "Europe/London",
+  durationMinutes: 60,
+  capacity: 12,
+  isPublic: true
+})
+await client.scheduling.book({ eventId: event.id, name: "Sam Reyes", email: "sam@client.example" })
+```
+
+- **`capacity` is the most people it takes.** The next one is `FULL`. A host or manager can still add someone with
+  `person` and `allowConflicts: true`.
+- **An event type can have a `capacity` too**, such as 5 for office hours. Several people can then book the same time,
+  and each slot has its `seatsLeft`.
+- **A class stays on the calendar when people leave.** A time that people booked themselves is free again once the last
+  one has.
+- `updateEvent` moves it with everyone in it, and `cancelEvent` cancels it for all of them. The app hears of it once,
+  with everyone to tell in `people`.
+
+### Inviting people
+
+```ts
+const { bookings, alreadyIn } = await client.scheduling.invite({
+  eventId: event.id,
+  people: [{ userId: "grace" }, { name: "Alan", email: "alan@client.example" }],
+  comment: "Bring your own mask"
+})
+```
+
+- **Each person answers `yes`, `no` or `maybe`** with `answerInvitation`, from their account or with their booking's
+  `key`. Only a yes takes a seat. With a no or a maybe, they can propose another time.
+- **`attendeeIds` in `getAvailability` and `book` brings colleagues along.** It finds a time when they're all free, and
+  gives each of them a booking of their own, which they can still say no to.
+- **`listAttendees` has who's in an event**, with their answers, and how many there are of each. Other people in it only
+  see names, and only with `showAttendees`.
+- **`markAttendance` says who came**, and `attended: null` takes that back.
+
+[Seats](docs/spec.md#seats), [invitations](docs/spec.md#invitations-and-answers) and
+[attendance](docs/spec.md#attendance) have the rest.
+
 ## Bookings
 
-| Call                 | Who                      | Does                                                                                     |
-| -------------------- | ------------------------ | ---------------------------------------------------------------------------------------- |
-| `book`               | Whoever can see it       | Books an open time. With `person`, a host or manager books for someone else              |
-| `updateBooking`      | Whoever booked, or hosts | Corrects the `name`, `email`, `timeZone` or `additionalFields`                           |
-| `rescheduleBooking`  | Whoever booked, or hosts | Moves it to another open time                                                            |
-| `requestReschedule`  | Hosts                    | Asks whoever booked to move: `maybe` keeps the time until they answer, and `no` frees it |
-| `answerBookingEvent` | Whoever booked           | Keeps the time, after a host asked for another                                           |
-| `answerRequest`      | Hosts                    | Confirms or declines a booking that [waits for an answer](#when-a-host-has-to-confirm)   |
-| `cancelBooking`      | Whoever booked, or hosts | Cancels all of it. `cancelBookingEvent` cancels one date                                 |
+| Call                 | Who                      | Does                                                                                               |
+| -------------------- | ------------------------ | -------------------------------------------------------------------------------------------------- |
+| `book`               | Whoever can see it       | Books an open time, or a place in a class. With `person`, a host or manager books for someone else |
+| `updateBooking`      | Whoever booked, or hosts | Corrects the `name`, `email`, `timeZone` or `additionalFields`                                     |
+| `rescheduleBooking`  | Whoever booked, or hosts | Moves it to another open time                                                                      |
+| `requestReschedule`  | Hosts                    | Asks whoever booked to move: `maybe` keeps the time until they answer, and `no` frees it           |
+| `answerBookingEvent` | Whoever booked           | Keeps the time, after a host asked for another                                                     |
+| `answerInvitation`   | Whoever was invited      | Says `yes`, `no` or `maybe` to an invitation                                                       |
+| `answerRequest`      | Hosts                    | Confirms or declines a booking that [waits for an answer](#when-a-host-has-to-confirm)             |
+| `cancelBooking`      | Whoever booked, or hosts | Cancels all of it. `cancelBookingEvent` cancels one date                                           |
 
 - **Managers can do what hosts can.** `canManage` says who they are.
 - **A time someone else just took is `TAKEN`.** The hooks load the open times again, so the page shows what's left.
@@ -195,18 +243,19 @@ function BookCall({ eventTypeId, month }: BookCallProps) {
 }
 ```
 
-| Hook                                                                            | Reads                                           | Does                                                                                     |
-| ------------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `useAvailability({ eventTypeId, from, to, timeZone?, hostId?, bookingId?, … })` | `slots` and `days`                              | `book`                                                                                   |
-| `useAvailability({ userIds, from, to, timeZone?, durationMinutes? })`           | `slots` and `days`, when they're all free       |                                                                                          |
-| `useBooking({ bookingId, key? })`                                               | `booking`, `events` and `viewer`                | `reschedule`, `requestReschedule`, `update`, `cancel`, `confirm`, `decline` and `answer` |
-| `useBookings({ from?, to?, search?, status?, … })`                              | `bookings`, a page at a time                    | `confirm`, `decline` and `cancel`                                                        |
-| `useEvent(eventId)`                                                             | `event` and `viewer`                            | `update` and `cancel`                                                                    |
-| `useEvents({ from?, to?, search?, data?, … })`                                  | `events`, all of them with `from` and `to`      | `update` and `cancel`                                                                    |
-| `useEventType(eventTypeId)`                                                     | `eventType` and `viewer`                        | `update`                                                                                 |
-| `useEventTypes({ isArchived? })`                                                | `eventTypes`, a page at a time, and `canCreate` | `create`                                                                                 |
-| `useSchedules(userId?)`                                                         | `schedules` and `canManage`                     | `create`, `update` and `remove`                                                          |
-| `useSchedule(scheduleId)`                                                       | `schedule` and `canManage`                      | `update` and `remove`                                                                    |
+| Hook                                                                            | Reads                                                       | Does                                                                                     |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `useAvailability({ eventTypeId, from, to, timeZone?, hostId?, bookingId?, … })` | `slots` and `days`                                          | `book`                                                                                   |
+| `useAvailability({ userIds, from, to, timeZone?, durationMinutes? })`           | `slots` and `days`, when they're all free                   |                                                                                          |
+| `useBooking({ bookingId, key? })`                                               | `booking`, `events` and `viewer`                            | `reschedule`, `requestReschedule`, `update`, `cancel`, `confirm`, `decline` and `answer` |
+| `useBookings({ from?, to?, search?, status?, … })`                              | `bookings`, a page at a time                                | `confirm`, `decline` and `cancel`                                                        |
+| `useEvent(eventId)`                                                             | `event` and `viewer`                                        | `book`, `invite`, `update` and `cancel`                                                  |
+| `useEvents({ from?, to?, search?, data?, … })`                                  | `events`, all of them with `from` and `to`, and `canCreate` | `create`, `update` and `cancel`                                                          |
+| `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })`     | `attendees`, a page at a time, and `counts`                 | `mark`                                                                                   |
+| `useEventType(eventTypeId)`                                                     | `eventType` and `viewer`                                    | `update`                                                                                 |
+| `useEventTypes({ isArchived? })`                                                | `eventTypes`, a page at a time, and `canCreate`             | `create`                                                                                 |
+| `useSchedules(userId?)`                                                         | `schedules` and `canManage`                                 | `create`, `update` and `remove`                                                          |
+| `useSchedule(scheduleId)`                                                       | `schedule` and `canManage`                                  | `update` and `remove`                                                                    |
 
 - **Reading** gives `state` (`idle`, `loading`, `ready` or `error`), `error`, `isRefreshing` and `refresh`. Passing
   `null` waits. When someone goes to another month, the last one stays on screen until the next is there.
@@ -227,7 +276,7 @@ All of these are optional. [Options](docs/options.md) has the type of everything
 | Rule                                     | Says                                                              | Without it                      |
 | ---------------------------------------- | ----------------------------------------------------------------- | ------------------------------- |
 | `canManage`                              | Who makes and changes event types and events                      | People, for what only they host |
-| `canView`                                | Who sees event types that aren't public                           | The organization's members      |
+| `canView`                                | Who sees event types and events that aren't public                | The organization's members      |
 | `canViewBooking`                         | Which bookings someone sees besides their own and those they host | None                            |
 | `canBook`                                | Who can book it                                                   | Whoever sees it                 |
 | `canBookWhenShared`                      | Whether a [short link](../short-links/README.md) lets them book   | It doesn't                      |
@@ -236,8 +285,8 @@ All of these are optional. [Options](docs/options.md) has the type of everything
 `canView` and `canViewBooking` can answer with a filter in place of yes or no, such as `{ hostId: teamOf(actor) }` for a
 team lead who sees their team's bookings, so the database finds only those.
 
-`data` has schemas for what the app keeps with an `eventType` and an `event`, `defaults` has what a new event type
-starts with, and `limits` the most of everything.
+`data` has schemas for what the app keeps with an `eventType` and an `event`, `defaults` has what a new event type or
+event starts with, and `limits` the most of everything.
 
 ### Checks before a call
 
@@ -273,8 +322,11 @@ Scheduling sends no emails. It tells the app what happened, with everything an e
 | `booking.updated`                                             | Anything about it changed. `changed` says what                                                                                                        |
 | `booking.rescheduled`                                         | It moved. This comes besides `booking.updated`                                                                                                        |
 | `booking.rescheduleRequested`                                 | A host asked whoever booked to move                                                                                                                   |
-| `attendee.answered`                                           | Whoever booked kept the time                                                                                                                          |
+| `attendee.answered`                                           | Someone answered an invitation, or whoever booked kept the time                                                                                       |
 | `booking.cancelled`                                           | It was cancelled. `endedBy` says who or what did it                                                                                                   |
+| `event.created`                                               | A host put an event on the calendar. `book` doesn't send it                                                                                           |
+| `attendee.invited`                                            | A host invited someone. Each person has their own, with the host's `comment`                                                                          |
+| `attendance.marked`                                           | A host said who came                                                                                                                                  |
 | `event.updated`, `event.rescheduled`, `event.cancelled`       | A host changed the event itself. Bringing one back is an update, with `status` in `changed`. So is another host, with `addedHosts` and `removedHosts` |
 | `event.reminder`                                              | A reminder is due, from the event type's `reminders`                                                                                                  |
 | `eventType.created`, `eventType.updated`, `eventType.removed` | An event type changed                                                                                                                                 |

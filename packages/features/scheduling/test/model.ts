@@ -40,6 +40,8 @@ export type ModelEvent = {
   hosts: Map<string, number>
   /** Whoever booked it, when they have an account. */
   bookedBy: string | null
+  /** Whether someone with an account is coming too, when several people can. */
+  hasPlace?: (userId: string) => boolean
   start: number
   /** When it's over unless a host confirms it, in milliseconds. */
   answerBy: number | null
@@ -176,7 +178,7 @@ export function modelOf(first: number, last: number, defaults: ReadonlyMap<strin
   const busyOf = (userId: string, leaveOut: ModelEvent | null) => [
     ...events
       .filter((event) => event !== leaveOut)
-      .flatMap(({ eventType, hosts, bookedBy, start }) => [
+      .flatMap(({ eventType, hosts, bookedBy, start, hasPlace }) => [
         ...(hosts.has(userId)
           ? [
               {
@@ -185,7 +187,7 @@ export function modelOf(first: number, last: number, defaults: ReadonlyMap<strin
               }
             ]
           : []),
-        ...(bookedBy === userId ? [{ start, end: start + eventType.durationMinutes }] : [])
+        ...(bookedBy === userId || hasPlace?.(userId) ? [{ start, end: start + eventType.durationMinutes }] : [])
       ]),
     ...outside
       .filter((busy) => busy.userId === userId)
@@ -329,10 +331,25 @@ export function modelOf(first: number, last: number, defaults: ReadonlyMap<strin
           : []
       return fair.length > 0 ? fair : startsOf(eventType, { fixed, groups }, asked, asking)
     },
-    /** Where an event can move to. It keeps its hosts, so they all have to be free. */
-    startsToMove(event: ModelEvent, asked: readonly [number, number], asking: Asking): number[] {
+    /**
+     * Where an event can move to. It keeps its hosts, so they all have to be free. When others keep its old time, the
+     * hosts still have that on.
+     */
+    startsToMove(
+      event: ModelEvent,
+      asked: readonly [number, number],
+      asking: Asking,
+      { isKept = false }: { isKept?: boolean } = {}
+    ): number[] {
       const hosts = [...event.hosts.keys()].map((userId) => hostOf(event.eventType, userId))
-      return startsOf(event.eventType, { fixed: hosts, groups: [] }, asked, { ...asking, leaveOut: event })
+      const leaveOut = isKept ? null : event
+      return startsOf(event.eventType, { fixed: hosts, groups: [] }, asked, { ...asking, leaveOut })
+    },
+    /** Whether someone can still get into an event that's there, by when it is. */
+    isInWindow({ start, eventType }: ModelEvent, timeZone: string, { now, isStaff }: Asking): boolean {
+      const lastDate = dateAt(timeZone, Math.floor(now / 60_000)) + eventType.availableDaysInFuture
+      const isSoonEnough = start * 60_000 >= now + eventType.minimumBookingNotice * 60_000
+      return start * 60_000 > now && (isStaff || (isSoonEnough && dateAt(timeZone, start) <= lastDate))
     },
     /** Who should get a booking. */
     hostsFor(eventType: ModelEventType, start: number, asking: Asking): string[] {
@@ -341,6 +358,11 @@ export function modelOf(first: number, last: number, defaults: ReadonlyMap<strin
       return [...fixed, ...groups.map((group) => inTurn(eventType, group).find(canHost)!)].map(({ userId }) => userId)
     },
     /** The stretches when some people are all free. */
+    /** Who hosts every event of a type: the fixed ones, and whoever is the only one in a group. */
+    alwaysHosting(eventType: ModelEventType): string[] {
+      const { fixed, groups } = teamOf(eventType)
+      return [...fixed, ...groups.filter((group) => group.length === 1).flat()].map(({ userId }) => userId)
+    },
     sharedTimes(userIds: readonly string[], [from, to]: readonly [number, number]) {
       const free = new Uint8Array(last - first).fill(1)
       for (const userId of userIds) {

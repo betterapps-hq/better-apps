@@ -79,6 +79,43 @@ describe("before hooks", () => {
     ])
   })
 
+  it("run before a class is made, answered and marked too", async () => {
+    const seen: string[] = []
+    const say =
+      (name: string) =>
+      <Input extends object>({ input }: { input: Input }) => {
+        seen.push(name)
+        return input
+      }
+    const test = setup({
+      hooks: {
+        before: {
+          createEvent: say("createEvent"),
+          invite: say("invite"),
+          answerInvitation: say("answerInvitation"),
+          markAttendance: say("markAttendance"),
+          book: say("book")
+        }
+      }
+    })
+    const maya = test.as("maya")
+    const { event } = await test.api.createEvent({ title: "Class", startTime: ten, durationMinutes: 60 }, maya)
+    const eventId = event.id
+    await test.api.invite({ eventId, people: [{ userId: "sam" }] }, maya).catch(() => null)
+    const { bookings } = await test.api.invite({ eventId, people: [{ userId: "priya" }] }, maya)
+    await test.api.answerInvitation({ bookingId: bookings[0]!.id, answer: "yes" }, test.as("priya"))
+    const { attendees } = await test.api.listAttendees({ eventId }, maya)
+    await test.api.markAttendance({ eventId, attendees: [{ id: attendees[0]!.id, attended: true }] }, maya)
+    await test.api.book({ eventId, person: visitor }, maya)
+    expect(seen.filter((name, index) => seen.indexOf(name) === index)).toEqual([
+      "createEvent",
+      "invite",
+      "answerInvitation",
+      "markAttendance",
+      "book"
+    ])
+  })
+
   it("have the app's own fields as its schema returned them, and can change those too", async () => {
     const minutes = z.object({ minutes: z.string().transform(Number), source: z.string().default("web") })
     type Minutes = { data?: { minutes: number; source: string } | undefined }

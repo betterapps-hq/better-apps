@@ -539,6 +539,7 @@ describe("fifty hosts", () => {
     for (const call of calls) {
       taken.push((await counted<unknown>(call)).queries)
     }
-    expect(taken.filter((queries) => queries > 45)).toEqual([])
+    // That leaves two for finding out who's signed in.
+    expect(taken.filter((queries) => queries > 48)).toEqual([])
   })
 })

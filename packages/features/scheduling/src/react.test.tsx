@@ -170,8 +170,8 @@ describe("useAvailability for people", () => {
       { userIds: ["maya", "theo"], ...day("2027-01-05") }
     )
     expect(view.result.current.slots).toEqual([
-      { startTime: "2027-01-05T09:00:00.000Z", endTime: ten, eventTypeId: null },
-      { startTime: eleven, endTime: "2027-01-05T17:00:00.000Z", eventTypeId: null }
+      { startTime: "2027-01-05T09:00:00.000Z", endTime: ten, eventTypeId: null, seatsLeft: null },
+      { startTime: eleven, endTime: "2027-01-05T17:00:00.000Z", eventTypeId: null, seatsLeft: null }
     ])
     expect(view.result.current.days).toMatchObject([{ date: "2027-01-05", slots: [{}, {}] }])
     view.rerender({ userIds: ["maya", "theo"], ...day("2027-01-05"), durationMinutes: 60 })
@@ -417,6 +417,101 @@ describe("lists", () => {
     await act(async () => result.current.cancel(dragged))
     await settled(view)
     expect(result.current.events).toHaveLength(51)
+  })
+})
+
+describe("a class", () => {
+  const maya = "maya"
+  const openClass = async (settings: object = {}) => {
+    const test = setup()
+    const input = { title: "Beginner epee", startTime: ten, durationMinutes: 60, isPublic: true, ...settings }
+    const { event } = await test.api.createEvent(input, test.as(maya))
+    return { test, eventId: event.id }
+  }
+
+  it("is made in a list, and someone signs up for it on its own page", async () => {
+    const test = setup()
+    const list = await page(test, maya).show(() => hooks.useEvents({ from: january.from, to: january.to }))
+    expect(list.result.current).toMatchObject({ events: [], canCreate: true })
+    const input = { title: "Beginner epee", startTime: ten, durationMinutes: 60, capacity: 2, isPublic: true }
+    const made = await act(async () => list.result.current.create(input))
+    const eventId = made!.event.id
+    await settled(list)
+    expect(list.result.current.events).toMatchObject([{ id: eventId, title: "Beginner epee", seatsLeft: 2 }])
+
+    const { show, asked } = page(test)
+    const { result } = await show(() => hooks.useEvent(eventId))
+    expect(result.current.viewer).toMatchObject({ canBook: true, isHost: false })
+    asked()
+    const booked = await act(async () => result.current.book({ ...visitor }))
+    expect(booked).toMatchObject({ booking: { status: "confirmed" }, events: [{ id: eventId }] })
+    expect(asked()[0]).toBe("POST /bookings")
+    await waitFor(() => expect(result.current.event).toMatchObject({ coming: 1, seatsLeft: 1 }))
+  })
+
+  it("isn't booked for a time that changed since the page was loaded", async () => {
+    const { test, eventId } = await openClass()
+    const { result } = await page(test).show(() => hooks.useEvent(eventId))
+    await test.api.updateEvent({ eventId, startTime: eleven }, test.as(maya))
+    await act(async () => expect(await result.current.book({ ...visitor })).toBeNull())
+    expect(result.current.writeError).toMatchObject({ code: "CONFLICT" })
+    await waitFor(() => expect(result.current.event?.startTime).toBe(eleven))
+  })
+
+  it("asks a long list of people in groups, and says who's coming and who came", async () => {
+    const { test, eventId } = await openClass()
+    const { show, asked } = page(test, maya)
+    const event = await show(() => hooks.useEvent(eventId))
+    const list = await show((filter: { status?: "invited" }) => hooks.useAttendees({ eventId }, filter), {})
+    expect(list.result.current).toMatchObject({ attendees: [], counts: { status: { invited: 0 } } })
+    asked()
+    const people = Array.from({ length: 130 }, (_, index) => ({ email: `p${index}@client.test` }))
+    const invited = await act(async () => event.result.current.invite({ people: [...people, { userId: "priya" }] }))
+    expect(invited).toMatchObject({ alreadyIn: [] })
+    expect(invited?.bookings).toHaveLength(131)
+    expect(asked().filter((request) => request === "POST /events/:id/invitations")).toHaveLength(2)
+    await settled(list)
+    expect(list.result.current.counts?.status.invited).toBe(131)
+    expect(list.result.current.hasMore).toBe(true)
+    await act(async () => list.result.current.loadMore())
+    expect(list.result.current.attendees.length).toBeGreaterThan(50)
+
+    // Everyone on the page, in one click.
+    const shown = list.result.current.attendees
+    const marked = await act(async () => list.result.current.mark(shown, true))
+    expect(marked?.attendees).toHaveLength(shown.length)
+    await settled(list)
+    expect(list.result.current.counts?.attended).toMatchObject({ true: shown.length })
+    await act(async () => list.result.current.mark(shown[0]!, null))
+    await settled(list)
+    expect(list.result.current.counts?.attended).toMatchObject({ true: shown.length - 1 })
+  })
+
+  it("stops at the first group of invitations that's refused, and says why", async () => {
+    const { test, eventId } = await openClass({ capacity: 2 })
+    const { result } = await page(test, "sam").show(() => hooks.useEvent(eventId))
+    await act(async () => expect(await result.current.invite({ people: [{ email: "p@client.test" }] })).toBeNull())
+    expect(result.current.writeError).toMatchObject({ code: "FORBIDDEN" })
+    const attendees = await page(test, "sam").show(() => hooks.useAttendees({ eventId }))
+    await act(async () => expect(await attendees.result.current.mark({ id: "nobody" }, true)).toBeNull())
+    expect(attendees.result.current.writeError).not.toBeNull()
+    expect((await page(test, "sam").show(() => hooks.useAttendees(null))).result.current.state).toBe("idle")
+  })
+
+  it("takes the answer of someone who was invited, from the link they got", async () => {
+    const { test, eventId } = await openClass({ capacity: 2 })
+    const { bookings } = await test.api.invite({ eventId, people: [{ email: "ann@client.test" }] }, test.as(maya))
+    const bookingId = bookings[0]!.id
+    const { keys } = await test.api.getBookingKeys({ bookingIds: [bookingId] })
+    const { show, asked } = page(test)
+    const { result } = await show(() => hooks.useBooking({ bookingId, key: keys[bookingId]! }))
+    expect(result.current).toMatchObject({ booking: { status: "invited" }, viewer: { mustAnswer: true } })
+    asked()
+    await act(async () => result.current.answer({ answer: "yes", comment: "Can't wait" }))
+    expect(asked()[0]).toBe("PUT /bookings/:id/answer")
+    expect(result.current).toMatchObject({ booking: { status: "confirmed" }, viewer: { mustAnswer: false } })
+    await act(async () => result.current.answer({ answer: "no" }))
+    expect(result.current).toMatchObject({ booking: { status: "invited" } })
   })
 })
 

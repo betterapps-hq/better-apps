@@ -1,17 +1,23 @@
 // What each call takes and answers, typed by the app's own schemas.
 import type { ShownBooking } from "./access.js"
+import type { AttendeePage } from "./attendees.js"
 import type {
   AnswerBookingEventInput,
+  AnswerInvitationInput,
   AnswerRequestInput,
   BookInput,
   BookingRef,
   CancelBookingInput,
+  CreateEventInput,
   CreateEventTypeInput,
   CreateScheduleInput,
   GetAvailabilityInput,
+  InviteInput,
+  ListAttendeesInput,
   ListBookingsInput,
   ListEventsInput,
   ListEventTypesInput,
+  MarkAttendanceInput,
   RequestRescheduleInput,
   RescheduleBookingInput,
   UpdateBookingInput,
@@ -20,7 +26,17 @@ import type {
   UpdateScheduleInput
 } from "./callInputs.js"
 import type { DataInput, DataOf, MaybeSchema } from "./data.js"
-import type { Booking, BookingEvent, EventType, Overlap, Schedule, ScheduledEvent, Slot, Viewer } from "./records.js"
+import type {
+  Attendee,
+  Booking,
+  BookingEvent,
+  EventType,
+  Overlap,
+  Schedule,
+  ScheduledEvent,
+  Slot,
+  Viewer
+} from "./records.js"
 import type { RemovalStep } from "./removePeople.js"
 
 type BookingAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = Omit<ShownBooking, "booking" | "events"> & {
@@ -53,11 +69,33 @@ export type SchedulingCalls<
   getAvailability: Call<GetAvailabilityInput, { slots: Slot[] }>
   listEvents: Call<
     ListEventsInput<Data> | undefined,
-    { events: (ScheduledEvent<DataOf<Data>, DataOf<Fields>> & { viewer: Viewer })[]; cursor: string | null }
+    {
+      events: (ScheduledEvent<DataOf<Data>, DataOf<Fields>> & { viewer: Viewer })[]
+      /** Whether the caller can make an event that they host themselves. */
+      canCreate: boolean
+      cursor: string | null
+    }
+  >
+  createEvent: Call<
+    CreateEventInput<DataInput<Data, "data">>,
+    EventAnswer<Data, Fields> & {
+      /** What its hosts already have at that time. */
+      overlaps: Overlap[]
+    }
   >
   getEvent: Call<{ eventId: string }, EventAnswer<Data, Fields>>
   updateEvent: Call<UpdateEventInput<DataInput<Data, "data">>, EventAnswer<Data, Fields> & { overlaps: Overlap[] }>
   cancelEvent: Call<{ eventId: string; reason?: string | undefined }, EventAnswer<Data, Fields>>
+  invite: Call<
+    InviteInput,
+    {
+      bookings: Booking<DataOf<Fields>>[]
+      /** Who had a place or an invitation before, as they were sent. They aren't told again. */
+      alreadyIn: InviteInput["people"][number][]
+    }
+  >
+  listAttendees: Call<ListAttendeesInput, AttendeePage>
+  markAttendance: Call<MarkAttendanceInput, { attendees: Attendee[] }>
   listBookings: Call<
     ListBookingsInput<Data, Fields> | undefined,
     { bookings: BookingAnswer<Data, Fields>[]; cursor: string | null }
@@ -86,6 +124,7 @@ export type SchedulingCalls<
   requestReschedule: Call<RequestRescheduleInput, BookingAnswer<Data, Fields>>
   cancelBookingEvent: Call<CancelBookingInput & { eventId: string }, BookingAnswer<Data, Fields>>
   answerBookingEvent: Call<AnswerBookingEventInput, BookingAnswer<Data, Fields>>
+  answerInvitation: Call<AnswerInvitationInput, BookingAnswer<Data, Fields>>
   answerRequest: Call<AnswerRequestInput, BookingAnswer<Data, Fields>>
   listSchedules: Call<{ userId?: string | undefined } | undefined, { schedules: Schedule[]; canManage: boolean }>
   createSchedule: Call<CreateScheduleInput, { schedule: Schedule }>

@@ -32,6 +32,10 @@ export function isClear(ranges: readonly Range[], time: Range): boolean {
   return next === undefined || next.start >= time.end
 }
 
+/** Whether one of some merged ranges has all of a time in it. */
+export const isWithin = (ranges: readonly Range[], { start, end }: Range): boolean =>
+  ranges.some((range) => range.start <= start && range.end >= end)
+
 /** The time that's in both. Each list has to be merged. */
 export function intersect(a: readonly Range[], b: readonly Range[]): Range[] {
   const shared: Range[] = []

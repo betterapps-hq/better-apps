@@ -51,7 +51,7 @@ export type Bookable = {
   durationMinutes: number
 }
 
-type Asking = {
+export type Asking = {
   now: Date
   /** Hosts and managers aren't held to when booking is open, or how far ahead. */
   isStaff: boolean
@@ -201,7 +201,11 @@ function dailyLimit(rows: readonly BusyRow[], most: number | null, timeZone: str
 }
 
 /** The first and last moment someone can book for, or `null` when booking isn't open. */
-function openWindow({ settings }: Bookable, host: HostSchedules, { now, isStaff }: Asking): Range | null {
+export function bookingWindow(
+  settings: Bookable["settings"],
+  timeZone: string,
+  { now, isStaff }: Asking
+): Range | null {
   const time = now.getTime()
   if (isStaff) {
     return { start: time + 1, end: Infinity }
@@ -210,7 +214,6 @@ function openWindow({ settings }: Bookable, host: HostSchedules, { now, isStaff 
   if ((opensAt !== null && time < Date.parse(opensAt)) || (closesAt !== null && time >= Date.parse(closesAt))) {
     return null
   }
-  const timeZone = host.schedule?.timeZone ?? "UTC"
   // The whole last day is open, and not only until the time it is now.
   const lastDate = addDays(dateAt(time, timeZone), availableDaysInFuture)
   return {
@@ -218,6 +221,9 @@ function openWindow({ settings }: Bookable, host: HostSchedules, { now, isStaff 
     end: startOfDay(addDays(lastDate, 1), timeZone)
   }
 }
+
+const openWindow = ({ settings }: Bookable, { schedule }: HostSchedules, asking: Asking) =>
+  bookingWindow(settings, schedule?.timeZone ?? "UTC", asking)
 
 /** One host's own times: where their slots start, and what's open for them at any other moment. */
 type OwnTimes = {

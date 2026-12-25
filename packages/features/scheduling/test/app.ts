@@ -227,9 +227,9 @@ export const adminSeesAll = {
 export async function setupTeam(
   hours?: WeeklyHours,
   options: SchedulingOptions = {},
-  { isShuffled = false }: { isShuffled?: boolean } = {}
+  { isShuffled = false, people = [] }: Pick<Extra, "isShuffled" | "people"> = {}
 ): Promise<TestApp> {
-  const test = setup({ ...adminSeesAll, ...options }, { people: colleagues, isShuffled }) as TestApp
+  const test = setup({ ...adminSeesAll, ...options }, { people: [...colleagues, ...people], isShuffled }) as TestApp
   await giveHours(
     test,
     colleagues.map(({ id }) => id),
@@ -300,4 +300,22 @@ export async function refusal(call: Promise<unknown>): Promise<string> {
   return error instanceof Error && "code" in error
     ? String(error.code)
     : Promise.reject(error instanceof Error ? error : new Error(String(error)))
+}
+
+/** Runs something, and returns how SQLite looked up the rows for each of its queries. */
+export async function plansOf(
+  { sqlite }: Pick<TestDatabase, "sqlite">,
+  run: () => Promise<unknown>
+): Promise<string[]> {
+  const prepare = vi.spyOn(sqlite, "prepare")
+  await run()
+  const asked = prepare.mock.calls.map(([sql]) => sql)
+  prepare.mockRestore()
+  return asked.map((sql) =>
+    sqlite
+      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all()
+      .map(({ detail }) => String(detail))
+      .join(", ")
+  )
 }

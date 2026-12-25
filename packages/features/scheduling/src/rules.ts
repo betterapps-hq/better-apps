@@ -1,13 +1,13 @@
 import { BetterAppsError, type Actor, type StandardSchemaV1 } from "better-apps"
 import { check } from "./config.js"
-import { orgOf, type Engine } from "./engine.js"
-import { forbid, SchedulingError } from "./errors.js"
+import { membersAmong, orgOf, requireActor, type Engine } from "./engine.js"
+import { forbid, refuseInput, SchedulingError } from "./errors.js"
 import type { EventType, ScheduledEvent } from "./records.js"
 
 /** One event type or event that a rule is asked about. What's being made has no id yet. */
 export type Subject =
   | { eventType: Omit<EventType, "id"> & { id: string | null }; event?: undefined }
-  | { eventType?: undefined; event: ScheduledEvent }
+  | { eventType?: undefined; event: Omit<ScheduledEvent, "id"> & { id: string | null } }
 
 /** Whether the caller manages something, which they only ever do in the organization they're acting in. */
 export async function canManage(
@@ -72,6 +72,36 @@ export function requireStaff(isStaff: boolean, message: string): void {
   }
 }
 
+/** Refuses user ids of people who aren't in an organization. Without one, there are no members to check. */
+export async function requireMembers(
+  engine: Engine,
+  userIds: readonly string[],
+  orgId: string,
+  {
+    message = "Every host has to be a member of the organization.",
+    path = ["hosts"]
+  }: { message?: string; path?: string[] } = {}
+): Promise<void> {
+  const members = await membersAmong(engine, userIds, orgId)
+  if (!userIds.every((userId) => members.has(userId))) {
+    refuseInput(message, path)
+  }
+}
+
+/** Lets the members of an organization ask about each other, since that tells when someone is free. */
+export async function requireAttendees(engine: Engine, attendeeIds: readonly string[], orgId: string): Promise<void> {
+  if (!engine.trusted) {
+    const { userId } = requireActor(engine)
+    if (orgId === "" || !(await membersAmong(engine, [userId], orgId)).has(userId)) {
+      forbid("Only the members of the organization can book with others in it.")
+    }
+  }
+  await requireMembers(engine, attendeeIds, orgId, {
+    message: "Everyone who comes along has to be a member of the organization.",
+    path: ["attendeeIds"]
+  })
+}
+
 type AnyHook = (args: never) => unknown
 
 /**
@@ -91,7 +121,8 @@ export async function runHook<Input extends Record<string, unknown>>(
   }
   let changed: unknown
   try {
-    changed = await hook({ input, actor, request, ...about } as never)
+    // A copy, so what a hook changes in place is seen as a change too.
+    changed = await hook({ input: { ...input }, actor, request, ...about } as never)
   } catch (error) {
     if (error instanceof BetterAppsError) {
       throw error

@@ -1,6 +1,6 @@
 // When people are free, without an event type, such as to find a time for a meeting.
 import { busyRange, readDays, readSchedules } from "./availability.js"
-import { findIn, isPresent, membersAmong, orgOf, requireActor, type Engine } from "./engine.js"
+import { findIn, isPresent, membersAmong, orgOf, readVerifiedEmails, requireActor, type Engine } from "./engine.js"
 import { forbid } from "./errors.js"
 import { openRanges } from "./hours.js"
 import { longestEvent } from "./limits.js"
@@ -29,12 +29,8 @@ export async function requireColleagues(engine: Engine, userIds: readonly string
 
 /** What people booked without signing in, with an address that their provider has checked. */
 async function readBookedByAddress({ db, identity, now }: Engine, userIds: readonly string[], asked: Range) {
-  const users = identity.getUsers ? await identity.getUsers([...userIds]) : []
-  const owners = new Map(
-    users.flatMap(({ id, email, emailVerified }) =>
-      email && emailVerified ? [[email.toLowerCase(), id] as const] : []
-    )
-  )
+  const emails = await readVerifiedEmails(identity, userIds)
+  const owners = new Map([...emails].map(([userId, email]) => [email, userId]))
   const rows = await findIn<AttendeeRow>(db, attendeeModel, "email", owners.keys(), [
     { field: "startTime", operator: "gte", value: new Date(asked.start - longestEvent * minute) },
     { field: "startTime", operator: "lt", value: new Date(asked.end) },
@@ -44,11 +40,12 @@ async function readBookedByAddress({ db, identity, now }: Engine, userIds: reado
   return (userId: string) => booked.filter(({ email }) => owners.get(email ?? "") === userId)
 }
 
-type Asked = { userIds: readonly string[]; from: Date; to: Date; durationMinutes?: number | undefined }
-
-/** When all of some people are free: in their default hours, if they have any, with nothing on. */
-export async function freeTimes(engine: Engine, { userIds, from, to, durationMinutes }: Asked): Promise<Slot[]> {
-  const asked = { start: from.getTime(), end: to.getTime() }
+/** Reads when each of some people is free: in their default hours, if they have any, with nothing on. */
+export async function readFree(
+  engine: Engine,
+  userIds: readonly string[],
+  asked: Range
+): Promise<(userId: string) => Range[]> {
   const [schedulesOf, daysOf, bookedByAddress] = await Promise.all([
     readSchedules(
       engine,
@@ -57,16 +54,30 @@ export async function freeTimes(engine: Engine, { userIds, from, to, durationMin
     readDays(engine, userIds, asked),
     readBookedByAddress(engine, userIds, asked)
   ])
-  const free = userIds
-    .map((userId) => {
+  const free = new Map(
+    userIds.map((userId) => {
       const { schedule, defaultSchedule } = schedulesOf({ userId, scheduleId: null })
       const { busy } = daysOf(userId)
       const open = schedule
         ? intersect(openRanges({ schedule, defaultSchedule, hours: null }, asked), [asked])
         : [asked]
-      return subtract(open, merge([...busy, ...bookedByAddress(userId).map(busyRange).filter(isPresent)]))
+      return [userId, subtract(open, merge([...busy, ...bookedByAddress(userId).map(busyRange).filter(isPresent)]))]
     })
-    .reduce(intersect)
+  )
+  return (userId) => free.get(userId) ?? []
+}
+
+/** When all of some people are free. */
+export async function freeRanges(engine: Engine, userIds: readonly string[], asked: Range): Promise<Range[]> {
+  const freeOf = await readFree(engine, userIds, asked)
+  return userIds.map(freeOf).reduce(intersect)
+}
+
+type Asked = { userIds: readonly string[]; from: Date; to: Date; durationMinutes?: number | undefined }
+
+/** The time that some people are all free, in slots of some length or as long as it is. */
+export async function freeTimes(engine: Engine, { userIds, from, to, durationMinutes }: Asked): Promise<Slot[]> {
+  const free = await freeRanges(engine, userIds, { start: from.getTime(), end: to.getTime() })
   const length = durationMinutes === undefined ? null : durationMinutes * minute
   return free
     .flatMap(({ start, end }): Range[] =>
@@ -77,5 +88,10 @@ export async function freeTimes(engine: Engine, { userIds, from, to, durationMin
             end: start + (index + 1) * length
           }))
     )
-    .map(({ start, end }) => ({ startTime: new Date(start), endTime: new Date(end), eventTypeId: null }))
+    .map(({ start, end }) => ({
+      startTime: new Date(start),
+      endTime: new Date(end),
+      eventTypeId: null,
+      seatsLeft: null
+    }))
 }

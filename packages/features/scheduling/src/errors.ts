@@ -7,12 +7,13 @@ export type SchedulingErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "TAKEN"
+  | "FULL"
   | "CLOSED"
   | "CONFLICT"
   | "RATE_LIMITED"
   | "REJECTED_BY_HOOK"
 
-const statuses: { [Code in SchedulingErrorCode]?: number } = { TAKEN: 409, CLOSED: 409 }
+const statuses: { [Code in SchedulingErrorCode]?: number } = { TAKEN: 409, FULL: 409, CLOSED: 409 }
 
 type ErrorOptions = { issues?: readonly StandardSchemaIssue[] | undefined; cause?: unknown }
 

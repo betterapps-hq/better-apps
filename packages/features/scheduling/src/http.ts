@@ -22,14 +22,27 @@ export const schedulingHttp = {
   getAvailability: {
     method: "GET",
     path: "/availability",
-    query: { eventTypeId: "list", userIds: "list", durationMinutes: "number" },
+    query: { eventTypeId: "list", userIds: "list", attendeeIds: "list", durationMinutes: "number" },
     headers: key
   },
   listEvents: { method: "GET", path: "/events", query: list },
+  createEvent: { method: "POST", path: "/events", created: "/events/:event.id" },
   getEvent: { method: "GET", path: "/events/:eventId" },
   updateEvent: { method: "PATCH", path: "/events/:eventId" },
   cancelEvent: { method: "PUT", path: "/events/:eventId/cancellation" },
-  listBookings: { method: "GET", path: "/bookings", query: { ...list, additionalFields: "json" } },
+  invite: { method: "POST", path: "/events/:eventId/invitations" },
+  listAttendees: {
+    method: "GET",
+    path: "/events/:eventId/attendees",
+    query: { limit: "number", status: "list", answer: "list", attended: "boolean" },
+    headers: key
+  },
+  markAttendance: { method: "PATCH", path: "/events/:eventId/attendees" },
+  listBookings: {
+    method: "GET",
+    path: "/bookings",
+    query: { ...list, answer: "list", additionalFields: "json" }
+  },
   book: {
     method: "POST",
     path: "/bookings",
@@ -43,6 +56,7 @@ export const schedulingHttp = {
   requestReschedule: { method: "PUT", path: "/bookings/:bookingId/events/:eventId/reschedule-request" },
   cancelBookingEvent: { method: "PUT", path: "/bookings/:bookingId/events/:eventId/cancellation", headers: key },
   answerBookingEvent: { method: "PUT", path: "/bookings/:bookingId/events/:eventId/answer", headers: key },
+  answerInvitation: { method: "PUT", path: "/bookings/:bookingId/answer", headers: key },
   answerRequest: { method: "PUT", path: "/bookings/:bookingId/decision" },
   listSchedules: { method: "GET", path: "/schedules" },
   createSchedule: { method: "POST", path: "/schedules", created: "/schedules/:schedule.id" },

@@ -10,6 +10,7 @@ import type {
 } from "better-apps"
 import type { Config } from "./config.js"
 import { SchedulingError } from "./errors.js"
+import { pagesOf } from "./pagesOf.js"
 
 export type Context = ActionContext<unknown>
 
@@ -35,17 +36,24 @@ export type Engine = {
 }
 
 /** Runs a lookup when it's first needed, and once. */
-function once<Value>(read: () => Promise<Value>): () => Promise<Value> {
+export function once<Value>(read: () => Promise<Value>): () => Promise<Value> {
   let found: Promise<Value> | undefined
   return async () => (found ??= read())
 }
 
+/** The addresses of some accounts that their provider has checked. Anyone can say they have one that it hasn't. */
+export async function readVerifiedEmails(identity: Identity, userIds: readonly string[]): Promise<Map<string, string>> {
+  const users = identity.getUsers && userIds.length > 0 ? await identity.getUsers([...userIds]) : []
+  return new Map(
+    users.flatMap(({ id, email, emailVerified }) =>
+      email && emailVerified === true ? [[id, email.toLowerCase()] as const] : []
+    )
+  )
+}
+
 export async function readVerifiedEmail(identity: Identity, actor: Actor | null): Promise<string | null> {
-  if (!actor || actor.anonymous || !identity.getUsers) {
-    return null
-  }
-  const [user] = await identity.getUsers([actor.userId])
-  return user?.id === actor.userId && user.emailVerified === true ? (user.email?.toLowerCase() ?? null) : null
+  const emails = await readVerifiedEmails(identity, actor && !actor.anonymous ? [actor.userId] : [])
+  return emails.get(actor?.userId ?? "") ?? null
 }
 
 export function engineOf(config: Config, context: Context): Engine {
@@ -104,18 +112,14 @@ export const isPresent = <Value>(value: Value | null | undefined): value is Valu
 
 export const unique = <Value>(values: Iterable<Value>): Value[] => [...new Set(values)]
 
-// D1 takes 100 values in a statement, and a query has a few besides the list.
-const listSize = 90
+/** The values in one list. D1 takes 100 in a statement, and a query has a few besides the list. */
+export const listSize = 90
 
 /** The ids in a query for which of them someone can see. Each way to see something repeats them, and so do its values. */
 export const seenAtOnce = 15
 
-/** A list in parts of some size, the last of which can be shorter. */
-export function pagesOf<Value>(values: readonly Value[], size: number): Value[][] {
-  return Array.from({ length: Math.ceil(values.length / size) }, (_, index) =>
-    values.slice(index * size, (index + 1) * size)
-  )
-}
+/** The ids in one query for a single way to see something, which has a few values of its own. */
+export const seenByOneWay = 75
 
 /** The rows whose field has any of these values, however many there are. */
 export async function findIn<Row extends Record<string, unknown>>(

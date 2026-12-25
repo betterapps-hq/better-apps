@@ -227,6 +227,26 @@ describe("removeOrganization", () => {
   })
 })
 
+describe("a class with very many people", () => {
+  it("goes with its organization, a part at a time", async () => {
+    const people = Array.from({ length: 250 }, (_, index) => ({ id: `p${index}`, orgId: "acme" }))
+    const test = setup({}, { people })
+    const maya = test.as("maya")
+    const { event } = await test.api.createEvent({ title: "Lecture", startTime: dayAt(5), durationMinutes: 60 }, maya)
+    await Promise.all(people.map(async ({ id }) => test.api.book({ eventId: event.id }, test.as(id))))
+    await test.forget()
+    expect(await finish(test, async () => test.api.removeOrganization({ orgId: "acme" }))).toBe(4)
+    // One run delivers some of that many messages.
+    await test.sent()
+    await test.sent()
+    const types = (await test.sent()).map(({ type }) => type)
+    const count = (type: string) => types.filter((other) => other === type).length
+    expect([count("event.removed"), count("booking.removed"), count("organization.removed")]).toEqual([1, 250, 1])
+    // Only their last numbers are left.
+    expect(everything(test, /eventAttendee/)).not.toContain(event.id)
+  })
+})
+
 describe("someone's numbers", () => {
   const remove = {
     removeOrganization: async (test: TestApp) => test.api.removeOrganization({ orgId: "acme" }),

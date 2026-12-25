@@ -131,6 +131,23 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(await adapter.count({ model: "comment" })).toBe(1)
     })
 
+    it("keeps what's empty apart from what has a default", async () => {
+      const row = { subjectId: "post", body: "Hi" }
+      const created = await adapter.createMany({
+        model: "comment",
+        data: [
+          { id: "a", ...row, authorName: null, metadata: null },
+          { id: "b", ...row, authorName: "Ada", metadata: { edited: true } },
+          { id: "c", ...row }
+        ]
+      })
+      expect(created).toMatchObject([
+        { id: "a", authorName: null, metadata: null, score: 0 },
+        { id: "b", authorName: "Ada", metadata: { edited: true }, score: 0 },
+        { id: "c", authorName: null, metadata: null, score: 0 }
+      ])
+    })
+
     it("returns nothing for no rows", async () => {
       expect(await adapter.createMany({ model: "comment", data: [] })).toEqual([])
     })
