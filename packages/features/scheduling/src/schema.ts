@@ -275,13 +275,17 @@ export type EventTypeSettings = Omit<SharedSettings, "opensAt" | "closesAt"> & {
   availableDaysInFuture: number
   maxPerDay: number | null
   hours: WeeklyHours | null
+  /** The rule that someone's own appointments repeat by, without an end. */
+  recurrence: string | null
+  /** How many dates someone can book at once, when it repeats. */
+  maxOccurrences: number
   isPaused: boolean
 }
 
 /** What an event keeps in `settings`: its event type's, without what the event says itself. */
 export type EventSettings = Omit<
   EventTypeSettings,
-  "description" | "availabilityMethod" | "durationMinutes" | "isPaused"
+  "description" | "availabilityMethod" | "durationMinutes" | "recurrence" | "maxOccurrences" | "isPaused"
 >
 
 /** What a series keeps in `settings`, for the dates that are added to it. */

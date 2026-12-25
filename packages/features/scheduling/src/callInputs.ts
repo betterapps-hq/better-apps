@@ -55,6 +55,10 @@ type EventTypeInput<Time> = {
   availableDaysInFuture?: number | undefined
   maxPerDay?: number | null | undefined
   hours?: WeeklyHours | null | undefined
+  /** How someone's own appointments repeat, by an `RRULE` with no end, such as `FREQ=WEEKLY`. */
+  recurrence?: string | null | undefined
+  /** How many dates someone can book at once, when it has a `recurrence`. */
+  maxOccurrences?: number | undefined
   opensAt?: Time | null | undefined
   closesAt?: Time | null | undefined
   /** The most people at one time. Each time is for one booking, unless it's given. */
@@ -144,6 +148,8 @@ type OpenSlot<Time> = {
   hostId?: string | undefined
   /** Members of the organization who come along. Each of them gets a booking of their own. */
   attendeeIds?: readonly string[] | undefined
+  /** How many times over, when the event type has a `recurrence`. `startTime` is the first. */
+  recurrenceCount?: number | undefined
 }
 
 type PlaceInEvent<Time> = {
@@ -154,6 +160,7 @@ type PlaceInEvent<Time> = {
   startTime?: Time | undefined
   hostId?: undefined
   attendeeIds?: undefined
+  recurrenceCount?: undefined
 }
 
 type EveryDate = {
@@ -163,6 +170,7 @@ type EveryDate = {
   startTime?: undefined
   hostId?: undefined
   attendeeIds?: undefined
+  recurrenceCount?: undefined
 }
 
 /** Books an open slot of an event type, a place in an event that's on the calendar, or every date of a class that's left. */

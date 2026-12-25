@@ -106,6 +106,8 @@ export type EventTypeDefaults = EventDefaults & {
   maxPerDay?: number | null | undefined
   /** The hours it can be booked, inside each host's own. */
   hours?: WeeklyHours | null | undefined
+  /** How many dates someone can book at once, when it has a `recurrence`. `1` without one. */
+  maxOccurrences?: number | undefined
 }
 
 /** Returns the input, changed or not, or throws to refuse. */

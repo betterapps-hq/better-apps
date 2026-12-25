@@ -135,7 +135,12 @@ export function createInputs(limits: SchedulingLimits) {
     bufferAfter: minutes(longestBreak).optional(),
     availableDaysInFuture: z.int().min(1).max(1830).optional(),
     maxPerDay: z.int().min(1).max(1000).nullish(),
-    hours: hours.nullish()
+    hours: hours.nullish(),
+    maxOccurrences: z
+      .int()
+      .min(1)
+      .max(limits.datesPerSeries, `One booking can have up to ${limits.datesPerSeries} dates.`)
+      .optional()
   }
   const isOnce = (hosts: readonly { userId: string }[]) =>
     new Set(hosts.map(({ userId }) => userId)).size === hosts.length
@@ -156,6 +161,7 @@ export function createInputs(limits: SchedulingLimits) {
       .max(limits.hostsPerEventType, `An event type can have up to ${limits.hostsPerEventType} hosts.`)
       .refine(isOnce, "Name each host once.")
       .optional(),
+    recurrence: recurrence.nullish(),
     opensAt: moment.nullish(),
     closesAt: moment.nullish(),
     isPaused: z.boolean().optional(),
@@ -288,6 +294,7 @@ export function createInputs(limits: SchedulingLimits) {
         seriesId: id.optional(),
         startTime: eventTime.optional(),
         skipTaken: z.boolean().optional(),
+        recurrenceCount: z.int().min(1).optional(),
         hostId: id.optional(),
         attendeeIds,
         name: personName.optional(),
@@ -315,7 +322,11 @@ export function createInputs(limits: SchedulingLimits) {
         ({ eventTypeId, hostId, attendeeIds: others }) =>
           eventTypeId !== undefined || (hostId === undefined && others === undefined),
         { message: "An event already has its hosts. To add others, invite them.", path: ["eventId"] }
-      ),
+      )
+      .refine(({ eventTypeId, recurrenceCount }) => eventTypeId !== undefined || recurrenceCount === undefined, {
+        message: "Only an open slot of an `eventTypeId` can be booked several times over.",
+        path: ["recurrenceCount"]
+      }),
     getBooking: z.strictObject(booking),
     updateBooking: z.strictObject({
       ...booking,

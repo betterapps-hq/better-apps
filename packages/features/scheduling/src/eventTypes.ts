@@ -23,12 +23,14 @@ import type { Parsed } from "./inputs.js"
 import { readDirectory, type Directory } from "./load.js"
 import { pagesOf } from "./pagesOf.js"
 import type { EventType, Viewer } from "./records.js"
+import { hasNoEnd, readRule, writeRule } from "./recurrence.js"
 import { canManage, canViewSchedule, runHook } from "./rules.js"
 import {
   eventTypeHostModel,
   eventTypeModel,
   scheduleModel,
   type EventSettings,
+  type EventTypeSettings,
   type EventTypeHostRow,
   type EventTypeRow,
   type ScheduleRow
@@ -386,6 +388,25 @@ export function withSettings<Settings extends EventSettings>(
   return settings
 }
 
+/** The settings of an event type, with a rule that says how appointments repeat and not how many there are. */
+function typeSettings(before: EventTypeSettings, changed: SettingsInput<EventTypeSettings>): EventTypeSettings {
+  const { recurrence } = changed
+  if (typeof recurrence !== "string") {
+    return withSettings(before, changed)
+  }
+  const read = readRule(recurrence)
+  if ("problem" in read) {
+    return refuseInput(read.problem, ["recurrence"])
+  }
+  const rule = writeRule(read.rule)
+  if (!hasNoEnd(rule)) {
+    refuseInput("Leave out `COUNT` and `UNTIL`. Whoever books says how many times, with a `recurrenceCount`.", [
+      "recurrence"
+    ])
+  }
+  return withSettings(before, { ...changed, recurrence: rule })
+}
+
 /** Checks what the app keeps with it by the app's own schema, before the hook gets it. */
 async function checkOwn<Input extends { data?: unknown }>({ options }: Config, input: Input): Promise<Input> {
   return { ...input, data: (await checkData(options.data?.eventType, input.data, "data")) ?? undefined }
@@ -401,7 +422,7 @@ function prepare(
     id: crypto.randomUUID(),
     orgId: orgId ?? orgOf(actor),
     title,
-    settings: withSettings(config.eventTypeSettings, settings),
+    settings: typeSettings(config.eventTypeSettings, settings),
     data: keptData(config.options.data?.eventType, data, "data"),
     createdBy: actor?.userId ?? null,
     archivedAt: null,
@@ -525,7 +546,7 @@ export async function updateEventType(
       const archivedAt = isArchived ? (row.archivedAt ?? engine.now) : null
       const update = {
         title: title ?? row.title,
-        settings: withSettings(row.settings, settings),
+        settings: typeSettings(row.settings, settings),
         data: data === undefined ? row.data : keptData(config.options.data?.eventType, data, "data"),
         archivedAt: isArchived === undefined ? row.archivedAt : archivedAt
       }

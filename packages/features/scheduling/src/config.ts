@@ -47,6 +47,8 @@ const builtInSettings: EventTypeSettings = {
   description: null,
   availabilityMethod: "maxAvailability",
   minimumBookingNotice: 60,
+  recurrence: null,
+  maxOccurrences: 1,
   isPaused: false
 }
 

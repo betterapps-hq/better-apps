@@ -99,6 +99,10 @@ export type EventType<Data = unknown> = SharedSettings & {
   availableDaysInFuture: number
   maxPerDay: number | null
   hours: WeeklyHours | null
+  /** How someone's own appointments repeat, such as `FREQ=WEEKLY`. */
+  recurrence: string | null
+  /** How many dates someone can book at once, when it has a `recurrence`. */
+  maxOccurrences: number
   isPaused: boolean
   isArchived: boolean
   data: Data
