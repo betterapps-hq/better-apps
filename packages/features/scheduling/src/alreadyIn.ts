@@ -99,3 +99,12 @@ export function placesOfOne(engine: Engine, userId: string | null): ReadOwn {
   const read = placesOf(engine, [userId])
   return async (events) => (await read(events.map(({ id }) => id)))(userId)
 }
+
+/** The account of whoever made a booking. One made without signing in is the caller's when it has their address. */
+export async function accountOf(
+  { actor, verifiedEmail }: Engine,
+  { userId, email }: BookingRow
+): Promise<string | null> {
+  const isCallers = userId === null && email !== null && email === (await verifiedEmail())
+  return isCallers ? (actor?.userId ?? null) : userId
+}

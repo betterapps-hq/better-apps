@@ -4,7 +4,7 @@ import { rowsInTheWay, type HostDays } from "./availability.js"
 import { changeEvent, changePlace, logBooking, logEvent, makeChange, send, type Draft } from "./change.js"
 import { endPlaces } from "./endPlaces.js"
 import { findIn, isPresent, type Engine } from "./engine.js"
-import { loadBooking, loadHosts, peopleIn, readDirectory, type BookedEvent } from "./load.js"
+import { loadBooking, loadHosts, peopleIn, readDirectory, type BookedEvent, type LoadedBooking } from "./load.js"
 import { minute } from "./localTime.js"
 import { freeHosts, holdHosts, setPlace, type Hold } from "./places.js"
 import type { Range } from "./ranges.js"
@@ -17,6 +17,10 @@ function lastMoment({ startTime, settings: { confirmWithin } }: EventRow, now: D
     ? startTime
     : new Date(Math.min(startTime.getTime(), now.getTime() + confirmWithin * minute))
 }
+
+/** The other dates of a booking that wait for a host. */
+export const waitingIn = ({ events }: Pick<LoadedBooking, "events">, except: BookedEvent): BookedEvent[] =>
+  events.filter((one) => one !== except && one.place.status === "pending")
 
 /** A date to ask about, and how long the others in it need its hosts. */
 export type Asked = { loaded: BookedEvent; others: Hold }

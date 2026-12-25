@@ -70,7 +70,7 @@ export function whyNotReschedule(loaded: BookedEvent, { now, isStaff }: Asking):
   if (booking.isInvited) {
     return { code: "FORBIDDEN", message: "Someone who was invited can propose another time with their answer." }
   }
-  if (isMadeByHost(event)) {
+  if (isMadeByHost(event) && event.seriesId === null) {
     return { code: "CONFLICT", message: "This has one date. Cancel it and sign up for another one instead." }
   }
   if (!isStillOpen(loaded)) {

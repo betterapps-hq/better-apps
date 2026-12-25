@@ -324,7 +324,19 @@ export function createInputs(limits: SchedulingLimits) {
       timeZone: timeZone.optional(),
       additionalFields: z.unknown().optional()
     }),
-    rescheduleBooking: z.strictObject({ ...booking, eventId: id, startTime: eventTime, reason, allowConflicts }),
+    rescheduleBooking: z
+      .strictObject({
+        ...booking,
+        eventId: id,
+        toEventId: id.optional(),
+        startTime: eventTime.optional(),
+        reason,
+        allowConflicts
+      })
+      .refine(({ toEventId, startTime }) => toEventId !== undefined || startTime !== undefined, {
+        message: "Say when with a `startTime`, or which date of a class with its `toEventId`.",
+        path: ["startTime"]
+      }),
     requestReschedule: z.strictObject({
       bookingId: id,
       eventId: id,
@@ -332,7 +344,7 @@ export function createInputs(limits: SchedulingLimits) {
       comment: note.optional(),
       proposedTime
     }),
-    cancelBooking: z.strictObject({ ...booking, reason }),
+    cancelBooking: z.strictObject({ ...booking, fromEventId: id.optional(), reason }),
     cancelBookingEvent: z.strictObject({ ...booking, eventId: id, reason }),
     answerBookingEvent: z.strictObject({ ...booking, ...answer, eventId: id }),
     answerInvitation: z.strictObject({ ...booking, ...answer }),

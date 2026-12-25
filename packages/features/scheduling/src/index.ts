@@ -6,6 +6,7 @@ export type {
   AnswerRequestInput,
   BookInput,
   BookingRef,
+  CancelBookingEventInput,
   CancelBookingInput,
   CreateEventInput,
   CreateEventTypeInput,

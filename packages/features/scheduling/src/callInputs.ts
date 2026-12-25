@@ -139,6 +139,7 @@ export type PersonInput =
 type OpenSlot<Time> = {
   eventTypeId: string
   eventId?: undefined
+  seriesId?: undefined
   startTime: Time
   hostId?: string | undefined
   /** Members of the organization who come along. Each of them gets a booking of their own. */
@@ -148,17 +149,30 @@ type OpenSlot<Time> = {
 type PlaceInEvent<Time> = {
   eventId: string
   eventTypeId?: undefined
+  seriesId?: undefined
   /** The start that was shown, so nobody signs up for a time they haven't seen. */
   startTime?: Time | undefined
   hostId?: undefined
   attendeeIds?: undefined
 }
 
-/** Books an open slot of an event type, or a place in an event that's on the calendar. */
+type EveryDate = {
+  seriesId: string
+  eventTypeId?: undefined
+  eventId?: undefined
+  startTime?: undefined
+  hostId?: undefined
+  attendeeIds?: undefined
+}
+
+/** Books an open slot of an event type, a place in an event that's on the calendar, or every date of a class that's left. */
 export type BookInput<Fields = { additionalFields?: Record<string, unknown> }, Time = When> = (
   | OpenSlot<Time>
   | PlaceInEvent<Time>
+  | EveryDate
 ) & {
+  /** Books the other dates when some are taken or full. Without it, nothing is booked then. */
+  skipTaken?: boolean | undefined
   /** What a signed-in person's provider has, unless it's typed. Someone without an account has to type both. */
   name?: string | undefined
   email?: string | undefined
@@ -180,13 +194,17 @@ export type UpdateBookingInput<Fields = { additionalFields?: Record<string, unkn
   timeZone?: string | undefined
 } & Partial<Fields>
 
+/** Where a date moves to: another open slot, or another date of the same class, with the start that was shown. */
+export type NewTime<Time = When> =
+  | { startTime: Time; toEventId?: undefined }
+  | { toEventId: string; startTime?: Time | undefined }
+
 export type RescheduleBookingInput<Time = When> = BookingRef & {
   /** The date that moves, also when there's only one. */
   eventId: string
-  startTime: Time
   reason?: string | undefined
   allowConflicts?: boolean | undefined
-}
+} & NewTime<Time>
 
 export type RequestRescheduleInput<Time = When> = {
   bookingId: string
@@ -197,7 +215,14 @@ export type RequestRescheduleInput<Time = When> = {
   proposedTime?: { startTime: Time; endTime?: Time | undefined } | undefined
 }
 
-export type CancelBookingInput = BookingRef & { reason?: string | undefined }
+export type CancelBookingInput = BookingRef & {
+  /** Only this date and the later ones. Every date, unless it's given. */
+  fromEventId?: string | undefined
+  reason?: string | undefined
+}
+
+/** The same for one date. */
+export type CancelBookingEventInput = BookingRef & { eventId: string; reason?: string | undefined }
 
 export type AnswerInvitationInput<Time = When> = BookingRef & {
   answer: Answer

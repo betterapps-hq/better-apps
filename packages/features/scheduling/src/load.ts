@@ -350,7 +350,7 @@ export async function loadPeople(
     .filter((one) => !endIfRunOut(one.place, event, now) && statuses.some((status) => status === one.place.status))
 }
 
-const byStart = (a: LoadedEvent, b: LoadedEvent) => a.event.startTime.getTime() - b.event.startTime.getTime()
+export const byStart = (a: LoadedEvent, b: LoadedEvent) => a.event.startTime.getTime() - b.event.startTime.getTime()
 
 /** What hosts wrote when they invited people, by booking. The last invitation counts. */
 async function readInvitations({ db }: Reader, bookings: readonly BookingRow[]): Promise<Map<string, string>> {

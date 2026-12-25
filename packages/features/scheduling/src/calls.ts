@@ -7,6 +7,7 @@ import type {
   AnswerRequestInput,
   BookInput,
   BookingRef,
+  CancelBookingEventInput,
   CancelBookingInput,
   CreateEventInput,
   CreateEventTypeInput,
@@ -133,7 +134,7 @@ export type SchedulingCalls<
   cancelBooking: Call<CancelBookingInput, BookingAnswer<Data, Fields>>
   rescheduleBooking: Call<RescheduleBookingInput, BookingAnswer<Data, Fields> & { overlaps: Overlap[] }>
   requestReschedule: Call<RequestRescheduleInput, BookingAnswer<Data, Fields>>
-  cancelBookingEvent: Call<CancelBookingInput & { eventId: string }, BookingAnswer<Data, Fields>>
+  cancelBookingEvent: Call<CancelBookingEventInput, BookingAnswer<Data, Fields>>
   answerBookingEvent: Call<AnswerBookingEventInput, BookingAnswer<Data, Fields>>
   answerInvitation: Call<AnswerInvitationInput, BookingAnswer<Data, Fields>>
   answerRequest: Call<AnswerRequestInput, BookingAnswer<Data, Fields>>

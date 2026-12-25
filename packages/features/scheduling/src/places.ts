@@ -542,7 +542,8 @@ export function movePlaces(
     changeEveryone(draft, from, people, { status: ["invited"], except: [place] }, there)
   }
   changePlace(draft, place, { eventId })
-  return { ...to, place, booking, maker: settings.capacity === null ? { place, booking } : null, ranOut: false }
+  const isTheirs = settings.capacity === null && !isMadeByHost(to.event)
+  return { ...to, place, booking, maker: isTheirs ? { place, booking } : null, ranOut: false }
 }
 
 /** Clears what a host asked, once it's settled. */
