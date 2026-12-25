@@ -54,13 +54,22 @@ export { linkHosts }
 
 export const { api, handlers } = createStartBindings(app, { waitUntil: () => waitUntil })
 
-/** The local DNS forgets its records on restart, so an organization's domains get theirs back. */
+/**
+ * The local DNS and provider forget everything on restart, so an organization's domains get their records back, and the
+ * ready ones are served again. Otherwise their next check would find them new, and take them offline until the one after.
+ */
 export async function restoreLocalDomains(orgIds: readonly string[]): Promise<void> {
   if (!localDomains) {
     return
   }
   for (const orgId of orgIds) {
     const { domains } = await app.api.domains.list({ orgId })
-    domains.forEach((domain) => publishRecords(localDomains, domain))
+    for (const domain of domains.filter(({ kind }) => kind === "custom")) {
+      publishRecords(localDomains, domain)
+      if (domain.status === "active") {
+        const { id } = await localDomains.create(domain.hostname)
+        await localDomains.get(id)
+      }
+    }
   }
 }

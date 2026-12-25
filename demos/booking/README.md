@@ -64,6 +64,19 @@ Dates in the samples move to the week you start in.
 After changing a feature's options or the app's own tables, run `pnpm --filter @better-apps/booking db:generate` for a
 migration.
 
+## Timed jobs
+
+The app's jobs are in [`crons`](crons):
+
+| Job                 | How often        | What it does                                                                                                         |
+| ------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `deliver-events`    | Every minute     | Does what waits for its time, such as ending requests nobody answered, adding dates to a class, and checking domains |
+| `optimize-database` | Every day        | Runs `PRAGMA optimize`, which [scheduling asks for](../../packages/features/scheduling/README.md#usage) on D1        |
+| `sweep-files`       | Every 15 minutes | Removes uploads that never finished                                                                                  |
+
+On your machine, Void only runs a job when it's asked to. `dev` asks for `deliver-events` each minute, and the database
+is optimized once the sample studio is in it. To run another one, use the command that `dev` prints when it starts.
+
 ## Deploy it
 
 `pnpm --filter @better-apps/booking exec void deploy --platform cloudflare` puts the app on your Cloudflare account,
