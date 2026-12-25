@@ -17,7 +17,7 @@ describe("a rule that moves", () => {
   it("starts over with the first day that moves, and has as many left", () => {
     const moved = movePlan(tuesdays, { from: at("2027-01-19T18:00"), days: 2, time: "19:30", timeZone: "UTC" })
     expect(moved).toMatchObject({
-      recurrence: "FREQ=WEEKLY;WKST=WE;COUNT=4",
+      recurrence: "FREQ=WEEKLY;COUNT=4",
       startTime: "2027-01-21T19:30",
       plannedUntil: "2027-02-11"
     })

@@ -42,6 +42,12 @@ import { toBooking, toBookingEvent, toEvent, toRights } from "./views.js"
 
 const isPlace: Where = { field: "role", value: "attendee" }
 
+/**
+ * A place in an organization, by its event. An index finds everything an organization has ahead by the place's own, and
+ * a database without statistics takes that one, also when someone's own places are far fewer.
+ */
+const inOrgOf = (orgId: string): Where => ofEvent({ field: "orgId", value: orgId })
+
 /** A booking its own person made, which stays theirs when they aren't in its organization. */
 const madeBy = (userId: string): Where => ({
   from: logModel,
@@ -59,7 +65,7 @@ export async function ownPlaces(engine: Engine, orgId: string | undefined, isMem
   if (!actor) {
     return []
   }
-  const where: Where[] = [isPlace, ...(orgId === undefined ? [] : [{ field: "orgId", value: orgId }])]
+  const where: Where[] = [isPlace, ...(orgId === undefined ? [] : [inOrgOf(orgId)])]
   const email = await engine.verifiedEmail()
   const isTheirs: Where[] =
     orgId === undefined || !isMember
@@ -134,15 +140,19 @@ async function waysToSeeOpen({ actor, config }: Engine, rows: "event" | "series"
   ]
 }
 
-/** What someone hosts. Whoever gets the new dates of a series is a host of all of it, and it's theirs with one date. */
-function hostedRows(userId: string, rows: SeenRows, isMine: boolean): Where[] {
-  const hosted = hostedBy([userId])
+/**
+ * What someone hosts in an organization. Whoever gets the new dates of a series is a host of all of it, and it's theirs
+ * with one date. What says whose it is comes with what they host, so that's found first.
+ */
+function hostedRows(userId: string, rows: SeenRows, { orgId, isMine }: { orgId: string; isMine: boolean }): Where[][] {
+  const inOrg: Where = { field: "orgId", value: orgId }
   const hostedSeries = seriesHostedBy([userId])
   if (rows === "series") {
-    return [hostedSeries, withDate(hosted)]
+    return [hostedSeries, withDate(hostedBy([userId]))].map((where) => [inOrg, where])
   }
-  const events = isMine ? [hosted] : [hosted, { field: "seriesId", matches: [hostedSeries] }]
-  return rows === "event" ? events : events.map((where) => ofEvent(where))
+  const hosted = hostedBy([userId], [inOrgOf(orgId)])
+  const events = isMine ? [hosted] : [hosted, { field: "seriesId", matches: [hostedSeries, inOrg] }]
+  return events.map((where) => (rows === "event" ? [where] : [isPlace, ofEvent(where)]))
 }
 
 /** What someone has a place in, out of the conditions that find their places. */
@@ -167,6 +177,8 @@ type Looking = {
   orgId?: string | undefined
   /** Only what they host or are in, without what's public and what the app's rules let through. */
   isMine?: boolean | undefined
+  /** Whether it's about events that are named, or the dates of series that are. */
+  isNamed?: boolean | undefined
 }
 
 /**
@@ -176,12 +188,13 @@ type Looking = {
 export async function waysToSee(
   engine: Engine,
   rows: SeenRows,
-  { orgId, isMine = false }: Looking = {}
+  { orgId, isMine = false, isNamed = false }: Looking = {}
 ): Promise<Where[][]> {
   const { actor, trusted, config } = engine
   const ofPlace = rows === "place" ? [isPlace] : []
+  const ofOrg = (value: string): Where => (rows === "place" && isNamed ? inOrgOf(value) : { field: "orgId", value })
   if (trusted) {
-    return isMine ? [] : [[...ofPlace, { field: "orgId", value: orgId ?? "" }]]
+    return isMine ? [] : [[...ofPlace, ofOrg(orgId ?? "")]]
   }
   const org = orgId ?? orgOf(actor)
   const open = rows !== "place" && !isMine ? await waysToSeeOpen(engine, rows, org) : []
@@ -189,16 +202,15 @@ export async function waysToSee(
     return open
   }
   const isMember = (await membersAmong(engine, [actor.userId], org)).has(actor.userId)
-  const inOrg: Where = { field: "orgId", value: org }
   const own = await ownPlaces(engine, orgId, isMember)
   const rule = config.options.canViewBooking
   const seen = !isMine && rule && org === orgOf(actor) ? await rule({ actor, orgId: org || null }) : false
   return [
-    ...(isMember ? hostedRows(actor.userId, rows, isMine).map((where) => [...ofPlace, inOrg, where]) : []),
+    ...(isMember ? hostedRows(actor.userId, rows, { orgId: org, isMine }) : []),
     ...own.map((matches) => rowsWith(matches, rows)),
     ...waysOf(seen, rows).map((where): Where[] => [
       ...ofPlace,
-      inOrg,
+      ofOrg(org),
       ...(rows === "place" ? [] : [{ field: "eventTypeId", operator: "ne" as const, value: null }]),
       ...where
     ]),

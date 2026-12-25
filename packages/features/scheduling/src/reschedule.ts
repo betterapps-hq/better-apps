@@ -44,7 +44,7 @@ import {
 import { isSameProposal, proposedIn, readProposal, toProposed } from "./proposal.js"
 import type { Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
-import { askHosts, confirmPlace, endInTheWay, waitingIn } from "./requests.js"
+import { askHosts, confirmPlace, endInTheWay, othersIn } from "./requests.js"
 import { requireStaff } from "./rules.js"
 import { attendeeModel, eventModel, logModel, type EventRow, type LogRow } from "./schema.js"
 import {
@@ -313,10 +313,9 @@ async function move(
       const { event: there } = moved
       // A host agrees to a time by picking or proposing it.
       const needsAnswer = there.settings.requiresConfirmation && !isStaffAsking && !isProposed
-      const waiting = waitingIn(opened, loaded)
-      if (needsAnswer) {
-        askHosts(draft, [{ loaded: moved, others: toJoin && holdOf(toJoin) }], waiting)
-      } else {
+      const others = toJoin && holdOf(toJoin)
+      const asked = needsAnswer ? askHosts(draft, [{ loaded: moved, others }], othersIn(opened, loaded)) : []
+      if (!needsAnswer) {
         confirmPlace(draft, moved)
       }
       placeAt(draft, moved, { reason, isByBooker })
@@ -330,7 +329,6 @@ async function move(
       opened.events[opened.events.indexOf(loaded)] = moved
       // Whoever was invited there has their place on that booking now.
       const along = people.map((one) => invitations.get(one) ?? one)
-      const asked = needsAnswer ? [moved, ...waiting] : []
       tellMoved(draft, opened, { moved, before, status, asked, reason, people: along })
       return allowConflicts && !toJoin ? readOverlaps(engine, [{ event: there, time }], current) : []
     }

@@ -62,13 +62,14 @@ async function findPage<Row extends { id: string }>(
   rows: SeenRows,
   /** What it's sorted by. */
   time: keyof Row & string,
-  { orgId, mine, cursor, limit, direction = "asc" }: ListInput,
+  { orgId, mine, cursor, limit, direction = "asc", ...input }: ListInput,
   where: Where[],
   /** What the list has once, however many rows are about it. */
   distinct?: keyof Row & string
 ): Promise<{ page: Row[]; cursor: string | null }> {
   const after = cursor === undefined ? undefined : decodeCursor(cursor)
-  const matchAny = await waysToSee(engine, rows, { orgId, isMine: mine })
+  const isNamed = input.seriesId !== undefined || ("eventId" in input && input.eventId !== undefined)
+  const matchAny = await waysToSee(engine, rows, { orgId, isMine: mine, isNamed })
   if (matchAny.length === 0) {
     return { page: [], cursor: null }
   }

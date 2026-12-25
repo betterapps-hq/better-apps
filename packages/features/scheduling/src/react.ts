@@ -372,6 +372,19 @@ const isTooLong = (error: unknown, field: string) =>
   error.code === "INVALID_INPUT" &&
   (error.issues ?? []).some(({ path }) => path?.length === 1 && path[0] === field)
 
+/** The refusal of a group, with its `issues` about the place that each item has in the whole list. */
+function inWholeList(error: unknown, field: string, sent: number): unknown {
+  if (sent === 0 || !(error instanceof BetterAppsClientError) || !error.issues) {
+    return error
+  }
+  const { code, message, status, cause } = error
+  const issues = error.issues.map((issue) => {
+    const [name, index, ...rest] = issue.path ?? []
+    return name === field && typeof index === "number" ? { ...issue, path: [name, index + sent, ...rest] } : issue
+  })
+  return new BetterAppsClientError(code, message, { status, issues, cause })
+}
+
 /**
  * Sends a long list in groups, one after the other, so those before a group that fails are in. How many fit goes by the
  * app's limits and by how many dates a series has, so a group that's too long is halved.
@@ -390,7 +403,7 @@ async function sendGroups<Item, Answer>(
       sent += group.length
     } catch (error) {
       if (group.length === 1 || !isTooLong(error, field)) {
-        throw error
+        throw inWholeList(error, field, sent)
       }
       size = Math.ceil(group.length / 2)
     }

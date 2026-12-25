@@ -590,6 +590,19 @@ describe("a class that repeats", () => {
     expect(again).toMatchObject({ bookings: [], alreadyIn: people.slice(0, 3) })
   })
 
+  it("keeps the groups before one that's refused, and says who it's about in the whole list", async () => {
+    const { test, seriesId } = await openSeries({ recurrence: "FREQ=DAILY;COUNT=30" })
+    const { show } = page(test, "maya")
+    const { result } = await show(() => hooks.useSeries(seriesId))
+    const people = Array.from({ length: 50 }, (_, index) => ({ email: `p${index}@client.test` }))
+    await act(async () => expect(await result.current.invite({ people: [...people, { userId: "gus" }] })).toBeNull())
+    expect(result.current.writeError).toMatchObject({ code: "INVALID_INPUT", issues: [{ path: ["people", 50] }] })
+    // Two groups of 26 and 25. Everyone in the first is in, and sending the rest again adds only those.
+    const again = await act(async () => result.current.invite({ people }))
+    expect(again?.alreadyIn).toHaveLength(26)
+    expect(again?.bookings).toHaveLength(24)
+  })
+
   it("invites nobody of a group with someone who can't be", async () => {
     const { test, seriesId } = await openSeries()
     const { show, asked } = page(test, "maya")

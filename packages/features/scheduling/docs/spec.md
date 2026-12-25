@@ -561,9 +561,13 @@ it: `createResource`, `updateResource` and `deleteResource`.
 - **Booking a place in a class sends the `startTime` that was on screen**, which the hooks do. When a host has moved the
   class since, it's a `CONFLICT`, so nobody is booked for a time they haven't seen. Nylas and Cal.com ask for the start
   too. Moving to another date of a class does the same.
-- **It's all or nothing.** When one date of several is taken or full, nothing is booked, and the refusal lists those
-  dates. `skipTaken: true` books the rest. Dates that someone signed in already has a place in stay as they are.
-- Only the first date has to be within `availableDaysInFuture`.
+- **It's all or nothing.** When one date of several is taken, full or closed for signing up, nothing is booked, and the
+  refusal lists those dates. `skipTaken: true` books the rest. Dates that someone signed in already has a place in stay
+  as they are, and dates of a class that they can't see aren't part of it.
+- **For an appointment that repeats, the first date has to be an open slot.** The later ones only need a host who's open
+  and free then, so they can be past `availableDaysInFuture`.
+- **Some dates of a class can need a host's yes while others don't.** The booking then sends both messages:
+  `booking.requested` with the first kind, and `booking.confirmed` with the second.
 - **Sending it twice books once.** A page that loses its connection can't tell whether the booking was made, so it sends
   it again. The hooks add a random `idempotencyKey` to each booking, and the same one again answers with the first
   booking. The same key for something else, such as Tuesday in place of Monday, is a `CONFLICT`. After a refusal, a key
@@ -890,7 +894,8 @@ meanwhile. One that a host or manager makes with `person` is confirmed at once, 
   trainer who allows 6 weekly sessions never gets 6 yearly ones.
 - **Each date is an event of its own**, with its own attendees and hosts.
 - **Without `COUNT` or `UNTIL`, it goes on.** A year of dates is on the calendar at any time, or what the app sets as
-  `daysPlannedAhead`, and the rest are added as time passes.
+  `daysPlannedAhead`, and the rest are added as time passes. One that starts later than that has only its first date
+  until then.
 - **It keeps its local time.** A class at 18:00 in London stays at 18:00 when the clocks change. An appointment that
   repeats keeps the local time of its host's schedule, or the first host's when there are several.
 - **A date that doesn't exist is skipped**, as the standard says, such as the 31st in April, or 1:30 on the night the
@@ -904,25 +909,32 @@ ahead. With a `fromEventId`, they reach that date and every later one, like "Thi
 Calendar.
 
 - **Later means later on the calendar**, wherever a date was first planned.
+- **A date that has started isn't reached.** With none ahead, or with a `fromEventId` that has started, it's `CLOSED`.
 - **A new `startTime` moves the class.** It's the new start of the first date it reaches. The others move by as many
   days, and get the same time of day. So a class on Tuesdays and Thursdays can go to Mondays and Wednesdays, with
   everyone in it, and its `recurrence` follows. A rule that goes by the month or the year keeps its days, so there only
-  the time can change.
+  the time can change. The dates that move take the class's `timeZone` too.
 - **A `recurrence` changes when it ends**, with another `COUNT` or `UNTIL`, or with neither, for the whole series.
   `COUNT` counts from the series' `startTime`, as in the standard. Dates that are past the new end are cancelled, and
   new ones are put on the calendar.
+- **An appointment that repeats has no new end.** Whoever booked said how many, so `updateSeries` refuses a `recurrence`
+  for it.
 - **Any other pattern is a new series**, as in Nylas, such as from Tuesdays and Thursdays to Mondays and Fridays. In
   `updateSeries`, other days or another interval are `INVALID_INPUT`. The host ends this one with `cancelSeries` and a
   `fromEventId`, makes the new one, and [adds everyone to it](#adding-people-to-a-class).
 - **A date that was changed or cancelled on its own is left alone** where they differ. One that someone moved stays
   where it is, and one that was cancelled for snow stays cancelled. If someone moved the 4 March class to a bigger room,
-  a new title still reaches it, and new `resourceIds` don't. When two dates end up at the same time, the answer lists
-  them in `overlaps`.
+  a new title still reaches it, and new `resourceIds` don't.
+- **`cancelSeries` reaches those dates as well**, also when someone moved them or is still picking another time.
+- **The answer's `overlaps` has what this change put on top of something else**: other events of its hosts, and two
+  dates of the class itself. An overlap that was there before isn't in it.
 - **Each date keeps its `originalStartTime`**, the start that the rule gave it, as in Nylas. When only that date moves,
   it stays, so a page can show "moved from Tuesday". When the class moves, it moves with it.
 - **`cancelSeries` ends the rule** on the day before the first date it reaches, with an `UNTIL` in its `recurrence` in
   place of any `COUNT`, so no more dates are added. A series is `cancelled` once every one of its dates is, and
-  `scheduled` again when one comes back.
+  `scheduled` again when one comes back or is added.
+- **Someone who gives up their whole booking leaves the cancelled dates as well.** When a host brings one of those back,
+  they aren't in it.
 
 ### Dates that follow no rule
 
@@ -1143,7 +1155,8 @@ booking with its own `key`, so someone without an account can answer from a link
 or `maybe`.
 
 - **`inviteToSeries({ seriesId, people })`** gives each person one booking for every date that's ahead, and one message.
-  They answer for all of them with `answerInvitation`, or for one with `answerBookingEvent`.
+  They answer for all of them with `answerInvitation`, or for one with `answerBookingEvent`. It's only about the dates
+  they aren't in yet, and don't host. `alreadyIn` has whoever that leaves nothing for.
 - **A host can add a `comment`**, such as "Bring an apron", for everyone in that call. It's in each `attendee.invited`,
   so the app's email can say it, and in their booking as its `invitationComment`.
 - **The answer has who was `alreadyIn`**, so a host who pastes 40 addresses sees that 3 of them had a place or an
@@ -1268,6 +1281,9 @@ rule, its first and last date, and its seats when it's booked as a whole. Both t
 | `updatedAfter`                                    | What changed since that moment                                                                   |
 | `orgId`                                           | Which organization's. It's the caller's own, and a signed-out visitor has to name one            |
 
+- **A class is in `listSeries` until its last date starts.** Since `from` is now unless it's given, one that's over
+  needs an earlier `from`. `hostId` and `mine` find it for whoever hosts one of its dates, so a stand-in sees it too.
+  They don't become a host of the class, and their `role` in it is `null`.
 - **They come soonest first**, a page at a time, and only what the caller can see is found. A page has 50, or as many as
   `limit` says, up to 100. It's only shorter when there's nothing more to find, since
   [what someone can see](#what-someone-can-see) is part of what the database is asked.
@@ -1521,8 +1537,8 @@ canViewBooking: async ({ actor }) => {
   to its emails, which puts the event in Google Calendar, Outlook or Apple Calendar. When the event moves, those only
   trust a file with a higher number than the last one. The event's `id` is the file's own id. Both services have this
   number too.
-- **An event in a message has no `originalStartTime`**, so there's only one earlier time in it: `previousStartTime`, the
-  time just before this move.
+- **An event has its `previousStartTime` in the message about a move**, the time just before it. That differs from its
+  `originalStartTime`, the one that a class's rule gave it.
 - **What was there before starts with `previous`**, as in Cal.com.
   - `previousEventId` is the event a booking left. When it moves to another date of a class, or away from a time that
     others booked too, it's in another event from then on, and the app needs the old one's id to take it off someone's
@@ -1667,11 +1683,12 @@ A change writes a row for each person on each date, so 100 people in a class of 
 - **Moving or cancelling an event takes everyone in it along at once.** It's a few statements for 1,000 people as for
   one, so it's never refused for its size.
 - **Moving, cancelling or making room in a series isn't either.** The class, its hosts and its resources change at once,
-  so nobody can book what's gone and none of them is booked twice. The people in it follow, a part at a time. The
-  message with everyone to tell goes out once.
-- **A message with very many people goes out in parts.** One that would be over 1 MB, such as when 1,000 people each
-  filled in a long form, is sent as several. Each has the same `event` or `series` and some of the `people`, so an email
-  still reaches everyone once.
+  so nobody can book what's gone and none of them is booked twice. The people in it follow, a part at a time.
+- **A message with very many people goes out in parts.** Each has the same `event` or `series` and some of the `people`,
+  so an email still reaches everyone once. That's how it goes for each part of a change to a series, and for a message
+  that would be over 1 MB, such as when 1,000 people each filled in a long form.
+- **On D1's free plan, the people in a big class take a while.** A run of `app.deliverEvents()` gets to about two parts
+  there, before the 50 queries of a request are used. The paid plan allows 1,000.
 - **Booking is never split.** One person takes every date of a class, or none.
 
 ## Compared with Nylas and Cal.com
@@ -1843,8 +1860,8 @@ Better Booking gets a page for each part, so a real app uses it before the next 
 3. **Confirming requests**, which is built as well. Tried with approvals.
 4. **Events that hosts make**, which is built too: seats, signing up, invitations, `attendeeIds`, answers and
    attendance. Tried with a class list and its sign-up and attendance pages, as are the two after it.
-5. **Repeating**: series, changing one date, the whole class or from a date on, classes booked as a whole, and
-   appointments that repeat.
+5. **Repeating**: series, changing one date, the whole class or from a date on, and appointments that repeat, which are
+   built. Classes booked as a whole come next, in a pull request of their own.
 6. **Waitlist**: for a date and for a class, confirming a place, promoting someone and closing it.
 7. **Resources**: rooms and the hours of locations, on event types, classes and events. Tried with a club that has two
    buildings.

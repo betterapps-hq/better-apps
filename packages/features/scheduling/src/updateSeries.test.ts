@@ -265,7 +265,7 @@ describe("moving a class", () => {
       reason: "The hall is taken"
     })
     expect(series).toMatchObject({
-      recurrence: "FREQ=WEEKLY;BYDAY=MO,WE;WKST=SU;COUNT=6",
+      recurrence: "FREQ=WEEKLY;BYDAY=MO,WE;COUNT=6",
       startTime: at("2027-01-11T19:00"),
       firstStartTime: at("2027-01-05T18:00"),
       lastStartTime: at("2027-01-27T19:00")

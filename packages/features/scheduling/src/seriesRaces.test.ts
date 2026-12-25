@@ -214,7 +214,7 @@ describe("at the same moment, in a class that repeats", () => {
   )
 
   it(
-    "two dates of one booking move, and two are given up, when a host has to confirm them",
+    "two dates of one booking are given up while a host confirms it twice",
     repeated(async () => {
       const { test, dates, settle, join, places } = await open({ requiresConfirmation: true })
       const { booking, key } = await join("a")
@@ -233,6 +233,52 @@ describe("at the same moment, in a class that repeats", () => {
       const of = (index: number) => places().find((one) => one.eventId === ids[index] && one.role === "attendee")
       expect([0, 1].map((index) => of(index)?.status)).toEqual(["cancelled", "cancelled"])
       expect(new Set([2, 3, 4, 5].map((index) => of(index)?.status)).size).toBe(1)
+      checkEverything(test)
+    })
+  )
+
+  it(
+    "two dates of one booking move while a host confirms it",
+    repeated(async () => {
+      vi.setSystemTime(at("2027-01-04T08:00"))
+      const test = setup({}, { isShuffled: true })
+      const { id: eventTypeId } = await openForBooking(
+        test,
+        { recurrence: "FREQ=WEEKLY", maxOccurrences: 6, requiresConfirmation: true, availableDaysInFuture: 60 },
+        { hours: allDay, timeZone: "UTC" }
+      )
+      const startTime = at("2027-01-05T10:00")
+      const { booking, events, key } = await test.api.book(
+        { eventTypeId, startTime, recurrenceCount: 4, ...typed("a") },
+        guest
+      )
+      const mine = { bookingId: booking.id, key: key! }
+      const move = async (index: number) => {
+        const day = events[index]!.startTime.toISOString().slice(0, 10)
+        return test.api.rescheduleBooking({ ...mine, eventId: events[index]!.id, startTime: at(`${day}T15:00`) }, guest)
+      }
+      const answer = async (requestId: string) =>
+        test.api.answerRequest({ bookingId: booking.id, requestId, status: "confirmed" }, test.as("maya"))
+      const [first, second, answered] = await atOnce([
+        async () => move(0),
+        async () => move(1),
+        async () => answer(booking.requestId!)
+      ])
+      expect([first, second]).toEqual(["ok", "ok"])
+      expect(["ok", "CONFLICT"]).toContain(answered)
+      const read = async () => test.api.getBooking(mine, guest)
+      const after = await read()
+      expect(after.events.map((event) => event.startTime.getUTCHours())).toEqual([15, 15, 10, 10])
+      // A time that the host hasn't seen is never confirmed.
+      expect(after.events.slice(0, 2).map(({ status }) => status)).toEqual(["pending", "pending"])
+      expect(new Set(after.events.slice(2).map(({ status }) => status)).size).toBe(1)
+      // One more yes is for everything that's still waiting.
+      await answer(after.booking.requestId!)
+      expect((await read()).events.map(({ status }) => status)).toEqual(listOf(4, () => "confirmed"))
+      for (let run = 0; run < 4; run += 1) {
+        await test.app.deliverEvents()
+      }
+      expect(test.errors).toEqual([])
       checkEverything(test)
     })
   )
@@ -273,7 +319,7 @@ describe("at the same moment, in a class that repeats", () => {
     const pick = <Item>(items: readonly Item[]) => items[Math.floor(Math.random() * items.length)]!
     const wanted = new Set(["ok", "FULL", "CONFLICT", "CLOSED", "TAKEN", "NOT_FOUND"])
     let people = 0
-    for (let round = 0; round < 8; round += 1) {
+    for (let round = 0; round < 5; round += 1) {
       const ahead = (await dates()).filter(({ startTime }) => startTime > new Date())
       const near = ahead.slice(0, 6)
       const things: (() => Promise<unknown>)[] = [

@@ -1,11 +1,11 @@
 # Scheduling API
 
-29 calls a browser can make, as a RESTful API, and 9 more that are [still to come](#calls-still-to-come). Pages use the
+34 calls a browser can make, as a RESTful API, and 4 more that are [still to come](#calls-still-to-come). Pages use the
 [hooks](hooks.md) or `client.scheduling`, and server code uses `app.api.scheduling`. All of them reach the same calls.
 
 The user chose a RESTful API on 2026-12-23, and [core learned it for this](#what-core-needs). It's built
-[a part at a time](spec.md#build-order). Classes that repeat, waitlists and resources aren't there yet. Neither are
-their inputs on the calls that are, such as `resourceIds` in `book`.
+[a part at a time](spec.md#build-order). Classes booked as a whole, waitlists and resources aren't there yet. Neither
+are their inputs on the calls that are, such as `resourceIds` in `book`.
 
 ## The calls
 
@@ -19,13 +19,18 @@ Paths start at `/api/apps/scheduling`.
 | `PATCH /event-types/:eventTypeId`                             | `updateEventType`    | Managers                                                                                                                                                      | The same                                                                             |
 | `GET /availability`                                           | `getAvailability`    | For an event type, whoever can book it, or can move the booking they name. For people and resources, members of their organization, and anyone for themselves | `slots`                                                                              |
 | `GET /events`                                                 | `listEvents`         | Whoever can see them                                                                                                                                          | `events`, each with its `viewer`, `canCreate`, `cursor`                              |
-| `POST /events`                                                | `createEvent`        | Managers                                                                                                                                                      | 201, `event`, `viewer`, `overlaps`                                                   |
+| `POST /events`                                                | `createEvent`        | Managers                                                                                                                                                      | 201, `event`, `viewer`, `overlaps`, `seriesId`                                       |
 | `GET /events/:eventId`                                        | `getEvent`           | Whoever can see it                                                                                                                                            | `event`, `viewer`                                                                    |
 | `PATCH /events/:eventId`                                      | `updateEvent`        | Its hosts and managers. Adding a host takes a manager                                                                                                         | `event`, `viewer`, `overlaps`                                                        |
 | `PUT /events/:eventId/cancellation`                           | `cancelEvent`        | Its hosts and managers                                                                                                                                        | `event`, `viewer`                                                                    |
 | `POST /events/:eventId/invitations`                           | `invite`             | Its hosts and managers                                                                                                                                        | `bookings`, `alreadyIn`                                                              |
 | `GET /events/:eventId/attendees`                              | `listAttendees`      | Its hosts and managers, and with `showAttendees` the people in it                                                                                             | `attendees`, `counts`, `cursor`                                                      |
 | `PATCH /events/:eventId/attendees`                            | `markAttendance`     | Its hosts and managers                                                                                                                                        | `attendees`                                                                          |
+| `GET /series`                                                 | `listSeries`         | Whoever can see them                                                                                                                                          | `series`, each with its `viewer`, and `cursor`                                       |
+| `GET /series/:seriesId`                                       | `getSeries`          | Whoever can see it                                                                                                                                            | `series`, `viewer`                                                                   |
+| `PATCH /series/:seriesId`                                     | `updateSeries`       | Its hosts and managers. Adding a host takes a manager                                                                                                         | `series`, `viewer`, `overlaps`                                                       |
+| `PUT /series/:seriesId/cancellation`                          | `cancelSeries`       | Its hosts and managers                                                                                                                                        | `series`, `viewer`                                                                   |
+| `POST /series/:seriesId/invitations`                          | `inviteToSeries`     | Its hosts and managers                                                                                                                                        | `bookings`, `alreadyIn`                                                              |
 | `GET /bookings`                                               | `listBookings`       | Whoever can see them                                                                                                                                          | `bookings`, each with its `booking`, `events` and `viewer`, and `cursor`             |
 | `POST /bookings`                                              | `book`               | Whoever can book                                                                                                                                              | 201, `booking`, `events`, `key`, `overlaps`                                          |
 | `GET /bookings/:bookingId`                                    | `getBooking`         | Whoever can see it                                                                                                                                            | `booking`, `events`, `viewer`                                                        |
@@ -47,17 +52,12 @@ Five more are for server code only: `getBookingKeys`, `moveUser`, `removeUser`, 
 
 ### Calls still to come
 
-| Method and path                                      | Call                  | For                                                   | Answers                                |
-| ---------------------------------------------------- | --------------------- | ----------------------------------------------------- | -------------------------------------- |
-| `GET /series`                                        | `listSeries`          | Whoever can see them                                  | `series`, `cursor`                     |
-| `GET /series/:seriesId`                              | `getSeries`           | Whoever can see it                                    | `series`, `viewer`                     |
-| `PATCH /series/:seriesId`                            | `updateSeries`        | Its hosts and managers. Adding a host takes a manager | `series`, `viewer`, `overlaps`         |
-| `PUT /series/:seriesId/cancellation`                 | `cancelSeries`        | Its hosts and managers                                | `series`, `viewer`                     |
-| `POST /series/:seriesId/invitations`                 | `inviteToSeries`      | Its hosts and managers                                | 201, `bookings`, `alreadyIn`           |
-| `GET /series/:seriesId/attendees`                    | `listSeriesAttendees` | Its hosts and managers                                | `attendees`, `counts`, `cursor`        |
-| `POST /series/:seriesId/attendees`                   | `addSeriesAttendees`  | Its hosts and managers                                | 201, `bookings`, `alreadyIn`, `noRoom` |
-| `PUT /bookings/:bookingId/promotion`                 | `promoteBooking`      | Its hosts and managers                                | The same                               |
-| `PUT /bookings/:bookingId/events/:eventId/promotion` | `promoteBookingEvent` | Its hosts and managers                                | The same                               |
+| Method and path                                      | Call                  | For                    | Answers                                |
+| ---------------------------------------------------- | --------------------- | ---------------------- | -------------------------------------- |
+| `GET /series/:seriesId/attendees`                    | `listSeriesAttendees` | Its hosts and managers | `attendees`, `counts`, `cursor`        |
+| `POST /series/:seriesId/attendees`                   | `addSeriesAttendees`  | Its hosts and managers | 201, `bookings`, `alreadyIn`, `noRoom` |
+| `PUT /bookings/:bookingId/promotion`                 | `promoteBooking`      | Its hosts and managers | The same                               |
+| `PUT /bookings/:bookingId/events/:eventId/promotion` | `promoteBookingEvent` | Its hosts and managers | The same                               |
 
 `createResource`, `updateResource` and `deleteResource` will be for server code only.
 
@@ -179,14 +179,14 @@ or cancelled while they were still in it, `reason` is the event's, and after a c
 Without an `actor`, it was a timer, the app's server, or someone without an account. `endedBy` and `rescheduledBy` say
 which. The rest is in `data`, made of the records above:
 
-| In `data`  | Has                                                                                                                                                                                                                                                 |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `booking`  | Everything in the record                                                                                                                                                                                                                            |
-| `events`   | Each of a booking's events, with `canReschedule` and `canCancel` for whoever booked, so an email knows which links to show                                                                                                                          |
-| `event`    | Everything in the record but `originalStartTime`, its `booking` included, with its `title`, `description`, `location`, `resourceIds`, `eventTypeId`, `seriesId` and `data`, and all its `hosts` with their addresses, whatever `hideHostEmail` says |
-| `series`   | Everything in the record, and its `hosts` in the same way                                                                                                                                                                                           |
-| `people`   | Everyone to tell besides the hosts, each with a `bookingId`, `userId`, `name`, `email`, `timeZone`, `status`, `additionalFields`, `canReschedule` and `canCancel`. For a call someone booked, that's them and whoever was invited                   |
-| `schedule` | `userId`, or `null` and the `orgId` for a location's, `name`, `timeZone`, `hours`, `overrides`, `maxPerDay` and `isDefault`                                                                                                                         |
+| In `data`  | Has                                                                                                                                                                                                                                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `booking`  | Everything in the record                                                                                                                                                                                                                                                                         |
+| `events`   | Each of a booking's events, with `canReschedule` and `canCancel` for whoever booked, so an email knows which links to show                                                                                                                                                                       |
+| `event`    | Everything in the record, its `booking` included, with its `title`, `description`, `location`, `resourceIds`, `eventTypeId`, `seriesId` and `data`, and all its `hosts` with their addresses, whatever `hideHostEmail` says                                                                      |
+| `series`   | Everything in the record, and its `hosts` in the same way                                                                                                                                                                                                                                        |
+| `people`   | Everyone to tell besides the hosts, each with a `bookingId`, `userId`, `name`, `email`, `timeZone`, `status`, `additionalFields`, `canReschedule` and `canCancel`, and in a message about a series the `eventIds` of their dates. For a call someone booked, that's them and whoever was invited |
+| `schedule` | `userId`, or `null` and the `orgId` for a location's, `name`, `timeZone`, `hours`, `overrides`, `maxPerDay` and `isDefault`                                                                                                                                                                      |
 
 - **`additionalFields` is what that person's booking has**, and `null` for someone who was invited, who filled in
   nothing.
@@ -234,7 +234,8 @@ The answers here are shortened.
   Cal.com. Only `book` has one, since a second booking takes another host or seat, and the person who made it may not
   notice. Without it, a second `POST` makes a second booking.
 - **Any other `POST` sent twice makes two**, such as a class that's on the calendar twice. A host sees that and cancels
-  one. Inviting someone who's already in changes nothing, so `invite` answers 200, with who was `alreadyIn`.
+  one. Inviting someone who's already in changes nothing, so `invite` and `inviteToSeries` answer 200, with who was
+  `alreadyIn`.
 - **Dates in an answer are always moments**, as ISO text in UTC. `createEvent`, `updateEvent` and `updateSeries` take a
   `startTime` either as a moment, or as local time without a zone, such as `2027-01-12T18:00`, which is read in the
   event's `timeZone`.
@@ -283,8 +284,8 @@ were checked:
 - a booking's key is refused in the address, and never shown by `getBooking`
 
 **The calls that are built are tested the same way**, over HTTP with their own methods and paths. What's
-[still to come](#calls-still-to-come) had only its types tried: everything for a series, the addresses for one date of a
-booking, cancelling from one date on, the waitlist, promoting someone, and resources with the hours of locations.
+[still to come](#calls-still-to-come) had only its types tried: the people in a class booked as a whole, the waitlist,
+promoting someone, and resources with the hours of locations.
 
 ## What core needs
 
@@ -346,7 +347,7 @@ booking's `additionalFields` are found the same way.
 failed there. On SQLite, `contains` compares with `instr` instead.
 
 **4. A condition on the row that another one points to.** To find bookings by their event's `data`, or by their class, a
-list has a condition such as this one, which becomes an `EXISTS` in the query:
+list has a condition such as this one, which becomes a part of the same query:
 
 ```ts
 {
@@ -354,6 +355,8 @@ list has a condition such as this one, which becomes an `EXISTS` in the query:
   matches: [{ field: "data", path: "studio", operator: "in", value: ["downtown"] }]
 }
 ```
+
+With a `from`, it goes by the rows that point to this one, such as an event's by who's in it.
 
 On SQLite, with 12,000 made-up bookings ahead, a page of 50 took about 20 ms, and looking through all of them for
 nothing 25 ms.

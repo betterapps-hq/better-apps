@@ -81,9 +81,8 @@ describe("a rule", () => {
   })
 
   it("moves to other days, unless it names them by the month", () => {
-    expect(shiftRule("FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270201", -1)).toBe(
-      "FREQ=WEEKLY;BYDAY=MO,WE;WKST=SU;UNTIL=20270131"
-    )
+    expect(shiftRule("FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20270201", -1)).toBe("FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20270131")
+    expect(shiftRule("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH", -1)).toBe("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;WKST=SU")
     expect(shiftRule("FREQ=MONTHLY;BYDAY=2TU", 1)).toBeNull()
     expect(shiftRule("FREQ=WEEKLY;BYMONTH=6", 1)).toBeNull()
     expect(shiftRule("FREQ=MONTHLY;BYDAY=2TU", 0)).toBe("FREQ=MONTHLY;BYDAY=2TU")

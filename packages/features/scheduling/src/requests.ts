@@ -18,19 +18,19 @@ function lastMoment({ startTime, settings: { confirmWithin } }: EventRow, now: D
     : new Date(Math.min(startTime.getTime(), now.getTime() + confirmWithin * minute))
 }
 
-/** The other dates of a booking that wait for a host. */
-export const waitingIn = ({ events }: Pick<LoadedBooking, "events">, except: BookedEvent): BookedEvent[] =>
-  events.filter((one) => one !== except && one.place.status === "pending")
+/** The other dates of a booking. */
+export const othersIn = ({ events }: Pick<LoadedBooking, "events">, except: BookedEvent): BookedEvent[] =>
+  events.filter((one) => one !== except)
 
 /** A date to ask about, and how long the others in it need its hosts. */
 export type Asked = { loaded: BookedEvent; others: Hold }
 
 /**
- * Asks a host to confirm someone's places at the times their events have now, along with the dates of the booking that
- * still `wait`, and sets the timers that end it. The hosts of each keep their time that long, or longer when others in
- * it need them to.
+ * Asks a host to confirm someone's places at the times their events have now, along with the `rest` of the booking's
+ * dates that still wait, and sets the timers that end it. The hosts of each keep their time that long, or longer when
+ * others in it need them to. Returns every date that's asked about.
  */
-export function askHosts(draft: Draft, asked: readonly Asked[], waiting: readonly BookedEvent[] = []): void {
+export function askHosts(draft: Draft, asked: readonly Asked[], rest: readonly BookedEvent[] = []): BookedEvent[] {
   const requestId = crypto.randomUUID()
   const ends = new Set<number>()
   for (const { loaded, others } of asked) {
@@ -39,19 +39,22 @@ export function askHosts(draft: Draft, asked: readonly Asked[], waiting: readonl
     holdHosts(draft, loaded, others instanceof Date && others < answerBy ? answerBy : (others ?? answerBy))
     ends.add(answerBy.getTime())
   }
+  const waiting = rest.filter(({ place }) => place.status === "pending")
   waiting.forEach(({ place }) => changePlace(draft, place, { requestId }))
   const [first] = asked
   if (!first) {
-    return
+    return []
   }
   const { booking } = first.loaded
-  if (asked.length + waiting.length > 1) {
+  // Also when no other date waits, since one could be moving right now, and both have to be in one request.
+  if (asked.length + rest.length > 1) {
     logBooking(draft, booking, "asked")
   }
   for (const time of ends) {
     const availableAt = new Date(time)
     send(draft, "request.expire", { bookingId: booking.id }, { availableAt, isInternal: true })
   }
+  return [...asked.map(({ loaded }) => loaded), ...waiting]
 }
 
 /** Gives someone their place. Its hosts keep their time for good then. */

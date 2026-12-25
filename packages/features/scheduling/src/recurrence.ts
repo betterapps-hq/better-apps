@@ -215,6 +215,8 @@ export function shiftRule(recurrence: string, days: number): string | null {
     return null
   }
   const until = untilOf(rule)
+  // Every second week has to begin on the day that follows, or some of its days would land in the week between.
+  const namesWeekStart = rule.FREQ === "WEEKLY" && (Number(rule.INTERVAL ?? "1") > 1 || rule.WKST !== undefined)
   return writeRule({
     ...rule,
     ...(rule.BYDAY === undefined
@@ -224,8 +226,7 @@ export function shiftRule(recurrence: string, days: number): string | null {
             .map((day) => shiftWeekday(day, days))
             .join(",")
         }),
-    // Every second week has to begin on the day that follows, or some of its days would land in the week between.
-    ...(rule.FREQ === "WEEKLY" ? { WKST: shiftWeekday(rule.WKST ?? "MO", days) } : {}),
+    ...(namesWeekStart ? { WKST: shiftWeekday(rule.WKST ?? "MO", days) } : {}),
     ...(until === null ? {} : { UNTIL: addDays(until, days).replaceAll("-", "") })
   })
 }

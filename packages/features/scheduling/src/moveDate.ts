@@ -12,7 +12,7 @@ import { statusBefore } from "./messages.js"
 import { refuse, whyNotJoin, whyNotReschedule } from "./notice.js"
 import { numberRow, readNumbers } from "./numbers.js"
 import { holdOf, movePlaces, placeAt } from "./places.js"
-import { askHosts, confirmPlace, waitingIn } from "./requests.js"
+import { askHosts, confirmPlace, othersIn } from "./requests.js"
 import { attendeeModel } from "./schema.js"
 import { tellMoved } from "./tellMoved.js"
 
@@ -82,13 +82,11 @@ export async function moveToDate(
   const status = statusBefore(loaded)
   const before = { previousEventId: event.id, previousStartTime: event.startTime, previousEndTime: event.endTime }
   const hold = holdOf(there)
-  const waiting = waitingIn(opened, loaded)
   const moved = movePlaces(draft, loaded, there, { people: [], isThere: () => false, reason })
   // A host agrees to a date by picking it.
   const needsAnswer = there.event.settings.requiresConfirmation && !isByStaff
-  if (needsAnswer) {
-    askHosts(draft, [{ loaded: moved, others: hold }], waiting)
-  } else {
+  const asked = needsAnswer ? askHosts(draft, [{ loaded: moved, others: hold }], othersIn(opened, loaded)) : []
+  if (!needsAnswer) {
     confirmPlace(draft, moved)
   }
   placeAt(draft, moved, { reason, isByBooker })
@@ -109,6 +107,5 @@ export async function moveToDate(
   opened.standings = inOrder.map((one) => one.standing)
   target.directory.users.forEach((user, id) => opened.directory.users.set(id, user))
   target.directory.schedules.forEach((schedule, id) => opened.directory.schedules.set(id, schedule))
-  const asked = needsAnswer ? [moved, ...waiting] : []
   tellMoved(draft, opened, { moved, before, status, asked, reason, people: [] })
 }
