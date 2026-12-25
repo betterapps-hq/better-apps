@@ -35,6 +35,13 @@ export function formatTime(time: Date) {
 export const formatDay = (time: Date) =>
   time.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
 
+/**
+ * An address as people write it, such as `btap.app/s/k3Jd9xQa`, without the protocol and the parts that only your machine
+ * needs. A subdomain of the workspace's keeps its whole address.
+ */
+export const shownAddress = (address: string) =>
+  address.replace(/^https?:\/\//, "").replace(/^(.+\.[^.]+)\.better-invoices\.localhost(:\d+)?(?=\/|$)/, "$1")
+
 /** Totals amounts per currency, largest first, so mixed currencies are never added together. */
 export function totalsByCurrency(items: readonly { amount: number; currency: string }[]) {
   const totals = new Map<string, number>()

@@ -15,7 +15,8 @@ pnpm exec vp run --filter "@better-apps/example^..." build
 pnpm --filter @better-apps/example dev
 ```
 
-Then open <http://127.0.0.1:4190>. `build` and `preview` run the production build at <http://127.0.0.1:4191>.
+Then open <http://better-invoices.localhost:4190>. `build` and `preview` run the production build at
+<http://better-invoices.localhost:4191>. Browsers send every address that ends in `.localhost` to your own machine.
 
 ## What's in it
 
@@ -81,19 +82,21 @@ Then open <http://127.0.0.1:4190>. `build` and `preview` run the production buil
   off and on, or deleted. Under them, the last 30 days show on which domain the links were opened, from which country
   and referring site, and whether they gave access, through `clicksBy`. Countries come from Cloudflare, so they show as
   unknown on your machine. Links are shared on the workspace's primary domain once it's ready, such as
-  `acme.better-invoices.localhost:4190/s/{code}`, or else on its first ready domain, and on the app's own address while
-  none is ready. A ready domain opens the workspace's links, and any other host, such as a pending domain, opens none.
-  The example has no organizations, so a code is unique across the app on every host. Invoices open on the app's own
-  address, where people are signed in, so a link that grants access stays there, since its cookie couldn't reach the
-  invoice from the domain. Short links never import domains: `src/features.ts` gives short links `hosts` from domains'
-  `domainHosts`, and `src/better-apps.server.ts` connects them once the app exists. Browsers can't reach a custom domain
-  such as `go.acme.com` on your machine, so it opens at `go.acme.com.better-invoices.localhost:4190`, where its links
-  are shared too. Invoices are for signed-in people, so the invoice page checks
-  `app.subjects.canView(null, ref, { request })` for signed-out visitors, which a link for anyone allows. Such a visitor
-  also reads the invoice's comments, with their reactions and files, and sees no sidebar. Someone who opened a link that
-  waits for sign-in goes to the sign-in page, which says that an invoice was shared with them, through `useNeedsSignIn`.
-  The dialog is `src/invoice-share.tsx`, its activity `src/link-activity.tsx`, the links are set up in
-  `src/features.ts`, and `src/routes/s/$.ts` serves them.
+  `acme.better-invoices.localhost:4190/s/{code}`, or else on its first ready domain, and on `btap.app` while none is
+  ready. On your machine `btap.app` opens at `btap.app.better-invoices.localhost:4190`, which is what **Copy** copies. A
+  ready domain opens the workspace's links, and any other host, such as a pending domain, opens none. The example has no
+  organizations, so a code is unique across the app on every host. Invoices open on the app's own address, where people
+  are signed in. A link that grants access sets a cookie for `better-invoices.localhost` and every name under it, so the
+  invoice gets it whichever address the link is on. With `BETTER_AUTH_URL` set to an address that doesn't end in
+  `.localhost`, a cookie from `btap.app` couldn't reach the app, so links open on the app's own address. Short links
+  never import domains: `src/features.ts` gives short links `hosts` from domains' `domainHosts`, and
+  `src/better-apps.server.ts` connects them once the app exists. Browsers can't reach a custom domain such as
+  `go.acme.com` on your machine, so it opens at `go.acme.com.better-invoices.localhost:4190`, where its links are shared
+  too. Invoices are for signed-in people, so the invoice page checks `app.subjects.canView(null, ref, { request })` for
+  signed-out visitors, which a link for anyone allows. Such a visitor also reads the invoice's comments, with their
+  reactions and files, and sees no sidebar. Someone who opened a link that waits for sign-in goes to the sign-in page,
+  which says that an invoice was shared with them, through `useNeedsSignIn`. The dialog is `src/invoice-share.tsx`, its
+  activity `src/link-activity.tsx`, the links are set up in `src/features.ts`, and `src/routes/s/$.ts` serves them.
 - **Files** from [`@better-apps/attachments`](../../packages/features/attachments/README.md) go on invoices and on
   comments. The invoice page has a Files panel: add files with the button or by dropping them on the panel, watch each
   upload's progress, try a failed one again, open or download a file, move it up or down, and delete it. Whoever added a

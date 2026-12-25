@@ -12,7 +12,7 @@ import { classDates, maxClassDates } from "./classDates"
 import { localNow } from "./clock.server"
 import { guestLink } from "./email.server"
 import { busyTimes, defaultWeekly, findOpenTimes, inTurn } from "./openTimes"
-import { canEditRecord, pageUrl } from "./records.server"
+import { canEditRecord, linksUrl, pageUrl } from "./records.server"
 import {
   addWalkIn,
   answerRequest,
@@ -675,6 +675,6 @@ export const getLinkTargets = hostFn.handler(async ({ context: { host } }) => {
       title
     })),
     bookings: Object.fromEntries(studio.linkBookings.map(({ code, bookings }) => [code, bookings])),
-    address: await pageUrl(host.orgId, "")
+    address: await linksUrl(host.orgId)
   }
 })

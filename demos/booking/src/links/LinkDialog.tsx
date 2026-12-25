@@ -32,7 +32,7 @@ interface LinkDialogProps {
   link: ShortLink | null
   client: StudioLinks["client"]
   targets: Awaited<ReturnType<typeof getLinkTargets>>["targets"]
-  /** The organization's own address. */
+  /** Where the organization's links open. */
   address: string
   onClose: () => void
 }

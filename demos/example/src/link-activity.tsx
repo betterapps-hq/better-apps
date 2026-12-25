@@ -3,13 +3,13 @@ import type { ClickDimension, ClicksBy, ShortLink } from "@better-apps/short-lin
 import type { BetterAppsClient } from "better-apps/client"
 import { useEffect, useState } from "react"
 import type { App } from "./app-types"
-import { plural } from "./format"
+import { plural, shownAddress } from "./format"
 
 const days = 30
 
 /** The breakdowns the panel shows, each with its heading and the words for a value. */
 const breakdowns: { by: ClickDimension; title: string; label: (value: string | null) => string }[] = [
-  { by: "host", title: "Domains", label: (value) => value ?? "Not recorded" },
+  { by: "host", title: "Domains", label: (value) => (value === null ? "Not recorded" : shownAddress(value)) },
   { by: "country", title: "Countries", label: countryName },
   {
     by: "referrer",
