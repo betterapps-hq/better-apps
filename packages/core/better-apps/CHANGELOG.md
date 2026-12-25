@@ -1,8 +1,16 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Fri, 25 Dec 2026 10:55:20 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 18:35:36 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.8.2
+
+Fri, 25 Dec 2026 18:35:36 GMT
+
+### Patches
+
+- Let other requests in while many events are delivered, such as on a Node server with SQLite (ajcraswell@gmail.com)
 
 ## 0.8.0
 
