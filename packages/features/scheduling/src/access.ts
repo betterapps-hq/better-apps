@@ -16,7 +16,7 @@ import {
   type LoadedBooking,
   type LoadedEvent
 } from "./load.js"
-import { whyNotReschedule } from "./notice.js"
+import { isStillOpen, whyNotReschedule } from "./notice.js"
 import type { Booking, BookingEvent, EndedBy, ScheduledEvent, Viewer } from "./records.js"
 import { canManage } from "./rules.js"
 import {
@@ -100,7 +100,11 @@ export async function waysToSee(
     ...(rows === "place"
       ? own
       : own.map((matches): Where[] => [
-          { from: attendeeModel, field: "eventId", matches: [...matches, { field: "status", value: "confirmed" }] }
+          {
+            from: attendeeModel,
+            field: "eventId",
+            matches: [...matches, { field: "status", operator: "in", value: ["confirmed", "pending"] }]
+          }
         ])),
     ...waysOf(seen, rows).map((where) => [
       ...ofPlace,
@@ -211,9 +215,16 @@ function showFor<Record extends Shown>(record: Record, standing: Standing, hasPl
   }
 }
 
+/** Someone who gave up their place in something private, or never got one, only sees what it was and when. */
+const isOut = (loaded: LoadedEvent, standing: Standing) =>
+  standing.isBooker && !isStaff(standing) && isBooked(loaded) && !isStillOpen(loaded)
+
+const withoutDetails = { description: null, data: null }
+
 export function showEvent(loaded: LoadedEvent, directory: Directory, standing: Standing): ScheduledEvent {
   const hasPlace = standing.isBooker && loaded.place?.status === "confirmed"
-  return showFor(toEvent(loaded, directory), standing, hasPlace)
+  const shown = showFor(toEvent(loaded, directory), standing, hasPlace)
+  return isOut(loaded, standing) ? { ...shown, ...withoutDetails } : shown
 }
 
 export function showBookingEvent(
@@ -231,9 +242,11 @@ export function showBookingEvent(
   if (!standing.isBooker && !isStaff(standing)) {
     return { ...shown, canReschedule: false, canCancel: false }
   }
-  // Someone who gave up their place in something private only sees what it was and when.
-  return standing.isBooker && !isStaff(standing) && !hasPlace ? { ...shown, description: null, data: null } : shown
+  return isOut(loaded, standing) ? { ...shown, ...withoutDetails } : shown
 }
+
+/** Whether someone can say yes or no to a request. */
+const canDecide = ({ place }: LoadedEvent, standing: Standing) => isStaff(standing) && place?.status === "pending"
 
 /** Whether a host asks whoever booked for another time, and it can still be moved. */
 const mustAnswer = ({ now }: Engine, loaded: BookedEvent, { isBooker }: Standing) =>
@@ -256,6 +269,7 @@ export function eventViewer(engine: Engine, loaded: LoadedEvent, directory: Dire
     canManage: isStaff(standing),
     canReschedule: own?.canReschedule ?? false,
     canCancel: own?.canCancel ?? false,
+    canDecide: canDecide(loaded, standing),
     mustAnswer: booked !== null && mustAnswer(engine, booked, standing)
   }
 }
@@ -284,6 +298,7 @@ export function showBooking(
       canManage: has(isStaff),
       canReschedule: events.some(({ canReschedule }) => canReschedule),
       canCancel: events.some(({ canCancel }) => canCancel),
+      canDecide: has((standing, index) => canDecide(loaded.events[index]!, standing)),
       mustAnswer: has((standing, index) => mustAnswer(engine, loaded.events[index]!, standing))
     }
   }
@@ -294,7 +309,7 @@ export async function openBooking(
   engine: Engine,
   { bookingId, key }: { bookingId: string; key?: string | undefined }
 ): Promise<OpenBooking> {
-  const loaded = (await loadBooking(engine.db, bookingId)) ?? notFound("booking")
+  const loaded = (await loadBooking(engine, bookingId)) ?? notFound("booking")
   const orgId = loaded.events[0]?.event.orgId ?? ""
   const hasKey = key === loaded.booking.key && (await isStillTheirs(engine, loaded.booking, orgId))
   if (!hasKey && !engine.trusted && !(await seenBookings(engine, [bookingId], orgId)).has(bookingId)) {
@@ -341,7 +356,7 @@ export async function seenBookings(engine: Engine, ids: readonly string[], orgId
 }
 
 export async function openEvent(engine: Engine, eventId: string): Promise<OpenEvent> {
-  const loaded = (await loadEvent(engine.db, eventId)) ?? notFound("event")
+  const loaded = (await loadEvent(engine, eventId)) ?? notFound("event")
   if (!engine.trusted && !(await seenEvents(engine, [eventId], loaded.event.orgId)).has(eventId)) {
     notFound("event")
   }

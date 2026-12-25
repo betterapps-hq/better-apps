@@ -449,7 +449,7 @@ Five details make it work:
   number. When someone is removed altogether, their numbers go too, since those are kept with their id.
 - **What ran out is over at its `answerBy`.** Reading someone's day or a room's, or counting places, leaves it out. A
   change that needs that time or place ends it first, in the same change and with its message, when the timer hasn't
-  yet.
+  yet. The hosts' rows of a request have its `answerBy` too, so reading their day doesn't take another query.
 - **A number that was taken stays taken.** When someone's time changes, such as a call that moves or a second yes, their
   row keeps the number it has, and the next one goes on a row without an event. A row without times keeps its number
   too, as for a host who was swapped out. If a number came free again, a booking that was held up could take it, without
@@ -458,35 +458,39 @@ Five details make it work:
 
 ## What was tested
 
-**The first two parts are built, with one host and with several.** Their tests run real bookings on SQLite, with the
-reads and writes of different people mixed up at random:
+**The first three parts are built: one host, several, and requests that a host confirms.** Their tests run real bookings
+on SQLite, with the reads and writes of different people mixed up at random:
 
-| Case                                                                 | Result                                                          |
-| -------------------------------------------------------------------- | --------------------------------------------------------------- |
-| 40 people pick the same time                                         | 1 gets it, 39 are told it was just taken                        |
-| Someone books the time another call is moving to                     | One of the two goes through                                     |
-| One call is moved twice at once                                      | It ends in one place, and the other move is refused             |
-| Someone takes the time a host proposed, while someone else books it  | One of the two gets it                                          |
-| A host says no while whoever booked moves the call                   | One of the two counts, and the call is never in two places      |
-| A host books over a conflict, while someone books the open slot      | Both are saved, and nothing else is double booked               |
-| Two people book different event types with one place left in the day | One of the two gets it                                          |
-| 12 people pick the same time with a team of 3, and with 2 groups     | 3 get it, and 2 do, each with hosts of their own                |
-| A host is put on an event twice at once, while someone books them    | They're on it once, and an overlap is always in the answer      |
-| 60 people book a team of 5 at once, 5 for each of 12 times           | All 60 get in, and no host is in two places                     |
-| 150 random bookings, swaps, moves and cancellations in a team        | No one is in two places by accident, and no turn is forgotten   |
-| 40 random teams, with time off, clock changes and daily limits       | The same open times as a simple count, minute by minute         |
-| Open times for 1 host and for 50                                     | The same number of queries                                      |
-| The same booking sent five times at once, also with a team           | It's booked once, and all five get the same answer              |
-| An event is moved and moved back, or gets another reminder           | Each reminder is sent once                                      |
-| An event is moved while its reminder is being sent                   | The reminder for the new time is sent too                       |
-| Three managers give an event type to someone else at once            | One of the three has it                                         |
-| Someone's address and name are corrected at once                     | Both are saved, on the booking and on its place                 |
-| 8 people book one day, move and cancel, and some are held up         | No host is ever in two places, alone or in a team               |
-| 200 random bookings, moves and cancellations                         | No one is ever in two places, and every copy matches its source |
-| A list where the app's rule lets few through                         | Nothing is left out or shown twice                              |
-| 300 people book a team of 10 at once                                 | 270 to 300 get in, and the rest are told to try again           |
-| Every call on D1's free plan                                         | 45 queries at most, and as many for 50 events as for 1          |
-| Someone or an organization is removed, a part at a time              | Each part stays under 50 queries                                |
+| Case                                                                     | Result                                                                                                           |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| 40 people pick the same time                                             | 1 gets it, 39 are told it was just taken                                                                         |
+| Someone books the time another call is moving to                         | One of the two goes through                                                                                      |
+| One call is moved twice at once                                          | It ends in one place, and the other move is refused                                                              |
+| Someone takes the time a host proposed, while someone else books it      | One of the two gets it                                                                                           |
+| A host says no while whoever booked moves the call                       | One of the two counts, and the call is never in two places                                                       |
+| A host books over a conflict, while someone books the open slot          | Both are saved, and nothing else is double booked                                                                |
+| Two people book different event types with one place left in the day     | One of the two gets it                                                                                           |
+| 12 people pick the same time with a team of 3, and with 2 groups         | 3 get it, and 2 do, each with hosts of their own                                                                 |
+| A host is put on an event twice at once, while someone books them        | They're on it once, and an overlap is always in the answer                                                       |
+| 60 people book a team of 5 at once, 5 for each of 12 times               | All 60 get in, and no host is in two places                                                                      |
+| 150 random bookings, swaps, moves and cancellations in a team            | No one is in two places by accident, and no turn is forgotten                                                    |
+| Two hosts answer the same request differently at once                    | One answer counts, and the other host hears that it was answered                                                 |
+| A host says yes while whoever booked moves or cancels the call           | Nobody is held to a time the host hasn't agreed to                                                               |
+| A yes at the last moment, a booking of the same time, and the timer      | One of the first two gets it, and one answer is sent                                                             |
+| 200 random requests, answers, moves and cancellations in a team          | No one is in two places by accident, and nothing is left waiting                                                 |
+| 40 random teams, with time off, clock changes, daily limits and requests | The same open times as a simple count, minute by minute                                                          |
+| Open times for 1 host and for 50                                         | The same number of queries                                                                                       |
+| The same booking sent five times at once, also with a team               | It's booked once, and all five get the same answer                                                               |
+| An event is moved and moved back, or gets another reminder               | Each reminder is sent once                                                                                       |
+| An event is moved while its reminder is being sent                       | The reminder for the new time is sent too                                                                        |
+| Three managers give an event type to someone else at once                | One of the three has it                                                                                          |
+| Someone's address and name are corrected at once                         | Both are saved, on the booking and on its place                                                                  |
+| 8 people book one day, move and cancel, and some are held up             | No host is ever in two places, alone or in a team                                                                |
+| 200 random bookings, moves and cancellations                             | No one is ever in two places, and every copy matches its source                                                  |
+| A list where the app's rule lets few through                             | Nothing is left out or shown twice                                                                               |
+| 300 people book a team of 10 at once                                     | 270 to 300 get in, and the rest are told to try again                                                            |
+| Every call on D1's free plan                                             | 48 queries at most, also for 10 hosts and two requests that ran out. A list takes as many for 50 events as for 1 |
+| Someone or an organization is removed, a part at a time                  | Each part stays under 50 queries                                                                                 |
 
 **How long open times take**, on SQLite with 142,800 events and 1.6 million rows of people, on one computer. With half
 as much history it takes just as long:

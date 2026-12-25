@@ -1,9 +1,10 @@
 // When people are free, without an event type, such as to find a time for a meeting.
-import { readDays, readSchedules } from "./availability.js"
+import { busyRange, readDays, readSchedules } from "./availability.js"
 import { findIn, isPresent, membersAmong, orgOf, requireActor, type Engine } from "./engine.js"
 import { forbid } from "./errors.js"
 import { openRanges } from "./hours.js"
 import { longestEvent } from "./limits.js"
+import { hasRunOut } from "./load.js"
 import { minute } from "./localTime.js"
 import { intersect, merge, subtract, type Range } from "./ranges.js"
 import type { Slot } from "./records.js"
@@ -27,7 +28,7 @@ export async function requireColleagues(engine: Engine, userIds: readonly string
 }
 
 /** What people booked without signing in, with an address that their provider has checked. */
-async function readBookedByAddress({ db, identity }: Engine, userIds: readonly string[], asked: Range) {
+async function readBookedByAddress({ db, identity, now }: Engine, userIds: readonly string[], asked: Range) {
   const users = identity.getUsers ? await identity.getUsers([...userIds]) : []
   const owners = new Map(
     users.flatMap(({ id, email, emailVerified }) =>
@@ -39,11 +40,9 @@ async function readBookedByAddress({ db, identity }: Engine, userIds: readonly s
     { field: "startTime", operator: "lt", value: new Date(asked.end) },
     { field: "busyTo", operator: "gt", value: new Date(asked.start) }
   ])
-  return (userId: string) => rows.filter(({ email }) => owners.get(email ?? "") === userId)
+  const booked = rows.filter((row) => !hasRunOut(row, now))
+  return (userId: string) => booked.filter(({ email }) => owners.get(email ?? "") === userId)
 }
-
-const toRange = ({ busyFrom, busyTo }: AttendeeRow): Range | null =>
-  busyFrom && busyTo ? { start: busyFrom.getTime(), end: busyTo.getTime() } : null
 
 type Asked = { userIds: readonly string[]; from: Date; to: Date; durationMinutes?: number | undefined }
 
@@ -65,7 +64,7 @@ export async function freeTimes(engine: Engine, { userIds, from, to, durationMin
       const open = schedule
         ? intersect(openRanges({ schedule, defaultSchedule, hours: null }, asked), [asked])
         : [asked]
-      return subtract(open, merge([...busy, ...bookedByAddress(userId).map(toRange).filter(isPresent)]))
+      return subtract(open, merge([...busy, ...bookedByAddress(userId).map(busyRange).filter(isPresent)]))
     })
     .reduce(intersect)
   const length = durationMinutes === undefined ? null : durationMinutes * minute

@@ -23,7 +23,10 @@ type BeforeMove = { previousEventId: string; previousStartTime: Date; previousEn
 
 /** What each of scheduling's messages carries, as records with everything in them. */
 type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields extends MaybeSchema> = {
+  /** A host has to confirm it. Sent again each time whoever booked moves it. */
+  "booking.requested": About<Data, Fields>
   "booking.confirmed": About<Data, Fields, Before>
+  "booking.declined": About<Data, Fields, Before> & { reason: string | null; endedBy: EndedBy }
   "booking.cancelled": About<Data, Fields, Before> & { reason: string | null; endedBy: EndedBy }
   "booking.updated": About<Data, Fields> & { changed: string[]; reason: string | null }
   "booking.rescheduled": About<Data, Fields, BeforeMove> & { reason: string | null; rescheduledBy: EndedBy }
@@ -65,6 +68,8 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
   "organization.removed": { orgId: string }
   /** One of scheduling's own timers. An app doesn't listen for it. */
   "event.due": { eventId: string; dueAt: string }
+  /** Scheduling's own, for when a request's time is up. */
+  "request.expire": { bookingId: string }
   /** Scheduling's own, for what's left of removing someone. */
   "removal.continue": { userId: string; orgId: string | null }
 }
@@ -97,7 +102,9 @@ export type SchedulingEvents<TypeData extends MaybeSchema, Data extends MaybeSch
 
 // By name, so a message that's missing here doesn't compile.
 const types: { [Type in keyof SchedulingEventData]: true } = {
+  "booking.requested": true,
   "booking.confirmed": true,
+  "booking.declined": true,
   "booking.cancelled": true,
   "booking.updated": true,
   "booking.rescheduled": true,
@@ -119,6 +126,7 @@ const types: { [Type in keyof SchedulingEventData]: true } = {
   "person.removed": true,
   "organization.removed": true,
   "event.due": true,
+  "request.expire": true,
   "removal.continue": true
 }
 

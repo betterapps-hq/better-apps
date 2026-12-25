@@ -39,17 +39,19 @@ export function setTimer(draft: Draft, event: EventRow): void {
 export async function runTimer(engine: Engine, { eventId, dueAt }: { eventId: string; dueAt: string }): Promise<void> {
   const due = new Date(dueAt)
   await makeChange(engine, async (draft) => {
-    const loaded = await loadEvent(engine.db, eventId)
+    const loaded = await loadEvent(engine, eventId)
     if (loaded?.event.status !== "scheduled" || loaded.event.nextDueAt?.getTime() !== due.getTime()) {
       return
     }
     const { event } = loaded
     log(draft, `event:${event.id}:due:${due.toISOString()}`, { type: "due", eventId: event.id })
     const directory = await readDirectory(engine, peopleIn([loaded]))
+    // Until a host has said yes, there's nothing to remind anyone of.
+    const isRequest = loaded.place?.status === "pending"
     for (const reminder of event.settings.reminders) {
       const isDue = momentOfReminder(event, reminder) === due.getTime()
       // Nobody needs to hear that something is about to start once it has.
-      if (isDue && (reminder.minutesBeforeEvent === undefined || event.startTime > engine.now)) {
+      if (isDue && !isRequest && (reminder.minutesBeforeEvent === undefined || event.startTime > engine.now)) {
         send(draft, "event.reminder", { ...aboutEvent(engine, loaded, directory), reminder })
       }
     }

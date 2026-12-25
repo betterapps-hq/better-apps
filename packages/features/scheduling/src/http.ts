@@ -43,6 +43,7 @@ export const schedulingHttp = {
   requestReschedule: { method: "PUT", path: "/bookings/:bookingId/events/:eventId/reschedule-request" },
   cancelBookingEvent: { method: "PUT", path: "/bookings/:bookingId/events/:eventId/cancellation", headers: key },
   answerBookingEvent: { method: "PUT", path: "/bookings/:bookingId/events/:eventId/answer", headers: key },
+  answerRequest: { method: "PUT", path: "/bookings/:bookingId/decision" },
   listSchedules: { method: "GET", path: "/schedules" },
   createSchedule: { method: "POST", path: "/schedules", created: "/schedules/:schedule.id" },
   getSchedule: { method: "GET", path: "/schedules/:scheduleId" },

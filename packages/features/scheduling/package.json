@@ -51,6 +51,7 @@
     "react": "^19.0.0"
   },
   "devDependencies": {
+    "@better-apps/approval-workflows": "workspace:*",
     "@better-apps/react": "workspace:*",
     "@better-apps/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

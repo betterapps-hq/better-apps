@@ -26,6 +26,8 @@ const builtInSettings: EventTypeSettings = {
   availableDaysInFuture: 60,
   maxPerDay: null,
   hours: null,
+  requiresConfirmation: false,
+  confirmWithin: null,
   minimumRescheduleNotice: 0,
   minimumCancellationNotice: 0,
   disableRescheduling: false,
