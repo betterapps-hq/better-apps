@@ -2,6 +2,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig, lazyPlugins } from "vite-plus"
 import { voidPlugin } from "void"
+import { everyMinute } from "./localJobs"
 
 const entries = ["src/**/*.{ts,tsx}"]
 
@@ -18,6 +19,8 @@ export default defineConfig({
   environments: { client: { optimizeDeps: { entries } }, ssr: { optimizeDeps: { entries } } },
   plugins: lazyPlugins(() => [
     voidPlugin(),
+    // The job in crons/deliver-events.ts.
+    everyMinute("* * * * *"),
     tanstackStart({ router: { quoteStyle: "double", semicolons: false } }),
     react({ compiler: true })
   ])
