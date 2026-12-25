@@ -1,0 +1,406 @@
+/* Booking pages, which guests see. */
+.site {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.site-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2rem;
+  width: 100%;
+  max-width: 59rem;
+  margin-inline: auto;
+  padding: 2.5rem 1.5rem;
+}
+
+.site-main > :first-child:empty {
+  margin-block-end: -2rem;
+}
+
+.site-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.site-title h1 {
+  font-size: var(--text-3xl);
+  line-height: 2.25rem;
+}
+
+.site-title p {
+  font-size: var(--text-base);
+  line-height: 1.5rem;
+  color: var(--muted-foreground);
+}
+
+.detail {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.detail svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+}
+
+.offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+
+.offers > li > * {
+  height: 100%;
+}
+
+.offers h3 {
+  font-size: var(--text-base);
+  line-height: 1.5rem;
+}
+
+.offer-details[data-slot] {
+  display: flex;
+  flex: 1;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.offers [data-slot="card-footer"] > *,
+.site-footer > * {
+  width: 100%;
+}
+
+.class-list {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background-color: var(--card);
+}
+
+.class-list li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 4.5rem;
+  padding: 0.75rem 1rem;
+}
+
+.class-list .stack {
+  gap: 0.125rem;
+}
+
+.class-list h2 {
+  font-size: var(--text-sm);
+  line-height: 1.25rem;
+}
+
+.class-list li > svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+}
+
+/* Picking a time */
+.picker {
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background-color: var(--card);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent),
+    0 1px 2px 0 rgb(0 0 0 / 5%);
+}
+
+.picker-panes {
+  display: grid;
+  grid-template-columns: 16.5rem 1fr 13.5rem;
+  min-height: 26.5rem;
+}
+
+.picker-panes > * {
+  padding: 1.5rem;
+}
+
+.picker-panes > * + * {
+  border-inline-start: 1px solid var(--border);
+}
+
+.picker-about {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.picker-about h1 {
+  font-size: var(--text-xl);
+  line-height: 1.75rem;
+  letter-spacing: 0;
+}
+
+.picker-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.picker-date {
+  display: flex;
+  justify-content: center;
+}
+
+.picker-date .month-calendar {
+  --cell-size: 2.75rem;
+}
+
+/* A sixth week still fits beside the times. */
+.picker-panes > .picker-date {
+  padding-block-end: 0.875rem;
+}
+
+.picker-repeat[data-slot] {
+  gap: 0.5rem;
+}
+
+.picker-times {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.picker-times h2 {
+  font-size: var(--text-sm);
+  line-height: 1.25rem;
+}
+
+/* The times scroll in their pane, which keeps the calendar where it is. */
+.picker-times .time-list {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  padding: 0.25rem;
+  margin: -0.25rem;
+}
+
+.picker-footer {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.guest-details {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  width: 100%;
+  max-width: 32rem;
+  margin-inline: auto;
+}
+
+/* Signing up for a class */
+.join-columns {
+  --first-column: 0 1 32.5rem;
+}
+
+.class-date-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+}
+
+.class-date-choice label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+}
+
+.class-date-choice[data-full] strong {
+  color: var(--muted-foreground);
+}
+
+.join-more {
+  padding-block: 0.375rem;
+}
+
+/* A guest's own bookings */
+.my-bookings {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+}
+
+.notice[data-slot] {
+  padding-block-end: 0.8125rem;
+}
+
+.notice h2 {
+  font: inherit;
+}
+
+.notice [data-slot="alert-description"] p {
+  margin: 0;
+}
+
+.notice .row {
+  margin-block-start: 0.75rem;
+  color: var(--foreground);
+}
+
+.my-dates {
+  position: relative;
+}
+
+/* On the table's heading, over the column of buttons. */
+.show-earlier[data-slot] {
+  position: absolute;
+  inset-block-start: 0.3125rem;
+  inset-inline-end: 0.3125rem;
+  z-index: 1;
+  height: 1.875rem;
+}
+
+@media (max-width: 47.99rem) {
+  .site-main {
+    gap: 1.25rem;
+    padding: 1rem;
+  }
+
+  .site-main > :first-child:empty {
+    margin-block-end: -1.25rem;
+  }
+
+  .my-bookings,
+  .guest-details {
+    gap: 1.25rem;
+  }
+
+  .show-earlier[data-slot] {
+    position: static;
+    margin-block-end: 0.5rem;
+  }
+
+  .site-title {
+    gap: 0.25rem;
+  }
+
+  .site-title h1 {
+    font-size: var(--text-xl);
+    line-height: 1.75rem;
+  }
+
+  .site-title p {
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
+  }
+
+  .class-list li {
+    flex-wrap: wrap;
+  }
+
+  .class-list li > .stack {
+    flex: 1 1 60%;
+  }
+
+  /* The picker is the page on a phone, not a card on it. */
+  .picker {
+    display: contents;
+  }
+
+  .picker-panes {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    min-height: 0;
+  }
+
+  .picker-panes > :nth-child(n) {
+    padding: 0;
+  }
+
+  .picker-panes > * + * {
+    border: 0;
+  }
+
+  .picker-repeat label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .picker-times {
+    gap: 0.625rem;
+  }
+
+  .picker-times .time-list {
+    display: grid;
+    flex: none;
+    grid-template-columns: 1fr 1fr;
+    overflow: visible;
+  }
+
+  /* The main button stays in reach at the bottom of the screen. */
+  .picker-footer,
+  .site-footer[data-slot] {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 5;
+    margin: auto -1rem -1rem;
+    padding: 0.75rem 1rem 1.75rem;
+    border-block-start: 1px solid var(--border);
+    background-color: var(--background);
+  }
+
+  .picker-footer button,
+  .site-footer button {
+    width: 100%;
+    height: 2.5rem;
+  }
+
+  .picker-date .month-calendar {
+    --week-gap: 0.25rem;
+  }
+
+  /* Cards give way to the page. */
+  .join-columns,
+  .join-columns [data-slot="card"] {
+    display: contents;
+  }
+
+  .join-columns [data-slot="card-header"] {
+    align-items: center;
+  }
+
+  .join-columns [data-slot="card-action"] {
+    grid-row: 1;
+  }
+
+  .join-columns [data-slot="card-header"],
+  .join-columns [data-slot="card-content"] {
+    padding-inline: 0;
+  }
+}
+
+/* Keeps "Your bookings" on one line in the phone menu. */
+.site-menu[data-slot="dropdown-menu-content"] {
+  width: max-content;
+}

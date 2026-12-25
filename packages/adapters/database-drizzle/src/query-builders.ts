@@ -60,6 +60,9 @@ export function jsonValueIn(
   if (values.length === 0) {
     return sql`false`
   }
+  if (provider === "sqlite") {
+    return sqliteJsonValueIn(column, `$."${path}"`, values)
+  }
   const texts = values.map((value) => JSON.stringify(value))
   if (provider === "mysql") {
     // MySQL's IN doesn't compare JSON values.
@@ -67,13 +70,36 @@ export function jsonValueIn(
     const equal = texts.map((text) => sql`${found} = CAST(${text} AS JSON)`)
     return sql`(${sql.join(equal, sql` OR `)})`
   }
-  if (provider === "pg") {
-    const wanted = texts.map((text) => sql`${text}::jsonb`)
-    return sql`(${column}::jsonb -> ${path}::text) IN (${sql.join(wanted, sql`, `)})`
-  }
-  // SQLite's -> returns a value's JSON text, which tells types apart. JSON_EXTRACT reads true as 1.
-  const wanted = texts.map((text) => sql`${text}`)
-  return sql`(${column} -> ${`$."${path}"`}) IN (${sql.join(wanted, sql`, `)})`
+  const wanted = texts.map((text) => sql`${text}::jsonb`)
+  return sql`(${column}::jsonb -> ${path}::text) IN (${sql.join(wanted, sql`, `)})`
+}
+
+/**
+ * SQLite reads `true` as 1, and keeps a value as it was written, such as `1.0`. So a value is compared once it's read,
+ * with others of its own type.
+ */
+function sqliteJsonValueIn(column: Column, path: string, values: readonly (string | number | boolean)[]): SQL {
+  const type = sql`JSON_TYPE(${column}, ${path})`
+  const list = (some: readonly unknown[]) =>
+    sql.join(
+      some.map((value) => sql`${value}`),
+      sql`, `
+    )
+  const isOneOf = (types: SQL, some: readonly unknown[]) =>
+    some.length === 0 ? [] : [sql`(${type} IN (${types}) AND (${column} ->> ${path}) IN (${list(some)}))`]
+  const named = values.filter((value) => typeof value === "boolean").map(String)
+  const found = [
+    ...isOneOf(
+      sql`'text'`,
+      values.filter((value) => typeof value === "string")
+    ),
+    ...isOneOf(
+      sql`'integer', 'real'`,
+      values.filter((value) => typeof value === "number")
+    ),
+    ...(named.length === 0 ? [] : [sql`${type} IN (${list(named)})`])
+  ]
+  return sql`(${sql.join(found, sql` OR `)})`
 }
 
 /** Case-insensitive IN for strings. */
