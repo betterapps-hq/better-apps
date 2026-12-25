@@ -1,5 +1,5 @@
 import { findIn, isPresent, once, readVerifiedEmails, type Engine } from "./engine.js"
-import { notRunOut, partOfIt, type ReadOwn } from "./load.js"
+import { hasRunOut, notRunOut, partOfIt, type ReadOwn } from "./load.js"
 import type { Booker } from "./newEvent.js"
 import { attendeeModel, bookingModel, type AttendeeRow, type BookingRow } from "./schema.js"
 
@@ -66,7 +66,7 @@ export async function readAlreadyIn(
  * have invited them by their address, so they're found by that too, when their provider has checked that it's theirs.
  */
 export function placesOf(
-  { db, identity }: Engine,
+  { db, identity, now }: Engine,
   userIds: readonly string[]
 ): (eventIds: readonly string[]) => Promise<(userId: string) => AttendeeRow[]> {
   const readEmails = once(async () => readVerifiedEmails(identity, userIds))
@@ -84,9 +84,12 @@ export function placesOf(
       read("userId", [...userIds]),
       read("email", [...emails.values()])
     ])
+    // A request that ran out is over, also before its timer has saved that.
+    const isTheirs = (place: AttendeeRow, isFor: boolean) =>
+      isFor && (place.status !== "pending" || !hasRunOut(place, now))
     return (userId) => [
-      ...byAccount.filter((place) => place.userId === userId),
-      ...byAddress.filter(({ email }) => email !== null && email === emails.get(userId))
+      ...byAccount.filter((place) => isTheirs(place, place.userId === userId)),
+      ...byAddress.filter((place) => isTheirs(place, place.email !== null && place.email === emails.get(userId)))
     ]
   }
 }

@@ -316,6 +316,13 @@ async function bookSlot(
       const place = await findPlace(draft)
       const joined = "joined" in place ? place.joined : null
       // Read after the event's own number, so nobody can be invited in between.
+      // A host can have made the event longer than its event type says.
+      const taken = joined ? { start: joined.event.startTime.getTime(), end: joined.event.endTime.getTime() } : time
+      const requireFree = async (userIds: readonly string[]) => {
+        if (userIds.length > 0 && !isWithin(await freeRanges(engine, userIds, taken), taken)) {
+          refuse({ code: "TAKEN", message: "Someone who comes along isn't free then. Pick another time." })
+        }
+      }
       const placeOf: PlaceOf = joined ? await readThere(engine, joined, others, readPlaces) : () => undefined
       if (joined?.place) {
         const isThere = (userId: string) => hostIds(joined).includes(userId) || placeOf(userId) !== undefined
@@ -323,13 +330,15 @@ async function bookSlot(
           const message = "Whoever this is for has a place then already. Invite the others to that event instead."
           refuse({ code: "CONFLICT", message })
         }
-        return { loaded: await joinPlace(draft, joined, wanted), overlaps: [] }
+        const invited = others.filter((userId) => placeOf(userId)?.place.status === "invited")
+        await requireFree(invited)
+        const loaded = await joinPlace(draft, joined, wanted)
+        for (const placed of invited.map(placeOf).filter(isPresent)) {
+          await joinPlace(draft, as(joined, placed), { additionalFields: null })
+        }
+        return { loaded, overlaps: [] }
       }
-      // A host can have made the event longer than its event type says.
-      const taken = joined ? { start: joined.event.startTime.getTime(), end: joined.event.endTime.getTime() } : time
-      if (attendeeIds.length > 0 && !isWithin(await freeRanges(engine, attendeeIds, taken), taken)) {
-        refuse({ code: "TAKEN", message: "Someone who comes along isn't free then. Pick another time." })
-      }
+      await requireFree(attendeeIds)
       const hosts = "hosts" in place ? place.hosts : []
       const event =
         joined ??
