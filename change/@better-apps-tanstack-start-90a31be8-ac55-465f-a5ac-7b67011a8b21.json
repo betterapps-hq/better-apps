@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "`client()` calls actions at the method and path their feature's `http` gives them",
-  "packageName": "@better-apps/tanstack-start",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
