@@ -47,6 +47,7 @@ export function HoursChanges({ changes, today, onChange, isDisabled }: HoursChan
                   </div>
                   {!isDisabled && (
                     <Button
+                      className="remove-hours"
                       variant="ghost"
                       size="icon-sm"
                       aria-label={`Remove ${dates}`}

@@ -6,7 +6,7 @@ import { PickerField } from "../components/PickerField"
 import { formatRange, formatTimes, monthName, weekdayNames, weekdays } from "../lib/dates"
 import type { Weekday } from "../scheduling/types"
 import { fromCalendarDate, toCalendarDate } from "../times/calendarDates"
-import { timeChoices } from "../times/timeChoices"
+import { endAfter, startChoices, timeChoices } from "../times/timeChoices"
 import type { ClassDraft } from "./classForm"
 
 interface ClassScheduleProps {
@@ -46,13 +46,13 @@ export function ClassSchedule({ draft, onChange, children }: ClassScheduleProps)
           <div className="stack gap-4">
             <ChoiceField
               label="Starts"
-              items={timeChoices()}
+              items={startChoices()}
               value={startsAt}
-              onChange={(next) => onChange({ startsAt: next, endsAt: endsAt > next ? endsAt : laterThan(next) })}
+              onChange={(next) => onChange({ startsAt: next, endsAt: endsAt > next ? endsAt : endAfter(next) })}
             />
             <ChoiceField
               label="Ends"
-              items={timeChoices(startsAt)}
+              items={timeChoices({ after: startsAt })}
               value={endsAt}
               onChange={(next) => onChange({ endsAt: next })}
             />
@@ -103,10 +103,4 @@ export function ClassSchedule({ draft, onChange, children }: ClassScheduleProps)
       </div>
     </>
   )
-}
-
-/** An hour later, or the last quarter of the day. */
-function laterThan(time: string): string {
-  const [hour = 0] = time.split(":").map(Number)
-  return hour < 23 ? `${String(hour + 1).padStart(2, "0")}${time.slice(2)}` : "23:45"
 }
