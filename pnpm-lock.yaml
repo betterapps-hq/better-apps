@@ -1280,6 +1280,9 @@ importers:
       '@date-fns/tz':
         specifier: ^1.5.0
         version: 1.5.0
+      rrule-temporal:
+        specifier: ^2.3.2
+        version: 2.3.2
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -7251,6 +7254,9 @@ packages:
     resolution: {integrity: sha512-nLTrUKm2UyiL7rlhapu/Zl45FwNgkZGaCpZbIHajDYgwlJCOzLSk+cIPAnsEqV955GjILJnKbdQC1nVPz+gAYQ==}
     engines: {node: '>= 18'}
 
+  rrule-temporal@2.3.2:
+    resolution: {integrity: sha512-NDvcBI/Xclxoih+UiPDfV/1cHeoJqyOa7B0Z0O4SqjVgixuwTR8K0mUCoQekEIEPUiTxac/OfaURzrevRpQK9Q==}
+
   rulesync@43.5.0:
     resolution: {integrity: sha512-5uFndHPiyvid1049JMJfsQ54GvE8TdGwEuFQFXUl/nHhn1cg3uWSGunBJsBTo3dfO+tswaROPIqbOmh7icrTMw==}
     engines: {node: '>=22.22.0', pnpm: '>=10'}
@@ -7517,6 +7523,9 @@ packages:
   tar@8.1.12:
     resolution: {integrity: sha512-4XjYPYgLAbjmPxcXv/3CNUO3aNJ17yVhYGbGLlI7ZUnT9BU8Jy24Vs1+6IhLzx3DGPdTom1SNkuvvXblX4CH2w==}
     engines: {node: '>=22'}
+
+  temporal-spec@1.0.1:
+    resolution: {integrity: sha512-wxVoanmDeavXie1vu2JaQ3WIc3JZnWAOYFBsJyATaVsXsycKYUflGsyBmrRSnoCpZJpwPyr38VpgSUlQ8CbFxg==}
 
   terminal-link@5.0.0:
     resolution: {integrity: sha512-qFAy10MTMwjzjU8U16YS4YoZD+NQLHzLssFMNqgravjbvIPNiqkGFR4yjhJfmY9R5OFU7+yHxc6y+uGHkKwLRA==}
@@ -13159,6 +13168,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  rrule-temporal@2.3.2:
+    dependencies:
+      temporal-spec: 1.0.1
+
   rulesync@43.5.0(@types/node@24.19.5)(supports-color@10.2.2):
     dependencies:
       '@inquirer/checkbox': 5.2.8(@types/node@24.19.5)
@@ -13476,6 +13489,8 @@ snapshots:
   tailwindcss@4.3.5: {}
 
   tar@8.1.12: {}
+
+  temporal-spec@1.0.1: {}
 
   terminal-link@5.0.0:
     dependencies:
