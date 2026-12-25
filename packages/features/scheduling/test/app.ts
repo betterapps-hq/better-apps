@@ -15,7 +15,7 @@ import { afterEach, beforeEach, vi } from "vite-plus/test"
 import type { MaybeSchema } from "../src/data.js"
 import { schedulingEvents } from "../src/events.js"
 import { scheduling, type SchedulingOptions, type WeeklyHours } from "../src/index.js"
-import { countsQueries, onStatement, openDatabase } from "./databases.js"
+import { countsQueries, onStatement, openDatabase, readAtOnce } from "./databases.js"
 
 export const users = [
   { id: "maya", name: "Maya Chen", email: "maya@acme.test", emailVerified: true, orgId: "acme", roles: ["teacher"] },
@@ -217,6 +217,8 @@ export function setup<
     get db() {
       return reader!
     },
+    /** Everything in some tables, as it was at one moment. */
+    rowsOf: async (names: readonly string[]) => (await readAtOnce(reader!, names)).map((rows) => rows.map(plainRow)),
     /** Everything in a table. */
     rows: async (model: string) => (await reader!.findMany({ model })).map(plainRow),
     identity,

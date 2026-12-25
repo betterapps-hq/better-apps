@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite"
 import { pathToFileURL } from "node:url"
 import { drizzleAdapter, type DrizzleDatabase } from "@better-apps/database-drizzle"
 import { testDatabase, type TestDatabase } from "@better-apps/testing"
-import type { DatabaseAdapterFactory } from "better-apps"
+import type { DatabaseAdapter, DatabaseAdapterFactory } from "better-apps"
 import { afterAll, vi } from "vite-plus/test"
 
 type Provider = "sqlite" | "pg" | "mysql"
@@ -216,6 +216,22 @@ async function openAll() {
 
 const take = isSqlite ? null : await openAll()
 
+type Tables = Record<string, unknown>[][]
+
+/** Reads whole tables from one moment, whatever others save meanwhile. */
+const atOnce = new WeakMap<DatabaseAdapter, (models: readonly string[]) => Promise<Tables>>()
+
+/** Whether several tables can be read from one moment. The local D1 can't, and has one writer at a time like SQLite. */
+export const canReadAtOnce = name !== "d1"
+
+/** Everything that some tables had at one moment. SQLite reads them all before anyone else has a turn. */
+export const readAtOnce = async (db: DatabaseAdapter, models: readonly string[]): Promise<Tables> =>
+  atOnce.get(db)?.(models) ?? Promise.all(models.map(async (model) => db.findMany({ model })))
+
+type Transactions = {
+  transaction: <Result>(run: (tx: object) => Promise<Result>, config: object) => Promise<Result>
+}
+
 /** A database without rows that isn't SQLite. Everything waits until its tables are there and empty. */
 function serverDatabase(): TestDatabase {
   const factory: DatabaseAdapterFactory = (options) => {
@@ -224,7 +240,7 @@ function serverDatabase(): TestDatabase {
     const isReady = prepare()
     // Whoever reads or writes first hears of what went wrong.
     isReady.catch(() => undefined)
-    return new Proxy(adapter, {
+    const waiting = new Proxy(adapter, {
       get(target, key, receiver) {
         const value: unknown = Reflect.get(target, key, receiver)
         return typeof value === "function"
@@ -235,6 +251,24 @@ function serverDatabase(): TestDatabase {
           : value
       }
     })
+    if (provider !== "sqlite") {
+      const isolationLevel = "repeatable read"
+      atOnce.set(waiting, async (models) => {
+        await isReady
+        return (db as unknown as Transactions).transaction(
+          async (tx) => {
+            const reader = drizzleAdapter(tx as typeof db, { provider, schema })(options)
+            const tables: Tables = []
+            for (const model of models) {
+              tables.push(await reader.findMany({ model }))
+            }
+            return tables
+          },
+          { isolationLevel }
+        )
+      })
+    }
+    return waiting
   }
   return Object.defineProperty(factory, "sqlite", {
     get: () => {

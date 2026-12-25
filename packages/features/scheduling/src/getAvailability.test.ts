@@ -182,6 +182,24 @@ describe("getAvailability", () => {
     expect(slots.map(({ eventTypeId }) => eventTypeId)).toEqual([first.id, first.id, second.id])
   })
 
+  it("sees something that started two weeks ago, and is open right after it", async () => {
+    const test = setup()
+    const hours = { MO: [["09:00", "12:00"]], TU: [["09:00", "12:00"]], WE: [["09:00", "12:00"]] } as const
+    const { id } = await openForBooking(test, {}, { hours })
+    const withBreak = await openForBooking(test, { bufferBefore: 24 * 60 })
+    await test.api.createEvent(
+      { title: "Tour", startTime: at("2027-01-05T10:00"), durationMinutes: 14 * 24 * 60 },
+      test.as("maya")
+    )
+    const on = async (eventTypeId: string, day: number) =>
+      times(test, eventTypeId, { from: at(`2027-01-${day}T00:00`), to: at(`2027-01-${day + 1}T00:00`) })
+    expect(await times(test, id)).toEqual(["09:00", "09:30"])
+    expect(await on(id, 18)).toEqual([])
+    expect(await on(id, 19)).toEqual(["10:00", "10:30", "11:00", "11:30"])
+    expect(await on(withBreak.id, 19)).toEqual([])
+    expect((await on(withBreak.id, 20))[0]).toBe("10:00")
+  })
+
   it("lets a booking move into its own time, and next to it", async () => {
     const test = setup()
     const { id } = await openForBooking(

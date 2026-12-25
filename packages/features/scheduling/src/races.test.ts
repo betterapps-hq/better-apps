@@ -14,7 +14,7 @@ import {
   type TestApp
 } from "../test/app.js"
 import { checkEverything, tables, type PutOn } from "../test/check.js"
-import { isSqlite } from "../test/databases.js"
+import { canReadAtOnce, isSqlite } from "../test/databases.js"
 import type { Overlap } from "./index.js"
 
 stopTheClock()
@@ -480,7 +480,9 @@ describe("at the same moment", () => {
               const move = { bookingId, eventId: made.events[0]!.id, key: made.key ?? "" }
               await run(test.api.rescheduleBooking({ ...move, startTime: anyTime() }, guest))
               await run(test.api.rescheduleBooking({ ...move, startTime: anyTime() }, guest))
-              await checkEverything(test, undefined, { isStillGoing: true })
+              if (canReadAtOnce) {
+                await checkEverything(test, undefined, { isStillGoing: true })
+              }
               await run(test.api.cancelBooking({ bookingId, key: move.key }, guest))
             }
           }

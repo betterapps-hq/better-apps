@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, guest, limitQueries, setup, stopTheClock } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
+import { countsQueries } from "../test/databases.js"
 
 stopTheClock()
 
@@ -76,7 +77,8 @@ describe("a class of a whole year", () => {
         }
       }
     )
-    expect(first).toBeLessThan(10)
+    // A database that doesn't count queries has it all done at once.
+    expect(first).toBeLessThan(countsQueries ? 10 : count + 1)
     expect(people.map(({ bookingId }) => bookingId).sort()).toEqual(
       booked.slice(0, -2).map(({ bookingId }) => bookingId)
     )
@@ -91,7 +93,8 @@ describe("a class of a whole year", () => {
       "series.cancelled",
       async () => undefined
     )
-    expect(first).toBeLessThan(10)
+    // A database that doesn't count queries has it all done at once.
+    expect(first).toBeLessThan(countsQueries ? 10 : count + 1)
     expect(people.map(({ bookingId }) => bookingId).sort()).toEqual(booked.map(({ bookingId }) => bookingId))
     expect(new Set(people.map(({ eventIds }) => eventIds.length))).toEqual(new Set([52]))
     await checkEverything(test)

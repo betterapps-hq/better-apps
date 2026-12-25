@@ -72,18 +72,26 @@ type BookingRow = {
 }
 
 /** Everything in the tables that these checks go by. */
-export async function tables({ rows }: Pick<TestApp, "rows">) {
-  const all = async <Row>(model: string) => (await rows(model)) as Row[]
-  const [places, events, series, log, typeHosts, resources, uses, bookings] = await Promise.all([
-    all<Place>(attendeeModel),
-    all<EventRow>(eventModel),
-    all<SeriesRow>(seriesModel),
-    all<{ logKey: string }>(logModel),
-    all<{ userId: string; eventTypeId: string; lastTurnAt: number | null }>(eventTypeHostModel),
-    all<{ id: string; lastNumber: number }>(resourceModel),
-    all<{ eventId: string; resourceId: string }>(eventResourceModel),
-    all<BookingRow>(bookingModel)
-  ])
+export async function tables({ rowsOf }: Pick<TestApp, "rowsOf">) {
+  const [places, events, series, log, typeHosts, resources, uses, bookings] = (await rowsOf([
+    attendeeModel,
+    eventModel,
+    seriesModel,
+    logModel,
+    eventTypeHostModel,
+    resourceModel,
+    eventResourceModel,
+    bookingModel
+  ])) as [
+    Place[],
+    EventRow[],
+    SeriesRow[],
+    { logKey: string }[],
+    { userId: string; eventTypeId: string; lastTurnAt: number | null }[],
+    { id: string; lastNumber: number }[],
+    { eventId: string; resourceId: string }[],
+    BookingRow[]
+  ]
   return { places, events, series, log, typeHosts, resources, uses, bookings }
 }
 
@@ -302,7 +310,7 @@ function checkWhole(
  * since a long waitlist gets them a part at a time.
  */
 export async function checkEverything(
-  test: Pick<TestApp, "rows">,
+  test: Pick<TestApp, "rowsOf">,
   { all, over, crowded = new Set() }: PutOn = { all: new Set(), over: new Set() },
   {
     isStillGoing = false,
