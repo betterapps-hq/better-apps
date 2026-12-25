@@ -436,9 +436,10 @@ Five details make it work:
 - **Every read goes to the main database.** Nothing may answer from a cache or a copy, so Hyperdrive's query caching has
   to be off, and it's on by default.
 - **Numbers never go back down while someone has an account.** Rows stay when an event is cancelled or a host is swapped
-  out. When `removeOrganization` deletes the row with someone's last number, or `removeUser` with an `orgId` empties it,
-  they get a row with only their `userId` and `busyNumber`, and no event. `moveUser` gives each booking it moves the new
-  account's next number. When someone is removed altogether, their numbers go too, since those are kept with their id.
+  out. When `removeOrganization` deletes rows, or `removeUser` with an `orgId` empties them, each person's last number
+  stays on a row with only their `userId` and `busyNumber`, and no event. So do the numbers taken in the last hour, or a
+  booking that was held up could take one that came free. `moveUser` gives each booking it moves the new account's next
+  number. When someone is removed altogether, their numbers go too, since those are kept with their id.
 - **What ran out is over at its `answerBy`.** Reading someone's day or a room's, or counting places, leaves it out. A
   change that needs that time or place ends it first, in the same change and with its message, when the timer hasn't
   yet.
