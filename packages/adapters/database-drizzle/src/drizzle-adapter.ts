@@ -21,6 +21,7 @@ import {
   lte,
   min as smallest,
   ne,
+  notExists,
   notInArray,
   or,
   sql,
@@ -88,7 +89,7 @@ interface Query extends PromiseLike<unknown> {
   values(values: Row | Row[]): Query
   select(rows: SQL): Query
   returning(fields?: Record<string, Column>): Query
-  from(table: Table): Query
+  from(table: Table | SQL): Query
   where(condition: SQL | undefined): Query
   orderBy(...order: SQL[]): Query
   groupBy(...columns: Column[]): Query
@@ -163,6 +164,44 @@ async function sequence(queries: readonly PromiseLike<unknown>[]): Promise<unkno
 
 /** A batch write that runs as one statement. */
 type SingleWrite = Exclude<ColumnWrite, { type: "createMany" }>
+
+/** An update of rows that are found by their ids alone, as the JSON of those ids and then each value. */
+interface UpdateById {
+  write: SingleWrite
+  table: string
+  /** The columns it sets, in the order of their values. */
+  columns: string[]
+  ids: string[]
+  text: string
+}
+
+/** Updates that one statement makes, with the ids in all of them and the length of their text. */
+interface JoinedUpdates {
+  updates: [UpdateById, ...UpdateById[]]
+  ids: Set<string>
+  length: number
+}
+
+/** Writes of a batch that go together, or a write alone. */
+type WriteGroup = { write: ColumnWrite } | JoinedUpdates
+
+/** Adds an update to some others, unless one of its rows is in them, or they're about something else, or too large. */
+function join(group: JoinedUpdates, update: UpdateById): boolean {
+  const [{ table, columns }] = group.updates
+  const length = group.length + update.text.length + 1
+  if (
+    update.table !== table ||
+    update.columns.join() !== columns.join() ||
+    update.ids.some((id) => group.ids.has(id)) ||
+    length > maxSqliteText
+  ) {
+    return false
+  }
+  group.updates.push(update)
+  update.ids.forEach((id) => group.ids.add(id))
+  group.length = length
+  return true
+}
 
 function runWrite(driver: AdapterDriver, write: ColumnWrite): Promise<WriteResult> {
   switch (write.type) {
@@ -320,6 +359,38 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
           (key.direction === "asc" ? gt : lt)(getColumn(table, name, key.column), after[index])
         )
       )
+    )
+  }
+
+  // Keeps the first row for each value of a column, in the order of the sort keys. A row is left out when one before it
+  // has the same value and matches too, wherever a page starts, so no value comes back on a later page.
+  function firstOfEach(
+    table: Table,
+    name: string,
+    column: string,
+    {
+      where,
+      matchAny,
+      sortBy
+    }: { where: readonly ColumnWhere[]; matchAny: ColumnWhere[][] | undefined; sortBy: readonly ColumnSort[] }
+  ): SQL {
+    const earlier = aliasedTable(table, "earlier")
+    const isSorted = sortBy.some((key) => key.column === "id")
+    const keys: readonly ColumnSort[] = isSorted ? sortBy : [...sortBy, { column: "id", direction: "asc" }]
+    const place = keys.map((key) => getColumn(earlier, name, key.column))
+    const matchesAll = !matchAny || matchAny.some((list) => list.length === 0)
+    return notExists(
+      root
+        .select({ found: sql`1` })
+        .from(earlier)
+        .where(
+          and(
+            eq(getColumn(earlier, name, column), getColumn(table, name, column)),
+            afterClause(table, name, keys, place),
+            whereClause(earlier, name, where),
+            matchesAll ? undefined : or(...matchAny.map((list) => whereClause(earlier, name, list)))
+          )
+        ) as unknown as SQL
     )
   }
 
@@ -488,6 +559,64 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     return inserts.map((rows) => database.insert(table).values(rows).returning(fields))
   }
 
+  // An update that finds its rows by nothing but their ids, or `null` when it's another write or JSON can't hold it.
+  function updateById(write: ColumnWrite): UpdateById | null {
+    const [where, ...others] = write.type === "updateMany" ? write.where : []
+    if (write.type !== "updateMany" || where?.type !== "field" || where.column !== "id" || others.length > 0) {
+      return null
+    }
+    const ids = where.operator === "in" ? where.value : where.operator === "eq" && [where.value]
+    const table = getTable(write.table)
+    const set = Object.entries(write.update).filter(([, value]) => value !== undefined)
+    const values = set.map(([name, value]) =>
+      value === null ? null : getColumn(table, write.table, name).mapToDriverValue(value)
+    )
+    if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string") || ![...ids, ...values].every(isKeptInJson)) {
+      return null
+    }
+    return {
+      write,
+      table: write.table,
+      columns: set.map(([name]) => name),
+      ids,
+      text: JSON.stringify([ids, ...values])
+    }
+  }
+
+  // Updates that follow each other go in as one on SQLite when each finds its rows by id and they set the same columns.
+  // D1 limits the statements in a request, and moving a class sets another time on each of its dates.
+  function groupWrites(writes: readonly ColumnWrite[]): WriteGroup[] {
+    const groups: WriteGroup[] = []
+    for (const write of writes) {
+      const update = provider === "sqlite" ? updateById(write) : null
+      const last = groups.at(-1)
+      if (!update) {
+        groups.push({ write })
+      } else if (!last || !("updates" in last) || !join(last, update)) {
+        groups.push({ updates: [update], ids: new Set(update.ids), length: update.text.length })
+      }
+    }
+    return groups
+  }
+
+  function updateQuery(database: Database, updates: readonly [UpdateById, ...UpdateById[]]): Query {
+    const [{ table: name, columns }] = updates
+    const table = getTable(name)
+    const id = getColumn(table, name, "id")
+    const [set, row] = [sql.identifier("set"), sql.identifier("row")]
+    const text = `[${updates.map((update) => update.text).join()}]`
+    return database
+      .update(table)
+      .set(
+        Object.fromEntries(
+          columns.map((column, index) => [column, sql`json_extract(${set}.value, ${sql.raw(`'$[${index + 1}]'`)})`])
+        )
+      )
+      .from(sql`json_each(${text}) as ${set}, json_each(${set}.value, '$[0]') as ${row}`)
+      .where(sql`${id} = ${row}.value`)
+      .returning({ id })
+  }
+
   function readWrite(write: SingleWrite, result: unknown): WriteResult {
     const rows = result as Row[]
     return write.type === "updateMany" || write.type === "deleteMany" ? rows.length : (rows[0] ?? null)
@@ -586,9 +715,13 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
             .limit(1)
         )
       },
-      async findMany({ table: name, where, matchAny, sortBy, after, limit, offset, select }) {
+      async findMany({ table: name, where, matchAny, distinct, sortBy, after, limit, offset, select }) {
         const table = getTable(name)
-        const clause = and(whereClause(table, name, where), after ? afterClause(table, name, sortBy, after) : undefined)
+        const clause = and(
+          whereClause(table, name, where),
+          after ? afterClause(table, name, sortBy, after) : undefined,
+          distinct === undefined ? undefined : firstOfEach(table, name, distinct, { where, matchAny, sortBy })
+        )
         if (matchAny && matchAny.length > 1) {
           const clauses = matchAny.map((list) => and(clause, whereClause(table, name, list)))
           const found = idsOfAny(table, name, clauses, { sortBy, limit, offset })
@@ -693,7 +826,11 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
           return inTransaction ? run(driver) : transaction((tx) => run(createDriver(tx, true)))
         }
         // A createMany runs as one insert per group of rows that fits, and reports how many rows it made.
-        const queriesOf = (database: Database, write: ColumnWrite): Query[] => {
+        const queriesOf = (database: Database, group: WriteGroup): Query[] => {
+          if ("updates" in group && group.updates.length > 1) {
+            return [updateQuery(database, group.updates)]
+          }
+          const { write } = "updates" in group ? group.updates[0] : group
           if (write.type !== "createMany") {
             return [writeQuery(database, write)]
           }
@@ -701,21 +838,29 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
           const id = getColumn(table, write.table, "id")
           return insertQueries(database, table, write.data, { id })
         }
+        const groups = groupWrites(writes)
         const counts: number[] = []
         const results = await runAtomic((database) =>
-          writes.flatMap((write) => {
-            const queries = queriesOf(database, write)
+          groups.flatMap((group) => {
+            const queries = queriesOf(database, group)
             counts.push(queries.length)
             return queries
           })
         )
         let next = 0
-        return writes.map((write, index) => {
+        return groups.flatMap((group, index): WriteResult[] => {
           const own = results.slice(next, next + counts[index]!)
           next += own.length
-          return write.type === "createMany"
-            ? (own as Row[][]).reduce((made, rows) => made + rows.length, 0)
-            : readWrite(write, own[0])
+          if ("updates" in group) {
+            const changed = new Set((own[0] as Row[]).map(({ id }) => id))
+            return group.updates.map(({ ids }) => ids.filter((id) => changed.has(id)).length)
+          }
+          const { write } = group
+          return [
+            write.type === "createMany"
+              ? (own as Row[][]).reduce((made, rows) => made + rows.length, 0)
+              : readWrite(write, own[0])
+          ]
         })
       }
     }

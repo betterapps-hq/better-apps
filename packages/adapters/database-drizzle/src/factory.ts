@@ -56,6 +56,8 @@ export interface AdapterDriver {
     where: ColumnWhere[]
     /** Lists of conditions, each looked up by itself. A row has to match one of them. */
     matchAny?: ColumnWhere[][] | undefined
+    /** Keeps only the first row for each value of this column. */
+    distinct?: string | undefined
     sortBy: ColumnSort[]
     /** The driver values of the sort keys from the previous page's last row. */
     after?: unknown[] | undefined
@@ -477,6 +479,7 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         model,
         where,
         matchAny,
+        distinct,
         sortBy,
         after,
         limit,
@@ -491,6 +494,7 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
           table: getTableName(modelKey),
           where: toWhere(modelKey, where),
           matchAny: matchAny?.map((list) => toWhere(modelKey, list)),
+          ...(distinct === undefined ? {} : { distinct: toColumns(modelKey, [distinct])[0] }),
           ...toSort(modelKey, sortBy, after),
           limit,
           offset,

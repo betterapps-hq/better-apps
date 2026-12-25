@@ -223,6 +223,7 @@ export interface DatabaseAdapter {
         model: string;
         where?: readonly Where[] | undefined;
         matchAny?: readonly (readonly Where[])[] | undefined;
+        distinct?: string | undefined;
         sortBy?: SortBy | readonly SortBy[] | undefined;
         after?: Row | undefined;
         limit?: number | undefined;

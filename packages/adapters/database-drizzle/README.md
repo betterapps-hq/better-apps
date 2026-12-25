@@ -49,6 +49,8 @@ const adapter = createDatabaseAdapter({
 
 - `matchAny` finds rows that match `where` and any of several lists, such as what someone made or was asked to do. Each
   list is a query of its own in a `UNION`, so it can use its own index. A sort and a `limit` let each stop early.
+- `distinct` keeps the first row for each value of a field, in the order of `sortBy`, such as the newest comment of each
+  thread. It leaves out a row when one before it has the same value and matches too, so give that field an index.
 - `countGroups` counts rows for each combination of the `groupBy` fields in one query, with the smallest value of each
   field in `min`, such as when each group began.
 - `batch` runs its writes atomically. D1, libSQL, Neon's HTTP driver and `sqlite-proxy` with a batch callback send them
@@ -60,6 +62,8 @@ const adapter = createDatabaseAdapter({
 - `createMany` inserts rows with as few statements as it can, atomically like `batch`. On SQLite, rows that don't fit in
   D1's 100 bound parameters go in as one JSON value, split when it's larger than D1 takes. Other databases take up to
   1,000 rows per statement. A `createMany` inside a `batch` works the same way, and returns how many rows it made.
+- On SQLite, the `updateMany`s in a `batch` that follow each other become one statement when each finds its rows by `id`
+  alone and they set the same fields. Each still returns how many rows it changed.
 - `update` and `incrementOne` change the first matching row only. `incrementOne` checks its `where` again as it writes,
   so a guard such as `score < 10` holds when several requests write at once.
 - `contains`, `starts_with` and `ends_with` match the value literally. `%`, `_` and `\` aren't wildcards. SQLite does
