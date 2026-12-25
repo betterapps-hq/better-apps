@@ -42,7 +42,14 @@ export interface ColumnSort {
 export type ColumnWrite =
   | { type: "create"; table: string; data: Row }
   | { type: "createMany"; table: string; data: Row[] }
-  | { type: "update" | "updateMany"; table: string; where: ColumnWhere[]; update: Row }
+  | {
+      type: "update" | "updateMany"
+      table: string
+      where: ColumnWhere[]
+      update: Row
+      /** Whether it sets the id or part of a unique key, so it has to come after the writes before it. */
+      setsKey?: boolean
+    }
   | { type: "incrementOne"; table: string; where: ColumnWhere[]; increment: Record<string, number>; set: Row }
   | { type: "deleteMany"; table: string; where: ColumnWhere[] }
 
@@ -56,6 +63,8 @@ export interface AdapterDriver {
     where: ColumnWhere[]
     /** Lists of conditions, each looked up by itself. A row has to match one of them. */
     matchAny?: ColumnWhere[][] | undefined
+    /** Keeps only the first row for each value of this column. */
+    distinct?: string | undefined
     sortBy: ColumnSort[]
     /** The driver values of the sort keys from the previous page's last row. */
     after?: unknown[] | undefined
@@ -408,6 +417,12 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       return { increment: columns, set: await toRow(modelKey, set ?? {}, "update") }
     }
 
+    function isKey(modelKey: string, fieldName: string): boolean {
+      const [name, field] = getField(modelKey, fieldName)
+      const isIndexed = schema[modelKey]?.indexes?.some(({ unique, fields }) => unique && fields.includes(name))
+      return name === "id" || field.unique === true || isIndexed === true
+    }
+
     async function toWrite(operation: WriteOperation): Promise<ColumnWrite> {
       const modelKey = getModelKey(operation.model)
       const table = getTableName(modelKey)
@@ -429,7 +444,11 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
             type: operation.type,
             table,
             where: toWhere(modelKey, operation.where),
-            update: await toRow(modelKey, operation.update, "update")
+            update: await toRow(modelKey, operation.update, "update"),
+            // Also one that the schema fills in by itself.
+            setsKey: getFields(modelKey).some(
+              ([name, field]) => (name in operation.update || field.onUpdate !== undefined) && isKey(modelKey, name)
+            )
           }
         case "incrementOne":
           requireWhere("incrementOne", operation.where)
@@ -477,6 +496,7 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         model,
         where,
         matchAny,
+        distinct,
         sortBy,
         after,
         limit,
@@ -491,6 +511,7 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
           table: getTableName(modelKey),
           where: toWhere(modelKey, where),
           matchAny: matchAny?.map((list) => toWhere(modelKey, list)),
+          ...(distinct === undefined ? {} : { distinct: toColumns(modelKey, [distinct])[0] }),
           ...toSort(modelKey, sortBy, after),
           limit,
           offset,

@@ -130,11 +130,16 @@ export interface DatabaseAdapter {
    * `matchAny` is for rows that can match in several ways, such as what someone made or what's shared with them. A row
    * matches `where` and at least one of these lists. Each list is looked up by itself, so it can use its own index, and
    * a row that several of them find is returned once.
+   *
+   * `distinct` names a field, and keeps the first row for each of its values, in the order of `sortBy`, such as the
+   * newest comment of each thread. That's the first of all the rows that match, so a value never comes back on a later
+   * page. Rows without a value are all kept.
    */
   findMany<T extends Row = Row>(input: {
     model: string
     where?: readonly Where[] | undefined
     matchAny?: readonly (readonly Where[])[] | undefined
+    distinct?: string | undefined
     sortBy?: SortBy | readonly SortBy[] | undefined
     after?: Row | undefined
     limit?: number | undefined

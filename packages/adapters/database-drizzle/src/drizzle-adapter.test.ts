@@ -1,13 +1,26 @@
-import { createDatabaseAdapter, type DatabaseAdapter, type JsonWhere, type Row, type Where } from "better-apps"
+import {
+  createDatabaseAdapter,
+  type DatabaseAdapter,
+  type JsonWhere,
+  type Row,
+  type Where,
+  type WriteOperation
+} from "better-apps"
 import { sql, type SQL } from "drizzle-orm"
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vite-plus/test"
+import { customType, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { comments, databases, type TestDatabase } from "../test/databases.js"
 import { drizzleAdapter, type DrizzleAdapterConfig } from "./index.js"
 
 // Batches report the database's error as is. Drizzle wraps the error of a single query and names the query.
 const duplicateId =
   /UNIQUE constraint failed: comment\.id|duplicate key value violates unique constraint "comment_pkey"|Duplicate entry '.+' for key 'comment\.PRIMARY'|Failed query: insert into/
+/** An id that's text in the app and a number in the database. */
+const ownId = customType<{ data: string; driverData: number }>({
+  dataType: () => "integer",
+  toDriver: Number,
+  fromDriver: String
+})
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, unavailable }) => {
@@ -150,6 +163,85 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
 
     it("returns nothing for no rows", async () => {
       expect(await adapter.createMany({ model: "comment", data: [] })).toEqual([])
+    })
+
+    it("keeps every kind of value in many rows at once", async () => {
+      const values: Row[] = [
+        { authorName: `it's "quoted" \\ and\nnew`, score: -5, views: Number.MAX_SAFE_INTEGER },
+        { body: "🏺 é 日本", pinned: true, tags: ["a,b", 'c"d'], metadata: { level: 1, list: [null, "x"] } },
+        { body: "", tags: [], metadata: "123", createdAt: new Date("2001-07-20T20:17:40.123Z") },
+        { updatedAt: new Date("2027-03-28T01:30:00.000Z"), metadata: null }
+      ]
+      const data = Array.from({ length: 200 }, (_, index) => ({
+        id: `c${index}`,
+        subjectId: "post",
+        body: "Hi",
+        createdAt: new Date(Date.UTC(2027, 0, 1) + index),
+        ...values[index % values.length]
+      }))
+      const many = await adapter.createMany({ model: "comment", data })
+      const one: Row[] = []
+      for (const row of data.slice(0, values.length)) {
+        one.push(await addComment({ ...row, id: `one of ${row.id}` }))
+      }
+      expect(many.slice(0, values.length)).toEqual(one.map((row, index) => ({ ...row, id: `c${index}` })))
+      expect(await adapter.findMany({ model: "comment", where: [{ field: "id", value: "c199" }] })).toEqual([many[199]])
+      expect(ids(many)).toEqual(ids(data))
+    })
+  })
+
+  describe("many rows on SQLite", () => {
+    const countInserts = async (data: readonly Row[]) => {
+      const insert = vi.spyOn(database.db as { insert: (table: unknown) => unknown }, "insert")
+      await adapter.createMany({ model: "comment", data })
+      return insert.mock.calls.length
+    }
+    const rows = (body: string, length = 500) =>
+      Array.from({ length }, (_, index) => ({ id: `c${index}`, subjectId: "post", body, metadata: { index } }))
+
+    it("go in one statement, however many there are", async ({ skip }) => {
+      skip(database.provider !== "sqlite", "Only SQLite limits the values in a statement")
+      expect(await countInserts(rows("it's 🏺"))).toBe(1)
+      expect(await adapter.count({ model: "comment" })).toBe(500)
+    })
+
+    it("go in several when their text is too large for one value", async ({ skip }) => {
+      skip(database.provider !== "sqlite", "Only SQLite limits the size of a value")
+      const large = rows("日".repeat(50_000), 30)
+      expect(await countInserts(large)).toBe(3)
+      const found = await adapter.findMany({ model: "comment", select: ["body"] })
+      expect(found.every(({ body }) => body === large[0]!.body)).toBe(true)
+    })
+
+    it("change in one statement by their ids, and in several when the text is too large", async ({ skip }) => {
+      skip(database.provider !== "sqlite", "Only SQLite takes several updates as one")
+      const data = Array.from({ length: 200 }, (_, index) => ({ id: `c${index}`, subjectId: "post", body: "Hi" }))
+      await adapter.createMany({ model: "comment", data })
+      const change = async (bodyOf: (index: number) => string) => {
+        const update = vi.spyOn(database.db as { update: (table: unknown) => unknown }, "update")
+        await adapter.batch(
+          data.map(({ id }, index) => ({
+            type: "updateMany",
+            model: "comment",
+            where: [{ field: "id", value: id }],
+            update: { body: bodyOf(index) }
+          }))
+        )
+        const statements = update.mock.calls.length
+        update.mockRestore()
+        return statements
+      }
+      expect(await change((index) => `${index}`)).toBe(1)
+      expect(await change((index) => `${index}`.repeat(4000))).toBeGreaterThan(1)
+      const found = await adapter.findOne({ model: "comment", where: [{ field: "id", value: "c199" }] })
+      expect(found?.body).toBe("199".repeat(4000))
+    })
+
+    it("keep text that JSON can't hold", async ({ skip }) => {
+      skip(database.provider !== "sqlite", "PostgreSQL takes no zero bytes")
+      await countInserts(rows("before\0after"))
+      const found = await adapter.findMany({ model: "comment", select: ["body"] })
+      expect(new Set(found.map(({ body }) => body))).toEqual(new Set(["before\0after"]))
     })
   })
 
@@ -639,6 +731,116 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
     })
   })
 
+  describe("distinct", () => {
+    const add = async (id: string, subjectId: string, score: number, more: Row = {}) =>
+      addComment({ id, subjectId, score, ...more })
+    const byScore = [
+      { field: "score", direction: "asc" },
+      { field: "id", direction: "asc" }
+    ] as const
+
+    it("keeps the first row for each value, over every page", async () => {
+      await add("a1", "a", 1)
+      await add("b1", "b", 2)
+      await add("a2", "a", 3)
+      await add("c1", "c", 4)
+      await add("b2", "b", 5)
+      const find = async (more: object = {}) =>
+        adapter.findMany({ model: "comment", distinct: "subjectId", sortBy: byScore, ...more })
+      expect(ids(await find())).toEqual(["a1", "b1", "c1"])
+      const first = await find({ limit: 2 })
+      expect(ids(first)).toEqual(["a1", "b1"])
+      // Not `a2`, whose first row was on the page before.
+      expect(ids(await find({ limit: 2, after: { score: first[1]!.score, id: first[1]!.id } }))).toEqual(["c1"])
+      const latest = byScore.map(({ field }) => ({ field, direction: "desc" as const }))
+      expect(ids(await find({ sortBy: latest }))).toEqual(["b2", "c1", "a2"])
+      expect(ids(await find({ sortBy: undefined }))).toHaveLength(3)
+    })
+
+    it("goes by the rows that match", async () => {
+      await add("a1", "a", 1, { body: "No" })
+      await add("a2", "a", 2, { authorName: "Ada" })
+      await add("b1", "b", 3, { body: "No" })
+      await add("b2", "b", 4)
+      await add("c1", "c", 5, { body: "No" })
+      const where: Where[] = [{ field: "body", value: "Hi" }]
+      const matchAny: Where[][] = [
+        [{ field: "authorName", value: "Ada" }],
+        [{ field: "score", operator: "gt", value: 3 }]
+      ]
+      const find = async (more: object) =>
+        ids(await adapter.findMany({ model: "comment", distinct: "subjectId", sortBy: byScore, ...more }))
+      expect(await find({ where })).toEqual(["a2", "b2"])
+      expect(await find({ matchAny })).toEqual(["a2", "b2", "c1"])
+      expect(await find({ where, matchAny, limit: 1 })).toEqual(["a2"])
+      expect(await find({ matchAny: [...matchAny, []] })).toEqual(["a1", "b1", "c1"])
+    })
+
+    it("takes many conditions for every way, within what D1 binds", async () => {
+      await add("a1", "a", 1, { authorName: "Ada" })
+      await add("a2", "a", 2, { authorName: "Lin", pinned: true })
+      await add("b1", "b", 3, { authorName: "Lin", body: "100%_" })
+      await add("c1", "c", 4, { authorName: "Ada", body: "Old", metadata: { edited: false } })
+      const where: Where[] = [
+        ...Array.from({ length: 8 }, (_, index) => ({ field: "score", operator: "gt" as const, value: -index })),
+        { field: "body", operator: "in", value: ["Hi", "100%_"] },
+        { field: "createdAt", operator: "gt", value: new Date(0) }
+      ]
+      const matchAny: Where[][] = [
+        [{ field: "authorName", value: "Ada" }],
+        [
+          { field: "authorName", value: "Lin" },
+          { field: "pinned", value: true }
+        ],
+        [{ field: "body", operator: "contains", value: "%_" }],
+        [{ field: "id", operator: "in", value: ["1", "2", "3", "4", "a1"] }],
+        [{ field: "metadata", path: "edited", value: false }]
+      ]
+      const find = async (more: object = {}) =>
+        ids(
+          await adapter.findMany({ model: "comment", distinct: "subjectId", sortBy: byScore, where, matchAny, ...more })
+        )
+      expect(await find()).toEqual(["a1", "b1"])
+      expect(await find({ limit: 1 })).toEqual(["a1"])
+      expect(await find({ limit: 1, offset: 1 })).toEqual(["b1"])
+      expect(await find({ limit: 5, after: { score: 1, id: "a1" } })).toEqual(["b1"])
+    })
+
+    it("sorts by a field that some rows leave empty", async () => {
+      await add("a1", "a", 1)
+      await add("a2", "a", 2)
+      await add("a3", "a", 3, { authorName: "Ada" })
+      await add("b1", "b", 4, { authorName: "Lin" })
+      await add("b2", "b", 5, { authorName: "Eve" })
+      for (const direction of ["asc", "desc"] as const) {
+        const sortBy = [
+          { field: "authorName", direction },
+          { field: "id", direction: "asc" as const }
+        ]
+        const all = await adapter.findMany({ model: "comment", sortBy })
+        // The first of each in the order that the database itself gives.
+        const first = all.filter((row, index) => all.findIndex((one) => one.subjectId === row.subjectId) === index)
+        expect(first).toHaveLength(2)
+        const found = await adapter.findMany({ model: "comment", distinct: "subjectId", sortBy })
+        expect(ids(found)).toEqual(ids(first))
+      }
+      const byName = { field: "authorName", direction: "asc" } as const
+      expect(await adapter.findMany({ model: "comment", distinct: "subjectId", sortBy: byName })).toHaveLength(2)
+    })
+
+    it("keeps every row without a value", async () => {
+      await add("a1", "a", 1)
+      await add("a2", "a", 2)
+      await add("a3", "a", 3, { authorName: "Ada" })
+      await add("a4", "a", 4, { authorName: "Ada" })
+      expect(ids(await adapter.findMany({ model: "comment", distinct: "authorName", sortBy: byScore }))).toEqual([
+        "a1",
+        "a2",
+        "a3"
+      ])
+    })
+  })
+
   describe("update, updateMany and deleteMany", () => {
     beforeEach(async () => {
       await addComment({ id: "a", subjectId: "x" })
@@ -769,6 +971,89 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(await adapter.count({ model: "comment" })).toBe(24)
     })
 
+    it("makes many different updates in order, and counts each", async () => {
+      const data = Array.from({ length: 30 }, (_, index) => ({ id: `c${index}`, subjectId: "post", body: `${index}` }))
+      await adapter.createMany({ model: "comment", data })
+      const day = (index: number) => new Date(Date.UTC(2027, 0, index + 1))
+      const byIds = (value: string[]): Where[] => [{ field: "id", operator: "in", value }]
+      // JSON can't hold a zero byte for SQLite, and PostgreSQL can't store one.
+      const odd = database.provider === "sqlite" ? "A \0 zero" : "A zero"
+      const results = await adapter.batch([
+        ...data.map(({ id }, index): WriteOperation => ({
+          type: "updateMany",
+          model: "comment",
+          where: [{ field: "id", value: id }],
+          update: {
+            score: index,
+            pinned: index % 2 === 0,
+            createdAt: day(index),
+            metadata: { index },
+            authorName: null
+          }
+        })),
+        { type: "updateMany", model: "comment", where: byIds(["c1", "c2", "nope"]), update: { body: "Two" } },
+        { type: "updateMany", model: "comment", where: byIds(["c3"]), update: { body: odd } },
+        { type: "updateMany", model: "comment", where: byIds(["c4"]), update: { body: "Four" } },
+        { type: "updateMany", model: "comment", where: byIds(["c4"]), update: { body: "Four again" } },
+        { type: "updateMany", model: "comment", where: byIds([]), update: { body: "None" } },
+        { type: "updateMany", model: "comment", where: [{ field: "score", value: 5 }], update: { body: "Five" } }
+      ])
+      expect(results).toEqual([...data.map(() => 1), 2, 1, 1, 1, 0, 1])
+      const rows = await adapter.findMany({ model: "comment", sortBy: { field: "score", direction: "asc" } })
+      expect(rows).toHaveLength(30)
+      expect(rows.map(({ score, pinned, createdAt, metadata }) => ({ score, pinned, createdAt, metadata }))).toEqual(
+        data.map((_, index) => ({ score: index, pinned: index % 2 === 0, createdAt: day(index), metadata: { index } }))
+      )
+      expect(rows.slice(0, 7).map(({ body }) => body)).toEqual(["0", "Two", "Two", odd, "Four again", "Five", "6"])
+    })
+
+    it("finds rows by id as single updates do", async () => {
+      await adapter.createMany({
+        model: "comment",
+        data: ["abc", "one", "two"].map((id) => ({ id, subjectId: "post", body: "Hi" }))
+      })
+      const set = (where: Where, update: Row): WriteOperation => ({
+        type: "updateMany",
+        model: "comment",
+        where: [where],
+        update
+      })
+      const results = await adapter.batch([
+        set({ field: "id", operator: "in", value: ["ABC"], mode: "insensitive" }, { body: "Any case" }),
+        set({ field: "id", value: "ONE", mode: "insensitive" }, { body: "Any case" }),
+        set({ field: "id", operator: "in", value: ["two", "two"] }, { body: "Twice" }),
+        // The second one is about the id that the first one gave it.
+        set({ field: "id", value: "two" }, { id: "three" }),
+        set({ field: "id", value: "three" }, { id: "four" })
+      ])
+      expect(results).toEqual([1, 1, 1, 1, 1])
+      const rows = await adapter.findMany({ model: "comment", sortBy: { field: "id", direction: "asc" } })
+      expect(rows.map(({ id, body }) => [id, body])).toEqual([
+        ["abc", "Any case"],
+        ["four", "Twice"],
+        ["one", "Any case"]
+      ])
+    })
+
+    it("lets an update take the unique number that the one before it sets free", async () => {
+      await addComment({ id: "a" })
+      const places = [
+        { id: "r1", place: null },
+        { id: "r2", place: 1 }
+      ]
+      const data = places.map((row) => ({ ...row, commentId: "a", emoji: "+1" }))
+      await adapter.createMany({ model: "reaction", data })
+      const put = (id: string, place: number | null): WriteOperation => ({
+        type: "updateMany",
+        model: "reaction",
+        where: [{ field: "id", value: id }],
+        update: { place }
+      })
+      expect(await adapter.batch([put("r2", null), put("r1", 1)])).toEqual([1, 1])
+      const rows = await adapter.findMany({ model: "reaction", sortBy: { field: "id", direction: "asc" } })
+      expect(rows.map(({ place }) => place)).toEqual([1, null])
+    })
+
     it("lets one write take a unique number, and any number leave it empty", async () => {
       await addComment({ id: "a" })
       const react = async (place: number | null) =>
@@ -832,6 +1117,66 @@ describe("drizzleAdapter", () => {
     expect(await adapter.create({ model: "comment", data: { subjectId: "post", body: "Hi" } })).toMatchObject({
       id: "from-schema"
     })
+    await database.close?.()
+  })
+
+  it("keeps the order of updates when the schema fills in a unique field", async () => {
+    const database = await databases[0]!.connect()
+    const db = database.db as unknown as { run: (query: SQL) => Promise<unknown> }
+    await db.run(sql`create table versioned (id text primary key, body text not null, version text unique)`)
+    const versioned = sqliteTable("versioned", {
+      id: text("id").primaryKey(),
+      body: text("body").notNull(),
+      version: text("version").unique()
+    })
+    const versions = ["third", "second"]
+    const fields = {
+      body: { type: "string", required: true },
+      version: { type: "string", required: false, unique: true, onUpdate: () => versions.shift() ?? null }
+    } as const
+    const adapter = createDatabaseAdapter({
+      database: drizzleAdapter(database.db, { provider: "sqlite", schema: { versioned } }),
+      features: [{ id: "versioned", schema: { versioned: { fields } } }]
+    })
+    const rows = [
+      { id: "a", body: "Hi", version: "first" },
+      { id: "b", body: "Hi", version: "second" }
+    ]
+    await adapter.batch([{ type: "createMany", model: "versioned", data: rows }])
+    // The first of them gives up the version that the second one gets.
+    const change = (id: string) => ({
+      type: "updateMany" as const,
+      model: "versioned",
+      where: [{ field: "id", value: id }],
+      update: { body: "Hello" }
+    })
+    expect(await adapter.batch([change("b"), change("a")])).toEqual([1, 1])
+    await database.close?.()
+  })
+
+  it.each([
+    ["numbers", integer("id").primaryKey()],
+    ["a type of the app's own", ownId("id").primaryKey()]
+  ])("counts what each update in a batch changed when ids are %s", async (_, id) => {
+    const database = await databases[0]!.connect()
+    const db = database.db as unknown as { run: (query: SQL) => Promise<unknown> }
+    await db.run(sql`create table numbered (id integer primary key, body text not null)`)
+    const numbered = sqliteTable("numbered", { id, body: text("body").notNull() })
+    const adapter = createDatabaseAdapter({
+      database: drizzleAdapter(database.db, { provider: "sqlite", generateId: false, schema: { numbered } }),
+      features: [{ id: "numbered", schema: { numbered: { fields: { body: { type: "string", required: true } } } } }]
+    })
+    const made = await Promise.all(
+      ["one", "two"].map(async (body) => adapter.create<{ id: string }>({ model: "numbered", data: { body } }))
+    )
+    const change = (ids: string[], body: string) => ({
+      type: "updateMany" as const,
+      model: "numbered",
+      where: [{ field: "id", operator: "in" as const, value: ids }],
+      update: { body }
+    })
+    const [first, second] = made.map((row) => row.id)
+    expect(await adapter.batch([change([first!], "three"), change([second!, "9"], "four")])).toEqual([1, 1])
     await database.close?.()
   })
 })
