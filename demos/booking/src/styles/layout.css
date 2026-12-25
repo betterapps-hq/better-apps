@@ -1,0 +1,208 @@
+/* Text and the few arrangements every page is made of. */
+body {
+  font-size: var(--text-sm);
+  line-height: 1.25rem;
+}
+
+h1 {
+  font-size: var(--text-2xl);
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.025rem;
+}
+
+h2 {
+  font-size: var(--text-base);
+  line-height: 1.5rem;
+  font-weight: 500;
+}
+
+h3,
+strong {
+  font-weight: 500;
+}
+
+a:focus-visible {
+  border-radius: 0.25rem;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+main:focus {
+  outline: none;
+}
+
+.muted {
+  color: var(--muted-foreground);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.text-link {
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.text-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: fixed;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  z-index: 100;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  transform: translateY(-4rem);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+/* Things in a line. `push` sends one and what follows it to the end. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.row-wrap {
+  flex-wrap: wrap;
+}
+
+.push {
+  margin-inline-start: auto;
+}
+
+/* Things under each other. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gap-0 {
+  gap: 0;
+}
+
+.gap-1 {
+  gap: 0.25rem;
+}
+
+.gap-2 {
+  gap: 0.5rem;
+}
+
+.gap-3 {
+  gap: 0.75rem;
+}
+
+.gap-4 {
+  gap: 1rem;
+}
+
+.gap-6 {
+  gap: 1.5rem;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A page's title with what it's about, and what to do on it. */
+.page-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.page-header > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.page-header p {
+  margin-block-start: 0.25rem;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+/* Two columns that become one on a narrow screen. */
+.columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.5rem;
+}
+
+.columns > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.columns > :first-child {
+  flex: var(--first-column, 1 1 0);
+}
+
+/* Rows with a line between them. */
+.lined > * + * {
+  border-block-start: 1px solid var(--border);
+}
+
+@media (max-width: 63.99rem) {
+  .columns {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .columns > :nth-child(n) {
+    flex: none;
+    width: 100%;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms;
+    transition-duration: 0.01ms;
+  }
+}
+
+@media (min-width: 48rem) {
+  .phone-only[class] {
+    display: none;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .desktop-only[class] {
+    display: none;
+  }
+}
