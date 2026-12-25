@@ -18,7 +18,8 @@ async function tryOut(seed: number) {
   vi.setSystemTime(began)
   const today = Math.floor(began / 60_000)
   const defaults = new Map<string, ModelSchedule>()
-  const model = modelOf(today - 12 * day, today + 16 * day, defaults)
+  const locations = new Map<string, ModelSchedule>()
+  const model = modelOf(today - 12 * day, today + 16 * day, defaults, locations)
   const test = setup(
     {
       getBusyTimes: () =>
@@ -42,6 +43,26 @@ async function tryOut(seed: number) {
     defaults.set(userId, schedule)
     await save(userId, schedule, true)
   }
+
+  /** Somewhere to be, or nowhere in particular. A location has no daily limit. */
+  const saveLocation = async () => {
+    if (random.isLikely(0.6)) {
+      return { location: null, scheduleId: null }
+    }
+    const own = someSchedule(random, timeZones, today)
+    // Most are open long enough for there to be something left to book.
+    const long = random.pick([
+      ["06:00", "23:00"],
+      ["00:00", "24:00"],
+      ["10:20", "21:45"]
+    ] as [string, string][])
+    const hours = Object.fromEntries(["MO", "TU", "WE", "TH", "FR", "SA", "SU"].map((name) => [name, [long]]))
+    const location = { ...own, ...(random.isLikely(0.75) ? { hours } : {}), maxPerDay: null }
+    const { schedule } = await api.createSchedule({ userId: null, orgId: "acme", name: "Club", ...location })
+    return { location, scheduleId: schedule.id }
+  }
+  const moveTo = (eventTypeId: string, location: ModelSchedule | null) =>
+    location ? locations.set(eventTypeId, location) : locations.delete(eventTypeId)
 
   const eventTypes: ModelEventType[] = []
   for (let count = 1 + random.below(3); count > 0; count -= 1) {
@@ -74,14 +95,17 @@ async function tryOut(seed: number) {
       requiresConfirmation: random.isLikely(0.4),
       confirmWithin: random.pick([null, 30, 90, 600])
     }
+    const { location, scheduleId: there } = await saveLocation()
     const { eventType } = await api.createEventType({
       title: "Demo",
       isPublic: true,
       orgId: "acme",
+      scheduleId: there,
       ...settings,
       hosts: hosts.map(({ userId, isFixed, group, scheduleId }) => ({ userId, isFixed, group, scheduleId }))
     })
     eventTypes.push({ id: eventType.id, ...settings, hosts })
+    moveTo(eventType.id, location)
   }
 
   const booked: { event: ModelEvent; bookingId: string; eventId: string; key: string }[] = []
@@ -170,8 +194,10 @@ async function tryOut(seed: number) {
         maxPerDay: random.pick([null, 2]),
         hours: random.isLikely(0.3) ? someHours(random) : null
       }
-      await api.updateEventType({ eventTypeId: eventType.id, ...settings })
+      const { location, scheduleId } = await saveLocation()
+      await api.updateEventType({ eventTypeId: eventType.id, scheduleId, ...settings })
       eventTypes.splice(eventTypes.indexOf(eventType), 1, { ...eventType, ...settings })
+      moveTo(eventType.id, location)
       continue
     }
     // The app's own server can put anyone on an event, and move it over anything.
@@ -261,7 +287,7 @@ async function tryOut(seed: number) {
 
 describe("random teams", () => {
   // `SEEDS=500 FIRST=1000 vp test run src/stress.test.ts` tries others.
-  const [first, seeds] = [Number(process.env["FIRST"] ?? 1), Number(process.env["SEEDS"] ?? 40)]
+  const [first, seeds] = [Number(process.env["FIRST"] ?? 1), Number(process.env["SEEDS"] ?? 60)]
 
   it("are open, picked, moved and freed just as a second calculation says", async () => {
     const totals = { booked: 0, moved: 0, shown: 0, answered: 0, ranOut: 0 }
@@ -281,6 +307,6 @@ describe("random teams", () => {
     // Enough has to happen for this to say anything.
     expect(totals.booked).toBeGreaterThan(seeds)
     expect(totals.shown).toBeGreaterThan(20 * seeds)
-    expect(Math.min(totals.moved, totals.answered, totals.ranOut)).toBeGreaterThan(seeds / 4)
+    expect(Math.min(totals.moved, totals.answered, totals.ranOut)).toBeGreaterThan(seeds / 5)
   }, 600_000)
 })

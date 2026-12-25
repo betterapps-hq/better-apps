@@ -5,15 +5,17 @@ import { longestBreak, longestEvent } from "./limits.js"
 import { hasRunOut } from "./load.js"
 import { addDays, dateAt, dayLength, minute, startOfDay } from "./localTime.js"
 import type { Refusal } from "./notice.js"
-import { isClear, merge, overlaps, subtract, type Range } from "./ranges.js"
+import { intersect, isClear, merge, overlaps, subtract, type Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import {
   attendeeModel,
   eventModel,
+  eventTypeModel,
   scheduleModel,
   type AttendeeRow,
   type EventRow,
   type EventSettings,
+  type EventTypeRow,
   type ScheduleRow
 } from "./schema.js"
 
@@ -44,11 +46,18 @@ export type Host = HostSchedules &
     lastTurnAt: Date | null
   }
 
-/** What decides when something can be booked. An event has its own copy. */
+/** What has to be open for an event besides its hosts, such as the location it's at. */
+export type Places = {
+  /** When all of it is open around some time, or `null` when that's always. The ranges can start before it. */
+  openIn: (asked: Range) => Range[] | null
+}
+
+/** What decides when something can be booked. An event has its own copy of the settings. */
 export type Bookable = {
   eventTypeId: string | null
   settings: Omit<EventSettings, "location" | "waitlist">
   durationMinutes: number
+  places: Places
 }
 
 export type Asking = {
@@ -75,6 +84,52 @@ export async function readSchedules(
       schedule: scheduleId === null ? defaultSchedule : (rows.find(({ id }) => id === scheduleId) ?? defaultSchedule)
     }
   }
+}
+
+/** The places with some hours. What's asked for a second time is remembered, since every host of a team asks the same. */
+export function placesOf(schedules: readonly ScheduleRow[]): Places {
+  const [first, ...others] = schedules.map((schedule) => ({ schedule, defaultSchedule: null, hours: null }))
+  if (!first) {
+    return { openIn: () => null }
+  }
+  const known = new Map<string, Range[]>()
+  return {
+    openIn({ start, end }) {
+      const key = `${start} ${end}`
+      const before = known.get(key)
+      if (before) {
+        return before
+      }
+      // Hours that go on day and night are looked back at from a day earlier than a host's. So whatever the time zones
+      // are, slots count from where the host's hours start, and don't depend on which days someone asks about.
+      const asked = { start: start - dayLength, end }
+      const open = others.reduce((ranges, one) => intersect(ranges, openRanges(one, asked)), openRanges(first, asked))
+      known.set(key, open)
+      return open
+    }
+  }
+}
+
+/** The locations of some event types, by the ids of their schedules. */
+export async function readPlaces(
+  { db }: Engine,
+  eventTypes: readonly Pick<EventTypeRow, "scheduleId">[]
+): Promise<(eventType: Pick<EventTypeRow, "scheduleId">) => Places> {
+  const ids = eventTypes.map(({ scheduleId }) => scheduleId).filter(isPresent)
+  const rows = await findIn<ScheduleRow>(db, scheduleModel, "id", unique(ids))
+  return ({ scheduleId }) => placesOf(rows.filter(({ id }) => id === scheduleId))
+}
+
+/** The location of an event that was booked, by its event type as it is now, which is also how its hosts' hours count. */
+export async function readPlacesOf({ db }: Engine, { eventTypeId }: Pick<EventRow, "eventTypeId">): Promise<Places> {
+  return placesOf(
+    eventTypeId === null
+      ? []
+      : await db.findMany<ScheduleRow>({
+          model: scheduleModel,
+          where: [{ from: eventTypeModel, field: "scheduleId", matches: [{ field: "id", value: eventTypeId }] }]
+        })
+  )
 }
 
 /** A daily limit counts the whole day in the host's own zone, which can start this long before the time asked about. */
@@ -232,7 +287,7 @@ type OwnTimes = {
 
 function timesOf(bookable: Bookable, host: Host, asked: Range, asking: Asking): OwnTimes {
   const { schedule, defaultSchedule, rows, isMember } = host
-  const { eventTypeId, settings, durationMinutes } = bookable
+  const { eventTypeId, settings, durationMinutes, places } = bookable
   const open = isMember ? openWindow(bookable, host, asking) : null
   const window = open && { start: Math.max(asked.start, open.start), end: Math.min(asked.end, open.end) }
   if (!schedule || !window || window.start >= window.end) {
@@ -240,10 +295,12 @@ function timesOf(bookable: Bookable, host: Host, asked: Range, asking: Asking): 
   }
   const duration = durationMinutes * minute
   const { timeZone } = schedule
-  const ranges = openRanges(
+  const own = openRanges(
     { schedule, defaultSchedule, hours: settings.hours },
     { start: window.start, end: window.end + duration }
   )
+  const shared = places.openIn({ start: asked.start, end: asked.end + duration })
+  const ranges = shared === null ? own : intersect(own, shared)
   const isFullOfThese = dailyLimit(
     settings.maxPerDay === null ? [] : rows.filter((row) => eventTypeId !== null && row.eventTypeId === eventTypeId),
     window,

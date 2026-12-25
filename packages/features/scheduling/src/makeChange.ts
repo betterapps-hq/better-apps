@@ -1,6 +1,6 @@
 import type { Draft } from "./change.js"
 import { newDraft, save } from "./change.js"
-import { findIn, isPresent, type Engine } from "./engine.js"
+import { findIn, type Engine } from "./engine.js"
 import { SchedulingError } from "./errors.js"
 import { logModel, type LogRow } from "./schema.js"
 import { settleSeries } from "./settleSeries.js"
@@ -17,17 +17,23 @@ async function finish({ engine, after }: Draft): Promise<void> {
 const isEmpty = ({ created, updated, first, forEveryone, messages }: Draft) =>
   created.size + updated.size + first.length + forEveryone.length + messages.length === 0
 
-/** Whether another change took something this one wanted. A change to many events claims a number of each. */
-async function wasBeaten({ engine: { db }, claims }: Draft): Promise<boolean> {
+/**
+ * Whether another change took something this one wanted, or deleted something it points to. A change to many events
+ * claims a number of each.
+ */
+async function wasBeaten({ engine: { db }, claims, needs }: Draft): Promise<boolean> {
   const logKeys = claims.flatMap(({ model, where: [key] }) =>
     model === logModel && key && "value" in key && typeof key.value === "string" ? [key.value] : []
   )
   const others = claims.filter(({ model }) => model !== logModel)
-  const [taken, found] = await Promise.all([
+  const isThere = async ({ model, where }: Pick<Draft["claims"][number], "model" | "where">) =>
+    (await db.findOne({ model, where, select: ["id"] })) !== null
+  const [taken, found, kept] = await Promise.all([
     findIn<LogRow>(db, logModel, "logKey", logKeys, [], ["id"]),
-    Promise.all(others.map(async ({ model, where }) => db.findOne({ model, where, select: ["id"] })))
+    Promise.all(others.map(isThere)),
+    Promise.all(needs.map(async ({ model, id }) => isThere({ model, where: [{ field: "id", value: id }] })))
   ])
-  return taken.length > 0 || found.some(isPresent)
+  return taken.length > 0 || found.includes(true) || kept.includes(false)
 }
 
 /** How long a change keeps trying when others get there first, in milliseconds. */

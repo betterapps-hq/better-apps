@@ -188,7 +188,9 @@ export type SchedulingHooks<App = BetterApp> = {
     useSchedules(userId?: string | null): ReadResult & WriteResult & {
         schedules: Field<App, "listSchedules", "schedules">;
         canManage: boolean;
-        create(input: Omit<InputOf<App, "createSchedule">, "userId">): Written<App, "createSchedule">;
+        create(input: Omit<Exclude<InputOf<App, "createSchedule">, {
+            userId: null;
+        }>, "userId" | "orgId">): Written<App, "createSchedule">;
         update(schedule: Listed, input: Omit<InputOf<App, "updateSchedule">, "scheduleId">): Written<App, "updateSchedule">;
         remove(schedule: Listed): Promise<{
             scheduleId: string;

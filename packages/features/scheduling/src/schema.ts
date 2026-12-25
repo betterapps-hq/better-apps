@@ -35,7 +35,10 @@ const optionalNumber = { type: "number", required: false } as const
 export const schedulingSchema = {
   [scheduleModel]: {
     fields: {
-      userId: text,
+      /** Whose hours they are. Empty for a location's. */
+      userId: optionalText,
+      /** Where a location is, `""` without an organization. Empty for a person, who has the same hours in all of theirs. */
+      orgId: optionalText,
       name: text,
       timeZone: text,
       hours: json,
@@ -45,13 +48,19 @@ export const schedulingSchema = {
       defaultKey: { ...optionalText, unique: true },
       createdAt: date
     },
-    indexes: [{ fields: ["userId"] }]
+    indexes: [{ fields: ["userId"] }, { fields: ["orgId"] }]
   },
   [eventTypeModel]: {
     fields: {
       /** `""` without an organization, so an index finds those too. */
       orgId: text,
       title: text,
+      /** The hours of the location it's at. They can't be deleted while it is. */
+      scheduleId: {
+        ...optionalText,
+        references: { model: scheduleModel, field: "id", onDelete: "restrict" },
+        index: true
+      },
       settings: json,
       data: optionalJson,
       createdBy: optionalText,
@@ -318,7 +327,8 @@ export type SeriesSettings = EventSettings & { durationMinutes: number }
 
 export type ScheduleRow = {
   id: string
-  userId: string
+  userId: string | null
+  orgId: string | null
   name: string
   timeZone: string
   hours: WeeklyHours
@@ -332,6 +342,7 @@ export type EventTypeRow = {
   id: string
   orgId: string
   title: string
+  scheduleId: string | null
   settings: EventTypeSettings
   data: Record<string, unknown> | null
   createdBy: string | null

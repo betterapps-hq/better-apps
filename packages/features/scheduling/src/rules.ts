@@ -2,7 +2,9 @@ import { BetterAppsError, type Actor, type StandardSchemaV1 } from "better-apps"
 import { check } from "./config.js"
 import { membersAmong, orgOf, requireActor, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
+import type { SchedulingOptions } from "./options.js"
 import type { EventSeries, EventType, ScheduledEvent } from "./records.js"
+import type { ScheduleRow } from "./schema.js"
 
 type OrNew<Record> = Omit<Record, "id"> & { id: string | null }
 
@@ -31,10 +33,27 @@ export async function canManage(
     : !actor.anonymous && hosts.length === 1 && hosts[0] === actor.userId
 }
 
-type AboutSchedule = { userId: string; scheduleId: string | null }
+/** Someone's hours, or with a `userId` of `null` those of a location in an organization. A new one has no id yet. */
+type AboutSchedule =
+  | { userId: string; orgId: null; id: string | null }
+  | { userId: null; orgId: string; id: string | null }
 
-/** Whether the rules for schedules are asked about someone: members in an organization, and anyone outside one. */
-async function isColleague({ identity }: Engine, actor: Actor, userId: string): Promise<boolean> {
+/** What the rules for schedules are asked about, by the row. */
+export const aboutSchedule = ({
+  userId,
+  orgId,
+  id
+}: Pick<ScheduleRow, "userId" | "orgId"> & { id: string | null }): AboutSchedule =>
+  userId === null ? { userId, orgId: orgId ?? "", id } : { userId, orgId: null, id }
+
+/**
+ * Whether the rules for schedules are asked about it. In an organization that's for its members and its locations.
+ * Outside one, it's for anyone.
+ */
+async function isAskedAbout({ identity }: Engine, actor: Actor, { userId, orgId }: AboutSchedule): Promise<boolean> {
+  if (userId === null) {
+    return orgOf(actor) === orgId
+  }
   return (
     actor.userId === userId ||
     actor.orgId === null ||
@@ -42,30 +61,32 @@ async function isColleague({ identity }: Engine, actor: Actor, userId: string): 
   )
 }
 
-export async function canManageSchedule(engine: Engine, about: AboutSchedule): Promise<boolean> {
-  const { actor, trusted, config } = engine
-  if (trusted) {
-    return true
-  }
-  const rule = config.options.canManageSchedules
-  if (!actor || (!rule && actor.userId !== about.userId)) {
-    return false
-  }
-  return rule ? (await isColleague(engine, actor, about.userId)) && (await rule({ actor, ...about })) === true : true
-}
-
-export async function canViewSchedule(engine: Engine, about: AboutSchedule): Promise<boolean> {
-  const { actor, trusted, config } = engine
-  if (trusted || (await canManageSchedule(engine, about))) {
-    return true
-  }
-  const rule = config.options.canViewSchedules
+/** Asks one of the app's rules for schedules. Without the rule, someone's hours are for themselves. */
+async function passes(
+  engine: Engine,
+  about: AboutSchedule,
+  rule: SchedulingOptions["canViewSchedules"]
+): Promise<boolean> {
+  const { actor } = engine
   if (!actor) {
     return false
   }
+  const { userId, id: scheduleId } = about
   return rule
-    ? (await isColleague(engine, actor, about.userId)) && (await rule({ actor, ...about })) === true
-    : actor.userId === about.userId
+    ? (await isAskedAbout(engine, actor, about)) && (await rule({ actor, userId, scheduleId })) === true
+    : actor.userId === userId
+}
+
+export const canManageSchedule = async (engine: Engine, about: AboutSchedule): Promise<boolean> =>
+  engine.trusted || (await passes(engine, about, engine.config.options.canManageSchedules))
+
+/** What someone can do with some hours. Whoever can change them can see them. */
+export async function scheduleStanding(
+  engine: Engine,
+  about: AboutSchedule
+): Promise<{ canView: boolean; canManage: boolean }> {
+  const canManage = await canManageSchedule(engine, about)
+  return { canManage, canView: canManage || (await passes(engine, about, engine.config.options.canViewSchedules)) }
 }
 
 /** Refuses someone who asks for more than their part, such as another person's name on a booking. */
@@ -138,7 +159,9 @@ export async function runHook<Input extends Record<string, unknown>>(
     throw new SchedulingError("REJECTED_BY_HOOK", "This was refused.", { cause: error })
   }
   const result = await check(schema, changed, { message: "The input a hook returned isn't valid." })
-  for (const field of ["scheduleId", "eventTypeId", "seriesId", "eventId", "bookingId"]) {
+  // For an event type, a `scheduleId` is one of its settings.
+  const fields = name.endsWith("Schedule") ? ["scheduleId"] : ["eventTypeId", "seriesId", "eventId", "bookingId"]
+  for (const field of fields) {
     if (field in input && JSON.stringify(result[field]) !== JSON.stringify(input[field])) {
       throw new Error(`The scheduling hook \`${name}\` changed the \`${field}\`, which says what the call is about.`)
     }

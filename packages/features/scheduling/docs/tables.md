@@ -204,7 +204,8 @@ erDiagram
   type's are read for open slots, before there's an event. A class's are what its new dates get. An event's are what's
   taken, and the only ones that keep a resource busy: from its `startTime` to its `endTime`, unless it's cancelled.
 - **A `schedule` is a person's or a location's.** A person has the same ones in every organization, so theirs has a
-  `userId` and no `orgId`. A location's has no `userId`.
+  `userId` and no `orgId`. A location's has an `orgId` and no `userId`, and that's how the two are told apart. In an app
+  without organizations, its `orgId` is empty text.
 - **`lastTurnAt` is when a host was last picked.** Round robin reads it for turns, `maxFairness` for who shows no slots,
   and groups for their own turns. When a call is cancelled or goes to another host, it's set back to when the host got
   the newest one they still have of that type, which is one lookup in `eventAttendee`. That happens right after the
@@ -361,19 +362,20 @@ Only `deleteSchedule`, `deleteResource`, and [removing someone or an organizatio
 these rows. Everything else is archived or cancelled, and stays. Core deletes the rows that point to a deleted one
 unless a table says otherwise, so each of them says:
 
-| When this is deleted | This goes with it                                           | This stays, with an empty link           |
-| -------------------- | ----------------------------------------------------------- | ---------------------------------------- |
-| `schedule`           | Nothing                                                     | `eventTypeHost`, `eventType`, `resource` |
-| `eventType`          | `eventTypeHost`, `eventTypeResource`, `eventLog`            | `eventSeries`, `scheduledEvent`          |
-| `eventSeries`        | `eventSeriesHost`, `eventSeriesResource`, `eventLog`        | `scheduledEvent`, `booking`              |
-| `scheduledEvent`     | `eventAttendee`, `eventResource`, `eventLog`                | Nothing                                  |
-| `booking`            | `eventAttendee`, `eventLog`                                 | Nothing                                  |
-| `resource`           | `eventTypeResource`, `eventSeriesResource`, `eventResource` | Nothing                                  |
+| When this is deleted | This goes with it                                           | This stays, with an empty link  |
+| -------------------- | ----------------------------------------------------------- | ------------------------------- |
+| `schedule`           | Nothing                                                     | `eventTypeHost`                 |
+| `eventType`          | `eventTypeHost`, `eventTypeResource`, `eventLog`            | `eventSeries`, `scheduledEvent` |
+| `eventSeries`        | `eventSeriesHost`, `eventSeriesResource`, `eventLog`        | `scheduledEvent`, `booking`     |
+| `scheduledEvent`     | `eventAttendee`, `eventResource`, `eventLog`                | Nothing                         |
+| `booking`            | `eventAttendee`, `eventLog`                                 | Nothing                         |
+| `resource`           | `eventTypeResource`, `eventSeriesResource`, `eventResource` | Nothing                         |
 
 - **A host whose schedule is deleted stays a host**, with the hours of their default schedule.
 - **`deleteSchedule` refuses a location's schedule that a resource or an event type uses**, and `deleteResource` one
-  that's in use. A hall would otherwise be open day and night, or a lesson be booked without one. So those links are
-  only emptied when the whole organization goes.
+  that's in use. A hall would otherwise be open day and night, or a lesson be booked without one. The database refuses
+  it too, so one that's given to an event type at that very moment stays. When an organization goes, its event types and
+  resources go before the schedules.
 - Every column that points to another table has an index, so a delete doesn't read a whole table to find what to empty.
 - The `eventTypeId` of an `eventAttendee` is a copy, not a link.
 

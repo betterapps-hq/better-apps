@@ -1,5 +1,5 @@
 // Booking a time: an open slot, or a seat in an event that someone else booked at that time.
-import { teamAt, readOverlaps, withBreaks, type Host } from "./availability.js"
+import { readOverlaps, readPlaces, teamAt, withBreaks, type Host } from "./availability.js"
 import { bookDates } from "./bookDates.js"
 import {
   answerWith,
@@ -68,8 +68,7 @@ async function readPicked(
   const { startTime, isByStaff, hostId, isOver } = picking
   const { engine } = draft
   const start = startTime.getTime()
-  const bookable = bookableAs(row)
-  const time = { start, end: start + bookable.durationMinutes * minute }
+  const time = { start, end: start + row.settings.durationMinutes * minute }
   const asking = { now: engine.now, isStaff: isByStaff }
   if (opened.length <= fewHosts) {
     await readNumbers(
@@ -82,7 +81,11 @@ async function readPicked(
     const known = new Set(draft.numbers.keys())
     picking.looks += 1
     const rush = Math.max(0, picking.looks - patientLooks)
-    const hosts = await readHostDays(engine, { orgId: row.orgId, hosts: await readHosts(engine, [row.id]) }, time)
+    const [hosts, placesOf] = await Promise.all([
+      readHosts(engine, [row.id]).then(async (refs) => readHostDays(engine, { orgId: row.orgId, hosts: refs }, time)),
+      readPlaces(engine, [row])
+    ])
+    const bookable = bookableAs(row, placesOf(row))
     const everyone = teamOf(row.settings.availabilityMethod, hosts)
     const team = hostId === undefined ? everyone : withHost(everyone, hostId)
     const then = teamAt(bookable, team, start, asking)
