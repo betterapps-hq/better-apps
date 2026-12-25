@@ -4,6 +4,9 @@ import { sql, type Column, type SQL } from "drizzle-orm"
 
 export type Provider = "pg" | "mysql" | "sqlite"
 
+/** A longer list of values is one parameter in SQLite, since a statement can hold the same list several times. */
+export const maxSqliteListed = 4
+
 /** Escapes LIKE wildcards so a value matches literally. */
 export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (character) => `\\${character}`)
@@ -80,11 +83,14 @@ export function jsonValueIn(
  */
 function sqliteJsonValueIn(column: Column, path: string, values: readonly (string | number | boolean)[]): SQL {
   const type = sql`JSON_TYPE(${column}, ${path})`
+  // Cloudflare D1 takes 100 parameters in a statement, so a long list is one JSON text.
   const list = (some: readonly unknown[]) =>
-    sql.join(
-      some.map((value) => sql`${value}`),
-      sql`, `
-    )
+    some.length > maxSqliteListed
+      ? sql`SELECT value FROM JSON_EACH(${JSON.stringify(some)})`
+      : sql.join(
+          some.map((value) => sql`${value}`),
+          sql`, `
+        )
   const isOneOf = (types: SQL, some: readonly unknown[]) =>
     some.length === 0 ? [] : [sql`(${type} IN (${types}) AND (${column} ->> ${path}) IN (${list(some)}))`]
   const named = values.filter((value) => typeof value === "boolean").map(String)

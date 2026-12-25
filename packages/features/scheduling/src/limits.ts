@@ -1,0 +1,39 @@
+/** The most of everything. An app changes any of them with `limits`. */
+export type SchedulingLimits = {
+  /** The event types in one `getAvailability` call. */
+  eventTypesPerSearch: number
+  /** The days in one `getAvailability` call. */
+  daysPerSearch: number
+  /** The bookings whose keys are read in one call. */
+  peoplePerCall: number
+  remindersPerEvent: number
+  /** The date overrides in a schedule. Two weeks off is one. */
+  overridesPerSchedule: number
+  /** The ranges of hours in one day. */
+  rangesPerDay: number
+  /** The characters in a `comment`, a `reason` or a `note`. */
+  commentLength: number
+  /** The bytes in a booking's `additionalFields`. */
+  additionalFieldsSize: number
+}
+
+export const defaultLimits: SchedulingLimits = {
+  eventTypesPerSearch: 10,
+  daysPerSearch: 62,
+  peoplePerCall: 100,
+  remindersPerEvent: 5,
+  overridesPerSchedule: 100,
+  rangesPerDay: 4,
+  commentLength: 1000,
+  additionalFieldsSize: 16_384
+}
+
+// Finding busy times quickly depends on these two, so an app can't change them.
+/** The minutes one event can last: 14 days. */
+export const longestEvent = 14 * 24 * 60
+/** The minutes a break before or after an event can last. */
+export const longestBreak = 24 * 60
+
+/** The rows in a page of a list, unless the call says. */
+export const pageSize = 50
+export const largestPage = 100

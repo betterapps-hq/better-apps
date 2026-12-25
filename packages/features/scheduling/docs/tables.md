@@ -1,0 +1,539 @@
+# Scheduling tables
+
+Thirteen tables. This page has the diagram, the one rule that stops double booking, and what was tested.
+
+```mermaid
+erDiagram
+  eventType ||--|{ eventTypeHost : "is hosted by"
+  schedule |o--o{ eventTypeHost : "gives hours to"
+  eventType |o--o{ scheduledEvent : "is booked as"
+  eventType |o--o{ eventSeries : "can repeat as"
+  eventSeries ||--|{ eventSeriesHost : "gives new dates to"
+  eventSeries |o--o{ scheduledEvent : "has dates"
+  eventSeries |o--o{ booking : "has a place for"
+  scheduledEvent |o--|{ eventAttendee : "has hosts and attendees"
+  booking |o--|{ eventAttendee : "holds places for"
+  eventType |o--o{ eventLog : "remembers"
+  scheduledEvent |o--o{ eventLog : "remembers"
+  eventSeries |o--o{ eventLog : "remembers"
+  booking |o--o{ eventLog : "is remembered in"
+  schedule |o--o{ eventType : "gives a location's hours to"
+  schedule |o--o{ resource : "gives hours to"
+  eventType ||--o{ eventTypeResource : "uses"
+  resource ||--o{ eventTypeResource : "is used by"
+  eventSeries ||--o{ eventSeriesResource : "gives new dates"
+  resource ||--o{ eventSeriesResource : "is used by"
+  scheduledEvent ||--o{ eventResource : "takes"
+  resource ||--o{ eventResource : "is taken by"
+
+  schedule {
+    string id PK
+    string userId "empty for a location's"
+    string orgId "only for a location's"
+    string name "such as Working hours"
+    string timeZone
+    json hours
+    json overrides
+    number maxPerDay "of everything they host"
+    string defaultKey UK "one default per person"
+  }
+  eventType {
+    string id PK
+    string orgId
+    string title
+    string scheduleId FK "a location's hours"
+    json settings
+    json data
+    string createdBy
+    date archivedAt
+    date updatedAt
+  }
+  eventTypeHost {
+    string id PK
+    string eventTypeId FK
+    string userId
+    string scheduleId FK "empty: their default"
+    boolean isFixed "in every event"
+    string group "one is picked from each"
+    date lastTurnAt
+  }
+  eventSeries {
+    string id PK
+    string orgId
+    string eventTypeId FK
+    string title
+    string description
+    string startTime "local time the rule starts at"
+    string timeZone
+    string recurrence "RRULE"
+    string status
+    string plannedUntil "the rule's last day so far"
+    boolean bookedAsWhole
+    json settings
+    json data
+    string createdBy
+    date firstStartTime
+    date lastStartTime
+    date nextDueAt "when its timer runs"
+    number lastNumber
+    date updatedAt
+  }
+  eventSeriesHost {
+    string id PK
+    string seriesId FK
+    string userId
+  }
+  scheduledEvent {
+    string id PK
+    string orgId
+    string eventTypeId FK
+    string seriesId FK
+    number position
+    date originalStartTime "when the rule planned it"
+    string status
+    string title
+    string description
+    date startTime
+    date endTime
+    string timeZone "the one it was set in"
+    json settings "its own copy"
+    json data
+    string createdBy "empty when a booking made it"
+    string reason "what a host typed"
+    string endedBy "attendee, user, app or a rule"
+    string endedById "their user id"
+    list changedAlone
+    date nextDueAt "when its timer runs"
+    number lastNumber
+    date updatedAt
+  }
+  booking {
+    string id PK
+    string seriesId FK "only when booked as a whole"
+    string key UK "opens it without an account"
+    string idempotencyKey UK "sent twice, booked once"
+    string requestId "to join a whole class"
+    number lastNumber
+    string status "in a whole class"
+    string userId
+    string name
+    string email
+    string timeZone "where they are"
+    boolean isInvited
+    number waitNumber "on the waitlist of a whole class"
+    date answerBy "an offered place in one"
+    string reason "for leaving one"
+    string endedBy "attendee, user, app or a rule"
+    string endedById "their user id"
+    json additionalFields "answers to the app's questions"
+    date updatedAt
+  }
+  eventAttendee {
+    string id PK
+    string eventId FK "empty: only keeps a number"
+    string bookingId FK "empty for a host"
+    string orgId "the event's"
+    date startTime "the event's"
+    string eventTypeId "the event's"
+    string role "host or attendee"
+    string status
+    string userId
+    string email "of anyone without an account"
+    string answer
+    string comment "with their answer"
+    date proposedStartTime "another time they'd like"
+    date proposedEndTime
+    date answeredAt
+    number waitNumber "on the waitlist of this date"
+    string requestId "the last one it was in"
+    date answerBy "a request or an offer"
+    string reason
+    string endedBy "attendee, user, app or a rule"
+    string endedById "their user id"
+    boolean attended
+    date busyFrom
+    date busyTo
+    number busyNumber
+    date updatedAt
+  }
+  resource {
+    string id PK
+    string orgId
+    string scheduleId FK "empty: always open"
+    number lastNumber
+  }
+  eventTypeResource {
+    string id PK
+    string eventTypeId FK
+    string resourceId FK
+  }
+  eventSeriesResource {
+    string id PK
+    string seriesId FK
+    string resourceId FK
+  }
+  eventResource {
+    string id PK
+    string eventId FK
+    string resourceId FK
+  }
+  eventLog {
+    string id PK
+    string eventTypeId FK
+    string eventId FK
+    string seriesId FK
+    string bookingId FK "whose place it was about"
+    string logKey UK "event, event type, series, booking or resource, and number"
+    string changedBy "attendee, user, app or a rule"
+    string userId "who did it"
+    string type
+    json details "before and after"
+    date createdAt
+  }
+```
+
+- **`eventAttendee` holds hosts too**, as Google Calendar does with an event's organizer. Its `role` says which someone
+  is: `host` or `attendee`. So one lookup finds everything that keeps a person busy: what they host, and what they said
+  yes to. It's also what availability of people reads.
+- **`eventSeriesHost` is who a series' new dates get.** It's a table so the classes one person hosts can be found, as
+  `listSeries` does with a `hostId`. It has no calls of its own: `hosts` in `createEvent`, `updateSeries` and every
+  answer reads and changes it.
+- **A [resource](spec.md#resources) has no name here.** The app has a record of its own for it, such as its room, and
+  keeps the resource's id there. Rooms at one location share that location's `schedule`.
+- **An event type, a class and an event each have their own links to resources**, as they have their own hosts. An event
+  type's are read for open slots, before there's an event. A class's are what its new dates get. An event's are what's
+  taken, and the only ones that keep a resource busy: from its `startTime` to its `endTime`, unless it's cancelled.
+- **A `schedule` is a person's or a location's.** A person has the same ones in every organization, so theirs has a
+  `userId` and no `orgId`. A location's has no `userId`.
+- **`lastTurnAt` is when a host was last picked.** Round robin reads it for turns, `maxFairness` for who shows no slots,
+  and groups for their own turns. When a call is cancelled or goes to another host, it's set back to when the host got
+  the newest one they still have of that type, which is one lookup in `eventAttendee`. An event type's
+  `availabilityMethod`, `hideHostEmail` and `showAttendees` are in its `settings`.
+- **When a host asks to move a call, their `answer`, `comment` and proposed time are in their own `eventAttendee` row**,
+  as an attendee's are in theirs. When a manager asks, they're in the first host's.
+- **`answeredAt` says which time an answer was about.** When an event moves, earlier answers are shown as
+  `answeredBefore`.
+- **`endedBy` is one word**: `attendee`, `user`, `app`, or the rule that ended it. `endedById` is their user id, when
+  they have one. Names aren't saved here: an attendee's is on their booking, and anyone else's comes from the app's
+  identity provider. So removing someone clears one id. `changedBy` and `userId` say the same in `eventLog`.
+- **A move saves its `reason` too**, on the event and on the row of everyone it moved, in the write that sets their
+  `startTime`. What a host wrote with an invitation is read from its entry in `eventLog`, by `bookingId`.
+- **`createdBy` is who made an event type, an event or a series.** Outside an organization, something private is only
+  for them and its hosts. It's cleared when that person is removed.
+- **Someone without an account is found by their address on each date**, as someone with one is by their `userId`. It's
+  copied from their booking, and changes with it. So their events and what to remove are one lookup each.
+- **An `idempotencyKey` is compared with the booking's first entry in `eventLog`**, which has a fingerprint (SHA-256) of
+  everything that was asked for. So the same key for something else is found without another column, also after the
+  booking moved, and nobody's answers are kept twice. A booking that's refused is never saved, and neither is its key.
+- **`eventLog` is for scheduling itself, and has no calls.** Its numbers stop double booking and overfull classes. It
+  also has what a booking first asked for, what a host wrote with an invitation, and what each person made. A page with
+  a history is [the app's](spec.md#keeping-a-history).
+- **An email address is saved in lowercase**, as in approvals, so `Sam@client.example` and `sam@client.example` are the
+  same person.
+- **Nobody's time zone is kept twice.** A host's is on their `schedule`, and everyone else's on their `booking`.
+- **`booking` and `eventAttendee` are separate** because one booking can hold places on 16 dates. Each date has its own
+  `status`, so one can be waiting while the others are confirmed. The booking is `confirmed` as soon as one date is, and
+  [the API](api.md#what-comes-back) has the other statuses. Except in a class booked as a whole, its status and its
+  `requestId` are worked out from its dates when it's read, so two dates that end at once can't leave it waiting for
+  nothing.
+- **`eventAttendee` has its event's `orgId`, `startTime` and `eventTypeId` too**, since an index can't cover two tables.
+  Only `startTime` ever changes, and they're all kept when the event is cancelled. With an index by person, by
+  organization and by booking, each with `startTime`, one person's events or a booking's next dates come soonest first
+  without reading the old ones. Which class an event belongs to is only on the event.
+- **A `booking` has no organization or event type of its own.** Its dates say both, or its series when it was booked as
+  a whole, and those are read with it anyway. `seriesId` is only set for a class booked as a whole.
+- **How many are coming is counted, not kept**, as in Cal.com, with one query for a whole page of events. So the number
+  can't differ from the people in it.
+- **A class booked as a whole counts its seats and its waitlist on the series**, from its bookings. Their own `status`
+  says who's in the class, waiting, or has left, and `waitNumber` who's next. Those with a place are in every date, also
+  ones added later, so each date keeps them busy and says whether they came.
+- **`startTime` and `recurrence` are the rule a series follows now.** Moving a series to other days moves the days in
+  its rule too, with the day its weeks start on, its `UNTIL` and every `originalStartTime` it reaches. `startTime` is
+  then the first of those days, and a `COUNT` is what's left from there. The next dates are the rule's days after
+  `plannedUntil`, so a date that was moved or cancelled on its own can't throw them off. That date keeps the time it was
+  planned for in `originalStartTime`, which also says whether it's past a new end.
+- **An event's `sequence` in the API is its `lastNumber`**, which every change to it takes the next one of.
+- **A number on the waitlist is the next number of the event or series**, taken when someone joins, so two people never
+  have the same one. Someone waiting has no busy times and takes no seat. An offer takes a seat until `answerBy`.
+- **`nextDueAt` is when an event's or a class's [timer](spec.md#its-own-timers) runs**, and empty when nothing is due. A
+  timer carries the time it was set for, and does nothing when `nextDueAt` says another one. The one that runs sets the
+  next time in the same write as what it sends. So each reminder goes out once, also when an event is moved and moved
+  back.
+- **What an event needs is copied into it.** Changing or archiving its event type never changes what's booked.
+- **Search uses columns, not a search engine.** `title` and `description` are compared as text, and `data` and
+  `additionalFields` by their own values, always within one organization and a stretch of time, which is indexed.
+- **Cancelling an event leaves the rows of its people as they were**, without their busy times, so it can come back with
+  the same people. In a class booked as a whole, it also leaves the bookings that have a place or an invitation, and
+  they show as `cancelled` while the class is. Those still waiting for a place or an answer become `cancelled`.
+- **A `cancelled` row is someone who gave up their place**, or was still waiting for a place or an answer. A row that
+  only keeps an old number, such as a swapped-out host's, is `replaced`. It's never listed, counted or brought back, and
+  no answer shows that status.
+- Archiving an event type, or [deleting a schedule](#what-a-delete-does), leaves the bookings alone.
+- **Every change to a row sets its `updatedAt`**, in the five tables an app may want to copy somewhere else. Someone who
+  joins or answers changes their own row, not the event's. In the API, a booking's `updatedAt` is the latest of its own
+  row and its dates', which are read with it anyway.
+- Every other table has a `createdAt` too, which the diagram leaves out.
+
+### What's in `settings`
+
+[The settings](spec.md#settings) that have no column of their own:
+
+| Table            | Has every setting it can take, except                                                                                                                             |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `eventType`      | `title`, `scheduleId` and `data`, `hosts`, which are in `eventTypeHost`, `resourceIds`, which are in `eventTypeResource`, and `isArchived`, which is `archivedAt` |
+| `eventSeries`    | `title`, `description`, `hosts`, which are in `eventSeriesHost`, `resourceIds`, which are in `eventSeriesResource`, `recurrence`, `bookedAsWhole` and `data`      |
+| `scheduledEvent` | `title`, `description`, `data`, `hosts`, which are in `eventAttendee`, `resourceIds`, which are in `eventResource`, and `durationMinutes`, which its times say    |
+
+An event that a booking made has a copy of its event type's settings, breaks included.
+
+### Indexes
+
+Besides the primary keys and the unique columns in the diagram:
+
+| Table                 | Indexes                                                                                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `schedule`            | `userId` and `orgId`                                                                                                                                                                                   |
+| `eventType`           | `orgId, createdAt` and `scheduleId`                                                                                                                                                                    |
+| `eventTypeHost`       | `eventTypeId, userId`, which is unique, `userId` and `scheduleId`                                                                                                                                      |
+| `eventSeries`         | `orgId, lastStartTime` and `eventTypeId`                                                                                                                                                               |
+| `eventSeriesHost`     | `seriesId, userId`, which is unique, and `userId`                                                                                                                                                      |
+| `scheduledEvent`      | `seriesId, position`, which is unique, `orgId, startTime`, `eventTypeId, startTime` and `seriesId, startTime`                                                                                          |
+| `booking`             | `userId`, `email` and `seriesId, status`                                                                                                                                                               |
+| `eventAttendee`       | `eventId`, `userId, startTime`, `email, startTime`, `orgId, startTime`, `orgId, status, startTime`, `bookingId, startTime`, `eventTypeId, userId, createdAt` and `userId, busyNumber`, which is unique |
+| `resource`            | `orgId` and `scheduleId`                                                                                                                                                                               |
+| `eventTypeResource`   | `eventTypeId, resourceId`, which is unique, and `resourceId`                                                                                                                                           |
+| `eventSeriesResource` | `seriesId, resourceId`, which is unique, and `resourceId`                                                                                                                                              |
+| `eventResource`       | `eventId, resourceId`, which is unique, and `resourceId`                                                                                                                                               |
+| `eventLog`            | `eventTypeId`, `eventId`, `seriesId`, `bookingId` and `userId`, so removing someone finds what the log says about them                                                                                 |
+
+- **Busy times are found by when they start**, as in Cal.com, so asking about one day doesn't read everything after it.
+  An event lasts 14 days at most, and a break one, so the search starts that long before `from` and compares `busyFrom`
+  and `busyTo`.
+- **When a resource is busy is found through its events**, so nothing about them is kept twice. A room in use for years
+  has many, so [stress testing](spec.md#build-order) times it. If it's slow, a copy of the `startTime` in
+  `eventResource` makes it one lookup, as in `eventAttendee`.
+- **Requests that wait for an answer have their own**, by `status`, since a host opens that page every morning.
+- **A person's bookings are shown by when they take place**, which their `eventAttendee` rows say. So the indexes of
+  `booking` only find them.
+- **`createdBy` has none.** Removing someone finds what they made through their entries in `eventLog`. There are few
+  event types, so those are read whole.
+
+### What's kept twice
+
+What can be worked out from other rows isn't saved: how many are coming, the seats that are left, a booking's status,
+how often someone came, and [who may see or do something](spec.md#what-someone-can-see). These are the only copies, and
+each is there for a search or a check that would be slow or wrong without it:
+
+| Kept                                                         | Can be worked out from                                        | Kept since                                                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `orgId`, `startTime` and `eventTypeId` of an `eventAttendee` | Its event                                                     | An index can't cover two tables, and this one finds someone's next events and a host's day        |
+| `userId` and `email` of an `eventAttendee`                   | Its booking, unless it's a host                               | One search finds everything that keeps a person busy                                              |
+| `busyFrom` and `busyTo`                                      | Its event's times, and for a host its breaks                  | Overlaps are found by them                                                                        |
+| `orgId` and `eventTypeId` of a `scheduledEvent` in a series  | Its series                                                    | One index finds an organization's or an event type's events, in a series or not                   |
+| `firstStartTime` and `lastStartTime` of a series             | Its dates                                                     | A list of classes goes by the first, and leaves out the ones that are over                        |
+| `lastTurnAt`                                                 | The newest event the host has of that type                    | With 20,000 past calls, working it out took 48 ms on SQLite, for every visitor who opens the page |
+| `nextDueAt`                                                  | The start, the reminders and the other times something is due | A timer that was set before a move has to know that it's old                                      |
+
+- **`logKey` and `defaultKey` aren't copies.** A `logKey` has the number a change took, which is nowhere else, and only
+  a default schedule has a `defaultKey`.
+- **Each is written in the same write as what it copies**, so the two never differ. A test compares them after hundreds
+  of random changes.
+- **An event's own `title`, `description`, `timeZone` and `settings` aren't copies to keep up.** They're what was
+  booked, and stay as they were when the event type changes. Neither are an event's own resources and hosts, which start
+  as its class's and can change alone.
+
+### What a delete does
+
+Only `deleteSchedule`, `deleteResource`, and [removing someone or an organization](spec.md#removing-someone) delete
+these rows. Everything else is archived or cancelled, and stays. Core deletes the rows that point to a deleted one
+unless a table says otherwise, so each of them says:
+
+| When this is deleted | This goes with it                                           | This stays, with an empty link           |
+| -------------------- | ----------------------------------------------------------- | ---------------------------------------- |
+| `schedule`           | Nothing                                                     | `eventTypeHost`, `eventType`, `resource` |
+| `eventType`          | `eventTypeHost`, `eventTypeResource`, `eventLog`            | `eventSeries`, `scheduledEvent`          |
+| `eventSeries`        | `eventSeriesHost`, `eventSeriesResource`, `eventLog`        | `scheduledEvent`, `booking`              |
+| `scheduledEvent`     | `eventAttendee`, `eventResource`, `eventLog`                | Nothing                                  |
+| `booking`            | `eventAttendee`, `eventLog`                                 | Nothing                                  |
+| `resource`           | `eventTypeResource`, `eventSeriesResource`, `eventResource` | Nothing                                  |
+
+- **A host whose schedule is deleted stays a host**, with the hours of their default schedule.
+- **`deleteSchedule` refuses a location's schedule that a resource or an event type uses**, and `deleteResource` one
+  that's in use. A hall would otherwise be open day and night, or a lesson be booked without one. So those links are
+  only emptied when the whole organization goes.
+- Every column that points to another table has an index, so a delete doesn't read a whole table to find what to empty.
+- The `eventTypeId` of an `eventAttendee` is a copy, not a link.
+
+### What open times read
+
+It's the call every visitor makes, so it asks the database the same few questions for 1 host as for 50:
+
+| Reads                                                                         | From                                     | By                       |
+| ----------------------------------------------------------------------------- | ---------------------------------------- | ------------------------ |
+| The event type                                                                | `eventType`                              | `id`                     |
+| Who can host it, and whose turn it is                                         | `eventTypeHost`                          | `eventTypeId`            |
+| All of those hosts' hours                                                     | `schedule`                               | `userId`                 |
+| When they and the `attendeeIds` are busy, and how many each host has that day | `eventAttendee`                          | `userId, startTime`      |
+| Its other events, for seats and for how many of them a host has that day      | `scheduledEvent`                         | `eventTypeId, startTime` |
+| The resources of the event type                                               | `eventTypeResource`                      | `eventTypeId`            |
+| Which schedule each of those follows                                          | `resource`                               | `id`                     |
+| When those and the event type's own location are open                         | `schedule`                               | `id`                     |
+| Which events have those resources in that time                                | `eventResource` and its `scheduledEvent` | `resourceId`             |
+| How many places are taken in its events, and which requests have run out      | `eventAttendee`                          | `eventId`                |
+
+- **An event type without resources, a location or a `capacity` skips the reads for those**, so an app that doesn't use
+  rooms pays for one lookup.
+- **Each is one query for everyone**, never one for each host, room or event type. The app's `getBusyTimes` and its
+  identity provider are also asked once, with all the ids.
+- **A test counts them**, with 1 host and with 50, and fails when the numbers differ.
+- Moving a booking reads that booking too, and asking when people are free only reads the third and the fourth, and the
+  fourth again by address for someone who has booked without signing in. Asking when a resource is free only reads the
+  resource, its schedule and its events.
+
+## Never booked twice
+
+Two people can pick the same time at the same moment. D1 has no transactions to hold one of them back, so numbers do it:
+
+- **Someone who's being booked takes their next number**, in `busyNumber`, and nobody has the same number twice: every
+  host whose time a change sets, whether they're picked, named, moved, swapped in, on a date that's added to a series,
+  or on one that comes back, the people in `attendeeIds`, and a signed-in person who books or says yes. `book` looks at
+  every host's day in one query, picks, reads the numbers of those it picked, and then their days again. If one is no
+  longer free, it starts over.
+- **A host who's [booked over a conflict](spec.md#booking-over-a-conflict) takes a number too.** Only the check is left
+  out, so anyone who books an open slot at that moment still sees it.
+- **Other people's times change in one write, without a number**: attendees when a host moves an event or brings one
+  back, and whoever gets a place from the waitlist. That can overlap something else of theirs, as signing up can. So
+  moving a class of 1,000 doesn't need 1,000 reads.
+- **Each change to an event, or to who's in it, takes that event's next number**, in `logKey`. That covers joining,
+  waiting, leaving, answering an invitation, confirming or declining a request (also when nobody answered in time),
+  moving, asking to move, promoting someone, swapping a host, cancelling, coming back and a new capacity. A place that
+  opens is passed down the waitlist in that same change.
+- **An event type has its own number**, for every change to its settings or its hosts. So two managers who give it to
+  different people at once don't both get their way.
+- **A series has its own number**, for adding dates, for every change to the series, for a date of it that's cancelled
+  or comes back, and for every change to the places, the waitlist or the settings of a class booked as a whole: joining,
+  waiting, leaving, answering, confirming, declining, promoting someone, a new capacity, and an offer or request that
+  runs out.
+- **A resource has its own number**, for every change that gives it to an event, or gives an event that has it another
+  time: booking, making, moving, adding dates and bringing one back. One number covers all the dates in that change. Two
+  people who book Hall A at the same moment both want its next number, and only one can have it. With `allowConflicts`
+  it takes one too, and only the check is left out.
+- **A booking has its own number**, for asking a host about it when it has several dates, and for the answer. So two of
+  its dates that move at once are in one request.
+
+Marking who came, and correcting a name, an address or `additionalFields`, take no number and aren't in the log. So two
+hosts can mark people at the same time.
+
+A change that does more than one of these takes each number. All of them are unique in the database. When two changes
+take the same number, the second is refused, reads everything again, and usually finds the time or place gone. When many
+people join one class at once, there may still be places. So it tries again after short random waits, for up to 10
+seconds. After that it's a `CONFLICT` that says the class is busy, not full, and pressing the button again is safe.
+
+Five details make it work:
+
+- **The number is read first, and everything the decision depends on after it.** The other way round, a change that
+  lands in between can be missed, and someone is booked twice.
+- **Every read goes to the main database.** Nothing may answer from a cache or a copy, so Hyperdrive's query caching has
+  to be off, and it's on by default.
+- **Numbers never go back down while someone has an account.** Rows stay when an event is cancelled or a host is swapped
+  out. When `removeOrganization` deletes rows, or `removeUser` with an `orgId` empties them, each person's last number
+  stays on a row with only their `userId` and `busyNumber`, and no event. So do the numbers taken in the last hour, or a
+  booking that was held up could take one that came free. `moveUser` gives each booking it moves the new account's next
+  number. When someone is removed altogether, their numbers go too, since those are kept with their id.
+- **What ran out is over at its `answerBy`.** Reading someone's day or a room's, or counting places, leaves it out. A
+  change that needs that time or place ends it first, in the same change and with its message, when the timer hasn't
+  yet.
+- **A number that was taken stays taken.** When someone's time changes, such as a call that moves or a second yes, their
+  row keeps the number it has, and the next one goes on a row without an event. A row without times keeps its number
+  too, as for a host who was swapped out. If a number came free again, a booking that was held up could take it, without
+  having seen what was booked and moved in the meantime, and land on the same time. Rows that only keep a number go
+  after an hour, once there's a later one.
+
+## What was tested
+
+**The first part is built, with one host.** Its tests run real bookings on SQLite, with the reads and writes of
+different people mixed up at random:
+
+| Case                                                                 | Result                                                          |
+| -------------------------------------------------------------------- | --------------------------------------------------------------- |
+| 40 people pick the same time                                         | 1 gets it, 39 are told it was just taken                        |
+| Someone books the time another call is moving to                     | One of the two goes through                                     |
+| One call is moved twice at once                                      | It ends in one place, and the other move is refused             |
+| Someone takes the time a host proposed, while someone else books it  | One of the two gets it                                          |
+| A host says no while whoever booked moves the call                   | One of the two counts, and the call is never in two places      |
+| A host books over a conflict, while someone books the open slot      | Both are saved, and nothing else is double booked               |
+| Two people book different event types with one place left in the day | One of the two gets it                                          |
+| The same booking sent five times at once                             | It's booked once, and all five get the same answer              |
+| An event is moved and moved back, or gets another reminder           | Each reminder is sent once                                      |
+| An event is moved while its reminder is being sent                   | The reminder for the new time is sent too                       |
+| Three managers give an event type to someone else at once            | One of the three has it                                         |
+| Someone's address and name are corrected at once                     | Both are saved, on the booking and on its place                 |
+| 8 people book one day, move and cancel, and some are held up         | The host is never in two places                                 |
+| 200 random bookings, moves and cancellations                         | No one is ever in two places, and every copy matches its source |
+| A list where the app's rule lets few through                         | Nothing is left out or shown twice                              |
+| Every call on D1's free plan                                         | 45 queries at most, and as many for 50 events as for 1          |
+| Someone or an organization is removed, a part at a time              | Each part stays under 50 queries                                |
+
+**Before that, a prototype** made all of these but `eventSeriesHost`, `resource` and the three that link to it, and ran
+the same kind of test for what comes later.
+
+| Case                                                         | Result                                          |
+| ------------------------------------------------------------ | ----------------------------------------------- |
+| 40 people pick the same time                                 | 1 gets it, 39 are told it was just taken        |
+| 80 people sign up for 12 places                              | 12 get in, after 9 tries at most                |
+| Someone books the time another call is being moved to        | One of the two goes through                     |
+| Someone signs up while the class is cancelled                | They're refused, or told it's cancelled         |
+| A series with one full date                                  | Nothing is booked                               |
+| Capacity goes from 12 to 8 with 10 people in, and one leaves | Nobody new gets in until there are fewer than 8 |
+| 200 random bookings, moves and cancellations                 | No one is ever in two places                    |
+
+It found two mistakes in the first design, and both are fixed above:
+
+- Reading the number after someone's day let a move and a booking land on the same time.
+- Two of the unique rules covered columns that can be empty, which `better-apps generate` refuses. The prototype joined
+  each pair in a column of its own. [Core allows them](api.md#what-core-needs) instead, so those columns are gone.
+
+All of these bookings ran on SQLite only, so Postgres and MySQL are still to be tried, in CI's database job.
+
+**Three reviews of these pages changed the design after the prototype.** These parts haven't been tried, and each has to
+pass the same kind of test in the pull request that builds it:
+
+- two people without an account who say yes to the last seat, and a request that's confirmed while it's cancelled
+- 80 people joining and leaving a waitlist at random, with nobody skipped who fits and no place lost
+- a class booked as a whole that fills up, and loses a date, while people join
+- a series that's cancelled while its next date is being added
+- a host raises the capacity of a class booked as a whole while someone joins its waitlist
+- two dates of one booking moved at once, when a host has to confirm
+- two dates of one booking that end at once, when a host has to confirm, and an answer that's sent twice
+- a cancelled date that comes back while someone joins or leaves, for a class booked by the date and one booked as a
+  whole
+- a class that comes back after its host was swapped and someone said yes twice, with each person in it once
+- a booking while an event with the same host is made, added or brought back
+- a class that moves to other days, or ends sooner or later, with no end, with a `COUNT`, every 2 weeks, and with dates
+  that were moved or cancelled alone
+- a host who promotes someone while the last seat is being booked
+- 300 people who sign up at once for 300 places, on D1, with the time it takes, and nobody told that it's full
+- a class of 365 dates and 1,000 people that's moved, cancelled or gets 100 more places, on D1, a part at a time, with
+  someone booking or leaving meanwhile
+- 100 people invited to 365 dates, in groups, when one group fails
+- a request or a held place that has run out before the timer gets to it, while someone else books that time
+- a booking for someone while their other organization is removed, or while `moveUser` moves their bookings
+- the same booking sent twice, for hosts who take turns
+- a host who adds someone to a full class, while a place opens and goes to someone waiting
+- lists for someone whose rule lets through 3 of 12,000 bookings, or none, with the time it takes
+- one host picked from each of two groups, when people book the same time at once
+- slots with `maxFairness`, while other people book and change who's in the half that shows none
+- open times for 1 host and for 50, which have to take the same number of queries
+- booking an event type with 50 hosts, and moving a class of 1,000 people, with D1's queries counted
+- hosts who take turns by who was picked longest ago, since the prototype counted turns, and one whose call is cancelled
+  while the next is booked
+- busy times next to an event of 14 days
+- one room that two people book at the same moment, for different event types, or while a class is made in it or moved
+  to it
+- a class with no end that gets its next dates while its room is being booked, and one date moved to another room
+- a schedule or a resource that's deleted while an event type starts using it
+- unique rules over a column that can be empty, on SQLite, D1, Postgres and MySQL: many rows without a number, and never
+  two with the same one
+
+`rrule-temporal` was tried with every rule the spec shows, over a clock change, and gave the right days. It accepts some
+rules the standard forbids, such as one with `COUNT` and `UNTIL`, so the feature refuses those itself.

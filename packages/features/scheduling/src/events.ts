@@ -1,0 +1,132 @@
+import { defineEvent, type EventDefinition } from "better-apps"
+import type { Serialized } from "better-apps/client"
+import type { DataOf, MaybeSchema } from "./data.js"
+import type {
+  Answer,
+  Booking,
+  BookingEvent,
+  BookingStatus,
+  EndedBy,
+  EventType,
+  Person,
+  ProposedTime,
+  Reminder,
+  Schedule,
+  ScheduledEvent
+} from "./records.js"
+
+type Before = { previousStatus: BookingStatus | null }
+
+/** Where a booking was before it moved. */
+type BeforeMove = { previousEventId: string; previousStartTime: Date; previousEndTime: Date }
+
+/** What each of scheduling's messages carries, as records with everything in them. */
+type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields extends MaybeSchema> = {
+  "booking.confirmed": About<Data, Fields, Before>
+  "booking.cancelled": About<Data, Fields, Before> & { reason: string | null; endedBy: EndedBy }
+  "booking.updated": About<Data, Fields> & { changed: string[]; reason: string | null }
+  "booking.rescheduled": About<Data, Fields, BeforeMove> & { reason: string | null; rescheduledBy: EndedBy }
+  "booking.rescheduleRequested": About<Data, Fields> & {
+    answer: Answer
+    comment: string | null
+    proposedTime: ProposedTime | null
+  }
+  "attendee.answered": About<Data, Fields> & {
+    answer: Answer
+    comment: string | null
+    proposedTime: ProposedTime | null
+  }
+  "event.updated": AboutEvent<Data, Fields> & {
+    changed: string[]
+    reason: string | null
+    /** `null` for the first one, and when the place didn't change. */
+    previousLocation: string | null
+  }
+  "event.rescheduled": AboutEvent<Data, Fields, { previousStartTime: Date; previousEndTime: Date }> & {
+    reason: string | null
+    rescheduledBy: EndedBy
+  }
+  "event.cancelled": AboutEvent<Data, Fields, unknown, Before> & { reason: string | null; endedBy: EndedBy }
+  "event.reminder": AboutEvent<Data, Fields> & { reminder: Reminder }
+  "eventType.created": { eventType: EventType<DataOf<TypeData>> }
+  "eventType.updated": { eventType: EventType<DataOf<TypeData>>; changed: string[] }
+  "schedule.created": { schedule: Schedule }
+  "schedule.updated": { schedule: Schedule; changed: string[] }
+  "schedule.removed": { scheduleId: string; userId: string | null }
+  "eventType.removed": { eventTypeId: string; orgId: string }
+  "event.removed": { eventId: string; orgId: string }
+  "booking.removed": { bookingId: string; orgId: string }
+  "user.removed": { userId: string; orgId: string | null }
+  "person.removed": { id: string; orgId: string | null }
+  "organization.removed": { orgId: string }
+  /** One of scheduling's own timers. An app doesn't listen for it. */
+  "event.due": { eventId: string; dueAt: string }
+  /** Scheduling's own, for what's left of removing someone. */
+  "removal.continue": { userId: string; orgId: string | null }
+}
+
+/** A booking, the events a message is about, and whoever booked. */
+type About<Data extends MaybeSchema, Fields extends MaybeSchema, Previous = unknown> = {
+  booking: Booking<DataOf<Fields>>
+  events: (BookingEvent<DataOf<Data>> & Previous)[]
+  people: Person<DataOf<Fields>>[]
+}
+
+/** An event, and everyone to tell besides its hosts. */
+type AboutEvent<Data extends MaybeSchema, Fields extends MaybeSchema, Previous = unknown, PreviousPlace = unknown> = {
+  event: ScheduledEvent<DataOf<Data>, DataOf<Fields>> & Previous
+  people: (Person<DataOf<Fields>> & PreviousPlace)[]
+}
+
+/** What each message carries. Dates are ISO text, as messages are kept as JSON. */
+export type SchedulingEventData<
+  TypeData extends MaybeSchema = MaybeSchema,
+  Data extends MaybeSchema = MaybeSchema,
+  Fields extends MaybeSchema = MaybeSchema
+> = {
+  [Type in keyof Messages<TypeData, Data, Fields>]: Serialized<Messages<TypeData, Data, Fields>[Type]>
+}
+
+export type SchedulingEvents<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields extends MaybeSchema> = {
+  [Type in keyof SchedulingEventData]: EventDefinition<SchedulingEventData<TypeData, Data, Fields>[Type]>
+}
+
+// By name, so a message that's missing here doesn't compile.
+const types: { [Type in keyof SchedulingEventData]: true } = {
+  "booking.confirmed": true,
+  "booking.cancelled": true,
+  "booking.updated": true,
+  "booking.rescheduled": true,
+  "booking.rescheduleRequested": true,
+  "attendee.answered": true,
+  "event.updated": true,
+  "event.rescheduled": true,
+  "event.cancelled": true,
+  "event.reminder": true,
+  "eventType.created": true,
+  "eventType.updated": true,
+  "schedule.created": true,
+  "schedule.updated": true,
+  "schedule.removed": true,
+  "eventType.removed": true,
+  "event.removed": true,
+  "booking.removed": true,
+  "user.removed": true,
+  "person.removed": true,
+  "organization.removed": true,
+  "event.due": true,
+  "removal.continue": true
+}
+
+/** Scheduling's messages, typed by the app's own schemas. */
+export function schedulingEvents<
+  TypeData extends MaybeSchema,
+  Data extends MaybeSchema,
+  Fields extends MaybeSchema
+>(): SchedulingEvents<TypeData, Data, Fields> {
+  return Object.fromEntries(Object.keys(types).map((type) => [type, defineEvent()])) as unknown as SchedulingEvents<
+    TypeData,
+    Data,
+    Fields
+  >
+}

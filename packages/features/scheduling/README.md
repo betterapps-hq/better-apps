@@ -1,0 +1,272 @@
+# @better-apps/scheduling
+
+Lets people book time with each other. Hosts set the hours they can be booked and make event types, such as "Intro
+call". Visitors see which times are open, book one with or without an account, and move or cancel it later. An open time
+is never booked twice. Scheduling decides which times are open and what happens when something moves. The app decides
+who may do what, sends the emails and draws the screens.
+
+**So far, each event type has one host.** The [spec](docs/spec.md) covers the whole design, and its
+[build order](docs/spec.md#build-order) says what's still to come: several hosts, requests a host confirms, classes,
+repeating, waitlists and rooms.
+
+## Usage
+
+```ts
+import { scheduling } from "@better-apps/scheduling"
+import { createBetterApps } from "better-apps"
+import { z } from "zod"
+
+export const app = createBetterApps({
+  database,
+  identity,
+  features: [
+    scheduling({
+      // What people answer when they book.
+      additionalFields: z.object({ topic: z.string().max(500).optional() }),
+      canManage: ({ actor, hosts }) => actor.roles.includes("admin") || hosts.every((id) => id === actor.userId),
+      // Admins also see everyone's bookings. Without this, people see their own and those they host.
+      canViewBooking: ({ actor }) => actor.roles.includes("admin"),
+      // When people are busy elsewhere, such as in the calendars this app has connected.
+      getBusyTimes: ({ userIds, from, to }) => calendars.busyTimes(userIds, { from, to })
+    })
+  ]
+})
+```
+
+Ada sets the hours she can be booked, and makes something to book. Lengths are in minutes:
+
+```ts
+await client.scheduling.createSchedule({
+  name: "Working hours",
+  timeZone: "Europe/London",
+  hours: { MO: [["09:00", "17:00"]], TU: [["09:00", "17:00"]], WE: [["09:00", "12:00"]] },
+  isDefault: true
+})
+const { eventType } = await client.scheduling.createEventType({
+  title: "Intro call",
+  durationMinutes: 30,
+  bufferAfter: 10,
+  minimumBookingNotice: 240,
+  isPublic: true
+})
+```
+
+Anyone can then book it:
+
+```ts
+const { slots } = await client.scheduling.getAvailability({ eventTypeId: eventType.id, from, to })
+const { booking, events, key } = await client.scheduling.book({
+  eventTypeId: eventType.id,
+  startTime: slots[0].startTime,
+  name: "Sam Reyes",
+  email: "sam@client.example",
+  additionalFields: { topic: "Pricing" }
+})
+```
+
+- The calls have [paths of their own](#a-restful-api), so the app's client gets their list once:
+  `createBetterAppsClient<typeof app>({ http: { scheduling: schedulingHttp } })`.
+- Run `better-apps generate` to add scheduling's tables to your schema. [Tables](docs/tables.md) says what each is for.
+- Reminders need `app.deliverEvents()` [on a schedule](../../core/better-apps/README.md#events), such as every minute.
+- **Nobody starts with hours.** Someone can't be booked until they make a schedule and say whether it's their default.
+- **Limit how often a visitor can book.** Anyone can book a public event type, so check it in
+  [`hooks.before.book`](#checks-before-a-call), or one script could take every open time.
+
+## Hours
+
+A **schedule** has weekly hours in a time zone, and `overrides` for other hours on some dates, or none:
+
+```ts
+await client.scheduling.updateSchedule({
+  scheduleId,
+  overrides: [
+    { from: "2027-06-01", to: "2027-06-14", hours: [], note: "In Lisbon" },
+    { date: "2027-12-24", hours: [["09:00", "12:00"]] }
+  ]
+})
+```
+
+- Someone can have several, such as one for Saturdays. Event types use the default one, unless `hosts` names another as
+  `[{ userId, scheduleId }]`.
+- A day without hours in the default schedule closes the others too, so time off is entered once.
+- `maxPerDay` on the default schedule is the most they host in a day, whatever it's for. An event type has its own.
+- `hours` on an event type narrows its host's, such as demo calls only from 15:00 to 17:00.
+
+[Schedules](docs/spec.md#schedules) and [settings](docs/spec.md#settings) have the rest.
+
+## Bookings
+
+| Call                 | Who                      | Does                                                                                     |
+| -------------------- | ------------------------ | ---------------------------------------------------------------------------------------- |
+| `book`               | Whoever can see it       | Books an open time. With `person`, a host or manager books for someone else              |
+| `updateBooking`      | Whoever booked, or hosts | Corrects the `name`, `email`, `timeZone` or `additionalFields`                           |
+| `rescheduleBooking`  | Whoever booked, or hosts | Moves it to another open time                                                            |
+| `requestReschedule`  | Hosts                    | Asks whoever booked to move: `maybe` keeps the time until they answer, and `no` frees it |
+| `answerBookingEvent` | Whoever booked           | Keeps the time, after a host asked for another                                           |
+| `cancelBooking`      | Whoever booked, or hosts | Cancels all of it. `cancelBookingEvent` cancels one date                                 |
+
+- **Managers can do what hosts can.** `canManage` says who they are.
+- **A time someone else just took is `TAKEN`.** The hooks load the open times again, so the page shows what's left.
+- **A host can book over a conflict** with `allowConflicts: true`. The answer lists the `overlaps`.
+- An event can also be changed as itself, such as its place, with `updateEvent` and `cancelEvent`. `updateEvent` with
+  `status: "scheduled"` brings back a cancelled one.
+- `listEvents` and `listBookings` find them by time, host, event type, status, text, or the app's own data.
+- `book` with an `idempotencyKey` can be sent twice and books once. The hooks do that by themselves.
+
+### People without an account
+
+Each booking has a random `key`, which stands in for a sign-in. The page that booked gets it, and later only server code
+does, for the links in an email:
+
+```ts
+const { keys } = await app.api.scheduling.getBookingKeys({ bookingIds: [booking.id] })
+const link = `https://app.example/bookings/${booking.id}#${keys[booking.id]}`
+```
+
+Put it after a `#`, which browsers don't send to a server or keep in its logs. Another `email` on the booking makes a
+new key, so a link that went to a wrong address stops working. Someone who signs in with the same address, verified by
+their provider, doesn't need it.
+
+## In the browser
+
+`@better-apps/scheduling/react` has hooks with no UI. Make them once, from the app's type:
+
+```ts
+import { createSchedulingHooks } from "@better-apps/scheduling/react"
+import type { app } from "./server/app"
+
+export const { useAvailability, useBooking, useBookings } = createSchedulingHooks<typeof app>()
+```
+
+```tsx
+function BookCall({ eventTypeId, month }: BookCallProps) {
+  const { days, book, isPending, writeError } = useAvailability({ eventTypeId, from: month.start, to: month.end })
+  // `days` has every date in the month, each with its open slots in the visitor's own time zone.
+}
+```
+
+| Hook                                                                            | Reads                                           | Does                                                               |
+| ------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------ |
+| `useAvailability({ eventTypeId, from, to, timeZone?, hostId?, bookingId?, … })` | `slots` and `days`                              | `book`                                                             |
+| `useBooking({ bookingId, key? })`                                               | `booking`, `events` and `viewer`                | `reschedule`, `requestReschedule`, `update`, `cancel` and `answer` |
+| `useBookings({ from?, to?, search?, status?, … })`                              | `bookings`, a page at a time                    | `cancel`                                                           |
+| `useEvent(eventId)`                                                             | `event` and `viewer`                            | `update` and `cancel`                                              |
+| `useEvents({ from?, to?, search?, data?, … })`                                  | `events`, all of them with `from` and `to`      | `update` and `cancel`                                              |
+| `useEventType(eventTypeId)`                                                     | `eventType` and `viewer`                        | `update`                                                           |
+| `useEventTypes({ isArchived? })`                                                | `eventTypes`, a page at a time, and `canCreate` | `create`                                                           |
+| `useSchedules(userId?)`                                                         | `schedules` and `canManage`                     | `create`, `update` and `remove`                                    |
+| `useSchedule(scheduleId)`                                                       | `schedule` and `canManage`                      | `update` and `remove`                                              |
+
+- **Reading** gives `state` (`idle`, `loading`, `ready` or `error`), `error`, `isRefreshing` and `refresh`. Passing
+  `null` waits. When someone goes to another month, the last one stays on screen until the next is there.
+- **Doing** returns what changed, or `null` when it was refused, with the reason in `writeError`. `isPending()` is true
+  until the answer is there, and in a list `isPending(id)` is about one of them.
+- **`viewer` says what someone can do**, such as `canReschedule`, so a page only shows buttons that work.
+- Every change loads what's on screen again, across all hooks. With `refreshOnFocus: true`, `useAvailability` also does
+  when someone comes back to the page.
+
+[Hooks](docs/hooks.md) has the details. `@better-apps/scheduling/client` has the same without React:
+`createSchedulingClient(client)` is a store with `load`, `show` and `write`. `groupByDay` sorts slots into dates in any
+time zone.
+
+## The app's rules
+
+All of these are optional. [Options](docs/options.md) has the type of everything.
+
+| Rule                                     | Says                                                              | Without it                      |
+| ---------------------------------------- | ----------------------------------------------------------------- | ------------------------------- |
+| `canManage`                              | Who makes and changes event types and events                      | People, for what only they host |
+| `canView`                                | Who sees event types that aren't public                           | The organization's members      |
+| `canViewBooking`                         | Which bookings someone sees besides their own and those they host | None                            |
+| `canBook`                                | Who can book it                                                   | Whoever sees it                 |
+| `canBookWhenShared`                      | Whether a [short link](../short-links/README.md) lets them book   | It doesn't                      |
+| `canViewSchedules`, `canManageSchedules` | Who sees and who changes someone's hours                          | That person                     |
+
+`canView` and `canViewBooking` can answer with a filter in place of yes or no, such as `{ hostId: teamOf(actor) }` for a
+team lead who sees their team's bookings, so the database finds only those.
+
+`data` has schemas for what the app keeps with an `eventType` and an `event`, `defaults` has what a new event type
+starts with, and `limits` the most of everything.
+
+### Checks before a call
+
+`hooks.before` has one for every call that changes something, and for `getAvailability`. It returns the input, changed
+or not, or throws to refuse. It gets `data` and `additionalFields` as your schemas returned them, and what it makes of
+them is saved without going through the schemas again:
+
+```ts
+scheduling({
+  hooks: {
+    before: {
+      book: async ({ input, request }) => {
+        if (request && !(await bookingLimit.allows(request))) {
+          throw new SchedulingError("RATE_LIMITED", "Too many bookings. Try again in an hour.")
+        }
+        return input
+      }
+    }
+  }
+})
+```
+
+## Messages
+
+Scheduling sends no emails. It tells the app what happened, with everything an email needs, through
+[core's events](../../core/better-apps/README.md#events):
+
+| Message                                                       | When                                                                                        |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `booking.confirmed`                                           | Someone booked                                                                              |
+| `booking.updated`                                             | Anything about it changed. `changed` says what                                              |
+| `booking.rescheduled`                                         | It moved. This comes besides `booking.updated`                                              |
+| `booking.rescheduleRequested`                                 | A host asked whoever booked to move                                                         |
+| `attendee.answered`                                           | Whoever booked kept the time                                                                |
+| `booking.cancelled`                                           | It was cancelled. `endedBy` says who or what did it                                         |
+| `event.updated`, `event.rescheduled`, `event.cancelled`       | A host changed the event itself. Bringing one back is an update, with `status` in `changed` |
+| `event.reminder`                                              | A reminder is due, from the event type's `reminders`                                        |
+| `eventType.created`, `eventType.updated`, `eventType.removed` | An event type changed                                                                       |
+| `schedule.created`, `schedule.updated`, `schedule.removed`    | Someone's hours changed                                                                     |
+| `event.removed`, `booking.removed`                            | Its organization was removed                                                                |
+| `user.removed`, `person.removed`, `organization.removed`      | A removal is done                                                                           |
+
+```ts
+export const bookingEmails = defineFeature({
+  id: "bookingEmails",
+  on: {
+    scheduling: {
+      "booking.confirmed": ({ data }) => sendConfirmation(data.booking, data.events, data.people),
+      "event.reminder": ({ data }) => sendReminder(data.event, data.people)
+    }
+  }
+})
+```
+
+- `people` is everyone to tell besides the hosts, who are in each event's `hosts`. A message never has a `key`.
+- A move sends two messages. An app that emails about both leaves out a `booking.updated` whose `changed` has
+  `startTime` or `endTime`.
+
+## A RESTful API
+
+Every call has a method and a path under `/api/apps/scheduling`, such as `GET /events/:eventId` and
+`PUT /bookings/:bookingId/cancellation`. [The API](docs/api.md) lists them, with what each answers and every error.
+Server code calls `app.api.scheduling`.
+
+## With the other features
+
+Event types, events and bookings are subject types: `scheduling.eventType`, `scheduling.event` and `scheduling.booking`.
+So people can comment on a booking, attach documents to it, or make a short link to an event type.
+`schedulingSubjectTypes` has the names.
+
+## Removing someone
+
+Server code removes a person's data with `removeUser({ userId })`, or `removePerson({ id })` for an address, and an
+organization's with `removeOrganization({ orgId })`. Each does a part and returns `{ done }`:
+
+```ts
+while (!(await app.api.scheduling.removeUser({ userId })).done);
+```
+
+Their coming bookings are cancelled, and their name, address and what they typed are cleared. The emptied rows stay, so
+other people's bookings are right. The last call leaves the rest to `app.deliverEvents()`, and `user.removed` says when
+that's done. `moveUser({ fromUserId, toUserId })` moves an anonymous account's bookings to the one they sign up with, a
+part at a time too.

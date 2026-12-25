@@ -1,0 +1,140 @@
+import { defineAction, defineFeature, type StandardSchemaV1 } from "better-apps"
+import { book } from "./book.js"
+import type { SchedulingCalls } from "./calls.js"
+import {
+  answerBookingEvent,
+  cancelBooking,
+  cancelBookingEvent,
+  requestReschedule,
+  rescheduleBooking,
+  updateBooking
+} from "./changeBooking.js"
+import { cancelEvent, getEvent, updateEvent } from "./changeEvent.js"
+import { resolveConfig, type Config } from "./config.js"
+import type { MaybeSchema } from "./data.js"
+import { engineFor, type Context } from "./engine.js"
+import { schedulingEvents, type SchedulingEventData } from "./events.js"
+import { createEventType, getEventType, listEventTypes, updateEventType } from "./eventTypes.js"
+import { getAvailability } from "./getAvailability.js"
+import { getBooking, getBookingKeys } from "./getBooking.js"
+import { schedulingHttp } from "./http.js"
+import { listBookings, listEvents } from "./lists.js"
+import { moveUser } from "./moveUser.js"
+import type { SchedulingOptions } from "./options.js"
+import { removeOrganization } from "./removeOrganization.js"
+import { continueRemoval, removePerson, removeUser } from "./removePeople.js"
+import { createSchedule, deleteSchedule, getSchedule, listSchedules, updateSchedule } from "./schedules.js"
+import { schedulingSchema } from "./schema.js"
+import { schedulingSubjects } from "./subjects.js"
+import { runTimer } from "./timers.js"
+
+function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields extends MaybeSchema>(
+  options: SchedulingOptions<TypeData, Data, Fields>
+) {
+  type Calls = SchedulingCalls<TypeData, Data, Fields>
+  // What the calls work with isn't typed by the app, and what it gives them is checked by its own schemas.
+  const config = resolveConfig(options as unknown as SchedulingOptions)
+
+  type Run<Name extends keyof Calls, Parsed> = (
+    config: Config,
+    context: Context,
+    input: Parsed
+  ) => Promise<SchedulingCalls[Name]["output"]>
+
+  /** Declares a call whose callers pass what the app's schemas take, and get back what those make of it. */
+  const action = <Name extends keyof Calls, Parsed>(
+    _name: Name,
+    schema: StandardSchemaV1<unknown, Parsed>,
+    run: Run<Name, Parsed>
+  ) =>
+    defineAction<StandardSchemaV1<Calls[Name]["input"], Parsed>, Calls[Name]["output"]>({
+      input: schema as StandardSchemaV1<Calls[Name]["input"], Parsed>,
+      handler: async (context) => (await run(config, context, context.input)) as Calls[Name]["output"]
+    })
+  /** Declares a call that only the app's own server can make. */
+  const serverAction = <Name extends keyof Calls, Parsed>(
+    _name: Name,
+    schema: StandardSchemaV1<unknown, Parsed>,
+    run: Run<Name, Parsed>
+  ) =>
+    defineAction<StandardSchemaV1<Calls[Name]["input"], Parsed>, Calls[Name]["output"], true>({
+      input: schema as StandardSchemaV1<Calls[Name]["input"], Parsed>,
+      serverOnly: true,
+      handler: async (context) => (await run(config, context, context.input)) as Calls[Name]["output"]
+    })
+
+  const { inputs } = config
+  return defineFeature({
+    id: "scheduling",
+    schema: schedulingSchema,
+    http: schedulingHttp,
+    events: schedulingEvents<TypeData, Data, Fields>(),
+    subjects: schedulingSubjects(config),
+    options,
+    on: {
+      scheduling: {
+        "event.due": async (event, context) => {
+          await runTimer(engineFor(config, event, context), event.data as SchedulingEventData["event.due"])
+        },
+        "removal.continue": async (event, context) => {
+          await continueRemoval(
+            engineFor(config, event, context),
+            event.data as SchedulingEventData["removal.continue"]
+          )
+        }
+      }
+    },
+    actions: {
+      listEventTypes: action("listEventTypes", inputs.listEventTypes, listEventTypes),
+      createEventType: action("createEventType", inputs.createEventType, createEventType),
+      getEventType: action("getEventType", inputs.eventType, getEventType),
+      updateEventType: action("updateEventType", inputs.updateEventType, updateEventType),
+      getAvailability: action("getAvailability", inputs.getAvailability, getAvailability),
+      listEvents: action("listEvents", inputs.listEvents, listEvents),
+      getEvent: action("getEvent", inputs.getEvent, getEvent),
+      updateEvent: action("updateEvent", inputs.updateEvent, updateEvent),
+      cancelEvent: action("cancelEvent", inputs.cancelEvent, cancelEvent),
+      listBookings: action("listBookings", inputs.listBookings, listBookings),
+      book: action("book", inputs.book, book),
+      getBooking: action("getBooking", inputs.getBooking, getBooking),
+      updateBooking: action("updateBooking", inputs.updateBooking, updateBooking),
+      cancelBooking: action("cancelBooking", inputs.cancelBooking, cancelBooking),
+      rescheduleBooking: action("rescheduleBooking", inputs.rescheduleBooking, rescheduleBooking),
+      requestReschedule: action("requestReschedule", inputs.requestReschedule, requestReschedule),
+      cancelBookingEvent: action("cancelBookingEvent", inputs.cancelBookingEvent, cancelBookingEvent),
+      answerBookingEvent: action("answerBookingEvent", inputs.answerBookingEvent, answerBookingEvent),
+      listSchedules: action("listSchedules", inputs.listSchedules, listSchedules),
+      createSchedule: action("createSchedule", inputs.createSchedule, createSchedule),
+      getSchedule: action("getSchedule", inputs.schedule, getSchedule),
+      updateSchedule: action("updateSchedule", inputs.updateSchedule, updateSchedule),
+      deleteSchedule: action("deleteSchedule", inputs.schedule, deleteSchedule),
+      getBookingKeys: serverAction("getBookingKeys", inputs.getBookingKeys, getBookingKeys),
+      moveUser: serverAction("moveUser", inputs.moveUser, moveUser),
+      removeUser: serverAction("removeUser", inputs.removeUser, removeUser),
+      removePerson: serverAction("removePerson", inputs.removePerson, removePerson),
+      removeOrganization: serverAction("removeOrganization", inputs.removeOrganization, removeOrganization)
+    }
+  })
+}
+
+/** The scheduling feature as `scheduling()` returns it. */
+export type SchedulingFeature<
+  TypeData extends MaybeSchema = MaybeSchema,
+  Data extends MaybeSchema = MaybeSchema,
+  Fields extends MaybeSchema = MaybeSchema
+> = ReturnType<typeof createFeature<TypeData, Data, Fields>>
+
+/**
+ * Lets people book time: the hours they're open, what can be booked, and the bookings themselves. A time is never booked
+ * twice, unless a host asks for it. Scheduling sends no emails: the app does, from its messages.
+ */
+export function scheduling<
+  TypeData extends MaybeSchema = undefined,
+  Data extends MaybeSchema = undefined,
+  Fields extends MaybeSchema = undefined
+>(
+  options: SchedulingOptions<TypeData, Data, Fields> = {}
+  // Without this, an app that gives no schema gets a guess from where the call stands.
+): SchedulingFeature<NoInfer<TypeData>, NoInfer<Data>, NoInfer<Fields>> {
+  return createFeature<TypeData, Data, Fields>(options)
+}
