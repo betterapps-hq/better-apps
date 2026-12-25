@@ -7,6 +7,7 @@ import type {
   DateOverride,
   EventStatus,
   Reminder,
+  Waitlist,
   WeeklyHours
 } from "./records.js"
 
@@ -187,6 +188,8 @@ export type BookInput<Fields = { additionalFields?: Record<string, unknown> }, T
   timeZone?: string | undefined
   /** Books for someone else. For hosts, managers and server code. */
   person?: PersonInput | undefined
+  /** Waits for a place in what's full. Without it, nobody joins a waitlist. */
+  waitlist?: boolean | undefined
   /** Books over whatever is in the way, and past the seats. For hosts, managers and server code. */
   allowConflicts?: boolean | undefined
   /** Sent twice with the same one, it's booked once. */
@@ -252,6 +255,15 @@ export type AnswerRequestInput = {
   reason?: string | undefined
 }
 
+/** How people wait for a place. What's left out is the app's default. */
+export type WaitlistInput = { [Setting in keyof Waitlist]?: Waitlist[Setting] | undefined }
+
+/** Gives someone on the waitlist a place on every date they're waiting for, or in the class booked as a whole. */
+export type PromoteBookingInput = { bookingId: string }
+
+/** The same for one date. */
+export type PromoteBookingEventInput = PromoteBookingInput & { eventId: string }
+
 type EventInput<Time> = {
   title: string
   /** A moment, or local time such as `2027-01-12T18:00`, which is read in the event's `timeZone`. */
@@ -265,6 +277,8 @@ type EventInput<Time> = {
   location?: string | null | undefined
   /** The most people it takes. */
   capacity?: number | null | undefined
+  /** Lets people wait for a place when it's full. They can't, unless it's given. */
+  waitlist?: WaitlistInput | null | undefined
   /** When people can sign up. */
   opensAt?: Time | null | undefined
   closesAt?: Time | null | undefined

@@ -1,6 +1,7 @@
 // A test app where people book time with Maya and Theo at a studio, and with Hal, who works alone. An `audit` feature
 // records every message it's delivered, and a `links` feature lets a request open the links its `x-links` header lists,
 // the way a short link does.
+import { AsyncLocalStorage } from "node:async_hooks"
 import { DatabaseSync } from "node:sqlite"
 import { testDatabase, testIdentity, type TestDatabase, type TestUser } from "@better-apps/testing"
 import {
@@ -112,7 +113,15 @@ type Extra = {
   onMessage?: (event: BetterAppsEvent) => Promise<void> | void
 }
 
-const ownMessages = ["event.due", "series.due", "request.expire", "change.continue", "removal.continue"]
+const ownMessages = [
+  "event.due",
+  "series.due",
+  "request.expire",
+  "offer.expire",
+  "change.continue",
+  "removal.continue",
+  "waitlist.continue"
+]
 
 export function setup<
   TypeData extends MaybeSchema = undefined,
@@ -268,37 +277,62 @@ export async function openTeam(
 const mostValues = 100
 const mostText = 100_000
 
+/** The queries of one request, until its answer is there and after that. */
+type Counted = { queries: number; most: number; atLastLap: number }
+
 /**
  * Refuses the queries a request makes past the 50 that Cloudflare D1 allows on its free plan, and one with more values
- * than D1 takes. Only what runs through the function it returns is limited, each time as a request of its own.
+ * than D1 takes. Only what runs through the function it returns is limited, each time as a request of its own, also when
+ * several of them run at once. What a request leaves running after its answer isn't limited, and `lap` says how many
+ * queries the request that it's called in has made since the last time.
  */
 export function limitQueries({ sqlite }: Pick<TestDatabase, "sqlite">, most = 50) {
+  const requests = new AsyncLocalStorage<Counted>()
   // Never one that is limited already, for a test that does this twice.
   const prepare = DatabaseSync.prototype.prepare.bind(sqlite)
-  let left = Infinity
   vi.spyOn(sqlite, "prepare").mockImplementation((sql) => {
-    left -= 1
-    if (left < 0) {
-      throw new Error("Too many queries for one request.")
+    const own = requests.getStore()
+    if (own) {
+      own.queries += 1
     }
-    const values = sql.split("?").length - 1
-    if (left < Infinity && values > mostValues) {
-      throw new Error(`${values} values in one statement: ${sql.slice(0, 200)}`)
-    }
-    if (left < Infinity && sql.length > mostText) {
-      throw new Error(`${sql.length} characters in one statement: ${sql.slice(0, 200)}`)
+    if (own && own.most < Infinity) {
+      const values = sql.split("?").length - 1
+      if (own.queries > own.most) {
+        throw new Error("Too many queries for one request.")
+      }
+      if (values > mostValues) {
+        throw new Error(`${values} values in one statement: ${sql.slice(0, 200)}`)
+      }
+      if (sql.length > mostText) {
+        throw new Error(`${sql.length} characters in one statement: ${sql.slice(0, 200)}`)
+      }
     }
     return prepare(sql)
   })
-  return async <Result>(request: () => Promise<Result>): Promise<{ result: Result; queries: number }> => {
-    left = most
-    try {
-      const result = await request()
-      return { result, queries: most - left }
-    } finally {
-      left = Infinity
-    }
+  const count = async <Result>(
+    request: () => Promise<Result>,
+    limit = most
+  ): Promise<{ result: Result; queries: number }> => {
+    const own: Counted = { queries: 0, most: limit, atLastLap: 0 }
+    return requests.run(own, async () => {
+      try {
+        const result = await request()
+        return { result, queries: own.queries }
+      } finally {
+        own.most = Infinity
+      }
+    })
   }
+  const lap = (): number => {
+    const own = requests.getStore()
+    if (!own) {
+      return 0
+    }
+    const queries = own.queries - own.atLastLap
+    own.atLastLap = own.queries
+    return queries
+  }
+  return Object.assign(count, { lap })
 }
 
 /** Expects a call to fail with a code, and returns it. */

@@ -82,6 +82,18 @@ export type SharedSettings = {
   isPublic: boolean
 }
 
+/** How people wait for a place in something that's full. Lengths are in minutes. */
+export type Waitlist = {
+  /** How many people can wait. */
+  size: number
+  /** Whether someone has to confirm a place before it's theirs. Without it, they get it at once. */
+  mustConfirm: boolean
+  /** How long they have to confirm it. */
+  confirmWithin: number
+  /** How long before the start it closes. */
+  closeBefore: number
+}
+
 /** Something people can book again and again, such as "Intro call". */
 export type EventType<Data = unknown> = SharedSettings & {
   id: string
@@ -120,14 +132,15 @@ export type EndedBy = {
 }
 
 /** The rules that end something nobody cancelled. */
-export type EndingRule = "noAnswer" | "removed"
+export type EndingRule = "noAnswer" | "notConfirmed" | "waitlistClosed" | "removed"
 
 export type EventStatus = "scheduled" | "cancelled"
 /**
  * Where a booking stands on a date. It's `pending` until a host says yes, and `declined` when they don't. Someone a host
- * asked to come is `invited` until they say yes.
+ * asked to come is `invited` until they say yes. On the waitlist it's `waitlisted`, and `offered` while a place is held
+ * until they confirm it.
  */
-export type BookingStatus = "confirmed" | "pending" | "invited" | "declined" | "cancelled"
+export type BookingStatus = "confirmed" | "offered" | "pending" | "waitlisted" | "invited" | "declined" | "cancelled"
 
 /** What someone answered. */
 export type Answer = "yes" | "no" | "maybe"
@@ -139,13 +152,18 @@ export type Booking<AdditionalFields = unknown> = {
   id: string
   orgId: string | null
   /**
-   * The first of `confirmed`, `pending`, `invited`, `declined` and `cancelled` that any of its dates has. For a class
-   * booked as a whole, it's what they have in the class.
+   * The first of `confirmed`, `offered`, `pending`, `waitlisted`, `invited`, `declined` and `cancelled` that any of its
+   * dates has. For a class booked as a whole, it's what they have in the class.
    */
   status: BookingStatus
   /** What an answer names, while a host still has to confirm it. */
   requestId: string | null
-  /** For a class booked as a whole: until when a host can confirm it. Otherwise each date has its own. */
+  /** For a class booked as a whole: their place on its waitlist, from 1. Otherwise each date has its own. */
+  waitlistPosition: number | null
+  /**
+   * For a class booked as a whole: until when a host can confirm it, or they can confirm a place from the waitlist.
+   * Otherwise each date has its own.
+   */
   answerBy: Date | null
   /** For a class booked as a whole: why it ended. Otherwise each date has its own. */
   reason: string | null
@@ -166,6 +184,8 @@ export type Booking<AdditionalFields = unknown> = {
 }
 
 type EventRecord<Data> = SharedSettings & {
+  /** `null` when nobody can wait for a place. */
+  waitlist: Waitlist | null
   id: string
   orgId: string | null
   eventTypeId: string | null
@@ -185,8 +205,10 @@ type EventRecord<Data> = SharedSettings & {
   hosts: Host[]
   /** How many people have a place. */
   coming: number
-  /** How many more people can get in. `0` for a time that one person booked. */
+  /** How many more people can get in. `0` for a time that one person booked, and while someone is waiting. */
   seatsLeft: number
+  /** How many people are waiting for a place. */
+  waitlisted: number
   /** Goes up with every change, for a calendar file. */
   sequence: number
   data: Data | null
@@ -206,6 +228,8 @@ export type ScheduledEvent<Data = unknown, AdditionalFields = unknown> = EventRe
 
 /** Something that repeats, such as a class on Tuesdays. Each of its dates is an event of its own. */
 export type EventSeries<Data = unknown> = SharedSettings & {
+  /** For the class when it's booked as a whole, and otherwise for each date. `null` when nobody can wait. */
+  waitlist: Waitlist | null
   id: string
   orgId: string | null
   /** The event type of appointments that repeat. `null` for a class that a host made. */
@@ -228,6 +252,8 @@ export type EventSeries<Data = unknown> = SharedSettings & {
   bookedAsWhole: boolean
   /** How many more people can get in. `null` when people book it by the date, since each has its own seats. */
   seatsLeft: number | null
+  /** How many people are waiting for a place. `null` when people book it by the date. */
+  waitlisted: number | null
   /** The start of its first and last date that's on. One with no end has its dates a year ahead. */
   firstStartTime: Date
   lastStartTime: Date
@@ -239,7 +265,9 @@ export type EventSeries<Data = unknown> = SharedSettings & {
 /** One of a booking's events. Its `status`, `reason` and `endedBy` are the booking's. */
 export type BookingEvent<Data = unknown> = EventRecord<Data> & {
   status: BookingStatus
-  /** Until when a host can confirm it. `null` when nobody has to. */
+  /** Their place on the waitlist, from 1. `null` when they aren't waiting. */
+  waitlistPosition: number | null
+  /** Until when a host can confirm it, or they can confirm a place from the waitlist. `null` when nobody has to. */
   answerBy: Date | null
   reason: string | null
   endedBy: EndedBy | null
@@ -290,8 +318,10 @@ export type Attendee = {
   proposedTime: ProposedTime | null
   /** Whether they answered before the event moved to the time it has now. */
   answeredBefore: boolean | null
-  /** Until when a host can confirm a request. */
+  /** Until when a host can confirm a request, or they can confirm a place from the waitlist. */
   answerBy: Date | null
+  /** Their place on the waitlist, from 1. */
+  waitlistPosition: number | null
   attended: boolean | null
 }
 
@@ -309,6 +339,8 @@ export type Viewer = {
   /** `null` for someone who's only looking. */
   role: "host" | "attendee" | null
   canBook: boolean
+  /** Whether it's full, and they can wait for a place. */
+  canJoinWaitlist: boolean
   canManage: boolean
   canReschedule: boolean
   canCancel: boolean

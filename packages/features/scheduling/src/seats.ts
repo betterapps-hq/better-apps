@@ -5,11 +5,14 @@ import { bookingWindow, type Asking } from "./availability.js"
 import { findIn, isPresent, listSize, type Engine } from "./engine.js"
 import {
   countWhere,
+  crowdOf,
+  freeOf,
   hasRunOut,
   isIn,
   loadEvent,
   requestIn,
   seatsLeft,
+  type HasSeats,
   type LoadedEvent,
   type Placed,
   type ReadOwn
@@ -61,7 +64,7 @@ export async function findShared(
           { field: "startTime", operator: "gte", value: new Date(time.start) },
           { field: "startTime", operator: "lt", value: new Date(time.end) }
         ]
-  const [events, hosts, crowdOf] = await Promise.all([
+  const [events, hosts, counted] = await Promise.all([
     findIn<Shared["event"]>(
       db,
       eventModel,
@@ -92,20 +95,24 @@ export async function findShared(
       const theirs = hostsOf.get(event.id) ?? []
       // One that nobody answered in time is over, and one that a host wants to move isn't for anyone else.
       const isOpen = !theirs.some((host) => hasRunOut(host, now)) && requestIn(theirs) === null
-      const crowd = crowdOf(event.id)
+      const crowd = crowdOf(engine, counted(event.id), null)
       return event.settings.capacity !== null && isOpen
         ? [
             {
               event,
               hostIds: theirs.map(({ userId }) => userId).filter(isPresent),
               seats: seatsLeft({ event, crowd }),
-              room: Math.max(0, crowd.most - crowd.taken)
+              room: roomIn({ event, crowd }, true)
             }
           ]
         : []
     })
     .sort((a, b) => a.event.createdAt.getTime() - b.event.createdAt.getTime() || (a.event.id < b.event.id ? -1 : 1))
 }
+
+/** How many more people can get into an event, or how many a host or manager can let in when it's full. */
+export const roomIn = (one: HasSeats, isOver: boolean): number =>
+  isOver ? freeOf(one.crowd, one.crowd.most) : seatsLeft(one)
 
 /** Whether someone can still book an event for its own time. */
 export function isInWindow({ event }: Pick<Shared, "event">, asking: Asking): boolean {

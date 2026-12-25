@@ -669,6 +669,108 @@ describe("a class that repeats", () => {
   })
 })
 
+describe("a waitlist", () => {
+  const open = async (settings: object = {}) => {
+    const test = setup()
+    const { event, seriesId } = await test.api.createEvent(
+      {
+        title: "Epee",
+        startTime: ten,
+        durationMinutes: 60,
+        timeZone: "UTC",
+        isPublic: true,
+        capacity: 1,
+        waitlist: {},
+        ...settings
+      },
+      test.as("maya")
+    )
+    return { test, eventId: event.id, seriesId: seriesId! }
+  }
+
+  it("is joined on the page of a full class, and a place that's held is taken from the booking's own", async () => {
+    const { test, eventId } = await open({ waitlist: { mustConfirm: true } })
+    const ann = await test.api.book({ eventId, ...visitor }, guest)
+    const { show, asked } = page(test, "sam")
+    const { result } = await show(() => hooks.useEvent(eventId))
+    expect(result.current.viewer).toMatchObject({ canBook: false, canJoinWaitlist: true })
+    await act(async () => expect(await result.current.book()).toBeNull())
+    expect(result.current.writeError).toMatchObject({ code: "FULL" })
+    const joined = await act(async () => result.current.book({ waitlist: true }))
+    expect(joined?.booking).toMatchObject({ status: "waitlisted" })
+    await waitFor(() => expect(result.current.event).toMatchObject({ seatsLeft: 0, waitlisted: 1 }))
+    expect(result.current.viewer).toMatchObject({ canJoinWaitlist: false, canCancel: true })
+
+    const own = await show(() => hooks.useBooking({ bookingId: joined!.booking.id }))
+    expect(own.result.current).toMatchObject({ events: [{ waitlistPosition: 1 }], viewer: { mustAnswer: false } })
+    await test.api.cancelBooking({ bookingId: ann.booking.id, key: ann.key! }, guest)
+    await act(async () => own.result.current.refresh())
+    expect(own.result.current).toMatchObject({ booking: { status: "offered" }, viewer: { mustAnswer: true } })
+    expect(own.result.current.events[0]?.answerBy).toBe(new Date(Date.now() + 10 * 60_000).toISOString())
+    asked()
+    await act(async () => own.result.current.answer({ answer: "yes" }))
+    expect(asked()[0]).toBe("PUT /bookings/:id/answer")
+    expect(own.result.current).toMatchObject({ booking: { status: "confirmed" }, viewer: { mustAnswer: false } })
+  })
+
+  it("lets a host give someone in the list a place, also when the class is full", async () => {
+    const { test, eventId } = await open()
+    await test.api.book({ eventId }, test.as("theo"))
+    const { booking } = await test.api.book({ eventId, waitlist: true }, test.as("sam"))
+    const { show, asked } = page(test, "maya")
+    const { result } = await show(() => hooks.useAttendees({ eventId }, { status: "waitlisted" }))
+    expect(result.current.attendees).toMatchObject([{ bookingId: booking.id, waitlistPosition: 1 }])
+    asked()
+    let promoting: Promise<unknown> = Promise.resolve()
+    act(() => {
+      promoting = result.current.promote(result.current.attendees[0]!)
+    })
+    expect([result.current.isPending(), result.current.isPending(booking.id)]).toEqual([true, true])
+    await act(async () => promoting)
+    expect(asked()[0]).toBe("PUT /bookings/:id/events/:id/promotion")
+    await waitFor(() => expect(result.current.attendees).toEqual([]))
+    expect(result.current.counts?.status).toMatchObject({ confirmed: 2, waitlisted: 0 })
+  })
+
+  it("lets a host promote someone for one date of a class, or for all that they wait for", async () => {
+    const { test, seriesId } = await open({ recurrence: "FREQ=WEEKLY;COUNT=3" })
+    await test.api.book({ seriesId }, test.as("theo"))
+    const { booking } = await test.api.book({ seriesId, waitlist: true }, test.as("sam"))
+    const { result } = await page(test, "maya").show(() => hooks.useBooking({ bookingId: booking.id }))
+    const statuses = () => result.current.events.map(({ status }) => status)
+    expect(statuses()).toEqual(["waitlisted", "waitlisted", "waitlisted"])
+    await act(async () => result.current.promote({ eventId: result.current.events[1]!.id }))
+    expect(statuses()).toEqual(["waitlisted", "confirmed", "waitlisted"])
+    await act(async () => result.current.promote())
+    expect(statuses()).toEqual(["confirmed", "confirmed", "confirmed"])
+  })
+
+  it("is one for a class that's booked as a whole", async () => {
+    const { test, seriesId } = await open({ recurrence: "FREQ=WEEKLY;COUNT=3", bookedAsWhole: true })
+    await test.api.book({ seriesId }, test.as("theo"))
+    const sam = await page(test, "sam").show(() => hooks.useSeries(seriesId))
+    expect(sam.result.current.viewer).toMatchObject({ canBook: false, canJoinWaitlist: true })
+    await act(async () => sam.result.current.book({ waitlist: true }))
+    await waitFor(() => expect(sam.result.current.series).toMatchObject({ seatsLeft: 0, waitlisted: 1 }))
+
+    const { show, asked } = page(test, "maya")
+    const { result } = await show(() => hooks.useAttendees({ seriesId }, { status: "waitlisted" }))
+    expect(result.current.attendees).toMatchObject([{ userId: "sam", waitlistPosition: 1 }])
+    asked()
+    await act(async () => result.current.promote(result.current.attendees[0]!))
+    expect(asked()[0]).toBe("PUT /bookings/:id/promotion")
+    await waitFor(() => expect(result.current.counts?.status).toMatchObject({ confirmed: 2, waitlisted: 0 }))
+  })
+
+  it("says why nobody can be promoted by someone who's only looking", async () => {
+    const { test, eventId } = await open({ showAttendees: true })
+    await test.api.book({ eventId }, test.as("theo"))
+    const { result } = await page(test, "theo").show(() => hooks.useAttendees({ eventId }))
+    await act(async () => expect(await result.current.promote(result.current.attendees[0]!)).toBeNull())
+    expect(result.current.writeError).toMatchObject({ code: "FORBIDDEN" })
+  })
+})
+
 describe("the other hooks", () => {
   it("shows one event, and changes and cancels it", async () => {
     const test = setup()

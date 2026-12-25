@@ -1,7 +1,7 @@
 // Booking an appointment several times over, with the same hosts on every date.
 import { canHostAt, hasSlotAt, readDays, readOverlaps, teamAt, withBreaks, type Asking } from "./availability.js"
 import { placeBooker, refuseDates, sendNew, whoBooks } from "./booker.js"
-import { logSeries, makeChange, type Draft } from "./change.js"
+import { logSeries, type Draft } from "./change.js"
 import { findIn, isPresent, once, unique, type Engine } from "./engine.js"
 import { refuseInput, SchedulingError } from "./errors.js"
 import { isOpenNow, readHosts } from "./eventTypes.js"
@@ -11,6 +11,7 @@ import { byTurn, everyoneIn, teamOf, withHost, type Team } from "./hosting.js"
 import { answerInvited, joinPlaces } from "./joinEvent.js"
 import { as, isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent } from "./load.js"
 import { asPicked, localTimeAt, minute } from "./localTime.js"
+import { makeChange } from "./makeChange.js"
 import { refuse, type Refusal } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { pickForDates } from "./pickForDates.js"
@@ -20,7 +21,7 @@ import type { Overlap } from "./records.js"
 import { plannedDates, withEnd } from "./recurrence.js"
 import { endInTheWay } from "./requests.js"
 import { eventModel, type EventRow } from "./schema.js"
-import { findShared, hasSameHosts, isInWindow, type Shared } from "./seats.js"
+import { findShared, hasSameHosts, isInWindow, roomIn, type Shared } from "./seats.js"
 import { addSeries, planSeries } from "./series.js"
 import {
   fewHosts,
@@ -418,10 +419,9 @@ async function loadJoined(
     if (found?.event.status !== "scheduled" || found.event.startTime.getTime() !== start) {
       return false
     }
-    const { crowd, event } = found
-    const most = input.allowConflicts ? crowd.most : (event.settings.capacity ?? 0)
     const seats = 1 + notAmong(others, userIds).length
-    return isOwn ? found.place !== null : hasSameHosts(hostIds(found), userIds) && most - crowd.taken >= seats
+    const isOpen = roomIn(found, input.allowConflicts === true) >= seats
+    return isOwn ? found.place !== null : hasSameHosts(hostIds(found), userIds) && isOpen
   }
   return shared.every(isAsItWas)
     ? new Map(shared.map((date) => [date.start, loaded.get(date.shared!.event.id)!]))
@@ -552,7 +552,7 @@ export async function bookDates(
         wanted
       )
       const along = placeOthers(draft, booked, slot, placeOf)
-      booked.forEach(({ event }) => setTimer(draft, event))
+      booked.forEach((date) => setTimer(draft, date))
       const directory = await readDirectory(engine, unique(booked.flatMap(hostIds)))
       const placings = Array.from(made.values(), ({ event }) => ({
         event,

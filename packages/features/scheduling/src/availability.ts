@@ -47,7 +47,7 @@ export type Host = HostSchedules &
 /** What decides when something can be booked. An event has its own copy. */
 export type Bookable = {
   eventTypeId: string | null
-  settings: Omit<EventSettings, "location">
+  settings: Omit<EventSettings, "location" | "waitlist">
   durationMinutes: number
 }
 

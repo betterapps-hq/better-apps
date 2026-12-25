@@ -11,7 +11,7 @@ import {
   type Booked,
   type BookInput
 } from "./booker.js"
-import { makeChange, type Draft } from "./change.js"
+import { type Draft } from "./change.js"
 import type { Config } from "./config.js"
 import { engineOf, isPresent, type Context, type Engine } from "./engine.js"
 import { SchedulingError } from "./errors.js"
@@ -23,6 +23,7 @@ import { joinEvent, joinPlaces } from "./joinEvent.js"
 import { joinSeries } from "./joinSeries.js"
 import { as, readDirectory, type LoadedBooking, type LoadedEvent, type ReadOwn } from "./load.js"
 import { minute } from "./localTime.js"
+import { makeChange } from "./makeChange.js"
 import { addEvent } from "./newEvent.js"
 import { refuse } from "./notice.js"
 import { readNumbers } from "./numbers.js"
@@ -30,7 +31,7 @@ import { giveTurns, hostIds } from "./places.js"
 import { isWithin } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import { endInTheWay } from "./requests.js"
-import { findShared, isInWindow, loadShared, type Shared } from "./seats.js"
+import { findShared, isInWindow, loadShared, roomIn, type Shared } from "./seats.js"
 import {
   fewHosts,
   notAmong,
@@ -154,9 +155,7 @@ async function pickSeat(
   for (const one of [...theirs, ...open.filter(isFor), ...open.filter((one) => !isFor(one))]) {
     // One after the other, since the first is nearly always the one.
     const loaded = await loadShared(engine, one, readOwn)
-    const { capacity } = loaded?.event.settings ?? {}
-    const left = loaded ? (isOver ? loaded.crowd.most : (capacity ?? 0)) - loaded.crowd.taken : 0
-    if (loaded && (loaded.place || left >= seatsIn(hostIds(loaded)))) {
+    if (loaded && (loaded.place || roomIn(loaded, isOver) >= seatsIn(hostIds(loaded)))) {
       return loaded
     }
   }
@@ -289,7 +288,7 @@ async function bookSlot(
       const attending = hostIds(booked)
       const directory = await readDirectory(engine, attending)
       const along = placeOthers(draft, [booked], slot, readOthers)
-      setTimer(draft, booked.event)
+      setTimer(draft, booked)
       const loaded = sendNew(draft, [booked], directory, along)
       const isOverSomething = allowConflicts && hosts.length > 0
       return {

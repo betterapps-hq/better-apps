@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { largestPage, longestBreak, longestEvent, type SchedulingLimits } from "./limits.js"
 import { addDays, datesBetween, isDate, isInCalendar, isTimeZone, minutesOf } from "./localTime.js"
-import type { Reminder } from "./records.js"
+import type { BookingStatus, Reminder, Waitlist } from "./records.js"
 
 // An id is whatever the app's identity provider or scheduling itself made.
 const id = z.string().min(1).max(255)
@@ -42,8 +42,8 @@ const page = {
   limit: z.int().min(1).max(largestPage).optional()
 }
 
-/** The checks for what the calls take. */
-export function createInputs(limits: SchedulingLimits) {
+/** The checks for what the calls take. `usual` is the app's own waitlist, for what a call leaves out of one. */
+export function createInputs(limits: SchedulingLimits, usual?: unknown) {
   // Nothing typed is the same as nothing sent.
   const note = z
     .string()
@@ -101,6 +101,20 @@ export function createInputs(limits: SchedulingLimits) {
     z.strictObject({ minutesBeforeEvent: minutes(furthest), recipient: z.enum(["hosts", "attendees"]) }),
     z.strictObject({ minutesAfterEvent: minutes(furthest), recipient: z.enum(["hosts", "attendees"]) })
   ])
+  const waitlistWith = (defaults: Waitlist) =>
+    z.strictObject({
+      size: z
+        .int()
+        .min(1)
+        .max(limits.peoplePerWaitlist, `Up to ${limits.peoplePerWaitlist} people can wait for one event.`)
+        .default(defaults.size),
+      mustConfirm: z.boolean().default(defaults.mustConfirm),
+      confirmWithin: minutes(furthest, 1).default(defaults.confirmWithin),
+      closeBefore: minutes(furthest).default(defaults.closeBefore)
+    })
+  const builtIn = { size: limits.peoplePerWaitlist, mustConfirm: false, confirmWithin: 10, closeBefore: 60 }
+  const waitlistDefaults = waitlistWith(builtIn)
+  const waitlist = waitlistWith(waitlistDefaults.safeParse(usual ?? {}).data ?? builtIn)
   /** The settings that an event type and an event share, and that an app can have defaults for. */
   const sharedDefaults = {
     location: location.nullish(),
@@ -170,6 +184,7 @@ export function createInputs(limits: SchedulingLimits) {
   /** What an event is, for the call that makes one and the one that changes it. */
   const event = {
     ...sharedDefaults,
+    waitlist: waitlist.nullish(),
     title,
     description: description.nullish(),
     hosts: z
@@ -217,7 +232,15 @@ export function createInputs(limits: SchedulingLimits) {
     .array(z.union([z.strictObject({ userId: id }), z.strictObject({ name: personName.optional(), email })]))
     .min(1, "Name someone to invite.")
     .max(limits.peoplePerCall, `One call can invite up to ${limits.peoplePerCall} people.`)
-  const attendeeStatus = z.enum(["confirmed", "pending", "invited", "declined", "cancelled"])
+  const attendeeStatus = z.enum([
+    "confirmed",
+    "offered",
+    "pending",
+    "waitlisted",
+    "invited",
+    "declined",
+    "cancelled"
+  ] satisfies readonly BookingStatus[])
   const list = {
     ...page,
     from: moment.optional(),
@@ -236,7 +259,7 @@ export function createInputs(limits: SchedulingLimits) {
 
   return {
     eventTypeDefaults: z.strictObject(eventTypeDefaults),
-    eventDefaults: z.strictObject(sharedDefaults),
+    eventDefaults: z.strictObject({ ...sharedDefaults, waitlist: waitlistDefaults.nullish() }),
     listSchedules: z.strictObject({ userId: id.optional() }).default({}),
     schedule: z.strictObject({ scheduleId: id }),
     createSchedule: z.strictObject({ ...schedule, userId: id.optional() }),
@@ -307,6 +330,7 @@ export function createInputs(limits: SchedulingLimits) {
         timeZone: timeZone.optional(),
         person: person.optional(),
         additionalFields: z.unknown().optional(),
+        waitlist: z.boolean().optional(),
         allowConflicts,
         idempotencyKey: z.string().min(16, "Use a random key, such as a UUID.").max(200).optional()
       })
@@ -331,6 +355,10 @@ export function createInputs(limits: SchedulingLimits) {
       .refine(({ eventTypeId, recurrenceCount }) => eventTypeId !== undefined || recurrenceCount === undefined, {
         message: "Only an open slot of an `eventTypeId` can be booked several times over.",
         path: ["recurrenceCount"]
+      })
+      .refine(({ eventTypeId, waitlist: isWaiting }) => eventTypeId === undefined || isWaiting !== true, {
+        message: "Only an event that a host makes can have a waitlist.",
+        path: ["waitlist"]
       }),
     getBooking: z.strictObject(booking),
     updateBooking: z.strictObject({
@@ -370,6 +398,8 @@ export function createInputs(limits: SchedulingLimits) {
         message: "A `reason` is for declining.",
         path: ["reason"]
       }),
+    promoteBooking: z.strictObject({ bookingId: id }),
+    promoteBookingEvent: z.strictObject({ bookingId: id, eventId: id }),
     getBookingKeys: z.strictObject({
       bookingIds: z.array(id).max(limits.peoplePerCall, `One call can ask for up to ${limits.peoplePerCall} keys.`)
     }),

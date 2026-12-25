@@ -1,0 +1,74 @@
+import type { Draft } from "./change.js"
+import { newDraft, save } from "./change.js"
+import { findIn, isPresent, type Engine } from "./engine.js"
+import { SchedulingError } from "./errors.js"
+import { logModel, type LogRow } from "./schema.js"
+import { settleSeries } from "./settleSeries.js"
+import { passOn } from "./waitlist.js"
+
+async function finish({ engine, after }: Draft): Promise<void> {
+  try {
+    await Promise.all(after.map(async (run) => run()))
+  } catch (error) {
+    engine.reportError(error)
+  }
+}
+
+const isEmpty = ({ created, updated, first, forEveryone, messages }: Draft) =>
+  created.size + updated.size + first.length + forEveryone.length + messages.length === 0
+
+/** Whether another change took something this one wanted. A change to many events claims a number of each. */
+async function wasBeaten({ engine: { db }, claims }: Draft): Promise<boolean> {
+  const logKeys = claims.flatMap(({ model, where: [key] }) =>
+    model === logModel && key && "value" in key && typeof key.value === "string" ? [key.value] : []
+  )
+  const others = claims.filter(({ model }) => model !== logModel)
+  const [taken, found] = await Promise.all([
+    findIn<LogRow>(db, logModel, "logKey", logKeys, [], ["id"]),
+    Promise.all(others.map(async ({ model, where }) => db.findOne({ model, where, select: ["id"] })))
+  ])
+  return taken.length > 0 || found.some(isPresent)
+}
+
+/** How long a change keeps trying when others get there first, in milliseconds. */
+const patience = 10_000
+const longestWait = 1000
+
+/**
+ * Works a change out and saves it. When another one got there first, it's worked out again from what's there now, after
+ * a random wait, so many people who want the same thing don't all try again at once. It's as long as a few tries take,
+ * which is longer when there are more of them, or when the database is slow.
+ */
+export async function makeChange<Result>(
+  engine: Engine,
+  work: (draft: Draft) => Promise<Result>,
+  by?: Draft["by"]
+): Promise<Result> {
+  const started = performance.now()
+  for (;;) {
+    const began = performance.now()
+    const draft = newDraft(engine, by)
+    const result = await work(draft)
+    await settleSeries(draft)
+    await passOn(draft)
+    if (isEmpty(draft)) {
+      return result
+    }
+    try {
+      await save(draft)
+    } catch (error) {
+      if (!(await wasBeaten(draft))) {
+        throw error
+      }
+      if (performance.now() - started > patience) {
+        throw new SchedulingError("CONFLICT", "Too many people are changing this at once. Try again.", { cause: error })
+      }
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.random() * Math.min(longestWait, (performance.now() - began) * 10))
+      )
+      continue
+    }
+    await finish(draft)
+    return result
+  }
+}

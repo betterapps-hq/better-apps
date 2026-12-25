@@ -1,12 +1,12 @@
-import { changeSeries, logSeries, settleSeries } from "./change.js"
+import { changeSeries, logSeries } from "./change.js"
 import type { Config } from "./config.js"
 import { engineOf, type Context } from "./engine.js"
 import type { Parsed } from "./inputs.js"
 import { isWaitingForTime, refuse } from "./notice.js"
-import { setSeriesTimer } from "./series.js"
 import type { ShownSeries } from "./seriesAccess.js"
 import { changeOpened, endDates, isOn, readReached, tellCancelled } from "./seriesDates.js"
 import { stopPlan } from "./seriesTimes.js"
+import { setSeriesTimer, settleSeries } from "./settleSeries.js"
 
 /** Cancels every date of a series that's ahead, or those from one of them on, and ends its rule there. */
 export async function cancelSeries(

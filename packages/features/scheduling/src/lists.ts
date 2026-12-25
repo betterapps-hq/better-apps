@@ -211,7 +211,9 @@ type Around = {
 
 /**
  * The ways to show one of some statuses. Someone who's still in something that was cancelled shows `cancelled`. A
- * request that ran out shows `declined`, also before that's saved, and whoever came along to it `cancelled`.
+ * request that ran out shows `declined`, also before that's saved, and whoever came along to it `cancelled`. So does a
+ * place from the waitlist that nobody confirmed. When a waitlist closes, that's worked out from its event's time, which
+ * a query can't do, so its people have their old status here until the timer runs a moment later.
  */
 function waysToShow(asked: readonly BookingStatus[], { isOn, isOff, isUnanswered }: Around, now: Date): Where[][] {
   const isAsked = (one: BookingStatus) => asked.includes(one)

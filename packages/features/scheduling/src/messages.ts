@@ -104,7 +104,27 @@ export function aboutBooking<Before extends object>(
   }
 }
 
-/** The status someone had, for a message that ends or starts a place. */
+/** The same for people who got a place. It says whether each of these dates had them on its waitlist first. */
+export const aboutConfirmed = (
+  ...asked: Parameters<typeof aboutBooking<{ previousStatus: BookingStatus | null }>>
+) => ({
+  ...aboutBooking(...asked),
+  fromWaitlist: asked[3].every(({ loaded }) => loaded.place.waitNumber !== null)
+})
+
+/** What a message about someone on a waitlist has. Nobody else has to hear it. */
+export function aboutWaiting(
+  engine: Engine,
+  loaded: LoadedBooking,
+  directory: Directory,
+  dates: readonly BookedEvent[]
+): Pick<ReturnType<typeof aboutBooking>, "booking" | "events"> {
+  const about = dates.map((date) => ({ loaded: date, before: {} }))
+  const { booking, events } = aboutBooking(engine, loaded, directory, about)
+  return { booking, events }
+}
+
+/** The status someone had, for a message that ends or starts a place. For one that just ran out, it's what it was. */
 export const statusBefore = (loaded: BookedEvent): { previousStatus: BookingStatus } => ({
-  previousStatus: toPlaceStatus(loaded).status
+  previousStatus: loaded.ranOut ?? toPlaceStatus(loaded).status
 })

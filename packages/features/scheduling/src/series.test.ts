@@ -315,6 +315,7 @@ describe("who sees a class", () => {
       hosts: [{ userId: "maya", name: "Maya Chen", email: null, timeZone: null }]
     })
     expect(viewer).toEqual({
+      canJoinWaitlist: false,
       bookingId: null,
       role: null,
       canBook: true,

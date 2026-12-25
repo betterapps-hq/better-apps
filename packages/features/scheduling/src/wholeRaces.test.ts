@@ -257,6 +257,24 @@ describe("at the same moment, in a class that's booked as a whole", () => {
     })
   )
 
+  it(
+    "everyone is busy until its end when a date gets longer while they sign up",
+    repeated(async () => {
+      const { test, maya, settle, dates, join, datesEach, check } = await open()
+      const [first, second] = await dates()
+      const results = await atOnce([
+        ...listOf(3, (i) => async () => join(i)),
+        async () => test.api.updateEvent({ eventId: first!.id, durationMinutes: 90 }, maya),
+        async () => test.api.updateEvent({ eventId: second!.id, durationMinutes: 45 }, maya),
+        ...listOf(3, (i) => async () => join(`later${i}`))
+      ])
+      expect(new Set(results)).toEqual(new Set(["ok"]))
+      await settle()
+      expect(datesEach()).toEqual(listOf(6, () => 6))
+      check()
+    })
+  )
+
   it("it's right after a rush of everything there is to do", { timeout: 60_000 }, async () => {
     const settings = { recurrence: "FREQ=WEEKLY", capacity: 9, closesAt: at("2028-01-01T12:00") }
     const { test, ref, dates, settle, join, leave, members, check } = await open(settings, { isInParts: true })

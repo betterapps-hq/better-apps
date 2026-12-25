@@ -256,7 +256,11 @@ erDiagram
   planned for in `originalStartTime`, which also says whether it's past a new end.
 - **An event's `sequence` in the API is its `lastNumber`**, which every change to it takes the next one of.
 - **A number on the waitlist is the next number of the event or series**, taken when someone joins, so two people never
-  have the same one. Someone waiting has no busy times and takes no seat. An offer takes a seat until `answerBy`.
+  have the same one. It stays when they get the place, which says that it came from the waitlist. Someone waiting has no
+  busy times and takes no seat. An offer takes a seat until `answerBy`.
+- **When a waitlist closes isn't saved**, since it follows from the event's start and settings. So it's over at that
+  moment for whoever looks, and a move or another `closeBefore` changes one row. The people on it are told, and their
+  rows saved, when the timer runs.
 - **`nextDueAt` is when an event's or a class's [timer](spec.md#its-own-timers) runs**, and empty when nothing is due. A
   timer carries the time it was set for, and does nothing when `nextDueAt` says another one. The one that runs sets the
   next time in the same write as what it sends. So each reminder goes out once, also when an event is moved and moved
@@ -341,6 +345,12 @@ each is there for a search or a check that would be slow or wrong without it:
   a default schedule has a `defaultKey`.
 - **Each is written in the same write as what it copies**, so the two never differ. Only a `lastTurnAt` that goes back
   is written just after it. A test compares them after hundreds of random changes.
+- **One function works out when someone is busy**, from their status and their event, and one takes the `startTime` of
+  everyone's rows along when an event moves. The types refuse a change that sets either by hand.
+- **What someone has in a class booked as a whole is for their booking to say.** Their row on a date either says the
+  same or is over, and one function writes both. When a date starts while they're still waiting, or a place is held for
+  them, that date is over for them as soon as they get a place, leave or are told it's too late. So nothing from an old
+  date can end what they have by then.
 - **An event's own `title`, `description`, `timeZone` and `settings` aren't copies to keep up.** They're what was
   booked, and stay as they were when the event type changes. Neither are an event's own resources and hosts, which start
   as its class's and can change alone.
@@ -525,6 +535,16 @@ repeats.** Their tests run real bookings on SQLite, with the reads and writes of
 | Someone who was invited and someone else go for its last place                               | One of the two gets it                                                                                                                                             |
 | 30 random classes booked as a whole, with requests, invitations and answers                  | The people, seats and answers are what a second calculation gives                                                                                                  |
 | Everything people and hosts do in such a class of 52 dates and 40 people, on D1's free plan  | Under 50 queries for each                                                                                                                                          |
+| Someone signs up for a class booked as a whole while one of its dates gets longer            | They're busy until its new end                                                                                                                                     |
+| 80 people join and leave a waitlist at once, for 12 places                                   | The 12 are the first of those who stayed, and each hears of it once                                                                                                |
+| A host adds seats while people join and leave the waitlist                                   | Every seat is given away, and nobody waits while one is free                                                                                                       |
+| Many places are given away a few at a time while people leave and join                       | Nobody gets a place that isn't there, and they go to those who came first                                                                                          |
+| A host promotes two people while a seat opens and someone new comes                          | Both are in, also when that's one over the capacity, and the new one waits                                                                                         |
+| A held place has run out, and a late yes, two new people and the timer come at once          | The yes is refused, and the place is held for whoever was next                                                                                                     |
+| Someone says yes twice to a held place while it's taken back, or the event moves             | They have the place or not, and hear of it once at most                                                                                                            |
+| A host adds someone to a full class while a place goes to someone waiting                    | The first in line gets the place, or keeps their turn                                                                                                              |
+| 20 random events and classes with a waitlist, also while the dates of a class go by          | Who's in, who waits, their turns and every message are what a second calculation gives                                                                             |
+| 40 people wait for a class of 52 dates, and it gets more places, on D1's free plan           | Under 50 queries for each call and each message, also while someone leaves and someone joins                                                                       |
 
 **How long open times take**, on SQLite with 142,800 events and 1.6 million rows of people, on one computer. With half
 as much history it takes just as long:
@@ -576,6 +596,29 @@ has 361,000 rows:
 | Signing up for it, and leaving it          | 100 ms and 67 ms                       |
 | Cancelling one date, and moving one        | 76 ms and 103 ms                       |
 | Moving all of it                           | a minute, most of it in the background |
+| 100 more places, for people who waited     | 25 seconds, in the background          |
+
+**And with waitlists**, on 2,500 full classes in five years, with 130,000 dates and 4 million rows of people. Each has
+20 seats and 10 people waiting:
+
+| What                                          | As a whole | By the date |
+| --------------------------------------------- | ---------- | ----------- |
+| Joining the waitlist of all 52 dates          | 12 ms      | 17 ms       |
+| Someone leaves, and the first in line gets in | 20 ms      | 27 ms       |
+| Giving someone a place                        | 11 ms      | 14 ms       |
+| Five more seats, with everyone told           | 81 ms      | 113 ms      |
+| Ending the waitlist, with everyone told       | 69 ms      | 66 ms       |
+
+For one date, joining the waitlist takes 4 ms and giving someone a place takes 2 ms. Open times of 50 hosts who all
+teach these classes take 32 ms for a month, and a week of the timetable takes 13 ms.
+
+A class with 500 seats and 950 people waiting takes longer, since the first in line is found among all who wait:
+
+| What                                                  | As a whole | By the date | One date |
+| ----------------------------------------------------- | ---------- | ----------- | -------- |
+| Joining the waitlist                                  | 13 ms      | 29 ms       | 4 ms     |
+| Someone leaves, and the first in line gets in         | 18 ms      | 172 ms      | 6 ms     |
+| 400 more seats, with everyone told, in the background | 4 s        | 13 s        | 0.2 s    |
 
 That's with the database's statistics, which PostgreSQL and MySQL gather by themselves. SQLite and D1 only have them
 once `PRAGMA optimize` has run. Without them most calls take as long, and signing up for 52 dates one by one takes 130
@@ -605,15 +648,8 @@ All of these bookings ran on SQLite only, so Postgres and MySQL are still to be 
 **Three reviews of these pages changed the design after the prototype.** These parts haven't been tried, and each has to
 pass the same kind of test in the pull request that builds it:
 
-- 80 people joining and leaving a waitlist at random, with nobody skipped who fits and no place lost
-- a host raises the capacity of a class booked as a whole while someone joins its waitlist
-- a host who promotes someone while the last seat is being booked
 - 300 people who sign up at once for 300 places, on D1, with the time it takes
-- a class of 365 dates and 1,000 people that gets 100 more places, on D1, a part at a time, with someone booking or
-  leaving meanwhile
 - 100 people invited to 365 dates, in groups, when one group fails
-- a held place that has run out before the timer gets to it, while someone else books that time
-- a host who adds someone to a full class, while a place opens and goes to someone waiting
 - lists for someone whose rule lets through 3 of 12,000 bookings, or none, with the time it takes
 - busy times next to an event of 14 days
 - one room that two people book at the same moment, for different event types, or while a class is made in it or moved

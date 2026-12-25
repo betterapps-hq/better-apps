@@ -1,7 +1,7 @@
 import type { Actor } from "better-apps"
 import { canBookEvent, eventViewer, showEvent, standingsIn } from "./access.js"
 import { readOverlaps } from "./availability.js"
-import { byStaff, logEvent, logSeries, makeChange, send, type Draft } from "./change.js"
+import { byStaff, logEvent, logSeries, send, type Draft } from "./change.js"
 import { readStart } from "./changeEvent.js"
 import { checkData, keptData, type Config } from "./config.js"
 import { engineOf, orgOf, requireActor, type Context, type Engine } from "./engine.js"
@@ -11,6 +11,7 @@ import { readHostDays } from "./getAvailability.js"
 import type { Parsed } from "./inputs.js"
 import { readDirectory, type Directory, type LoadedEvent } from "./load.js"
 import { minute } from "./localTime.js"
+import { makeChange } from "./makeChange.js"
 import { aboutEvent, aboutSeries } from "./messages.js"
 import { addEvent, emptyEvent, eventRow, type NewEvent } from "./newEvent.js"
 import { refuse } from "./notice.js"
@@ -112,7 +113,7 @@ function addWanted(draft: Draft, { fields, hostIds, directory, repeats }: Wanted
   }
   const loaded = addEvent(draft, fields, hostIds)
   logEvent(draft, loaded.event, "created")
-  setTimer(draft, loaded.event)
+  setTimer(draft, loaded)
   send(draft, "event.created", aboutEvent(draft.engine, loaded, directory, []))
   return [loaded]
 }

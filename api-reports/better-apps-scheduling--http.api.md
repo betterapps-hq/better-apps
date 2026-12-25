@@ -213,6 +213,14 @@ export const schedulingHttp: {
         readonly method: "PUT";
         readonly path: "/bookings/:bookingId/decision";
     };
+    readonly promoteBooking: {
+        readonly method: "PUT";
+        readonly path: "/bookings/:bookingId/promotion";
+    };
+    readonly promoteBookingEvent: {
+        readonly method: "PUT";
+        readonly path: "/bookings/:bookingId/events/:eventId/promotion";
+    };
     readonly listSchedules: {
         readonly method: "GET";
         readonly path: "/schedules";

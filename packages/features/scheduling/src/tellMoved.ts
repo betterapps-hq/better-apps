@@ -2,7 +2,7 @@
 import type { OpenBooking } from "./access.js"
 import { send, type Draft } from "./change.js"
 import { as, type BookedEvent, type Placed } from "./load.js"
-import { aboutBooking, type statusBefore } from "./messages.js"
+import { aboutBooking, aboutConfirmed, type statusBefore } from "./messages.js"
 import { toEndedBy, toPlaceStatus } from "./views.js"
 
 type Told = {
@@ -35,6 +35,6 @@ export function tellMoved(draft: Draft, opened: OpenBooking, told: Told): void {
     const events = asked.map((date) => ({ loaded: date, before: {} }))
     send(draft, "booking.requested", aboutBooking(engine, opened, directory, events))
   } else if (status.previousStatus === "pending" || status.previousStatus === "declined") {
-    send(draft, "booking.confirmed", aboutBooking(engine, opened, directory, [{ loaded, before: status }]))
+    send(draft, "booking.confirmed", aboutConfirmed(engine, opened, directory, [{ loaded, before: status }]))
   }
 }

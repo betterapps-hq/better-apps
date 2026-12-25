@@ -1,24 +1,14 @@
 // Bookings that wait for a host to say yes. One holds everyone's time until its `answerBy`, and is over at that moment.
 // Its timer only saves that, unless a change that needs the time gets there first.
 import { rowsInTheWay, type HostDays } from "./availability.js"
-import { changeEvent, changePlace, logBooking, logEvent, makeChange, send, type Draft } from "./change.js"
-import { endPlaces } from "./endPlaces.js"
-import { findIn, isPresent, type Engine } from "./engine.js"
-import {
-  isWhole,
-  loadBooking,
-  loadHosts,
-  peopleIn,
-  readDirectory,
-  type BookedEvent,
-  type LoadedBooking
-} from "./load.js"
+import { byRule, changeEvent, changePlace, logBooking, logEvent, send, type Draft } from "./change.js"
+import { findIn, isPresent } from "./engine.js"
+import { loadHosts, type BookedEvent, type LoadedBooking } from "./load.js"
 import { minute } from "./localTime.js"
 import { freeHosts, holdHosts, setPlace, type Hold } from "./places.js"
 import type { Range } from "./ranges.js"
 import { eventModel, type EventRow } from "./schema.js"
 import { setTimer } from "./timers.js"
-import { endMember } from "./wholeClass.js"
 
 /** When a request ends by itself: at the start, or sooner when a host has less time to answer. */
 function lastMoment({ startTime, settings: { confirmWithin } }: EventRow, now: Date): Date {
@@ -72,25 +62,6 @@ export function confirmPlace(draft: Draft, loaded: BookedEvent): void {
   holdHosts(draft, loaded, "forGood")
 }
 
-/** Makes a rule's part of someone's change. Nobody did that, whoever makes the change. */
-const byRule = (draft: Draft): Draft => ({ ...draft, by: { changedBy: "noAnswer", userId: null } })
-
-/** Runs a request's timer. It does nothing for one that was answered, or that has another time to answer by. */
-export async function expireRequest(engine: Engine, { bookingId }: { bookingId: string }): Promise<void> {
-  await makeChange(engine, async (draft) => {
-    const loaded = await loadBooking(engine, bookingId)
-    const dates = loaded?.events.filter(({ ranOut }) => ranOut) ?? []
-    if (loaded && dates.length > 0) {
-      const directory = await readDirectory(engine, peopleIn(loaded.events))
-      if (isWhole(loaded.booking)) {
-        endMember(byRule(draft), { ...loaded, directory }, { status: "declined", reason: null })
-        return
-      }
-      await endPlaces(byRule(draft), [{ ...loaded, directory, dates }], { status: "declined", reason: null })
-    }
-  })
-}
-
 /**
  * Ends the events that nobody answered in time and that still have some hosts at times that are taken now, in the same
  * change. Whoever asked for one hears it from their own timer, which is due already. A yes that's on its way wants that
@@ -130,8 +101,8 @@ export async function endInTheWay(
   for (const { event } of over) {
     const { status, reason, endedBy, endedById } = event
     changeEvent(draft, event, { status, reason, endedBy, endedById })
-    logEvent(byRule(draft), event, "cancelled")
-    setTimer(draft, event)
+    logEvent(byRule(draft, "noAnswer"), event, "cancelled")
+    setTimer(draft, { event, series: null })
   }
   freeHosts(draft, over)
   return true

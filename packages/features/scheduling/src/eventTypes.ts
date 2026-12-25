@@ -1,6 +1,6 @@
 import type { Actor, SubjectRef, Where } from "better-apps"
 import type { EventTypeHostInput } from "./callInputs.js"
-import { byStaff, change, claim, create, logEventType, makeChange, send } from "./change.js"
+import { byStaff, change, claim, create, logEventType, send } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
 import { decodeCursor, pageLimit, toPage } from "./cursor.js"
@@ -21,6 +21,7 @@ import { waysOf } from "./filters.js"
 import { sizeOf, teamOf } from "./hosting.js"
 import type { Parsed } from "./inputs.js"
 import { readDirectory, type Directory } from "./load.js"
+import { makeChange } from "./makeChange.js"
 import { pagesOf } from "./pagesOf.js"
 import type { EventType, Viewer } from "./records.js"
 import { hasNoEnd, readRule, writeRule } from "./recurrence.js"
@@ -232,6 +233,7 @@ function toShown(engine: Engine, opened: OpenEventType): ShownEventType {
       bookingId: null,
       role: opened.isHost ? "host" : null,
       canBook: opened.canBook && isOpenNow(opened, engine.now),
+      canJoinWaitlist: false,
       canManage: opened.isManager,
       canReschedule: false,
       canCancel: false,
@@ -372,7 +374,7 @@ type SettingsInput<Settings> = {
 }
 
 /** The settings of an event type or an event with some of them changed. What's left out stays. */
-export function withSettings<Settings extends EventSettings>(
+export function withSettings<Settings extends Pick<EventSettings, "opensAt" | "closesAt">>(
   before: Settings,
   { opensAt, closesAt, ...others }: SettingsInput<Settings>
 ): Settings {

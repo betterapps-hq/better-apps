@@ -25,7 +25,7 @@ export function settingsOf({
   isPaused: _paused,
   ...settings
 }: EventTypeSettings) {
-  return settings satisfies EventSettings
+  return { ...settings, waitlist: null } satisfies EventSettings
 }
 
 /** A host of an event type, with what they have on. */

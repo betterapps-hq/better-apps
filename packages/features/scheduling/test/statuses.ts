@@ -3,7 +3,15 @@ import type { BookingStatus } from "../src/index.js"
 import type { TestApp } from "./app.js"
 import { compare, type Chance } from "./random.js"
 
-const all: readonly BookingStatus[] = ["confirmed", "pending", "invited", "declined", "cancelled"]
+const all: readonly BookingStatus[] = [
+  "confirmed",
+  "offered",
+  "pending",
+  "waitlisted",
+  "invited",
+  "declined",
+  "cancelled"
+]
 
 /** Looks at one date, and in a class as a whole also at a stretch of time, as its host or as the app itself. */
 export async function checkStatuses(

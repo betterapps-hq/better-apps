@@ -25,8 +25,8 @@ export const { useAvailability, useBooking, useBookings, useEvent, useEvents } =
 | `useEvents({ from?, to?, search?, data?, seriesId?, … })`                                                                                 | `events`, each with its `viewer`, and `canCreate`                                         | `create`, `update`, `cancel`                                                                     |
 | `useSeries(seriesId)`                                                                                                                     | `series`, `viewer`                                                                        | `book`, `update`, `cancel`, `invite`, `addAttendees`                                             |
 | `useSeriesList({ from?, to?, search?, data?, … })`                                                                                        | `series`, each with its `viewer`, a page at a time                                        | `update`, `cancel`                                                                               |
-| `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })`                                                               | `attendees`, a page at a time, and `counts`                                               | `mark`                                                                                           |
-| `useAttendees({ seriesId }, { status?, answer?, search? })`                                                                               | The same, for a class [booked as a whole](spec.md#a-class-booked-as-a-whole)              |                                                                                                  |
+| `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })`                                                               | `attendees`, a page at a time, and `counts`                                               | `mark`, `promote`                                                                                |
+| `useAttendees({ seriesId }, { status?, answer?, search? })`                                                                               | The same, for a class [booked as a whole](spec.md#a-class-booked-as-a-whole)              | `promote`                                                                                        |
 | `useEventType(eventTypeId)`                                                                                                               | `eventType`, `viewer`                                                                     | `update`                                                                                         |
 | `useEventTypes({ orgId?, isArchived? })`                                                                                                  | `eventTypes`, a page at a time, and `canCreate`                                           | `create`                                                                                         |
 | `useSchedules(userId?)`                                                                                                                   | `schedules` and `canManage`                                                               | `create`, `update`, `remove`                                                                     |
@@ -38,7 +38,7 @@ These are still to come:
 | ------------------------------------- | ----------------------------------------------- | ---- |
 | `useAvailability({ resourceIds, … })` | The same for rooms, on their own or with people |      |
 
-So is `promote`, in `useBooking` and `useAttendees`. They come with [the parts they're for](spec.md#build-order).
+It comes with [the part it's for](spec.md#build-order).
 
 What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `additionalFields`:
 
@@ -106,7 +106,7 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
 - **`addAttendees({ people })`** gives everyone in a list [a place at once](spec.md#adding-people-to-a-class), such as
   last month's class. It sends a long one in groups too, and returns everyone who was `alreadyIn` or had `noRoom`.
 - **`promote`** is for hosts and managers, and gives someone on the waitlist a place. In `useBooking`, an `eventId`
-  makes it about that date only. In `useAttendees`, it takes the `bookingId` of someone in the list.
+  makes it about that date only. In `useAttendees`, it takes someone from the list, as in `promote(person)`.
 - **`requestReschedule({ answer, comment, proposedTime })`** is for hosts and managers. Whoever booked finds it in
   `events`, as `rescheduleRequest`. They call `reschedule` to move, or `answer` with `yes` to keep the time.
 - **`book` and `answer` send the browser's time zone**, unless the page passes another `timeZone`, so the app can show
@@ -207,4 +207,4 @@ the filters on `data`, and an event's `booking`.
 **The hooks for calls, appointments, classes and what repeats are built**: `useAvailability` for event types and for
 people, `useBooking`, `useBookings`, `useEvent`, `useEvents`, `useSeries`, `useSeriesList`, `useAttendees`,
 `useEventType`, `useEventTypes`, `useSchedules` and `useSchedule`. Their tests run them in React against the real calls.
-What they do for waitlists and rooms isn't built yet.
+What they do for rooms isn't built yet.
