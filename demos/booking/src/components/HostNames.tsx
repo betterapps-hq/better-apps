@@ -1,30 +1,28 @@
-import { firstName } from "../lib/words"
-import type { Hosting } from "../scheduling/types"
-import { useViewer } from "../session/useViewer"
+import type { EventType } from "../lib/scheduling"
+import { firstName, joinNames } from "../lib/words"
 import { PersonAvatar } from "./PersonAvatar"
 
 interface HostNamesProps {
-  hostIds: readonly string[]
-  hosting: Hosting
+  hosts: readonly Pick<EventType["hosts"][number], "userId" | "name">[]
+  /** How they share it. A class's hosts are all there. */
+  method?: EventType["availabilityMethod"]
 }
 
 /** Who hosts something, with their initials: a name, or how several share it. */
-export function HostNames({ hostIds, hosting }: HostNamesProps) {
-  const { people } = useViewer()
-  const hosts = people.filter(({ id }) => hostIds.includes(id))
-  const names = hosts.map(({ name }) => name)
-  const shared = { one: null, turns: "Take turns", together: hosts.length === 2 ? "Both join" : "All join" }[hosting]
+export function HostNames({ hosts, method = "collective" }: HostNamesProps) {
+  const names = hosts.map(({ name }) => name ?? "Someone who left")
+  const together = hosts.length === 2 ? "Both join" : "All join"
   return (
     <span className="host-names">
       <span className="avatars">
-        {hosts.map(({ id, name }) => (
-          <PersonAvatar key={id} name={name} size={28} />
+        {hosts.map(({ userId, name }) => (
+          <PersonAvatar key={userId} name={name ?? "?"} size={28} />
         ))}
       </span>
-      {hosts.length > 1 && shared ? (
+      {hosts.length > 1 ? (
         <span>
-          {shared}
-          <span className="visually-hidden">: {names.join(", ")}</span>
+          {method === "collective" ? together : "Take turns"}
+          <span className="visually-hidden">: {joinNames(names)}</span>
         </span>
       ) : (
         firstName(names[0] ?? "Nobody")

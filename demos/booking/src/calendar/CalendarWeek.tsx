@@ -1,46 +1,64 @@
-import { addDays, dateOf, formatLongDate, minutesOf, timeOf, weekdayName } from "../lib/dates"
-import type { CalendarEntry } from "../scheduling/host.functions"
-import { CalendarEntryLink } from "./CalendarEntryLink"
-import { hoursShown, placeEntries } from "./weekLayout"
+import { addDays, format, isSameDay } from "date-fns"
+import { formatLongDate, inZone, isoDate } from "../lib/dates"
+import type { CalendarEvent } from "../lib/scheduling"
+import { CalendarEventLink } from "./CalendarEventLink"
+import { placeEvents } from "./weekLayout"
 
 interface CalendarWeekProps {
-  monday: string
-  now: string
-  entries: readonly CalendarEntry[]
+  monday: Date
+  now: Date
+  timeZone: string
+  /** The soonest first. */
+  events: readonly CalendarEvent[]
 }
 
-const hourName = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`
-
 /** A week of bookings and classes: seven columns by the hour, or a list of days on a phone. */
-export function CalendarWeek({ monday, now, entries }: CalendarWeekProps) {
-  const { first, last } = hoursShown(entries)
-  const today = dateOf(now)
-  const nowHour = minutesOf(timeOf(now)) / 60 - first
+export function CalendarWeek({ monday, now, timeZone, events }: CalendarWeekProps) {
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const day = addDays(monday, index)
+    return {
+      day,
+      placed: placeEvents(
+        events.filter(({ startTime }) => isSameDay(inZone(startTime, timeZone), day)),
+        timeZone
+      )
+    }
+  })
+  const all = days.flatMap(({ placed }) => placed)
+  // 9 AM to 8 PM, or more when something is earlier or later.
+  const first = Math.min(9, ...all.map(({ start }) => Math.floor(start)))
+  const last = Math.max(20, ...all.map(({ end }) => Math.ceil(end)))
+  const today = inZone(now, timeZone)
+  const nowHour = today.getHours() + today.getMinutes() / 60
   return (
     <div className="week" style={{ "--hours": last - first }}>
       <ol className="week-hours" aria-hidden="true">
         {Array.from({ length: last - first }, (_, index) => (
-          <li key={index}>{hourName(first + index)}</li>
+          <li key={index}>{format(new Date(2027, 0, 1, first + index), "h a")}</li>
         ))}
       </ol>
       <ol className="week-days">
-        {Array.from({ length: 7 }, (_, index) => addDays(monday, index)).map((date) => {
-          const ofDay = entries.filter(({ start }) => dateOf(start) === date)
+        {days.map(({ day, placed }) => {
+          const isToday = isSameDay(day, today)
           return (
-            <li key={date} data-today={date === today || undefined}>
-              <h2 aria-label={formatLongDate(date)}>
-                <span>
-                  {weekdayName(date).slice(0, 3)} {Number(date.slice(8))}
-                </span>
+            <li key={isoDate(day)} data-today={isToday || undefined}>
+              <h2 aria-label={formatLongDate(day, timeZone)}>
+                <span>{format(day, "EEE d")}</span>
               </h2>
               <ul className="week-entries">
-                {placeEntries(ofDay, first).map((placed) => (
-                  <CalendarEntryLink key={placed.entry.id} placed={placed} />
+                {placed.map((item) => (
+                  <CalendarEventLink
+                    key={item.event.id}
+                    placed={item}
+                    firstHour={first}
+                    now={now}
+                    timeZone={timeZone}
+                  />
                 ))}
               </ul>
-              {!ofDay.length && <p className="week-empty">Nothing booked</p>}
-              {date === today && nowHour >= 0 && nowHour <= last - first && (
-                <div className="week-now" style={{ "--start": nowHour }} aria-hidden="true" />
+              {!placed.length && <p className="week-empty">Nothing booked</p>}
+              {isToday && nowHour >= first && nowHour <= last && (
+                <div className="week-now" style={{ "--start": nowHour - first }} aria-hidden="true" />
               )}
             </li>
           )

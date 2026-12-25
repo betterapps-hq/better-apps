@@ -1,26 +1,32 @@
 import { Button, Card, CardAction, CardContent, CardHeader } from "@buildkitgg/shadcn"
 import { PlusIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
-import { formatRange, formatTimes, joinNames } from "../lib/dates"
-import type { HoursChange } from "../scheduling/types"
+import { formatRange, isoDate } from "../lib/dates"
+import { joinNames } from "../lib/words"
+import { formatClockRange } from "../times/clock"
 import { AddChangeDialog } from "./AddChangeDialog"
+import { datesOf, type HoursChange } from "./hoursForm"
 
 interface HoursChangesProps {
   changes: readonly HoursChange[]
-  today: string
   onChange: (changes: HoursChange[]) => void
   isDisabled: boolean
 }
 
 /** Such as "Off, half-term" or "9:00 AM to 12:30 PM only". */
 function describe({ hours, note }: HoursChange): string {
-  const what = hours.length ? `${joinNames(hours.map(([from, to]) => formatTimes(from, to)))} only` : "Off"
+  const what = hours.length ? `${joinNames(hours.map(formatClockRange))} only` : "Off"
   return note ? `${what}, ${note}` : what
 }
 
 /** Dates that differ from someone's usual week: time off, and days with other hours. */
-export function HoursChanges({ changes, today, onChange, isDisabled }: HoursChangesProps) {
+export function HoursChanges({ changes, onChange, isDisabled }: HoursChangesProps) {
   const [isAdding, setAdding] = useState(false)
+  const [today] = useState(() => isoDate(new Date()))
+  const ahead = changes
+    .map((change) => ({ change, ...datesOf(change) }))
+    .filter(({ to }) => to >= today)
+    .toSorted((one, other) => one.from.localeCompare(other.from))
   return (
     <Card>
       <CardHeader>
@@ -35,12 +41,12 @@ export function HoursChanges({ changes, today, onChange, isDisabled }: HoursChan
         )}
       </CardHeader>
       <CardContent>
-        {changes.length ? (
+        {ahead.length ? (
           <ul className="lined">
-            {changes.map((change) => {
-              const dates = formatRange(change.from, change.to)
+            {ahead.map(({ change, from, to }) => {
+              const dates = formatRange(from, to)
               return (
-                <li key={`${change.from} ${change.to}`} className="hours-change">
+                <li key={`${from} ${to}`} className="hours-change">
                   <div className="grow">
                     <strong>{dates}</strong>
                     <p className="muted">{describe(change)}</p>
@@ -66,12 +72,12 @@ export function HoursChanges({ changes, today, onChange, isDisabled }: HoursChan
       </CardContent>
       {isAdding && (
         <AddChangeDialog
-          today={today}
           onClose={() => setAdding(false)}
           onAdd={(added) => {
             // The same dates again replace what was there.
-            const others = changes.filter(({ from, to }) => from !== added.from || to !== added.to)
-            onChange([...others, added].toSorted((one, other) => one.from.localeCompare(other.from)))
+            const others = changes.map(datesOf)
+            const same = others.findIndex(({ from, to }) => from === added.from && to === added.to)
+            onChange(same === -1 ? [...changes, added] : changes.with(same, added))
             setAdding(false)
           }}
         />

@@ -1,63 +1,81 @@
-import { Button } from "@buildkitgg/shadcn"
-import { useNavigate } from "@tanstack/react-router"
-import { useState } from "react"
-import { Choice } from "../components/Choice"
+import { useRouter } from "@tanstack/react-router"
 import { PageHeader } from "../components/PageHeader"
-import { useAction } from "../lib/useAction"
-import { saveAvailability, type getAvailability } from "../scheduling/host.functions"
-import { useViewer } from "../session/useViewer"
+import { useAppForm } from "../forms/useAppForm"
+import { announce } from "../lib/announce"
+import type { Schedule, useSchedules } from "../lib/scheduling"
+import { useBrowserTimeZone } from "../timeZones/useBrowserTimeZone"
 import { HoursChanges } from "./HoursChanges"
+import { valuesOf } from "./hoursForm"
+import { PersonChoice } from "./PersonChoice"
 import { WeeklyHours } from "./WeeklyHours"
 
 interface AvailabilityFormProps {
-  loaded: Awaited<ReturnType<typeof getAvailability>>
+  userId: string
+  /** Such as "you" or "Grace Hopper". */
+  whom: string
+  /** Their hours, or `null` before they have any. */
+  schedule: Schedule | null
+  schedules: ReturnType<typeof useSchedules>
 }
 
 /** When someone can be booked: their usual week, and the dates that differ. */
-export function AvailabilityForm({ loaded }: AvailabilityFormProps) {
-  const { userId, today, canEdit } = loaded
-  const { id: viewerId, people } = useViewer()
-  const navigate = useNavigate()
-  const { isBusy, run } = useAction()
-  const [weekly, setWeekly] = useState(loaded.weekly)
-  const [changes, setChanges] = useState(loaded.changes)
-  const person = people.find(({ id }) => id === userId)
+export function AvailabilityForm({ userId, whom, schedule, schedules }: AvailabilityFormProps) {
+  const { canManage, create, update, writeError } = schedules
+  const router = useRouter()
+  const browserTimeZone = useBrowserTimeZone()
+  const form = useAppForm({
+    defaultValues: valuesOf(schedule, browserTimeZone),
+    onSubmit: async ({ value }) => {
+      const saved = schedule
+        ? await update(schedule, value)
+        : await create({ ...value, name: "Working hours", isDefault: true })
+      if (saved) {
+        announce(schedule ? "Changes saved" : "Hours saved")
+        // The pages for hosts show times in the zone of their hours.
+        await router.invalidate()
+      }
+    }
+  })
+  const isDisabled = !canManage
 
   return (
-    <form
-      className="stack gap-6"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void run(() => saveAvailability({ data: { userId, weekly, changes } }), { done: "Changes saved" })
-      }}
-    >
-      <PageHeader
-        title="Availability"
-        about={
-          userId === viewerId || !person
-            ? "People can only book you in these hours"
-            : `People can only book ${person.name} in these hours`
-        }
-      >
-        <Choice
-          label="Whose hours"
-          className="availability-person"
-          items={people.map(({ id, name }) => ({ value: id, label: name }))}
-          value={userId}
-          onChange={(next) =>
-            void navigate({ to: "/availability", search: { person: next === viewerId ? undefined : next } })
+    <form.AppForm>
+      <form.Form className="stack gap-6">
+        <PageHeader
+          title="Availability"
+          about={
+            schedule
+              ? `People can only book ${whom} in these hours`
+              : `Nobody can book ${whom} until these hours are saved`
           }
-        />
-        {canEdit && (
-          <Button type="submit" aria-disabled={isBusy}>
-            Save changes
-          </Button>
-        )}
-      </PageHeader>
-      <div className="columns availability-columns">
-        <WeeklyHours weekly={weekly} onChange={setWeekly} isDisabled={!canEdit} />
-        <HoursChanges changes={changes} today={today} onChange={setChanges} isDisabled={!canEdit} />
-      </div>
-    </form>
+        >
+          <PersonChoice userId={userId} />
+          {canManage && <form.Submit>{schedule ? "Save changes" : "Save hours"}</form.Submit>}
+        </PageHeader>
+        <form.Refusal error={writeError} />
+        <div className="columns availability-columns">
+          <form.Field name="hours">
+            {(hours) => (
+              <form.Field name="timeZone">
+                {(timeZone) => (
+                  <WeeklyHours
+                    hours={hours.state.value}
+                    onChange={hours.handleChange}
+                    timeZone={timeZone.state.value}
+                    onTimeZoneChange={timeZone.handleChange}
+                    isDisabled={isDisabled}
+                  />
+                )}
+              </form.Field>
+            )}
+          </form.Field>
+          <form.Field name="overrides">
+            {({ state: { value }, handleChange }) => (
+              <HoursChanges changes={value} onChange={handleChange} isDisabled={isDisabled} />
+            )}
+          </form.Field>
+        </div>
+      </form.Form>
+    </form.AppForm>
   )
 }

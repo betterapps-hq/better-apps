@@ -1,215 +1,113 @@
 import { Button } from "@buildkitgg/shadcn"
-import { createFileRoute } from "@tanstack/react-router"
-import { CalendarCheckIcon, CalendarClockIcon, ChevronUpIcon, HourglassIcon } from "lucide-react"
+import { createFileRoute, useRouter } from "@tanstack/react-router"
 import { useState } from "react"
 import { z } from "zod"
-import { DataTable, type Column } from "../../components/DataTable"
-import { StatusBadge } from "../../components/StatusBadge"
-import {
-  dateOf,
-  formatLongDate,
-  formatMonthDay,
-  formatShortDate,
-  formatTime,
-  formatTimes,
-  joinNames
-} from "../../lib/dates"
-import { useAction } from "../../lib/useAction"
-import { atPlace, count, describeWeekdays, nounOf } from "../../lib/words"
-import { BookingFiles } from "../../myBookings/BookingFiles"
+import { LoadError } from "../../components/LoadError"
+import { PageSkeleton } from "../../components/PageSkeleton"
+import { announce } from "../../lib/announce"
+import { hostNames } from "../../lib/hosts"
+import { useBooking, type BookingEvent } from "../../lib/scheduling"
+import { useNow } from "../../lib/useNow"
+import { useRefusal } from "../../lib/useRefusal"
+import { BookingFiles, ClassFiles } from "../../myBookings/BookingFiles"
+import { confirmCancel, confirmLeave } from "../../myBookings/confirmations"
 import { MoveMyDateDialog } from "../../myBookings/MoveMyDateDialog"
-import { myStatus } from "../../myBookings/myStatus"
-import { cancelMyDates, getMyBooking, keepMyDate, moveMyDate, type MyBooking } from "../../scheduling/guest.functions"
-import { Notice } from "../../site/Notice"
+import { MyDates } from "../../myBookings/MyDates"
+import { MyNotices } from "../../myBookings/MyNotices"
 import { pageTitle } from "../../site/pageTitle"
+import { getBookingPage } from "../../site/site.functions"
 import { SiteTitle } from "../../site/SiteTitle"
-import { modals } from "../../ui"
+import { GuestTimeZone } from "../../timeZones/GuestTimeZone"
+import { useGuestTimeZone } from "../../timeZones/useGuestTimeZone"
 
 export const Route = createFileRoute("/book/$org/bookings/$id")({
   validateSearch: z.object({
     /** Whether they just booked it. */
     isNew: z.boolean().optional().catch(undefined)
   }),
-  loader: ({ params: { org, id } }) => getMyBooking({ data: { org, id } }),
+  // The link in an email has the booking's key after a `#`, which only the browser sees.
+  ssr: false,
+  loader: async ({ params: { id: bookingId }, location }) => {
+    const key = new URLSearchParams(location.hash).get("key") ?? undefined
+    return { key, ...(await getBookingPage({ data: { bookingId, key } })) }
+  },
+  pendingComponent: PageSkeleton,
   head: ({ loaderData, matches }) => ({ meta: [pageTitle(loaderData?.title ?? "Your booking", matches)] }),
   component: MyBookingPage
 })
 
-/** One side of a move: its date, or its time when both are on the same day. */
-const formatMove = (start: string, other: string) =>
-  dateOf(start) === dateOf(other) ? formatTime(start) : formatMonthDay(start)
-
-const capitalize = (word: string) => `${word[0]!.toUpperCase()}${word.slice(1)}`
-
-/** Such as "Your piano lessons". A class keeps its name. */
-function titleOf({ title, classId, dates }: MyBooking): string {
-  const isPlural = dates.length > 1 && nounOf(title) !== "booking"
-  return classId ? title : `Your ${title[0]!.toLowerCase()}${title.slice(1)}${isPlural ? "s" : ""}`
-}
-
-/** Such as "Weekly with Ada, 10:30 to 11:15 AM at 18 Hollis Street". */
-function aboutOf({ classId, dates, location }: MyBooking, hosts: string): string {
-  const [first] = dates
-  if (!first) {
-    return `With ${hosts} ${atPlace(location)}`
-  }
-  const times = formatTimes(first.start, first.end)
-  if (classId) {
-    return `${describeWeekdays(dates.map(({ start }) => start))}, ${times}, with ${hosts} ${atPlace(location)}`
-  }
-  return dates.length > 1
-    ? `Weekly with ${hosts}, ${times} ${atPlace(location)}`
-    : `With ${hosts}, ${formatLongDate(first.start)}, ${times} ${atPlace(location)}`
-}
-
 function MyBookingPage() {
-  const booking = Route.useLoaderData()
-  const { isNew } = Route.useSearch()
-  const { id: bookingId, now, title, hosts, dates, classId, canMove } = booking
-  const [movingId, setMovingId] = useState<string | null>(null)
-  const [isShowingEarlier, setShowingEarlier] = useState(false)
-  const { isBusy, run } = useAction()
-  // The last date that's over stays, and the ones before it fold away.
-  const earlier = isShowingEarlier ? 0 : Math.max(0, dates.filter(({ end }) => end <= now).length - 1)
-  const noun = classId ? "class" : nounOf(title)
-  const hostNames = joinNames(hosts.map(({ name }) => name))
-  const [host = { id: "", name: "the host" }] = hosts
-  // A class shares its files with people who have a seat, not with everyone waiting for one.
-  const hasFiles = !classId || dates.some(({ status }) => status === "confirmed")
-  const isPending = dates.some(({ status, end }) => status === "pending" && end > now)
-  const columns: Column[] = [
-    { title: noun === "booking" ? "Date" : capitalize(noun), width: 200 },
-    { title: "Time", width: 156 },
-    { title: "Status", width: 216 },
-    { title: "Actions", align: "end", isTitleHidden: true }
-  ]
+  const { id: bookingId } = Route.useParams()
+  const { isNew = false } = Route.useSearch()
+  const { key, title, handouts, canAddFiles } = Route.useLoaderData()
+  const router = useRouter()
+  const { timeZone } = useGuestTimeZone()
+  const now = useNow()
+  const open = useBooking({ bookingId, key })
+  const { booking, events, viewer, state, error, writeError } = open
+  const [moving, setMoving] = useState<BookingEvent | null>(null)
+  // The dialog says itself why a move was refused.
+  useRefusal(moving ? null : writeError)
+  const [first] = events
+  if (!booking || !first) {
+    return (
+      <div className="my-bookings">
+        <SiteTitle title={title} about="Your booking" />
+        {state === "error" ? <LoadError error={error} onRetry={open.refresh} /> : <PageSkeleton />}
+      </div>
+    )
+  }
 
-  async function cancel({ id: dateId, start, status }: MyBooking["dates"][number]) {
-    const isWaiting = status === "waitlisted"
-    const confirmed = await modals.confirm({
-      title: isWaiting ? `Leave the waitlist for ${formatLongDate(start)}?` : `Cancel ${formatLongDate(start)}?`,
-      description: isWaiting
-        ? "You lose your place in line."
-        : `The time opens up for other people. ${dates.length > 1 ? "Your other dates stay as they are." : "You can book again any time."}`,
-      confirmLabel: isWaiting ? "Leave waitlist" : `Cancel ${noun}`,
-      cancelLabel: "Keep it"
-    })
-    if (confirmed) {
-      await run(() => cancelMyDates({ data: { bookingId, dateIds: [dateId] } }), {
-        done: `${formatShortDate(start)} is cancelled`
-      })
+  // With one date, its own button is enough. A class that's booked as a whole has none on its dates.
+  const canCancelAll = first.bookedAsWhole || events.filter(({ canCancel }) => canCancel).length > 1
+  const isWaiting = booking.status === "waitlisted"
+  const place = first.location ?? first.data?.place
+  const wholeLabel = isWaiting ? "Leave the waitlist" : "Leave the class"
+
+  async function cancelAll() {
+    const isSure = isWaiting
+      ? await confirmLeave(first!.title)
+      : await confirmCancel("every date that’s left", "They open up for other people.")
+    if (isSure && (await open.cancel())) {
+      announce("Cancelled")
     }
   }
 
   return (
     <div className="my-bookings">
-      <SiteTitle title={titleOf(booking)} about={aboutOf(booking, hostNames)} />
-      {isPending ? (
-        <Notice
-          icon={HourglassIcon}
-          title={`Waiting for ${hostNames}`}
-          about="We’ll email you when it’s confirmed. The time is yours until then."
-        />
-      ) : (
-        isNew && (
-          <Notice
-            icon={CalendarCheckIcon}
-            title={dates.every(({ status }) => status === "waitlisted") ? "You’re on the waitlist" : "You’re booked"}
-            about="We’ve emailed you the details, with a link to this page."
-          />
-        )
-      )}
-      {dates
-        .filter(({ moveRequest, end, status }) => moveRequest && end > now && status === "confirmed")
-        .map(({ id: dateId, start, moveRequest }) => (
-          <Notice
-            key={dateId}
-            icon={CalendarClockIcon}
-            title={`${host.name} would like to move ${formatMonthDay(start)}`}
-            about={`New time: ${formatLongDate(moveRequest!.start)}, ${formatTime(moveRequest!.start)}. ${
-              moveRequest!.comment ? `“${moveRequest!.comment}” ` : ""
-            }Your ${noun} stays where it is until you answer.`}
-          >
-            <Button
-              size="sm"
-              aria-disabled={isBusy}
-              onClick={() =>
-                void run(() => moveMyDate({ data: { bookingId, dateId, start: moveRequest!.start } }), {
-                  done: `Moved to ${formatMove(moveRequest!.start, start)}`
-                })
-              }
-            >
-              Move to {formatMove(moveRequest!.start, start)}
+      <SiteTitle title={first.title} about={`With ${hostNames(first.hosts)}.${place ? ` ${place}.` : ""}`} />
+      <MyNotices
+        open={open}
+        isNew={isNew}
+        now={now}
+        timeZone={timeZone}
+        onMove={setMoving}
+        onSeat={() => router.invalidate()}
+      />
+      <div className="stack gap-3">
+        <GuestTimeZone />
+        <MyDates open={open} now={now} timeZone={timeZone} onMove={setMoving} />
+        {viewer.canCancel && canCancelAll && (
+          <div>
+            <Button variant="outline" size="sm" aria-disabled={open.isPending()} onClick={() => void cancelAll()}>
+              {first.bookedAsWhole ? wholeLabel : "Cancel every date that’s left"}
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setMovingId(dateId)}>
-              Pick another time
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-disabled={isBusy}
-              onClick={() =>
-                void run(() => keepMyDate({ data: { bookingId, dateId } }), {
-                  done: `${formatMonthDay(start)} stays as it is`
-                })
-              }
-            >
-              Keep {formatMove(start, moveRequest!.start)}
-            </Button>
-          </Notice>
-        ))}
-      <div className="my-dates">
-        {earlier > 0 && (
-          <Button variant="ghost" size="sm" className="show-earlier" onClick={() => setShowingEarlier(true)}>
-            <ChevronUpIcon />
-            Show {count(earlier, `earlier ${noun}`)}
-          </Button>
+          </div>
         )}
-        <DataTable
-          label={titleOf(booking)}
-          columns={columns}
-          rows={dates.slice(earlier).map((date) => {
-            const { label, tone } = myStatus(date, host.name, now)
-            const day = formatShortDate(date.start)
-            const canChange = date.start > now && date.status !== "cancelled" && date.status !== "declined"
-            return {
-              id: date.id,
-              cells: [
-                <strong key="day">{day}</strong>,
-                formatTime(date.start),
-                <StatusBadge key="status" tone={tone}>
-                  {label}
-                </StatusBadge>,
-                canChange && (
-                  <div key="actions" className="row">
-                    {canMove && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={`Move ${day}`}
-                        onClick={() => setMovingId(date.id)}
-                      >
-                        Move
-                      </Button>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={date.status === "waitlisted" ? `Leave the waitlist for ${day}` : `Cancel ${day}`}
-                      aria-disabled={isBusy}
-                      onClick={() => void cancel(date)}
-                    >
-                      {date.status === "waitlisted" ? "Leave" : "Cancel"}
-                    </Button>
-                  </div>
-                )
-              ]
-            }
-          })}
-        />
       </div>
-      {hasFiles && <BookingFiles key={bookingId} booking={booking} />}
-      {movingId && <MoveMyDateDialog booking={booking} dateId={movingId} onClose={() => setMovingId(null)} />}
+      {handouts && <ClassFiles files={handouts} />}
+      {first.eventTypeId !== null && (
+        <BookingFiles bookingId={bookingId} userId={booking.userId} hosts={first.hosts} canAddFiles={canAddFiles} />
+      )}
+      {moving && (
+        <MoveMyDateDialog
+          event={moving}
+          open={open}
+          bookingKey={key}
+          timeZone={timeZone}
+          onClose={() => setMoving(null)}
+        />
+      )}
     </div>
   )
 }

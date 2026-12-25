@@ -2,25 +2,26 @@ import { Button } from "@buildkitgg/shadcn"
 import { formatTime } from "../lib/dates"
 
 interface TimeListProps {
-  /** What they're for, such as "Thursdays". */
+  /** What they're for, such as "Thursday, January 14". */
   label: string
-  times: readonly string[]
+  slots: readonly { startTime: string }[]
+  timeZone: string
   selected: string | null
-  onSelect: (start: string) => void
+  onSelect: (startTime: string) => void
 }
 
 /** A day's free times, to pick one. */
-export function TimeList({ label, times, selected, onSelect }: TimeListProps) {
+export function TimeList({ label, slots, timeZone, selected, onSelect }: TimeListProps) {
   return (
     <ul className="time-list" aria-label={label}>
-      {times.map((start) => (
-        <li key={start}>
+      {slots.map(({ startTime }) => (
+        <li key={startTime}>
           <Button
-            variant={start === selected ? "default" : "outline"}
-            aria-pressed={start === selected}
-            onClick={() => onSelect(start)}
+            variant={startTime === selected ? "default" : "outline"}
+            aria-pressed={startTime === selected}
+            onClick={() => onSelect(startTime)}
           >
-            {formatTime(start)}
+            {formatTime(startTime, timeZone)}
           </Button>
         </li>
       ))}

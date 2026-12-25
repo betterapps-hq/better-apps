@@ -4,115 +4,140 @@ import { EllipsisIcon, LinkIcon, PanelRightIcon, XIcon } from "lucide-react"
 import { DataTable, type Column } from "../components/DataTable"
 import { Person } from "../components/Person"
 import { StatusBadge } from "../components/StatusBadge"
+import { announce } from "../lib/announce"
 import { copyText } from "../lib/copyText"
 import { formatDay, formatTime } from "../lib/dates"
+import type { BookingEntry, BookingEvent, useBookings } from "../lib/scheduling"
 import { useAction } from "../lib/useAction"
-import { firstName, nounOf } from "../lib/words"
-import { cancelBooking, getGuestLink, type BookingRow } from "../scheduling/host.functions"
-import { useViewer } from "../session/useViewer"
-import { modals } from "../ui"
+import { useRefusal } from "../lib/useRefusal"
+import { firstName, joinNames } from "../lib/words"
+import { getGuestLink } from "./bookings.functions"
 import { bookingStatus } from "./bookingStatus"
-import { cancelMessage } from "./cancelMessage"
-import { useAnswer } from "./useAnswer"
+import { confirmCancel, confirmDecline } from "./confirmations"
 
 const columns: Column[] = [
-  { title: "Guest", width: 240 },
-  { title: "Event type", width: 156 },
-  { title: "When", width: 222 },
-  { title: "Host", width: 116 },
+  { title: "Guest", width: 210 },
+  { title: "Booked", width: 136 },
+  { title: "When", width: 290 },
+  { title: "Host", width: 110 },
   { title: "Status", align: "end" }
 ]
 
 interface BookingsTableProps {
-  rows: readonly BookingRow[]
-  now: string
+  list: ReturnType<typeof useBookings>
+  /** Which of a booking's dates its row is about. */
+  dateOf: (events: readonly BookingEvent[]) => BookingEvent | undefined
+  now: Date
+  timeZone: string
   empty: string
   /** The booking that's open beside the table. */
   openId: string | null
 }
 
-export function BookingsTable({ rows, now, empty, openId }: BookingsTableProps) {
-  const { people } = useViewer()
-  const hostNames = (ids: readonly string[]) =>
-    people
-      .filter(({ id }) => ids.includes(id))
-      .map(({ name }) => firstName(name))
-      .join(", ")
+export function BookingsTable({ list, dateOf, now, timeZone, empty, openId }: BookingsTableProps) {
   return (
     <DataTable
       label="Bookings"
       columns={columns}
       rowHeight={46}
       empty={empty}
-      rows={rows.map((row) => ({
-        id: row.dateId,
-        isSelected: row.bookingId === openId,
-        cells: [
-          <Person key="guest" name={row.name}>
-            <Link
-              to="/bookings"
-              search={(previous) => ({ ...previous, booking: row.bookingId })}
-              resetScroll={false}
-              className="row-link"
-            >
-              {row.name}
-            </Link>
-          </Person>,
-          row.title,
-          `${formatDay(row.start, now)}, ${formatTime(row.start)}`,
-          hostNames(row.hostIds),
-          <BookingActions key="status" row={row} now={now} />
-        ]
-      }))}
+      rows={list.bookings.flatMap((entry) => {
+        const { booking, events } = entry
+        const event = dateOf(events)
+        if (!event) {
+          return []
+        }
+        const name = booking.name ?? "Someone"
+        const more = events.length > 1 ? `, 1 of ${events.length} dates` : ""
+        return {
+          id: booking.id,
+          isSelected: booking.id === openId,
+          cells: [
+            <Person key="guest" name={name}>
+              <Link
+                to="/bookings"
+                search={(previous) => ({ ...previous, booking: booking.id })}
+                resetScroll={false}
+                className="row-link"
+              >
+                {name}
+              </Link>
+            </Person>,
+            event.title,
+            <span key="when">
+              {formatDay(event.startTime, now, timeZone)}, {formatTime(event.startTime, timeZone)}
+              {more && <span className="muted">{more}</span>}
+            </span>,
+            joinNames(event.hosts.flatMap((host) => (host.name ? firstName(host.name) : []))),
+            <BookingActions key="status" list={list} entry={entry} event={event} now={now} />
+          ]
+        }
+      })}
     />
   )
 }
 
+interface BookingActionsProps {
+  list: ReturnType<typeof useBookings>
+  entry: BookingEntry
+  event: BookingEvent
+  now: Date
+}
+
 /** A request's answers, or a booking's status with a menu. */
-function BookingActions({ row, now }: { row: BookingRow; now: string }) {
-  const { run } = useAction()
-  const answer = useAnswer(row)
-  const { bookingId, dateId, name, title, start, canEdit } = row
-  const isUpcoming = row.end > now
-  const noun = nounOf(title)
+function BookingActions({ list, entry, event, now }: BookingActionsProps) {
+  const { booking, events, viewer } = entry
+  const { writeError, run } = useAction()
+  useRefusal(writeError)
+  const name = booking.name ?? "Someone"
+  const isPending = list.isPending(booking.id)
+
+  async function decline() {
+    if ((await confirmDecline(name)) && (await list.decline(booking))) {
+      announce(`${name} is declined`)
+    }
+  }
+
+  async function confirm() {
+    if (await list.confirm(booking)) {
+      announce(`${name} is booked`)
+    }
+  }
 
   async function cancel() {
-    if (await modals.confirm(cancelMessage({ title, name, starts: [start] }))) {
-      await run(() => cancelBooking({ data: { bookingId, dateIds: [dateId] } }), { done: `The ${noun} is cancelled` })
+    const what = events.length === 1 ? `${name}’s booking` : `every date that’s left for ${name}`
+    if ((await confirmCancel(name, what)) && (await list.cancel(booking))) {
+      announce("Cancelled")
     }
   }
 
-  async function copyLink() {
-    const link = await run(() => getGuestLink({ data: { bookingId } }))
-    if (link) {
-      await copyText(link.value, `${firstName(name)}’s link`)
-    }
-  }
+  const copyLink = () =>
+    run(async () => {
+      const link = await getGuestLink({ data: { bookingId: booking.id } })
+      if (link) {
+        await copyText(link, `${firstName(name)}’s link`)
+      }
+    })
 
-  if (row.status === "pending" && isUpcoming && canEdit) {
+  if (viewer.canDecide) {
     return (
       <div className="row">
         <Button
           variant="outline"
           size="sm"
           aria-label={`Decline ${name}`}
-          aria-disabled={answer.isBusy}
-          onClick={() => void answer.decline()}
+          aria-disabled={isPending}
+          onClick={() => void decline()}
         >
           Decline
         </Button>
-        <Button
-          size="sm"
-          aria-label={`Confirm ${name}`}
-          aria-disabled={answer.isBusy}
-          onClick={() => void answer.confirm()}
-        >
+        <Button size="sm" aria-label={`Confirm ${name}`} aria-disabled={isPending} onClick={() => void confirm()}>
           Confirm
         </Button>
       </div>
     )
   }
-  const { label, tone } = bookingStatus(row, row.isAskedToMove, now)
+  const { label, tone } = bookingStatus(event, now)
   return (
     <div className="row">
       <StatusBadge tone={tone}>{label}</StatusBadge>
@@ -123,22 +148,22 @@ function BookingActions({ row, now }: { row: BookingRow; now: string }) {
         <DropdownMenuContent align="end">
           <DropdownMenuItem
             render={
-              <Link to="/bookings" search={(previous) => ({ ...previous, booking: bookingId })} resetScroll={false} />
+              <Link to="/bookings" search={(previous) => ({ ...previous, booking: booking.id })} resetScroll={false} />
             }
           >
             <PanelRightIcon />
             Open
           </DropdownMenuItem>
-          {canEdit && (
+          {viewer.canManage && (
             <DropdownMenuItem onClick={() => void copyLink()}>
               <LinkIcon />
               Copy guest link
             </DropdownMenuItem>
           )}
-          {canEdit && isUpcoming && row.status === "confirmed" && (
+          {viewer.canCancel && (
             <DropdownMenuItem variant="destructive" onClick={() => void cancel()}>
               <XIcon />
-              Cancel {noun}
+              Cancel booking
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>

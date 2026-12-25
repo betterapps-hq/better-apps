@@ -1,47 +1,34 @@
-import { toast } from "@buildkitgg/shadcn"
-import { useRouter } from "@tanstack/react-router"
 import { useState } from "react"
-import { alerts } from "../ui"
-import type { Outcome } from "./outcome"
+import { announce } from "./announce"
 
-interface ActionOptions {
-  /** What to say once it's done, such as "Changes saved". */
-  done?: string
-  /** Takes the reason it was refused, for forms that show it. Everywhere else it's an alert over the page. */
-  onRefused?: (message: string) => void
-}
-
-/** Runs a change, says how it went, and loads the page again. Gives back what it made, or `null` when it failed. */
+/**
+ * Runs calls that say no by throwing, and says when one is done. `writeError` is why the last one was refused, like the
+ * scheduling hooks' own.
+ */
 export function useAction() {
-  const router = useRouter()
-  const [isBusy, setBusy] = useState(false)
+  const [isPending, setPending] = useState(false)
+  const [writeError, setWriteError] = useState<Error | null>(null)
 
-  async function run<Value>(change: () => Promise<Outcome<Value>>, { done, onRefused }: ActionOptions = {}) {
-    if (isBusy) {
-      return null
+  /** Gives back whether it went through. */
+  async function run(change: () => Promise<unknown>, done?: string): Promise<boolean> {
+    if (isPending) {
+      return false
     }
-    setBusy(true)
-    alerts.dismiss("change")
-    let outcome: Outcome<Value>
+    setPending(true)
+    setWriteError(null)
+    let isDone = true
     try {
-      outcome = await change()
-    } catch (error) {
-      console.error(error)
-      outcome = { ok: false, message: "That didn’t go through. Check your connection and try again." }
-    }
-    if (outcome.ok) {
-      await router.invalidate({ sync: true })
+      await change()
       if (done) {
-        toast.add({ title: done, timeout: 4000 })
+        announce(done)
       }
-    } else if (onRefused) {
-      onRefused(outcome.message)
-    } else {
-      alerts.error({ id: "change", title: outcome.message })
+    } catch (error) {
+      isDone = false
+      setWriteError(error instanceof Error ? error : new Error(String(error)))
     }
-    setBusy(false)
-    return outcome.ok ? { value: outcome.value } : null
+    setPending(false)
+    return isDone
   }
 
-  return { isBusy, run }
+  return { isPending, writeError, run }
 }

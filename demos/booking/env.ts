@@ -8,8 +8,6 @@ export default defineEnv({
   ATTACHMENTS_SECRET: string().optional(),
   /** Fills an empty database with the sample studio, and offers its accounts on the sign-in page. Development always does. */
   BOOKING_DEMO: boolean().default(false),
-  /** Stops the scheduling stand-in's clock, such as at `2027-01-12T14:50Z`, to compare pages with the design. */
-  BOOKING_NOW: string().optional(),
   /** Serves organizations' own domains with Cloudflare for SaaS. Without them, domains are only pretend. */
   CLOUDFLARE_API_TOKEN: string().optional(),
   CLOUDFLARE_ZONE_ID: string().optional(),

@@ -6,71 +6,50 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogTitle,
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldLabel,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-  InputGroupText
+  DialogTitle
 } from "@buildkitgg/shadcn"
-import { useId, useState, type FormEvent } from "react"
-import { ChoiceField } from "../components/ChoiceField"
-import { TextField } from "../components/TextField"
-import { attempt } from "../lib/attempt"
+import { useAppForm } from "../forms/useAppForm"
 import { useAction } from "../lib/useAction"
 import { shownAddress } from "../lib/words"
-import { subjectTypes } from "../scheduling/feature"
-import type { getLinkTargets } from "../scheduling/host.functions"
-import { linkCodePattern, sharedOnOf } from "./linkCode"
+import { sharedOnOf } from "./linkNotes"
+import type { LinkTarget } from "./useLinkTargets"
 import type { StudioLinks } from "./useStudioLinks"
 
 interface LinkDialogProps {
   /** The link to change, or `null` to make one. */
   link: ShortLink | null
   client: StudioLinks["client"]
-  targets: Awaited<ReturnType<typeof getLinkTargets>>["targets"]
-  /** The organization's own address. */
-  address: string
+  targets: readonly LinkTarget[]
+  /** Where new links open. */
+  origin: string
   onClose: () => void
 }
 
 /** Makes a short link, or changes the note of where one is shared. */
-export function LinkDialog({ link, client, targets, address, onClose }: LinkDialogProps) {
-  const id = useId()
-  const { isBusy, run } = useAction()
-  const [targetId, setTargetId] = useState(targets[0]?.id ?? "")
-  const [sharedOn, setSharedOn] = useState(sharedOnOf(link?.metadata ?? null))
-  const [code, setCode] = useState("")
-  const [error, setError] = useState<string | null>(null)
+export function LinkDialog({ link, client, targets, origin, onClose }: LinkDialogProps) {
+  const { writeError, run } = useAction()
 
-  async function save() {
+  function save({ targetId, sharedOn, code }: { targetId: string; sharedOn: string; code: string }) {
     const metadata = { sharedOn }
     if (link) {
       return client.update({ id: link.id, metadata })
     }
-    const isClass = targets.find((target) => target.id === targetId)?.kind === "class"
-    return client.create({
-      target: { subjectType: isClass ? subjectTypes.class : subjectTypes.eventType, subjectId: targetId },
-      owner: "org",
-      metadata,
-      code: code || undefined
-    })
+    const { subjectType, subjectId } = targets.find((target) => target.subjectId === targetId)!
+    return client.create({ target: { subjectType, subjectId }, owner: "org", metadata, code: code || undefined })
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setError(null)
-    const saved = await run(() => attempt(save()), {
-      done: link ? "Changes saved" : "Your link is ready",
-      onRefused: setError
-    })
-    if (saved) {
-      onClose()
+  const form = useAppForm({
+    defaultValues: {
+      targetId: targets[0]?.subjectId ?? "",
+      sharedOn: sharedOnOf(link?.metadata ?? null),
+      code: ""
+    },
+    onSubmit: async ({ value }) => {
+      if (await run(() => save(value), link ? "Changes saved" : "Your link is ready")) {
+        onClose()
+      }
     }
-  }
+  })
 
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
@@ -83,55 +62,42 @@ export function LinkDialog({ link, client, targets, address, onClose }: LinkDial
               : "Make one for each place you share, to see which brings people in."}
           </DialogDescription>
         </DialogHeader>
-        <form className="stack gap-6" onSubmit={(event) => void handleSubmit(event)}>
-          {!link && (
-            <ChoiceField
-              label="Goes to"
-              items={targets.map(({ id: value, title }) => ({ value, label: title }))}
-              value={targetId}
-              onChange={setTargetId}
-            />
-          )}
-          <TextField
-            label="Shared on"
-            placeholder="Library poster"
-            required
-            maxLength={60}
-            value={sharedOn}
-            onChange={setSharedOn}
-          />
-          {!link && (
-            <Field>
-              <FieldLabel htmlFor={id}>Address</FieldLabel>
-              <InputGroup>
-                <InputGroupAddon>
-                  <InputGroupText>{shownAddress(address)}/s/</InputGroupText>
-                </InputGroupAddon>
-                <InputGroupInput
-                  id={id}
-                  placeholder="guitar"
-                  pattern={linkCodePattern}
-                  title="Letters, numbers, - and _"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={code}
-                  onChange={(event) => setCode(event.target.value)}
-                  aria-describedby={`${id}-hint`}
-                />
-              </InputGroup>
-              <FieldDescription id={`${id}-hint`}>Leave it empty and we’ll make one up.</FieldDescription>
-            </Field>
-          )}
-          {error && <FieldError role="alert">{error}</FieldError>}
-          <DialogFooter>
-            <Button variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" aria-disabled={isBusy}>
-              {link ? "Save changes" : "Create link"}
-            </Button>
-          </DialogFooter>
-        </form>
+        <form.AppForm>
+          <form.Form className="stack gap-6">
+            {!link && (
+              <form.AppField name="targetId">
+                {({ Choice }) => (
+                  <Choice
+                    label="Goes to"
+                    items={targets.map(({ subjectId, title }) => ({ value: subjectId, label: title }))}
+                  />
+                )}
+              </form.AppField>
+            )}
+            <form.AppField name="sharedOn">
+              {({ Text }) => <Text label="Shared on" placeholder="Library poster" required maxLength={60} />}
+            </form.AppField>
+            {!link && (
+              <form.AppField name="code">
+                {({ Address }) => (
+                  <Address
+                    label="Address"
+                    before={`${shownAddress(origin)}/s/`}
+                    placeholder="guitar"
+                    hint="Leave it empty and we’ll make one up."
+                  />
+                )}
+              </form.AppField>
+            )}
+            <form.Refusal error={writeError} />
+            <DialogFooter>
+              <Button variant="outline" onClick={onClose}>
+                Cancel
+              </Button>
+              <form.Submit>{link ? "Save changes" : "Create link"}</form.Submit>
+            </DialogFooter>
+          </form.Form>
+        </form.AppForm>
       </DialogContent>
     </Dialog>
   )

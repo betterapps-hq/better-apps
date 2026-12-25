@@ -14,22 +14,12 @@ interface RecordFilesProps {
   addLabel: string
   /** The first name of whoever added a file, where it's worth saying. */
   nameOf?: (userId: string) => string | undefined
-  /** Runs before the first upload, such as to give a guest a session. */
-  beforeAdd?: () => Promise<unknown>
   /** Puts the button and the list where the page wants them. */
   children: (parts: { add: ReactNode; list: ReactNode }) => ReactNode
 }
 
 /** The files on a booking or a class. */
-export function RecordFiles({
-  subjectType,
-  subjectId,
-  canChange,
-  addLabel,
-  nameOf,
-  beforeAdd,
-  children
-}: RecordFilesProps) {
+export function RecordFiles({ subjectType, subjectId, canChange, addLabel, nameOf, children }: RecordFilesProps) {
   const subject = { subjectType, subjectId }
   const { files, state, detach } = useAttachments<AttachmentTypes>(subject)
   const { upload, uploads, cancel, dismiss } = useUpload<AttachmentTypes>(subject)
@@ -39,7 +29,6 @@ export function RecordFiles({
   async function add(added: File[]) {
     alerts.dismiss("files")
     try {
-      await beforeAdd?.()
       await upload(added)
     } catch (error) {
       console.error(error)

@@ -6,7 +6,6 @@ import { drizzle } from "drizzle-orm/sqlite-proxy"
 import { createFeatures } from "./src/server/features.ts"
 
 // Generating the schema only reads the features' tables, so nothing here is asked for anything.
-const nobody = async () => false
 const { features } = createFeatures({
   url: new URL("http://booking.localhost"),
   zone: "booking.localhost",
@@ -15,12 +14,11 @@ const { features } = createFeatures({
   secret: "only-for-generating-the-schema-0000",
   records: {
     orgOf: async () => null,
-    canView: nobody,
-    canEdit: nobody,
-    canShare: nobody,
-    canAddFiles: nobody,
+    canManage: async () => false,
     urlOf: async () => ""
-  }
+  },
+  freeSlug: async (_orgId, title) => title,
+  sendEmail: async () => undefined
 })
 
 export default {

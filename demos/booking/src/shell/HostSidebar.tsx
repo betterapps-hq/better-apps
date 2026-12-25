@@ -12,7 +12,7 @@ import {
 } from "@buildkitgg/shadcn"
 import { Link, useLocation } from "@tanstack/react-router"
 import { CalendarDaysIcon, Clock3Icon, GlobeIcon, InboxIcon, LinkIcon, ShapesIcon } from "lucide-react"
-import { useViewer } from "../session/useViewer"
+import { useToConfirm } from "../bookings/useToConfirm"
 import { AccountMenu } from "./AccountMenu"
 import { OrganizationMenu } from "./OrganizationMenu"
 
@@ -26,7 +26,7 @@ const pages = [
 ] as const
 
 export function HostSidebar() {
-  const { toConfirm } = useViewer()
+  const toConfirm = useToConfirm()
   const { pathname } = useLocation()
   const { setOpenMobile } = useSidebar()
   return (
@@ -47,7 +47,7 @@ export function HostSidebar() {
                     <Icon />
                     <span>{title}</span>
                   </SidebarMenuButton>
-                  {to === "/bookings" && toConfirm > 0 && (
+                  {to === "/bookings" && toConfirm && (
                     <SidebarMenuBadge>
                       {toConfirm} <span className="visually-hidden">to confirm</span>
                     </SidebarMenuBadge>

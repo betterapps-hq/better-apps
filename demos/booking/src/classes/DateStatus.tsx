@@ -1,40 +1,31 @@
 import { Button } from "@buildkitgg/shadcn"
 import { Link } from "@tanstack/react-router"
+import { isSameDay } from "date-fns"
 import { StatusBadge } from "../components/StatusBadge"
-import { dateOf } from "../lib/dates"
-import type { ClassDetails } from "../scheduling/host.functions"
-
-interface DateStatusProps {
-  classId: string
-  date: ClassDetails["dates"][number]
-  capacity: number
-  now: string
-  canEdit: boolean
-}
+import { inZone } from "../lib/dates"
+import type { CalendarEvent } from "../lib/scheduling"
+import { describeSeats } from "../lib/seats"
 
 /** What stands out about one date of a class, or the way to check people in when it's today. */
-export function DateStatus({ classId, date, capacity, now, canEdit }: DateStatusProps) {
-  if (date.isCancelled) {
+export function DateStatus({ event, now }: { event: CalendarEvent; now: Date }) {
+  const { id, seriesId, status, startTime, endTime, timeZone, seatsLeft, viewer } = event
+  if (status === "cancelled") {
     return <StatusBadge tone="destructive">Cancelled</StatusBadge>
   }
-  if (dateOf(date.start) === dateOf(now) && canEdit) {
+  if (seriesId && viewer.canManage && isSameDay(inZone(startTime, timeZone), inZone(now, timeZone))) {
     return (
       <Button
         variant="outline"
         size="sm"
         nativeButton={false}
-        render={<Link to="/classes/$id/check-in/$dateId" params={{ id: classId, dateId: date.id }} />}
+        render={<Link to="/classes/$id/check-in/$dateId" params={{ id: seriesId, dateId: id }} />}
       >
         Check in
       </Button>
     )
   }
-  if (date.end <= now) {
+  if (new Date(endTime) <= now) {
     return <StatusBadge tone="neutral">Over</StatusBadge>
   }
-  if (date.people.length >= capacity) {
-    const waiting = date.waiting.length
-    return <StatusBadge tone="warning">{waiting ? `Full, ${waiting} waiting` : "Full"}</StatusBadge>
-  }
-  return null
+  return seatsLeft === 0 ? <StatusBadge tone="warning">{describeSeats(event)}</StatusBadge> : null
 }

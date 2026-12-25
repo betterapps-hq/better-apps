@@ -10,23 +10,23 @@ import {
 } from "@buildkitgg/shadcn"
 import { ChevronsUpDownIcon, LogOutIcon } from "lucide-react"
 import { PersonAvatar } from "../components/PersonAvatar"
-import { authRequest } from "../session/authRequest"
+import { useAction } from "../lib/useAction"
+import { useRefusal } from "../lib/useRefusal"
+import { authClient } from "../session/authClient"
 import { useViewer } from "../session/useViewer"
-import { alerts } from "../ui"
 import { AppearanceChoice } from "./AppearanceChoice"
 
 /** The signed-in person, with their appearance and a way to sign out. */
 export function AccountMenu() {
   const { name, email } = useViewer()
+  const { writeError, run } = useAction()
+  useRefusal(writeError)
 
   async function signOut() {
-    const failure = await authRequest("sign-out")
-    if (failure) {
-      alerts.error({ id: "sign-out", title: failure })
-      return
+    if (await run(() => authClient.signOut())) {
+      // A full load, so nothing loaded for them stays in the browser.
+      window.location.assign("/sign-in")
     }
-    // A full load, so nothing loaded for them stays in the browser.
-    window.location.assign("/sign-in")
   }
 
   return (

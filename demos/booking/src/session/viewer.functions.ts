@@ -2,52 +2,40 @@ import { createServerFn } from "@tanstack/react-start"
 import { getRequest } from "@tanstack/react-start/server"
 import { isDemo } from "../demo/demo.server"
 import { demoPassword, demoPeople } from "../demo/demoPeople"
-import { localNow } from "../scheduling/clock.server"
-import { loadStudio } from "../scheduling/store.server"
-import { identity } from "../server/app.server"
-import { isManager } from "../server/features"
-import { listOrganizations, listPeople, type OrganizationSummary, type Person } from "../server/people.server"
+import { api } from "../server/app.server"
+import { auth } from "../server/auth.server"
+import { bookingSite } from "../server/records.server"
 
-/** Who the host pages are for. */
-export interface Viewer {
-  id: string
-  name: string
-  email: string
-  /** Whether they run the organization, so they can change everything in it. */
-  isManager: boolean
-  /** The organization they're in, or `null` before they have one. */
-  organization: OrganizationSummary | null
-  organizations: OrganizationSummary[]
-  people: Person[]
-  /** How many bookings wait for an answer. */
-  toConfirm: number
-}
-
-/** Reads who's signed in, or `null` for a visitor or a guest without an account. */
-export const getViewer = createServerFn({ method: "GET" }).handler(async (): Promise<Viewer | null> => {
-  const actor = await identity.getActor(getRequest())
-  if (!actor || actor.anonymous) {
+/** Reads who's signed in and what's theirs, or `null` for a visitor or a guest without an account. */
+export const getViewer = createServerFn({ method: "GET" }).handler(async () => {
+  const { headers } = getRequest()
+  const session = await auth.api.getSession({ headers })
+  if (!session || session.user.isAnonymous) {
     return null
   }
-  const [users, organizations] = await Promise.all([
-    identity.getUsers?.([actor.userId]),
-    listOrganizations(actor.userId)
+  const { id, name, email } = session.user
+  const [organizations, organization, { schedules }] = await Promise.all([
+    auth.api.listOrganizations({ headers }),
+    session.session.activeOrganizationId ? auth.api.getFullOrganization({ headers }) : null,
+    api.scheduling.listSchedules()
   ])
-  const user = users?.[0]
-  const { orgId } = actor
-  const [people, studio] = orgId ? await Promise.all([listPeople(orgId), loadStudio(orgId)]) : [[], null]
-  const now = localNow()
+  const people = organization?.members.map(({ userId, role, user }) => ({ ...user, id: userId, role })) ?? []
   return {
-    id: actor.userId,
-    name: user?.name ?? "You",
-    email: user?.email ?? "",
-    isManager: isManager(actor),
-    organization: organizations.find(({ id }) => id === orgId) ?? null,
-    organizations,
+    id,
+    name,
+    email,
+    /** The organization they're in, or `null` before they have one. */
+    organization: organization && {
+      id: organization.id,
+      name: organization.name,
+      slug: organization.slug,
+      /** Where its booking pages are. */
+      site: await bookingSite(organization.id)
+    },
+    organizations: organizations.map((each) => ({ id: each.id, name: each.name, slug: each.slug })),
     people,
-    toConfirm:
-      studio?.bookings.flatMap(({ dates }) => dates).filter(({ status, end }) => status === "pending" && end > now)
-        .length ?? 0
+    /** The time zone of their hours, or `null` before they have any. */
+    timeZone: schedules.find(({ isDefault }) => isDefault)?.timeZone ?? null
   }
 })
 

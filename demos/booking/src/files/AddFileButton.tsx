@@ -1,6 +1,6 @@
 import { Button } from "@buildkitgg/shadcn"
+import { useFileDialog } from "@mantine/hooks"
 import { UploadIcon } from "lucide-react"
-import { useRef } from "react"
 
 interface AddFileButtonProps {
   label: string
@@ -8,24 +8,12 @@ interface AddFileButtonProps {
 }
 
 export function AddFileButton({ label, onAdd }: AddFileButtonProps) {
-  const input = useRef<HTMLInputElement>(null)
+  // It starts empty each time, so picking the same file again counts as a change.
+  const { open } = useFileDialog({ resetOnOpen: true, onChange: (files) => files?.length && onAdd([...files]) })
   return (
-    <>
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        onChange={(event) => {
-          onAdd([...(event.target.files ?? [])])
-          // So picking the same file again counts as a change.
-          event.target.value = ""
-        }}
-      />
-      <Button variant="outline" size="sm" onClick={() => input.current?.click()}>
-        <UploadIcon />
-        {label}
-      </Button>
-    </>
+    <Button variant="outline" size="sm" onClick={open}>
+      <UploadIcon />
+      {label}
+    </Button>
   )
 }

@@ -1,45 +1,64 @@
-import type { ClassDetails } from "../scheduling/host.functions"
-import type { Weekday } from "../scheduling/types"
+import { addDays, addWeeks, format, startOfDay } from "date-fns"
+import { isoDate } from "../lib/dates"
+import type { Series } from "../lib/scheduling"
+import { weekdayOf, type Weekday } from "../lib/weekdays"
 
-/** What the class form holds. */
-export interface ClassDraft {
+/** What a class's form holds. Its fields have text, so numbers are text here too. */
+export interface ClassValues {
   title: string
+  description: string
   hostId: string
-  location: string
-  capacity: number
-  bookedAsWhole: boolean
+  place: string
+  capacity: string
   question: string
   hasWaitlist: boolean
-  days: Weekday[]
+  // The rest is only for a new class.
+  first: Date
+  last: Date
+  /** The days it's on, next to the first date's. */
+  otherDays: Weekday[]
   startsAt: string
-  endsAt: string
-  from: string
-  until: string
-  skip: { from: string; to: string } | null
+  durationMinutes: string
+  signUpFor: "date" | "class"
 }
 
-/** The parts of a class that stay the same on every date. */
-export function detailsOf({ title, hostId, location, capacity, question, hasWaitlist }: ClassDraft) {
-  return { title, hostId, location, capacity, question, hasWaitlist }
-}
-
-/** A saved class as the form holds it. Its dates change on its own page, so the form leaves them alone. */
-export function draftOf(series: ClassDetails): ClassDraft {
-  const { title, hostId, location, capacity, bookedAsWhole, question, hasWaitlist, dates } = series
-  const start = dates[0]?.start ?? ""
+export function valuesOf(series: Series | null, ownId: string): ClassValues {
+  const today = startOfDay(new Date())
   return {
-    title,
-    hostId,
-    location,
-    capacity,
-    bookedAsWhole,
-    question: question ?? "",
-    hasWaitlist,
-    days: [],
-    startsAt: start.slice(11),
-    endsAt: dates[0]?.end.slice(11) ?? "",
-    from: start.slice(0, 10),
-    until: start.slice(0, 10),
-    skip: null
+    title: series?.title ?? "",
+    description: series?.description ?? "",
+    hostId: series?.hosts[0]?.userId ?? ownId,
+    place: series?.data?.place ?? "",
+    capacity: String(series?.capacity ?? 10),
+    question: series?.data?.question ?? "",
+    hasWaitlist: series ? series.waitlist !== null : true,
+    first: addDays(today, 7),
+    last: addWeeks(today, 9),
+    otherDays: [],
+    startsAt: "18:00",
+    durationMinutes: "60",
+    signUpFor: "date"
   }
 }
+
+/** What scheduling keeps of it, for all of its dates. */
+export function settingsOf(values: ClassValues) {
+  const { title, description, hostId, place, capacity, question, hasWaitlist } = values
+  return {
+    title,
+    description: description || null,
+    hosts: [{ userId: hostId }],
+    location: place,
+    capacity: Number(capacity),
+    // Whoever gets a seat hears it by email, and has an hour to take it.
+    waitlist: hasWaitlist ? { mustConfirm: true, confirmWithin: 60 } : null,
+    data: { place, question }
+  }
+}
+
+/** When a new class is: every week on some days, until a date. */
+export const datesOf = ({ first, last, otherDays, startsAt, durationMinutes }: ClassValues) => ({
+  startTime: `${isoDate(first)}T${startsAt}`,
+  durationMinutes: Number(durationMinutes),
+  recurrence: `FREQ=WEEKLY;BYDAY=${[weekdayOf(first), ...otherDays].join(",")};UNTIL=${format(last, "yyyyMMdd")}`
+})

@@ -258,6 +258,14 @@
   color: var(--muted-foreground);
 }
 
+/* A list with a search looks like the lists without one. */
+.combobox-button[data-slot] {
+  justify-content: space-between;
+  width: 100%;
+  padding-inline: 0.625rem 0.5rem;
+  font-weight: 400;
+}
+
 [data-slot="checkbox-indicator"] svg {
   width: 0.75rem;
   height: 0.75rem;
@@ -367,16 +375,6 @@
 
 .month-calendar .rdp-selected button {
   font-weight: 500;
-}
-
-/* Dates that come with the chosen one, such as the same day in the next weeks. */
-.calendar-also button,
-td.calendar-also {
-  border-radius: 0.5rem;
-  background-color: var(--brand-soft);
-  color: var(--brand-soft-foreground);
-  font-weight: 500;
-  opacity: 1;
 }
 
 .time-list {
