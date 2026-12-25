@@ -546,11 +546,16 @@ as much history it takes just as long:
 | The list of classes, 50 on a page                                               | 8 ms               |
 | All 52 dates of one class                                                       | 9 ms               |
 | A week of the timetable, 50 on a page                                           | 12 ms              |
+| The bookings of one class                                                       | 72 ms              |
+| Someone's own bookings, and those of a host with 5,200 people ahead             | 17 ms and 190 ms   |
 | Making a class of 52 dates, and one with no end and 260 dates in the first year | 23 ms and 69 ms    |
 | Signing up for all 52 dates                                                     | 13 ms              |
 | Inviting 19 people to 52 dates, which is one call                               | 95 ms              |
 | Moving 52 dates with their people, and cancelling them                          | 110 ms and 40 ms   |
-| Moving a class of 365 dates with 990 people in each, which is 361,000 rows      | 44 s, in 361 parts |
+| Moving a class of 365 dates with 990 people in each, which is 361,000 rows      | 70 s, in 361 parts |
+
+That's with the database's statistics, which PostgreSQL and MySQL gather by themselves. SQLite and D1 only have them
+once `PRAGMA optimize` has run. Without them most calls take as long, and signing up for all 52 dates takes 170 ms.
 
 **Before that, a prototype** made all of these but `eventSeriesHost`, `resource` and the three that link to it, and ran
 the same kind of test for what comes later.
