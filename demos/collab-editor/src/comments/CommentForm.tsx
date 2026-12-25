@@ -2,6 +2,7 @@ import { useAttachmentSettings, useDraftAttachments } from "@better-apps/attachm
 import { Button, FieldError } from "@buildkitgg/shadcn"
 import { AtSignIcon, PaperclipIcon } from "lucide-react"
 import { useRef, useState, type DragEvent, type FormEvent } from "react"
+import { flushSync } from "react-dom"
 import type { AttachmentTypes } from "../appTypes"
 import { alerts } from "../ui"
 import { DraftField } from "./DraftField"
@@ -21,6 +22,8 @@ interface CommentFormProps {
   /** The comment to change. A new one starts empty. */
   initial?: string
   startsFocused?: boolean
+  /** It goes away once it's posted. Until then it keeps its words, and takes no more. */
+  closesAfter?: boolean
   /** Posts what was written, and returns the comment's id. */
   post(body: string): Promise<string>
   /** Runs once it's posted, with its files. */
@@ -30,7 +33,8 @@ interface CommentFormProps {
 
 /** Where a comment is written, with people to mention, files and emojis. Files can be dropped on it or pasted. */
 export function CommentForm(props: CommentFormProps) {
-  const { label, placeholder, action, target, initial = "", startsFocused = false, post, onDone, onCancel } = props
+  const { label, placeholder, action, target, initial = "", startsFocused = false, closesAfter = false } = props
+  const { post, onDone, onCancel } = props
   const editor = useDraftEditor({ label, placeholder, initial, startsFocused })
   const isEmpty = useIsEmpty(editor)
   const files = useDraftAttachments<AttachmentTypes>("comments.comment")
@@ -52,7 +56,7 @@ export function CommentForm(props: CommentFormProps) {
     }
     setPosting(true)
     setError(null)
-    if (isNew) {
+    if (!closesAfter) {
       // The comment shows at once. If the server refuses it, it goes again and its words come back here.
       editor.commands.clearContent(true)
     }
@@ -61,9 +65,17 @@ export function CommentForm(props: CommentFormProps) {
       await attach(commentId)
       onDone()
     } catch (problem) {
-      setError(reasonOf(problem))
-      if (isNew && !editor.isDestroyed) {
-        putBack(editor, body)
+      // Right away, since a form that takes nothing doesn't take the focus either.
+      flushSync(() => {
+        setError(reasonOf(problem))
+        setPosting(false)
+      })
+      if (!editor.isDestroyed) {
+        if (closesAfter) {
+          editor.commands.focus()
+        } else {
+          putBack(editor, body)
+        }
       }
     }
     setPosting(false)
@@ -106,6 +118,7 @@ export function CommentForm(props: CommentFormProps) {
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <form
       className="comment-form"
+      inert={closesAfter && isPosting}
       onSubmit={(event: FormEvent) => {
         event.preventDefault()
         void submit()

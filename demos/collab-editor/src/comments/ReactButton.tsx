@@ -1,18 +1,16 @@
-import { useSubjectReactions } from "@better-apps/reactions/react"
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@buildkitgg/shadcn"
 import { SmilePlusIcon } from "lucide-react"
 import { useState } from "react"
-import type { ReactionTypes } from "../appTypes"
-import { commentSubject, reactionEmojis, type Emoji } from "./reactionEmojis"
+import { reactionEmojis, type CommentReactionsState, type Emoji } from "./reactionEmojis"
 
 interface ReactButtonProps {
   commentId: string
+  reactions: CommentReactionsState
   onReact(): void
 }
 
 /** Picks a reaction. Everyone has one for each comment, so it's gone until they take theirs back. */
-export function ReactButton({ commentId, onReact }: ReactButtonProps) {
-  const { reactions, state, toggle } = useSubjectReactions<ReactionTypes>(commentSubject(commentId))
+export function ReactButton({ commentId, reactions: { reactions, state, toggle }, onReact }: ReactButtonProps) {
   const [isOpen, setOpen] = useState(false)
   if (state !== "ready" || reactions.some(({ reacted }) => reacted)) {
     return null

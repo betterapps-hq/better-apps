@@ -68,7 +68,11 @@ export function ThreadCard({ thread, comments: { announce, openThread }, areRows
       <ul className="messages">
         {comments.map((comment) => (
           <li key={comment.id}>
-            <Message comment={comment} users={users} viewer={viewer} threadId={thread.id} onChange={announce} />
+            {comment.deletedAt ? (
+              <p className="quiet message">This comment was deleted.</p>
+            ) : (
+              <Message comment={comment} users={users} viewer={viewer} threadId={thread.id} onChange={announce} />
+            )}
           </li>
         ))}
       </ul>

@@ -1,6 +1,10 @@
+import type { SubjectReactionsResult } from "@better-apps/reactions/react"
 import type { ReactionTypes } from "../appTypes"
 
 export type Emoji = ReactionTypes["emoji"]
+
+/** A comment's reactions, shared by the button that adds one and the list that shows them. */
+export type CommentReactionsState = SubjectReactionsResult<Emoji>
 
 /** The reactions, in the order they show, with names for screen readers. */
 export const reactionEmojis = [

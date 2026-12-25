@@ -1,11 +1,12 @@
-import { useReactors, useSubjectReactions } from "@better-apps/reactions/react"
+import { useReactors } from "@better-apps/reactions/react"
 import { FieldError, Tooltip, TooltipContent, TooltipTrigger } from "@buildkitgg/shadcn"
 import type { ReactionTypes } from "../appTypes"
 import { listNames } from "../people/listNames"
-import { commentSubject, reactionEmojis, type Emoji } from "./reactionEmojis"
+import { commentSubject, reactionEmojis, type CommentReactionsState, type Emoji } from "./reactionEmojis"
 
 interface CommentReactionsProps {
   commentId: string
+  reactions: CommentReactionsState
   canReact: boolean
   onReact(): void
 }
@@ -14,8 +15,8 @@ interface CommentReactionsProps {
  * The reactions people gave a comment. A press on the viewer's own takes it back. Once they have one, the others only
  * say who they're from.
  */
-export function CommentReactions({ commentId, canReact, onReact }: CommentReactionsProps) {
-  const { reactions, writeError, toggle, isPending } = useSubjectReactions<ReactionTypes>(commentSubject(commentId))
+export function CommentReactions({ commentId, reactions: state, canReact, onReact }: CommentReactionsProps) {
+  const { reactions, writeError, toggle, isPending } = state
   const used = reactionEmojis.flatMap(({ emoji, name }) => {
     const reaction = reactions.find((each) => each.emoji === emoji)
     return reaction && reaction.count > 0 ? [{ name, ...reaction, emoji }] : []

@@ -1,8 +1,9 @@
 import { useDeleteComment, useEditComment, type useThread, type Viewer } from "@better-apps/comments/react"
+import { useSubjectReactions } from "@better-apps/reactions/react"
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@buildkitgg/shadcn"
 import { EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
-import type { CommentTypes } from "../appTypes"
+import type { CommentTypes, ReactionTypes } from "../appTypes"
 import { modals } from "../ui"
 import { AuthorLine } from "./AuthorLine"
 import { CommentFiles } from "./CommentFiles"
@@ -10,6 +11,7 @@ import { CommentForm } from "./CommentForm"
 import { CommentReactions } from "./CommentReactions"
 import { CommentText } from "./CommentText"
 import { ReactButton } from "./ReactButton"
+import { commentSubject } from "./reactionEmojis"
 import { reportRefusal } from "./reportRefusal"
 import { useAuthorOf } from "./useAuthorOf"
 
@@ -24,13 +26,14 @@ interface MessageProps {
   onChange(): void
 }
 
-/** One comment in a thread, with its files and reactions. People can change their own. */
+/** A comment in a thread, with its files and reactions. People can change their own. */
 export function Message({ comment, users, viewer, threadId, onChange }: MessageProps) {
   const authorOf = useAuthorOf(users)
   const { mutate: edit } = useEditComment()
   const { mutate: remove } = useDeleteComment()
   const [isEditing, setEditing] = useState(false)
-  const { id: commentId, mine, createdAt, editedAt, deletedAt } = comment
+  const { id: commentId, mine, createdAt, editedAt } = comment
+  const reactions = useSubjectReactions<ReactionTypes>(commentSubject(commentId))
   const body = comment.body as string
   const mayEdit = mine && viewer?.canComment === true
   const mayDelete = mayEdit || viewer?.canModerate === true
@@ -46,14 +49,11 @@ export function Message({ comment, users, viewer, threadId, onChange }: MessageP
     }
   }
 
-  if (deletedAt) {
-    return <p className="quiet message">This comment was deleted.</p>
-  }
   return (
     <article className="message">
       <AuthorLine author={authorOf(comment)} at={createdAt} isEdited={editedAt !== null}>
         <span className="message-tools">
-          {viewer?.canComment && <ReactButton commentId={commentId} onReact={onChange} />}
+          {viewer?.canComment && <ReactButton commentId={commentId} reactions={reactions} onReact={onChange} />}
           {mayDelete && !isEditing && (
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More" />}>
@@ -84,6 +84,7 @@ export function Message({ comment, users, viewer, threadId, onChange }: MessageP
             target={{ threadId }}
             initial={body}
             startsFocused
+            closesAfter
             post={async (changed) => (await edit({ commentId, body: changed })).comment.id}
             onDone={() => {
               setEditing(false)
@@ -95,7 +96,12 @@ export function Message({ comment, users, viewer, threadId, onChange }: MessageP
           <CommentText body={body} users={users} />
         )}
         <CommentFiles commentId={commentId} />
-        <CommentReactions commentId={commentId} canReact={viewer?.canComment === true} onReact={onChange} />
+        <CommentReactions
+          commentId={commentId}
+          reactions={reactions}
+          canReact={viewer?.canComment === true}
+          onReact={onChange}
+        />
       </div>
     </article>
   )
