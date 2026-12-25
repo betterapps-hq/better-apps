@@ -16,7 +16,7 @@ import { isOpenNow, isStaffOf, openEventTypes, readHosts, type OpenEventType } f
 import { freeRanges, freeTimes, requireColleagues } from "./freeTimes.js"
 import { longestAgo, sizeOf, teamOf, withHost } from "./hosting.js"
 import type { Parsed } from "./inputs.js"
-import { readDirectory, type BookedEvent } from "./load.js"
+import { loadPeople, readDirectory, type BookedEvent } from "./load.js"
 import { minute } from "./localTime.js"
 import { holdWithout, hostIds } from "./places.js"
 import { isWithin, type Range } from "./ranges.js"
@@ -29,7 +29,7 @@ import {
   type EventTypeHostRow,
   type EventTypeRow
 } from "./schema.js"
-import { findShared, hasSameHosts, isInWindow, seatsToMove, type Shared } from "./seats.js"
+import { findShared, hasSameHosts, isInWindow, readAlreadyThere, seatsToMove, type Shared } from "./seats.js"
 import { toEventType } from "./views.js"
 
 /** Who hosts, by which of their schedules, and when they last had a turn. */
@@ -112,16 +112,18 @@ type Open = {
   shared: readonly Shared[]
   /** How many seats it takes. */
   seats: number
+  /** How many of those it already has in an event that's there. */
+  seatsIn?: (eventId: string) => number
   asking: Asking
 }
 
 /** The slots of an event type: an event with seats left where there is one, and otherwise a new one. */
 function toSlots({ settings, durationMinutes }: Bookable, open: Open): Slot[] {
-  const { eventTypeId, starts, shared, seats, asking } = open
+  const { eventTypeId, starts, shared, seats, seatsIn = () => 0, asking } = open
   const found = new Map<number, Slot>()
   for (const { event, seats: seatsLeft } of shared) {
     const { startTime, endTime } = event
-    if (seatsLeft >= seats && !found.has(startTime.getTime()) && isInWindow({ event }, asking)) {
+    if (seatsLeft + seatsIn(event.id) >= seats && !found.has(startTime.getTime()) && isInWindow({ event }, asking)) {
       found.set(startTime.getTime(), { startTime, endTime, eventTypeId, seatsLeft })
     }
   }
@@ -175,11 +177,22 @@ async function slotsToMove(
     findShared(engine, hasSeats ? [eventTypeId] : [], time)
   ])
   const asking = { now: engine.now, isStaff: isStaff(standing) }
+  const others = shared.filter((one) => one.event.id !== event.id && hasSameHosts(one.hostIds, hostIds(loaded)))
+  const seats = seatsToMove(loaded, isAlone)
+  // Someone who comes along and is in one of them already takes no other seat there.
+  const nearlyFull = seats > 1 ? others.filter((one) => one.seats < seats).map((one) => one.event.id) : []
+  const people = nearlyFull.length > 0 ? await loadPeople(engine, loaded) : []
+  const thereIn = await readAlreadyThere(
+    engine,
+    nearlyFull,
+    people.filter((one) => one.place.id !== loaded.place.id)
+  )
   return toSlots(bookable, {
     eventTypeId,
     starts: openStarts(bookable, { fixed: hosts, groups: [] }, time, asking),
-    shared: shared.filter((one) => one.event.id !== event.id && hasSameHosts(one.hostIds, hostIds(loaded))),
-    seats: seatsToMove(loaded, isAlone),
+    shared: others,
+    seats,
+    seatsIn: (id) => thereIn(id).count,
     asking
   })
 }

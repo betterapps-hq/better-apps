@@ -1,8 +1,19 @@
 // Events that several people can book: which there are at a time, and how many can still get in.
 import type { Where } from "better-apps"
+import { isAmong, readAlreadyIn } from "./alreadyIn.js"
 import { bookingWindow, type Asking } from "./availability.js"
 import { findIn, isPresent, listSize, type Engine } from "./engine.js"
-import { countWhere, hasRunOut, isIn, loadEvent, requestIn, seatsLeft, type LoadedEvent, type ReadOwn } from "./load.js"
+import {
+  countWhere,
+  hasRunOut,
+  isIn,
+  loadEvent,
+  requestIn,
+  seatsLeft,
+  type LoadedEvent,
+  type Placed,
+  type ReadOwn
+} from "./load.js"
 import { pagesOf } from "./pagesOf.js"
 import type { Range } from "./ranges.js"
 import { attendeeModel, eventModel, type AttendeeRow, type EventRow } from "./schema.js"
@@ -106,6 +117,26 @@ export const hasSameHosts = (a: readonly string[], b: readonly string[]): boolea
 /** How many seats a booking takes when it moves: its own, and one for everyone who comes along with it. */
 export const seatsToMove = ({ crowd, place }: Pick<LoadedEvent, "crowd" | "place">, isAlone: boolean): number =>
   isAlone ? crowd.taken + Number(place === null || !isIn(place)) : 1
+
+/** Who of the people who come along is already in an event that a booking can move to, and how many seats that saves. */
+export type AlreadyThere = { isThere: (one: Placed) => boolean; count: number }
+
+export async function readAlreadyThere(
+  engine: Engine,
+  eventIds: readonly string[],
+  people: readonly Placed[]
+): Promise<(eventId: string) => AlreadyThere> {
+  const knownIn = await readAlreadyIn(
+    engine,
+    eventIds,
+    people.map(({ booking }) => booking)
+  )
+  return (eventId) => {
+    const known = knownIn(eventId)
+    const isThere = ({ booking }: Placed) => isAmong(known, booking)
+    return { isThere, count: people.filter((one) => isIn(one.place) && isThere(one)).length }
+  }
+}
 
 /** Loads an event to join, with who's in it read after its number, and the place that someone has in it already. */
 export async function loadShared(

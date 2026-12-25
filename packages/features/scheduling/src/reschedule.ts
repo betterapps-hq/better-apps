@@ -1,6 +1,5 @@
 // Moving a booking, and a host who asks for another time.
 import { isStaff, type OpenBooking, type ShownBooking } from "./access.js"
-import { readAlreadyIn } from "./alreadyIn.js"
 import { isFree, readOverlaps, teamAt, withBreaks, type Host } from "./availability.js"
 import { byForDate, changeOpened, dateIn, isTheirs, requireTheirs } from "./bookingChange.js"
 import { byStaff, changeEvent, changePlace, logEvent, send, type Draft } from "./change.js"
@@ -46,7 +45,15 @@ import type { Overlap } from "./records.js"
 import { askHost, confirmPlace, endInTheWay } from "./requests.js"
 import { requireStaff } from "./rules.js"
 import { attendeeModel, eventModel, logModel, type EventRow, type LogRow } from "./schema.js"
-import { findShared, hasSameHosts, isInWindow, loadShared, seatsToMove } from "./seats.js"
+import {
+  findShared,
+  hasSameHosts,
+  isInWindow,
+  loadShared,
+  readAlreadyThere,
+  seatsToMove,
+  type AlreadyThere
+} from "./seats.js"
 import { setTimer } from "./timers.js"
 import { toEndedBy, toPlaceStatus } from "./views.js"
 
@@ -67,8 +74,8 @@ async function findToJoin(
   engine: Engine,
   loaded: BookedEvent,
   start: number,
-  { seats, asking }: { seats: number; asking: Asking }
-): Promise<LoadedEvent | null> {
+  { seats, people, asking }: { seats: number; people: readonly Placed[]; asking: Asking }
+): Promise<{ joined: LoadedEvent; isThere: AlreadyThere["isThere"] } | null> {
   const { event, booking } = loaded
   if (event.settings.capacity === null || event.eventTypeId === null) {
     return null
@@ -83,7 +90,14 @@ async function findToJoin(
   if (open.length === 0) {
     refuse({ code: "CLOSED", message: "That time can't be booked now." })
   }
-  const roomy = open.find((one) => (asking.allowConflicts ? one.room : one.seats) >= seats)
+  const thereIn = await readAlreadyThere(
+    engine,
+    open.map((one) => one.event.id),
+    people
+  )
+  const roomy = open.find(
+    (one) => (asking.allowConflicts ? one.room : one.seats) + thereIn(one.event.id).count >= seats
+  )
   if (!roomy) {
     return refuse({ code: "FULL", message: "That time is full. Pick another one." })
   }
@@ -108,9 +122,10 @@ async function findToJoin(
   }
   const { capacity } = joined?.event.settings ?? {}
   const most = asking.allowConflicts ? joined?.crowd.most : capacity
+  const { isThere, count } = (await readAlreadyThere(engine, [roomy.event.id], people))(roomy.event.id)
   // It filled up or moved since it was found.
-  return joined && (most ?? 0) - joined.crowd.taken >= seats
-    ? joined
+  return joined && (most ?? 0) - joined.crowd.taken + count >= seats
+    ? { joined, isThere }
     : refuse({ code: "FULL", message: "That time is full. Pick another one." })
 }
 
@@ -125,6 +140,8 @@ type Move = {
   hold: Awaited<ReturnType<typeof holdWithout>>
   /** The people who were asked along, when they go along too. */
   people: readonly Placed[]
+  /** Whether one of them is already in the event to join. */
+  isThere: AlreadyThere["isThere"]
 }
 
 /** Moves the event itself, when nobody else booked it. */
@@ -151,7 +168,7 @@ async function moveEvent(draft: Draft, loaded: BookedEvent, move: Move): Promise
 /** Moves a booking out of an event, to one that's there or to a new one like it. */
 async function moveOut(draft: Draft, loaded: BookedEvent, move: Move): Promise<BookedEvent> {
   const { event, booking } = loaded
-  const { reason, toJoin, hold, people } = move
+  const { reason, toJoin, hold, people, isThere } = move
   const { eventTypeId, orgId, title, description, timeZone, settings, data } = event
   let there = toJoin
   if (!there) {
@@ -161,16 +178,6 @@ async function moveOut(draft: Draft, loaded: BookedEvent, move: Move): Promise<B
     there = addEvent(draft, copy, hostIds(loaded))
     await giveTurnsFor(draft, there, hostIds(there))
   }
-  const { userIds, emails } =
-    toJoin && people.length > 0
-      ? await readAlreadyIn(
-          draft.engine,
-          toJoin.event.id,
-          people.map((one) => one.booking)
-        )
-      : { userIds: new Set(), emails: new Set() }
-  const isThere = ({ booking: { userId, email } }: Placed) =>
-    (userId !== null && userIds.has(userId)) || (email !== null && emails.has(email))
   const moved = movePlaces(draft, loaded, there, { people, isThere, reason })
   const left: LoadedEvent = { ...loaded, place: null, booking: null }
   if (hold) {
@@ -215,8 +222,8 @@ async function move(
           ? request.proposedEndTime.getTime()
           : start + usual.durationMinutes * minute
       // A host can propose another length at the same start.
-      const isThere = start === event.startTime.getTime() && (!isProposed || end === event.endTime.getTime())
-      if (event.status === "scheduled" && isIn(place) && isThere) {
+      const isSameTime = start === event.startTime.getTime() && (!isProposed || end === event.endTime.getTime())
+      if (event.status === "scheduled" && isIn(place) && isSameTime) {
         return []
       }
       const refusal = whyNotReschedule(loaded, { now, isStaff: isStaffAsking })
@@ -232,7 +239,9 @@ async function move(
       const hold = event.status === "scheduled" ? await holdWithout(engine, loaded, [loaded]) : null
       const isAlone = hold === null
       const people = isAlone ? (await loadPeople(engine, loaded)).filter((one) => one.place.id !== place.id) : []
-      const toJoin = await findToJoin(engine, loaded, start, { seats: seatsToMove(loaded, isAlone), asking })
+      const found = await findToJoin(engine, loaded, start, { seats: seatsToMove(loaded, isAlone), people, asking })
+      const toJoin = found?.joined ?? null
+      const isThere = found?.isThere ?? (() => false)
       let current: Awaited<ReturnType<typeof readHostDays>> = []
       if (!toJoin) {
         const busy = withBreaks(start, end, event.settings)
@@ -270,7 +279,7 @@ async function move(
         previousStartTime: event.startTime,
         previousEndTime: event.endTime
       }
-      const plan: Move = { ...time, reason, isByBooker, toJoin, hold, people }
+      const plan: Move = { ...time, reason, isByBooker, toJoin, hold, people, isThere }
       const staysInEvent = isAlone && !toJoin
       const moved = await (staysInEvent ? moveEvent : moveOut)(draft, loaded, plan)
       const { event: there } = moved

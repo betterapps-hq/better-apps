@@ -28,7 +28,8 @@ Every time is London time. The real feature gives each person's hours their own 
 ## People and roles
 
 People belong to organizations, and everything belongs to one organization. Someone in several switches between them
-from the menu at the top of the sidebar. Someone new names their organization when they create an account, and owns it.
+from the menu at the top of the sidebar, and makes another there. Someone new names their organization when they create
+an account. Whoever makes an organization owns it.
 
 | Who             | Can                                                                                                         |
 | --------------- | ----------------------------------------------------------------------------------------------------------- |
