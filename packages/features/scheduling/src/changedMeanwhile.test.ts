@@ -84,7 +84,7 @@ async function atEachMoment(scene: (club: Club) => Promise<{ isMade: boolean }>,
     const club = await openClass(moment, settings)
     ;({ isMade } = await scene(club))
     expect(club.test.errors).toEqual([])
-    checkEverything(club.test)
+    await checkEverything(club.test)
   }
   // Fewer would mean that the change was never in between.
   expect(moment).toBeGreaterThan(8)

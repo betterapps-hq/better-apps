@@ -13,6 +13,7 @@ import {
   weekdays
 } from "../test/app.js"
 import type { TestApp } from "../test/app.js"
+import { isSqlite } from "../test/databases.js"
 
 stopTheClock()
 
@@ -258,18 +259,21 @@ describe("getAvailability", () => {
 
   const isByIndex = (plan: string) => /USING (COVERING )?INDEX/.test(plan) && !plan.includes("SCAN")
 
-  it("finds everything by an index, and only what's on around that time, so years of events don't slow it down", async () => {
-    const test = setup()
-    const { id: eventTypeId } = await openForBooking(test)
-    const plans = await plansOf(test.database, async () => {
-      await test.api.getAvailability({ eventTypeId, ...tuesday }, guest)
-      await test.api.getAvailability({ userIds: ["maya", "theo"], ...tuesday }, test.as("maya"))
-    })
-    expect(plans.filter((plan) => !isByIndex(plan))).toEqual([])
-    const people = plans.filter((plan) => plan.includes("eventAttendee"))
-    expect(people).toHaveLength(3)
-    expect(people.filter((plan) => !plan.includes("startTime>? AND startTime<?"))).toEqual([])
-  })
+  it.skipIf(!isSqlite)(
+    "finds everything by an index, and only what's on around that time, so years of events don't slow it down",
+    async () => {
+      const test = setup()
+      const { id: eventTypeId } = await openForBooking(test)
+      const plans = await plansOf(test.database, async () => {
+        await test.api.getAvailability({ eventTypeId, ...tuesday }, guest)
+        await test.api.getAvailability({ userIds: ["maya", "theo"], ...tuesday }, test.as("maya"))
+      })
+      expect(plans.filter((plan) => !isByIndex(plan))).toEqual([])
+      const people = plans.filter((plan) => plan.includes("eventAttendee"))
+      expect(people).toHaveLength(3)
+      expect(people.filter((plan) => !plan.includes("startTime>? AND startTime<?"))).toEqual([])
+    }
+  )
 
   it("counts the seats of a class from its own events around that time", async () => {
     const test = setup()

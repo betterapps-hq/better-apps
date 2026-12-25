@@ -14,20 +14,16 @@ import {
   visitor,
   type TestApp
 } from "../test/app.js"
-import { checkEverything } from "../test/check.js"
+import { checkEverything, tables } from "../test/check.js"
 
 stopTheClock()
 
 const dayAt = (day: number, time = "10:00") => at(`2027-01-${String(day).padStart(2, "0")}T${time}`)
 
 /** Everything in the database, as text, to look for someone in. A booking's `key` is random, and can spell a name. */
-function everything({ database }: Pick<TestApp, "database">, tables = /./): string {
-  const names = database.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
-    name: string
-  }[]
-  const wanted = names.filter(({ name }) => tables.test(name))
-  const rows = wanted.map(({ name }) => database.sqlite.prepare(`SELECT * FROM "${name}"`).all())
-  return JSON.stringify(rows, (column, value: unknown) => (column === "key" ? undefined : value))
+async function everything({ models, rows }: Pick<TestApp, "models" | "rows">, wanted = /./): Promise<string> {
+  const all = await Promise.all(models.filter((model) => wanted.test(model)).map(rows))
+  return JSON.stringify(all, (column, value: unknown) => (column === "key" ? undefined : value))
 }
 
 /** Calls it until it's done, each time with D1's 50 queries. */
@@ -102,7 +98,7 @@ describe("removeUser", () => {
       status: "scheduled",
       hosts: []
     })
-    expect(everything(test).replace(/"payload":"(?:[^"\\]|\\.)*"/g, "")).not.toContain("maya")
+    expect((await everything(test)).replace(/"payload":"(?:[^"\\]|\\.)*"/g, "")).not.toContain("maya")
   })
 
   it("keeps what's in other organizations, and never gives a number out twice", async () => {
@@ -113,13 +109,13 @@ describe("removeUser", () => {
     await test.api.book({ eventTypeId: atStudio.id, startTime: dayAt(5), ...visitor }, guest)
     await finish(test, async () => test.api.removeUser({ userId: "both", orgId: "acme" }))
     await test.forget()
-    expect(everything(test, /log$/i)).toContain('"updated"')
-    expect(everything(test, /log$/i)).not.toContain("both")
+    expect(await everything(test, /log$/i)).toContain('"updated"')
+    expect(await everything(test, /log$/i)).not.toContain("both")
     expect((await test.api.listSchedules({ userId: "both" })).schedules).toHaveLength(1)
     const again = await openForBooking(test, {}, { hostId: "both" })
     const { events } = await test.api.book({ eventTypeId: again.id, startTime: dayAt(5), ...visitor }, guest)
     expect(events[0]?.hosts[0]?.userId).toBe("both")
-    const attendees = everything(test)
+    const attendees = await everything(test)
     expect(attendees).toMatch(/"busy_?[nN]umber":2/)
   })
 })
@@ -245,7 +241,7 @@ describe("a class with very many people", () => {
     const count = (type: string) => types.filter((other) => other === type).length
     expect([count("event.removed"), count("booking.removed"), count("organization.removed")]).toEqual([1, 250, 1])
     // Only their last numbers are left.
-    expect(everything(test, /eventAttendee/)).not.toContain(event.id)
+    expect(await everything(test, /eventAttendee/)).not.toContain(event.id)
   })
 })
 
@@ -279,7 +275,7 @@ describe("a class that repeats", () => {
     expect(of("booking.removed")).toHaveLength(2)
     expect(of("series.removed")).toHaveLength(2)
     expect(of("series.removed")).toContainEqual({ seriesId, orgId: "acme" })
-    expect(everything(test, /eventSeries|scheduledEvent|^.*booking$/i)).toBe("[[],[],[],[],[]]")
+    expect(await everything(test, /eventSeries|scheduledEvent|^.*booking$/i)).toBe("[[],[],[],[],[]]")
     // Its timer finds nothing to do.
     test.errors.length = 0
     await test.goTo(dayAt(29))
@@ -297,7 +293,7 @@ describe("a class that repeats", () => {
     const { events } = await test.api.listEvents({ seriesId, direction: "desc", limit: 1 }, test.as("ada"))
     expect(events[0]?.startTime).toEqual(at("2028-01-18T18:00"))
     expect(events[0]?.hosts.map(({ userId }) => userId)).toEqual(["theo"])
-    expect(everything(test, /eventSeries|scheduledEvent|log$/i)).not.toContain("maya")
+    expect(await everything(test, /eventSeries|scheduledEvent|log$/i)).not.toContain("maya")
   })
 
   it("lets go of someone with hundreds of dates, a part at a time", async () => {
@@ -313,7 +309,7 @@ describe("a class that repeats", () => {
     await test.forget()
     await finish(test, async () => test.api.removeUser({ userId: "sam" }))
     expect(await test.sent("booking.cancelled")).toHaveLength(2)
-    expect(everything(test, /eventAttendee|booking$/i)).not.toContain("sam")
+    expect(await everything(test, /eventAttendee|booking$/i)).not.toContain("sam")
     const { events } = await test.api.listEvents({ seriesId: all[0]!, limit: 100 }, test.as("ada"))
     expect(events).toHaveLength(100)
     expect(events.every(({ coming }) => coming === 0)).toBe(true)
@@ -326,7 +322,7 @@ describe("a class that repeats", () => {
     await finish(test, async () => test.api.moveUser({ fromUserId: "anon", toUserId: "nina" }))
     const { bookings } = await test.api.listBookings({}, test.as("nina"))
     expect(bookings).toHaveLength(1)
-    expect(everything(test, /eventAttendee|booking$/i)).not.toContain('"anon"')
+    expect(await everything(test, /eventAttendee|booking$/i)).not.toContain('"anon"')
   })
 })
 
@@ -371,8 +367,8 @@ describe("a class that's booked as a whole", () => {
     expect((await test.api.getSeries({ seriesId }, maya)).series.seatsLeft).toBe(1)
     await finish(test, async () => test.api.removePerson({ id: visitor.email }))
     await test.app.deliverEvents()
-    expect(everything(test, /eventAttendee|booking$|log$/i)).not.toMatch(/sam|private|client/i)
-    checkEverything(test)
+    expect(await everything(test, /eventAttendee|booking$|log$/i)).not.toMatch(/sam|private|client/i)
+    await checkEverything(test)
   })
 
   it("doesn't come back for them when it was cancelled, or gets more dates once it's over", async () => {
@@ -389,17 +385,17 @@ describe("a class that's booked as a whole", () => {
       await test.forget()
       await finish(test, async () => test.api.removeUser({ userId: "sam" }))
       expect(await test.sent("booking.cancelled")).toEqual([])
-      expect(everything(test, /eventAttendee|booking$/i)).not.toContain("sam")
+      expect(await everything(test, /eventAttendee|booking$/i)).not.toContain("sam")
     }
     vi.setSystemTime(at("2027-01-04T08:00"))
     const [event] = await last(cancelled)
     await cancelled.test.api.updateEvent({ eventId: event!.id, status: "scheduled" }, cancelled.maya)
     expect((await last(cancelled)).map(({ coming }) => coming)).toEqual([0, 0, 0])
-    checkEverything(cancelled.test)
+    await checkEverything(cancelled.test)
     vi.setSystemTime(dayAt(25))
     await over.test.api.updateSeries({ seriesId: over.seriesId, recurrence: "FREQ=WEEKLY;COUNT=6" }, over.maya)
     expect((await last(over)).map(({ coming }) => coming)).toEqual([0, 0, 0, 1, 1, 1])
-    checkEverything(over.test)
+    await checkEverything(over.test)
   })
 
   it("lets go of a request that ran out before anyone was told", async () => {
@@ -409,8 +405,8 @@ describe("a class that's booked as a whole", () => {
     await finish(test, async () => test.api.removeUser({ userId: "sam" }))
     await test.app.deliverEvents()
     expect((await test.sent()).filter(({ type }) => /cancelled|declined/.test(type))).toHaveLength(1)
-    expect(everything(test, /eventAttendee|booking$/i)).not.toContain("sam")
-    checkEverything(test)
+    expect(await everything(test, /eventAttendee|booking$/i)).not.toContain("sam")
+    await checkEverything(test)
   })
 
   it("clears who let nobody in", async () => {
@@ -421,8 +417,8 @@ describe("a class that's booked as a whole", () => {
     expect((await test.api.getBooking({ bookingId: booking.id }, maya)).booking.endedBy?.userId).toBe("theo")
     await finish(test, async () => test.api.removeUser({ userId: "theo", orgId: "acme" }))
     await test.app.deliverEvents()
-    expect(everything(test, /eventAttendee|booking$/i)).not.toMatch(/ended\w+":"theo"/i)
-    expect(everything(test, /log$/i)).not.toContain("theo")
+    expect(await everything(test, /eventAttendee|booking$/i)).not.toMatch(/ended\w+":"theo"/i)
+    expect(await everything(test, /log$/i)).not.toContain("theo")
   })
 
   it("moves to another account, also after it was given up", async () => {
@@ -434,8 +430,8 @@ describe("a class that's booked as a whole", () => {
     await finish(test, async () => test.api.moveUser({ fromUserId: "anon", toUserId: "nina" }))
     const statuses = (await test.api.listBookings({}, test.as("nina"))).bookings.map(({ booking }) => booking.status)
     expect(statuses.sort()).toEqual(["cancelled", "confirmed"])
-    expect(everything(test, /eventAttendee|booking$/i)).not.toContain('"anon"')
-    checkEverything(test)
+    expect(await everything(test, /eventAttendee|booking$/i)).not.toContain('"anon"')
+    await checkEverything(test)
   })
 })
 
@@ -450,11 +446,10 @@ describe("someone's numbers", () => {
     const { id: eventTypeId } = await openForBooking(test)
     const { id: elsewhere } = await openForBooking(test, {}, { hostId: "hal" })
     const sam = test.as("sam")
-    const numbers = () =>
-      test.database.sqlite
-        .prepare(`SELECT "busyNumber" FROM "eventAttendee" WHERE "userId" = 'sam' AND "busyNumber" > 0 ORDER BY 1`)
-        .all()
-        .map(({ busyNumber }) => busyNumber)
+    const numbers = async () =>
+      (await tables(test)).places
+        .flatMap(({ userId, busyNumber }) => (userId === "sam" && busyNumber !== null ? [busyNumber] : []))
+        .sort((a, b) => a - b)
     const book = async (id: string, day: number) => {
       const { booking, events } = await test.api.book({ eventTypeId: id, startTime: dayAt(day) }, sam)
       return { bookingId: booking.id, eventId: events[0]!.id }
@@ -464,14 +459,14 @@ describe("someone's numbers", () => {
     await test.api.rescheduleBooking({ ...other, startTime: dayAt(7) }, sam)
     await book(eventTypeId, 8)
     await test.api.rescheduleBooking({ ...first, startTime: dayAt(11) }, sam)
-    const taken = numbers()
+    const taken = await numbers()
     expect(taken).toEqual([1, 2, 3, 4, 5])
     // Someone who read the second just now could otherwise take the third, without seeing where that one moved to.
     await finish(test, async () => remove[call](test))
-    expect(numbers()).toEqual(taken)
+    expect(await numbers()).toEqual(taken)
     // An hour later nobody can be that slow, and only the last is needed.
     vi.setSystemTime(at("2027-01-04T09:01"))
     await test.api.rescheduleBooking({ ...other, startTime: dayAt(12) }, sam)
-    expect(numbers()).toEqual([2, 6])
+    expect(await numbers()).toEqual([2, 6])
   })
 })

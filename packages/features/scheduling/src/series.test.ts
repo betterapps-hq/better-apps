@@ -53,7 +53,7 @@ describe("a class that repeats", () => {
       new Set([90 * 60_000])
     )
     expect(events.every(({ hosts }) => hosts.length === 1 && hosts[0]?.userId === "maya")).toBe(true)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("sends one message with all of its dates", async () => {
@@ -118,7 +118,7 @@ describe("a class that repeats", () => {
     expect(await make({ recurrence: "FREQ=DAILY;UNTIL=20290101" })).toEqual(["recurrence"])
     expect(await make({ recurrence: undefined, bookedAsWhole: true })).toEqual(["bookedAsWhole"])
     expect(await make({ recurrence: "FREQ=DAILY;COUNT=365" })).toBeNull()
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("asks the app's rule about the series, before it has an id", async () => {
@@ -188,7 +188,7 @@ describe("one date of a class", () => {
       lastStartTime: later,
       startTime: firstTuesday
     })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can be cancelled alone, and the class ends with its last one", async () => {
@@ -203,14 +203,14 @@ describe("one date of a class", () => {
     expect(viewer.canBook).toBe(false)
     expect((await test.api.listSeries({}, maya)).series).toEqual([])
     expect((await test.api.listSeries({ status: "cancelled" }, maya)).series.map(({ id }) => id)).toEqual([seriesId])
-    checkEverything(test)
+    await checkEverything(test)
     await test.api.updateEvent({ eventId: events[1]!.id, status: "scheduled" }, maya)
     expect((await see()).series).toMatchObject({
       status: "scheduled",
       firstStartTime: events[1]!.startTime,
       lastStartTime: events[1]!.startTime
     })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can be booked on its own", async () => {
@@ -247,7 +247,7 @@ describe("a class with no end", () => {
     })
     expect(await test.sent("series.extended")).toMatchObject([{ data: { eventIds: [after.at(-1)!.id] } }])
     expect((await see()).series.lastStartTime).toEqual(at("2028-01-11T23:00"))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("catches up after its timer didn't run for a while, and leaves out what has passed", async () => {
@@ -261,7 +261,7 @@ describe("a class with no end", () => {
       at("2028-02-01T23:00")
     ])
     expect(events.at(-1)!.startTime).toEqual(at("2029-01-30T23:00"))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("starts with one date when it begins later than that", async () => {
@@ -269,7 +269,7 @@ describe("a class with no end", () => {
     expect(await dates({ from: at("2027-01-01T00:00") })).toHaveLength(1)
     await test.goTo(at("2027-06-20T12:00"))
     expect(await dates()).toHaveLength(2)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("goes on after its dates were cancelled", async () => {
@@ -279,7 +279,7 @@ describe("a class with no end", () => {
     expect((await see()).series.status).toBe("cancelled")
     await test.app.deliverEvents()
     expect((await see()).series).toMatchObject({ status: "scheduled", firstStartTime: at("2028-01-05T23:00") })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("always has its next date, however far ahead that is", async () => {

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test"
 import { colleagues, everyDay, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
 import { modelOf, type ModelEvent, type ModelEventType, type ModelSchedule } from "../test/model.js"
-import { chance, compare, places, someHours, someSchedule } from "../test/random.js"
+import { chance, compare, places, seedsFor, someHours, someSchedule } from "../test/random.js"
 import { SchedulingError } from "./errors.js"
 
 stopTheClock()
@@ -821,13 +821,13 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   await test.app.deliverEvents()
   // The server puts people on events over what they have, and takes seats away from under them.
   const everyEvent = new Set(meetings.map(({ id }) => id))
-  checkEverything(test, { all: everyEvent, over: everyEvent, crowded: everyEvent })
+  await checkEverything(test, { all: everyEvent, over: everyEvent, crowded: everyEvent })
   compare(`seed ${seed}: errors`, test.errors, [])
 }
 
 describe("random classes", () => {
   // `SEEDS=500 FIRST=1000 vp test run src/stressSeats.test.ts` tries others.
-  const [first, seeds] = [Number(process.env["FIRST"] ?? 1), Number(process.env["SEEDS"] ?? 40)]
+  const { first, seeds } = seedsFor(40)
 
   it("have the seats, people and times that a second calculation says", async () => {
     const counts: Record<string, number> = {}

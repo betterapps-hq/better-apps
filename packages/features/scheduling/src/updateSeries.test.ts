@@ -102,7 +102,7 @@ describe("changing a class", () => {
     const { series } = await update({ startTime: "2027-03-27T20:00" })
     expect(series.recurrence).toBe("FREQ=DAILY;COUNT=3")
     expect(await starts()).toEqual(["03-27T20:00", "03-28T19:00", "03-29T19:00"])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("starts at the second of two times that are both 1:30, when a host picks that one", async () => {
@@ -126,7 +126,7 @@ describe("changing a class", () => {
     expect(await starts()).toEqual(nights)
     const { series } = await test.api.getSeries({ seriesId }, maya)
     expect(series).toMatchObject({ recurrence: "FREQ=DAILY;COUNT=3", startTime: new Date(second) })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("lets everyone cancel late once a host has moved it, until they say yes to the new time", async () => {
@@ -227,7 +227,7 @@ describe("changing a class", () => {
       bookingId: one.booking.id,
       eventIds: [ids[2]]
     })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("reaches one date and the later ones, and the dates that are added after", async () => {
@@ -240,7 +240,7 @@ describe("changing a class", () => {
     const { events } = await test.api.listEvents({ seriesId, direction: "desc", limit: 1 }, maya)
     expect(ids).not.toContain(events[0]?.id)
     expect(events[0]).toMatchObject({ location: "Hall 2", capacity: 5 })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("leaves alone what was changed on one date", async () => {
@@ -256,7 +256,7 @@ describe("changing a class", () => {
     const { event } = await test.api.getEvent({ eventId: ids[3]! }, maya)
     expect(event).toMatchObject({ status: "cancelled", reason: "Snow" })
     expect((await told("series.updated"))[0]?.eventIds).toEqual(ids.filter((id) => id !== ids[3]))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("reaches a date again once it's the same as the series", async () => {
@@ -266,7 +266,7 @@ describe("changing a class", () => {
     await update({ location: "Hall 2" })
     await update({ location: "Hall 3" })
     expect((await dates()).map(({ location }) => location)).toEqual(ids.map(() => "Hall 3"))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("says nothing when nothing changes", async () => {
@@ -275,7 +275,7 @@ describe("changing a class", () => {
     expect(before.series.updatedAt).toEqual(before.series.createdAt)
     expect(await test.sent()).toEqual([])
     expect(await told("series.updated")).toEqual([])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is for its hosts and managers, and asks the app's hook", async () => {
@@ -361,7 +361,7 @@ describe("moving a class", () => {
     const own = await test.api.getBooking({ bookingId: booking.id, key: key! }, guest)
     expect(own.events[2]).toMatchObject({ startTime: at("2027-01-11T19:00"), reason: "The hall is taken" })
     expect((await test.api.getEvent({ eventId: ids[0]! }, maya)).event.startTime).toEqual(at("2027-01-05T18:00"))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("leaves a date where someone moved it, and says where it was planned now", async () => {
@@ -375,7 +375,7 @@ describe("moving a class", () => {
     expect(events[2]).toMatchObject({ startTime: at("2027-01-12T17:00"), originalStartTime: at("2027-01-12T17:00") })
     const [{ events: told1 }] = (await told("series.rescheduled")) as [AboutSeries]
     expect(told1.map(({ id }) => id)).toEqual(ids.filter((id) => id !== ids[1]))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("moves the dates that were cancelled too, without telling anyone", async () => {
@@ -387,11 +387,11 @@ describe("moving a class", () => {
     const { event } = await test.api.getEvent({ eventId: ids[1]! }, maya)
     expect(event).toMatchObject({ status: "cancelled", startTime: at("2027-01-07T17:00") })
     expect((await told("series.rescheduled"))[0]?.people[0]?.eventIds).toEqual(ids.filter((id) => id !== ids[1]))
-    checkEverything(test)
+    await checkEverything(test)
     // It comes back at the new time, with Ann in it.
     const back = await test.api.updateEvent({ eventId: ids[1]!, status: "scheduled" }, maya)
     expect(back.event).toMatchObject({ startTime: at("2027-01-07T17:00"), seatsLeft: 29 })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can last longer, apart from a date with a length of its own", async () => {
@@ -405,7 +405,7 @@ describe("moving a class", () => {
     const [updated, later] = (await test.sent()).map(({ data }) => data as AboutSeries)
     expect(updated?.changed).toEqual(["durationMinutes"])
     expect(later?.events).toHaveLength(7)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("stays at the same moment on its first date in another time zone", async () => {
@@ -424,7 +424,7 @@ describe("moving a class", () => {
       at("2027-03-24T23:00")
     ])
     expect(events.every(({ timeZone }) => timeZone === "Europe/London")).toBe(true)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can only change the time of day when it goes by the month", async () => {
@@ -432,7 +432,7 @@ describe("moving a class", () => {
     expect(await issuesOf(update({ startTime: at("2027-01-06T18:00") }))).toEqual([["startTime"]])
     await update({ startTime: at("2027-01-05T09:00") })
     expect(await starts()).toEqual(["01-05T09:00", "02-02T09:00", "03-02T09:00"])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("goes on at the new days when it has no end", async () => {
@@ -445,7 +445,7 @@ describe("moving a class", () => {
       at("2028-01-19T18:00"),
       at("2028-01-12T18:00")
     ])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("has to be ahead, and at a time that exists", async () => {
@@ -464,7 +464,7 @@ describe("moving a class", () => {
     expect(series).toMatchObject({ startTime: at("2027-01-06T18:00"), firstStartTime: at("2027-01-20T10:00") })
     await test.goTo(at("2027-01-19T10:00"))
     expect(await refusal(update({ startTime: at("2027-01-21T18:00") }))).toBe("CONFLICT")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives people who waited for a yes their place", async () => {
@@ -484,7 +484,7 @@ describe("moving a class", () => {
       events: ids.map((id) => ({ id, status: "confirmed", previousStatus: "pending" })),
       people: [{ name: "Ann" }]
     })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("says what's in the way, and refuses nothing", async () => {
@@ -502,7 +502,7 @@ describe("moving a class", () => {
       { userId: "maya", eventId: lessons[0], title: "Lesson", forEventId: ids[3] },
       { userId: "maya", eventId: ids[7], title: "Epee for beginners", forEventId: ids[4] }
     ])
-    checkEverything(test, { all: new Set(), over: new Set([ids[3]!, ids[4]!]) })
+    await checkEverything(test, { all: new Set(), over: new Set([ids[3]!, ids[4]!]) })
   })
 })
 
@@ -525,7 +525,7 @@ describe("another end", () => {
       series: { lastStartTime: "2027-02-04T18:00:00.000Z" },
       people: []
     })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("cancels the dates that are past it, also one that was moved", async () => {
@@ -547,14 +547,14 @@ describe("another end", () => {
       eventIds: [ids[6], ids[5], ids[7]]
     })
     expect((await told("series.updated"))[0]?.people).toMatchObject([{ name: "Ann", eventIds: ids.slice(0, 5) }])
-    checkEverything(test)
+    await checkEverything(test)
     // Later it goes on after all, with new dates.
     await update({ recurrence: "FREQ=WEEKLY;BYDAY=TU,TH;COUNT=6" })
     expect((await dates()).map(({ id }) => id)).not.toContain(ids[5])
     expect((await test.api.getSeries({ seriesId: series.id }, maya)).series.lastStartTime).toEqual(
       at("2027-01-21T18:00")
     )
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can be none, and go on as time passes", async () => {
@@ -568,7 +568,7 @@ describe("another end", () => {
     await update({ recurrence: "FREQ=WEEKLY;UNTIL=20270201" })
     await test.goTo(at("2027-03-19T00:00"))
     expect((await dates()).filter(({ status }) => status === "scheduled")).toHaveLength(4)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("goes together with a move, and either rule's days", async () => {
@@ -577,7 +577,7 @@ describe("another end", () => {
     expect(await starts()).toEqual(["01-06T18:00", "01-13T18:00", "01-20T18:00", "01-27T18:00"])
     await update({ startTime: at("2027-01-07T18:00"), recurrence: "FREQ=WEEKLY;BYDAY=TH;COUNT=2" })
     expect((await starts()).slice(0, 2)).toEqual(["01-07T18:00", "01-14T18:00"])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can't be other days", async () => {
@@ -615,7 +615,7 @@ describe("who hosts a class", () => {
     // And back again, on the rows they had.
     await update({ hosts: hostedBy("maya", "theo") }, ada)
     expect((await dates()).slice(0, 3).map(({ hosts }) => hosts.length)).toEqual([2, 1, 2])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("takes someone who can manage it with them, and members", async () => {
@@ -628,7 +628,7 @@ describe("who hosts a class", () => {
     expect(series.hosts.map(({ userId }) => userId)).toEqual(["theo"])
     expect(viewer).toMatchObject({ role: null, canManage: false })
     expect((await test.api.getSeries({ seriesId }, test.as("theo"))).viewer.role).toBe("host")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("says what the new ones have on already", async () => {
@@ -639,7 +639,7 @@ describe("who hosts a class", () => {
     )
     const { overlaps } = await update({ hosts: hostedBy("maya", "theo") }, test.as("ada"))
     expect(overlaps).toMatchObject([{ userId: "theo", eventId: event.id, forEventId: ids[2] }])
-    checkEverything(test, { all: new Set(), over: new Set([ids[2]!]) })
+    await checkEverything(test, { all: new Set(), over: new Set([ids[2]!]) })
   })
 })
 
@@ -671,7 +671,7 @@ describe("appointments that repeat", () => {
       at("2027-01-20T20:00"),
       at("2027-01-27T20:00")
     ])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("don't get more dates this way", async () => {
@@ -687,7 +687,7 @@ describe("appointments that repeat", () => {
     await test.api.updateSeries({ seriesId, hosts: hostedBy("theo") })
     const { events } = await test.api.listEvents({ seriesId }, test.as("theo"))
     expect(events.map(({ hosts }) => hosts.map(({ userId }) => userId))).toEqual(events.map(() => ["theo"]))
-    checkEverything(test)
+    await checkEverything(test)
   })
 })
 
@@ -710,7 +710,7 @@ describe("a class with very many people", () => {
     expect(people.map(({ bookingId }) => bookingId).sort()).toEqual(booked.map(({ booking }) => booking.id).sort())
     expect(people.find(({ name }) => name === "Ben")?.eventIds).toEqual([ids[3]])
     expect(people.filter(({ eventIds }) => eventIds.length === 8)).toHaveLength(7)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("goes on with whoever is still in it", async () => {
@@ -746,7 +746,7 @@ describe("a class with very many people", () => {
     expect(late).not.toBe("")
     expect(people.map(({ bookingId }) => bookingId).sort()).toEqual(others.map(({ booking }) => booking.id).sort())
     expect(people.map(({ eventIds }) => eventIds.length).sort()).toEqual([7, 7, 7, 7, 7, 8])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("keeps the places of someone who signs up again before they're reached", async () => {
@@ -780,7 +780,7 @@ describe("a class with very many people", () => {
     expect(again).toEqual(before)
     const { counts } = await test.api.listAttendees({ eventId: ids[0]! }, test.as("maya"))
     expect(counts?.status.confirmed).toBe(people.length)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("keeps an answer to the new time that someone gives before they're reached", async () => {
@@ -817,7 +817,7 @@ describe("a class with very many people", () => {
       const { events } = await test.api.getBooking({ bookingId: booking.id }, test.as(name))
       expect([events[0]!.startTime, events[0]!.canCancel]).toEqual([at("2027-01-28T17:00"), false])
     }
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("takes along people who join while the change is being worked out", async () => {
@@ -843,7 +843,7 @@ describe("a class with very many people", () => {
     await update({ startTime: at("2027-01-05T17:00") })
     await test.sent()
     expect((await dates()).every(({ coming }) => coming === names.length)).toBe(true)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("confirms every request, also when it would have run out before it's reached", async () => {
@@ -873,7 +873,7 @@ describe("a class with very many people", () => {
     expect(await test.sent("booking.declined")).toEqual([])
     const { counts } = await test.api.listAttendees({ eventId: ids[7]! }, maya)
     expect(counts?.status).toMatchObject({ confirmed: names.length, pending: 0, declined: 0 })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("moves within what Cloudflare D1 allows per request", async () => {
@@ -895,6 +895,6 @@ describe("a class with very many people", () => {
     await delivery
     expect(queries).toBeLessThanOrEqual(50)
     expect(result.series.lastStartTime).toEqual(at("2027-12-29T17:00"))
-    checkEverything(test)
+    await checkEverything(test)
   })
 })

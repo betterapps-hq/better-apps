@@ -2,7 +2,7 @@
 // Whatever comes first, nobody waits while there's a seat, nobody is skipped, and everyone hears once about their place.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything, named, tables, type Place } from "../test/check.js"
+import { checkEverything, tables, type Place } from "../test/check.js"
 
 stopTheClock()
 
@@ -72,33 +72,33 @@ async function open(kind: Kind, settings: Partial<NewEvent> = {}, limits: { rows
     isOne ? [event] : (await test.api.listEvents({ seriesId: seriesId!, limit: 10 }, maya)).events
   const refOf = ({ booking, key }: Joined) => ({ bookingId: booking.id, key: key! })
   /** What everyone has on a date, or in the class as a whole. */
-  const has = (eventId = event.id): Has[] => {
-    const all = tables(test)
-    const bookings = all.bookings.map((row) => named<{ id: string; name: string } & Row>(row))
-    const places = all.places.map((row) => named<Place>(row))
+  const has = async (eventId = event.id): Promise<Has[]> => {
+    const { bookings, places } = await tables(test)
     const rows: (Row & { bookingId: string | null })[] = isWhole
-      ? bookings.map(({ id, status, waitNumber }) => ({ bookingId: id, status, waitNumber }))
+      ? bookings.map(({ id, status, waitNumber }) => ({ bookingId: id, status: status ?? "", waitNumber }))
       : places.filter((row) => row.eventId === eventId && row.role === "attendee")
     return rows.map(({ bookingId, status, waitNumber }) => ({
-      name: bookings.find(({ id }) => id === bookingId)!.name,
+      name: bookings.find(({ id }) => id === bookingId)!.name!,
       status,
       turn: waitNumber
     }))
   }
-  const namesWith = (status: string, eventId?: string) =>
-    has(eventId)
+  const namesWith = async (status: string, eventId?: string) =>
+    (await has(eventId))
       .filter((one) => one.status === status)
       .map(({ name }) => name)
       .sort()
   /** Nothing goes wrong, whatever came first, and whoever waits came after everyone who waited and has a place now. */
   const check = async ({ isCrowded = false } = {}) => {
-    const all = new Set(tables(test).events.map(({ id }) => String(id)))
-    checkEverything(test, { all, over: all, crowded: isCrowded ? all : new Set() }, { isPassedOn: true })
-    const turnsOf = (status: string, id: string) =>
-      has(id).flatMap((one) => (one.status === status && one.turn !== null ? [one.turn] : []))
-    const isSkipped = ({ id }: { id: string }) =>
-      Math.max(0, ...turnsOf("confirmed", id)) > Math.min(Infinity, ...turnsOf("waitlisted", id))
-    expect((await dates()).filter((date) => !isCrowded && isSkipped(date))).toEqual([])
+    const all = new Set((await tables(test)).events.map(({ id }) => id))
+    await checkEverything(test, { all, over: all, crowded: isCrowded ? all : new Set() }, { isPassedOn: true })
+    const turnsOf = (status: string, theirs: readonly Has[]) =>
+      theirs.flatMap((one) => (one.status === status && one.turn !== null ? [one.turn] : []))
+    for (const { id } of isCrowded ? [] : await dates()) {
+      const theirs = await has(id)
+      const last = Math.max(0, ...turnsOf("confirmed", theirs))
+      expect(last).toBeLessThanOrEqual(Math.min(Infinity, ...turnsOf("waitlisted", theirs)))
+    }
   }
   /** How often each person heard that they have a place on a date, or in the class. */
   const heard = async (name?: string) => {
@@ -154,7 +154,10 @@ describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
     expect(new Set(results)).toEqual(new Set(["ok"]))
     await settle()
     for (const { id } of await dates()) {
-      expect([namesWith("confirmed", id).length, namesWith("waitlisted", id).length]).toEqual([12, 40 - 25 + 40 - 12])
+      expect([(await namesWith("confirmed", id)).length, (await namesWith("waitlisted", id)).length]).toEqual([
+        12,
+        40 - 25 + 40 - 12
+      ])
     }
     await check()
     expect(new Set(await heard())).toEqual(new Set([1]))
@@ -189,7 +192,10 @@ describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
       expect(new Set(results)).toEqual(new Set(["ok"]))
       await settle()
       for (const { id } of await dates()) {
-        expect([namesWith("confirmed", id).length, namesWith("waitlisted", id).length]).toEqual([8, 24 - 6 + 3 - 8])
+        expect([(await namesWith("confirmed", id)).length, (await namesWith("waitlisted", id)).length]).toEqual([
+          8,
+          24 - 6 + 3 - 8
+        ])
       }
       await check()
       expect(new Set(await heard())).toEqual(new Set([1]))
@@ -212,8 +218,8 @@ describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
       expect(new Set(results)).toEqual(new Set(["ok"]))
       await settle()
       for (const { id } of await dates()) {
-        expect(namesWith("confirmed", id)).toHaveLength(Math.min(3 + round, 6))
-        expect(namesWith("confirmed", id)).toEqual(expect.arrayContaining(["Pa", "Pc"]))
+        expect(await namesWith("confirmed", id)).toHaveLength(Math.min(3 + round, 6))
+        expect(await namesWith("confirmed", id)).toEqual(expect.arrayContaining(["Pa", "Pc"]))
       }
       await check()
       expect(new Set(await heard())).toEqual(new Set([1]))
@@ -231,8 +237,8 @@ describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
       ])
       expect(new Set(results)).toEqual(new Set(["ok"]))
       await settle()
-      expect(namesWith("confirmed")).toEqual(["Psecond", "Pthird"])
-      expect(namesWith("waitlisted")).toEqual(["Pnew"])
+      expect(await namesWith("confirmed")).toEqual(["Psecond", "Pthird"])
+      expect(await namesWith("waitlisted")).toEqual(["Pnew"])
       await check({ isCrowded: true })
       expect(new Set(await heard())).toEqual(new Set([1]))
     })(kind))
@@ -244,7 +250,7 @@ describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
       })
       const [first, second] = [await join("first"), await join("second"), await join("third")]
       await leave(first)
-      expect(namesWith("offered")).toEqual(["Psecond"])
+      expect(await namesWith("offered")).toEqual(["Psecond"])
       vi.setSystemTime(Date.now() + 10 * minute)
       const results = await atOnce(
         shuffled([
@@ -257,9 +263,9 @@ describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
       expect(results.filter((code) => code === "ok")).toHaveLength(3)
       expect(results.filter((code) => code === "CLOSED" || code === "CONFLICT")).toHaveLength(1)
       await settle()
-      expect(namesWith("offered")).toEqual(["Pthird"])
-      expect(namesWith("waitlisted")).toEqual(["Pnew", "Pother"])
-      expect(namesWith("cancelled")).toEqual(["Pfirst", "Psecond"])
+      expect(await namesWith("offered")).toEqual(["Pthird"])
+      expect(await namesWith("waitlisted")).toEqual(["Pnew", "Pother"])
+      expect(await namesWith("cancelled")).toEqual(["Pfirst", "Psecond"])
       await check()
     })(kind))
 
@@ -280,7 +286,7 @@ describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
       ])
       await settle()
       const isIn = yes === "ok" || again === "ok"
-      expect(namesWith("confirmed")).toEqual(isIn ? ["Psecond"] : [])
+      expect(await namesWith("confirmed")).toEqual(isIn ? ["Psecond"] : [])
       expect(await heard("Psecond")).toEqual(isIn ? listOf(kind === "a class by the date" ? 3 : 1, () => 1) : [])
       await check()
     })(kind))
@@ -298,10 +304,10 @@ describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
       ])
       expect(new Set(results)).toEqual(new Set(["ok"]))
       await settle()
-      const confirmed = namesWith("confirmed")
+      const confirmed = await namesWith("confirmed")
       // The guest took the seat, or came on top of the one that Second got first.
       expect([["Pguest"], ["Pguest", "Psecond"]]).toContainEqual(confirmed)
-      expect(namesWith("waitlisted")).toEqual(
+      expect(await namesWith("waitlisted")).toEqual(
         confirmed.length === 1 ? ["Pnew", "Psecond", "Pthird"] : ["Pnew", "Pthird"]
       )
       await check({ isCrowded: true })
@@ -341,8 +347,8 @@ describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
       expect(results.filter((code) => !wanted.has(code ?? ""))).toEqual([])
       expect(results.filter((code) => code === "ok").length).toBeGreaterThan(6)
       await settle()
-      const all = new Set(tables(test).events.map(({ id }) => String(id)))
-      checkEverything(test, { all, over: all, crowded: all }, { isPassedOn: true })
+      const all = new Set((await tables(test)).events.map(({ id }) => id))
+      await checkEverything(test, { all, over: all, crowded: all }, { isPassedOn: true })
       vi.setSystemTime(Date.now() + 20 * minute)
       await settle()
     }

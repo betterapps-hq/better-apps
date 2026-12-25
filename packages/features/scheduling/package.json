@@ -39,7 +39,10 @@
     "build": "tsc -p tsconfig.build.json",
     "prepack": "pnpm build",
     "test": "vp test run",
-    "test:coverage": "vp test run --coverage"
+    "test:coverage": "vp test run --coverage",
+    "test:d1": "vp test run --mode d1",
+    "test:mysql": "docker compose -f ../../adapters/database-drizzle/test/compose.yaml up --detach --wait mysql && vp test run --mode mysql",
+    "test:postgres": "docker compose -f ../../adapters/database-drizzle/test/compose.yaml up --detach --wait postgres && vp test run --mode postgres"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
@@ -53,22 +56,29 @@
   },
   "devDependencies": {
     "@better-apps/approval-workflows": "workspace:*",
+    "@better-apps/cli": "workspace:*",
+    "@better-apps/database-drizzle": "workspace:*",
     "@better-apps/react": "workspace:*",
     "@better-apps/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "catalog:",
     "better-apps": "workspace:*",
+    "drizzle-kit": "0.31.11",
     "drizzle-orm": "0.45.4",
     "happy-dom": "^21.0.4",
+    "miniflare": "5.20261217.1",
+    "mysql2": "3.27.0",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
   },
   "repository": {
     "type": "git",

@@ -65,7 +65,7 @@ describe("inviting people to a class", () => {
     const seen = await test.api.getBooking(ref, guest)
     expect(seen.booking.invitationComment).toBe("Bring a glove")
     expect(seen.events.map(({ id }) => id)).toEqual(ids.slice(1))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("lets them answer for all of it, or for one date", async () => {
@@ -79,7 +79,7 @@ describe("inviting people to a class", () => {
       ids.map((_, index) => (index === 2 ? ["invited", "no"] : ["confirmed", "yes"]))
     )
     expect((await test.api.getEvent({ eventId: ids[0]! }, maya)).event.seatsLeft).toBe(1)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("only asks them for the dates they aren't in", async () => {
@@ -102,7 +102,7 @@ describe("inviting people to a class", () => {
     const again = await invite({ people: [typed("Ann"), { userId: "theo" }, typed("Bo"), { email: "BO@client.test" }] })
     expect(again.alreadyIn).toEqual([typed("Ann"), { userId: "theo" }, { email: "bo@client.test" }])
     expect(again.bookings.map(({ name }) => name)).toEqual(["Bo"])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("doesn't ask a host for the dates they host", async () => {
@@ -116,7 +116,7 @@ describe("inviting people to a class", () => {
     )
     expect(events.map((some) => some.map(({ id }) => id))).toEqual([[ids[4]], ids.filter((id) => id !== ids[4])])
     expect(bookings).toHaveLength(2)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can start with one of the dates, and leaves out the cancelled ones", async () => {
@@ -130,7 +130,7 @@ describe("inviting people to a class", () => {
     expect(await refusal(invite({ fromEventId: ids[5]!, people: [typed("Bo")] }))).toBe("CONFLICT")
     await test.goTo(at("2027-03-01T09:00"))
     expect(await refusal(invite({ people: [typed("Bo")] }))).toBe("CLOSED")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is for its hosts and managers, who can only name members", async () => {
@@ -153,7 +153,7 @@ describe("inviting people to a class", () => {
       issues: [{ path: ["people"], message: "With 6 dates, one call can invite up to 3 people." }]
     })
     expect((await invite({ people: people.slice(1) })).bookings).toHaveLength(3)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("asks a hundred people for ten dates within what Cloudflare D1 allows", async () => {
@@ -170,7 +170,7 @@ describe("inviting people to a class", () => {
     expect(queries).toBeLessThanOrEqual(50)
     const again = await limited(async () => test.api.inviteToSeries({ seriesId, people }, maya))
     expect(again.result.alreadyIn).toHaveLength(100)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("takes a yes to every date of a year within that too", async () => {
@@ -181,7 +181,7 @@ describe("inviting people to a class", () => {
       test.api.answerInvitation({ bookingId, answer: "yes" }, test.as("theo"))
     )
     expect(new Set(result.events.map(({ status }) => status))).toEqual(new Set(["confirmed"]))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("asks nobody twice when two hosts invite the same people at once", async () => {
@@ -200,6 +200,6 @@ describe("inviting people to a class", () => {
     )
     expect(rows).toEqual(events.map(() => 3))
     expect(answers.flatMap(({ alreadyIn }) => alreadyIn).length).toBeGreaterThanOrEqual(3)
-    checkEverything(test)
+    await checkEverything(test)
   })
 })

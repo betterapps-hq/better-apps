@@ -2,7 +2,7 @@
 // random.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything, named, tables, type Place } from "../test/check.js"
+import { checkEverything, tables } from "../test/check.js"
 
 stopTheClock()
 
@@ -58,20 +58,18 @@ async function open(settings: Partial<NewEvent> = {}, { isInParts = false } = {}
     (await test.api.listEvents({ ...ref, limit: 100, status: ["scheduled", "cancelled"] }, maya)).events
   const join = async (name: string | number) => test.api.book({ ...ref, ...typed(name) }, guest)
   const leave = async ({ booking, key }: Joined) => test.api.cancelBooking({ bookingId: booking.id, key: key! }, guest)
-  const members = () => tables(test).bookings.filter(({ seriesId: id }) => id === ref.seriesId)
+  const members = async () => (await tables(test)).bookings.filter(({ seriesId: id }) => id === ref.seriesId)
   /** How many dates everyone who's in it has a place on. */
-  const datesEach = () => {
-    const rows = tables(test)
-      .places.map((row) => named<Place>(row))
-      .filter(({ role, status }) => role === "attendee" && status === "confirmed")
-    return members()
+  const datesEach = async () => {
+    const rows = (await tables(test)).places.filter(({ role, status }) => role === "attendee" && status === "confirmed")
+    return (await members())
       .filter(({ status }) => status === "confirmed")
       .map(({ id }) => rows.filter(({ bookingId }) => bookingId === id).length)
   }
   /** Nothing goes wrong, whatever came first. */
-  const check = () => {
-    const all = new Set(tables(test).events.map(({ id }) => String(id)))
-    checkEverything(test, { all, over: all, crowded: new Set() })
+  const check = async () => {
+    const all = new Set((await tables(test)).events.map(({ id }) => id))
+    await checkEverything(test, { all, over: all, crowded: new Set() })
   }
   await settle()
   return { test, maya, ref, settle, dates, join, leave, members, datesEach, check }
@@ -86,8 +84,8 @@ describe("at the same moment, in a class that's booked as a whole", () => {
       const results = await atOnce([...listOf(8, (i) => async () => join(i)), asTheo, asTheo, asTheo])
       expect(new Set(results)).toEqual(new Set(["ok", "FULL"]))
       await settle()
-      expect(datesEach()).toEqual(listOf(5, () => 6))
-      check()
+      expect(await datesEach()).toEqual(listOf(5, () => 6))
+      await check()
     })
   )
 
@@ -101,8 +99,8 @@ describe("at the same moment, in a class that's booked as a whole", () => {
       expect(count(others, "ok")).toBeLessThanOrEqual(1)
       expect(count(others, "ok") + count(others, "FULL")).toBe(4)
       await settle()
-      expect(datesEach()).toEqual(listOf(1 + count(others, "ok"), () => 6))
-      check()
+      expect(await datesEach()).toEqual(listOf(1 + count(others, "ok"), () => 6))
+      await check()
     })
   )
 
@@ -127,8 +125,8 @@ describe("at the same moment, in a class that's booked as a whole", () => {
       ])
       expect(new Set(later)).toEqual(new Set(["ok"]))
       await settle()
-      expect(datesEach()).toEqual(listOf(5 - 3 + 4 + 3, () => 9))
-      check()
+      expect(await datesEach()).toEqual(listOf(5 - 3 + 4 + 3, () => 9))
+      await check()
     })
   )
 
@@ -148,12 +146,12 @@ describe("at the same moment, in a class that's booked as a whole", () => {
       expect(new Set(results)).toEqual(new Set(["ok"]))
       await settle()
       const ahead = (await dates()).filter(({ startTime }) => startTime > new Date()).map(({ id }) => id)
-      const places = tables(test).places.filter(({ role }) => role === "attendee")
-      for (const { id } of members()) {
+      const places = (await tables(test)).places.filter(({ role }) => role === "attendee")
+      for (const { id } of await members()) {
         const theirs = places.filter(({ bookingId }) => bookingId === id).map(({ eventId }) => eventId)
         expect(ahead.filter((eventId) => !theirs.includes(eventId))).toEqual([])
       }
-      check()
+      await check()
     })
   )
 
@@ -174,12 +172,12 @@ describe("at the same moment, in a class that's booked as a whole", () => {
       expect(others.filter((code) => !["ok", "CONFLICT", "CLOSED", "NOT_FOUND"].includes(code ?? ""))).toEqual([])
       await settle()
       // Nobody waits for something that's off, and everyone hears once.
-      expect(members().filter(({ status }) => status === "pending")).toEqual([])
+      expect((await members()).filter(({ status }) => status === "pending")).toEqual([])
       const told = (await test.sent("series.cancelled")).flatMap(
         ({ data }) => (data as { people: { bookingId: string }[] }).people
       )
       expect(new Set(told.map((person) => person.bookingId)).size).toBe(told.length)
-      check()
+      await check()
     })
   )
 
@@ -194,8 +192,8 @@ describe("at the same moment, in a class that's booked as a whole", () => {
       expect(count(results, "ok")).toBeGreaterThan(0)
       expect(results.filter((code) => !["ok", "CONFLICT", "CLOSED"].includes(code ?? ""))).toEqual([])
       await settle()
-      expect(["declined", "cancelled"]).toContain(members()[0]!.status)
-      check()
+      expect(["declined", "cancelled"]).toContain((await members())[0]!.status)
+      await check()
     })
   )
 
@@ -213,9 +211,9 @@ describe("at the same moment, in a class that's booked as a whole", () => {
       ])
       expect(results.filter((code) => !["ok", "FULL"].includes(code ?? ""))).toEqual([])
       await settle()
-      expect(datesEach()).toEqual([6])
-      expect(members().filter(({ userId }) => userId === "theo")).toHaveLength(1)
-      check()
+      expect(await datesEach()).toEqual([6])
+      expect((await members()).filter(({ userId }) => userId === "theo")).toHaveLength(1)
+      await check()
     })
   )
 
@@ -228,13 +226,9 @@ describe("at the same moment, in a class that's booked as a whole", () => {
       const results = await atOnce([add, add, async () => test.api.book(ref, test.as("theo"))])
       expect(results).toEqual(["ok", "ok", "ok"])
       await settle()
-      expect(
-        members()
-          .map(({ userId }) => userId)
-          .sort()
-      ).toEqual(["priya", "theo"])
-      expect(datesEach()).toEqual([6, 6])
-      check()
+      expect((await members()).map(({ userId }) => userId).sort()).toEqual(["priya", "theo"])
+      expect(await datesEach()).toEqual([6, 6])
+      await check()
     })
   )
 
@@ -252,8 +246,8 @@ describe("at the same moment, in a class that's booked as a whole", () => {
       expect(new Set(results)).toEqual(new Set(["ok"]))
       await settle()
       expect((await dates()).filter(({ status }) => status === "cancelled").map(({ id }) => id)).toEqual([second!.id])
-      expect(datesEach()).toEqual(listOf(7, () => 6))
-      check()
+      expect(await datesEach()).toEqual(listOf(7, () => 6))
+      await check()
     })
   )
 
@@ -270,8 +264,8 @@ describe("at the same moment, in a class that's booked as a whole", () => {
       ])
       expect(new Set(results)).toEqual(new Set(["ok"]))
       await settle()
-      expect(datesEach()).toEqual(listOf(6, () => 6))
-      check()
+      expect(await datesEach()).toEqual(listOf(6, () => 6))
+      await check()
     })
   )
 
@@ -307,8 +301,8 @@ describe("at the same moment, in a class that's booked as a whole", () => {
       expect(results.filter((code) => !wanted.has(code ?? ""))).toEqual([])
       expect(count(results, "ok")).toBeGreaterThan(5)
       await settle()
-      check()
+      await check()
     }
-    expect(members().length).toBeGreaterThan(5)
+    expect((await members()).length).toBeGreaterThan(5)
   })
 })

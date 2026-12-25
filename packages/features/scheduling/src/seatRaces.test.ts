@@ -66,7 +66,7 @@ describe("at the same moment, in a class", () => {
     expect(results.filter((code) => code === "ok")).toHaveLength(12)
     expect(new Set(results)).toEqual(new Set(["ok", "FULL"]))
     expect(await see()).toMatchObject({ coming: 12, seatsLeft: 0 })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   // A change gives up after ten seconds, which 300 people can take when other tests keep the computer busy.
@@ -76,7 +76,7 @@ describe("at the same moment, in a class", () => {
     const results = await atOnce(listOf(people, (i) => async () => join(i)))
     expect(new Set(results)).toEqual(new Set(["ok"]))
     expect(await see()).toMatchObject({ coming: people, seatsLeft: 0 })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it(
@@ -89,7 +89,7 @@ describe("at the same moment, in a class", () => {
       )
       expect(results.sort()).toEqual(["FULL", "ok"])
       expect(await see()).toMatchObject({ coming: 1, seatsLeft: 0 })
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -104,7 +104,7 @@ describe("at the same moment, in a class", () => {
         async () => test.api.book({ eventId, person: { name: "Dee" } }, maya)
       ])
       expect(results.sort()).toEqual(["FULL", "FULL", "ok"])
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -122,7 +122,7 @@ describe("at the same moment, in a class", () => {
       const { coming } = await see()
       expect(coming).toBe(results.slice(1).filter((code) => code === "ok").length)
       expect(coming).toBeLessThanOrEqual(1)
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -143,7 +143,7 @@ describe("at the same moment, in a class", () => {
       expect((message!.data as { people: unknown[] }).people).toHaveLength(
         joined.filter((code) => code === "ok").length
       )
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -162,7 +162,7 @@ describe("at the same moment, in a class", () => {
       expect(seatsLeft).toBe(0)
       // More than two can only be there when they got in before it dropped.
       expect(coming).toBe(results.filter((code) => code === "ok").length - 1)
-      checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([eventId]) })
+      await checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([eventId]) })
     })
   )
 
@@ -174,7 +174,7 @@ describe("at the same moment, in a class", () => {
       const answers = await Promise.all([book(), book(), book(), book(), book()])
       expect(new Set(answers.map(({ booking }) => booking.id)).size).toBe(1)
       expect(await see()).toMatchObject({ coming: 1, seatsLeft: 4 })
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -191,7 +191,7 @@ describe("at the same moment, in a class", () => {
       expect(["ok", "CONFLICT"]).toContain(results[0])
       expect(results[1]).toBe("ok")
       expect(await see()).toMatchObject({ coming: 0, seatsLeft: 1, status: "scheduled" })
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -212,7 +212,7 @@ describe("at the same moment, in a class", () => {
       ])
       expect(results[0]).toBe("ok")
       expect(results.slice(1).every((code) => code === "ok" || code === "CONFLICT")).toBe(true)
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -223,7 +223,7 @@ describe("at the same moment, in a class", () => {
     expect(answers.map(({ bookings, alreadyIn }) => bookings.length + alreadyIn.length)).toEqual([30, 30, 30])
     expect(answers.reduce((sum, { bookings }) => sum + bookings.length, 0)).toBe(30)
     expect(await test.sent("attendee.invited")).toHaveLength(30)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it(
@@ -238,7 +238,7 @@ describe("at the same moment, in a class", () => {
       ])
       expect(results).toEqual(["ok", "ok", "ok"])
       expect(await see()).toMatchObject({ coming: 3, startTime: eleven })
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 })
@@ -252,7 +252,7 @@ describe("at the same moment, at a time with seats", () => {
     )
     expect(results.filter((code) => code === "ok")).toHaveLength(10)
     expect(new Set(results)).toEqual(new Set(["ok", "FULL"]))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it(
@@ -276,7 +276,7 @@ describe("at the same moment, at a time with seats", () => {
       ])
       expect(results.filter((code) => code !== "ok" && code !== "FULL" && code !== "TAKEN")).toEqual([])
       await test.app.deliverEvents()
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -295,7 +295,10 @@ describe("at the same moment, at a time with seats", () => {
       // Whoever comes second knows of the first: the visitor is refused, or the host is told.
       const { event, overlaps } = made.value
       expect([codeOf(booked), overlaps.length]).toEqual(booked.status === "fulfilled" ? ["ok", 1] : ["TAKEN", 0])
-      checkEverything(test, { all: new Set([event.id]), over: new Set(overlaps.map(({ forEventId }) => forEventId)) })
+      await checkEverything(test, {
+        all: new Set([event.id]),
+        over: new Set(overlaps.map(({ forEventId }) => forEventId))
+      })
     })
   )
 
@@ -316,7 +319,10 @@ describe("at the same moment, at a time with seats", () => {
       }
       const { overlaps } = back.value
       expect([codeOf(booked), overlaps.length]).toEqual(booked.status === "fulfilled" ? ["ok", 1] : ["TAKEN", 0])
-      checkEverything(test, { all: new Set([event.id]), over: new Set(overlaps.map(({ forEventId }) => forEventId)) })
+      await checkEverything(test, {
+        all: new Set([event.id]),
+        over: new Set(overlaps.map(({ forEventId }) => forEventId))
+      })
     })
   )
 
@@ -334,7 +340,7 @@ describe("at the same moment, at a time with seats", () => {
         )
       )
       expect(results.sort()).toEqual(["TAKEN", "ok"])
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -366,7 +372,7 @@ describe("at the same moment, at a time with seats", () => {
       await test.app.deliverEvents()
       const { booking } = await test.api.getBooking({ bookingId: one.booking.id, key: one.key! }, guest)
       expect(booking.status).toBe("declined")
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 })

@@ -98,7 +98,7 @@ describe("joining a waitlist", () => {
     expect(first).toMatchObject({ events: [{ status: "waitlisted", waitlistPosition: 1 }] })
     expect(first).not.toHaveProperty("people")
     expect((await told("booking.confirmed")).map(({ fromWaitlist }) => fromWaitlist)).toEqual([false, false])
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("is refused without asking for it, without one, and once it's full or closed", async () => {
@@ -163,7 +163,7 @@ describe("joining a waitlist", () => {
     await leave(ann!)
     const { bookings } = await test.api.listBookings({}, theo)
     expect(bookings).toMatchObject([{ booking: { status: "confirmed" } }])
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 })
 
@@ -187,7 +187,7 @@ describe("a place that comes free", () => {
     await leave(bo!)
     await leave(dan!)
     expect(await see()).toMatchObject({ coming: 1, seatsLeft: 1, waitlisted: 0 })
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("isn't for anyone who comes later, while someone waits", async () => {
@@ -199,7 +199,7 @@ describe("a place that comes free", () => {
     await update({ capacity: 5 })
     expect(await see()).toMatchObject({ coming: 3, seatsLeft: 2, waitlisted: 0 })
     expect((await join("Dan")).booking.status).toBe("confirmed")
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("goes to someone who takes a host's yes too, when bookings have to be confirmed", async () => {
@@ -214,7 +214,7 @@ describe("a place that comes free", () => {
     ])
     await decide(bo!, "confirmed")
     expect(await told("booking.confirmed")).toMatchObject([{ fromWaitlist: true, booking: { name: "Bo" } }])
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("goes to the next one when a request runs out", async () => {
@@ -225,7 +225,7 @@ describe("a place that comes free", () => {
     await test.goTo(at("2027-01-04T10:00"))
     expect(await has(bo!)).toBe("declined")
     expect(await has(cat!)).toBe("pending")
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("goes on when an account is removed", async () => {
@@ -235,7 +235,7 @@ describe("a place that comes free", () => {
     await test.api.removeUser({ userId: "theo" })
     await test.app.deliverEvents()
     expect(await has(ann!)).toBe("confirmed")
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("goes on when someone who was invited says no after their yes", async () => {
@@ -257,7 +257,7 @@ describe("a place that comes free", () => {
     expect(again.events).toMatchObject([{ status: "waitlisted" }])
     const { alreadyIn } = await test.api.invite({ eventId, people: [typed("Ivy")] }, maya)
     expect(alreadyIn).toHaveLength(1)
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 })
 
@@ -284,7 +284,7 @@ describe("a place that has to be confirmed", () => {
     await test.goTo(at("2027-01-04T08:30"))
     expect(await has(bo!)).toBe("confirmed")
     expect(await test.sent("waitlist.expired")).toEqual([])
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("goes to the next one after a no, and when nobody answers", async () => {
@@ -312,7 +312,7 @@ describe("a place that has to be confirmed", () => {
       { events: [{ status: "cancelled", endedBy: { type: "system", rule: "notConfirmed" } }] }
     ])
     expect(await refusal(answer(cat!, "yes"))).toBe("CLOSED")
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("shows as over at once, before its timer runs", async () => {
@@ -346,7 +346,7 @@ describe("a place that has to be confirmed", () => {
     await leave(ann!)
     const { events } = await test.api.book({ eventId }, theo)
     expect(events).toMatchObject([{ status: "confirmed" }])
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("becomes a request when a host has to confirm bookings as well", async () => {
@@ -359,7 +359,7 @@ describe("a place that has to be confirmed", () => {
     expect(await heard()).toEqual([["booking.requested", "Bo"]])
     await decide(bo!, "confirmed")
     expect(await has(bo!)).toBe("confirmed")
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("isn't held past the end of the waitlist", async () => {
@@ -375,7 +375,7 @@ describe("a place that has to be confirmed", () => {
       ["Bo", { endedBy: { type: "system", rule: "waitlistClosed" } }],
       ["Cat", { endedBy: { type: "system", rule: "waitlistClosed" } }]
     ])
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 })
 
@@ -392,7 +392,7 @@ describe("the end of a waitlist", () => {
     await leave(ann!)
     expect(await see()).toMatchObject({ coming: 0, seatsLeft: 1, waitlisted: 0 })
     expect((await join("Dan")).booking.status).toBe("confirmed")
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("comes with the start when it's kept open until then", async () => {
@@ -413,7 +413,7 @@ describe("the end of a waitlist", () => {
       { events: [{ endedBy: { type: "system", rule: "waitlistClosed" } }] }
     ])
     expect(await see()).toMatchObject({ waitlist: null, waitlisted: 0 })
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("moves with the event", async () => {
@@ -424,7 +424,7 @@ describe("the end of a waitlist", () => {
     expect(await has(bo!)).toBe("waitlisted 1")
     await leave(ann!)
     expect(await has(bo!)).toBe("confirmed")
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("comes at once when the event moves to within the hour", async () => {
@@ -434,7 +434,7 @@ describe("the end of a waitlist", () => {
     await test.app.deliverEvents()
     expect(await has(bo!)).toBe("cancelled")
     expect(await told("waitlist.expired")).toHaveLength(1)
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("comes with the end of the event, for good", async () => {
@@ -451,7 +451,7 @@ describe("the end of a waitlist", () => {
     await test.api.updateEvent({ eventId, status: "scheduled" }, maya)
     expect(await has(ann!)).toBe("confirmed")
     expect(await has(bo!)).toBe("cancelled")
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 })
 
@@ -467,7 +467,7 @@ describe("a place that's held until a moment ago", () => {
     vi.setSystemTime(Date.now() + 11 * 60_000)
     await update({ startTime: at("2027-01-06T10:00") })
     expect(await has(bo!)).toBe("cancelled")
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 })
 
@@ -522,7 +522,7 @@ describe("the waitlist of a class that's booked as a whole, while its dates go b
     expect(await all(cat)).toEqual(["waitlisted", "waitlisted", "waitlisted", "waitlisted"])
     expect(await seats()).toMatchObject({ seatsLeft: 0, waitlisted: 1 })
     expect(await test.sent()).toEqual([])
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("tells someone who gave up their place after the first date only once", async () => {
@@ -535,7 +535,7 @@ describe("the waitlist of a class that's booked as a whole, while its dates go b
       ["booking.cancelled", "Bo"],
       ["waitlist.offered", "Cat"]
     ])
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("lets a host turn someone down after a date they asked for has started", async () => {
@@ -547,7 +547,7 @@ describe("the waitlist of a class that's booked as a whole, while its dates go b
     expect(await all(ann)).toEqual(["pending", "pending", "pending", "pending"])
     await decide(ann, "declined")
     expect(await all(ann)).toEqual(["declined", "declined", "declined", "declined"])
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("leaves everyone their place when a date that's over has a reminder afterwards", async () => {
@@ -564,7 +564,7 @@ describe("the waitlist of a class that's booked as a whole, while its dates go b
     await test.goTo(at("2027-01-18T09:00"))
     expect(await all(cat)).toEqual(["cancelled", "cancelled", "cancelled", "cancelled"])
     expect(await all(bo)).toEqual(["confirmed", "cancelled", "confirmed", "confirmed"])
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 })
 
@@ -592,10 +592,10 @@ describe("someone who was invited and waits for a place", () => {
     }
     const each = <Item>(item: Item): Item[] => waiting.events.map(() => item)
     expect(await say("yes", "I can also come later")).toEqual(each(["waitlisted", 2, "yes", "I can also come later"]))
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
     expect(await say("no", "Never mind")).toEqual(each(["invited", null, "no", "Never mind"]))
     await test.api.cancelBooking(refOf(ann), guest)
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 })
 
@@ -616,7 +616,7 @@ describe("promoting someone", () => {
     expect(await has(bo!)).toBe("waitlisted 1")
     await leave(cat!)
     expect(await has(bo!)).toBe("offered")
-    checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([eventId]) }, { isPassedOn: true })
+    await checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([eventId]) }, { isPassedOn: true })
   })
 
   it("takes a held place at once, and changes nothing for someone who has theirs", async () => {
@@ -629,7 +629,7 @@ describe("promoting someone", () => {
     await promote(bo!)
     expect(await heard()).toEqual([])
     expect(await refusal(promote(ann!))).toBe("CONFLICT")
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 
   it("is for hosts and managers, until the waitlist closes", async () => {
@@ -827,14 +827,14 @@ describe.each(["by the date", "as a whole"])("the waitlist of a class booked %s,
     await call("add seats", async (more) => test.api.updateSeries({ ...ref, capacity: 20 }, { ...maya, ...more }))
     await test.forget()
     expect((await see()).every(({ coming, waitlisted }) => coming === 20 && waitlisted === 19)).toBe(true)
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
 
     // The waitlist ends, and everyone on it hears that once.
     await call("end it", async (more) => test.api.updateSeries({ ...ref, waitlist: null }, { ...maya, ...more }))
     const gone = (await test.sent("waitlist.expired")).map(({ data }) => (data as Told).booking.name)
     expect([gone.length, new Set(gone).size]).toEqual([19, 19])
     expect((await see()).every(({ coming, waitlisted }) => coming === 20 && waitlisted === 0)).toBe(true)
-    checkEverything(test)
+    await checkEverything(test)
     expect(test.errors).toEqual([])
     expect(Object.entries(most).filter(([, queries]) => queries > 50)).toEqual([])
   })
@@ -854,6 +854,6 @@ describe("a waitlist, on Cloudflare D1", () => {
     await test.app.deliverEvents()
     expect(await see()).toMatchObject({ coming: 60, waitlisted: 0 })
     expect(await test.sent("booking.confirmed")).toHaveLength(60)
-    checkEverything(test, undefined, { isPassedOn: true })
+    await checkEverything(test, undefined, { isPassedOn: true })
   })
 })

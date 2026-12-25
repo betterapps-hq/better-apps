@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
 import { at, guest, limitQueries, openForBooking, plansOf, refusal, setup, stopTheClock, visitor } from "../test/app.js"
+import { isSqlite } from "../test/databases.js"
 
 stopTheClock()
 
@@ -231,23 +232,26 @@ describe("listEvents", () => {
     expect(await refusal(test.api.listEvents({ cursor: "nonsense" }, test.as("maya")))).toBe("INVALID_INPUT")
   })
 
-  it("finds someone's own places in a page of events around their time, and not all they ever had", async () => {
-    const test = setup()
-    const { id: eventTypeId } = await openForBooking(test)
-    for (const day of [5, 6]) {
-      await test.api.book({ eventTypeId, startTime: dayAt(day), ...visitor }, guest)
+  it.skipIf(!isSqlite)(
+    "finds someone's own places in a page of events around their time, and not all they ever had",
+    async () => {
+      const test = setup()
+      const { id: eventTypeId } = await openForBooking(test)
+      for (const day of [5, 6]) {
+        await test.api.book({ eventTypeId, startTime: dayAt(day), ...visitor }, guest)
+      }
+      await test.forget()
+      const plans = await plansOf(test.database, async () => {
+        const { events } = await test.api.listEvents({}, test.as("maya"))
+        expect(events).toHaveLength(2)
+      })
+      expect(plans.filter((plan) => plan.includes("SCAN eventAttendee"))).toEqual([])
+      expect(plans.filter((plan) => /^SEARCH eventAttendee [^,]*\(userId=\?\)/.test(plan))).toEqual([])
+      expect(plans.some((plan) => plan.includes("(userId=? AND startTime>? AND startTime<?)"))).toBe(true)
     }
-    await test.forget()
-    const plans = await plansOf(test.database, async () => {
-      const { events } = await test.api.listEvents({}, test.as("maya"))
-      expect(events).toHaveLength(2)
-    })
-    expect(plans.filter((plan) => plan.includes("SCAN eventAttendee"))).toEqual([])
-    expect(plans.filter((plan) => /^SEARCH eventAttendee [^,]*\(userId=\?\)/.test(plan))).toEqual([])
-    expect(plans.some((plan) => plan.includes("(userId=? AND startTime>? AND startTime<?)"))).toBe(true)
-  })
+  )
 
-  it("finds the bookings of a host from what they host, and not among everyone's", async () => {
+  it.skipIf(!isSqlite)("finds the bookings of a host from what they host, and not among everyone's", async () => {
     const test = setup()
     const { id: eventTypeId } = await openForBooking(test)
     await test.api.book({ eventTypeId, startTime: dayAt(5), ...visitor }, guest)

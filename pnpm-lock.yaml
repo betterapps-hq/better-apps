@@ -1368,6 +1368,12 @@ importers:
       '@better-apps/approval-workflows':
         specifier: workspace:*
         version: link:../approval-workflows
+      '@better-apps/cli':
+        specifier: workspace:*
+        version: link:../../tooling/cli
+      '@better-apps/database-drizzle':
+        specifier: workspace:*
+        version: link:../../adapters/database-drizzle
       '@better-apps/react':
         specifier: workspace:*
         version: link:../../integrations/react
@@ -1383,6 +1389,9 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.4
@@ -1395,12 +1404,24 @@ importers:
       better-apps:
         specifier: workspace:*
         version: link:../../core/better-apps
+      drizzle-kit:
+        specifier: 0.31.11
+        version: 0.31.11
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(@neondatabase/serverless@1.2.2)(@types/pg@8.23.1)(better-sqlite3@13.2.0)(kysely@0.29.7)(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1)
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
+      miniflare:
+        specifier: 5.20261217.1
+        version: 5.20261217.1(@types/node@24.19.5)
+      mysql2:
+        specifier: 3.27.0
+        version: 3.27.0(@types/node@24.19.5)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
       react:
         specifier: 19.3.1
         version: 19.3.1

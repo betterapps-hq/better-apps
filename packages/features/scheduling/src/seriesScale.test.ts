@@ -81,7 +81,7 @@ describe("a class of a whole year", () => {
       booked.slice(0, -2).map(({ bookingId }) => bookingId)
     )
     expect(new Set(people.map(({ eventIds }) => eventIds.length))).toEqual(new Set([52]))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is cancelled a part at a time, and frees everyone in it", async () => {
@@ -94,6 +94,6 @@ describe("a class of a whole year", () => {
     expect(first).toBeLessThan(10)
     expect(people.map(({ bookingId }) => bookingId).sort()).toEqual(booked.map(({ bookingId }) => bookingId))
     expect(new Set(people.map(({ eventIds }) => eventIds.length))).toEqual(new Set([52]))
-    checkEverything(test)
+    await checkEverything(test)
   })
 })

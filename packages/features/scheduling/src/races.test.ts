@@ -13,7 +13,7 @@ import {
   visitor,
   type TestApp
 } from "../test/app.js"
-import { checkEverything, named, tables, type Place, type PutOn } from "../test/check.js"
+import { checkEverything, tables, type PutOn } from "../test/check.js"
 import type { Overlap } from "./index.js"
 
 stopTheClock()
@@ -36,7 +36,7 @@ describe("at the same moment", () => {
     )
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
     expect(new Set(results.map(codeOf))).toEqual(new Set(["ok", "TAKEN"]))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives a host's time once when it's booked for two event types", async () => {
@@ -49,7 +49,7 @@ describe("at the same moment", () => {
       ])
       expect(results.map(codeOf).sort()).toEqual(["TAKEN", "ok"])
     }
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("lets one of two through when a call moves to a time someone books", async () => {
@@ -67,7 +67,7 @@ describe("at the same moment", () => {
       ])
       expect(results.map(codeOf).sort()).toEqual(["TAKEN", "ok"])
     }
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("notices a call that was booked and moved there while someone's booking was held up", async () => {
@@ -92,14 +92,14 @@ describe("at the same moment", () => {
     await test.api.rescheduleBooking({ ...move, startTime: eleven }, guest)
     release()
     expect(await refusal(late)).toBe("TAKEN")
-    checkEverything(test)
+    await checkEverything(test)
     // The number that the move took has a row of its own, which goes with a later move.
-    const numbers = () => tables(test).places.filter((row) => named<Place>(row).eventId === null)
-    expect(numbers()).toHaveLength(1)
+    const numbers = async () => (await tables(test)).places.filter(({ eventId }) => eventId === null)
+    expect(await numbers()).toHaveLength(1)
     vi.setSystemTime(Date.now() + 2 * 60 * 60_000)
     await test.api.rescheduleBooking({ ...move, startTime: at("2027-01-05T14:00") }, guest)
     await test.api.rescheduleBooking({ ...move, startTime: at("2027-01-05T15:00") }, guest)
-    expect(numbers()).toHaveLength(2)
+    expect(await numbers()).toHaveLength(2)
   })
 
   it("ends a call that's moved twice at one of the two times", async () => {
@@ -116,7 +116,7 @@ describe("at the same moment", () => {
       )
     ])
     expect(results[0]).toMatchObject({ status: "fulfilled" })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("never takes a time from someone while a host says no to it and they move it", async () => {
@@ -135,7 +135,7 @@ describe("at the same moment", () => {
       ])
       expect(results.map(codeOf)).toEqual(["ok", "ok"])
     }
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives a time the host proposed to whoever is first", async () => {
@@ -155,7 +155,7 @@ describe("at the same moment", () => {
       ])
       expect(results.map(codeOf).sort()).toEqual(["TAKEN", "ok"])
     }
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("takes no more in a day than the event type or the host allows", async () => {
@@ -178,7 +178,7 @@ describe("at the same moment", () => {
     for (let day = 7; day < 9; day += 1) {
       expect(await bookBoth(day, [demo.id, intro.id])).toBe(1)
     }
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("lets a host book over a call without closing the time beside it", async () => {
@@ -204,7 +204,7 @@ describe("at the same moment", () => {
     const results = await Promise.all(Array.from({ length: 5 }, async () => test.api.book(input, guest)))
     expect(new Set(results.map(({ booking }) => booking.id)).size).toBe(1)
     expect(await test.sent("booking.confirmed")).toHaveLength(1)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("keeps a new address when the name is corrected as well", async () => {
@@ -222,7 +222,7 @@ describe("at the same moment", () => {
       ])
       expect((await test.api.getBooking({ bookingId: booking.id })).booking.email).toBe(`new${day}@client.test`)
     }
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives an event type to one of two hosts that managers pick", async () => {
@@ -285,7 +285,7 @@ describe("at the same moment", () => {
       test.api.cancelBooking({ bookingId: booking.id }, test.as("maya"))
     ])
     expect(results.map(codeOf)).toEqual(["ok", "ok", "ok"])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives one time to as many people as there are hosts", async () => {
@@ -311,7 +311,7 @@ describe("at the same moment", () => {
     expect(await bookAll([groups], eleven)).toBe(2)
     expect(await bookAll([together], at("2027-01-05T12:00"))).toBe(1)
     await bookAll([turns, groups, together], at("2027-01-05T13:00"))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gets a crowd in when booking opens, each at their own time, and shares them out", async () => {
@@ -325,7 +325,7 @@ describe("at the same moment", () => {
     )
     // Five hosts, and each of the twelve times for five people.
     expect(new Set(results.map(codeOf))).toEqual(new Set(["ok"]))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives every turn back when several of a host's calls are cancelled at once", async () => {
@@ -341,9 +341,9 @@ describe("at the same moment", () => {
       await Promise.all(
         booked.slice(1).map(async ({ booking }) => test.api.cancelBooking({ bookingId: booking.id }, test.as("ada")))
       )
-      checkEverything(test)
+      await checkEverything(test)
       await test.api.cancelBooking({ bookingId: booked[0]!.booking.id }, test.as("ada"))
-      checkEverything(test)
+      await checkEverything(test)
       expect(await test.api.getBooking({ bookingId: booked[0]!.booking.id })).toMatchObject({
         booking: { status: "cancelled" }
       })
@@ -359,7 +359,7 @@ describe("at the same moment", () => {
     const results = await Promise.all(Array.from({ length: 5 }, async () => test.api.book(input, guest)))
     expect(new Set(results.map(({ events }) => events[0]?.hosts[0]?.userId)).size).toBe(1)
     expect(await test.sent("booking.confirmed")).toHaveLength(1)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("keeps every host's calendar right while a team books, swaps, moves and cancels", async () => {
@@ -417,7 +417,7 @@ describe("at the same moment", () => {
         Array.from({ length: 10 }, async () => (Math.random() < 0.6 ? book() : change()))
       )
       results.map(codeOf).forEach((code) => codes.add(code))
-      checkEverything(test, putOn)
+      await checkEverything(test, putOn)
     }
     expect([...codes].filter((code) => !["ok", "TAKEN", "CLOSED", "CONFLICT"].includes(code ?? ""))).toEqual([])
     expect(booked.length).toBeGreaterThan(20)
@@ -476,14 +476,14 @@ describe("at the same moment", () => {
               const move = { bookingId, eventId: made.events[0]!.id, key: made.key ?? "" }
               await run(test.api.rescheduleBooking({ ...move, startTime: anyTime() }, guest))
               await run(test.api.rescheduleBooking({ ...move, startTime: anyTime() }, guest))
-              checkEverything(test, undefined, { isStillGoing: true })
+              await checkEverything(test, undefined, { isStillGoing: true })
               await run(test.api.cancelBooking({ bookingId, key: move.key }, guest))
             }
           }
         })
       )
       expect(codes).toEqual(new Set(["ok", "TAKEN"]))
-      checkEverything(test)
+      await checkEverything(test)
     }
   )
 
@@ -510,7 +510,7 @@ describe("at the same moment", () => {
       expect(await statusNow()).toBe(isConfirmed ? "confirmed" : "declined")
       expect(await test.sent()).toMatchObject([{ type: isConfirmed ? "booking.confirmed" : "booking.declined" }])
     }
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("never confirms a time that whoever booked has just left", async () => {
@@ -533,7 +533,7 @@ describe("at the same moment", () => {
       expect(codeOf(results[1])).toBe("ok")
       expect(await statusNow()).toBe("cancelled")
     }
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives the time to one of two when a yes comes at the last moment and someone books right after it", async () => {
@@ -558,7 +558,7 @@ describe("at the same moment", () => {
         ["ok", "TAKEN", "confirmed"],
         ["CLOSED", "ok", "declined"]
       ]).toContainEqual([codeOf(first), codeOf(second), await statusNow()])
-      checkEverything(test)
+      await checkEverything(test)
       vi.setSystemTime(began)
       await test.forget()
     }
@@ -579,7 +579,7 @@ describe("at the same moment", () => {
     ])
     expect(results.slice(1).map(codeOf).sort()).toEqual(["TAKEN", "TAKEN", "ok"])
     expect(await test.sent("booking.declined")).toMatchObject([{ data: { booking: { id: about.bookingId } } }])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("keeps a team's calendar right while requests are answered, moved, taken back and run out", async () => {
@@ -641,10 +641,10 @@ describe("at the same moment", () => {
     )
     expect([...codes].filter((code) => !["ok", "TAKEN", "CLOSED", "CONFLICT"].includes(code ?? ""))).toEqual([])
     const putOn = { all: new Set(booked.map(({ eventId }) => eventId)), over }
-    checkEverything(test, putOn)
+    await checkEverything(test, putOn)
     // Every request that's left runs out, and nothing holds anyone's time after it.
     await test.goTo(at("2027-01-08T12:00"))
-    checkEverything(test, putOn)
+    await checkEverything(test, putOn)
     const statuses = await Promise.all(
       booked.map(async ({ bookingId }) => (await test.api.getBooking({ bookingId })).booking.status)
     )
@@ -697,6 +697,6 @@ describe("at the same moment", () => {
     )
     expect([...codes].filter((code) => !["ok", "TAKEN", "CLOSED", "CONFLICT"].includes(code ?? ""))).toEqual([])
     expect(booked.length).toBeGreaterThan(20)
-    checkEverything(test)
+    await checkEverything(test)
   })
 })

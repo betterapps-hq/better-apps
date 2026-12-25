@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, colleagues, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
-import { chance, compare } from "../test/random.js"
+import { chance, compare, seedsFor } from "../test/random.js"
 import { checkStatuses } from "../test/statuses.js"
 import { SchedulingError } from "./errors.js"
 
@@ -246,7 +246,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       )
     }
     await checkStatuses(test, looking, { seriesId, eventIds: dates.map(({ id }) => id), isWhole: true })
-    checkEverything(
+    await checkEverything(
       test,
       { all: new Set(), over: new Set(dates.map(({ id }) => id)), crowded: new Set() },
       {
@@ -468,7 +468,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
 
 describe("random classes that are booked as a whole", () => {
   // `SEEDS=500 FIRST=1000 vp test run src/stressWhole.test.ts` tries others.
-  const [firstSeed, seeds] = [Number(process.env["FIRST"] ?? 1), Number(process.env["SEEDS"] ?? 30)]
+  const { first: firstSeed, seeds } = seedsFor(30)
 
   it("have the people, seats and answers that a second calculation says", async () => {
     const counts: Record<string, number> = {}

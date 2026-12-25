@@ -1,7 +1,7 @@
 // What people do at the same moment to a class that repeats, with the reads and writes of each mixed up at random.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, guest, hostedBy, openForBooking, setup, stopTheClock, type TestApp } from "../test/app.js"
-import { checkEverything, named, tables, type Place } from "../test/check.js"
+import { checkEverything, tables, type Place } from "../test/check.js"
 import type { WeeklyHours } from "./index.js"
 
 stopTheClock()
@@ -61,18 +61,14 @@ async function open(settings: Partial<NewEvent> = {}) {
     }
     expect(test.errors).toEqual([])
   }
-  const places = () => tables(test).places.map((row) => named<Place>(row))
+  const places = async () => (await tables(test)).places
   /** How many dates that are on each booking has a place on. */
-  const datesEach = () => {
+  const datesEach = async () => {
     const counts = new Map<string, number>()
-    const off = new Set(
-      tables(test)
-        .events.filter(({ status }) => status === "cancelled")
-        .map(({ id }) => id)
-    )
+    const off = new Set((await tables(test)).events.filter(({ status }) => status === "cancelled").map(({ id }) => id))
     const isIn = ({ role, status, eventId }: Place) =>
       role === "attendee" && status === "confirmed" && !off.has(eventId)
-    for (const { bookingId } of places().filter(isIn)) {
+    for (const { bookingId } of (await places()).filter(isIn)) {
       counts.set(bookingId ?? "", (counts.get(bookingId ?? "") ?? 0) + 1)
     }
     return [...counts.values()]
@@ -111,7 +107,7 @@ describe("at the same moment, in a class that repeats", () => {
       await test.goTo(at("2027-03-01T12:00"))
       await settle()
       expect((await dates()).length).toBe(events.length)
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -134,9 +130,9 @@ describe("at the same moment, in a class that repeats", () => {
       expect((await dates()).map(({ startTime }) => startTime.toISOString().slice(5, 16))).toEqual(
         ["01-06", "01-13", "01-20", "01-27", "02-03", "02-10"].map((day) => `${day}T19:00`)
       )
-      expect(datesEach()).toEqual(listOf(8, () => 6))
+      expect(await datesEach()).toEqual(listOf(8, () => 6))
       await toldOnce(test, "series.rescheduled")
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -154,9 +150,9 @@ describe("at the same moment, in a class that repeats", () => {
       expect(others.every((code) => ["ok", "CONFLICT", "CLOSED"].includes(code ?? ""))).toBe(true)
       await settle()
       // Nobody has a place in it any more, and nobody hears twice that it's off.
-      expect(datesEach()).toEqual([])
+      expect(await datesEach()).toEqual([])
       await toldOnce(test, "series.cancelled")
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -170,8 +166,8 @@ describe("at the same moment, in a class that repeats", () => {
       ])
       expect(new Set(results)).toEqual(new Set(["ok"]))
       await settle()
-      expect(datesEach()).toEqual(listOf(6, () => 4))
-      checkEverything(test)
+      expect(await datesEach()).toEqual(listOf(6, () => 4))
+      await checkEverything(test)
     })
   )
 
@@ -190,7 +186,7 @@ describe("at the same moment, in a class that repeats", () => {
       const events = await dates()
       expect(events.every(({ title, location }) => title === "Foil" && location === "Hall 2")).toBe(true)
       expect(events[0]).toMatchObject({ id: first!.id, startTime: at("2027-01-04T12:00") })
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -209,7 +205,7 @@ describe("at the same moment, in a class that repeats", () => {
       const { events } = await test.api.listEvents({ hostId: "theo", limit: 100 }, test.as("ada"))
       const all = new Set(events.map(({ id }) => id))
       // A host can be put on something over what they have, and never the other way around.
-      checkEverything(test, { all, over: booked === "ok" ? all : new Set() })
+      await checkEverything(test, { all, over: booked === "ok" ? all : new Set() })
     })
   )
 
@@ -230,10 +226,11 @@ describe("at the same moment, in a class that repeats", () => {
       expect(results.slice(0, 2)).toEqual(["ok", "ok"])
       expect(results.slice(2).every((code) => ["ok", "CONFLICT"].includes(code ?? ""))).toBe(true)
       await settle()
-      const of = (index: number) => places().find((one) => one.eventId === ids[index] && one.role === "attendee")
+      const all = await places()
+      const of = (index: number) => all.find((one) => one.eventId === ids[index] && one.role === "attendee")
       expect([0, 1].map((index) => of(index)?.status)).toEqual(["cancelled", "cancelled"])
       expect(new Set([2, 3, 4, 5].map((index) => of(index)?.status)).size).toBe(1)
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -279,7 +276,7 @@ describe("at the same moment, in a class that repeats", () => {
         await test.app.deliverEvents()
       }
       expect(test.errors).toEqual([])
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -297,8 +294,8 @@ describe("at the same moment, in a class that repeats", () => {
       while (!(await test.api.moveUser({ fromUserId: "theo", toUserId: "priya" })).done) {
         // A part at a time.
       }
-      expect(places().filter(({ userId, eventId }) => userId === "theo" && eventId !== null)).toEqual([])
-      checkEverything(test)
+      expect((await places()).filter(({ userId, eventId }) => userId === "theo" && eventId !== null)).toEqual([])
+      await checkEverything(test)
 
       const removal = async () => test.api.removeOrganization({ orgId: "acme" })
       await atOnce([...listOf(3, (i) => async () => test.api.book({ ...ref, ...typed(i) }, guest)), removal])
@@ -306,9 +303,9 @@ describe("at the same moment, in a class that repeats", () => {
         // The same.
       }
       await settle()
-      const { bookings, events, series } = tables(test)
+      const { bookings, events, series } = await tables(test)
       expect([bookings, events, series]).toEqual([[], [], []])
-      expect(places().filter(({ eventId }) => eventId !== null)).toEqual([])
+      expect((await places()).filter(({ eventId }) => eventId !== null)).toEqual([])
     })
   )
 
@@ -343,8 +340,8 @@ describe("at the same moment, in a class that repeats", () => {
       expect(results.filter((code) => code === "ok").length).toBeGreaterThan(4)
       await settle()
       const all = new Set((await dates()).map(({ id }) => id))
-      checkEverything(test, { all, over: all, crowded: new Set() })
+      await checkEverything(test, { all, over: all, crowded: new Set() })
     }
-    expect(datesEach().length).toBeGreaterThan(0)
+    expect((await datesEach()).length).toBeGreaterThan(0)
   })
 })

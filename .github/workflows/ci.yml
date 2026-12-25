@@ -29,7 +29,7 @@ jobs:
         env:
           RESULT: ${{ needs.ci-verify.result }}
         run: test "$RESULT" = success
-  databases:
+  adapter-databases:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -38,6 +38,33 @@ jobs:
         run:
           pnpm exec vp run --filter "@better-apps/database-drizzle^..." build && pnpm --filter
           @better-apps/database-drizzle test:servers
+  # Scheduling relies on what a database does when people book at once, so all of its tests run on each kind.
+  scheduling-databases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [d1, postgres, mysql]
+    steps:
+      - uses: betterapps-hq/pipelines/github/actions/setup@main
+      - name: Test scheduling on ${{ matrix.database }}
+        env:
+          DATABASE: ${{ matrix.database }}
+        run:
+          pnpm exec vp run --filter "@better-apps/scheduling^..." build && pnpm --filter @better-apps/scheduling
+          "test:$DATABASE"
+  # Branch protection requires a check named databases.
+  databases:
+    needs: [adapter-databases, scheduling-databases]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require the tests on every database to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: test "$RESULTS" = "success success"
   # Releases main's change files once main passes, through the shared beachball-publish-npm template: Beachball bumps
   # the versions and changelogs, publishes the new versions through npm trusted publishing, then commits, tags and
   # pushes them to main with the npm environment's RELEASE_DEPLOY_KEY, the one actor main's ruleset lets skip a pull
