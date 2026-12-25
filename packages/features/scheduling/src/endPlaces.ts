@@ -64,7 +64,6 @@ function endIn(draft: Draft, { dates, isOn, hold, people }: InOneEvent, { status
   if (isOn && hold === null) {
     // Nobody else booked this, so it's cancelled, also for the people who were asked along.
     changeEvent(draft, event, { status: "cancelled", ...ending })
-    freeHosts(draft, [first])
   }
   if (others.length > 0) {
     freeEveryone(draft, first, others, ending, places)
@@ -105,6 +104,10 @@ export async function endPlaces(draft: Draft, endings: readonly Ending[], how: H
     byEvent.set(loaded.event.id, known ? [...known, loaded] : [loaded])
   }
   const events = await readEvents(engine, [...byEvent.values()])
+  freeHosts(
+    draft,
+    events.filter(({ isOn, hold }) => isOn && hold === null).map(({ dates: [first] }) => first)
+  )
   const others = new Map(events.map((one) => [one.dates[0].event.id, endIn(draft, one, how)]))
   for (const { dates, ...opened } of ended) {
     const { directory, booking } = opened

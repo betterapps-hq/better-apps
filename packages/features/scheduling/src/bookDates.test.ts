@@ -383,6 +383,37 @@ describe("many dates at once", () => {
     checkEverything(test)
   })
 
+  it("end together, with everyone who came along, within the same", async () => {
+    const { test, eventTypeId } = await openWith(["ann", "ben"], {
+      maxOccurrences: 365,
+      recurrence: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"
+    })
+    const [theo, ada] = [test.as("theo"), test.as("ada")]
+    const input = { eventTypeId, startTime: nine, recurrenceCount: 250, attendeeIds: ["maya"] }
+    const { booking, events } = await test.api.book(input, theo)
+    await test.api.invite({ eventId: events[100]!.id, people: [{ email: "guest@client.test" }] }, ada)
+    await test.forget()
+    const { bookingId, fromEventId } = { bookingId: booking.id, fromEventId: events[50]!.id }
+    const counted = limitQueries(test.database, 50)
+    let delivery: Promise<unknown> = Promise.resolve()
+    const waitUntil = (promise: Promise<unknown>) => void (delivery = promise)
+    const { result, queries } = await counted(async () =>
+      test.api.cancelBooking({ bookingId, fromEventId }, { ...theo, waitUntil })
+    )
+    await delivery
+    expect(queries).toBeLessThanOrEqual(50)
+    expect(result.events.map(({ status }) => status)).toEqual([
+      ...Array.from({ length: 50 }, () => "confirmed"),
+      ...Array.from({ length: 200 }, () => "cancelled")
+    ])
+    const sent = await test.sent()
+    expect(sent.map(({ type }) => type)).toEqual(["booking.cancelled"])
+    const { data } = sent[0] as { data: { events: unknown[]; people: { email: string | null }[] } }
+    expect(data.events).toHaveLength(200)
+    expect(data.people.filter(({ email }) => email === "guest@client.test")).toHaveLength(1)
+    checkEverything(test)
+  })
+
   it("don't get in each other's way when several people book them together", async () => {
     vi.useRealTimers()
     const { test, book } = await openWith(["ann", "ben", "cat"], { availableDaysInFuture: 1830 })
