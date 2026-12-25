@@ -770,6 +770,36 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(await find({ matchAny: [...matchAny, []] })).toEqual(["a1", "b1", "c1"])
     })
 
+    it("takes many conditions for every way, within what D1 binds", async () => {
+      await add("a1", "a", 1, { authorName: "Ada" })
+      await add("a2", "a", 2, { authorName: "Lin", pinned: true })
+      await add("b1", "b", 3, { authorName: "Lin", body: "100%_" })
+      await add("c1", "c", 4, { authorName: "Ada", body: "Old", metadata: { edited: false } })
+      const where: Where[] = [
+        ...Array.from({ length: 8 }, (_, index) => ({ field: "score", operator: "gt" as const, value: -index })),
+        { field: "body", operator: "in", value: ["Hi", "100%_"] },
+        { field: "createdAt", operator: "gt", value: new Date(0) }
+      ]
+      const matchAny: Where[][] = [
+        [{ field: "authorName", value: "Ada" }],
+        [
+          { field: "authorName", value: "Lin" },
+          { field: "pinned", value: true }
+        ],
+        [{ field: "body", operator: "contains", value: "%_" }],
+        [{ field: "id", operator: "in", value: ["1", "2", "3", "4", "a1"] }],
+        [{ field: "metadata", path: "edited", value: false }]
+      ]
+      const find = async (more: object = {}) =>
+        ids(
+          await adapter.findMany({ model: "comment", distinct: "subjectId", sortBy: byScore, where, matchAny, ...more })
+        )
+      expect(await find()).toEqual(["a1", "b1"])
+      expect(await find({ limit: 1 })).toEqual(["a1"])
+      expect(await find({ limit: 1, offset: 1 })).toEqual(["b1"])
+      expect(await find({ limit: 5, after: { score: 1, id: "a1" } })).toEqual(["b1"])
+    })
+
     it("keeps every row without a value", async () => {
       await add("a1", "a", 1)
       await add("a2", "a", 2)
