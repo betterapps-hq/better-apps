@@ -2,6 +2,36 @@
   "name": "@better-apps/react",
   "entries": [
     {
+      "date": "Fri, 25 Dec 2026 00:59:35 GMT",
+      "version": "0.6.0",
+      "tag": "@better-apps/react_v0.6.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/react",
+            "comment": "Bump better-apps to v0.6.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
+      "date": "Fri, 25 Dec 2026 00:48:13 GMT",
+      "version": "0.5.0",
+      "tag": "@better-apps/react_v0.5.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "beachball",
+            "package": "@better-apps/react",
+            "comment": "Bump better-apps to v0.5.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Wed, 23 Dec 2026 10:58:14 GMT",
       "version": "0.4.0",
       "tag": "@better-apps/react_v0.4.0",
