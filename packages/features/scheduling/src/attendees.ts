@@ -195,7 +195,8 @@ export async function markAttendance(
   const isMarked: Where[] = [
     ...inEvent(event),
     { field: "startTime", value: event.startTime },
-    { field: "status", operator: "in", value: partOfIt }
+    { field: "status", operator: "in", value: partOfIt },
+    ...splitByEnd(event, engine.now).others
   ]
   const rows = await findIn<AttendeeRow>(
     engine.db,

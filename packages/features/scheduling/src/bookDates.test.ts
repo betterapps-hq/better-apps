@@ -316,6 +316,46 @@ describe("people who come along every time", () => {
     checkEverything(test)
   })
 
+  it("get their place where they were invited before", async () => {
+    const { test, eventTypeId } = await openWith(["ann"], settings)
+    const [theo, ada] = [test.as("theo"), test.as("ada")]
+    const startTime = at("2027-01-18T09:00")
+    const there = await test.api.book({ eventTypeId, startTime }, theo)
+    const eventId = there.events[0]!.id
+    const { bookings } = await test.api.invite({ eventId, people: [{ userId: "maya" }] }, ada)
+    const input = { eventTypeId, startTime: nine, recurrenceCount: 3, attendeeIds: ["maya"] }
+    await test.api.updateEvent({ eventId, capacity: 1 }, ada)
+    expect(await issuesOf(test.api.book(input, theo))).toEqual(["2027-01-18T09:00"])
+    await test.api.updateEvent({ eventId, capacity: 4 }, ada)
+    const booked = await test.api.book(input, theo)
+    expect(startsOf(booked)).toEqual(["2027-01-11T09:00", "2027-01-25T09:00"])
+    const { attendees } = await test.api.listAttendees({ eventId, search: "maya" }, ada)
+    expect(attendees).toMatchObject([{ status: "confirmed", bookingId: bookings[0]!.id }])
+    // Someone who isn't there yet can't be added to a date that they have.
+    expect(await refusal(test.api.book({ ...input, attendeeIds: ["priya"] }, theo))).toBe("CONFLICT")
+    checkEverything(test)
+  })
+
+  it("can be more than there are seats when a host brings them", async () => {
+    const { test, eventTypeId } = await openWith(["ann"], { capacity: 1 }, { limits: { peoplePerEvent: 3 } })
+    await test.api.book({ eventTypeId, startTime: at("2027-01-18T09:00"), ...visitor }, guest)
+    const input = {
+      eventTypeId,
+      startTime: nine,
+      recurrenceCount: 2,
+      person: { name: "Dee" },
+      attendeeIds: ["maya"]
+    }
+    const ada = test.as("ada")
+    expect(await issuesOf(test.api.book(input, ada))).toEqual(["2027-01-11T09:00", "2027-01-18T09:00"])
+    const booked = await test.api.book({ ...input, allowConflicts: true }, ada)
+    expect(booked.events.map(({ coming }) => coming)).toEqual([2, 3])
+    const more = { ...input, person: { name: "Lee" }, attendeeIds: ["theo"], allowConflicts: true }
+    expect(await refusal(test.api.book(more, ada))).toBe("FULL")
+    const crowded = new Set(booked.events.map(({ id }) => id))
+    checkEverything(test, { all: new Set(), over: new Set(), crowded })
+  })
+
   it("have to be free on every date", async () => {
     const { test, eventTypeId, occupy } = await openWith(["ann", "ben"], settings)
     await occupy("maya", at("2027-01-18T09:30"))

@@ -48,12 +48,20 @@ export function sayYes(draft: Draft, loaded: BookedEvent): void {
   logEvent(draft, event, "answered", { bookingId: booking.id })
 }
 
+/** Hosts and managers can let someone in after it started, and past its seats when they ask for that. */
+export type LettingIn = { isByStaff: boolean; allowConflicts?: boolean | undefined }
+
 /** Why someone who was invited can't get their place any more, or `null` when they can. */
-export function whyNotCome({ event, crowd }: LoadedEvent, now: Date): Refusal | null {
-  if (hasStarted({ event }, now)) {
+export function whyNotCome(
+  { event, crowd }: LoadedEvent,
+  now: Date,
+  { isByStaff, allowConflicts = false }: LettingIn
+): Refusal | null {
+  if (!isByStaff && hasStarted({ event }, now)) {
     return { code: "CLOSED", message: "This has already started." }
   }
-  return crowd.taken >= (event.settings.capacity ?? crowd.most) ? { code: "FULL", message: "This is full." } : null
+  const most = allowConflicts ? crowd.most : (event.settings.capacity ?? crowd.most)
+  return crowd.taken >= most ? { code: "FULL", message: "This is full." } : null
 }
 
 /**
@@ -63,7 +71,8 @@ export function whyNotCome({ event, crowd }: LoadedEvent, now: Date): Refusal | 
 export async function joinPlaces(
   draft: Draft,
   dates: readonly LoadedEvent[],
-  { additionalFields }: Pick<NewBooking, "additionalFields">
+  { additionalFields }: Pick<NewBooking, "additionalFields">,
+  lettingIn: LettingIn
 ): Promise<LoadedBooking> {
   const { engine } = draft
   const joined = new Map(dates.filter(isBooked).map((loaded) => [loaded.event.id, loaded]))
@@ -79,7 +88,7 @@ export async function joinPlaces(
   if (invited.length === 0) {
     return own
   }
-  const refusal = invited.map((loaded) => whyNotCome(loaded, engine.now)).find(isPresent)
+  const refusal = invited.map((loaded) => whyNotCome(loaded, engine.now, lettingIn)).find(isPresent)
   if (refusal) {
     refuse(refusal)
   }
@@ -97,13 +106,14 @@ export async function joinPlaces(
 export async function answerInvited(
   draft: Draft,
   dates: readonly BookedEvent[],
-  wanted: Pick<NewBooking, "additionalFields">
+  wanted: Pick<NewBooking, "additionalFields">,
+  lettingIn: LettingIn
 ): Promise<LoadedBooking[]> {
   const invited = dates.filter(({ place }) => place.status === "invited")
   const answered: LoadedBooking[] = []
   for (const bookingId of unique(invited.map(({ booking }) => booking.id))) {
     const theirs = invited.filter(({ booking }) => booking.id === bookingId)
-    answered.push(await joinPlaces(draft, theirs, wanted))
+    answered.push(await joinPlaces(draft, theirs, wanted, lettingIn))
   }
   return answered
 }
@@ -159,7 +169,7 @@ export async function joinEvent(
         throw new SchedulingError("CONFLICT", "This was moved to another time. Look at it again, then book.")
       }
       if (place && isOn) {
-        return { loaded: await joinPlaces(draft, [loaded], wanted), overlaps: [] }
+        return { loaded: await joinPlaces(draft, [loaded], wanted, { isByStaff, allowConflicts }), overlaps: [] }
       }
       if (!isMadeByHost(event) && event.settings.capacity === null) {
         throw new SchedulingError("CONFLICT", "This time is for one booking. Invite people to it instead.")

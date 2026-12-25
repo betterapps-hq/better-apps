@@ -9,7 +9,7 @@ import { readFree } from "./freeTimes.js"
 import { bookableAs, readHostDays } from "./getAvailability.js"
 import { byTurn, everyoneIn, teamOf, withHost, type Team } from "./hosting.js"
 import { answerInvited, joinPlaces } from "./joinEvent.js"
-import { isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent } from "./load.js"
+import { as, isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent } from "./load.js"
 import { minute } from "./localTime.js"
 import { refuse, type Refusal } from "./notice.js"
 import { readNumbers } from "./numbers.js"
@@ -133,8 +133,8 @@ type Outlook = {
   whyNotFirst: Refusal | null
   /** Whether slots start then, also when they're taken. */
   isSlot: boolean
-  /** Whether everyone who comes along and doesn't host it is free. */
-  areFree: (hosts: readonly string[], time: Range) => boolean
+  /** Whether someone who comes along is free. */
+  isFree: (userId: string, time: Range) => boolean
 }
 
 async function readOutlook(
@@ -171,7 +171,7 @@ async function readOutlook(
       asking,
       whyNotFirst: isOver ? null : teamAt(bookable, team, first, asking(first)).whyNotOpen(),
       isSlot: hasSlotAt(bookable, team, first, asking(first)),
-      areFree: (userIds, time) => notAmong(attendeeIds, userIds).every((userId) => isWithin(freeOf(userId), time))
+      isFree: (userId, time) => isWithin(freeOf(userId), time)
     }
   }
 }
@@ -179,8 +179,10 @@ async function readOutlook(
 /** What's there on the dates already, for an event type that several people can book. */
 type There = {
   shared: readonly Shared[]
-  /** The ones that whoever books has a place in. */
+  /** The ones that whoever books has a place in, or was invited to. */
   own: readonly Shared[]
+  /** The ones of those where they still have to answer. */
+  unanswered: ReadonlySet<string | null>
   placeOf: PlaceOf
 }
 
@@ -196,7 +198,8 @@ async function readWhatsThere(
   const places = await slot.readOwn(shared.map(({ event }) => event))
   const own = shared.filter(({ event }) => places.some(({ eventId }) => eventId === event.id))
   const eventIds = own.map(({ event }) => event.id)
-  return { shared, own, placeOf: await readThere(engine, eventIds, slot) }
+  const unanswered = new Set(places.filter(({ status }) => status === "invited").map(({ eventId }) => eventId))
+  return { shared, own, unanswered, placeOf: await readThere(engine, eventIds, slot) }
 }
 
 /** Picks the hosts of a team who can take the most dates, and says for each date what becomes of it. */
@@ -205,12 +208,14 @@ function planWith(
   team: Team<PickedHost>,
   datesIn: (timeZone: string) => number[],
   outlook: Outlook,
-  { shared, own, placeOf }: There
+  { shared, own, unanswered, placeOf }: There,
+  /** The most people in one event, which a host can go up to. */
+  peoplePerEvent: number
 ): Plan | null {
-  const { opened, input, isOver, others } = slot
+  const { opened, input, isOver, others, attendeeIds } = slot
   const { settings } = opened.row
   const { allowConflicts = false } = input
-  const { zones, zoneOf, asking, whyNotFirst, areFree } = outlook
+  const { zones, zoneOf, asking, whyNotFirst, isFree } = outlook
   const bookable = bookableAs(opened.row)
   const first = slot.startTime.getTime()
   const length = settings.durationMinutes * minute
@@ -227,33 +232,49 @@ function planWith(
   }
   const canBeOver = (host: PickedHost) => host.isMember && isOver?.(host) === true
 
+  const areFree = (userIds: readonly string[], time: Range) => userIds.every((userId) => isFree(userId, time))
+  // A host can let people in past the seats, rather than host two at once.
+  const fits = (one: Shared, seats: number) => (allowConflicts ? one.room : one.seats) >= seats
+  const mostSeats = allowConflicts ? peoplePerEvent : (settings.capacity ?? Infinity)
+
+  /** Why someone can't keep the date they have, or get their place where they were invited. */
+  const whyNotOwn = (one: Shared, time: Range): Refusal | null => {
+    const along = notAmong(others, one.hostIds)
+    if (!along.every((userId) => placeOf(userId, one.event.id))) {
+      return hasPlace
+    }
+    const invited = along.filter((userId) => placeOf(userId, one.event.id)?.place.status === "invited")
+    const seats = invited.length + Number(unanswered.has(one.event.id))
+    const refusal = areFree(invited, time) ? null : isBusy
+    return seats > 0 && !fits(one, seats) ? isFull : refusal
+  }
+
   const planOf = (hosts: PickedHost[]): Plan => {
     const timeZone = zoneOf(hosts[0]!)
     const userIds = hosts.map(({ userId }) => userId)
+    const along = notAmong(attendeeIds, userIds)
     const seats = 1 + notAmong(others, userIds).length
     let last: Range | null = null
     const dates = datesIn(timeZone).map((start): PlannedDate => {
       const time = { start, end: start + length }
       const [has] = at(own, start)
       if (has) {
-        const areIn = notAmong(others, has.hostIds).every((userId) => placeOf(userId, has.event.id))
-        return { ...time, refusal: areIn ? null : hasPlace, shared: has, isOwn: true }
+        const taken = { start, end: has.event.endTime.getTime() }
+        return { ...taken, refusal: whyNotOwn(has, taken), shared: has, isOwn: true }
       }
       const theirs = at(shared, start).filter((one) => hasSameHosts(one.hostIds, userIds))
-      const open = theirs.find((one) => one.seats >= seats)
-      // A host can let people in past the seats, rather than host two at once.
-      const joined = open ?? (allowConflicts ? theirs.find((one) => one.room >= seats) : undefined)
+      const joined = theirs.find((one) => one.seats >= seats) ?? theirs.find((one) => fits(one, seats))
       if (joined) {
         const taken = { start, end: joined.event.endTime.getTime() }
-        return { ...taken, refusal: areFree(userIds, taken) ? null : isBusy, shared: joined, isOwn: false }
+        return { ...taken, refusal: areFree(along, taken) ? null : isBusy, shared: joined, isOwn: false }
       }
       const busy = withBreaks(time.start, time.end, settings)
       const canAll = hosts.every((host) => canHost(host, start) || canBeOver(host))
       const refusals = [
         theirs.length > 0 ? isFull : null,
-        settings.capacity !== null && settings.capacity < seats ? isTooMany : null,
+        mostSeats < seats ? isTooMany : null,
         canAll && !(last && overlaps(last, busy)) ? null : isTaken,
-        areFree(userIds, time) ? null : isBusy
+        areFree(along, time) ? null : isBusy
       ]
       const refusal = refusals.find(isPresent) ?? null
       last = refusal ? last : busy
@@ -368,7 +389,7 @@ function lookFor(draft: Draft, slot: WantedSlot, datesIn: (timeZone: string) => 
       if (whyNotFirst && !isThereFirst && (whyNotFirst.code === "CLOSED" || !isSlot)) {
         refuse(whyNotFirst)
       }
-      const plan = planWith(slot, some, datesIn, outlook, there)
+      const plan = planWith(slot, some, datesIn, outlook, there, engine.config.limits.peoplePerEvent)
       if (most >= longest || plan?.dates.every(isOpen)) {
         return requireDates(engine, slot, plan)
       }
@@ -480,6 +501,7 @@ export async function bookDates(
 ): Promise<{ loaded: LoadedBooking; overlaps: Overlap[] }> {
   const { opened, wanted, input, others, isForPerson } = slot
   const datesIn = datesByZone(slot)
+  const lettingIn = { isByStaff: slot.isByStaff, allowConflicts: input.allowConflicts }
   const rush: Rush = { looks: 0, before: new Set() }
   let isRetry = false
   return makeChange(
@@ -502,10 +524,22 @@ export async function bookDates(
       const made = new Map(makeDates(draft, slot, plan).map((one) => [one.event.startTime.getTime(), one]))
       const kept = plan.dates.filter(({ refusal }) => refusal === null)
       const own = kept.filter(({ isOwn }) => isOwn).map(({ start }) => joined.get(start)!)
-      const answered = await answerInvited(draft, own.filter(isBooked), wanted)
+      const answered = await answerInvited(draft, own.filter(isBooked), wanted, lettingIn)
+      const placeOf = await readThere(
+        engine,
+        kept.flatMap(({ shared }) => (shared ? [shared.event.id] : [])),
+        slot
+      )
+      for (const userId of others) {
+        const theirs = own.flatMap((loaded) => {
+          const placed = placeOf(userId, loaded.event.id)
+          return placed ? [as(loaded, placed)] : []
+        })
+        await answerInvited(draft, theirs, { additionalFields: null }, lettingIn)
+      }
       const toBook = kept.filter(({ isOwn }) => !isOwn)
       if (toBook.length === 0) {
-        return { loaded: answered[0] ?? (await joinPlaces(draft, own.slice(0, 1), wanted)), overlaps: [] }
+        return { loaded: answered[0] ?? (await joinPlaces(draft, own.slice(0, 1), wanted, lettingIn)), overlaps: [] }
       }
       const booked = placeBooker(
         draft,
@@ -516,11 +550,6 @@ export async function bookDates(
           return { loaded, isNew, isRequest: loaded.event.settings.requiresConfirmation && !isForPerson }
         }),
         wanted
-      )
-      const placeOf = await readThere(
-        engine,
-        toBook.flatMap(({ shared }) => (shared ? [shared.event.id] : [])),
-        slot
       )
       const along = placeOthers(draft, booked, slot, placeOf)
       booked.forEach(({ event }) => setTimer(draft, event))

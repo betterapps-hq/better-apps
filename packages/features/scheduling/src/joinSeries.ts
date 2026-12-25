@@ -69,6 +69,7 @@ export async function joinSeries(
     series: toSeries(opened.loaded, opened.directory)
   })
   const { allowConflicts = false, skipTaken = false } = input
+  const lettingIn = { isByStaff, allowConflicts }
   const wanted: NewBooking = {
     booker: await readBooker(engine, input, series.orgId),
     additionalFields: keptAdditionalFields(config, input.additionalFields),
@@ -101,9 +102,11 @@ export async function joinSeries(
         if (!isAllowed) {
           return { code: "FORBIDDEN", message: "You can't book this." }
         }
-        const refusal = loaded.place ? whyNotCome(loaded, now) : whyNotJoin(loaded, { now, isStaff: isByStaff })
+        const refusal = loaded.place
+          ? whyNotCome(loaded, now, lettingIn)
+          : whyNotJoin(loaded, { now, isStaff: isByStaff })
         const isLetIn = refusal?.code === "FULL" && allowConflicts && loaded.crowd.taken < loaded.crowd.most
-        return isLetIn && !loaded.place ? null : refusal
+        return isLetIn ? null : refusal
       }
       const open = await Promise.all(
         dates.filter((loaded) => !isTheirs(loaded)).map(async (loaded) => ({ loaded, refusal: await whyNot(loaded) }))
@@ -115,11 +118,14 @@ export async function joinSeries(
       }
       const joining = open.filter(({ refusal }) => refusal === null).map(({ loaded }) => loaded)
 
-      const answered = await answerInvited(draft, joining.filter(isBooked), wanted)
+      const answered = await answerInvited(draft, joining.filter(isBooked), wanted, lettingIn)
       const rest = joining.filter((loaded) => !isBooked(loaded))
       if (rest.length === 0) {
         const first = dates.find(isTheirs)
-        return { loaded: answered[0] ?? (await joinPlaces(draft, first ? [first] : [], wanted)), overlaps: [] }
+        return {
+          loaded: answered[0] ?? (await joinPlaces(draft, first ? [first] : [], wanted, lettingIn)),
+          overlaps: []
+        }
       }
       const booked = placeBooker(
         draft,

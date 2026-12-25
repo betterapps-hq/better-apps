@@ -233,6 +233,24 @@ describe("signing up", () => {
     checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([eventId]) })
   })
 
+  it("lets a host add someone they invited before too, when it's full", async () => {
+    const test = setup({ limits: { peoplePerEvent: 2 } })
+    const { id: eventId } = await openClass(test, { capacity: 1 })
+    const maya = test.as("maya")
+    const people = [{ userId: "priya" }, { userId: "theo" }]
+    const { bookings } = await test.api.invite({ eventId, people }, maya)
+    await join(test, eventId, "Ann")
+    const add = async (userId: string, more: object = {}) =>
+      test.api.book({ eventId, person: { userId }, ...more }, maya)
+    expect(await refusal(add("priya"))).toBe("FULL")
+    expect(await refusal(test.api.book({ eventId }, test.as("priya")))).toBe("FULL")
+    const added = await add("priya", { allowConflicts: true })
+    expect(added).toMatchObject({ booking: { id: bookings[0]!.id, status: "confirmed" }, events: [{ coming: 2 }] })
+    // Nobody goes past the most that the app allows.
+    expect(await refusal(add("theo", { allowConflicts: true }))).toBe("FULL")
+    checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([eventId]) })
+  })
+
   it("follows when sign-up is open, which its hosts aren't held to", async () => {
     const test = setup()
     const { id: eventId } = await openClass(test, {
