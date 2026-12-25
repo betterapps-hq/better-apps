@@ -196,12 +196,15 @@ export function logEventType(draft: Draft, row: EventTypeRow, type: string): voi
   log(draft, `eventType:${row.id}:${lastNumber}`, { type, eventTypeId: row.id })
 }
 
+/** Whose booking an entry is about, and what else is kept of it. */
+type About = { bookingId?: string | null; details?: LogRow["details"] }
+
 /** Takes an event's next number, so a change that was worked out from an older one is refused. */
 export function logEvent(
   draft: Draft,
   event: EventRow,
   type: string,
-  { bookingId = null, details = null }: { bookingId?: string | null; details?: LogRow["details"] } = {}
+  { bookingId = null, details = null }: About = {}
 ): void {
   const lastNumber = event.lastNumber + 1
   change(draft, eventModel, event, { lastNumber })
@@ -219,19 +222,25 @@ export function logBooking(draft: Draft, booking: BookingRow, type: string): voi
 }
 
 /** Takes a series' next number, so two changes to its dates or its rule follow each other. */
-export function logSeries(draft: Draft, series: SeriesRow, type: string): void {
+export function logSeries(
+  draft: Draft,
+  series: SeriesRow,
+  type: string,
+  { bookingId = null, details = null }: About = {}
+): void {
   const lastNumber = series.lastNumber + 1
   change(draft, seriesModel, series, { lastNumber })
   const isClaimed = !draft.counted.has(series.id)
   draft.counted.add(series.id)
-  log(draft, `series:${series.id}:${lastNumber}`, { type, seriesId: series.id }, { isClaimed })
+  log(draft, `series:${series.id}:${lastNumber}`, { type, seriesId: series.id, bookingId, details }, { isClaimed })
 }
 
 /**
  * Brings a series up to date with those of its dates that move, end or come back. It takes the series' number before it
- * reads the others, so two dates that end at once can't each find the other one still on.
+ * reads the others, so two dates that end at once can't each find the other one still on. A change that tells about the
+ * series does this before it does.
  */
-async function settleSeries(draft: Draft): Promise<void> {
+export async function settleSeries(draft: Draft): Promise<void> {
   const { db } = draft.engine
   const ids = unique([...draft.redated].map(({ seriesId }) => seriesId).filter(isPresent))
   const known = [...(draft.created.get(seriesModel) ?? []), ...draft.updated.keys()]
@@ -272,6 +281,7 @@ async function settleSeries(draft: Draft): Promise<void> {
       }
     })
   )
+  draft.redated.clear()
 }
 
 /** The most bytes in one message. Queues and webhooks often stop at a megabyte. */

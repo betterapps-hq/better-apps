@@ -112,6 +112,21 @@ export const isPresent = <Value>(value: Value | null | undefined): value is Valu
 
 export const unique = <Value>(values: Iterable<Value>): Value[] => [...new Set(values)]
 
+/** Items by what they have in common, in the order they came. */
+export function groupsOf<Key, Item>(items: readonly Item[], keyOf: (item: Item) => Key): Map<Key, Item[]> {
+  const groups = new Map<Key, Item[]>()
+  for (const item of items) {
+    const key = keyOf(item)
+    const group = groups.get(key)
+    if (group) {
+      group.push(item)
+    } else {
+      groups.set(key, [item])
+    }
+  }
+  return groups
+}
+
 /** The values in one list. Where a statement takes few values, as on D1, the adapter sends a list as one. */
 export const listSize = 1000
 

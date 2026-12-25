@@ -301,8 +301,23 @@ export type UpdateEventInput<Data = { data?: Record<string, unknown> }, Time = W
   reason?: string | undefined
 } & Partial<EventInput<Time> & Data>
 
-export type InviteInput = {
-  eventId: string
+export type UpdateSeriesInput<Data = { data?: Record<string, unknown> }, Time = When> = {
+  seriesId: string
+  /** Only this date and the later ones. Every date that's ahead, unless it's given. */
+  fromEventId?: string | undefined
+  /** The same days with another end: a `COUNT` from the series' `startTime`, an `UNTIL`, or neither. */
+  recurrence?: string | undefined
+  reason?: string | undefined
+} & Partial<EventInput<Time> & Data>
+
+export type CancelSeriesInput = {
+  seriesId: string
+  /** Only this date and the later ones. Every date that's ahead, unless it's given. */
+  fromEventId?: string | undefined
+  reason?: string | undefined
+}
+
+type Invitation = {
   /** Members of the organization, or anyone with an address. */
   people: readonly (
     | { userId: string; name?: undefined; email?: undefined }
@@ -310,6 +325,15 @@ export type InviteInput = {
   )[]
   /** For everyone in this call. */
   comment?: string | undefined
+}
+
+export type InviteInput = Invitation & { eventId: string }
+
+/** Each of them is asked for every date that's ahead, with one booking. */
+export type InviteToSeriesInput = Invitation & {
+  seriesId: string
+  /** Only this date and the later ones. */
+  fromEventId?: string | undefined
 }
 
 export type ListAttendeesInput = PageInput & {

@@ -128,14 +128,16 @@ export async function keepNumbers({ db, now }: Engine, gone: readonly AttendeeRo
 
 /**
  * Takes the next number of people whose rows have one already. Those keep it, and the next gets a row of its own. If a
- * row gave its number up, a slower change could take it, without having seen what happened since.
+ * row gave its number up, a slower change could take it, without having seen what happened since. One is enough for
+ * everything that a change does to someone's time.
  */
 export function takeNextNumbers(draft: Draft, userIds: readonly string[]): void {
   const { now } = draft.engine
-  for (const userId of userIds) {
+  const others = unique(userIds).filter((userId) => !draft.numbered.has(userId))
+  for (const userId of others) {
     create(draft, attendeeModel, numberRow(userId, takeNumber(draft, userId), now))
   }
-  for (const value of pagesOf(unique(userIds), peopleAtOnce)) {
+  for (const value of pagesOf(others, peopleAtOnce)) {
     draft.first.push({
       type: "deleteMany",
       model: attendeeModel,

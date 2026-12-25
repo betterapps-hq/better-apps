@@ -91,10 +91,13 @@ export function dateAt(time: number, timeZone: string): string {
   return dateOf(time + (before === after ? before : tzOffset(timeZone, new Date(time)) * minute))
 }
 
+/** How many days one date is after another. */
+export const daysAfter = (date: string, from: string): number =>
+  Math.round((midnightUtc(date) - midnightUtc(from)) / dayLength)
+
 /** Every date from one to another, both included. */
 export function datesBetween(from: string, to: string): string[] {
-  const days = Math.round((midnightUtc(to) - midnightUtc(from)) / dayLength) + 1
-  return Array.from({ length: Math.max(0, days) }, (_, index) => addDays(from, index))
+  return Array.from({ length: Math.max(0, daysAfter(to, from) + 1) }, (_, index) => addDays(from, index))
 }
 
 /** The minutes after midnight in a time such as `09:30`, up to `24:00`, or `null` for anything else. */

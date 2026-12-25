@@ -8,6 +8,7 @@ export type {
   BookingRef,
   CancelBookingEventInput,
   CancelBookingInput,
+  CancelSeriesInput,
   CreateEventInput,
   CreateEventTypeInput,
   CreateScheduleInput,
@@ -15,6 +16,7 @@ export type {
   EventTypeTimesInput,
   GetAvailabilityInput,
   InviteInput,
+  InviteToSeriesInput,
   ListAttendeesInput,
   ListBookingsInput,
   ListEventsInput,
@@ -29,6 +31,7 @@ export type {
   UpdateBookingInput,
   UpdateEventInput,
   UpdateEventTypeInput,
+  UpdateSeriesInput,
   UpdateScheduleInput,
   When
 } from "./callInputs.js"
@@ -68,6 +71,7 @@ export type {
   Host,
   Overlap,
   Person,
+  PersonInSeries,
   ProposedTime,
   Reminder,
   Schedule,

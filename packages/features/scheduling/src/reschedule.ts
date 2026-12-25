@@ -176,7 +176,7 @@ async function moveEvent(draft: Draft, loaded: BookedEvent, move: Move): Promise
   clearRequest(draft, loaded)
   occupyHosts(draft, loaded)
   if (wasCancelled) {
-    await giveTurnsFor(draft, loaded, hostIds(loaded))
+    await giveTurnsFor(draft, [loaded], hostIds(loaded))
   }
   return loaded
 }
@@ -192,7 +192,7 @@ async function moveOut(draft: Draft, loaded: BookedEvent, move: Move): Promise<B
     const changedAlone = withStartTime(event.changedAlone, move.isByBooker)
     const copy = { eventTypeId, orgId, title, description, timeZone, settings, data, changedAlone, ...time }
     there = addEvent(draft, copy, hostIds(loaded))
-    await giveTurnsFor(draft, there, hostIds(there))
+    await giveTurnsFor(draft, [there], hostIds(there))
   }
   const joined = there
   const moved = movePlaces(draft, loaded, joined, { people, isThere, reason })
@@ -275,7 +275,7 @@ async function move(
         const busy = withBreaks(start, end, event.settings)
         const refs = { orgId: event.orgId, hosts: await hostsOf(engine, loaded) }
         // While others keep the old event, its hosts still have that on.
-        const readCurrent = async () => readHostDays(engine, refs, time, isAlone ? event : undefined)
+        const readCurrent = async () => readHostDays(engine, refs, time, isAlone ? [event] : [])
         current = await readCurrent()
         while (!(await endInTheWay(draft, current, [busy]))) {
           current = await readCurrent()
@@ -416,7 +416,7 @@ export async function requestReschedule(
       }
       if (proposed) {
         const refs = { orgId: event.orgId, hosts: await hostsOf(engine, loaded) }
-        const current = await readHostDays(engine, refs, proposed, event)
+        const current = await readHostDays(engine, refs, proposed, [event])
         if (!areFree(current, withBreaks(proposed.start, proposed.end, event.settings))) {
           refuse({ code: "TAKEN", message: "That time isn't free. Propose another one." })
         }

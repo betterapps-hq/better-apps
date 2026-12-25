@@ -1,4 +1,4 @@
-import { changeSeries, create, logSeries, makeChange, send, type Draft } from "./change.js"
+import { changeSeries, create, logSeries, makeChange, send, settleSeries, type Draft } from "./change.js"
 import { membersAmong, unique, type Engine } from "./engine.js"
 import { refuseInput } from "./errors.js"
 import { loadSeries, readDirectory, type LoadedEvent, type LoadedSeries } from "./load.js"
@@ -26,7 +26,7 @@ type NewSeries = Pick<
 > & { recurrence: string; startTime: Date }
 
 /** The last day that a series with no end has on the calendar now. */
-const horizonOf = ({ config, now }: Engine, timeZone: string) =>
+export const horizonOf = ({ config, now }: Engine, timeZone: string) =>
   addDays(dateAt(now.getTime(), timeZone), config.limits.daysPlannedAhead)
 
 /** Works out a series and its first dates from what someone typed, or refuses a rule that doesn't fit. */
@@ -184,6 +184,7 @@ export async function runSeriesTimer(
     dates.forEach(({ event }) => draft.redated.add(event))
     logSeries(draft, series, "extended")
     setSeriesTimer(draft, series)
+    await settleSeries(draft)
     if (dates.length > 0) {
       const directory = await readDirectory(engine, loaded.hostIds)
       send(draft, "series.extended", aboutSeries(loaded, dates, directory))
@@ -192,12 +193,12 @@ export async function runSeriesTimer(
 }
 
 /** What two dates of one series do to its own hosts when they're on at the same time. */
-export function overlapsAmong(dates: readonly LoadedEvent[]) {
+export function overlapsAmong(dates: readonly Pick<LoadedEvent, "event" | "hosts">[]) {
   const inOrder = [...dates].sort((a, b) => a.event.startTime.getTime() - b.event.startTime.getTime())
   return inOrder.flatMap((date, index) => {
     const { event: one } = date
     const time = { start: one.startTime.getTime(), end: one.endTime.getTime() }
-    const others: LoadedEvent[] = []
+    const others: Pick<LoadedEvent, "event" | "hosts">[] = []
     for (const other of inOrder.slice(index + 1)) {
       if (!overlaps(time, { start: other.event.startTime.getTime(), end: other.event.endTime.getTime() })) {
         break

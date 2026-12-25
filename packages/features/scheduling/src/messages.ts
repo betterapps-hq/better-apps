@@ -9,8 +9,8 @@ import {
   type LoadedSeries,
   type Placed
 } from "./load.js"
-import type { BookingStatus, EventSeries, Person, ScheduledEvent } from "./records.js"
-import { toBooking, toBookingEvent, toEvent, toPlaceStatus, toRights, toSeries } from "./views.js"
+import type { BookingStatus, EventSeries, Person, PersonInSeries, ScheduledEvent } from "./records.js"
+import { firstStatus, toBooking, toBookingEvent, toEvent, toPlaceStatus, toRights, toSeries } from "./views.js"
 
 function toPerson({ now }: Engine, loaded: BookedEvent): Person {
   const { id, userId, name, email, timeZone, additionalFields } = loaded.booking
@@ -40,12 +40,26 @@ export function aboutEvent(
   }
 }
 
+/** Someone to tell about several dates of a series at once, with the ones they're in. */
+export function toPersonIn(engine: Engine, dates: readonly [BookedEvent, ...BookedEvent[]]): PersonInSeries {
+  const [first, ...others] = dates
+  const [one, ...rest] = [toPerson(engine, first), ...others.map((date) => toPerson(engine, date))] as const
+  const all = [one, ...rest]
+  const status = firstStatus(all.map((person) => person.status))
+  return {
+    ...(all.find((person) => person.status === status) ?? one),
+    canReschedule: all.some(({ canReschedule }) => canReschedule),
+    canCancel: all.some(({ canCancel }) => canCancel),
+    eventIds: dates.map(({ event }) => event.id)
+  }
+}
+
 /** What a message about a series has: the series, the dates it's about, and everyone to tell besides its hosts. */
 export function aboutSeries(
   loaded: LoadedSeries,
   dates: readonly Pick<LoadedEvent, "event">[],
   directory: Directory
-): { series: EventSeries; eventIds: string[]; people: Person[] } {
+): { series: EventSeries; eventIds: string[]; people: PersonInSeries[] } {
   return { series: toSeries(loaded, directory), eventIds: dates.map(({ event }) => event.id), people: [] }
 }
 

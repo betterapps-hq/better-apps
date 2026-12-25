@@ -40,7 +40,7 @@ export async function readHostDays<Ref extends HostRef>(
   engine: Engine,
   { orgId, hosts }: { orgId: string; hosts: readonly Ref[] },
   time: Range,
-  leaveOut?: OwnTime
+  leaveOut?: readonly OwnTime[]
 ): Promise<(Ref & Host)[]> {
   const userIds = hosts.map(({ userId }) => userId)
   const [members, schedulesOf, daysOf] = await Promise.all([
@@ -171,7 +171,7 @@ async function slotsToMove(
         engine,
         { orgId: event.orgId, hosts: refs },
         { start: time.start, end: time.end + bookable.durationMinutes * minute },
-        isAlone ? event : undefined
+        isAlone ? [event] : []
       )
     ),
     findShared(engine, hasSeats ? [eventTypeId] : [], time)

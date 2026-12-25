@@ -237,7 +237,8 @@ export async function updateEvent(
     changeEvent(draft, event, {
       ...update,
       settings,
-      reason,
+      // Why it was cancelled stays while it is.
+      ...(event.status === "scheduled" || isBack ? { reason } : {}),
       changedAlone: unique([...event.changedAlone, ...changed.filter((name) => name !== "status")]),
       ...(isBack ? { status: "scheduled", endedBy: null, endedById: null } : {})
     })
@@ -270,7 +271,7 @@ export async function updateEvent(
       await addHosts(draft, opened, added, heldUntil)
     }
     if (added.length > 0 || isBack) {
-      await giveTurnsFor(draft, loaded, isBack ? hostIds(loaded) : added)
+      await giveTurnsFor(draft, [loaded], isBack ? hostIds(loaded) : added)
     }
     if (removed.length > 0 && !isBack) {
       takeTurnsBack(draft, [loaded], removed)
@@ -314,12 +315,10 @@ export async function updateEvent(
     const current = await hostsOf(engine, loaded)
     const placed = current.filter(({ userId }) => isSetAgain || added.includes(userId))
     // The calendar of whoever hosted it can still have it at its old time, which isn't in the way.
-    const days = await readHostDays(engine, { orgId: event.orgId, hosts: placed }, time, {
-      id: event.id,
-      startTime: times.previousStartTime,
-      endTime: times.previousEndTime,
-      newHostIds: added
-    })
+    const { previousStartTime, previousEndTime } = times
+    const days = await readHostDays(engine, { orgId: event.orgId, hosts: placed }, time, [
+      { id: event.id, startTime: previousStartTime, endTime: previousEndTime, newHostIds: added }
+    ])
     return readOverlaps(engine, [{ event, time }], days)
   }
   const check = async (input: typeof asked) => {

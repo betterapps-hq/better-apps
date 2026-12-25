@@ -4,6 +4,7 @@ import { answerBookingEvent, answerInvitation } from "./answers.js"
 import { listAttendees, markAttendance } from "./attendees.js"
 import { book } from "./book.js"
 import type { SchedulingCalls } from "./calls.js"
+import { cancelSeries } from "./cancelSeries.js"
 import { cancelBooking, cancelBookingEvent, updateBooking } from "./changeBooking.js"
 import { cancelEvent, getEvent, updateEvent } from "./changeEvent.js"
 import { resolveConfig, type Config } from "./config.js"
@@ -15,7 +16,7 @@ import { createEventType, getEventType, listEventTypes, updateEventType } from "
 import { getAvailability } from "./getAvailability.js"
 import { getBooking, getBookingKeys } from "./getBooking.js"
 import { schedulingHttp } from "./http.js"
-import { invite } from "./invite.js"
+import { invite, inviteToSeries } from "./invite.js"
 import { listBookings, listEvents, listSeries } from "./lists.js"
 import { moveUser } from "./moveUser.js"
 import type { SchedulingOptions } from "./options.js"
@@ -27,8 +28,10 @@ import { createSchedule, deleteSchedule, getSchedule, listSchedules, updateSched
 import { schedulingSchema } from "./schema.js"
 import { runSeriesTimer } from "./series.js"
 import { getSeries } from "./seriesAccess.js"
+import { continueChange } from "./seriesPeople.js"
 import { schedulingSubjects } from "./subjects.js"
 import { runTimer } from "./timers.js"
+import { updateSeries } from "./updateSeries.js"
 
 function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields extends MaybeSchema>(
   options: SchedulingOptions<TypeData, Data, Fields>
@@ -84,6 +87,9 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
         "request.expire": async (event, context) => {
           await expireRequest(engineFor(config, event, context), event.data as SchedulingEventData["request.expire"])
         },
+        "change.continue": async (event, context) => {
+          await continueChange(engineFor(config, event, context), event.data as SchedulingEventData["change.continue"])
+        },
         "removal.continue": async (event, context) => {
           await continueRemoval(
             engineFor(config, event, context),
@@ -108,6 +114,9 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       markAttendance: action("markAttendance", inputs.markAttendance, markAttendance),
       listSeries: action("listSeries", inputs.listSeries, listSeries),
       getSeries: action("getSeries", inputs.getSeries, getSeries),
+      updateSeries: action("updateSeries", inputs.updateSeries, updateSeries),
+      cancelSeries: action("cancelSeries", inputs.cancelSeries, cancelSeries),
+      inviteToSeries: action("inviteToSeries", inputs.inviteToSeries, inviteToSeries),
       listBookings: action("listBookings", inputs.listBookings, listBookings),
       book: action("book", inputs.book, book),
       getBooking: action("getBooking", inputs.getBooking, getBooking),

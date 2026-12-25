@@ -5,18 +5,21 @@ import type {
   AnswerRequestInput,
   BookInput,
   CancelBookingInput,
+  CancelSeriesInput,
   CreateEventInput,
   CreateEventTypeInput,
   CreateScheduleInput,
   GetAvailabilityInput,
   InviteInput,
+  InviteToSeriesInput,
   MarkAttendanceInput,
   RequestRescheduleInput,
   RescheduleBookingInput,
   UpdateBookingInput,
   UpdateEventInput,
   UpdateEventTypeInput,
-  UpdateScheduleInput
+  UpdateScheduleInput,
+  UpdateSeriesInput
 } from "./callInputs.js"
 import type { CheckedData, DataFilter, DataOf, DataSchema, MaybeSchema, OneOrMore } from "./data.js"
 import type { SchedulingLimits } from "./limits.js"
@@ -110,6 +113,8 @@ export type EventTypeDefaults = EventDefaults & {
   maxOccurrences?: number | undefined
 }
 
+type AboutSeries<Data extends MaybeSchema> = { series: EventSeries<DataOf<Data>> }
+
 /** Returns the input, changed or not, or throws to refuse. */
 type Hook<Input, About = unknown> = (
   args: { input: Input; actor: Actor | null; request: Request | null } & About
@@ -136,6 +141,9 @@ export type BeforeHooks<
   updateEvent?: Hook<UpdateEventInput<CheckedData<Data, "data">, Date>, AboutEvent<Data, Fields>> | undefined
   cancelEvent?: Hook<{ eventId: string; reason?: string | undefined }, AboutEvent<Data, Fields>> | undefined
   invite?: Hook<InviteInput, AboutEvent<Data, Fields>> | undefined
+  updateSeries?: Hook<UpdateSeriesInput<CheckedData<Data, "data">, Date | string>, AboutSeries<Data>> | undefined
+  cancelSeries?: Hook<CancelSeriesInput, AboutSeries<Data>> | undefined
+  inviteToSeries?: Hook<InviteToSeriesInput, AboutSeries<Data>> | undefined
   markAttendance?: Hook<MarkAttendanceInput, AboutEvent<Data, Fields>> | undefined
   book?:
     | Hook<BookInput<CheckedData<Fields, "additionalFields">, Date>, SchedulingSubject<TypeData, Data, Fields>>

@@ -1,4 +1,4 @@
-import { findIn, isPresent, unique, type Engine } from "./engine.js"
+import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
 import { byTurn, everyoneIn, type Team } from "./hosting.js"
 import { openRanges, originOf, slotStarts } from "./hours.js"
 import { longestBreak, longestEvent } from "./limits.js"
@@ -107,7 +107,7 @@ export async function readDays(
   engine: Engine,
   userIds: readonly string[],
   asked: Range,
-  leaveOut?: OwnTime
+  leaveOut: readonly OwnTime[] = []
 ): Promise<(userId: string) => HostDays> {
   const ids = unique(userIds)
   const window = { start: asked.start - margin, end: asked.end + margin }
@@ -133,12 +133,13 @@ export async function readDays(
   ])
   // An app can copy events to a calendar and read that back, so what moves is in there too.
   const ownOf = (userId: string) =>
-    leaveOut && !leaveOut.newHostIds?.includes(userId)
-      ? [{ start: leaveOut.startTime.getTime(), end: leaveOut.endTime.getTime() }]
-      : []
+    leaveOut
+      .filter(({ newHostIds }) => !newHostIds?.includes(userId))
+      .map(({ startTime, endTime }) => ({ start: startTime.getTime(), end: endTime.getTime() }))
+  const ownIds = new Set<string | null>(leaveOut.map(({ id }) => id))
   const [rowsOf, outsideOf] = [byUser(rows), byUser(outside)]
   return (userId) => {
-    const found = (rowsOf.get(userId) ?? []).filter(({ eventId }) => eventId !== leaveOut?.id)
+    const found = (rowsOf.get(userId) ?? []).filter(({ eventId }) => !ownIds.has(eventId))
     const theirs = found.filter((row) => !hasRunOut(row, engine.now))
     const ranOut = found.filter((row) => hasRunOut(row, engine.now))
     const others = (outsideOf.get(userId) ?? []).flatMap((one) => subtract([one], ownOf(userId)))
@@ -147,18 +148,8 @@ export async function readDays(
   }
 }
 
-function byUser<Item extends { userId: string | null }>(items: readonly Item[]): Map<string | null, Item[]> {
-  const found = new Map<string | null, Item[]>()
-  for (const item of items) {
-    const theirs = found.get(item.userId)
-    if (theirs) {
-      theirs.push(item)
-    } else {
-      found.set(item.userId, [item])
-    }
-  }
-  return found
-}
+const byUser = <Item extends { userId: string | null }>(items: readonly Item[]): Map<string | null, Item[]> =>
+  groupsOf(items, ({ userId }) => userId)
 
 type Busy = Pick<AttendeeRow, "busyFrom" | "busyTo">
 
@@ -380,7 +371,12 @@ export function teamAt<Member extends Host>(bookable: Bookable, team: Team<Membe
 }
 
 /** An event, and the time of it that something can be in the way of. */
-export type Placing = { event: Pick<EventRow, "id" | "orgId">; time: Range }
+export type Placing = {
+  event: Pick<EventRow, "id" | "orgId">
+  time: Range
+  /** Which of the hosts it's about, when it isn't about all of them. */
+  userIds?: readonly string[]
+}
 
 /** What some hosts already have at the time of some events. What's from another organization stays unnamed. */
 export async function readOverlaps(
@@ -388,8 +384,10 @@ export async function readOverlaps(
   placings: readonly Placing[],
   hosts: readonly (HostDays & { userId: string })[]
 ): Promise<Overlap[]> {
-  const found = placings.flatMap(({ event, time }) =>
-    hosts.map((host) => ({ event, time, userId: host.userId, ...inTheWay(host, time) }))
+  const found = placings.flatMap(({ event, time, userIds }) =>
+    hosts
+      .filter(({ userId }) => userIds?.includes(userId) ?? true)
+      .map((host) => ({ event, time, userId: host.userId, ...inTheWay(host, time) }))
   )
   const events = new Map(
     (

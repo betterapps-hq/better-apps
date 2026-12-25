@@ -41,6 +41,9 @@ export const schedulingHttp = {
   markAttendance: { method: "PATCH", path: "/events/:eventId/attendees" },
   listSeries: { method: "GET", path: "/series", query: list },
   getSeries: { method: "GET", path: "/series/:seriesId" },
+  updateSeries: { method: "PATCH", path: "/series/:seriesId" },
+  cancelSeries: { method: "PUT", path: "/series/:seriesId/cancellation" },
+  inviteToSeries: { method: "POST", path: "/series/:seriesId/invitations" },
   listBookings: {
     method: "GET",
     path: "/bookings",

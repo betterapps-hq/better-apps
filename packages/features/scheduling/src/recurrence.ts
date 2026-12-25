@@ -9,6 +9,7 @@ import {
   minutesOf,
   momentOf,
   startOfDay,
+  weekdayOf,
   weekdays,
   type Weekday
 } from "./localTime.js"
@@ -66,14 +67,15 @@ export type Planned = { date: string; startTime: Date }
 
 const isPart = (name: string): name is PartName => (partNames as readonly string[]).includes(name)
 
-/** Reads `20270601` as a date. */
-function untilOf({ UNTIL: until }: Rule): string | null {
+/** The last day a rule can give, or `null` when it doesn't say. */
+export function untilOf({ UNTIL: until }: Rule): string | null {
   const match = /^(\d{4})(\d{2})(\d{2})$/.exec(until ?? "")
   const date = match ? match.slice(1).join("-") : ""
   return isDate(date) ? date : null
 }
 
-const countOf = ({ COUNT: count }: Rule): number | null => (count === undefined ? null : Number(count))
+/** How many dates a rule gives, or `null` when it doesn't say. */
+export const countOf = ({ COUNT: count }: Rule): number | null => (count === undefined ? null : Number(count))
 
 /** Reads a rule, or says what's wrong with it. */
 export function readRule(text: string): { rule: Rule } | { problem: string } {
@@ -202,8 +204,23 @@ export function withEnd(recurrence: string, { count, until }: { count?: number; 
   })
 }
 
-/** Whether two rules give the same days, whatever their ends. */
-export const hasSameDays = (one: string, other: string): boolean => withEnd(one) === withEnd(other)
+/** A rule's days, always written in the same way: without its end, and with what it leaves out. */
+function daysOf(recurrence: string, first: string): string {
+  const { COUNT: _count, UNTIL: _until, INTERVAL: interval = "1", WKST: weekStart = "MO", ...days } = ruleOf(recurrence)
+  const inOrder = Object.entries(days).map(([name, value]) => [name, value.split(",").sort().join(",")])
+  // When a week starts only matters when some weeks are skipped or counted.
+  const countsWeeks = Number(interval) > 1 || days.BYWEEKNO !== undefined
+  return writeRule({
+    ...(days.FREQ === "WEEKLY" ? { BYDAY: weekdayOf(first) } : {}),
+    ...Object.fromEntries(inOrder),
+    INTERVAL: String(Number(interval)),
+    ...(countsWeeks ? { WKST: weekStart } : {})
+  })
+}
+
+/** Whether two rules give the same days from a first one on, whatever their ends. */
+export const hasSameDays = (one: string, other: string, first: string): boolean =>
+  daysOf(one, first) === daysOf(other, first)
 
 const shiftWeekday = (weekday: string, days: number) =>
   weekdays[(((weekdays.indexOf(weekday as Weekday) + days) % 7) + 7) % 7] ?? weekday

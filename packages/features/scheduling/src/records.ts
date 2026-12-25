@@ -262,6 +262,9 @@ export type Person<AdditionalFields = unknown> = {
   canCancel: boolean
 }
 
+/** Someone to tell about a series, with the dates the message is about that they're in. */
+export type PersonInSeries<AdditionalFields = unknown> = Person<AdditionalFields> & { eventIds: string[] }
+
 /** Someone in an event. For anyone but its hosts and managers, there's only the `id` and the `name`. */
 export type Attendee = {
   id: string

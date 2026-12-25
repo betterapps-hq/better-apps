@@ -9,11 +9,13 @@ import type {
   BookingRef,
   CancelBookingEventInput,
   CancelBookingInput,
+  CancelSeriesInput,
   CreateEventInput,
   CreateEventTypeInput,
   CreateScheduleInput,
   GetAvailabilityInput,
   InviteInput,
+  InviteToSeriesInput,
   ListAttendeesInput,
   ListBookingsInput,
   ListEventsInput,
@@ -25,7 +27,8 @@ import type {
   UpdateBookingInput,
   UpdateEventInput,
   UpdateEventTypeInput,
-  UpdateScheduleInput
+  UpdateScheduleInput,
+  UpdateSeriesInput
 } from "./callInputs.js"
 import type { DataInput, DataOf, MaybeSchema } from "./data.js"
 import type {
@@ -54,6 +57,12 @@ type EventAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = {
 }
 
 type SeriesAnswer<Data extends MaybeSchema> = { series: EventSeries<DataOf<Data>>; viewer: Viewer }
+
+type InviteAnswer<Fields extends MaybeSchema> = {
+  bookings: Booking<DataOf<Fields>>[]
+  /** Who had a place or an invitation before, as they were sent. They aren't told again. */
+  alreadyIn: InviteInput["people"][number][]
+}
 
 type EventTypeAnswer<TypeData extends MaybeSchema> = { eventType: EventType<DataOf<TypeData>>; viewer: Viewer }
 
@@ -93,14 +102,7 @@ export type SchedulingCalls<
   getEvent: Call<{ eventId: string }, EventAnswer<Data, Fields>>
   updateEvent: Call<UpdateEventInput<DataInput<Data, "data">>, EventAnswer<Data, Fields> & { overlaps: Overlap[] }>
   cancelEvent: Call<{ eventId: string; reason?: string | undefined }, EventAnswer<Data, Fields>>
-  invite: Call<
-    InviteInput,
-    {
-      bookings: Booking<DataOf<Fields>>[]
-      /** Who had a place or an invitation before, as they were sent. They aren't told again. */
-      alreadyIn: InviteInput["people"][number][]
-    }
-  >
+  invite: Call<InviteInput, InviteAnswer<Fields>>
   listAttendees: Call<ListAttendeesInput, AttendeePage>
   markAttendance: Call<MarkAttendanceInput, { attendees: Attendee[] }>
   listSeries: Call<
@@ -108,6 +110,15 @@ export type SchedulingCalls<
     { series: (EventSeries<DataOf<Data>> & { viewer: Viewer })[]; cursor: string | null }
   >
   getSeries: Call<{ seriesId: string }, SeriesAnswer<Data>>
+  updateSeries: Call<
+    UpdateSeriesInput<DataInput<Data, "data">>,
+    SeriesAnswer<Data> & {
+      /** What its hosts already have on at the new times, on every date that changed. */
+      overlaps: Overlap[]
+    }
+  >
+  cancelSeries: Call<CancelSeriesInput, SeriesAnswer<Data>>
+  inviteToSeries: Call<InviteToSeriesInput, InviteAnswer<Fields>>
   listBookings: Call<
     ListBookingsInput<Data, Fields> | undefined,
     { bookings: BookingAnswer<Data, Fields>[]; cursor: string | null }

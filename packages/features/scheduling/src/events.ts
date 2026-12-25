@@ -12,11 +12,13 @@ import type {
   EventType,
   Host,
   Person,
+  PersonInSeries,
   ProposedTime,
   Reminder,
   Schedule,
   ScheduledEvent
 } from "./records.js"
+import type { Reach } from "./seriesPeople.js"
 
 type Before = { previousStatus: BookingStatus | null }
 
@@ -66,6 +68,21 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
   "series.created": AboutSeries<Data, Fields>
   /** More dates of it are on the calendar. */
   "series.extended": AboutSeries<Data, Fields>
+  /** Dates of it changed together, or when it ends did. One date that changes is an `event.updated`. */
+  "series.updated": AboutSeries<Data, Fields> & {
+    changed: string[]
+    reason: string | null
+    /** `null` for the first one, and when the place didn't change. */
+    previousLocation: string | null
+    addedHosts: Host[]
+    removedHosts: Host[]
+  }
+  "series.rescheduled": Omit<AboutSeries<Data, Fields>, "eventIds"> & {
+    events: { id: string; startTime: Date; endTime: Date; previousStartTime: Date; previousEndTime: Date }[]
+    reason: string | null
+    rescheduledBy: EndedBy
+  }
+  "series.cancelled": AboutSeries<Data, Fields, Before> & { reason: string | null; endedBy: EndedBy }
   "eventType.created": { eventType: EventType<DataOf<TypeData>> }
   "eventType.updated": { eventType: EventType<DataOf<TypeData>>; changed: string[] }
   "schedule.created": { schedule: Schedule }
@@ -83,6 +100,8 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
   "series.due": { seriesId: string; dueAt: string }
   /** Scheduling's own, for when a request's time is up. */
   "request.expire": { bookingId: string }
+  /** Scheduling's own, for the people in a series that a change hasn't reached yet. */
+  "change.continue": Reach
   /** Scheduling's own, for what's left of removing someone. */
   "removal.continue": { userId: string; orgId: string | null }
 }
@@ -101,10 +120,10 @@ type AboutEvent<Data extends MaybeSchema, Fields extends MaybeSchema, Previous =
 }
 
 /** A series, the dates of it that a message is about, and everyone to tell besides its hosts. */
-type AboutSeries<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+type AboutSeries<Data extends MaybeSchema, Fields extends MaybeSchema, PreviousPlace = unknown> = {
   series: EventSeries<DataOf<Data>>
   eventIds: string[]
-  people: Person<DataOf<Fields>>[]
+  people: (PersonInSeries<DataOf<Fields>> & PreviousPlace)[]
 }
 
 /** What each message carries. Dates are ISO text, as messages are kept as JSON. */
@@ -139,6 +158,9 @@ const types: { [Type in keyof SchedulingEventData]: true } = {
   "event.reminder": true,
   "series.created": true,
   "series.extended": true,
+  "series.updated": true,
+  "series.rescheduled": true,
+  "series.cancelled": true,
   "eventType.created": true,
   "eventType.updated": true,
   "schedule.created": true,
@@ -153,6 +175,7 @@ const types: { [Type in keyof SchedulingEventData]: true } = {
   "event.due": true,
   "series.due": true,
   "request.expire": true,
+  "change.continue": true,
   "removal.continue": true
 }
 

@@ -212,6 +212,10 @@ export function createInputs(limits: SchedulingLimits) {
     ])
     .optional()
   const eventStatus = oneOrMore(z.enum(["scheduled", "cancelled"])).optional()
+  const invited = z
+    .array(z.union([z.strictObject({ userId: id }), z.strictObject({ name: personName.optional(), email })]))
+    .min(1, "Name someone to invite.")
+    .max(limits.peoplePerCall, `One call can invite up to ${limits.peoplePerCall} people.`)
   const attendeeStatus = z.enum(["confirmed", "pending", "invited", "declined", "cancelled"])
   const list = {
     ...page,
@@ -382,14 +386,7 @@ export function createInputs(limits: SchedulingLimits) {
       reason
     }),
     cancelEvent: z.strictObject({ eventId: id, reason }),
-    invite: z.strictObject({
-      eventId: id,
-      people: z
-        .array(z.union([z.strictObject({ userId: id }), z.strictObject({ name: personName.optional(), email })]))
-        .min(1, "Name someone to invite.")
-        .max(limits.peoplePerCall, `One call can invite up to ${limits.peoplePerCall} people.`),
-      comment: note.optional()
-    }),
+    invite: z.strictObject({ eventId: id, people: invited, comment: note.optional() }),
     listAttendees: z.strictObject({
       ...page,
       eventId: id,
@@ -410,6 +407,20 @@ export function createInputs(limits: SchedulingLimits) {
     listEvents: z.strictObject({ ...list, status: eventStatus }).default({}),
     listSeries: z.strictObject({ ...list, status: eventStatus }).default({}),
     getSeries: z.strictObject({ seriesId: id }),
+    updateSeries: z.strictObject({
+      ...z.object(event).partial().shape,
+      seriesId: id,
+      fromEventId: id.optional(),
+      recurrence: recurrence.optional(),
+      reason
+    }),
+    cancelSeries: z.strictObject({ seriesId: id, fromEventId: id.optional(), reason }),
+    inviteToSeries: z.strictObject({
+      seriesId: id,
+      fromEventId: id.optional(),
+      people: invited,
+      comment: note.optional()
+    }),
     listBookings: z
       .strictObject({
         ...list,

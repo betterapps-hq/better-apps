@@ -76,7 +76,7 @@ export function addHost(
 }
 
 /** Takes hosts off an event, with what they asked. Their rows only keep their number from then on. */
-export function takeOffHosts(draft: Draft, loaded: LoadedEvent, userIds: readonly string[]): void {
+export function takeOffHosts(draft: Draft, loaded: Pick<LoadedEvent, "hosts">, userIds: readonly string[]): void {
   const isGone = ({ userId }: AttendeeRow) => userId !== null && userIds.includes(userId)
   const gone = loaded.hosts.filter(isGone)
   clearRequest(draft, { hosts: gone })
@@ -133,7 +133,7 @@ function changeEveryone(
   }
 }
 
-/** Sets when an event's hosts are busy, from its own times. Each of them takes a number. */
+/** Sets when an event's hosts are busy, from its own times. Each of them takes a number, once in a change. */
 export function occupyHosts(draft: Draft, { event, hosts }: Pick<LoadedEvent, "event" | "hosts">): void {
   const { startTime, endTime, settings } = event
   const busy = withBreaks(startTime.getTime(), endTime.getTime(), settings)
@@ -144,7 +144,7 @@ export function occupyHosts(draft: Draft, { event, hosts }: Pick<LoadedEvent, "e
 }
 
 /** What someone said or did about the time an event had before it moved. Their answer stays, as one from before. */
-const forgetOldTime = {
+export const forgetOldTime = {
   proposedStartTime: null,
   proposedEndTime: null,
   answeredAt: null,
@@ -385,19 +385,19 @@ async function readTurnRows({ db }: Engine, eventTypeId: string | null, userIds:
       ])
 }
 
-/** Counts an event as a turn for hosts who are added to it, or who have it back. It's one from now on. */
+/** Counts events of one type as a turn for hosts who are added to them, or who have them back. It's one from now on. */
 export async function giveTurnsFor(
   draft: Draft,
-  { event, hosts }: LoadedEvent,
+  events: readonly Pick<LoadedEvent, "event" | "hosts">[],
   userIds: readonly string[]
 ): Promise<void> {
   const { now } = draft.engine
-  for (const host of hosts.filter(({ createdAt }) => createdAt < now)) {
+  for (const host of events.flatMap(({ hosts }) => hosts).filter(({ createdAt }) => createdAt < now)) {
     if (host.userId !== null && userIds.includes(host.userId)) {
       changePlace(draft, host, { createdAt: now })
     }
   }
-  giveTurns(draft, await readTurnRows(draft.engine, event.eventTypeId, userIds))
+  giveTurns(draft, await readTurnRows(draft.engine, events[0]?.event.eventTypeId ?? null, userIds))
 }
 
 /**

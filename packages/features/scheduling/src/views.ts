@@ -255,18 +255,19 @@ export function toBookingEvent(
   }
 }
 
-/** The one a booking has when its dates have several. */
-const firstOf: readonly BookingStatus[] = ["confirmed", "pending", "invited", "declined", "cancelled"]
+/** The status a booking has when its dates have several: the first of these that one of them has. */
+const inOrder: readonly BookingStatus[] = ["confirmed", "pending", "invited", "declined", "cancelled"]
+export const firstStatus = (statuses: readonly BookingStatus[]): BookingStatus =>
+  inOrder.find((status) => statuses.includes(status)) ?? "cancelled"
 
 export function toBooking({ booking, events, invitationComment, leftOut = [] }: LoadedBooking): Booking {
   const { id, userId, name, email, timeZone, isInvited, additionalFields, createdAt } = booking
   const dates = [...events.map((event) => ({ ...event.place, status: toPlaceStatus(event).status })), ...leftOut]
   const updated = [booking.updatedAt, ...dates.map(({ updatedAt }) => updatedAt)]
-  const statuses = dates.map(({ status }) => status)
   return {
     id,
     orgId: events[0]?.event.orgId || null,
-    status: firstOf.find((status) => statuses.includes(status)) ?? "cancelled",
+    status: firstStatus(dates.map(({ status }) => status)),
     requestId: dates.find(({ status }) => status === "pending")?.requestId ?? null,
     userId,
     name,
