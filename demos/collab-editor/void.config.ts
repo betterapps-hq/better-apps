@@ -8,19 +8,24 @@ export default defineConfig({
   cloudflare: {
     name: "better-apps-collab-editor-demo",
     main: direct ? "./src/worker.ts" : undefined,
+    // Void's local email inbox takes emails through the static files' binding.
+    assets: { binding: "ASSETS" },
     durable_objects: direct
       ? {
           bindings: [
             { name: "PRESENCE_ROOM", class_name: "PresenceRoom" },
-            { name: "LETTER_ROOM", class_name: "LetterRoom" }
+            { name: "PAGE_ROOM", class_name: "PageRoom" }
           ]
         }
       : undefined,
     migrations: direct
       ? [
           { tag: "presence-v1", new_sqlite_classes: ["PresenceRoom"] },
-          { tag: "letters-v1", new_sqlite_classes: ["LetterRoom"] }
+          { tag: "pages-v1", new_sqlite_classes: ["PageRoom"] }
         ]
       : undefined
-  }
+  },
+  // Who invitations come from. On your machine they stay in Void's local inbox, so any address does. To deploy, set one
+  // on a domain in your Cloudflare account.
+  email: { from: process.env.PAGES_EMAIL_FROM ?? "Better Pages <pages@betterpages.example>" }
 })

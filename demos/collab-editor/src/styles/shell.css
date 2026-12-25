@@ -1,0 +1,300 @@
+/* What the screens sit in: the sidebar, and the tabs that replace it on a phone. */
+.brand-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--machine);
+  color: var(--on-machine);
+  font: 700 19px / 1 var(--page-font);
+}
+
+.brand-mark > span {
+  width: 2.5px;
+  height: 17px;
+  background: #ff8fb8;
+}
+
+.two-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.two-lines > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.two-lines > :first-child {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.two-lines > :last-child {
+  color: var(--faded);
+  font-size: 14px;
+}
+
+.app-sidebar {
+  position: sticky;
+  top: 0;
+  flex: none;
+  height: 100dvh;
+  border-right: 1px solid var(--line);
+}
+
+.app-sidebar [data-slot="sidebar-header"] {
+  padding: 20px 14px 8px;
+}
+
+.app-sidebar [data-slot="sidebar-group"] {
+  padding: 8px 14px;
+}
+
+.app-sidebar [data-slot="sidebar-footer"] {
+  gap: 14px;
+  padding: 14px;
+}
+
+[data-slot="sidebar-menu"] {
+  gap: 2px;
+}
+
+[data-slot="sidebar-menu-button"] {
+  height: 40px;
+  gap: 12px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+[data-slot="sidebar-menu-button"][data-size="lg"] {
+  height: 52px;
+  padding-inline: 8px;
+}
+
+[data-slot="sidebar-menu-button"] > svg {
+  width: 19px;
+  height: 19px;
+}
+
+[data-slot="sidebar-menu-button"][data-size="lg"] > svg:last-child {
+  width: 16px;
+  height: 16px;
+  color: var(--faded);
+}
+
+[data-slot="sidebar-menu-button"][data-active] {
+  font-weight: 600;
+}
+
+[data-slot="sidebar-menu-badge"] {
+  top: 0;
+  right: 8px;
+  height: 40px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+[data-slot="sidebar-group-label"] {
+  height: 36px;
+  padding-inline: 12px;
+  color: var(--faded);
+  font-size: 14px;
+}
+
+[data-slot="sidebar-group-action"] {
+  top: 10px;
+  right: 18px;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--faded);
+}
+
+.page-link-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-links [data-slot="sidebar-menu-button"] {
+  font-weight: 600;
+}
+
+/* One track with the choice that's on as a white pill. */
+.theme-switch[data-slot="toggle-group"] {
+  display: flex;
+  width: 100%;
+  gap: 0;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--pale);
+}
+
+.theme-switch [data-slot="toggle-group-item"] {
+  flex: 1;
+  height: 32px;
+  padding: 0 8px;
+  gap: 6px;
+  border-radius: 999px;
+  color: var(--faded);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.theme-switch [data-slot="toggle-group-item"] svg {
+  width: 15px;
+  height: 15px;
+}
+
+.theme-switch [data-slot="toggle-group-item"]:hover {
+  background: none;
+  color: var(--ink);
+}
+
+.theme-switch [data-slot="toggle-group-item"][aria-pressed="true"] {
+  background: light-dark(#fff, #46548c);
+  box-shadow: 0 1px 4px light-dark(#1a22471f, #0000004d);
+  color: var(--ink);
+}
+
+[data-slot="sidebar-wrapper"] {
+  background: var(--desk);
+}
+
+[data-slot="sidebar-inset"] {
+  min-width: 0;
+  background: var(--desk);
+}
+
+.search[data-slot="dialog-content"] {
+  max-width: 620px;
+  padding: 0;
+}
+
+.search [data-slot="command-input-wrapper"] {
+  padding: 12px 12px 4px;
+}
+
+.search [data-slot="input-group"] {
+  height: 46px !important;
+  border-color: var(--line);
+  border-radius: 12px !important;
+  background: var(--sheet);
+}
+
+.search [data-slot="command-input"] {
+  height: 100%;
+  padding-inline-start: 14px;
+  outline: none;
+  font-size: 16px;
+}
+
+.search [data-slot="command-list"] {
+  max-height: 420px;
+  padding: 4px;
+}
+
+.search [data-slot="command-item"] {
+  gap: 14px;
+  padding: 10px 12px;
+}
+
+.search [data-slot="command-item"][data-selected="true"] {
+  background: var(--pale);
+}
+
+.search [data-slot="command-item"] > svg:last-child:not(:first-child) {
+  display: none;
+}
+
+.search-result {
+  display: grid;
+  min-width: 0;
+}
+
+.search-result > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-result > strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.search-result > span {
+  color: var(--faded);
+}
+
+.search [data-slot="command-empty"] {
+  color: var(--faded);
+  font-size: 15px;
+}
+
+.phone-tabs {
+  display: none;
+}
+
+@media (width <= 40rem) {
+  .app-sidebar {
+    display: none;
+  }
+
+  [data-slot="sidebar-inset"] {
+    padding-bottom: 84px;
+  }
+
+  .phone-tabs {
+    position: fixed;
+    z-index: 5;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 6px 8px max(10px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+  }
+
+  .phone-tabs > * {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 52px;
+    border-radius: 12px;
+    color: var(--faded);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .phone-tabs > * > :first-child {
+    width: 24px;
+    height: 24px;
+  }
+
+  .phone-tabs > [aria-current="page"] {
+    color: var(--ink);
+  }
+
+  .phone-tabs strong {
+    color: var(--ink);
+    font-weight: 700;
+  }
+}

@@ -1,5 +1,17 @@
+/*
+ * Each generated component brings its own styles in cascade layers, and `shared.css` holds the shadcn theme tokens. The
+ * files after it aren't in a layer, so what they say about a component wins.
+ */
+@import "@buildkitgg/shadcn/shared.css";
+@import "./styles/reset.css";
 @import "./styles/theme.css";
-@import "./styles/page.css";
-@import "./styles/letter.css";
+@import "./styles/controls.css";
 @import "./styles/people.css";
+@import "./styles/shell.css";
+@import "./styles/home.css";
+@import "./styles/entry.css";
+@import "./styles/invite.css";
+@import "./styles/pageText.css";
+@import "./styles/page.css";
+@import "./styles/comments.css";
 @import "./styles/tools.css";

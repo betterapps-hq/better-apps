@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite"
 import {
   createDatabaseAdapter,
   type DatabaseAdapter,
@@ -619,6 +620,24 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(await adapter.count({ model: "reaction", where })).toBe(1)
     })
 
+    it("follows them as one of several conditions", async () => {
+      const looked: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "eyes" }] }
+      const find = async (...where: Where[]) =>
+        ids(await adapter.findMany({ model: "reaction", where, sortBy: { field: "id", direction: "asc" } }))
+      const onLooked: Where = { field: "commentId", matches: [looked] }
+      expect(await find({ field: "id", value: "r3", connector: "OR" }, { ...onLooked, connector: "OR" })).toEqual([
+        "r1",
+        "r2",
+        "r3"
+      ])
+      expect(await find({ field: "commentId", matches: [looked, { field: "subjectId", value: "y" }] })).toEqual([])
+      const either: Where[] = [
+        { ...looked, connector: "OR" },
+        { field: "id", value: "b", connector: "OR" }
+      ]
+      expect(await find({ field: "commentId", matches: either })).toEqual(["r1", "r2", "r3"])
+    })
+
     it("works in writes", async () => {
       const reacted: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "eyes" }] }
       const [updated, changed] = await adapter.batch([
@@ -1142,6 +1161,66 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
 })
 
 describe("drizzleAdapter", () => {
+  it("starts from the few rows that point to another one, also a step further on SQLite", async () => {
+    const node = { id: text("id").primaryKey(), parentId: text("parent_id") }
+    const fields = (model: string) => ({
+      parentId: { type: "string" as const, required: false, references: { model, field: "id" } }
+    })
+    const schema = {
+      team: sqliteTable("team", node),
+      member: sqliteTable("member", node),
+      project: sqliteTable("project", node),
+      task: sqliteTable("task", node)
+    }
+    const database = await databases[0]!.connect()
+    const db = database.db as unknown as { run: (query: SQL) => Promise<unknown> }
+    await Promise.all(
+      Object.keys(schema).map(async (name) => {
+        await db.run(sql`create table ${sql.identifier(name)} (id text primary key, parent_id text)`)
+        await db.run(sql`create index ${sql.identifier(`${name}_parent`)} on ${sql.identifier(name)} (parent_id)`)
+      })
+    )
+    const adapter = createDatabaseAdapter({
+      database: drizzleAdapter(database.db, { provider: "sqlite", schema }),
+      features: [
+        {
+          id: "teams",
+          schema: {
+            team: { fields: fields("team") },
+            member: { fields: fields("team") },
+            project: { fields: fields("team") },
+            task: { fields: fields("project") }
+          }
+        }
+      ]
+    })
+    const add = async (model: string, rows: Row[]) => adapter.createMany({ model, data: rows })
+    await add("team", [{ id: "red" }, { id: "blue" }])
+    await add("member", [{ id: "ada", parentId: "red" }])
+    await add("project", [{ id: "roof", parentId: "red" }, { id: "floor", parentId: "blue" }, { id: "wall" }])
+    await add("task", [
+      { id: "tiles", parentId: "roof" },
+      { id: "wood", parentId: "floor" },
+      { id: "bricks", parentId: "wall" },
+      { id: "none" }
+    ])
+
+    const prepare = vi.spyOn(DatabaseSync.prototype, "prepare")
+    // The tasks of the projects of the teams that someone is in.
+    const inTeam: Where = { from: "member", field: "parentId", matches: [{ field: "id", value: "ada" }] }
+    const where: Where[] = [{ field: "parentId", matches: [{ field: "parentId", matches: [inTeam] }] }]
+    expect((await adapter.findMany({ model: "task", where })).map(({ id }) => id)).toEqual(["tiles"])
+    const [query] = prepare.mock.calls[0]!
+    const [sqlite] = prepare.mock.contexts as DatabaseSync[]
+    prepare.mockRestore()
+    const plan = sqlite!
+      .prepare(`explain query plan ${query}`)
+      .all("ada")
+      .map(({ detail }) => detail)
+    expect(plan.filter((step) => String(step).startsWith("SCAN"))).toEqual([])
+    await database.close?.()
+  })
+
   it("needs generated ids on MySQL", () => {
     expect(() =>
       drizzleAdapter({ select: {}, insert: {}, update: {}, delete: {} }, { provider: "mysql", generateId: false })

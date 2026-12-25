@@ -1,0 +1,371 @@
+/* The screens in the sidebar's frame, and what's on the home screen. */
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding: 40px;
+}
+
+.screen-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 20px;
+}
+
+.screen-header > .title {
+  flex: 1;
+}
+
+.screen-people {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--faded);
+}
+
+.card {
+  border-radius: 20px;
+  background: var(--sheet);
+  box-shadow: var(--resting);
+}
+
+.quiet {
+  color: var(--faded);
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+}
+
+.section-header > h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.home-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 404px);
+  gap: 24px;
+}
+
+.live-card {
+  display: flex;
+  flex-direction: column;
+  height: 364px;
+  padding: 32px 36px 0;
+  overflow: hidden;
+}
+
+.live-card > header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 24px;
+  color: var(--faded);
+}
+
+.live-card > header > p {
+  flex: 1;
+  min-width: 0;
+}
+
+.live-title {
+  margin-bottom: 16px;
+  font: 500 clamp(32px, 3.4vw, 42px) / 1.05 var(--page-font);
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+
+/* A window on a page, as tall as whatever room is left. */
+.live-page {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 0;
+}
+
+.live-page .page-text {
+  --body: 22px;
+  --before-heading: 24px;
+  --after-heading: 6px;
+  --box: 20px;
+
+  /* Its end stays clear of the window's edge. */
+  padding-bottom: 28px;
+}
+
+.live-page .page-text > h1 {
+  display: none;
+}
+
+.live-page .page-text h2 {
+  font-size: 26px;
+}
+
+.live-page .page-text > * {
+  margin-bottom: 14px;
+}
+
+.live-page input {
+  pointer-events: none;
+}
+
+/* Moves to whoever wrote last. */
+.live-text {
+  transform: translateY(var(--up));
+  transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The page goes on past the edges of the window. */
+.live-page:has([data-below]) {
+  mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+}
+
+.live-page:has([data-above]) {
+  mask-image: linear-gradient(transparent, #000 32px);
+}
+
+.live-page:has([data-above][data-below]) {
+  mask-image: linear-gradient(transparent, #000 32px, #000 calc(100% - 56px), transparent);
+}
+
+.mentions-card {
+  padding: 20px 14px;
+}
+
+.mentions-card > .section-header,
+.mentions-card > .quiet {
+  padding-inline: 12px;
+}
+
+.mentions > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.mention-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+  padding: 14px 12px;
+  border-radius: 12px;
+}
+
+.mention-link:hover {
+  background: light-dark(#f4f6fc, #222c58);
+}
+
+.mention-link q {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  quotes: "“" "”";
+  text-wrap: pretty;
+}
+
+.mention-link[data-new] q {
+  font-weight: 600;
+}
+
+.mention-link small,
+.mention-link time {
+  color: var(--faded);
+  font-size: 14px;
+}
+
+.all-mentions {
+  max-width: 760px;
+  padding: 10px;
+}
+
+.home-more {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.page-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 22px;
+}
+
+.page-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  border-radius: 16px;
+}
+
+.page-card-sheet {
+  height: 220px;
+  padding: 22px;
+  overflow: hidden;
+  border-radius: 16px;
+  transition: translate 180ms ease;
+}
+
+.page-card:hover .page-card-sheet {
+  translate: 0 -3px;
+}
+
+.page-card h3 {
+  margin-bottom: 10px;
+  font: 600 21px / 1.15 var(--page-font);
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+.page-card p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  color: light-dark(#3a4470, #c4cdea);
+  font: 400 16px / 22px var(--page-font);
+  white-space: pre-line;
+}
+
+.page-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding-inline: 4px;
+  color: var(--faded);
+  font-size: 14px;
+}
+
+.page-card-foot > svg {
+  width: 15px;
+  height: 15px;
+  color: var(--person);
+}
+
+.page-card-foot > span {
+  flex: 1;
+}
+
+.page-card-foot > [data-live] {
+  color: var(--person);
+  font-weight: 600;
+}
+
+.you-screen {
+  max-width: 520px;
+}
+
+.you-screen .card {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+}
+
+.you-screen h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+@media (width <= 68rem) {
+  .home-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .screen-people {
+    order: 3;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    width: 100%;
+  }
+}
+
+@media (width <= 40rem) {
+  .screen {
+    gap: 22px;
+    padding: 24px 20px;
+  }
+
+  .you-screen .screen-header {
+    flex-wrap: nowrap;
+  }
+
+  /* They have a tab of their own. */
+  .mentions-card {
+    display: none;
+  }
+
+  .live-card {
+    height: 236px;
+    padding: 20px 22px 0;
+  }
+
+  .live-card > header {
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .live-page .page-text {
+    --body: 19px;
+  }
+
+  /* One sheet that lists them, since there's no room for sheets side by side. */
+  .page-cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    overflow: hidden;
+    border-radius: 20px;
+    background: var(--sheet);
+    box-shadow: var(--resting);
+  }
+
+  .page-cards > li + li {
+    border-top: 1px solid var(--line);
+  }
+
+  .page-card {
+    gap: 4px;
+    padding: 14px 18px;
+    border-radius: 0;
+  }
+
+  .page-card-sheet {
+    height: auto;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .page-card h3 {
+    margin: 0;
+    font-size: 20px;
+  }
+
+  .page-card p,
+  .page-card-foot > svg {
+    display: none;
+  }
+
+  .page-card-foot {
+    padding: 0;
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-text,
+  .page-card-sheet {
+    transition: none;
+  }
+}

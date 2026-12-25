@@ -1,6 +1,6 @@
-// Where carets and selected words are drawn, in pixels from the letter's top left corner.
+// Where carets and selected words are drawn, in pixels from the page's top left corner.
 import type { EditorView } from "@tiptap/pm/view"
-import type { CaretRange } from "./shared-caret"
+import type { CaretRange } from "./sharedCaret"
 
 export interface Spot {
   x: number
@@ -9,7 +9,7 @@ export interface Spot {
   height: number
   /** Whether nothing follows it on its line. */
   isAtEnd: boolean
-  /** How far it is from the right edge of the window. */
+  /** How far it is from the right edge of what the page is in. */
   room: number
 }
 
@@ -27,25 +27,28 @@ function lineHeightAt(view: EditorView, position: number): number {
   return element ? Number.parseFloat(getComputedStyle(element).lineHeight) : 0
 }
 
+/** The right edge of what cuts the page off, such as a card on the home screen, or else of the window. */
+const rightEdgeOf = ({ dom }: EditorView) =>
+  (dom.closest("[data-clips]") ?? document.documentElement).getBoundingClientRect().right
+
 export function spotOf(view: EditorView, position: number): Spot {
-  const letter = view.dom.getBoundingClientRect()
+  const page = view.dom.getBoundingClientRect()
   const { parent, parentOffset } = view.state.doc.resolve(position)
   const isAtEnd = parentOffset === parent.content.size
   const { left, top, bottom } = view.coordsAtPos(position, isAtEnd ? -1 : 1)
   const height = lineHeightAt(view, position)
-  const { clientWidth } = document.documentElement
   return {
-    x: left - letter.left,
-    y: (top + bottom - height) / 2 - letter.top,
+    x: left - page.left,
+    y: (top + bottom - height) / 2 - page.top,
     height,
     isAtEnd,
-    room: clientWidth - left
+    room: rightEdgeOf(view) - left
   }
 }
 
 /** One box for each line of a range that stays inside one block. */
 function linesIn(view: EditorView, from: number, to: number, isInCode: boolean): Line[] {
-  const letter = view.dom.getBoundingClientRect()
+  const page = view.dom.getBoundingClientRect()
   const height = lineHeightAt(view, from)
   const [start, end] = [view.domAtPos(from), view.domAtPos(to)]
   const range = document.createRange()
@@ -53,8 +56,8 @@ function linesIn(view: EditorView, from: number, to: number, isInCode: boolean):
   range.setEnd(end.node, end.offset)
   const lines: Line[] = []
   for (const { left, top, bottom, width } of range.getClientRects()) {
-    const x = left - letter.left
-    const y = (top + bottom - height) / 2 - letter.top
+    const x = left - page.left
+    const y = (top + bottom - height) / 2 - page.top
     const line = lines.find((each) => Math.abs(each.y - y) < height / 2)
     if (!line) {
       lines.push({ x, y, width, height, isInCode })

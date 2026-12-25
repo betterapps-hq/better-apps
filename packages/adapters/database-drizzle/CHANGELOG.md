@@ -1,8 +1,18 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Fri, 25 Dec 2026 04:44:36 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 05:24:53 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.7.2
+
+Fri, 25 Dec 2026 05:24:53 GMT
+
+### Patches
+
+- A `where` that goes through a referenced row to the rows that point to it starts from those, so it no longer reads
+  every row of a large table (ajcraswell@gmail.com)
+- Bump better-apps to v0.7.2
 
 ## 0.7.1
 

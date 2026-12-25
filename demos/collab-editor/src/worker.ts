@@ -1,8 +1,8 @@
 // The Worker's entry when rooms run in this app.
 import { presenceRoom } from "@better-apps/presence-cloudflare/room"
 import handler from "@tanstack/react-start/server-entry"
-import { roomRules } from "./room-rules"
+import { roomRules } from "./roomRules"
 
-export { LetterRoom } from "./text/letter-room"
+export { PageRoom } from "./text/pageRoom"
 export const PresenceRoom = presenceRoom({ subjects: roomRules })
 export default handler

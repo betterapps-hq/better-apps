@@ -1,13 +1,13 @@
 # Presence rooms app
 
-The rooms of the [collaborative editor](../collab-editor/README.md) in a [Void](https://void.cloud) app of their own,
-for platforms that don't run Durable Objects from a framework app. It has a class in `durable-objects/` and a route in
-`routes/` for each kind of room:
+The rooms of [Better Pages](../collab-editor/README.md) in a [Void](https://void.cloud) app of their own, for platforms
+that don't run Durable Objects from a framework app. It has a class in `durable-objects/` and a route in `routes/` for
+each kind of room:
 
-- `presence-room.ts` shows who has a letter open. Its route hands over every request that no other route takes. What the
-  room sends is in the editor's `src/room-rules.ts`.
-- `letter-room.ts` keeps a letter's text. The class is the editor's, in `src/text`. The main app's server gets a page in
-  with the secret, and the page connects with the ticket it's given.
+- `presence-room.ts` shows who's in a space and who has a page open. Its route hands over every request that no other
+  route takes. What the room sends is in the main app's `src/roomRules.ts`.
+- `page-room.ts` keeps a page's text. The class is the main app's, in `src/text`. That app's server gets a tab in with
+  the secret, and the tab connects with the ticket it's given.
 
 Put a secret of at least 32 characters in `demos/presence-rooms/.env`:
 
@@ -22,4 +22,4 @@ pnpm exec vp run --filter "@better-apps/presence-rooms^..." build
 pnpm --filter @better-apps/presence-rooms dev
 ```
 
-The editor's README says how to connect it.
+[Better Pages' README](../collab-editor/README.md#with-rooms-in-an-app-of-their-own) says how to connect it.
