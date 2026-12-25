@@ -62,7 +62,7 @@ export type Draft = {
   numbered: Set<string>
   /** The events and series that this change took a number of. */
   counted: Set<string>
-  /** The dates of a series that move, end or come back. */
+  /** The dates of a series that move, end or come back, also when only their end moves. */
   redated: Set<EventRow>
   /** Where people join, leave or wait, so a place can be free there for whoever is next. By their ids. */
   waitedFor: { events: Map<string, LoadedEvent>; classes: Map<string, LoadedSeries> }
@@ -124,8 +124,9 @@ export function change<Row extends AnyRow>(draft: Draft, model: string, row: Row
 }
 
 export function changeEvent(draft: Draft, event: EventRow, update: Partial<EventRow>): void {
-  const { status, startTime = event.startTime } = update
-  if (event.seriesId !== null && (status !== undefined || startTime.getTime() !== event.startTime.getTime())) {
+  const { status, startTime = event.startTime, endTime = event.endTime } = update
+  const isMoved = startTime.getTime() !== event.startTime.getTime() || endTime.getTime() !== event.endTime.getTime()
+  if (event.seriesId !== null && (status !== undefined || isMoved)) {
     draft.redated.add(event)
   }
   change(draft, eventModel, event, { ...update, updatedAt: draft.engine.now })
