@@ -358,6 +358,11 @@ export function modelOf(first: number, last: number, defaults: ReadonlyMap<strin
       return [...fixed, ...groups.map((group) => inTurn(eventType, group).find(canHost)!)].map(({ userId }) => userId)
     },
     /** The stretches when some people are all free. */
+    /** Who hosts every event of a type: the fixed ones, and whoever is the only one in a group. */
+    alwaysHosting(eventType: ModelEventType): string[] {
+      const { fixed, groups } = teamOf(eventType)
+      return [...fixed, ...groups.filter((group) => group.length === 1).flat()].map(({ userId }) => userId)
+    },
     sharedTimes(userIds: readonly string[], [from, to]: readonly [number, number]) {
       const free = new Uint8Array(last - first).fill(1)
       for (const userId of userIds) {

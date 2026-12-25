@@ -14,7 +14,7 @@ import { engineOf, findIn, membersAmong, requireActor, unique, type Context, typ
 import { forbid, notFound, refuseInput } from "./errors.js"
 import { isOpenNow, isStaffOf, openEventTypes, readHosts, type OpenEventType } from "./eventTypes.js"
 import { freeTimes, readFree, requireColleagues } from "./freeTimes.js"
-import { longestAgo, sizeOf, teamOf, withHost } from "./hosting.js"
+import { alwaysIn, longestAgo, sizeOf, teamOf, withHost } from "./hosting.js"
 import type { Parsed } from "./inputs.js"
 import { loadPeople, readDirectory, type BookedEvent } from "./load.js"
 import { minute } from "./localTime.js"
@@ -112,8 +112,8 @@ type Open = {
   shared: readonly Shared[]
   /** How many seats it takes. */
   seats: number
-  /** How many of those it already has in an event that's there. */
-  seatsIn?: (eventId: string) => number
+  /** How many of those it takes no seat for in an event that's there, or in a new one. */
+  seatsIn?: (eventId: string | null) => number
   asking: Asking
 }
 
@@ -127,7 +127,7 @@ function toSlots({ settings, durationMinutes }: Bookable, open: Open): Slot[] {
       found.set(startTime.getTime(), { startTime, endTime, eventTypeId, seatsLeft })
     }
   }
-  if (settings.capacity !== null && settings.capacity < seats) {
+  if (settings.capacity !== null && settings.capacity + seatsIn(null) < seats) {
     return [...found.values()]
   }
   for (const start of starts) {
@@ -192,7 +192,7 @@ async function slotsToMove(
     starts: openStarts(bookable, { fixed: hosts, groups: [] }, time, asking),
     shared: others,
     seats,
-    seatsIn: (id) => thereIn(id).count,
+    seatsIn: (id) => (id === null ? 0 : thereIn(id).count),
     asking
   })
 }
@@ -265,6 +265,7 @@ async function slotsToBook(
     // When the half whose turn it is has nothing in that time, everyone's slots are shown.
     const starts = fair.length > 0 ? fair : startsOf(hostId === undefined ? team : withHost(team, hostId))
     const lasts = bookable.durationMinutes * minute
+    const always = new Set(alwaysIn(hostId === undefined ? team : withHost(team, hostId)).map(({ userId }) => userId))
     return toSlots(bookable, {
       eventTypeId: row.id,
       starts: allFree ? starts.filter((start) => isWithin(allFree, { start, end: start + lasts })) : starts,
@@ -273,7 +274,10 @@ async function slotsToBook(
           one.event.eventTypeId === row.id && (hostId === undefined || one.hostIds.includes(hostId)) && isFreeFor(one)
       ),
       seats: 1 + others.length,
-      seatsIn: (eventId) => others.filter((userId) => hostedBy.get(eventId)?.has(userId)).length,
+      seatsIn: (eventId) => {
+        const hosting = eventId === null ? always : hostedBy.get(eventId)
+        return others.filter((userId) => hosting?.has(userId)).length
+      },
       asking
     })
   })

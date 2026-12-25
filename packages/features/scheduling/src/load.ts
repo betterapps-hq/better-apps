@@ -108,7 +108,11 @@ const byNoAnswer = { reason: null, endedBy: "noAnswer", endedById: null } as con
  * Shows a request that ran out as declined. Returns whether it did. It's over when its event ended for that too, also
  * for a yes from a moment before the end that comes second.
  */
-function endIfRunOut(place: AttendeeRow, { status, endedBy }: EventRow, now: Date): boolean {
+export function endIfRunOut(
+  place: AttendeeRow,
+  { status, endedBy }: Pick<EventRow, "status" | "endedBy">,
+  now: Date
+): boolean {
   const isEnded = status === "cancelled" && endedBy === "noAnswer"
   const isOver = place.status === "pending" && (isEnded || hasRunOut(place, now))
   if (isOver) {

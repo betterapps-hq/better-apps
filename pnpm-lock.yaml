@@ -250,6 +250,9 @@ importers:
       '@buildkitgg/shadcn-theme':
         specifier: 0.3.0
         version: 0.3.0(react@19.3.1)
+      '@buildkitgg/tanstack-router':
+        specifier: 0.1.1
+        version: 0.1.1(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@tanstack/react-router':
         specifier: ^1.171.0
         version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1893,10 +1896,18 @@ packages:
     peerDependencies:
       react: 19.3.1
 
+  '@buildkitgg/react-routing@0.1.1':
+    resolution: {integrity: sha512-wt0c6XEfcaPhRCp0XLa1vTHWSc7lE4KL0CbJrYnqECB/WDgU7HzBklxzHC/o1yJcUxLdcXed5/vR5hXXBJf4wg==}
+    peerDependencies:
+      react: 19.3.1
+
   '@buildkitgg/react-theme@0.3.0':
     resolution: {integrity: sha512-reCSYywBzYxZANgX067DgX9XXhrZUWlp2TQNZULvwDo7ovjvOlizvkeawUh2gsr2F4Ql3BcvsICpnzLzSDEm+g==}
     peerDependencies:
       react: 19.3.1
+
+  '@buildkitgg/router-core@0.1.1':
+    resolution: {integrity: sha512-0AagYLv/ao9tnGaCo8VWzdwUSmDrSWNPLQH/yee7K6iSKL+xEGE4hW6rEvPb7xZ+1+3LIMRX3kt+6MjwgVDkuA==}
 
   '@buildkitgg/shadcn-alerts-manager@0.2.0':
     resolution: {integrity: sha512-iWE3sxj4SRTTWUr2ZbuW2WTIaNTthzxDI10XCMQZ/z/5YKEjyByw6FCnv78Y5F/3ZhdT4HRkGJX1XBXwizUcBg==}
@@ -1923,6 +1934,12 @@ packages:
   '@buildkitgg/shadcn-theme@0.3.0':
     resolution: {integrity: sha512-4kG6lbhcytmeSsTipbn0axw3sRDn1WEWzPQlK3fL0XXxnRb4sIgx2uiEubzq0JnNsFK1hl3m34p3buTAYAug/Q==}
     peerDependencies:
+      react: 19.3.1
+
+  '@buildkitgg/tanstack-router@0.1.1':
+    resolution: {integrity: sha512-dgulphRyMiGcnLejdIyAxnfDJ0+D3pYMDw5OTTVUd397hQuj39HLonnZ9gtaqQJvHMa7tEz9I35pXdRH710Q4g==}
+    peerDependencies:
+      '@tanstack/react-router': ^1.170.46
       react: 19.3.1
 
   '@buildkitgg/theme-core@0.2.0':
@@ -8306,10 +8323,17 @@ snapshots:
       '@buildkitgg/modal-core': 0.2.1
       react: 19.3.1
 
+  '@buildkitgg/react-routing@0.1.1(react@19.3.1)':
+    dependencies:
+      '@buildkitgg/router-core': 0.1.1
+      react: 19.3.1
+
   '@buildkitgg/react-theme@0.3.0(react@19.3.1)':
     dependencies:
       '@buildkitgg/theme-core': 0.2.0
       react: 19.3.1
+
+  '@buildkitgg/router-core@0.1.1': {}
 
   '@buildkitgg/shadcn-alerts-manager@0.2.0(@buildkitgg/shadcn@demos+booking+node_modules+.buildkit+shadcn)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -8387,6 +8411,13 @@ snapshots:
     dependencies:
       '@buildkitgg/react-theme': 0.3.0(react@19.3.1)
       '@buildkitgg/theme-core': 0.2.0
+      react: 19.3.1
+
+  '@buildkitgg/tanstack-router@0.1.1(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@buildkitgg/react-routing': 0.1.1(react@19.3.1)
+      '@buildkitgg/router-core': 0.1.1
+      '@tanstack/react-router': 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
 
   '@buildkitgg/theme-core@0.2.0':

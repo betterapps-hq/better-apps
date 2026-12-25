@@ -10,7 +10,8 @@ import {
   TabsList,
   TabsTrigger
 } from "@buildkitgg/shadcn"
-import { createFileRoute } from "@tanstack/react-router"
+import { createRouterAdapter, useRouteTabs } from "@buildkitgg/tanstack-router"
+import { createFileRoute, useRouter } from "@tanstack/react-router"
 import { ListFilterIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
 import { z } from "zod"
@@ -30,7 +31,7 @@ const tabs = [
 ] as const
 type TabId = (typeof tabs)[number]["id"]
 
-const search = z.object({
+const searchSchema = z.object({
   tab: z.enum(["to-confirm", "past", "cancelled"]).optional().catch(undefined),
   /** Part of a guest's name or email address. */
   q: z.string().max(100).optional().catch(undefined),
@@ -40,8 +41,10 @@ const search = z.object({
   booking: z.string().optional().catch(undefined)
 })
 
+type Search = z.infer<typeof searchSchema>
+
 export const Route = createFileRoute("/_host/bookings")({
-  validateSearch: search,
+  validateSearch: searchSchema,
   loaderDeps: ({ search: { booking } }) => ({ booking }),
   loader: async ({ deps: { booking } }) => {
     const [list, open] = await Promise.all([
@@ -71,11 +74,22 @@ const empty: Record<TabId, string> = {
 
 function BookingsPage() {
   const { now, rows, eventTypes, open } = Route.useLoaderData()
-  const filters = Route.useSearch()
-  const { tab: activeTab = "upcoming", q = "", type = "", host = "" } = filters
+  const { q = "", type = "", host = "" } = Route.useSearch()
   const navigate = Route.useNavigate()
   const { people, toConfirm } = useViewer()
   const [isAdding, setAdding] = useState(false)
+  const router = useRouter()
+  const [adapter] = useState(() => createRouterAdapter(router))
+  // Every address without a tab matches Upcoming, so it's compared last.
+  const { activeTab = "upcoming", select } = useRouteTabs(adapter, {
+    tabs: tabs.toReversed().map(({ id }) => ({
+      id,
+      route: adapter.route({
+        to: "/bookings",
+        search: (previous: Search) => ({ ...previous, tab: id === "upcoming" ? undefined : id })
+      })
+    }))
+  })
 
   const words = q.trim().toLowerCase()
   const shown = rows.filter(
@@ -96,12 +110,7 @@ function BookingsPage() {
         </Button>
       </PageHeader>
       <div className="bookings-toolbar">
-        <Tabs
-          value={activeTab}
-          onValueChange={(id: TabId) =>
-            void navigate({ search: (previous) => ({ ...previous, tab: id === "upcoming" ? undefined : id }) })
-          }
-        >
+        <Tabs value={activeTab} onValueChange={(id: TabId) => void select(id)}>
           <TabsList aria-label="Bookings">
             {tabs.map(({ id, title }) => (
               <TabsTrigger key={id} value={id}>

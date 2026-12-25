@@ -21,7 +21,7 @@ import { refuseInput, SchedulingError } from "./errors.js"
 import { isOpenNow, isStaffOf, openEventType, readHosts, type OpenEventType } from "./eventTypes.js"
 import { freeRanges } from "./freeTimes.js"
 import { bookableAs, readHostDays, requireBooking } from "./getAvailability.js"
-import { sizeOf, teamOf, withHost } from "./hosting.js"
+import { alwaysIn, sizeOf, teamOf, withHost } from "./hosting.js"
 import { joinEvent, joinPlaces, readOwnOf, sayYes } from "./joinEvent.js"
 import { joinSeries } from "./joinSeries.js"
 import {
@@ -279,6 +279,8 @@ async function bookSlot(
     request
   }
   const readOwn = readOwnOf(engine, input, { userId: booker.userId, orgId: row.orgId })
+  const team = teamOf(row.settings.availabilityMethod, opened.hosts)
+  const always = alwaysIn(hostId === undefined ? team : withHost(team, hostId)).map(({ userId }) => userId)
   const seating: Seating = { startTime, isByStaff, hostId, others, readOwn }
   const picking: Picking = { startTime, isByStaff, hostId, isOver, looks: 0 }
 
@@ -290,7 +292,7 @@ async function bookSlot(
       return { joined }
     }
     // An event that's there already keeps its own seats, also when its event type has fewer now.
-    if (capacity !== null && capacity <= others.length) {
+    if (capacity !== null && capacity <= notAmong(others, always).length) {
       refuse({ code: "FULL", message: "That's more people than fit." })
     }
     try {
