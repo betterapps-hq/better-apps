@@ -10,6 +10,7 @@ import {
   bookingModel,
   eventModel,
   eventTypeModel,
+  scheduleModel,
   seriesModel,
   type AttendeeRow,
   type EventRow
@@ -40,7 +41,10 @@ async function endedWith({ db }: Engine, gone: readonly AttendeeRow[]): Promise<
   return bookingIds.filter((id) => !others.some(({ bookingId }) => bookingId === id))
 }
 
-/** Deletes a part of an organization's events with their bookings, or of its series and event types once those are gone. */
+/**
+ * Deletes a part of an organization's events with their bookings, or once those are gone of its series, its event types
+ * and its locations' hours.
+ */
 export async function removeOrganization(
   config: Config,
   context: Context,
@@ -94,13 +98,17 @@ export async function removeOrganization(
     await db.batch(remove(seriesModel, seriesIds))
     return { done: false }
   }
-  const eventTypeIds = await idsIn(eventTypeModel)
+  const [eventTypeIds, scheduleIds] = await Promise.all([idsIn(eventTypeModel), idsIn(scheduleModel)])
+  const hasMore = (ids: readonly string[]) => ids.length === deletedAtOnce
+  const isDone = !hasMore(eventTypeIds) && !hasMore(scheduleIds)
   eventTypeIds.forEach((eventTypeId) => emit("eventType.removed", { eventTypeId, orgId }))
-  if (eventTypeIds.length === deletedAtOnce) {
-    await db.batch(remove(eventTypeModel, eventTypeIds))
-    return { done: false }
+  if (isDone) {
+    emit("organization.removed", { orgId })
   }
-  emit("organization.removed", { orgId })
-  await db.batch(remove(eventTypeModel, eventTypeIds))
-  return { done: true }
+  // A location's hours can only go once no event type goes by them.
+  await db.batch([
+    ...remove(eventTypeModel, eventTypeIds),
+    ...(hasMore(eventTypeIds) ? [] : remove(scheduleModel, scheduleIds))
+  ])
+  return { done: isDone }
 }

@@ -215,10 +215,13 @@ export type SchedulingOptions<
   canBookWhenShared?:
     | Check<{ actor: Actor | null; share: Share } & SchedulingSubject<TypeData, Data, Fields>>
     | undefined
-  /** Who sees someone's hours. That person, and whoever can change them, by default. */
-  canViewSchedules?: Check<{ actor: Actor; userId: string; scheduleId: string | null }> | undefined
-  /** Who sets someone's hours. That person, by default. New ones have no `scheduleId` yet. */
-  canManageSchedules?: Check<{ actor: Actor; userId: string; scheduleId: string | null }> | undefined
+  /**
+   * Who sees someone's hours, or with a `userId` of `null` a location's. That person, and whoever can change them, by
+   * default.
+   */
+  canViewSchedules?: Check<{ actor: Actor; userId: string | null; scheduleId: string | null }> | undefined
+  /** Who sets someone's hours. That person, by default, and nobody a location's. New ones have no `scheduleId` yet. */
+  canManageSchedules?: Check<{ actor: Actor; userId: string | null; scheduleId: string | null }> | undefined
   /** When people are busy outside the app. Someone who isn't in the list is free. Nobody is busy, by default. */
   getBusyTimes?:
     | ((args: {

@@ -14,21 +14,37 @@ import type {
 /** A moment, as a `Date` or ISO text. */
 export type When = Date | string
 
-export type CreateScheduleInput = {
+type HoursInput = {
   name: string
   timeZone: string
   hours: WeeklyHours
-  /** Whether event types use it unless they name another. Someone has one default at most. */
-  isDefault: boolean
   overrides?: readonly DateOverride[] | undefined
-  maxPerDay?: number | null | undefined
-  /** Whose hours they are. The caller's own, unless it's given. */
-  userId?: string | undefined
 }
 
-export type UpdateScheduleInput = { scheduleId: string } & {
-  [Key in Exclude<keyof CreateScheduleInput, "userId">]?: CreateScheduleInput[Key] | undefined
+/** A person's hours. */
+export type PersonScheduleInput = HoursInput & {
+  /** Whose hours they are. The caller's own, unless it's given. */
+  userId?: string | undefined
+  /** Whether event types use it unless they name another. Someone has one default at most. */
+  isDefault: boolean
+  /** The most they host in a day, of everything. It only counts on their default schedule. */
+  maxPerDay?: number | null | undefined
+  orgId?: undefined
 }
+
+/** When a location is open. */
+export type LocationScheduleInput = HoursInput & {
+  userId: null
+  /** Which organization it's in. Only for the app's own server code. */
+  orgId?: string | null | undefined
+  isDefault?: false | undefined
+  maxPerDay?: null | undefined
+}
+
+export type CreateScheduleInput = PersonScheduleInput | LocationScheduleInput
+
+/** `isDefault` and `maxPerDay` are about a person, so a location's hours have neither. */
+export type UpdateScheduleInput = { scheduleId: string } & Partial<Omit<PersonScheduleInput, "userId" | "orgId">>
 
 export type EventTypeHostInput = {
   userId: string
@@ -48,6 +64,8 @@ type EventTypeInput<Time> = {
   /** How its hosts share the bookings. One of them attends, unless it's given. */
   availabilityMethod?: AvailabilityMethod | undefined
   location?: string | null | undefined
+  /** The hours of the location it's at. A slot has to be inside those too. */
+  scheduleId?: string | null | undefined
   durationMinutes?: number | undefined
   intervalMinutes?: number | null | undefined
   bufferBefore?: number | undefined

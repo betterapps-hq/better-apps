@@ -1,13 +1,13 @@
 // Moving a booking, and a host who asks for another time.
 import { isStaff, type ShownBooking } from "./access.js"
 import { accountOf, placesOfOne, readSamePeople } from "./alreadyIn.js"
-import { isFree, readOverlaps, teamAt, withBreaks, type Host } from "./availability.js"
+import { isFree, readOverlaps, readPlacesOf, teamAt, withBreaks, type Host } from "./availability.js"
 import { byForDate, changeOpened, dateIn, isTheirs, requireTheirs } from "./bookingChange.js"
 import { byStaff, changeEvent, changePlace, logEvent, send, type Draft } from "./change.js"
 import type { Config } from "./config.js"
 import { engineOf, findIn, isPresent, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
-import { bookableOf, hostsOf, readHostDays } from "./getAvailability.js"
+import { bookableOf, hostsOf, minutesIn, readHostDays } from "./getAvailability.js"
 import type { Parsed } from "./inputs.js"
 import { sayYes } from "./joinEvent.js"
 import {
@@ -245,11 +245,8 @@ async function move(
       const isStaffAsking = isStaff(standing)
       const request = requestIn(hosts)
       const isProposed = request?.proposedStartTime?.getTime() === start
-      const usual = bookableOf(event)
       const end =
-        isProposed && request.proposedEndTime
-          ? request.proposedEndTime.getTime()
-          : start + usual.durationMinutes * minute
+        isProposed && request.proposedEndTime ? request.proposedEndTime.getTime() : start + minutesIn(event) * minute
       // A host can propose another length at the same start.
       const isSameTime = start === event.startTime.getTime() && (!isProposed || end === event.endTime.getTime())
       if (event.status === "scheduled" && isIn(place) && isSameTime) {
@@ -284,7 +281,8 @@ async function move(
           current = await readCurrent()
         }
         const team = { fixed: current, groups: [] }
-        const then = teamAt({ ...usual, durationMinutes: (end - start) / minute }, team, start, asking)
+        const bookable = bookableOf({ ...event, startTime, endTime: new Date(end) }, await readPlacesOf(engine, event))
+        const then = teamAt(bookable, team, start, asking)
         if (allowConflicts) {
           // Someone who only hosts it can go over their own calendar, and not over another host's.
           const isOver = ({ userId }: Host) => standing.isManager || userId === engine.actor?.userId
