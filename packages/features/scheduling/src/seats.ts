@@ -5,6 +5,7 @@ import { bookingWindow, type Asking } from "./availability.js"
 import { findIn, isPresent, listSize, type Engine } from "./engine.js"
 import {
   countWhere,
+  crowdOf,
   hasRunOut,
   isIn,
   loadEvent,
@@ -61,7 +62,7 @@ export async function findShared(
           { field: "startTime", operator: "gte", value: new Date(time.start) },
           { field: "startTime", operator: "lt", value: new Date(time.end) }
         ]
-  const [events, hosts, crowdOf] = await Promise.all([
+  const [events, hosts, counted] = await Promise.all([
     findIn<Shared["event"]>(
       db,
       eventModel,
@@ -92,7 +93,7 @@ export async function findShared(
       const theirs = hostsOf.get(event.id) ?? []
       // One that nobody answered in time is over, and one that a host wants to move isn't for anyone else.
       const isOpen = !theirs.some((host) => hasRunOut(host, now)) && requestIn(theirs) === null
-      const crowd = crowdOf(event.id)
+      const crowd = crowdOf(engine, counted(event.id), null)
       return event.settings.capacity !== null && isOpen
         ? [
             {

@@ -7,6 +7,7 @@ import type {
   EndingRule,
   EventStatus,
   SharedSettings,
+  Waitlist,
   WeeklyHours
 } from "./records.js"
 
@@ -184,6 +185,8 @@ export const schedulingSchema = {
       seriesId: { ...optionalText, references: { model: seriesModel, field: "id", onDelete: "cascade" } },
       /** What they have in the class, such as `confirmed`. Their row on each date that's left says the same. */
       status: optionalText,
+      /** Their number on the waitlist of the class. It stays when they get a place, which then came from there. */
+      waitNumber: optionalNumber,
       requestId: optionalText,
       answerBy: optionalDate,
       reason: optionalText,
@@ -208,6 +211,8 @@ export const schedulingSchema = {
       eventTypeId: optionalText,
       role: text,
       status: text,
+      /** Their number on the waitlist of this date. It stays when they get a place, which then came from there. */
+      waitNumber: optionalNumber,
       userId: optionalText,
       /** The address of someone without an account. */
       email: optionalText,
@@ -218,7 +223,10 @@ export const schedulingSchema = {
       answeredAt: optionalDate,
       /** The last request it was part of. An answer names it, so nobody says yes to a time they haven't seen. */
       requestId: optionalText,
-      /** When a request ends by itself. Its hosts have it too, since that's how long it holds their time. */
+      /**
+       * When a request or an offered place ends by itself. The hosts of a request have it too, since that's how long it
+       * holds their time.
+       */
       answerBy: optionalDate,
       reason: optionalText,
       endedBy: optionalText,
@@ -295,7 +303,10 @@ export type EventTypeSettings = Omit<SharedSettings, "opensAt" | "closesAt"> & {
 export type EventSettings = Omit<
   EventTypeSettings,
   "description" | "availabilityMethod" | "durationMinutes" | "recurrence" | "maxOccurrences" | "isPaused"
->
+> & {
+  /** Only something that a host made has one. */
+  waitlist: Waitlist | null
+}
 
 /** What a series keeps in `settings`, for the dates that are added to it. */
 export type SeriesSettings = EventSettings & { durationMinutes: number }
@@ -402,6 +413,7 @@ export type BookingRow = {
   additionalFields: Record<string, unknown> | null
   seriesId: string | null
   status: AttendeeRow["status"] | null
+  waitNumber: number | null
   requestId: string | null
   answerBy: Date | null
   reason: string | null
@@ -422,6 +434,7 @@ export type AttendeeRow = {
   role: "host" | "attendee"
   /** A host who was taken off is `replaced`. Their row only keeps its number. */
   status: BookingStatus | "replaced"
+  waitNumber: number | null
   userId: string | null
   email: string | null
   answer: Answer | null

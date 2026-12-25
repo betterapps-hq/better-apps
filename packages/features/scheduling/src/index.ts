@@ -26,6 +26,8 @@ export type {
   PageInput,
   PeopleTimesInput,
   PersonInput,
+  PromoteBookingEventInput,
+  PromoteBookingInput,
   RequestRescheduleInput,
   RescheduleBookingInput,
   UpdateBookingInput,
@@ -33,6 +35,7 @@ export type {
   UpdateEventTypeInput,
   UpdateSeriesInput,
   UpdateScheduleInput,
+  WaitlistInput,
   When
 } from "./callInputs.js"
 export type { SchedulingCalls } from "./calls.js"
@@ -51,7 +54,8 @@ export type {
   EventTypeDefaults,
   SchedulingOptions,
   SchedulingSubject,
-  Seen
+  Seen,
+  SharedDefaults
 } from "./options.js"
 export type {
   Answer,
@@ -79,6 +83,7 @@ export type {
   SharedSettings,
   Slot,
   Viewer,
+  Waitlist,
   WeeklyHours
 } from "./records.js"
 export type { RemovalStep } from "./removePeople.js"

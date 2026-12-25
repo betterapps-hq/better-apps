@@ -287,6 +287,7 @@ const nobody: ShownViewer = {
   role: null,
   isHost: false,
   canBook: false,
+  canJoinWaitlist: false,
   canManage: false,
   canReschedule: false,
   canCancel: false,

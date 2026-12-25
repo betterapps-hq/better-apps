@@ -112,7 +112,7 @@ function setMember(
     const isBusy = (status === "confirmed" || status === "pending") && event.status === "scheduled" && answer !== "no"
     const [busyFrom, busyTo] = isBusy ? [event.startTime, event.endTime] : [null, null]
     setPlace(draft, date, place, { ...has, ...said, busyFrom, busyTo })
-    date.ranOut = false
+    date.ranOut = null
   }
 }
 
@@ -216,7 +216,7 @@ export function endMember(
   const loaded = requireClass(own)
   const dates = leftOf(own, engine.now).map((date) => ({
     loaded: date,
-    before: date.ranOut ? { previousStatus: "pending" as const } : statusBefore(date)
+    before: statusBefore(date)
   }))
   setMember(
     draft,

@@ -4,6 +4,7 @@ import type { Where, WriteOperation } from "better-apps"
 import { changeForEveryone, changePlace, log, logSeries, makeChange, send, type Draft } from "./change.js"
 import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
 import {
+  emptyCrowd,
   endIfRunOut,
   forgetOldTime,
   isPartOfIt,
@@ -63,8 +64,6 @@ export type Reach = {
   /** The bookings of the next parts, when they're known. */
   ahead: string[][]
 }
-
-const nobody = { coming: 0, taken: 0, most: 0 }
 
 /** How many parts are looked up at once. Finding the next booking reads every place in the dates. */
 const partsAhead = 20
@@ -412,11 +411,12 @@ async function addPeople(
 const inNoCrowd = (date: HostedEvent): LoadedEvent => ({
   ...date,
   series: null,
-  crowd: { ...nobody },
+  crowd: emptyCrowd(0),
   maker: null,
   place: null,
   booking: null,
-  ranOut: false
+  ahead: 0,
+  ranOut: null
 })
 
 /** Does what a change to a series means for the next people in its dates, and leaves the others for another run. */
@@ -438,11 +438,11 @@ export async function reachPeople(
   const { part, next } =
     eventIds.length === 0 ? { part: [], next: null } : await (isWhole ? readMembers : readPart)(engine, eventIds, reach)
   const isOld = ({ place }: Placed) => isFirst || place.createdAt <= new Date(reach.changedAt)
-  const places = (await withBookings(engine, part))
+  const places = (await withBookings(engine, part, isWhole ? loaded.series : null))
     .filter(isOld)
     .map((placed): OnDate => ({ date: byId.get(placed.place.eventId ?? "")!, placed }))
     .sort((a, b) => a.date.event.startTime.getTime() - b.date.event.startTime.getTime())
-  places.forEach(({ date, placed }) => endIfRunOut(placed.place, date.event, engine.now))
+  places.forEach(({ date, placed }) => endIfRunOut(placed.place, { event: date.event, series: loaded }, engine.now))
   const isReached = ({ date, placed: { place } }: OnDate) =>
     isPartOfIt(place) || (place.status === "declined" && waiting.includes(date.event.id))
   const told = places.filter(isReached)

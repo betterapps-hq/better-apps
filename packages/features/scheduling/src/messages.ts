@@ -104,7 +104,7 @@ export function aboutBooking<Before extends object>(
   }
 }
 
-/** The status someone had, for a message that ends or starts a place. */
+/** The status someone had, for a message that ends or starts a place. For one that just ran out, it's what it was. */
 export const statusBefore = (loaded: BookedEvent): { previousStatus: BookingStatus } => ({
-  previousStatus: toPlaceStatus(loaded).status
+  previousStatus: loaded.ranOut ?? toPlaceStatus(loaded).status
 })

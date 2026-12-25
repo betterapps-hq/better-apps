@@ -38,6 +38,7 @@ export function newRow({ id, orgId, startTime, eventTypeId }: EventRow, place: N
     proposedStartTime: null,
     proposedEndTime: null,
     answeredAt: null,
+    waitNumber: null,
     requestId: null,
     answerBy: null,
     reason: null,
@@ -94,9 +95,11 @@ type Status = AttendeeRow["status"] | null
 
 /** Counts someone who joins an event or a class, leaves it, or gets their yes. */
 export function countIn(crowd: Crowd, before: Status, after: Status): void {
-  const isTaken = (status: Status) => Number(status !== null && isIn({ status }))
-  crowd.coming += Number(after === "confirmed") - Number(before === "confirmed")
-  crowd.taken += isTaken(after) - isTaken(before)
+  const change = (counts: (status: Status) => boolean) => Number(counts(after)) - Number(counts(before))
+  crowd.coming += change((status) => status === "confirmed")
+  crowd.taken += change((status) => status !== null && isIn({ status }))
+  crowd.offered += change((status) => status === "offered")
+  crowd.waiting += change((status) => status === "waitlisted")
 }
 
 const count = ({ crowd }: Pick<LoadedEvent, "crowd">, before: Status, after: Status) => countIn(crowd, before, after)
@@ -352,7 +355,7 @@ export function addPlace(
   })
   count(loaded, null, status)
   const isTheirs = !booking.isInvited && !isMadeByHost(event) && event.settings.capacity === null
-  return { ...loaded, maker: isTheirs ? { place, booking } : loaded.maker, place, booking, ranOut: false }
+  return { ...loaded, maker: isTheirs ? { place, booking } : loaded.maker, place, booking, ahead: 0, ranOut: null }
 }
 
 const turnsAtOnce = 100
@@ -589,7 +592,7 @@ export function movePlaces(
   }
   changePlace(draft, place, { eventId })
   const isTheirs = settings.capacity === null && !isMadeByHost(to.event)
-  return { ...to, place, booking, maker: isTheirs ? { place, booking } : null, ranOut: false }
+  return { ...to, place, booking, maker: isTheirs ? { place, booking } : null, ahead: 0, ranOut: null }
 }
 
 /** Clears what a host asked, once it's settled. */

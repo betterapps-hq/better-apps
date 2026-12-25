@@ -73,7 +73,7 @@ function endIn(draft: Draft, { dates, isOn, hold, people }: InOneEvent, { status
   }
   for (const loaded of dates) {
     const { place, booking } = loaded
-    loaded.ranOut = false
+    loaded.ranOut = null
     loaded.hasEnded = false
     setPlace(draft, loaded, place, { status, busyFrom: null, busyTo: null, answerBy: null, ...ending })
     logEvent(draft, event, status, { bookingId: booking.id })
@@ -95,7 +95,7 @@ export async function endPlaces(draft: Draft, endings: readonly Ending[], how: H
     ...opened,
     dates: dates.map((loaded) => ({
       loaded,
-      before: loaded.ranOut ? { previousStatus: "pending" as const } : statusBefore(loaded)
+      before: statusBefore(loaded)
     }))
   }))
   const byEvent = new Map<string, [BookedEvent, ...BookedEvent[]]>()

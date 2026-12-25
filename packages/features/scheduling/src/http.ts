@@ -70,6 +70,8 @@ export const schedulingHttp = {
   answerBookingEvent: { method: "PUT", path: "/bookings/:bookingId/events/:eventId/answer", headers: key },
   answerInvitation: { method: "PUT", path: "/bookings/:bookingId/answer", headers: key },
   answerRequest: { method: "PUT", path: "/bookings/:bookingId/decision" },
+  promoteBooking: { method: "PUT", path: "/bookings/:bookingId/promotion" },
+  promoteBookingEvent: { method: "PUT", path: "/bookings/:bookingId/events/:eventId/promotion" },
   listSchedules: { method: "GET", path: "/schedules" },
   createSchedule: { method: "POST", path: "/schedules", created: "/schedules/:schedule.id" },
   getSchedule: { method: "GET", path: "/schedules/:scheduleId" },

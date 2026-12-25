@@ -4,6 +4,7 @@ import {
   as,
   isPartOfIt,
   isWhole,
+  partOfIt,
   requestIn,
   seatsIn,
   seatsLeft,
@@ -108,6 +109,9 @@ export function toEndedBy(
   }
 }
 
+/** Whether something with this status waits for an answer until its `answerBy`. */
+const canRunOut = (status: BookingStatus) => status === "pending" || status === "offered"
+
 type HasPlace = Pick<BookedEvent, "event" | "place">
 
 /** Whether someone has nothing any more because the whole event was cancelled. */
@@ -175,6 +179,8 @@ export function toSeries({ series, hostIds, crowd }: LoadedSeries, directory: Di
     bookedAsWhole: series.bookedAsWhole,
     seatsLeft: crowd && (series.status === "cancelled" ? 0 : seatsIn(crowd, settings.capacity ?? crowd.most)),
     ...toShared(settings),
+    waitlist: settings.waitlist,
+    waitlisted: crowd && (series.status === "cancelled" ? 0 : crowd.waiting),
     firstStartTime: series.firstStartTime,
     lastStartTime: series.lastStartTime,
     data: series.data,
@@ -203,6 +209,8 @@ function toEventRecord(loaded: LoadedEvent, directory: Directory) {
     coming: event.status === "cancelled" ? 0 : crowd.coming,
     seatsLeft: seatsLeft(loaded),
     ...toShared(settings),
+    waitlist: settings.waitlist,
+    waitlisted: event.status === "cancelled" ? 0 : crowd.waiting,
     sequence: event.lastNumber,
     data,
     createdAt: event.createdAt,
@@ -247,7 +255,8 @@ export function toBookingEvent(
   return {
     ...toEventRecord(loaded, directory),
     status,
-    answerBy: status === "pending" ? place.answerBy : null,
+    waitlistPosition: status === "waitlisted" ? loaded.ahead + 1 : null,
+    answerBy: canRunOut(status) ? place.answerBy : null,
     reason,
     endedBy: toEndedBy(directory, endedWith, endedBy, endedById),
     answer: place.answer,
@@ -260,7 +269,7 @@ export function toBookingEvent(
 }
 
 /** The status a booking has when its dates have several: the first of these that one of them has. */
-const inOrder: readonly BookingStatus[] = ["confirmed", "pending", "invited", "declined", "cancelled"]
+const inOrder: readonly BookingStatus[] = [...partOfIt, "declined", "cancelled"]
 export const firstStatus = (statuses: readonly BookingStatus[]): BookingStatus =>
   inOrder.find((status) => statuses.includes(status)) ?? "cancelled"
 
@@ -294,6 +303,7 @@ function toWholeStatus(loaded: InClass, directory: Directory) {
   const { reason, endedBy, endedById } = isCalledOff ? (cancelled[0] ?? booking) : booking
   return {
     status: statusInClass(loaded),
+    waitlistPosition: !isCalledOff && status === "waitlisted" ? (events[0]?.ahead ?? 0) + 1 : null,
     requestId: !isCalledOff && status === "pending" ? requestId : null,
     answerBy: isCalledOff ? null : answerBy,
     reason,
@@ -310,6 +320,7 @@ export function toBooking(loaded: LoadedBooking, directory: Directory): Booking 
     ? toWholeStatus(loaded, directory)
     : {
         status: firstStatus(dates.map(({ status }) => status)),
+        waitlistPosition: null,
         requestId: dates.find(({ status }) => status === "pending")?.requestId ?? null,
         answerBy: null,
         reason: null,
@@ -348,21 +359,27 @@ const toAnswer = (place: AttendeeRow) => ({
   answeredBefore: place.answer !== null && place.answeredAt === null
 })
 
-/** Someone in an event, as its hosts and managers see them. */
-export function toAttendee(event: EventRow, { place, booking }: Placed): Attendee {
+/** Someone in an event, as its hosts and managers see them. `ahead` is how many people are waiting before them. */
+export function toAttendee(event: EventRow, { place, booking }: Placed, ahead: number): Attendee {
   const { status } = toPlaceStatus({ event, place })
   return {
     ...toPerson(booking),
     ...toAnswer(place),
     id: place.id,
     status,
-    answerBy: status === "pending" ? place.answerBy : null,
+    waitlistPosition: status === "waitlisted" ? ahead + 1 : null,
+    answerBy: canRunOut(status) ? place.answerBy : null,
     attended: place.attended
   }
 }
 
 /** Someone in a class as a whole, with what they said about one of its dates. */
-export function toMember(series: SeriesRow, booking: BookingRow, place: AttendeeRow | undefined): Attendee {
+export function toMember(
+  series: SeriesRow,
+  booking: BookingRow,
+  place: AttendeeRow | undefined,
+  ahead: number
+): Attendee {
   const status = statusIn(series, booking)
   const said = { answer: null, comment: null, proposedTime: null, answeredBefore: false }
   return {
@@ -370,7 +387,8 @@ export function toMember(series: SeriesRow, booking: BookingRow, place: Attendee
     ...(place ? toAnswer(place) : said),
     id: booking.id,
     status,
-    answerBy: status === "pending" ? booking.answerBy : null,
+    waitlistPosition: status === "waitlisted" ? ahead + 1 : null,
+    answerBy: canRunOut(status) ? booking.answerBy : null,
     attended: null
   }
 }

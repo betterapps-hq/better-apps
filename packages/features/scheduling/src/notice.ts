@@ -1,18 +1,22 @@
 // Whether a booking can still be moved or cancelled. The same answer is behind a button and the call it makes.
 import { refuseInput, SchedulingError, type SchedulingErrorCode } from "./errors.js"
 import {
+  freeOf,
   isLeft,
   isMadeByHost,
   isMovedAlone,
   isPartOfIt,
   requestIn,
+  seatsIn,
   seatsLeft,
   type BookedEvent,
   type Crowd,
   type LoadedEvent
 } from "./load.js"
 import { minute } from "./localTime.js"
+import type { Waitlist } from "./records.js"
 import type { BookingRow, EventRow, SeriesRow } from "./schema.js"
+import { isOnWaitlist, isWaitlistClosed } from "./waitlistTime.js"
 
 export type Refusal = { code: SchedulingErrorCode; message: string }
 
@@ -63,6 +67,21 @@ export function whyNotSignUp(starting: Starting, now: Date): Refusal | null {
     : null
 }
 
+/** Why nobody can wait for something that's full, or `null` when someone can. `closes` is when its waitlist does. */
+export function whyNotWait(
+  waitlist: Waitlist | null,
+  { crowd, closes }: { crowd: Crowd; closes: Date | null },
+  now: Date
+): Refusal | null {
+  if (waitlist === null) {
+    return full
+  }
+  if (isWaitlistClosed(closes, now)) {
+    return { code: "CLOSED", message: "This is full, and its waitlist has closed." }
+  }
+  return crowd.waiting >= waitlist.size ? { code: "FULL", message: "This is full, and so is its waitlist." } : null
+}
+
 /**
  * Why nobody can be added to an event, or `null` when someone can. Hosts and managers can add someone at any time, also
  * once it has started.
@@ -90,8 +109,8 @@ export function whyNotCome(
   if (!isByStaff && hasStarted({ event }, now)) {
     return { code: "CLOSED", message: "This has already started." }
   }
-  const most = allowConflicts ? crowd.most : (event.settings.capacity ?? crowd.most)
-  return crowd.taken >= most ? full : null
+  const seats = allowConflicts ? freeOf(crowd, crowd.most) : seatsIn(crowd, event.settings.capacity ?? crowd.most)
+  return seats === 0 ? full : null
 }
 
 /** What's about a class that's booked as a whole, and never about one of its dates. */
@@ -141,7 +160,7 @@ export function whyNotJoinClass({ series, crowd, next }: WholeClass, { now, isSt
   }
   const starting = { event: { startTime: settings.closesAt === null ? firstStartTime : next, settings } }
   const refusal = isStaff ? null : whyNotSignUp(starting, now)
-  return refusal ?? (crowd.taken >= (settings.capacity ?? crowd.most) ? full : null)
+  return refusal ?? (seatsIn(crowd, settings.capacity ?? crowd.most) === 0 ? full : null)
 }
 
 /** Someone's booking of a class as a whole, with the class and their places on its dates. */
@@ -160,11 +179,14 @@ export function whyNotLeave({ booking, series, events }: Membership, { now, isSt
   }
   // Nobody has to come at times a host picked for the class since they said yes. For one date, they say no to that.
   const hasNewTime = ahead.some(({ event, place }) => place.answeredAt === null && !isMovedAlone(event))
-  if (ahead.length === 0 || isStaff || booking.isInvited || hasNewTime) {
+  if (ahead.length === 0 || isStaff || booking.isInvited || hasNewTime || isOnWaitlist(booking.status)) {
     return null
   }
   if (disableCancelling) {
     return { code: "FORBIDDEN", message: "Only a host can cancel this booking." }
+  }
+  if (booking.waitNumber !== null) {
+    return null
   }
   const next = Math.min(...ahead.map(({ event }) => event.startTime.getTime()))
   return next - minimumCancellationNotice * minute < now.getTime()
@@ -185,6 +207,9 @@ export function whyNotReschedule(loaded: BookedEvent, { now, isStaff }: Asking):
   if (!isStillOpen(loaded)) {
     const what = place.status === "declined" ? "declined" : "cancelled"
     return { code: "CONFLICT", message: `This booking was ${what}, so it can't be moved.` }
+  }
+  if (isOnWaitlist(place.status)) {
+    return { code: "CONFLICT", message: "This is still waiting for a place, so it can't be moved." }
   }
   if (isWaitingForTime(loaded)) {
     return null
@@ -217,11 +242,15 @@ export function whyNotCancel(loaded: BookedEvent, { now, isStaff }: Asking): Ref
     return { code: "CLOSED", message: "This has already started, so it can't be cancelled." }
   }
   // Nobody has to come at a time a host picked since they said yes, or to something they were only asked to come to.
-  if (isStaff || booking.isInvited || place.answeredAt === null) {
+  if (isStaff || booking.isInvited || place.answeredAt === null || isOnWaitlist(place.status)) {
     return null
   }
   if (disableCancelling) {
     return { code: "FORBIDDEN", message: "Only a host can cancel this booking." }
+  }
+  // They may have made other plans by the time a place came free.
+  if (place.waitNumber !== null) {
+    return null
   }
   return isTooLate(loaded, minimumCancellationNotice, now)
     ? { code: "CLOSED", message: "It's too late to cancel this booking." }

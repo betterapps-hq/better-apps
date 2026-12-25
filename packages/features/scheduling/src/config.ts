@@ -17,7 +17,7 @@ export type Config = {
   inputs: Inputs
 }
 
-const builtInEventSettings: Config["eventSettings"] = {
+const sharedSettings: Omit<Config["eventSettings"], "waitlist"> = {
   location: null,
   durationMinutes: 30,
   capacity: null,
@@ -43,7 +43,7 @@ const builtInEventSettings: Config["eventSettings"] = {
 }
 
 const builtInSettings: EventTypeSettings = {
-  ...builtInEventSettings,
+  ...sharedSettings,
   description: null,
   availabilityMethod: "maxAvailability",
   minimumBookingNotice: 60,
@@ -64,7 +64,7 @@ export function resolveConfig(options: SchedulingOptions): Config {
       throw new Error(`The scheduling limit \`${name}\` must be a whole number, at least 1.`)
     }
   }
-  const inputs = createInputs(limits)
+  const inputs = createInputs(limits, options.defaults?.event?.waitlist)
   const read = <Settings extends object>(name: "eventType" | "event", schema: z.ZodType<Settings>) => {
     const defaults = schema.safeParse(options.defaults?.[name] ?? {})
     if (!defaults.success) {
@@ -78,7 +78,7 @@ export function resolveConfig(options: SchedulingOptions): Config {
     limits,
     inputs,
     eventTypeSettings: { ...builtInSettings, ...read("eventType", inputs.eventTypeDefaults) },
-    eventSettings: { ...builtInEventSettings, ...read("event", inputs.eventDefaults) }
+    eventSettings: { ...sharedSettings, waitlist: null, ...read("event", inputs.eventDefaults) }
   }
 }
 

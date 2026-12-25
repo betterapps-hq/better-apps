@@ -232,6 +232,7 @@ function toShown(engine: Engine, opened: OpenEventType): ShownEventType {
       bookingId: null,
       role: opened.isHost ? "host" : null,
       canBook: opened.canBook && isOpenNow(opened, engine.now),
+      canJoinWaitlist: false,
       canManage: opened.isManager,
       canReschedule: false,
       canCancel: false,
@@ -372,7 +373,7 @@ type SettingsInput<Settings> = {
 }
 
 /** The settings of an event type or an event with some of them changed. What's left out stays. */
-export function withSettings<Settings extends EventSettings>(
+export function withSettings<Settings extends Pick<EventSettings, "opensAt" | "closesAt">>(
   before: Settings,
   { opensAt, closesAt, ...others }: SettingsInput<Settings>
 ): Settings {

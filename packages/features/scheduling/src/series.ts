@@ -2,7 +2,7 @@
 import { changeSeries, create, logSeries, makeChange, send, settleSeries, type Draft } from "./change.js"
 import { membersAmong, unique, type Engine } from "./engine.js"
 import { refuseInput } from "./errors.js"
-import { loadSeries, readDirectory, type LoadedEvent, type LoadedSeries } from "./load.js"
+import { emptyCrowd, loadSeries, readDirectory, type LoadedEvent, type LoadedSeries } from "./load.js"
 import { addDays, asPicked, dateAt, localTimeAt, minute, startOfDay } from "./localTime.js"
 import { addEvent } from "./newEvent.js"
 import { readNumbers } from "./numbers.js"
@@ -117,7 +117,7 @@ export function addDates(
 export const newSeries = ({ config }: Engine, series: SeriesRow, hostIds: readonly string[]): LoadedSeries => ({
   series,
   hostIds: [...hostIds],
-  crowd: series.bookedAsWhole ? { coming: 0, taken: 0, most: config.limits.peoplePerEvent } : null
+  crowd: series.bookedAsWhole ? emptyCrowd(config.limits.peoplePerEvent) : null
 })
 
 /** Puts a series with its first dates on the calendar. The numbers of its hosts have to be read before. */

@@ -29,7 +29,8 @@ type BeforeMove = { previousEventId: string; previousStartTime: Date; previousEn
 type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields extends MaybeSchema> = {
   /** A host has to confirm it. Sent again each time whoever booked moves it. */
   "booking.requested": About<Data, Fields>
-  "booking.confirmed": About<Data, Fields, Before>
+  /** `fromWaitlist` says whether a place came free for someone who was waiting. */
+  "booking.confirmed": About<Data, Fields, Before> & { fromWaitlist: boolean }
   "booking.declined": About<Data, Fields, Before> & { reason: string | null; endedBy: EndedBy }
   "booking.cancelled": About<Data, Fields, Before> & { reason: string | null; endedBy: EndedBy }
   "booking.updated": About<Data, Fields> & { changed: string[]; reason: string | null }
@@ -39,6 +40,12 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
     comment: string | null
     proposedTime: ProposedTime | null
   }
+  /** Someone waits for a place in what's full. */
+  "waitlist.joined": AboutWaiting<Data, Fields>
+  /** A place is held for them until `answerBy`, once they say yes. */
+  "waitlist.offered": AboutWaiting<Data, Fields> & { answerBy: Date }
+  /** They didn't confirm a place in time, or the waitlist closed. */
+  "waitlist.expired": AboutWaiting<Data, Fields> & { endedBy: EndedBy }
   /** A host asked someone to come. */
   "attendee.invited": About<Data, Fields> & { comment: string | null }
   "attendee.answered": About<Data, Fields> & {
@@ -101,6 +108,10 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
   "series.due": { seriesId: string; dueAt: string }
   /** Scheduling's own, for when a request's time is up. */
   "request.expire": { bookingId: string }
+  /** The same for a place from the waitlist that's held for someone. */
+  "offer.expire": { bookingId: string }
+  /** Scheduling's own, for a waitlist that's too long to give everyone a place at once, or to tell them it closed. */
+  "waitlist.continue": { eventIds: string[] } | { seriesId: string }
   /** Scheduling's own, for the people in a series that a change hasn't reached yet. */
   "change.continue": Reach
   /** Scheduling's own, for what's left of removing someone. */
@@ -113,6 +124,9 @@ type About<Data extends MaybeSchema, Fields extends MaybeSchema, Previous = unkn
   events: (BookingEvent<DataOf<Data>> & Previous)[]
   people: Person<DataOf<Fields>>[]
 }
+
+/** Someone on a waitlist, and what they wait for. Whoever to tell is in the `booking`. */
+type AboutWaiting<Data extends MaybeSchema, Fields extends MaybeSchema> = Omit<About<Data, Fields>, "people">
 
 /** An event, and everyone to tell besides its hosts. */
 type AboutEvent<Data extends MaybeSchema, Fields extends MaybeSchema, Previous = unknown, PreviousPlace = unknown> = {
@@ -149,6 +163,9 @@ const types: { [Type in keyof SchedulingEventData]: true } = {
   "booking.updated": true,
   "booking.rescheduled": true,
   "booking.rescheduleRequested": true,
+  "waitlist.joined": true,
+  "waitlist.offered": true,
+  "waitlist.expired": true,
   "attendee.invited": true,
   "attendee.answered": true,
   "attendance.marked": true,
@@ -177,6 +194,8 @@ const types: { [Type in keyof SchedulingEventData]: true } = {
   "event.due": true,
   "series.due": true,
   "request.expire": true,
+  "offer.expire": true,
+  "waitlist.continue": true,
   "change.continue": true,
   "removal.continue": true
 }

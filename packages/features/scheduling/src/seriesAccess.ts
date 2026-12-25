@@ -3,6 +3,7 @@ import type { Where } from "better-apps"
 import {
   hideFor,
   isStaff,
+  knowsWhere,
   mustAnswer,
   ownPlaces,
   roleOf,
@@ -16,6 +17,7 @@ import { engineOf, membersAmong, type Context, type Engine } from "./engine.js"
 import { notFound } from "./errors.js"
 import { ofEvent } from "./filters.js"
 import {
+  askingIn,
   isPartOfIt,
   loadLightly,
   loadSeries,
@@ -25,10 +27,11 @@ import {
   type Directory,
   type LoadedSeries
 } from "./load.js"
-import { whyNotJoinClass, whyNotLeave, whyNotSignUp } from "./notice.js"
+import { whyNotJoinClass, whyNotLeave, whyNotSignUp, whyNotWait } from "./notice.js"
 import type { EventSeries, Viewer } from "./records.js"
 import { attendeeModel, eventModel, type AttendeeRow, type SeriesRow } from "./schema.js"
 import { toRights, toSeries } from "./views.js"
+import { classWaitlistCloses } from "./waitlistTime.js"
 
 export type OpenSeries = {
   loaded: LoadedSeries
@@ -67,9 +70,10 @@ const isAhead = ({ now }: Engine): Where[] => [
 async function readOwnDates(
   engine: Engine,
   orgId: string | undefined,
-  seriesIds: readonly string[]
+  classes: readonly LoadedSeries[]
 ): Promise<BookedEvent[]> {
   const { actor, db } = engine
+  const seriesIds = classes.map(({ series }) => series.id)
   if (!actor || seriesIds.length === 0) {
     return []
   }
@@ -92,7 +96,7 @@ async function readOwnDates(
     )
   )
   const rows = new Map(found.flat().map((row) => [row.id, row]))
-  return (await loadLightly(engine, [...rows.values()])).filter(({ place }) => isPartOfIt(place))
+  return (await loadLightly(engine, [...rows.values()], classes)).filter(({ place }) => isPartOfIt(place))
 }
 
 /** The dates of a series that are on and haven't started: how many there are, and when the next one starts. */
@@ -126,22 +130,27 @@ function wholeRights(
   { loaded: { series, crowd }, standing, canBook }: OpenSeries,
   dates: readonly BookedEvent[],
   { next }: Ahead
-): Pick<Viewer, "canBook" | "canReschedule" | "canCancel" | "canDecide"> {
+): Pick<Viewer, "canBook" | "canJoinWaitlist" | "canReschedule" | "canCancel" | "canDecide"> {
   const asking = { now, isStaff: isStaff(standing) }
   const booking = dates[0]?.booking
   const isInvited = booking?.status === "invited"
   const isInIt = booking !== undefined && !isInvited
   // Someone who was invited doesn't need sign-up to be open, only a seat.
   const joining = { now, isStaff: asking.isStaff || isInvited }
-  const isOpen = crowd !== null && whyNotJoinClass({ series, crowd, next }, joining) === null
+  const refusal = crowd && whyNotJoinClass({ series, crowd, next }, joining)
+  const isBookable = canBook && !isInIt && crowd !== null
   return {
-    canBook: canBook && !isInIt && isOpen,
+    canBook: isBookable && refusal === null,
+    canJoinWaitlist:
+      isBookable &&
+      refusal?.code === "FULL" &&
+      whyNotWait(series.settings.waitlist, { crowd, closes: classWaitlistCloses(series) }, now) === null,
     canReschedule: false,
     canCancel:
       series.status === "scheduled" &&
       booking !== undefined &&
       whyNotLeave({ booking, series, events: dates }, asking) === null,
-    canDecide: asking.isStaff && series.status === "scheduled" && crowd !== null && crowd.taken > crowd.coming
+    canDecide: asking.isStaff && series.status === "scheduled" && crowd !== null && askingIn(crowd) > 0
   }
 }
 
@@ -151,7 +160,7 @@ async function showAll(engine: Engine, orgId: string | undefined, all: readonly 
   const own = await readOwnDates(
     engine,
     orgId,
-    all.map(({ loaded }) => loaded.series.id)
+    all.map(({ loaded }) => loaded)
   )
   const ownIn = ({ id }: SeriesRow) => own.filter(({ event }) => event.seriesId === id)
   const ahead = await countAhead(
@@ -175,13 +184,15 @@ async function showAll(engine: Engine, orgId: string | undefined, all: readonly 
     const isOpen =
       series.status === "scheduled" && (isStaffHere ? series.lastStartTime > now : isAsked || !whyNotSignUp(last, now))
     const rights = dates.map((date) => toRights(date, { now, isStaff: isStaffHere }))
-    const hasPlace = dates.some(({ place }) => place.status === "confirmed" || place.status === "invited")
+    const hasPlace = dates.some(({ place }) => knowsWhere(place))
+    const isBookable = canBook && isOpen && (!isBooker || booked.length < ahead(series.id).count)
     return {
       series: isStaffHere ? record : { ...record, ...hideFor(record, hasPlace) },
       viewer: {
         bookingId: dates[0]?.booking.id ?? null,
         role: roleOf({ isHost: standing.isHost, isBooker }),
-        canBook: canBook && isOpen && (!isBooker || booked.length < ahead(series.id).count),
+        canBook: isBookable,
+        canJoinWaitlist: isBookable && series.settings.waitlist !== null,
         canManage: isStaffHere,
         canReschedule: rights.some(({ canReschedule }) => canReschedule),
         canCancel: rights.some(({ canCancel }) => canCancel),

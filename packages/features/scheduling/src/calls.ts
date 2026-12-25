@@ -25,6 +25,8 @@ import type {
   ListEventTypesInput,
   ListSeriesInput,
   MarkAttendanceInput,
+  PromoteBookingEventInput,
+  PromoteBookingInput,
   RequestRescheduleInput,
   RescheduleBookingInput,
   UpdateBookingInput,
@@ -163,6 +165,8 @@ export type SchedulingCalls<
   answerBookingEvent: Call<AnswerBookingEventInput, BookingAnswer<Data, Fields>>
   answerInvitation: Call<AnswerInvitationInput, BookingAnswer<Data, Fields>>
   answerRequest: Call<AnswerRequestInput, BookingAnswer<Data, Fields>>
+  promoteBooking: Call<PromoteBookingInput, BookingAnswer<Data, Fields>>
+  promoteBookingEvent: Call<PromoteBookingEventInput, BookingAnswer<Data, Fields>>
   listSchedules: Call<{ userId?: string | undefined } | undefined, { schedules: Schedule[]; canManage: boolean }>
   createSchedule: Call<CreateScheduleInput, { schedule: Schedule }>
   getSchedule: Call<{ scheduleId: string }, { schedule: Schedule; canManage: boolean }>
