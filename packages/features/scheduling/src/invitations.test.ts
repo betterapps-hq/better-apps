@@ -547,6 +547,32 @@ describe("people who come along with a booking", () => {
     checkEverything(test)
   })
 
+  it("go along to where someone was invited by an address that they say is theirs too", async () => {
+    const people = [{ id: "zoe", name: "Zoe", email: "sam@client.test", orgId: "acme", roles: ["teacher"] }]
+    const test = await setupTeam(undefined, {}, { people })
+    const eventTypeId = await openTeam(test, hostedBy("ann"), { capacity: 5 })
+    const later = await test.api.book({ eventTypeId, startTime: eleven, ...visitor }, guest)
+    const eventId = later.events[0]!.id
+    const sam = { email: "sam@client.test" }
+    const { bookings } = await test.api.invite({ eventId, people: [sam] }, test.as("ann"))
+    const asked = { eventTypeId, startTime: ten, attendeeIds: ["zoe"] }
+    const { booking, events } = await test.api.book(asked, test.as("maya"))
+    const move = { bookingId: booking.id, eventId: events[0]!.id, startTime: eleven }
+    expect((await test.api.rescheduleBooking(move, test.as("maya"))).events[0]).toMatchObject({
+      id: eventId,
+      coming: 3
+    })
+    const { attendees } = await test.api.listAttendees({ eventId }, test.as("ann"))
+    expect(attendees.find(({ userId }) => userId === "zoe")).toMatchObject({ status: "confirmed" })
+    // Each of them can be invited too, whoever is there with that address.
+    const again = await test.api.invite({ eventId, people: [sam, { userId: "zoe" }] }, test.as("ann"))
+    expect(again).toMatchObject({ bookings: [], alreadyIn: [sam, { userId: "zoe" }] })
+    await test.api.cancelBooking({ bookingId: bookings[0]!.id }, test.as("ann"))
+    const back = await test.api.invite({ eventId, people: [sam, { userId: "zoe" }] }, test.as("ann"))
+    expect(back).toMatchObject({ bookings: [sam], alreadyIn: [{ userId: "zoe" }] })
+    checkEverything(test)
+  })
+
   it("have to be free, and to fit, when they were invited to what someone booked already", async () => {
     const { test, book } = await open({ capacity: 2 })
     const eventId = (await book([])).events[0]!.id

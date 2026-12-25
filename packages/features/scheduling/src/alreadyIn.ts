@@ -1,19 +1,19 @@
-import { findIn, isPresent, once, readVerifiedEmails, type Engine } from "./engine.js"
+import { findIn, isPresent, once, readVerifiedEmails, unique, type Engine } from "./engine.js"
 import { hasRunOut, notRunOut, partOfIt, type ReadOwn } from "./load.js"
 import type { Booker } from "./newEvent.js"
 import { attendeeModel, bookingModel, type AttendeeRow, type BookingRow } from "./schema.js"
 
-/** The accounts and addresses of people who are in an event. */
-type Known = { userIds: Set<string | null>; emails: Set<string | null> }
-
 type Named = Pick<Booker, "userId" | "email">
 
-export const isAmong = ({ userIds, emails }: Known, { userId, email }: Named): boolean =>
-  (userId !== null && userIds.has(userId)) || (email !== null && emails.has(email))
+/** Who's in an event, or was asked to come. */
+export type Known = { has: (person: Named) => boolean; add: (person: Named) => void }
 
-/** Finds out who of some people has a place in each of some events, or was asked to come, by account or address. */
+/**
+ * Finds out who of some people has a place in each of some events, or was asked to come. Someone with an account is found
+ * by that, or by an address that their provider has checked, whatever else their booking says.
+ */
 export async function readAlreadyIn(
-  { db, now }: Engine,
+  { db, identity, now }: Engine,
   eventIds: readonly string[],
   people: readonly Named[]
 ): Promise<(eventId: string) => Known> {
@@ -23,26 +23,30 @@ export async function readAlreadyIn(
     { field: "status", operator: "in" as const, value: partOfIt },
     ...notRunOut(now)
   ]
+  const accountsOf = (some: readonly Named[]) => unique(some.map(({ userId }) => userId).filter(isPresent))
   const asked = eventIds.length > 0 ? people : []
+  const checked = await readVerifiedEmails(identity, accountsOf(asked))
+  const addressOf = ({ userId, email }: Named) => (userId === null ? email : (checked.get(userId) ?? null))
   const [byAccount, bookings] = await Promise.all([
-    findIn<Pick<AttendeeRow, "eventId" | "userId">>(
-      db,
-      attendeeModel,
-      "userId",
-      asked.map(({ userId }) => userId).filter(isPresent),
-      inEvents,
-      ["eventId", "userId"]
-    ),
-    findIn<Pick<BookingRow, "id" | "email">>(
+    findIn<Pick<AttendeeRow, "eventId" | "userId">>(db, attendeeModel, "userId", accountsOf(asked), inEvents, [
+      "eventId",
+      "userId"
+    ]),
+    findIn<Pick<BookingRow, "id" | "userId" | "email">>(
       db,
       bookingModel,
       "email",
-      asked.map(({ email }) => email).filter(isPresent),
+      asked.map(addressOf).filter(isPresent),
       [{ from: attendeeModel, field: "bookingId", matches: inEvents }],
-      ["id", "email"]
+      ["id", "userId", "email"]
     )
   ])
-  const emails = new Map(bookings.map(({ id, email }) => [id, email]))
+  const others = await readVerifiedEmails(
+    identity,
+    accountsOf(bookings).filter((userId) => !checked.has(userId))
+  )
+  others.forEach((email, userId) => checked.set(userId, email))
+  const emails = new Map(bookings.filter((one) => addressOf(one) === one.email).map(({ id, email }) => [id, email]))
   const byAddress = await findIn<Pick<AttendeeRow, "eventId" | "bookingId">>(
     db,
     attendeeModel,
@@ -51,14 +55,23 @@ export async function readAlreadyIn(
     inEvents,
     ["eventId", "bookingId"]
   )
-  const inEvent =
-    (id: string) =>
-    ({ eventId }: Pick<AttendeeRow, "eventId">) =>
-      eventId === id
-  return (eventId) => ({
-    userIds: new Set(byAccount.filter(inEvent(eventId)).map(({ userId }) => userId)),
-    emails: new Set(byAddress.filter(inEvent(eventId)).map(({ bookingId }) => emails.get(bookingId ?? "") ?? null))
-  })
+  return (id) => {
+    const isHere = ({ eventId }: Pick<AttendeeRow, "eventId">) => eventId === id
+    const userIds = new Set<string | null>(byAccount.filter(isHere).map(({ userId }) => userId))
+    const addresses = new Set<string | null>(
+      byAddress.filter(isHere).map(({ bookingId }) => emails.get(bookingId ?? "") ?? null)
+    )
+    return {
+      has: (person) => {
+        const address = addressOf(person)
+        return (person.userId !== null && userIds.has(person.userId)) || (address !== null && addresses.has(address))
+      },
+      add: (person) => {
+        userIds.add(person.userId)
+        addresses.add(addressOf(person))
+      }
+    }
+  }
 }
 
 /**
