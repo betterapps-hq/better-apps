@@ -1,7 +1,7 @@
 import { createDatabaseAdapter, type DatabaseAdapter, type JsonWhere, type Row, type Where } from "better-apps"
 import { sql, type SQL } from "drizzle-orm"
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vite-plus/test"
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { comments, databases, type TestDatabase } from "../test/databases.js"
 import { drizzleAdapter, type DrizzleAdapterConfig } from "./index.js"
 
@@ -150,6 +150,61 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
 
     it("returns nothing for no rows", async () => {
       expect(await adapter.createMany({ model: "comment", data: [] })).toEqual([])
+    })
+
+    it("keeps every kind of value in many rows at once", async () => {
+      const values: Row[] = [
+        { authorName: `it's "quoted" \\ and\nnew`, score: -5, views: Number.MAX_SAFE_INTEGER },
+        { body: "🏺 é 日本", pinned: true, tags: ["a,b", 'c"d'], metadata: { level: 1, list: [null, "x"] } },
+        { body: "", tags: [], metadata: "123", createdAt: new Date("1969-07-20T20:17:40.123Z") },
+        { updatedAt: new Date("2027-03-28T01:30:00.000Z"), metadata: null }
+      ]
+      const data = Array.from({ length: 200 }, (_, index) => ({
+        id: `c${index}`,
+        subjectId: "post",
+        body: "Hi",
+        createdAt: new Date(index),
+        ...values[index % values.length]
+      }))
+      const many = await adapter.createMany({ model: "comment", data })
+      const one: Row[] = []
+      for (const row of data.slice(0, values.length)) {
+        one.push(await addComment({ ...row, id: `one of ${row.id}` }))
+      }
+      expect(many.slice(0, values.length)).toEqual(one.map((row, index) => ({ ...row, id: `c${index}` })))
+      expect(await adapter.findMany({ model: "comment", where: [{ field: "id", value: "c199" }] })).toEqual([many[199]])
+      expect(ids(many)).toEqual(ids(data))
+    })
+  })
+
+  describe("many rows on SQLite", () => {
+    const countInserts = async (data: readonly Row[]) => {
+      const insert = vi.spyOn(database.db as { insert: (table: unknown) => unknown }, "insert")
+      await adapter.createMany({ model: "comment", data })
+      return insert.mock.calls.length
+    }
+    const rows = (body: string, length = 500) =>
+      Array.from({ length }, (_, index) => ({ id: `c${index}`, subjectId: "post", body, metadata: { index } }))
+
+    it("go in one statement, however many there are", async ({ skip }) => {
+      skip(database.provider !== "sqlite", "Only SQLite limits the values in a statement")
+      expect(await countInserts(rows("it's 🏺"))).toBe(1)
+      expect(await adapter.count({ model: "comment" })).toBe(500)
+    })
+
+    it("go in several when their text is too large for one value", async ({ skip }) => {
+      skip(database.provider !== "sqlite", "Only SQLite limits the size of a value")
+      const large = rows("日".repeat(50_000), 30)
+      expect(await countInserts(large)).toBe(3)
+      const found = await adapter.findMany({ model: "comment", select: ["body"] })
+      expect(found.every(({ body }) => body === large[0]!.body)).toBe(true)
+    })
+
+    it("keep text that JSON can't hold", async ({ skip }) => {
+      skip(database.provider !== "sqlite", "PostgreSQL takes no zero bytes")
+      await countInserts(rows("before\0after"))
+      const found = await adapter.findMany({ model: "comment", select: ["body"] })
+      expect(new Set(found.map(({ body }) => body))).toEqual(new Set(["before\0after"]))
     })
   })
 
