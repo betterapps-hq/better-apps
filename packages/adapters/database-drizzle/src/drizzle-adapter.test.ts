@@ -7,7 +7,7 @@ import {
   type WriteOperation
 } from "better-apps"
 import { sql, type SQL } from "drizzle-orm"
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
+import { customType, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { comments, databases, type TestDatabase } from "../test/databases.js"
 import { drizzleAdapter, type DrizzleAdapterConfig } from "./index.js"
@@ -15,6 +15,12 @@ import { drizzleAdapter, type DrizzleAdapterConfig } from "./index.js"
 // Batches report the database's error as is. Drizzle wraps the error of a single query and names the query.
 const duplicateId =
   /UNIQUE constraint failed: comment\.id|duplicate key value violates unique constraint "comment_pkey"|Duplicate entry '.+' for key 'comment\.PRIMARY'|Failed query: insert into/
+/** An id that's text in the app and a number in the database. */
+const ownId = customType<{ data: string; driverData: number }>({
+  dataType: () => "integer",
+  toDriver: Number,
+  fromDriver: String
+})
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, unavailable }) => {
@@ -1111,6 +1117,66 @@ describe("drizzleAdapter", () => {
     expect(await adapter.create({ model: "comment", data: { subjectId: "post", body: "Hi" } })).toMatchObject({
       id: "from-schema"
     })
+    await database.close?.()
+  })
+
+  it("keeps the order of updates when the schema fills in a unique field", async () => {
+    const database = await databases[0]!.connect()
+    const db = database.db as unknown as { run: (query: SQL) => Promise<unknown> }
+    await db.run(sql`create table versioned (id text primary key, body text not null, version text unique)`)
+    const versioned = sqliteTable("versioned", {
+      id: text("id").primaryKey(),
+      body: text("body").notNull(),
+      version: text("version").unique()
+    })
+    const versions = ["third", "second"]
+    const fields = {
+      body: { type: "string", required: true },
+      version: { type: "string", required: false, unique: true, onUpdate: () => versions.shift() ?? null }
+    } as const
+    const adapter = createDatabaseAdapter({
+      database: drizzleAdapter(database.db, { provider: "sqlite", schema: { versioned } }),
+      features: [{ id: "versioned", schema: { versioned: { fields } } }]
+    })
+    const rows = [
+      { id: "a", body: "Hi", version: "first" },
+      { id: "b", body: "Hi", version: "second" }
+    ]
+    await adapter.batch([{ type: "createMany", model: "versioned", data: rows }])
+    // The first of them gives up the version that the second one gets.
+    const change = (id: string) => ({
+      type: "updateMany" as const,
+      model: "versioned",
+      where: [{ field: "id", value: id }],
+      update: { body: "Hello" }
+    })
+    expect(await adapter.batch([change("b"), change("a")])).toEqual([1, 1])
+    await database.close?.()
+  })
+
+  it.each([
+    ["numbers", integer("id").primaryKey()],
+    ["a type of the app's own", ownId("id").primaryKey()]
+  ])("counts what each update in a batch changed when ids are %s", async (_, id) => {
+    const database = await databases[0]!.connect()
+    const db = database.db as unknown as { run: (query: SQL) => Promise<unknown> }
+    await db.run(sql`create table numbered (id integer primary key, body text not null)`)
+    const numbered = sqliteTable("numbered", { id, body: text("body").notNull() })
+    const adapter = createDatabaseAdapter({
+      database: drizzleAdapter(database.db, { provider: "sqlite", generateId: false, schema: { numbered } }),
+      features: [{ id: "numbered", schema: { numbered: { fields: { body: { type: "string", required: true } } } } }]
+    })
+    const made = await Promise.all(
+      ["one", "two"].map(async (body) => adapter.create<{ id: string }>({ model: "numbered", data: { body } }))
+    )
+    const change = (ids: string[], body: string) => ({
+      type: "updateMany" as const,
+      model: "numbered",
+      where: [{ field: "id", operator: "in" as const, value: ids }],
+      update: { body }
+    })
+    const [first, second] = made.map((row) => row.id)
+    expect(await adapter.batch([change([first!], "three"), change([second!, "9"], "four")])).toEqual([1, 1])
     await database.close?.()
   })
 })

@@ -607,7 +607,12 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     const values = set.map(([name, value]) =>
       value === null ? null : getColumn(table, write.table, name).mapToDriverValue(value)
     )
-    if (!ids?.every((id) => typeof id === "string") || ![...ids, ...values].every(isKeptInJson)) {
+    const idColumn = getColumn(table, write.table, "id")
+    // A column of the app's own type can keep an id as something else than the text it is here.
+    if (
+      !ids?.every((id) => typeof id === "string" && idColumn.mapToDriverValue(id) === id) ||
+      ![...ids, ...values].every(isKeptInJson)
+    ) {
       return null
     }
     return {
@@ -888,7 +893,8 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
           const own = results.slice(next, next + counts[index]!)
           next += own.length
           if ("updates" in group) {
-            const changed = new Set((own[0] as Row[]).map(({ id }) => id))
+            // Ids are text here, also when the database keeps numbers.
+            const changed = new Set((own[0] as Row[]).map(({ id }) => String(id)))
             return group.updates.map(({ ids }) => ids.filter((id) => changed.has(id)).length)
           }
           const { write } = group

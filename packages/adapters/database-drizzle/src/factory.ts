@@ -445,7 +445,10 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
             table,
             where: toWhere(modelKey, operation.where),
             update: await toRow(modelKey, operation.update, "update"),
-            setsKey: Object.keys(operation.update).some((name) => isKey(modelKey, name))
+            // Also one that the schema fills in by itself.
+            setsKey: getFields(modelKey).some(
+              ([name, field]) => (name in operation.update || field.onUpdate !== undefined) && isKey(modelKey, name)
+            )
           }
         case "incrementOne":
           requireWhere("incrementOne", operation.where)
