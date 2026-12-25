@@ -1,6 +1,6 @@
 {
   "name": "@better-apps/tanstack-start",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "Serves Better Apps from a TanStack Start route and calls its actions from server functions as the signed-in user.",
   "license": "MIT",
   "type": "module",
