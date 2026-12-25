@@ -119,7 +119,12 @@ export const seatsToMove = ({ crowd, place }: Pick<LoadedEvent, "crowd" | "place
   isAlone ? crowd.taken + Number(place === null || !isIn(place)) : 1
 
 /** Who of the people who come along is already in an event that a booking can move to, and how many seats that saves. */
-export type AlreadyThere = { isThere: (one: Placed) => boolean; count: number }
+export type AlreadyThere = {
+  isThere: (one: Placed) => boolean
+  /** Whether they have a place where the booking comes from, and still have to answer an invitation there. */
+  isOnlyInvited: (one: Placed) => boolean
+  count: number
+}
 
 export async function readAlreadyThere(
   engine: Engine,
@@ -132,9 +137,14 @@ export async function readAlreadyThere(
     people.map(({ booking }) => booking)
   )
   return (eventId) => {
-    const known = knownIn(eventId)
+    const [known, seated] = [knownIn(eventId), knownIn(eventId, ["confirmed", "pending"])]
     const isThere = ({ booking }: Placed) => known.has(booking)
-    return { isThere, count: people.filter((one) => isIn(one.place) && isThere(one)).length }
+    const hasSeat = ({ booking }: Placed) => seated.has(booking)
+    return {
+      isThere,
+      isOnlyInvited: (one) => isIn(one.place) && isThere(one) && !hasSeat(one),
+      count: people.filter((one) => isIn(one.place) && hasSeat(one)).length
+    }
   }
 }
 

@@ -301,9 +301,10 @@ A slot that already has an event of this type stays open while it has [seats](#s
 - **`attendeeIds: [userIds]` finds a time for everyone.** Each of them must be free, and within the hours of their
   default schedule if they have one. Booking gives each of them a booking of their own, as if a host had invited them
   and they'd said yes. So their time is held, and they can still say no, with `answerInvitation`. Someone in the list
-  who hosts that event gets no booking and takes no seat. Only people in the event type's organization can use it, so a
-  visitor can't look up when someone is free. It does tell a colleague, whatever `canViewSchedules` says. An app that
-  doesn't want that refuses `attendeeIds` in `hooks.before.getAvailability` and `hooks.before.book`.
+  who hosts that event gets no booking and takes no seat. For a new event whose hosts take turns, there has to be a seat
+  for each of them. Only people in the event type's organization can use it, so a visitor can't look up when someone is
+  free. It does tell a colleague, whatever `canViewSchedules` says. An app that doesn't want that refuses `attendeeIds`
+  in `hooks.before.getAvailability` and `hooks.before.book`.
 - **`hostId`** returns the slots one host would take, such as for a front desk. Only hosts and managers can use it.
 - **`resourceIds`** asks about other [resources](#resources) than the event type's own, such as another room. It's for
   hosts, managers and the app's own code.

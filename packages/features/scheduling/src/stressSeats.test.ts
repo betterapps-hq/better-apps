@@ -58,9 +58,10 @@ const seatsOf = (meeting: Meeting) =>
   Math.max(0, (meeting.capacity ?? (meeting.typeId === null ? mostPeople : 0)) - takenOf(meeting))
 const hasUser = (meeting: Meeting, userId: string | null) =>
   userId !== null && meeting.people.some((person) => person.userId === userId)
+const isSame = (one: Person, { userId, email }: Person) =>
+  (userId !== null && one.userId === userId) || one.email === email
 /** Whether someone's in it already, with their account or their address. */
-const hasPerson = (meeting: Meeting, { userId, email }: Person) =>
-  hasUser(meeting, userId) || meeting.people.some((person) => person.email === email)
+const hasPerson = (meeting: Meeting, person: Person) => meeting.people.some((one) => isSame(one, person))
 const hasSameHosts = (a: Meeting, b: Meeting) =>
   a.hosts.size === b.hosts.size && [...a.hosts.keys()].every((userId) => b.hosts.has(userId))
 
@@ -223,6 +224,8 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       // Whoever hosts it takes no seat in it.
       const hasSeats = (there: Meeting) =>
         seatsOf(there) >= 1 + others.filter((other) => !there.hosts.has(other)).length
+      const always = model.alwaysHosting(eventType)
+      const fitsNew = (eventType.capacity ?? Infinity) >= 1 + others.filter((other) => !always.includes(other)).length
       const roomyAt = (start: number) => {
         const open = sharedAt(start).filter(hasSeats)
         return open.find((there) => areFree(start, there)) ?? open[0]
@@ -240,7 +243,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
           expected.set(start, seatsOf(roomy))
         }
       }
-      if ((eventType.capacity ?? Infinity) >= seats) {
+      if (fitsNew) {
         for (const start of model.shownStarts(eventType, asked, asking).filter((one) => areFree(one))) {
           expected.set(start, expected.get(start) ?? eventType.capacity ?? 1)
         }
@@ -286,7 +289,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
           const needed = asks.length + Number(own?.status === "invited")
           return seatsOf(mine) < needed ? ["FULL"] : ["ok"]
         }
-        if (!roomy && (eventType.capacity ?? Infinity) < seats) {
+        if (!roomy && !fitsNew) {
           return ["FULL"]
         }
         if (roomy || isOpen) {
@@ -617,7 +620,8 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       const isInWindow = (one: Meeting) => model.isInWindow(one, one.timeZone, asking)
       // Someone who goes along and is there already needs no other seat.
       const along = isAlone ? meeting.people.filter((one) => one !== person && isIn(one)) : []
-      const seatsIn = (there: Meeting) => along.filter((one) => hasPerson(there, one)).length
+      const seatsIn = (there: Meeting) =>
+        along.filter((one) => there.people.some((other) => isIn(other) && isSame(other, one))).length
       const roomyAt = (start: number) =>
         sharedIn(start, start + 1).find((one) => {
           const saved = seatsIn(one)
@@ -701,7 +705,13 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       } else {
         const going = isAlone ? meeting.people : [person]
         meeting.people = meeting.people.filter((one) => !going.includes(one))
-        // Someone who's there already keeps that place, and doesn't get a second one.
+        // Someone who's there already keeps that place, and doesn't get a second one. Moving is a yes to an invitation.
+        for (const other of target.people.filter(({ status }) => status === "invited")) {
+          if (going.some((one) => one !== person && isIn(one) && isSame(one, other))) {
+            other.status = "confirmed"
+            count("moves to an invitation")
+          }
+        }
         target.people.push(...going.filter((one) => one === person || !hasPerson(target, one)))
         count(`${isAlone ? "all" : "one"} ${roomy ? "join" : "moves out"}`)
         settle(meeting)

@@ -21,6 +21,12 @@ export function teamOf<Member extends Placed>(method: AvailabilityMethod, hosts:
 /** How many of a team attend one event. */
 export const sizeOf = ({ fixed, groups }: Team<unknown>): number => fixed.length + groups.length
 
+/** The people of a team who host every event: the fixed ones, and whoever is alone in a group. */
+export const alwaysIn = <Member>({ fixed, groups }: Team<Member>): Member[] => [
+  ...fixed,
+  ...groups.filter(({ length }) => length === 1).flat()
+]
+
 export const everyoneIn = <Member>({ fixed, groups }: Team<Member>): Member[] => [...fixed, ...groups.flat()]
 
 /** The team when one host is named: they attend, and nobody else from their group. */

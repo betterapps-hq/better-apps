@@ -233,6 +233,24 @@ describe("signing up", () => {
     checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([eventId]) })
   })
 
+  it("lets a host add someone they invited before too, when it's full", async () => {
+    const test = setup({ limits: { peoplePerEvent: 2 } })
+    const { id: eventId } = await openClass(test, { capacity: 1 })
+    const maya = test.as("maya")
+    const people = [{ userId: "priya" }, { userId: "theo" }]
+    const { bookings } = await test.api.invite({ eventId, people }, maya)
+    await join(test, eventId, "Ann")
+    const add = async (userId: string, more: object = {}) =>
+      test.api.book({ eventId, person: { userId }, ...more }, maya)
+    expect(await refusal(add("priya"))).toBe("FULL")
+    expect(await refusal(test.api.book({ eventId }, test.as("priya")))).toBe("FULL")
+    const added = await add("priya", { allowConflicts: true })
+    expect(added).toMatchObject({ booking: { id: bookings[0]!.id, status: "confirmed" }, events: [{ coming: 2 }] })
+    // Nobody goes past the most that the app allows.
+    expect(await refusal(add("theo", { allowConflicts: true }))).toBe("FULL")
+    checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([eventId]) })
+  })
+
   it("follows when sign-up is open, which its hosts aren't held to", async () => {
     const test = setup()
     const { id: eventId } = await openClass(test, {
@@ -770,6 +788,29 @@ describe("a time that several people book", () => {
 })
 
 describe("on Cloudflare D1", () => {
+  it("finds where two people can move to, among more than a hundred that are nearly full", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test, { title: "Open mat", capacity: 2 })
+    const book = async (startTime: Date, more: object, caller: object) =>
+      test.api.book({ eventTypeId, startTime, ...more }, caller)
+    const theo = test.as("theo")
+    const { booking, events } = await book(ten, { attendeeIds: ["priya"] }, theo)
+    const time = { from: at("2027-01-06T00:00"), to: at("2027-01-20T00:00") }
+    const { slots } = await test.api.getAvailability({ eventTypeId, ...time }, guest)
+    const [first, ...others] = slots.slice(0, 121).map(({ startTime }) => startTime)
+    for (const [index, startTime] of others.entries()) {
+      await book(startTime, typed(`Person${index}`), guest)
+    }
+    const limited = limitQueries(test.database)
+    const { result } = await limited(async () =>
+      test.api.getAvailability({ eventTypeId, bookingId: booking.id, eventId: events[0]!.id, ...time }, theo)
+    )
+    expect(result.slots.map(({ startTime }) => startTime)).toEqual([
+      first,
+      ...slots.slice(121).map(({ startTime }) => startTime)
+    ])
+  })
+
   it("takes the same few queries for one person in a class as for a thousand", async () => {
     const test = setup({ limits: { peoplePerEvent: 1000 } })
     const { id: eventId } = await openClass(test, { capacity: null })

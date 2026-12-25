@@ -567,6 +567,23 @@ describe("people who come along with a booking", () => {
     checkEverything(test)
   })
 
+  it("can be the host of a new one too, when that's who always hosts it", async () => {
+    const test = await setupTeam()
+    const maya = test.as("maya")
+    const alone = await openTeam(test, hostedBy("ann"), { capacity: 1 })
+    const turns = await openTeam(test, hostedBy("ann", "ben"), { capacity: 1, availabilityMethod: "maxAvailability" })
+    const input = { attendeeIds: ["ann"], from: ten, to: new Date(ten.getTime() + 1) }
+    const seats = async (more: object, as = maya) =>
+      (await test.api.getAvailability({ eventTypeId: turns, ...input, ...more }, as)).slots.length
+    expect([await seats({ eventTypeId: alone }), await seats({})]).toEqual([1, 0])
+    expect(await seats({ hostId: "ann" }, test.as("ada"))).toBe(1)
+    const asked = { startTime: ten, attendeeIds: ["ann"] }
+    expect(await refusal(test.api.book({ eventTypeId: turns, ...asked }, maya))).toBe("FULL")
+    const { events } = await test.api.book({ eventTypeId: alone, ...asked }, maya)
+    expect(events).toMatchObject([{ hosts: [{ userId: "ann" }], coming: 1, seatsLeft: 0 }])
+    checkEverything(test)
+  })
+
   it("go to the one they host, of two at the same time", async () => {
     const test = await setupTeam()
     const eventTypeId = await openTeam(test, hostedBy("ann", "ben"), {
@@ -611,6 +628,31 @@ describe("people who come along with a booking", () => {
     await test.api.cancelBooking({ bookingId: bookings[0]!.id }, test.as("ann"))
     const back = await test.api.invite({ eventId, people: [sam, { userId: "zoe" }] }, test.as("ann"))
     expect(back).toMatchObject({ bookings: [sam], alreadyIn: [{ userId: "zoe" }] })
+    checkEverything(test)
+  })
+
+  it("keep their place when the booking moves to where they were only invited", async () => {
+    const { test, eventTypeId, book } = await open({ capacity: 3 })
+    const later = await test.api.book({ eventTypeId, startTime: eleven, ...visitor }, guest)
+    const eventId = later.events[0]!.id
+    const { bookings } = await test.api.invite({ eventId, people: [{ userId: "priya" }] }, test.as("ann"))
+    const { booking, events } = await book(["priya"])
+    const move = { bookingId: booking.id, eventId: events[0]!.id, startTime: eleven }
+    // They need a seat there, since an invitation has none.
+    await test.api.updateEvent({ eventId, capacity: 2 }, test.as("ann"))
+    expect(await refusal(test.api.rescheduleBooking(move, test.as("maya")))).toBe("FULL")
+    await test.api.updateEvent({ eventId, capacity: 3 }, test.as("ann"))
+    await test.forget()
+    const moved = await test.api.rescheduleBooking(move, test.as("maya"))
+    expect(moved.events[0]).toMatchObject({ id: eventId, coming: 3, seatsLeft: 0 })
+    const { attendees } = await test.api.listAttendees({ eventId, search: "priya" }, test.as("ann"))
+    expect(attendees).toMatchObject([{ status: "confirmed", answer: "yes", bookingId: bookings[0]!.id }])
+    const [message] = await test.sent("booking.rescheduled")
+    const { people } = message!.data as { people: { bookingId: string }[] }
+    expect(people.map(({ bookingId }) => bookingId)).toEqual([booking.id, bookings[0]!.id])
+    // Their time is held there now.
+    const theirs = await test.api.getAvailability({ eventTypeId, ...tuesday, attendeeIds: ["priya"] }, test.as("theo"))
+    expect(theirs.slots.some(({ startTime }) => startTime.getTime() === eleven.getTime())).toBe(false)
     checkEverything(test)
   })
 
@@ -757,15 +799,60 @@ describe("the people in an event", () => {
     expect(counts?.status).toEqual({ confirmed: 0, pending: 0, invited: 0, declined: 0, cancelled: 7 })
   })
 
-  it("don't have a request that ran out, before that's saved", async () => {
+  it("have a request that ran out as declined, before that's saved as after", async () => {
     const test = setup()
-    const { eventId, list } = await openClass(test, { isPublic: true, requiresConfirmation: true, confirmWithin: 60 })
+    const { eventId, invite, list } = await openClass(test, {
+      isPublic: true,
+      requiresConfirmation: true,
+      confirmWithin: 60
+    })
     await test.api.book({ eventId, ...visitor }, guest)
+    await invite([typed("Ann")])
     expect((await list({ status: "pending" })).attendees).toHaveLength(1)
+    vi.setSystemTime(at("2027-01-04T08:30"))
+    await test.api.book({ eventId, ...typed("Bo") }, guest)
     vi.setSystemTime(at("2027-01-04T09:00"))
-    const { attendees, counts } = await list()
-    expect(attendees).toEqual([])
-    expect(counts?.status.pending).toBe(0)
+    const see = async () => {
+      const { attendees, counts } = await list({ status: "declined" })
+      expect(counts).toMatchObject({
+        status: { confirmed: 0, pending: 1, invited: 1, declined: 1 },
+        answer: { yes: 1, none: 1 }
+      })
+      expect(attendees).toMatchObject([{ email: visitor.email, status: "declined", answerBy: null }])
+      const names = async (status?: string[]) =>
+        (await list({ status })).attendees.map(({ name, status: is }) => [name, is])
+      expect(await names()).toEqual([
+        ["Ann", "invited"],
+        ["Bo", "pending"]
+      ])
+      expect(await names(["pending", "declined"])).toEqual([
+        [visitor.name, "declined"],
+        ["Bo", "pending"]
+      ])
+    }
+    await see()
+    await test.app.deliverEvents()
+    await see()
+  })
+
+  it("are declined and cancelled when nobody answers for the whole event, before that's saved as after", async () => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test, { requiresConfirmation: true, confirmWithin: 60 })
+    const booked = { eventTypeId, startTime: ten, attendeeIds: ["priya"] }
+    const { events } = await test.api.book(booked, test.as("theo"))
+    vi.setSystemTime(at("2027-01-04T09:00"))
+    const see = async (status: string[]) =>
+      test.api.listAttendees({ eventId: events[0]!.id, status: status as ["declined"] }, test.as("maya"))
+    const seeAll = async () => {
+      const { attendees, counts } = await see(["declined"])
+      expect(attendees).toMatchObject([{ userId: "theo", status: "declined" }])
+      expect((await see(["cancelled"])).attendees).toMatchObject([{ userId: "priya", status: "cancelled" }])
+      expect((await see(["confirmed", "pending"])).attendees).toEqual([])
+      expect(counts?.status).toEqual({ confirmed: 0, pending: 0, invited: 0, declined: 1, cancelled: 1 })
+    }
+    await seeAll()
+    await test.app.deliverEvents()
+    await seeAll()
   })
 
   it("can be asked, or ask again, once a request ran out and before that's saved", async () => {
@@ -791,6 +878,25 @@ describe("the people in an event", () => {
   })
 
   describe("who came", () => {
+    it("can't be someone whose request ran out, before that's saved as after", async () => {
+      const test = setup()
+      const { eventId, invite, list, maya } = await openClass(test, {
+        isPublic: true,
+        requiresConfirmation: true,
+        confirmWithin: 60
+      })
+      await test.api.book({ eventId, ...visitor }, guest)
+      await invite([typed("Ann")])
+      const [asked, ann] = (await list()).attendees.map(({ id }) => id) as [string, string]
+      const mark = async (id: string) => test.api.markAttendance({ eventId, attendees: [{ id, attended: true }] }, maya)
+      await mark(asked)
+      vi.setSystemTime(at("2027-01-04T09:00"))
+      expect(await refusal(mark(asked))).toBe("CONFLICT")
+      expect((await mark(ann)).attendees).toMatchObject([{ name: "Ann", attended: true }])
+      await test.app.deliverEvents()
+      expect(await refusal(mark(asked))).toBe("CONFLICT")
+    })
+
     it("is what a host marks, and can take back", async () => {
       const { test, eventId, maya, list, refs } = await open()
       const { attendees } = await list()

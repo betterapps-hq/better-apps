@@ -9,7 +9,7 @@ import { engineOf, findIn, isPresent, requireActor, type Context, type Engine } 
 import { forbid, SchedulingError } from "./errors.js"
 import { whereAnswer } from "./filters.js"
 import type { Parsed } from "./inputs.js"
-import { isBooked, isPartOfIt, notRunOut, partOfIt, withBookings } from "./load.js"
+import { endIfRunOut, isBooked, isPartOfIt, partOfIt, withBookings } from "./load.js"
 import { hasStarted, refuse } from "./notice.js"
 import { pagesOf } from "./pagesOf.js"
 import type { Attendee, AttendeeCounts, BookingStatus } from "./records.js"
@@ -29,15 +29,37 @@ function savedAs(asked: readonly BookingStatus[], isCancelled: boolean): Booking
   return isCancelled && asked.includes("cancelled") ? [...kept, ...partOfIt] : kept
 }
 
+/** Tells the requests that ran out from everyone else. They're declined, also before their timer has saved that. */
+function splitByEnd({ status, endedBy }: EventRow, now: Date): { ranOut: Where[]; others: Where[] } {
+  const isWaiting: Where = { field: "status", value: "pending" }
+  const isNotWaiting: Where = { field: "status", operator: "ne", value: "pending" }
+  // The event ended because nobody answered, so everyone who still waited in it is declined.
+  if (status === "cancelled" && endedBy === "noAnswer") {
+    return { ranOut: [isWaiting], others: [isNotWaiting] }
+  }
+  return {
+    ranOut: [isWaiting, { field: "answerBy", operator: "lte", value: now }],
+    others: [
+      { ...isNotWaiting, connector: "OR" },
+      { field: "answerBy", value: null, connector: "OR" },
+      { field: "answerBy", operator: "gt", value: now, connector: "OR" }
+    ]
+  }
+}
+
 /** How many people have each status, gave each answer, and came. Everyone counts, whatever was asked for. */
 async function countAttendees({ db, now }: Engine, event: EventRow): Promise<AttendeeCounts> {
-  const groups = await db.countGroups({
-    model: attendeeModel,
-    where: [...inEvent(event), ...notRunOut(now)],
-    groupBy: ["status", "answer", "attended"]
-  })
+  const { ranOut, others } = splitByEnd(event, now)
+  const [groups, declined] = await Promise.all([
+    db.countGroups({
+      model: attendeeModel,
+      where: [...inEvent(event), ...others],
+      groupBy: ["status", "answer", "attended"]
+    }),
+    db.count({ model: attendeeModel, where: [...inEvent(event), ...ranOut] })
+  ])
   const counts: AttendeeCounts = {
-    status: { confirmed: 0, pending: 0, invited: 0, declined: 0, cancelled: 0 },
+    status: { confirmed: 0, pending: 0, invited: 0, declined, cancelled: 0 },
     answer: { yes: 0, no: 0, maybe: 0, none: 0 },
     attended: { true: 0, false: 0, none: 0 }
   }
@@ -116,18 +138,23 @@ export async function listAttendees(
     mode: "insensitive",
     connector: "OR"
   }))
+  const { ranOut, others } = splitByEnd(event, engine.now)
+  const ways = [
+    ...(statuses.length === 0 ? [] : [[{ field: "status", operator: "in" as const, value: statuses }, ...others]]),
+    ...(statuses.includes("declined") ? [ranOut] : [])
+  ]
   const readRows = async () =>
-    statuses.length === 0 || answer?.length === 0
+    ways.length === 0 || answer?.length === 0
       ? []
       : engine.db.findMany<AttendeeRow>({
           model: attendeeModel,
           where: [
             ...inEvent(event),
-            { field: "status", operator: "in", value: statuses },
             ...(answer ? [whereAnswer(answer)] : []),
             ...(attended === undefined ? [] : [{ field: "attended", value: attended === "none" ? null : attended }]),
             ...(search ? [{ field: "bookingId", matches: named }] : [])
           ],
+          matchAny: ways,
           sortBy: [
             { field: "createdAt", direction: "asc" },
             { field: "id", direction: "asc" }
@@ -140,14 +167,8 @@ export async function listAttendees(
     isForStaff && cursor === undefined ? countAttendees(engine, event) : null
   ])
   const { page, cursor: next } = toPage(rows, limit, ({ createdAt }) => createdAt)
-  // A request that ran out is over, also before its timer has saved that.
-  const isOver = ({ status: saved, answerBy }: AttendeeRow) =>
-    saved === "pending" && answerBy !== null && answerBy <= engine.now
-  const people = await withBookings(
-    engine,
-    page.filter((row) => !isOver(row))
-  )
-  const attendees = people.map((one) => toAttendee(event, one))
+  page.forEach((row) => endIfRunOut(row, event, engine.now))
+  const attendees = (await withBookings(engine, page)).map((one) => toAttendee(event, one))
   return { attendees: isForStaff ? attendees : attendees.map(nameOf), counts, cursor: next }
 }
 
@@ -174,7 +195,8 @@ export async function markAttendance(
   const isMarked: Where[] = [
     ...inEvent(event),
     { field: "startTime", value: event.startTime },
-    { field: "status", operator: "in", value: partOfIt }
+    { field: "status", operator: "in", value: partOfIt },
+    ...splitByEnd(event, engine.now).others
   ]
   const rows = await findIn<AttendeeRow>(
     engine.db,
