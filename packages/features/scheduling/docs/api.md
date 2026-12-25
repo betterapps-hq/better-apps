@@ -128,7 +128,8 @@ Besides ids, dates and [settings](spec.md#settings):
 - **`canCreate` says whether the caller can make an event, or an event type, that they host themselves.** `canManage` in
   `listSchedules` and `getSchedule` says whether they can change those hours.
 - On an event or a series, `canReschedule`, `canCancel` and `mustAnswer` are about the caller's booking. The first two
-  are true when at least one of its dates still can.
+  are true when at least one of its dates still can. What was cancelled already offers neither, although `cancelBooking`
+  still takes it, so someone can make sure that they aren't brought back with it.
 - **`reason` is what someone typed when it was last moved, declined or cancelled**, or `null`. An event also has what a
   host typed with any other change, such as a new address. **`endedBy` says
   [who or what ended it](spec.md#who-or-what-ended-it)**, as `{ type, userId, name, rule }`, or `null` when nothing did.

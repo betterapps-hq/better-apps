@@ -112,7 +112,15 @@ type Extra = {
   onMessage?: (event: BetterAppsEvent) => Promise<void> | void
 }
 
-const ownMessages = ["event.due", "series.due", "request.expire", "change.continue", "removal.continue"]
+const ownMessages = [
+  "event.due",
+  "series.due",
+  "request.expire",
+  "offer.expire",
+  "change.continue",
+  "removal.continue",
+  "waitlist.continue"
+]
 
 export function setup<
   TypeData extends MaybeSchema = undefined,

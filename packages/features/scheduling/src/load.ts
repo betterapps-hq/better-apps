@@ -656,7 +656,10 @@ export async function loadBookings(reader: Reader, bookingIds: readonly string[]
   const [bookings, places] = classes.length === 0 ? first : await read()
   const events = await findIn<EventRow>(db, eventModel, "id", places.map(({ eventId }) => eventId).filter(isPresent))
   const readRows = async () => findIn<AttendeeRow>(db, attendeeModel, "bookingId", bookingIds)
-  return joinPlaces(reader, { bookings, events, classes }, readRows)
+  const loaded = new Map(
+    (await joinPlaces(reader, { bookings, events, classes }, readRows)).map((own) => [own.booking.id, own])
+  )
+  return unique(bookingIds).flatMap((id) => loaded.get(id) ?? [])
 }
 
 /**
