@@ -6,7 +6,7 @@ import type { AttachmentTypes } from "../appTypes"
 import { alerts } from "../ui"
 import { DraftField } from "./DraftField"
 import { DraftFiles } from "./DraftFiles"
-import { draftOf, textIn } from "./draftText"
+import { putBack, textIn } from "./draftText"
 import { EmojiButton } from "./EmojiButton"
 import { reasonOf } from "./reportRefusal"
 import { useDraftEditor, useIsEmpty } from "./useDraftEditor"
@@ -63,7 +63,7 @@ export function CommentForm(props: CommentFormProps) {
     } catch (problem) {
       setError(reasonOf(problem))
       if (isNew && !editor.isDestroyed) {
-        editor.commands.setContent(draftOf(body), { emitUpdate: true })
+        putBack(editor, body)
       }
     }
     setPosting(false)

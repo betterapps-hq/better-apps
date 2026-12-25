@@ -11,10 +11,12 @@ import { wordsOf, type PageComments, type Thread } from "./usePageComments"
 interface ThreadCardProps {
   thread: Thread
   comments: PageComments
+  /** Whether the threads around it have loaded, so it won't move anymore. */
+  areRowsLoaded: boolean
 }
 
 /** The thread that's open: the words it's about, everything said, and a reply. */
-export function ThreadCard({ thread, comments: { announce, openThread } }: ThreadCardProps) {
+export function ThreadCard({ thread, comments: { announce, openThread }, areRowsLoaded }: ThreadCardProps) {
   const { comments, users, viewer, state, hasMore, loadMore } = useThread<CommentTypes>(thread.id)
   const { mutate: reply } = useReply()
   const { mutate: resolve } = useResolveThread()
@@ -23,11 +25,17 @@ export function ThreadCard({ thread, comments: { announce, openThread } }: Threa
   const isResolved = thread.status === "resolved"
   const quote = wordsOf(thread)?.quote
 
-  // A thread opened from the page or a link can be further down the panel.
+  useEffect(() => card.current?.focus({ preventScroll: true }), [])
+
+  // A thread opened from the page or a link can be further down the panel, and the threads above it push it further as
+  // they load. Once they have, it's in place, and scrolling is up to whoever reads.
+  const isInPlace = useRef(false)
   useEffect(() => {
-    card.current?.focus({ preventScroll: true })
-    card.current?.scrollIntoView({ block: "nearest" })
-  }, [])
+    if (!isInPlace.current) {
+      card.current?.scrollIntoView({ block: "nearest" })
+      isInPlace.current = areRowsLoaded
+    }
+  }, [areRowsLoaded])
 
   async function changeStatus() {
     const { id: threadId } = thread

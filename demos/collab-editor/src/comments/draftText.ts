@@ -1,6 +1,6 @@
 // Turns a comment that's being written into the text that's stored, and back to change it.
 import { mentionToken } from "@better-apps/mentions"
-import type { JSONContent } from "@tiptap/core"
+import type { Editor, JSONContent } from "@tiptap/core"
 import type { Node } from "@tiptap/pm/model"
 import { escapeText, partsOf } from "./commentParts"
 
@@ -31,3 +31,13 @@ export const draftOf = (text: string): JSONContent => ({
     )
   }))
 })
+
+/** Puts a comment that wasn't posted back where it was written, above anything written there since. */
+export function putBack(editor: Editor, text: string) {
+  const draft = draftOf(text)
+  if (textIn(editor.state.doc) === "") {
+    editor.commands.setContent(draft, { emitUpdate: true })
+  } else {
+    editor.commands.insertContentAt(0, draft.content ?? [], { updateSelection: false })
+  }
+}

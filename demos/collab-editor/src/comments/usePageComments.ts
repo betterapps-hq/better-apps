@@ -1,4 +1,4 @@
-import { useThreadCounts, useThreads } from "@better-apps/comments/react"
+import { useThread, useThreadCounts, useThreads } from "@better-apps/comments/react"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import type { CommentTypes, PageRoomTypes } from "../appTypes"
 import type { Someone } from "../people/person"
@@ -7,6 +7,7 @@ import { useSpaceRoom } from "../spaces/useSpaceRoom"
 import { pageSubject } from "../subjects"
 import type { MarkedWords } from "./commentMarks"
 import { useReloadComments } from "./useReloadComments"
+import { withOpened } from "./withOpened"
 import type { Words } from "./wordsAnchor"
 
 export type CommentStatus = "open" | "resolved"
@@ -37,6 +38,11 @@ export function usePageComments({ pageId, threadId, others, share }: PageComment
   const counts = useThreadCounts<CommentTypes>("page", [pageId])[pageId]
   const [isOpen, setOpen] = useState(threadId !== undefined)
   const [activeId, setActiveId] = useState<string | null>(threadId ?? null)
+  // Read on its own too, since a mention can link to a thread that's further down than its list has loaded.
+  const { thread: active } = useThread<CommentTypes>(activeId)
+  const opened = active?.subjectId === pageId ? active : null
+  const openThreads = withOpened(open.threads, "open", opened)
+  const resolvedThreads = withOpened(resolved.threads, "resolved", opened)
   const [draft, setDraft] = useState<Words | null>(null)
   const [picked, setPicked] = useState<CommentStatus | null>(null)
   const { announce } = useSpaceRoom()
@@ -70,7 +76,7 @@ export function usePageComments({ pageId, threadId, others, share }: PageComment
   })
   useEffect(() => followRole(), [role])
 
-  const marked: MarkedWords[] = [...open.threads, ...resolved.threads].flatMap((thread) => {
+  const marked: MarkedWords[] = [...openThreads, ...resolvedThreads].flatMap((thread) => {
     const words = wordsOf(thread)
     const isActive = isOpen && thread.id === activeId
     return words && (thread.status === "open" || isActive)
@@ -80,17 +86,16 @@ export function usePageComments({ pageId, threadId, others, share }: PageComment
   if (draft) {
     marked.push({ threadId: draftId, anchor: draft.anchor, head: draft.head, isActive: true })
   }
-  const isActiveResolved = resolved.threads.some(({ id }) => id === activeId)
 
   return {
     pageId,
     open: () => setOpen(true),
     isOpen,
-    openThreads: open,
-    resolvedThreads: resolved,
+    openThreads: { ...open, threads: openThreads },
+    resolvedThreads: { ...resolved, threads: resolvedThreads },
     openCount: counts?.open ?? 0,
     resolvedCount: counts ? counts.total - counts.open : 0,
-    status: picked ?? (isActiveResolved ? "resolved" : "open"),
+    status: picked ?? (opened?.status === "resolved" ? "resolved" : "open"),
     /** Shows the open or the resolved threads. */
     show: (status: CommentStatus) => {
       setPicked(status)

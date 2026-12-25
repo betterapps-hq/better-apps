@@ -3,6 +3,7 @@ import { canComment } from "../spaces/roles"
 import { useSpace } from "../spaces/useSpace"
 import { ThreadCard } from "./ThreadCard"
 import { ThreadRow } from "./ThreadRow"
+import { useAreLoaded } from "./useAreLoaded"
 import type { PageComments } from "./usePageComments"
 
 interface ThreadListProps {
@@ -14,6 +15,7 @@ export function ThreadList({ comments }: ThreadListProps) {
   const { viewer } = useSpace()
   const { status, openThreads, resolvedThreads, activeId, draft } = comments
   const { threads, state, hasMore, loadMore } = status === "open" ? openThreads : resolvedThreads
+  const areLoaded = useAreLoaded(threads)
   if (state === "error" && threads.length === 0) {
     return <p className="quiet panel-note">The comments didn’t load. Check your connection and open them again.</p>
   }
@@ -35,7 +37,7 @@ export function ThreadList({ comments }: ThreadListProps) {
         {threads.map((thread) => (
           <li key={thread.id} data-active={thread.id === activeId || undefined}>
             {thread.id === activeId ? (
-              <ThreadCard thread={thread} comments={comments} />
+              <ThreadCard thread={thread} comments={comments} areRowsLoaded={areLoaded} />
             ) : (
               <ThreadRow thread={thread} onOpen={() => comments.openThread(thread.id)} />
             )}
