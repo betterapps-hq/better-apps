@@ -20,13 +20,14 @@ stopTheClock()
 
 const dayAt = (day: number, time = "10:00") => at(`2027-01-${String(day).padStart(2, "0")}T${time}`)
 
-/** Everything in the database, as text, to look for someone in. */
+/** Everything in the database, as text, to look for someone in. A booking's `key` is random, and can spell a name. */
 function everything({ database }: Pick<TestApp, "database">, tables = /./): string {
   const names = database.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
     name: string
   }[]
   const wanted = names.filter(({ name }) => tables.test(name))
-  return JSON.stringify(wanted.map(({ name }) => database.sqlite.prepare(`SELECT * FROM "${name}"`).all()))
+  const rows = wanted.map(({ name }) => database.sqlite.prepare(`SELECT * FROM "${name}"`).all())
+  return JSON.stringify(rows, (column, value: unknown) => (column === "key" ? undefined : value))
 }
 
 /** Calls it until it's done, each time with D1's 50 queries. */

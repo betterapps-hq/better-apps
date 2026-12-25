@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test"
+import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vite-plus/test"
 import { memoryDatabase } from "../test/memory-database.js"
 import { BetterAppsClientError, createBetterAppsClient } from "./client.js"
 import {
@@ -249,6 +249,23 @@ describe("the client of an action with an http", () => {
     expect(await client.events.remove({ eventId: "e1", quietly: true })).toBeNull()
     expect(await client.events.count()).toBe(3)
     expect(requests.at(-1)?.url).toBe("https://app.test/api/apps/events/count")
+  })
+
+  it("sends a query from a browser that can't say how long it is", async () => {
+    const size = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, "size")!
+    onTestFinished(() => void Object.defineProperty(URLSearchParams.prototype, "size", size))
+    Reflect.deleteProperty(URLSearchParams.prototype, "size")
+    const sent: string[] = []
+    const client = createBetterAppsClient({
+      http: { events: eventsHttp },
+      fetch: async (url) => {
+        sent.push(url)
+        return Response.json(null)
+      }
+    }) as unknown as { events: { list(input?: ListInput): Promise<unknown> } }
+    await client.events.list({ mine: true, search: "épée" })
+    await client.events.list({})
+    expect(sent).toEqual(["/api/apps/events/events?mine=true&search=%C3%A9p%C3%A9e", "/api/apps/events/events"])
   })
 
   it("refuses input an address can't carry, before anything is sent", async () => {

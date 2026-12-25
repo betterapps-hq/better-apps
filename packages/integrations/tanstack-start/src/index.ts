@@ -108,8 +108,22 @@ export function createStartBindings<const Features extends readonly BetterAppsFe
     )
   }
 
-  // Calls go to app.handler with the served request's headers, so the identity adapter reads the same cookies and
-  // tokens. Only the body's own headers are replaced.
+  const http = Object.fromEntries(
+    app.options.features.flatMap((feature) => (feature.http ? [[feature.id, feature.http]] : []))
+  )
+  // What a call doesn't take over from the served request: what its body is like, and the headers that some action reads
+  // as input. Those are what the request's own caller asked for, such as not to book the same thing twice.
+  const ownHeaders = [
+    "content-length",
+    "content-encoding",
+    "transfer-encoding",
+    ...Object.values(http).flatMap((actions) =>
+      Object.values(actions).flatMap(({ headers }) => Object.values(headers ?? {}))
+    )
+  ]
+
+  // Calls go to app.handler with the served request's other headers, so the identity adapter reads the same cookies and
+  // tokens.
   const client = () => {
     const request = currentRequest()
     if (!request) {
@@ -119,12 +133,10 @@ export function createStartBindings<const Features extends readonly BetterAppsFe
     }
     const clientOptions: ClientOptions = {
       basePath: app.options.basePath,
-      http: Object.fromEntries(app.options.features.flatMap(({ id, http }) => (http ? [[id, http]] : []))),
+      http,
       fetch: (url, init) => {
         const headers = new Headers(request.headers)
-        for (const name of ["content-length", "content-encoding", "transfer-encoding"]) {
-          headers.delete(name)
-        }
+        ownHeaders.forEach((name) => headers.delete(name))
         new Headers(init.headers).forEach((value, name) => headers.set(name, value))
         const call = new Request(new URL(url, request.url), { method: init.method, headers, body: init.body })
         return app.handler(call, { waitUntil: options.waitUntil ? readWaitUntil(currentContext()) : undefined })
