@@ -40,8 +40,12 @@ async function readBookedByAddress({ db, identity, now }: Engine, userIds: reado
   return (userId: string) => booked.filter(({ email }) => owners.get(email ?? "") === userId)
 }
 
-/** When all of some people are free: in their default hours, if they have any, with nothing on. */
-export async function freeRanges(engine: Engine, userIds: readonly string[], asked: Range): Promise<Range[]> {
+/** Reads when each of some people is free: in their default hours, if they have any, with nothing on. */
+export async function readFree(
+  engine: Engine,
+  userIds: readonly string[],
+  asked: Range
+): Promise<(userId: string) => Range[]> {
   const [schedulesOf, daysOf, bookedByAddress] = await Promise.all([
     readSchedules(
       engine,
@@ -50,16 +54,23 @@ export async function freeRanges(engine: Engine, userIds: readonly string[], ask
     readDays(engine, userIds, asked),
     readBookedByAddress(engine, userIds, asked)
   ])
-  return userIds
-    .map((userId) => {
+  const free = new Map(
+    userIds.map((userId) => {
       const { schedule, defaultSchedule } = schedulesOf({ userId, scheduleId: null })
       const { busy } = daysOf(userId)
       const open = schedule
         ? intersect(openRanges({ schedule, defaultSchedule, hours: null }, asked), [asked])
         : [asked]
-      return subtract(open, merge([...busy, ...bookedByAddress(userId).map(busyRange).filter(isPresent)]))
+      return [userId, subtract(open, merge([...busy, ...bookedByAddress(userId).map(busyRange).filter(isPresent)]))]
     })
-    .reduce(intersect)
+  )
+  return (userId) => free.get(userId) ?? []
+}
+
+/** When all of some people are free. */
+export async function freeRanges(engine: Engine, userIds: readonly string[], asked: Range): Promise<Range[]> {
+  const freeOf = await readFree(engine, userIds, asked)
+  return userIds.map(freeOf).reduce(intersect)
 }
 
 type Asked = { userIds: readonly string[]; from: Date; to: Date; durationMinutes?: number | undefined }

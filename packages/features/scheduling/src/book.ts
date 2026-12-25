@@ -137,8 +137,8 @@ type Seating = {
   startTime: Date
   isByStaff: boolean
   hostId: string | undefined
-  /** How many seats it takes: one for whoever books, and one for each person who comes along. */
-  seats: number
+  /** The people who come along. */
+  others: readonly string[]
   /** Finds the place that whoever it's for has already. */
   readOwn: ReadOwn
 }
@@ -167,24 +167,33 @@ async function findAt(
 async function pickSeat(
   engine: Engine,
   found: readonly Shared[],
-  { seats, readOwn }: Seating,
+  { others, readOwn }: Seating,
   /** Whether a host or manager lets them in when it's full. */
   isOver: boolean
 ): Promise<LoadedEvent | null> {
+  // One for whoever books, and one for each person who comes along and doesn't host it.
+  const seatsIn = (hosts: readonly string[]) => 1 + notAmong(others, hosts).length
   const own = await readOwn(found.map(({ event }) => event))
   const theirs = found.filter(({ event }) => own.some(({ eventId }) => eventId === event.id))
-  const open = found.filter((one) => (isOver ? one.room : one.seats) >= seats)
-  for (const one of [...theirs, ...open]) {
+  const open = found.filter((one) => (isOver ? one.room : one.seats) >= seatsIn(one.hostIds))
+  // Someone who hosts one of these can't come to another one.
+  const hosting = others.filter((userId) => found.some(({ hostIds }) => hostIds.includes(userId)))
+  const isFor = (one: Shared) => notAmong(hosting, one.hostIds).length === 0
+  for (const one of [...theirs, ...open.filter(isFor), ...open.filter((one) => !isFor(one))]) {
     // One after the other, since the first is nearly always the one.
     const loaded = await loadShared(engine, one, readOwn)
     const { capacity } = loaded?.event.settings ?? {}
     const left = loaded ? (isOver ? loaded.crowd.most : (capacity ?? 0)) - loaded.crowd.taken : 0
-    if (loaded && (loaded.place || left >= seats)) {
+    if (loaded && (loaded.place || left >= seatsIn(hostIds(loaded)))) {
       return loaded
     }
   }
   return null
 }
+
+/** The people who aren't in a list of others. */
+const notAmong = (userIds: readonly string[], others: readonly string[]): string[] =>
+  userIds.filter((userId) => !others.includes(userId))
 
 /** The place that someone has in an event already, or was invited to. */
 type PlaceOf = (userId: string) => Placed | undefined
@@ -270,7 +279,7 @@ async function bookSlot(
     request
   }
   const readOwn = readOwnOf(engine, input, { userId: booker.userId, orgId: row.orgId })
-  const seating: Seating = { startTime, isByStaff, hostId, seats: 1 + others.length, readOwn }
+  const seating: Seating = { startTime, isByStaff, hostId, others, readOwn }
   const picking: Picking = { startTime, isByStaff, hostId, isOver, looks: 0 }
 
   /** Finds an event to join, or picks hosts for a new one. */
@@ -317,20 +326,30 @@ async function bookSlot(
       const place = await findPlace(draft)
       const joined = "joined" in place ? place.joined : null
       // Read after the event's own number, so nobody can be invited in between.
+      // A host can have made the event longer than its event type says.
+      const taken = joined ? { start: joined.event.startTime.getTime(), end: joined.event.endTime.getTime() } : time
+      const requireFree = async (userIds: readonly string[]) => {
+        if (userIds.length > 0 && !isWithin(await freeRanges(engine, userIds, taken), taken)) {
+          refuse({ code: "TAKEN", message: "Someone who comes along isn't free then. Pick another time." })
+        }
+      }
       const placeOf: PlaceOf = joined ? await readThere(engine, joined, others, readPlaces) : () => undefined
       if (joined?.place) {
-        const isThere = (userId: string) => hostIds(joined).includes(userId) || placeOf(userId) !== undefined
-        if (!others.every(isThere)) {
+        const along = notAmong(others, hostIds(joined))
+        if (!along.every((userId) => placeOf(userId) !== undefined)) {
           const message = "Whoever this is for has a place then already. Invite the others to that event instead."
           refuse({ code: "CONFLICT", message })
         }
-        return { loaded: await joinPlaces(draft, [joined], wanted), overlaps: [] }
+        const invited = along.filter((userId) => placeOf(userId)?.place.status === "invited")
+        await requireFree(invited)
+        const loaded = await joinPlaces(draft, [joined], wanted)
+        for (const placed of invited.map(placeOf).filter(isPresent)) {
+          await joinPlaces(draft, [as(joined, placed)], { additionalFields: null })
+        }
+        return { loaded, overlaps: [] }
       }
-      // A host can have made the event longer than its event type says.
-      const taken = joined ? { start: joined.event.startTime.getTime(), end: joined.event.endTime.getTime() } : time
-      if (attendeeIds.length > 0 && !isWithin(await freeRanges(engine, attendeeIds, taken), taken)) {
-        refuse({ code: "TAKEN", message: "Someone who comes along isn't free then. Pick another time." })
-      }
+      // A host of the event that's there has it on already.
+      await requireFree(joined ? notAmong(attendeeIds, hostIds(joined)) : attendeeIds)
       const hosts = "hosts" in place ? place.hosts : []
       const event =
         joined ??
@@ -356,12 +375,7 @@ async function bookSlot(
       const booked = placed!
       const attending = hostIds(booked)
       const directory = await readDirectory(engine, attending)
-      const along = placeOthers(
-        draft,
-        booked,
-        others.filter((userId) => !attending.includes(userId)),
-        { known, placeOf }
-      )
+      const along = placeOthers(draft, booked, notAmong(others, attending), { known, placeOf })
       setTimer(draft, booked.event)
       const loaded = sendNew(draft, [booked], directory, along)
       const isOverSomething = allowConflicts && hosts.length > 0

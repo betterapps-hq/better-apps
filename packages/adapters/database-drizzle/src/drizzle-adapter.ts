@@ -39,6 +39,7 @@ import {
 } from "./factory.js"
 import { fromDriverJson, toDriverJson } from "./json-columns.js"
 import {
+  bindOnce,
   escapedLike,
   escapeLikePattern,
   insensitiveEq,
@@ -47,7 +48,9 @@ import {
   insensitiveNotInArray,
   jsonValueIn,
   maxSqliteListed,
-  sqliteTextMatch
+  maxSqliteParameters,
+  sqliteTextMatch,
+  type Dialect
 } from "./query-builders.js"
 
 /** A Drizzle database for PostgreSQL, MySQL or SQLite, including Cloudflare D1. */
@@ -107,11 +110,10 @@ interface Database {
   delete(table: Table): Query
   transaction?<T>(run: (tx: Database) => Promise<T>): Promise<T>
   batch?(queries: Query[]): Promise<unknown[]>
+  dialect: Dialect
   _?: { fullSchema?: Record<string, unknown> | undefined } | undefined
 }
 
-// Cloudflare D1 binds at most 100 parameters per statement, so multi-row SQLite inserts stay under it.
-const maxSqliteParameters = 100
 // The most characters in one parameter: D1 takes values of up to 2 MB, and a character takes up to 3 bytes.
 const maxSqliteText = 600_000
 const maxRowsPerInsert = 1000
@@ -440,7 +442,8 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       offset === undefined ? undefined : sql` offset ${offset}`
     }`
     const union = sql`${sql.join(parts, sql` union `)}${page}`
-    return sql`${id} in (select ${sql.identifier("id")} from (${union}) as ${sql.identifier("found")})`
+    const found = sql`select ${sql.identifier("id")} from (${union}) as ${sql.identifier("found")}`
+    return sql`${id} in (${provider === "sqlite" ? bindOnce(root.dialect, found) : found})`
   }
 
   function selection(table: Table, name: string, select: readonly string[] | undefined) {

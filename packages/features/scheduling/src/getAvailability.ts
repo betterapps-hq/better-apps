@@ -13,13 +13,13 @@ import type { Config } from "./config.js"
 import { engineOf, findIn, membersAmong, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { forbid, notFound, refuseInput } from "./errors.js"
 import { isOpenNow, isStaffOf, openEventTypes, readHosts, type OpenEventType } from "./eventTypes.js"
-import { freeRanges, freeTimes, requireColleagues } from "./freeTimes.js"
+import { freeTimes, readFree, requireColleagues } from "./freeTimes.js"
 import { longestAgo, sizeOf, teamOf, withHost } from "./hosting.js"
 import type { Parsed } from "./inputs.js"
 import { loadPeople, readDirectory, type BookedEvent } from "./load.js"
 import { minute } from "./localTime.js"
 import { holdWithout, hostIds } from "./places.js"
-import { isWithin, type Range } from "./ranges.js"
+import { intersect, isWithin, type Range } from "./ranges.js"
 import type { Slot } from "./records.js"
 import { requireAttendees, requireStaff, runHook } from "./rules.js"
 import {
@@ -209,7 +209,7 @@ async function slotsToBook(
   const longest = Math.max(0, ...open.map(({ row }) => row.settings.durationMinutes))
   const whole = { start: time.start, end: time.end + longest * minute }
   const withSeats = open.filter(({ row }) => row.settings.capacity !== null).map(({ row }) => row.id)
-  const seats = 1 + attendeeIds.filter((userId) => userId !== engine.actor?.userId).length
+  const others = attendeeIds.filter((userId) => userId !== engine.actor?.userId)
   const [schedulesOf, daysOf, shared, freeAtFirst, ...members] = await Promise.all([
     readSchedules(
       engine,
@@ -217,7 +217,7 @@ async function slotsToBook(
     ),
     readDays(engine, userIds, whole),
     findShared(engine, withSeats, time),
-    attendeeIds.length === 0 ? null : freeRanges(engine, attendeeIds, whole),
+    attendeeIds.length === 0 ? null : readFree(engine, attendeeIds, whole),
     ...open.map(async ({ row, hosts }) =>
       membersAmong(
         engine,
@@ -228,10 +228,20 @@ async function slotsToBook(
   ])
   // A host can have made an event longer than its event type says, and then it can end after all of that.
   const lastEnd = Math.max(whole.end, ...shared.map(({ event }) => event.endTime.getTime()))
-  const free =
+  const freeOf =
     freeAtFirst && lastEnd > whole.end
-      ? await freeRanges(engine, attendeeIds, { start: whole.start, end: lastEnd })
+      ? await readFree(engine, attendeeIds, { start: whole.start, end: lastEnd })
       : freeAtFirst
+  // Someone who comes along and hosts an event that's there has it on already, and takes no seat in it.
+  const hostedBy = new Map(shared.map((one) => [one.event.id, new Set(one.hostIds)]))
+  const allFree = freeOf ? attendeeIds.map(freeOf).reduce(intersect) : null
+  const isFreeFor = ({ event }: Shared) =>
+    freeOf === null ||
+    attendeeIds.every(
+      (userId) =>
+        hostedBy.get(event.id)?.has(userId) ||
+        isWithin(freeOf(userId), { start: event.startTime.getTime(), end: event.endTime.getTime() })
+    )
   return open.flatMap((eventType, index) => {
     const { row } = eventType
     const bookable = bookableAs(row)
@@ -254,18 +264,18 @@ async function slotsToBook(
     const fair = isFair ? startsOf(longestAgo(team)) : []
     // When the half whose turn it is has nothing in that time, everyone's slots are shown.
     const starts = fair.length > 0 ? fair : startsOf(hostId === undefined ? team : withHost(team, hostId))
-    const slots = toSlots(bookable, {
+    const lasts = bookable.durationMinutes * minute
+    return toSlots(bookable, {
       eventTypeId: row.id,
-      starts,
+      starts: allFree ? starts.filter((start) => isWithin(allFree, { start, end: start + lasts })) : starts,
       shared: shared.filter(
-        (one) => one.event.eventTypeId === row.id && (hostId === undefined || one.hostIds.includes(hostId))
+        (one) =>
+          one.event.eventTypeId === row.id && (hostId === undefined || one.hostIds.includes(hostId)) && isFreeFor(one)
       ),
-      seats,
+      seats: 1 + others.length,
+      seatsIn: (eventId) => others.filter((userId) => hostedBy.get(eventId)?.has(userId)).length,
       asking
     })
-    return free
-      ? slots.filter(({ startTime, endTime }) => isWithin(free, { start: startTime.getTime(), end: endTime.getTime() }))
-      : slots
   })
 }
 

@@ -7,6 +7,42 @@ export type Provider = "pg" | "mysql" | "sqlite"
 /** A longer list of values is one parameter in SQLite, since a statement can hold the same list several times. */
 export const maxSqliteListed = 4
 
+/** Cloudflare D1 binds at most 100 parameters in a statement. */
+export const maxSqliteParameters = 100
+
+/** The part of a Drizzle database that writes a query's text. */
+export interface Dialect {
+  sqlToQuery(query: SQL): { sql: string; params: unknown[] }
+  escapeParam(index: number, value: unknown): string
+}
+
+const given = sql.identifier("given_values")
+
+/**
+ * Binds each value in a SQLite query once when it has more than one statement takes. A query with several alternatives
+ * has the same conditions in each of them.
+ */
+export function bindOnce(dialect: Dialect, query: SQL): SQL {
+  const names = new Map<unknown, string>()
+  let bound = 0
+  const naming = Object.create(dialect, {
+    escapeParam: {
+      value: (_index: number, value: unknown) => {
+        bound += 1
+        const name = names.get(value) ?? `value${names.size}`
+        names.set(value, name)
+        return `(select "${name}" from "given_values")`
+      }
+    }
+  }) as Dialect
+  const text = naming.sqlToQuery(query).sql
+  if (bound <= maxSqliteParameters) {
+    return query
+  }
+  const values = [...names].map(([value, name]) => sql`${value} as ${sql.identifier(name)}`)
+  return sql`with ${given} as (select ${sql.join(values, sql`, `)}) ${sql.raw(text)}`
+}
+
 /** Escapes LIKE wildcards so a value matches literally. */
 export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, (character) => `\\${character}`)
