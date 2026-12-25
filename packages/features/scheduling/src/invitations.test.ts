@@ -508,6 +508,26 @@ describe("people who come along with a booking", () => {
     checkEverything(test)
   })
 
+  it("get a place of their own when nobody has checked that they have the address of who was invited", async () => {
+    const people = [{ id: "zoe", name: "Zoe", email: "sam@client.test", orgId: "acme", roles: ["teacher"] }]
+    const test = await setupTeam(undefined, {}, { people })
+    const eventTypeId = await openTeam(test, hostedBy("ann"), { capacity: 5 })
+    const { events } = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
+    const eventId = events[0]!.id
+    const sams = await test.api.invite({ eventId, people: [{ email: "sam@client.test" }] }, test.as("ann"))
+    await test.api.book({ eventTypeId, startTime: ten, attendeeIds: ["zoe"] }, test.as("maya"))
+    const { attendees } = await test.api.listAttendees({ eventId }, test.as("ann"))
+    expect(attendees.find(({ userId }) => userId === "zoe")).toMatchObject({ status: "confirmed" })
+    expect(attendees.find(({ bookingId }) => bookingId === sams.bookings[0]!.id)).toMatchObject({
+      status: "invited",
+      answer: null
+    })
+    // The same when a host books for them.
+    const more = { eventId, person: { userId: "zoe" } }
+    expect((await test.api.book(more, test.as("ada"))).booking).toMatchObject({ userId: "zoe" })
+    checkEverything(test)
+  })
+
   it("aren't left out in silence when whoever books has a place then already", async () => {
     const { test, book } = await open({ capacity: 4 })
     const first = await book([])

@@ -1,6 +1,6 @@
 // When people are free, without an event type, such as to find a time for a meeting.
 import { busyRange, readDays, readSchedules } from "./availability.js"
-import { findIn, isPresent, membersAmong, orgOf, requireActor, type Engine } from "./engine.js"
+import { findIn, isPresent, membersAmong, orgOf, readVerifiedEmails, requireActor, type Engine } from "./engine.js"
 import { forbid } from "./errors.js"
 import { openRanges } from "./hours.js"
 import { longestEvent } from "./limits.js"
@@ -29,12 +29,8 @@ export async function requireColleagues(engine: Engine, userIds: readonly string
 
 /** What people booked without signing in, with an address that their provider has checked. */
 async function readBookedByAddress({ db, identity, now }: Engine, userIds: readonly string[], asked: Range) {
-  const users = identity.getUsers ? await identity.getUsers([...userIds]) : []
-  const owners = new Map(
-    users.flatMap(({ id, email, emailVerified }) =>
-      email && emailVerified ? [[email.toLowerCase(), id] as const] : []
-    )
-  )
+  const emails = await readVerifiedEmails(identity, userIds)
+  const owners = new Map([...emails].map(([userId, email]) => [email, userId]))
   const rows = await findIn<AttendeeRow>(db, attendeeModel, "email", owners.keys(), [
     { field: "startTime", operator: "gte", value: new Date(asked.start - longestEvent * minute) },
     { field: "startTime", operator: "lt", value: new Date(asked.end) },

@@ -227,9 +227,9 @@ export const adminSeesAll = {
 export async function setupTeam(
   hours?: WeeklyHours,
   options: SchedulingOptions = {},
-  { isShuffled = false }: { isShuffled?: boolean } = {}
+  { isShuffled = false, people = [] }: Pick<Extra, "isShuffled" | "people"> = {}
 ): Promise<TestApp> {
-  const test = setup({ ...adminSeesAll, ...options }, { people: colleagues, isShuffled }) as TestApp
+  const test = setup({ ...adminSeesAll, ...options }, { people: [...colleagues, ...people], isShuffled }) as TestApp
   await giveHours(
     test,
     colleagues.map(({ id }) => id),

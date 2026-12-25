@@ -1,5 +1,6 @@
 // Moving a booking, and a host who asks for another time.
 import { isStaff, type OpenBooking, type ShownBooking } from "./access.js"
+import { placesOfOne } from "./alreadyIn.js"
 import { isFree, readOverlaps, teamAt, withBreaks, type Host } from "./availability.js"
 import { byForDate, changeOpened, dateIn, isTheirs, requireTheirs } from "./bookingChange.js"
 import { byStaff, changeEvent, changePlace, logEvent, send, type Draft } from "./change.js"
@@ -13,7 +14,6 @@ import {
   isIn,
   isMadeByHost,
   loadPeople,
-  partOfIt,
   requestIn,
   type BookedEvent,
   type LoadedEvent,
@@ -44,7 +44,7 @@ import type { Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import { askHost, confirmPlace, endInTheWay } from "./requests.js"
 import { requireStaff } from "./rules.js"
-import { attendeeModel, eventModel, logModel, type EventRow, type LogRow } from "./schema.js"
+import { attendeeModel, eventModel, logModel, type BookingRow, type EventRow, type LogRow } from "./schema.js"
 import {
   findShared,
   hasSameHosts,
@@ -65,6 +65,12 @@ const withStartTime = (changedAlone: readonly string[], isByBooker: boolean) =>
   isByBooker ? changedAlone.filter((name) => name !== "startTime") : unique([...changedAlone, "startTime"])
 
 type Asking = { now: Date; isStaff: boolean; allowConflicts: boolean }
+
+/** The account of whoever booked. One made without signing in is the caller's when it has their address. */
+async function accountOf({ actor, verifiedEmail }: Engine, { userId, email }: BookingRow): Promise<string | null> {
+  const isCallers = userId === null && email !== null && email === (await verifiedEmail())
+  return isCallers ? (actor?.userId ?? null) : userId
+}
 
 /**
  * The event that a booking can join at another time: one of the same event type, with the same hosts. `null` when they
@@ -101,22 +107,7 @@ async function findToJoin(
   if (!roomy) {
     return refuse({ code: "FULL", message: "That time is full. Pick another one." })
   }
-  const { userId } = booking
-  const joined = await loadShared(engine, roomy, async ([row]) =>
-    row && userId !== null
-      ? findIn(
-          engine.db,
-          attendeeModel,
-          "eventId",
-          [row.id],
-          [
-            { field: "role", value: "attendee" },
-            { field: "userId", value: userId },
-            { field: "status", operator: "in", value: partOfIt }
-          ]
-        )
-      : []
-  )
+  const joined = await loadShared(engine, roomy, placesOfOne(engine, await accountOf(engine, booking)))
   if (joined?.place) {
     throw new SchedulingError("CONFLICT", "They already have a place at that time.")
   }
