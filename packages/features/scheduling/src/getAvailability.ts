@@ -1,5 +1,5 @@
 import { isStaff, openBooking, type OpenBooking } from "./access.js"
-import { openStarts, readDays, readSchedules, type Bookable, type Host } from "./availability.js"
+import { openStarts, readDays, readSchedules, type Bookable, type Host, type OwnTime } from "./availability.js"
 import type { EventTypeTimesInput } from "./callInputs.js"
 import type { Config } from "./config.js"
 import { engineOf, findIn, membersAmong, requireActor, type Context, type Engine } from "./engine.js"
@@ -30,7 +30,7 @@ export async function readHostDays<Ref extends HostRef>(
   engine: Engine,
   { orgId, hosts }: { orgId: string; hosts: readonly Ref[] },
   time: Range,
-  leaveOut?: Pick<EventRow, "id" | "startTime" | "endTime">
+  leaveOut?: OwnTime
 ): Promise<(Ref & Host)[]> {
   const userIds = hosts.map(({ userId }) => userId)
   const [members, schedulesOf, daysOf] = await Promise.all([
