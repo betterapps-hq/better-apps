@@ -20,7 +20,7 @@ import {
   type ReadOwn
 } from "./load.js"
 import { aboutBooking, statusBefore } from "./messages.js"
-import { hasStarted, refuse, whyNotJoin, type Refusal } from "./notice.js"
+import { refuse, whyNotCome, whyNotJoin, type LettingIn } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { comeIn, hostIds } from "./places.js"
 import type { Overlap } from "./records.js"
@@ -47,22 +47,6 @@ export function sayYes(draft: Draft, loaded: BookedEvent): void {
     proposedEndTime: null
   })
   logEvent(draft, event, "answered", { bookingId: booking.id })
-}
-
-/** Hosts and managers can let someone in after it started, and past its seats when they ask for that. */
-export type LettingIn = { isByStaff: boolean; allowConflicts?: boolean | undefined }
-
-/** Why someone who was invited can't get their place any more, or `null` when they can. */
-export function whyNotCome(
-  { event, crowd }: LoadedEvent,
-  now: Date,
-  { isByStaff, allowConflicts = false }: LettingIn
-): Refusal | null {
-  if (!isByStaff && hasStarted({ event }, now)) {
-    return { code: "CLOSED", message: "This has already started." }
-  }
-  const most = allowConflicts ? crowd.most : (event.settings.capacity ?? crowd.most)
-  return crowd.taken >= most ? { code: "FULL", message: "This is full." } : null
 }
 
 /**

@@ -24,7 +24,15 @@ import {
   type Placed,
   type ReadOwn
 } from "./load.js"
-import { isStillOpen, whyNotJoin, whyNotLeave, whyNotReschedule } from "./notice.js"
+import {
+  isStillOpen,
+  whyNotCome,
+  whyNotJoin,
+  whyNotLeave,
+  whyNotReschedule,
+  type Asking,
+  type Refusal
+} from "./notice.js"
 import { pagesOf } from "./pagesOf.js"
 import type { Booking, BookingEvent, EndedBy, Host, ScheduledEvent, Viewer } from "./records.js"
 import { canManage } from "./rules.js"
@@ -430,6 +438,16 @@ export function roleOf({ isHost, isBooker }: Pick<Standing, "isHost" | "isBooker
   return isBooker ? "attendee" : null
 }
 
+/** Why someone can't book an event they can see. With an invitation they get their place by booking too. */
+function whyNotBook(loaded: LoadedEvent, own: BookedEvent | null, asking: Asking): Refusal | null {
+  if (own === null || loaded.event.status === "cancelled") {
+    return whyNotJoin(loaded, asking)
+  }
+  return own.place.status === "invited"
+    ? whyNotCome(loaded, asking.now, { isByStaff: asking.isStaff })
+    : { code: "CONFLICT", message: "They have a place already." }
+}
+
 export function eventViewer(engine: Engine, { loaded, standing, canBook }: OpenEvent): Viewer {
   const { event, crowd } = loaded
   const asking = { now: engine.now, isStaff: isStaff(standing) }
@@ -438,12 +456,7 @@ export function eventViewer(engine: Engine, { loaded, standing, canBook }: OpenE
   return {
     bookingId: own?.booking.id ?? null,
     role: roleOf({ isHost: standing.isHost, isBooker: own !== null }),
-    // Someone who was asked to come gets their place by booking too.
-    canBook:
-      canBook &&
-      !isInWhole(loaded) &&
-      (own === null || own.place.status === "invited") &&
-      whyNotJoin(loaded, asking) === null,
+    canBook: canBook && !isInWhole(loaded) && whyNotBook(loaded, own, asking) === null,
     canManage: isStaff(standing),
     canReschedule,
     canCancel,

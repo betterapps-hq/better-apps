@@ -295,8 +295,11 @@ describe("inviting people to a whole class", () => {
     const { test, maya, seriesId, joinAs, seats, told } = await open({ opensAt: at("2027-01-10T00:00") })
     const { bookings } = await test.api.inviteToSeries({ seriesId, people: [{ userId: "theo" }] }, maya)
     expect(await refusal(joinAs("priya"))).toBe("CLOSED")
+    const canBook = async (name: string) => (await test.api.getSeries({ seriesId }, test.as(name))).viewer.canBook
+    expect([await canBook("priya"), await canBook("theo")]).toEqual([false, true])
     await test.forget()
     const booked = await joinAs("theo")
+    expect(await canBook("theo")).toBe(false)
     expect(booked.booking).toMatchObject({ id: bookings[0]!.id, status: "confirmed" })
     expect(await seats()).toBe(2)
     expect((await told("booking.confirmed")).length).toBe(1)
@@ -606,11 +609,13 @@ describe("asking to join a whole class", () => {
   })
 
   it("runs out when nobody answers, also before the timer has said so", async () => {
-    const { test, join, has, seats, told } = await open({ ...asking, capacity: 1 })
-    const booked = await join("Bo")
+    const { test, seriesId, join, joinAs, has, seats, told } = await open({ ...asking, capacity: 1 })
+    const booked = await joinAs("theo")
     vi.setSystemTime(at("2027-01-05T08:00"))
     expect(await has(booked)).toEqual(Array.from({ length: 6 }, () => "declined"))
     expect(await seats()).toBe(1)
+    const { viewer } = await test.api.getSeries({ seriesId }, test.as("theo"))
+    expect(viewer).toMatchObject({ bookingId: null, role: null, canBook: true, canCancel: false })
     await test.forget()
     await test.goTo(at("2027-01-05T08:01"))
     const { booking } = await test.api.getBooking(refOf(booked), guest)

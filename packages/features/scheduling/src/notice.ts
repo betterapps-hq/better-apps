@@ -75,6 +75,25 @@ export function whyNotJoin(loaded: LoadedEvent, { now, isStaff }: Asking): Refus
   return refusal ?? (seatsLeft(loaded) === 0 ? full : null)
 }
 
+/** Hosts and managers can let someone in after it started, and past its seats when they ask for that. */
+export type LettingIn = { isByStaff: boolean; allowConflicts?: boolean | undefined }
+
+/**
+ * Why someone who was invited can't get their place any more, or `null` when they can. For them, sign-up doesn't have to
+ * be open.
+ */
+export function whyNotCome(
+  { event, crowd }: LoadedEvent,
+  now: Date,
+  { isByStaff, allowConflicts = false }: LettingIn
+): Refusal | null {
+  if (!isByStaff && hasStarted({ event }, now)) {
+    return { code: "CLOSED", message: "This has already started." }
+  }
+  const most = allowConflicts ? crowd.most : (event.settings.capacity ?? crowd.most)
+  return crowd.taken >= most ? full : null
+}
+
 /** What's about a class that's booked as a whole, and never about one of its dates. */
 const settingsOfClass = [
   "capacity",

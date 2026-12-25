@@ -7,7 +7,6 @@ import type { NewBooking } from "./booker.js"
 import { changeBooking, claim, logSeries, send, type Draft } from "./change.js"
 import { isPresent, requireActor, type Engine } from "./engine.js"
 import { forbid, notFound } from "./errors.js"
-import type { LettingIn } from "./joinEvent.js"
 import {
   classOf,
   isBooked,
@@ -28,7 +27,7 @@ import {
 import { minute } from "./localTime.js"
 import { aboutBooking, statusBefore } from "./messages.js"
 import { addBooking } from "./newEvent.js"
-import { refuse, whyNotJoinClass, type Refusal } from "./notice.js"
+import { refuse, whyNotJoinClass, type LettingIn, type Refusal } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { addPlace, countIn, hostIds, setPlace, takeOwnNumber } from "./places.js"
 import type { Answer, BookingStatus } from "./records.js"

@@ -16,6 +16,7 @@ import { engineOf, membersAmong, type Context, type Engine } from "./engine.js"
 import { notFound } from "./errors.js"
 import { ofEvent } from "./filters.js"
 import {
+  isPartOfIt,
   loadLightly,
   loadSeries,
   partOfIt,
@@ -62,7 +63,7 @@ const isAhead = ({ now }: Engine): Where[] => [
   { field: "endTime", operator: "gt", value: now }
 ]
 
-/** Reads the caller's places in the dates of some series that aren't over. */
+/** Reads the caller's places in the dates of some series that aren't over. A request whose time is up is no place. */
 async function readOwnDates(
   engine: Engine,
   orgId: string | undefined,
@@ -91,7 +92,7 @@ async function readOwnDates(
     )
   )
   const rows = new Map(found.flat().map((row) => [row.id, row]))
-  return loadLightly(engine, [...rows.values()])
+  return (await loadLightly(engine, [...rows.values()])).filter(({ place }) => isPartOfIt(place))
 }
 
 /** The dates of a series that are on and haven't started: how many there are, and when the next one starts. */
@@ -128,8 +129,11 @@ function wholeRights(
 ): Pick<Viewer, "canBook" | "canReschedule" | "canCancel" | "canDecide"> {
   const asking = { now, isStaff: isStaff(standing) }
   const booking = dates[0]?.booking
-  const isInIt = booking !== undefined && booking.status !== "invited"
-  const isOpen = crowd !== null && whyNotJoinClass({ series, crowd, next }, asking) === null
+  const isInvited = booking?.status === "invited"
+  const isInIt = booking !== undefined && !isInvited
+  // Someone who was invited doesn't need sign-up to be open, only a seat.
+  const joining = { now, isStaff: asking.isStaff || isInvited }
+  const isOpen = crowd !== null && whyNotJoinClass({ series, crowd, next }, joining) === null
   return {
     canBook: canBook && !isInIt && isOpen,
     canReschedule: false,
@@ -166,8 +170,10 @@ async function showAll(engine: Engine, orgId: string | undefined, all: readonly 
     // Someone who was only asked to come books a date to get their place.
     const booked = dates.filter(({ event, place }) => event.startTime > now && place.status !== "invited")
     const last = { event: { startTime: series.lastStartTime, settings: series.settings } }
+    // Someone who was invited to a date doesn't need sign-up to be open for that one.
+    const isAsked = dates.some(({ event, place }) => event.startTime > now && place.status === "invited")
     const isOpen =
-      series.status === "scheduled" && (isStaffHere ? series.lastStartTime > now : !whyNotSignUp(last, now))
+      series.status === "scheduled" && (isStaffHere ? series.lastStartTime > now : isAsked || !whyNotSignUp(last, now))
     const rights = dates.map((date) => toRights(date, { now, isStaff: isStaffHere }))
     const hasPlace = dates.some(({ place }) => place.status === "confirmed" || place.status === "invited")
     return {
