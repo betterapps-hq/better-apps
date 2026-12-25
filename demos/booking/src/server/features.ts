@@ -29,6 +29,8 @@ export interface RecordRules {
   orgOf(ref: SubjectRef): Promise<string | null>
   /** Whether someone hosts it, or runs its organization. */
   canManage(args: SubjectArgs): Promise<boolean>
+  /** Whether someone booked it for themselves. */
+  isGuest(args: SubjectArgs): Promise<boolean>
   /** Where its page is. */
   urlOf(ref: SubjectRef): Promise<string>
 }
@@ -113,8 +115,7 @@ export function createFeatures(options: FeatureOptions) {
         subjects: {
           [handoutsType]: { canUpload: records.canManage, canModerate: records.canManage },
           [schedulingSubjectTypes.booking]: {
-            // The organization's people all see its bookings. Whoever else sees one is its guest.
-            canUpload: async (args) => !(await isInOrganization(args)) || records.canManage(args),
+            canUpload: async (args) => (await records.isGuest(args)) || records.canManage(args),
             canModerate: records.canManage
           }
         }

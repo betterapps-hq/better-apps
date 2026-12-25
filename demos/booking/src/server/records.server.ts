@@ -23,7 +23,7 @@ async function readRecord({ subjectType, subjectId }: SubjectRef, options?: ApiC
       return { orgId: series.orgId, path: `/${series.data?.slug}`, viewer }
     }
     const { booking, viewer } = await scheduling.getBooking({ bookingId: subjectId }, options)
-    return { orgId: booking.orgId, path: `/bookings/${subjectId}`, viewer }
+    return { orgId: booking.orgId, path: `/bookings/${subjectId}`, viewer, guestId: booking.userId }
   } catch (error) {
     if (error instanceof SchedulingError && error.code === "NOT_FOUND") {
       return null
@@ -50,6 +50,7 @@ export const records: RecordRules = {
     return (await readApp()).subjects.getOrgId({ subjectType: type, subjectId })
   },
   canManage: async ({ actor, ...ref }) => (await readRecord(ref, { actor }))?.viewer.canManage ?? false,
+  isGuest: async ({ actor, ...ref }) => (await readRecord(ref, { actor }))?.guestId === actor.userId,
   urlOf: async (ref) => {
     const found = await readRecord(ref)
     if (!found?.orgId) {

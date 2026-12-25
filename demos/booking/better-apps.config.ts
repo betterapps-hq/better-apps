@@ -15,6 +15,7 @@ const { features } = createFeatures({
   records: {
     orgOf: async () => null,
     canManage: async () => false,
+    isGuest: async () => false,
     urlOf: async () => ""
   },
   freeSlug: async (_orgId, title) => title,
