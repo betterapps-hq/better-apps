@@ -222,6 +222,11 @@ function runWrite(driver: AdapterDriver, write: ColumnWrite): Promise<WriteResul
   }
 }
 
+/** Whether a condition on another row goes by rows that point to it, however many rows further. */
+const isPointedAt = (where: ColumnWhere): boolean =>
+  where.type === "related" &&
+  (where.isPointedTo || where.where.some((item) => item.connector === "AND" && isPointedAt(item)))
+
 /** Creates a database adapter for a Drizzle database. */
 export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig): DatabaseAdapterFactory {
   const root = db as unknown as Database
@@ -250,12 +255,13 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
 
   // A condition on another row. The other table gets an alias, since it can be the same one. The row this one points to
   // is looked up by its id, as an EXISTS. Rows that point here are found first, by their own conditions, as an IN: there
-  // can be many of this row's kind and few of theirs, such as the projects someone commented on.
+  // can be many of this row's kind and few of theirs, such as the projects someone commented on. A row this one points
+  // to is found first too when it goes by rows that point to it, such as the tasks of those projects.
   function relatedCondition(column: Column, where: Extract<ColumnWhere, { type: "related" }>, depth: number): SQL {
     const other = aliasedTable(getTable(where.table), `related${depth}`)
     const related = getColumn(other, where.table, where.relatedColumn)
     const matches = whereClause(other, where.table, where.where, depth + 1)
-    if (where.isPointedTo) {
+    if (isPointedAt(where)) {
       const found = root.select({ found: related }).from(other).where(matches) as unknown as SQL
       return sql`${column} in ${found}`
     }
@@ -763,13 +769,12 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       },
       async findMany({ table: name, where, matchAny, distinct, sortBy, after, limit, offset, select }) {
         const table = getTable(name)
-        const clause = and(
-          whereClause(table, name, where),
-          after ? afterClause(table, name, sortBy, after) : undefined,
+        const clause = and(whereClause(table, name, where), after ? afterClause(table, name, sortBy, after) : undefined)
+        // It reads other rows for each row, so SQLite gets it last and only does that for rows that match.
+        const isFirst =
           distinct === undefined ? undefined : firstOfEach(table, name, distinct, { where, matchAny, sortBy })
-        )
         if (matchAny && matchAny.length > 1) {
-          const clauses = matchAny.map((list) => and(clause, whereClause(table, name, list)))
+          const clauses = matchAny.map((list) => and(clause, whereClause(table, name, list), isFirst))
           const found = idsOfAny(table, name, clauses, { sortBy, limit, offset })
           const query = database
             .select(selection(table, name, select))
@@ -782,7 +787,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         let query = database
           .select(selection(table, name, select))
           .from(table)
-          .where(and(clause, matchAny?.[0] && whereClause(table, name, matchAny[0])))
+          .where(and(clause, matchAny?.[0] && whereClause(table, name, matchAny[0]), isFirst))
         if (sortBy.length) {
           query = query.orderBy(...sortBy.map((key) => order(key, getColumn(table, name, key.column))))
         }
