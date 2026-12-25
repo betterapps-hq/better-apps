@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it, vi } from "vite-plus/test"
 import { z } from "zod"
 import {
   at,
@@ -224,5 +224,62 @@ describe("removeOrganization", () => {
     // Sam's next number is still the next one.
     const { booking } = await test.api.book({ eventTypeId: alone.id, startTime: dayAt(7) }, test.as("sam"))
     expect(booking.status).toBe("confirmed")
+  })
+})
+
+describe("a class with very many people", () => {
+  it("goes with its organization, a part at a time", async () => {
+    const people = Array.from({ length: 250 }, (_, index) => ({ id: `p${index}`, orgId: "acme" }))
+    const test = setup({}, { people })
+    const maya = test.as("maya")
+    const { event } = await test.api.createEvent({ title: "Lecture", startTime: dayAt(5), durationMinutes: 60 }, maya)
+    await Promise.all(people.map(async ({ id }) => test.api.book({ eventId: event.id }, test.as(id))))
+    await test.forget()
+    expect(await finish(test, async () => test.api.removeOrganization({ orgId: "acme" }))).toBe(4)
+    // One run delivers some of that many messages.
+    await test.sent()
+    await test.sent()
+    const types = (await test.sent()).map(({ type }) => type)
+    const count = (type: string) => types.filter((other) => other === type).length
+    expect([count("event.removed"), count("booking.removed"), count("organization.removed")]).toEqual([1, 250, 1])
+    // Only their last numbers are left.
+    expect(everything(test, /eventAttendee/)).not.toContain(event.id)
+  })
+})
+
+describe("someone's numbers", () => {
+  const remove = {
+    removeOrganization: async (test: TestApp) => test.api.removeOrganization({ orgId: "acme" }),
+    removeUser: async (test: TestApp) => test.api.removeUser({ userId: "sam", orgId: "acme" })
+  }
+
+  it.each(["removeOrganization", "removeUser"] as const)("don't come free with %s", async (call) => {
+    const test = setup()
+    const { id: eventTypeId } = await openForBooking(test)
+    const { id: elsewhere } = await openForBooking(test, {}, { hostId: "hal" })
+    const sam = test.as("sam")
+    const numbers = () =>
+      test.database.sqlite
+        .prepare(`SELECT "busyNumber" FROM "eventAttendee" WHERE "userId" = 'sam' AND "busyNumber" > 0 ORDER BY 1`)
+        .all()
+        .map(({ busyNumber }) => busyNumber)
+    const book = async (id: string, day: number) => {
+      const { booking, events } = await test.api.book({ eventTypeId: id, startTime: dayAt(day) }, sam)
+      return { bookingId: booking.id, eventId: events[0]!.id }
+    }
+    const first = await book(eventTypeId, 5)
+    const other = await book(elsewhere, 6)
+    await test.api.rescheduleBooking({ ...other, startTime: dayAt(7) }, sam)
+    await book(eventTypeId, 8)
+    await test.api.rescheduleBooking({ ...first, startTime: dayAt(11) }, sam)
+    const taken = numbers()
+    expect(taken).toEqual([1, 2, 3, 4, 5])
+    // Someone who read the second just now could otherwise take the third, without seeing where that one moved to.
+    await finish(test, async () => remove[call](test))
+    expect(numbers()).toEqual(taken)
+    // An hour later nobody can be that slow, and only the last is needed.
+    vi.setSystemTime(at("2027-01-04T09:01"))
+    await test.api.rescheduleBooking({ ...other, startTime: dayAt(12) }, sam)
+    expect(numbers()).toEqual([2, 6])
   })
 })

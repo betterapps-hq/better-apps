@@ -1,8 +1,8 @@
 // The numbers that keep two changes from taking the same time of someone. Nobody has one twice, so a change that was worked
 // out before another one was saved is refused. See docs/tables.md.
-import type { Where } from "better-apps"
+import type { Where, WriteOperation } from "better-apps"
 import { claim, create, type Draft } from "./change.js"
-import { unique } from "./engine.js"
+import { findIn, isPresent, unique, type Engine } from "./engine.js"
 import { pagesOf } from "./pagesOf.js"
 import { attendeeModel, type AttendeeRow } from "./schema.js"
 
@@ -85,6 +85,42 @@ export function numberRow(userId: string, busyNumber: number, now: Date): Attend
 /** How long a number is kept once there are later ones. No call that read the one before it takes this long. */
 const keptFor = 60 * 60_000
 const peopleAtOnce = 50
+/** The rows that go in one statement. D1 takes 100 values in it. */
+const forgottenAtOnce = 80
+
+/**
+ * Keeps the numbers that go with some rows: everyone's last one, since the next has to follow it, and those that were
+ * taken lately, since a slower change could still take one that comes free. It has to come after those rows are gone.
+ */
+export async function keepNumbers({ db, now }: Engine, gone: readonly AttendeeRow[]): Promise<WriteOperation[]> {
+  const kept = await findIn<AttendeeRow>(
+    db,
+    attendeeModel,
+    "userId",
+    gone.map(({ userId }) => userId).filter(isPresent),
+    onlyNumbers
+  )
+  const last = new Map<string, number>()
+  for (const { userId, busyNumber } of [...gone, ...kept]) {
+    if (userId !== null && busyNumber !== null) {
+      last.set(userId, Math.max(busyNumber, last.get(userId) ?? 0))
+    }
+  }
+  const isNeeded = ({ userId, busyNumber, updatedAt }: AttendeeRow) =>
+    busyNumber === last.get(userId ?? "") || updatedAt.getTime() >= now.getTime() - keptFor
+  const missing = gone.flatMap((row) =>
+    row.userId !== null && row.busyNumber !== null && isNeeded(row) ? [numberRow(row.userId, row.busyNumber, now)] : []
+  )
+  const old = kept.filter((row) => !isNeeded(row)).map(({ id }) => id)
+  return [
+    ...pagesOf(old, forgottenAtOnce).map((value) => ({
+      type: "deleteMany" as const,
+      model: attendeeModel,
+      where: [{ field: "id", operator: "in" as const, value }]
+    })),
+    ...(missing.length > 0 ? [{ type: "createMany" as const, model: attendeeModel, data: missing }] : [])
+  ]
+}
 
 /**
  * Takes the next number of people whose rows have one already. Those keep it, and the next gets a row of its own. If a

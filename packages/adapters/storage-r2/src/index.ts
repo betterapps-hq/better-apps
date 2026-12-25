@@ -1,4 +1,4 @@
-import type { StorageAdapter, StoredBody, StoredObject } from "@better-apps/attachments"
+import type { StorageAdapter, StorageRange, StoredBody, StoredObject } from "@better-apps/attachments"
 import { encodeRfc3986, presign } from "./sigv4.js"
 
 export { presign, type Credentials, type PresignInput } from "./sigv4.js"
@@ -33,7 +33,7 @@ export interface R2BucketLike {
   ): Promise<R2ObjectLike | null>
   get(
     key: string,
-    options?: { range?: R2RangeLike; onlyIf?: { etagMatches?: string } }
+    options?: { range?: StorageRange; onlyIf?: { etagMatches?: string } }
   ): Promise<R2ObjectBodyLike | R2ObjectLike | null>
   head(key: string): Promise<R2ObjectLike | null>
   delete(keys: string | string[]): Promise<void>

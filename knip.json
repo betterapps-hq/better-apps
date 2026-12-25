@@ -84,13 +84,7 @@
       "entry": ["void.config.ts", "env.ts", "durable-objects/*.ts", "routes/**/*.ts"]
     },
     "demos/booking": {
-      "ignoreDependencies": [
-        "@buildkitgg/shadcn",
-        "@buildkitgg/shadcn-alerts-manager",
-        "@buildkitgg/shadcn-modals-manager",
-        "@buildkitgg/shadcn-theme",
-        "lucide-react"
-      ]
+      "entry": ["void.config.ts", "env.ts", "better-apps.config.ts", "crons/*.ts", "db/schema.ts"]
     }
   }
 }

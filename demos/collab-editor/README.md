@@ -83,4 +83,3 @@ places it in its own copy of the text, and `createGlide` moves it like a mouse c
 - `src/people` draws everyone else: avatars, carets, selections and mouse cursors.
 - `src/letter` puts these together into the letter's page.
 - `src/worker.ts` is the Worker entry that exports the rooms' classes.
-- `designs/Editor.pen` is the design, as a Pencil file.
