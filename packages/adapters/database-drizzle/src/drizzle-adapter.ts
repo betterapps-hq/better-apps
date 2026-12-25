@@ -595,8 +595,8 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       where.column !== "id" ||
       where.mode === "insensitive" ||
       others.length > 0 ||
-      // The next write can be about the id that this one gives a row.
-      write.update.id !== undefined
+      // The next write can be about the id that this one gives a row, or take the unique number that it sets free.
+      write.setsKey
     ) {
       return null
     }

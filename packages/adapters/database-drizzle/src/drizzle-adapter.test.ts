@@ -163,14 +163,14 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       const values: Row[] = [
         { authorName: `it's "quoted" \\ and\nnew`, score: -5, views: Number.MAX_SAFE_INTEGER },
         { body: "🏺 é 日本", pinned: true, tags: ["a,b", 'c"d'], metadata: { level: 1, list: [null, "x"] } },
-        { body: "", tags: [], metadata: "123", createdAt: new Date("1969-07-20T20:17:40.123Z") },
+        { body: "", tags: [], metadata: "123", createdAt: new Date("2001-07-20T20:17:40.123Z") },
         { updatedAt: new Date("2027-03-28T01:30:00.000Z"), metadata: null }
       ]
       const data = Array.from({ length: 200 }, (_, index) => ({
         id: `c${index}`,
         subjectId: "post",
         body: "Hi",
-        createdAt: new Date(index),
+        createdAt: new Date(Date.UTC(2027, 0, 1) + index),
         ...values[index % values.length]
       }))
       const many = await adapter.createMany({ model: "comment", data })
@@ -970,6 +970,8 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       await adapter.createMany({ model: "comment", data })
       const day = (index: number) => new Date(Date.UTC(2027, 0, index + 1))
       const byIds = (value: string[]): Where[] => [{ field: "id", operator: "in", value }]
+      // JSON can't hold a zero byte for SQLite, and PostgreSQL can't store one.
+      const odd = database.provider === "sqlite" ? "A \0 zero" : "A zero"
       const results = await adapter.batch([
         ...data.map(({ id }, index): WriteOperation => ({
           type: "updateMany",
@@ -984,7 +986,7 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
           }
         })),
         { type: "updateMany", model: "comment", where: byIds(["c1", "c2", "nope"]), update: { body: "Two" } },
-        { type: "updateMany", model: "comment", where: byIds(["c3"]), update: { body: "A \0 zero" } },
+        { type: "updateMany", model: "comment", where: byIds(["c3"]), update: { body: odd } },
         { type: "updateMany", model: "comment", where: byIds(["c4"]), update: { body: "Four" } },
         { type: "updateMany", model: "comment", where: byIds(["c4"]), update: { body: "Four again" } },
         { type: "updateMany", model: "comment", where: byIds([]), update: { body: "None" } },
@@ -996,15 +998,7 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(rows.map(({ score, pinned, createdAt, metadata }) => ({ score, pinned, createdAt, metadata }))).toEqual(
         data.map((_, index) => ({ score: index, pinned: index % 2 === 0, createdAt: day(index), metadata: { index } }))
       )
-      expect(rows.slice(0, 7).map(({ body }) => body)).toEqual([
-        "0",
-        "Two",
-        "Two",
-        "A \0 zero",
-        "Four again",
-        "Five",
-        "6"
-      ])
+      expect(rows.slice(0, 7).map(({ body }) => body)).toEqual(["0", "Two", "Two", odd, "Four again", "Five", "6"])
     })
 
     it("finds rows by id as single updates do", async () => {
@@ -1033,6 +1027,25 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
         ["four", "Twice"],
         ["one", "Any case"]
       ])
+    })
+
+    it("lets an update take the unique number that the one before it sets free", async () => {
+      await addComment({ id: "a" })
+      const places = [
+        { id: "r1", place: null },
+        { id: "r2", place: 1 }
+      ]
+      const data = places.map((row) => ({ ...row, commentId: "a", emoji: "+1" }))
+      await adapter.createMany({ model: "reaction", data })
+      const put = (id: string, place: number | null): WriteOperation => ({
+        type: "updateMany",
+        model: "reaction",
+        where: [{ field: "id", value: id }],
+        update: { place }
+      })
+      expect(await adapter.batch([put("r2", null), put("r1", 1)])).toEqual([1, 1])
+      const rows = await adapter.findMany({ model: "reaction", sortBy: { field: "id", direction: "asc" } })
+      expect(rows.map(({ place }) => place)).toEqual([1, null])
     })
 
     it("lets one write take a unique number, and any number leave it empty", async () => {

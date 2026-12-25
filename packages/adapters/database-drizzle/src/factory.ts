@@ -42,7 +42,14 @@ export interface ColumnSort {
 export type ColumnWrite =
   | { type: "create"; table: string; data: Row }
   | { type: "createMany"; table: string; data: Row[] }
-  | { type: "update" | "updateMany"; table: string; where: ColumnWhere[]; update: Row }
+  | {
+      type: "update" | "updateMany"
+      table: string
+      where: ColumnWhere[]
+      update: Row
+      /** Whether it sets the id or part of a unique key, so it has to come after the writes before it. */
+      setsKey?: boolean
+    }
   | { type: "incrementOne"; table: string; where: ColumnWhere[]; increment: Record<string, number>; set: Row }
   | { type: "deleteMany"; table: string; where: ColumnWhere[] }
 
@@ -410,6 +417,12 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
       return { increment: columns, set: await toRow(modelKey, set ?? {}, "update") }
     }
 
+    function isKey(modelKey: string, fieldName: string): boolean {
+      const [name, field] = getField(modelKey, fieldName)
+      const isIndexed = schema[modelKey]?.indexes?.some(({ unique, fields }) => unique && fields.includes(name))
+      return name === "id" || field.unique === true || isIndexed === true
+    }
+
     async function toWrite(operation: WriteOperation): Promise<ColumnWrite> {
       const modelKey = getModelKey(operation.model)
       const table = getTableName(modelKey)
@@ -431,7 +444,8 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
             type: operation.type,
             table,
             where: toWhere(modelKey, operation.where),
-            update: await toRow(modelKey, operation.update, "update")
+            update: await toRow(modelKey, operation.update, "update"),
+            setsKey: Object.keys(operation.update).some((name) => isKey(modelKey, name))
           }
         case "incrementOne":
           requireWhere("incrementOne", operation.where)

@@ -63,7 +63,8 @@ const adapter = createDatabaseAdapter({
   D1's 100 bound parameters go in as one JSON value, split when it's larger than D1 takes. Other databases take up to
   1,000 rows per statement. A `createMany` inside a `batch` works the same way, and returns how many rows it made.
 - On SQLite, the `updateMany`s in a `batch` that follow each other become one statement when each finds its rows by `id`
-  alone and they set the same fields. Each still returns how many rows it changed.
+  alone and they set the same fields. Each still returns how many rows it changed. One that sets a field of a unique key
+  runs on its own, since the next one can need the value it frees.
 - `update` and `incrementOne` change the first matching row only. `incrementOne` checks its `where` again as it writes,
   so a guard such as `score < 10` holds when several requests write at once.
 - `contains`, `starts_with` and `ends_with` match the value literally. `%`, `_` and `\` aren't wildcards. SQLite does
