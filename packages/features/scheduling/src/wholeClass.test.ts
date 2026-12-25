@@ -434,6 +434,33 @@ describe("a list of bookings", () => {
     checkEverything(asked.test)
   })
 
+  it("has everyone in the class, also on a date that's cancelled or over", async () => {
+    const { test, maya, seriesId, ids, join } = await open()
+    const bo = await join("Bo")
+    await join("Ann")
+    const list = async (status: "confirmed" | "cancelled", more: object) => {
+      const { bookings } = await test.api.listBookings({ ...more, status: [status] }, maya)
+      return bookings.map(({ booking }) => booking.name).sort()
+    }
+    await test.api.cancelEvent({ eventId: ids[1]! }, maya)
+    const { event } = await test.api.getEvent({ eventId: ids[1]! }, maya)
+    const { startTime: from, endTime: to } = event
+    for (const about of [{ eventId: ids[1]! }, { from, to }]) {
+      expect(await list("confirmed", about)).toEqual(["Ann", "Bo"])
+      expect(await list("cancelled", about)).toEqual([])
+    }
+    // Whoever leaves later keeps what they had on a date that's over, and isn't in the class.
+    vi.setSystemTime(at("2027-01-26T12:00"))
+    await test.api.cancelBooking(refOf(bo), guest)
+    for (const about of [
+      { eventId: ids[0]!, from: at("2027-01-01T00:00") },
+      { seriesId, from: at("2027-01-01T00:00"), to }
+    ]) {
+      expect(await list("confirmed", about)).toEqual(["Ann"])
+      expect(await list("cancelled", about)).toEqual(["Bo"])
+    }
+  })
+
   it("has everyone under cancelled when the class is", async () => {
     const { test, maya, seriesId, join } = await open()
     await join("Bo")

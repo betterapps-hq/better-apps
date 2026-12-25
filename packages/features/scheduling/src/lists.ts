@@ -18,7 +18,7 @@ import { withoutUndefined, type Config } from "./config.js"
 import { canCreateEvent } from "./createEvent.js"
 import { decodeCursor, pageLimit, toPage } from "./cursor.js"
 import { engineOf, orgOf, requireActor, unique, type Context, type Engine } from "./engine.js"
-import { whereAnswer, whereOf, startingAt } from "./filters.js"
+import { asList, ofEvent, startingAt, whereAnswer, whereOf } from "./filters.js"
 import type { Parsed } from "./inputs.js"
 import { longestEvent } from "./limits.js"
 import { isWhole, loadAround, loadListed, notRunOut, partOfIt, peopleIn, readDirectory } from "./load.js"
@@ -65,6 +65,8 @@ type Finding<Row> = {
   starts?: readonly Where[]
   /** What the list has once, however many rows are about it. */
   distinct?: keyof Row & string
+  /** The ways a row can match, besides who sees it. */
+  ways?: readonly Where[][]
   /** Whether what's near is looked at first, since there can be far more than a page further away. */
   isNearFirst?: boolean
 }
@@ -87,7 +89,7 @@ function whereNear({ from, to, direction }: ListInput, after: Date | undefined, 
 async function findPage<Row extends { id: string }>(
   engine: Engine,
   rows: SeenRows,
-  { time, starts = [], distinct, isNearFirst = false }: Finding<Row>,
+  { time, starts = [], distinct, ways = [[]], isNearFirst = false }: Finding<Row>,
   input: ListInput,
   where: Where[]
 ): Promise<{ page: Row[]; cursor: string | null }> {
@@ -96,7 +98,7 @@ async function findPage<Row extends { id: string }>(
   const isNamed = seriesId !== undefined || ("eventId" in input && input.eventId !== undefined)
   const waysWith = await waysToSee(engine, rows, { orgId, isMine: mine, isNamed })
   const find = async (times: readonly Where[]) => {
-    const matchAny = waysWith(times)
+    const matchAny = waysWith(times).flatMap((seen) => ways.map((way) => [...seen, ...way]))
     return matchAny.length === 0
       ? []
       : engine.db.findMany<Row>({
@@ -196,49 +198,34 @@ export async function listSeries(config: Config, context: Context, input: Parsed
   return { series: shown.map(({ series, viewer }) => ({ ...series, viewer })), cursor }
 }
 
+const either = (...where: Where[]): Where[] => where.map((one) => ({ ...one, connector: "OR" }))
+const eventIs = (value: EventStatus): Where => ofEvent({ field: "status", value })
+const seriesIs = (value: EventStatus): Where => ({ field: "seriesId", matches: [{ field: "status", value }] })
+const ofBooking = (...matches: Where[]): Where => ({ field: "bookingId", matches })
+
 /**
- * The status someone has on a date: their own, or `cancelled` when they were still in a whole event that was. A request
- * that ran out is `declined`, also before that's saved. Written as what has to be true of every row, and one list of
- * which something has to be.
+ * Each way someone can have one of these statuses on a date: their own, or `cancelled` when they were still in something
+ * that was. A request that ran out is `declined`, also before that's saved. In a class as a whole the booking says it,
+ * whatever happened to the date. Each way names the statuses it's about, so the database reads only those rows.
  */
-function whereStatusOnDate(
-  status: readonly BookingStatus[],
-  now: Date,
-  { reachesBack }: { reachesBack: boolean }
-): Where[] {
+function waysToHave(status: readonly BookingStatus[], now: Date): Where[][] {
   const ranOut: Where = { field: "answerBy", operator: "lte", value: now }
-  const nobodyAnswered: Where = {
-    field: "eventId",
-    matches: [
-      { field: "status", value: "cancelled" },
-      { field: "endedBy", value: "noAnswer" }
-    ]
-  }
-  const eventIs = (value: EventStatus): Where => ({ field: "eventId", matches: [{ field: "status", value }] })
-  const either = (...where: Where[]): Where[] => where.map((one) => ({ ...one, connector: "OR" }))
+  const nobodyAnswered = ofEvent({ field: "status", value: "cancelled" }, { field: "endedBy", value: "noAnswer" })
+  const isOn = ofEvent(
+    ...either(
+      { field: "status", value: "scheduled" },
+      { field: "seriesId", matches: [{ field: "bookedAsWhole", value: true }] }
+    )
+  )
   const isAsked = (one: BookingStatus) => status.includes(one)
-  if (!isAsked("cancelled")) {
-    const isIn = partOfIt.some(isAsked)
-    const isOn = isIn ? [eventIs("scheduled")] : []
-    return isAsked("declined")
-      ? [
-          { field: "status", operator: "in", value: unique([...status, "pending"]) },
-          ...either({ field: "status", value: "declined" }, ranOut, nobodyAnswered, ...isOn)
-        ]
-      : [{ field: "status", operator: "in", value: status }, ...isOn, ...notRunOut(now)]
-  }
-  const others = partOfIt.filter((one) => !isAsked(one))
+  const isOneOf = (value: readonly BookingStatus[]): Where => ({ field: "status", operator: "in", value })
+  const open = partOfIt.filter(isAsked)
   return [
-    ...(isAsked("declined") ? [] : [{ field: "status", operator: "ne" as const, value: "declined" }]),
-    ...(others.length > 0
-      ? either(
-          { field: "status", operator: "not_in", value: others },
-          eventIs("cancelled"),
-          ...(isAsked("declined") ? [ranOut] : []),
-          // Someone who left a class as a whole keeps the dates they had before that.
-          ...(reachesBack ? [{ field: "bookingId", matches: [{ field: "status", value: "cancelled" }] }] : [])
-        )
-      : [])
+    ...(open.length > 0 ? [[isOneOf(open), isOn, ...notRunOut(now)]] : []),
+    ...(isAsked("declined")
+      ? [[isOneOf(["declined", "pending"]), ...either({ field: "status", value: "declined" }, ranOut, nobodyAnswered)]]
+      : []),
+    ...(isAsked("cancelled") ? [[isOneOf(["cancelled"])], [isOneOf(partOfIt), eventIs("cancelled")]] : [])
   ]
 }
 
@@ -247,25 +234,46 @@ function whereStatusOnDate(
  * date is cancelled, everyone is still in the class.
  */
 function whereStatus(
-  status: readonly BookingStatus[] | undefined,
-  now: Date,
-  options: { reachesBack: boolean }
-): Where[] {
-  if (status === undefined) {
-    return []
-  }
-  const asked = status.includes("declined") ? unique([...status, "pending"]) : status
-  const isCancelled: Where = { field: "seriesId", matches: [{ field: "status", value: "cancelled" }] }
-  const ways: Where[] = [
-    // Only a booking of a class as a whole has a status.
+  status: readonly BookingStatus[],
+  seriesId: ListInput["seriesId"],
+  now: Date
+): { ways: Where[][]; where: Where[] } {
+  const isAsked = (one: BookingStatus) => status.includes(one)
+  const isDeclined = isAsked("declined")
+  // Only a booking of a class as a whole has a status, a series and a time to answer by.
+  const has = either(
     { field: "status", value: null },
-    { field: "status", operator: "in", value: asked },
-    ...(status.includes("cancelled") ? [isCancelled] : [])
+    { field: "status", operator: "in", value: isDeclined ? unique([...status, "pending"]) : status },
+    ...(isAsked("cancelled") ? [seriesIs("cancelled")] : [])
+  )
+  const isOn = either(
+    { field: "seriesId", value: null },
+    seriesIs("scheduled"),
+    ...(isDeclined ? [{ field: "status", value: "declined" }] : [])
+  )
+  const hasRunOut = either(
+    { field: "status", value: null },
+    { field: "status", operator: "ne", value: "pending" },
+    { field: "answerBy", operator: "lte", value: now }
+  )
+  // On a date that started, someone in a class as a whole keeps what they had then. In a class that's named, the
+  // bookings are found first, since they're far fewer than everyone on each date.
+  const isInClass: Where =
+    seriesId === undefined
+      ? { field: "seriesId", operator: "ne", value: null }
+      : { field: "seriesId", operator: "in", value: asList(seriesId) }
+  const whereStarted: Where[] = [
+    { field: "startTime", operator: "lte", value: now },
+    ofBooking(isInClass, ...(seriesId === undefined ? [] : has))
   ]
-  return [
-    ...whereStatusOnDate(status, now, options),
-    { field: "bookingId", matches: ways.map((way) => ({ ...way, connector: "OR" })) }
-  ]
+  return {
+    ways: [...waysToHave(status, now), whereStarted],
+    where: [
+      ofBooking(...has),
+      ...(isAsked("cancelled") ? [] : [ofBooking(...isOn)]),
+      ...(isAsked("pending") === isDeclined ? [] : [ofBooking(...(isDeclined ? hasRunOut : notRunOut(now)))])
+    ]
+  }
 }
 
 export type BookingPage = { bookings: ShownBooking[]; cursor: string | null }
@@ -285,6 +293,7 @@ export async function listBookings(
     return { bookings: [], cursor: null }
   }
   const { starts, ends } = whereTime(input, engine.now)
+  const { ways, where } = status === undefined ? { where: [] } : whereStatus(status, input.seriesId, engine.now)
   const { page, cursor } = await findPage<AttendeeRow>(
     engine,
     "place",
@@ -292,6 +301,7 @@ export async function listBookings(
       time: "startTime",
       starts,
       distinct: "bookingId",
+      ways,
       // Few places are someone's own, on one date, or found by a name.
       isNearFirst: !mine && eventId === undefined && search === undefined
     },
@@ -300,7 +310,7 @@ export async function listBookings(
       { field: "role", value: "attendee" },
       ...(ends.length > 0 ? [{ field: "eventId", matches: ends }] : []),
       ...(eventId === undefined ? [] : [{ field: "eventId", value: eventId }]),
-      ...whereStatus(status, engine.now, { reachesBack: (startOf(input, engine.now) ?? 0) < engine.now }),
+      ...where,
       ...(answer ? [whereAnswer(answer)] : []),
       ...filters,
       ...(updatedAfter ? [{ field: "updatedAt", operator: "gt" as const, value: updatedAfter }] : []),
