@@ -183,8 +183,11 @@ const approvalReasons = defineFeature({
   }
 })
 
-/** The workspace's subdomains go under it, and its custom domains open in the dev server under it too. */
-const zone = "better-invoices.localhost"
+/**
+ * The workspace's subdomains go under it, and its custom domains open in the dev server under it too. In a worktree it's
+ * that copy's own name. It has to be under `localhost`, whatever address the app itself has.
+ */
+const zone = appUrl.hostname.endsWith(".localhost") ? appUrl.hostname : "better-invoices.localhost"
 
 const links = linkAddress(appUrl)
 
@@ -195,7 +198,7 @@ const links = linkAddress(appUrl)
  */
 export const linkHosts = domainHosts({
   url: appUrl,
-  hostnames: [new URL(links.baseUrl).hostname, "127.0.0.1", "localhost"],
+  hostnames: [new URL(links.baseUrl).hostname],
   localSuffix: zone
 })
 

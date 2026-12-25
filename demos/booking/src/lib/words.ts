@@ -17,6 +17,6 @@ export const count = (amount: number, one: string, many = `${one}s`) => `${amoun
 /** An address as people write it, such as `book.example.com/s/guitar`, without the parts that only your machine needs. */
 export function shownAddress(address: string): string {
   const { host, pathname } = new URL(address)
-  const custom = /^(.+\.[^.]+)\.booking\.localhost(?::\d+)?$/.exec(host)?.[1]
+  const custom = /^(.+\.[^.]+)\.[^.]+\.localhost(?::\d+)?$/.exec(host)?.[1]
   return `${custom ?? host}${pathname === "/" ? "" : pathname}`
 }

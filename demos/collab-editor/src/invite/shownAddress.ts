@@ -3,4 +3,4 @@
  * parts that only your machine needs.
  */
 export const shownAddress = (address: string) =>
-  address.replace(/^https?:\/\//, "").replace(/^(.+\.[^.]+)\.pages\.localhost(:\d+)?(?=\/|$)/, "$1")
+  address.replace(/^https?:\/\//, "").replace(/^(.+\.[^.]+)\.[^.]+\.localhost(:\d+)?(?=\/|$)/, "$1")
