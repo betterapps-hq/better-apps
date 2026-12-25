@@ -2,6 +2,21 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Fri, 25 Dec 2026 23:08:24 GMT",
+      "version": "0.9.0",
+      "tag": "better-apps_v0.9.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "ba89cb3ca50814bf17233d14e9cf437250caae06",
+            "comment": "A `where` on rows that point to this one takes `isMany` for when very many of them can match, so each row is checked for one instead of finding all of them first"
+          }
+        ]
+      }
+    },
+    {
       "date": "Fri, 25 Dec 2026 20:09:10 GMT",
       "version": "0.8.3",
       "tag": "better-apps_v0.8.3",
