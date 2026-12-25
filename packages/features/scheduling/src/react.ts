@@ -246,7 +246,7 @@ export type SchedulingHooks<App = BetterApp> = {
       /** How many have each status, gave each answer, and came. `null` for whoever isn't a host or manager. */
       counts: Field<App, "listAttendees", "counts">
       /** Says whether some of them came. `null` takes that back. For hosts and managers. */
-      mark(attendees: Listed | readonly Listed[], attended: boolean | null): Written<App, "markAttendance">
+      mark(attendees: OfBooking | readonly OfBooking[], attended: boolean | null): Written<App, "markAttendance">
       /** Gives someone the place they're waiting for, also when it's full. For hosts and managers. */
       promote(attendee: OfBooking): Written<App, "promoteBookingEvent">
     }
@@ -723,6 +723,9 @@ function useSeriesList(filter: ReadInput<BetterApp, "listSeries"> | null = {}) {
   return { series, ...result, ...calls, ...writes }
 }
 
+/** For someone who sees who's in an event, and not what they booked. */
+const onlyStaff = () => new BetterAppsClientError("FORBIDDEN", "Only hosts and managers can do this.", { status: 0 })
+
 function useAttendees(
   target: AttendeesTarget | SeriesAttendeesTarget | null,
   filter: AttendeesFilter | SeriesAttendeesFilter = {}
@@ -740,17 +743,20 @@ function useAttendees(
     ...attendees.map(({ bookingId }) => bookingId ?? "")
   ])
   const mark = useCallback(
-    async (named: Listed | readonly Listed[], attended: boolean | null) => {
-      const people = ("id" in named ? [named] : named).map(({ id }) => ({ id, attended }))
+    async (named: OfBooking | readonly OfBooking[], attended: boolean | null) => {
+      const people = ("bookingId" in named ? [named] : named).map(({ bookingId }) => ({ bookingId, attended }))
+      if (people.some(({ bookingId }) => bookingId === null)) {
+        return refuse(onlyStaff())
+      }
       const answers = await writeGroups("markAttendance", "attendees", people, { eventId })
       return answers && { attendees: answers.flatMap(({ attendees }) => attendees) }
     },
-    [writeGroups, eventId]
+    [writeGroups, refuse, eventId]
   )
   const promote = useCallback(
     async ({ bookingId }: OfBooking) => {
       if (bookingId === null) {
-        return refuse(new BetterAppsClientError("FORBIDDEN", "Only hosts and managers can do this.", { status: 0 }))
+        return refuse(onlyStaff())
       }
       return seriesId === undefined
         ? write("promoteBookingEvent", { bookingId, eventId })

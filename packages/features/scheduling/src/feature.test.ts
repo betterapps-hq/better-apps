@@ -63,7 +63,7 @@ describe("over HTTP", () => {
     const { bookings } = await api.invite({ eventId, people: [{ email: "ann@client.test" }] })
     const { attendees } = await api.listAttendees({ eventId, status: ["invited"], answer: "none" })
     expect(attendees).toHaveLength(1)
-    await api.markAttendance({ eventId, attendees: [{ id: attendees[0]!.id, attended: true }] })
+    await api.markAttendance({ eventId, attendees: [{ bookingId: bookings[0]!.id, attended: true }] })
     const came = async (attended: boolean | "none") => (await api.listAttendees({ eventId, attended })).attendees.length
     expect([await came(true), await came(false), await came("none")]).toEqual([1, 0, 0])
     expect((await api.listAttendees({ eventId, answer: ["no", "maybe"] })).attendees).toEqual([])

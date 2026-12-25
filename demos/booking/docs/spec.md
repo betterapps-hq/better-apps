@@ -56,7 +56,8 @@ that opens it anywhere, and whoever has the link can change the booking.
 On an organization's own domains, the booking page is at `/`, and `/book/{organization}` is left out of every address.
 Those domains serve only that organization's booking pages and links. Host pages stay on the app's address.
 
-On your machine, a custom domain such as `book.example.com` opens at `book.example.com.booking.localhost`.
+On your machine, a custom domain such as `book.example.com` opens at `book.example.com.booking.localhost`, and
+`btap.app` opens at `btap.app.booking.localhost`.
 
 ## Event types
 
@@ -114,7 +115,7 @@ fails, which is only logged. Hosts don't get emails: they see changes in the cal
 An organization can take a free address under the app's own zone, which is ready at once, or add a domain it owns. A
 deployed app offers free addresses only when it's set up with a zone for them. For an organization's own domain, the
 page lists the DNS records to add and checks for them until the domain is ready. Its booking pages and short links use
-the primary domain, and the app's address while none is ready.
+the primary domain. While none is ready, booking pages use the app's address and short links use `btap.app`.
 
 On your machine nobody can add real records, so the app adds them to its local DNS a moment after the domain. A domain
 that starts with `lessons.` stays pending, to show what waiting looks like.
@@ -124,6 +125,10 @@ that starts with `lessons.` stays pending, to show what waiting looks like.
 A link goes to an event type or a class, with an ending people can choose and a note of where it's shared. The list
 shows each link's clicks and the bookings that came from it. The app counts a booking for a link when the guest arrived
 with its code in the address, as `?via={code}`.
+
+Links open on the organization's own domain once it has one, and on `btap.app` until then. A link in a guest's email
+gives access through a cookie, which browsers only share between names under the same domain. So on a deployed app,
+links open on the app's own address in place of `btap.app`.
 
 The short links in guests' emails are the app's own. They aren't in the list, and only hosts who can change a booking
 can copy its link.

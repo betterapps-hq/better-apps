@@ -21,6 +21,7 @@ import { invitedRoles, roleNames, type InvitedRole } from "../spaces/roles"
 import { alerts } from "../ui"
 import { EmailInvite } from "./EmailInvite"
 import { daysFromNow, expiryLabel, linkDays } from "./linkExpiry"
+import { shownAddress } from "./shownAddress"
 
 interface LinkSettingsProps {
   link: ShortLink
@@ -71,8 +72,8 @@ export function LinkSettings({ link, client, onPick }: LinkSettingsProps) {
         </Select>
       </div>
       <div className="link-address">
-        {/* Without the protocol, which nobody reads. The whole address is copied. */}
-        <span>{address.replace(/^https?:\/\//, "")}</span>
+        {/* The whole address is copied. */}
+        <span>{shownAddress(address)}</span>
         <Button onClick={() => void copyText(address, "Link")}>
           <CopyIcon />
           Copy link

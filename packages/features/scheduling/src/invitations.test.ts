@@ -887,8 +887,9 @@ describe("the people in an event", () => {
       })
       await test.api.book({ eventId, ...visitor }, guest)
       await invite([typed("Ann")])
-      const [asked, ann] = (await list()).attendees.map(({ id }) => id) as [string, string]
-      const mark = async (id: string) => test.api.markAttendance({ eventId, attendees: [{ id, attended: true }] }, maya)
+      const [asked, ann] = (await list()).attendees.map(({ bookingId }) => bookingId) as [string, string]
+      const mark = async (bookingId: string) =>
+        test.api.markAttendance({ eventId, attendees: [{ bookingId, attended: true }] }, maya)
       await mark(asked)
       vi.setSystemTime(at("2027-01-04T09:00"))
       expect(await refusal(mark(asked))).toBe("CONFLICT")
@@ -900,39 +901,93 @@ describe("the people in an event", () => {
     it("is what a host marks, and can take back", async () => {
       const { test, eventId, maya, list, refs } = await open()
       const { attendees } = await list()
-      const [ann, bo, cy] = attendees.map(({ id }) => id) as [string, string, string]
-      const mark = async (marks: { id: string; attended: boolean | null }[], caller: object = maya) =>
+      const [ann, bo, cy] = attendees.map(({ bookingId }) => bookingId) as [string, string, string]
+      const mark = async (marks: { bookingId: string; attended: boolean | null }[], caller: object = maya) =>
         test.api.markAttendance({ eventId, attendees: marks }, caller)
       // Someone can be at the door early, and nobody has missed it yet.
       vi.setSystemTime(at("2027-01-05T09:50"))
       await test.forget()
-      expect((await mark([{ id: ann, attended: true }])).attendees).toMatchObject([{ id: ann, attended: true }])
-      expect(await refusal(mark([{ id: bo, attended: false }]))).toBe("CLOSED")
+      expect((await mark([{ bookingId: ann, attended: true }])).attendees).toMatchObject([
+        { bookingId: ann, attended: true }
+      ])
+      expect(await refusal(mark([{ bookingId: bo, attended: false }]))).toBe("CLOSED")
       vi.setSystemTime(at("2027-01-05T10:15"))
       const marked = await mark([
-        { id: bo, attended: false },
-        { id: ann, attended: true },
-        { id: cy, attended: true }
+        { bookingId: bo, attended: false },
+        { bookingId: ann, attended: true },
+        { bookingId: cy, attended: true }
       ])
-      expect(marked.attendees.map(({ id, attended }) => [id, attended])).toEqual([
+      expect(marked.attendees.map(({ bookingId, attended }) => [bookingId, attended])).toEqual([
         [bo, false],
         [ann, true],
         [cy, true]
       ])
       expect(await test.sent("attendance.marked")).toMatchObject([
-        { actor: { userId: "maya" }, data: { event: { id: eventId }, attendees: [{ id: ann }] } },
-        { data: { attendees: [{ id: bo, attended: false }, { id: cy }] } }
+        { actor: { userId: "maya" }, data: { event: { id: eventId }, attendees: [{ bookingId: ann }] } },
+        { data: { attendees: [{ bookingId: bo, attended: false }, { bookingId: cy }] } }
       ])
       expect((await list()).counts?.attended).toEqual({ true: 2, false: 1, none: 3 })
-      expect((await list({ attended: false })).attendees).toMatchObject([{ id: bo }])
+      expect((await list({ attended: false })).attendees).toMatchObject([{ bookingId: bo }])
       expect((await list({ attended: "none" })).attendees).toHaveLength(3)
       // Whoever came sees it on their booking.
       expect((await test.api.getBooking(refs[0]!, guest)).events[0]).toMatchObject({ attended: true })
-      await mark([{ id: bo, attended: null }])
+      await mark([{ bookingId: bo, attended: null }])
       expect((await list({ attended: false })).attendees).toEqual([])
-      expect(await refusal(mark([{ id: ann, attended: true }], test.as("theo")))).toBe("FORBIDDEN")
-      expect(await refusal(mark([{ id: "nobody", attended: true }]))).toBe("CONFLICT")
+      expect(await refusal(mark([{ bookingId: ann, attended: true }], test.as("theo")))).toBe("FORBIDDEN")
+      expect(await refusal(mark([{ bookingId: "nobody", attended: true }]))).toBe("CONFLICT")
+      const twice = [true, false].map((attended) => ({ bookingId: ann, attended }))
+      expect(await refusal(mark(twice))).toBe("INVALID_INPUT")
       checkEverything(test)
+    })
+
+    it("is only about one date of a booking that has several", async () => {
+      const test = setup()
+      const maya = test.as("maya")
+      const weekly = { title: "Epee", startTime: ten, durationMinutes: 60, timeZone: "UTC" }
+      const { seriesId } = await test.api.createEvent({ ...weekly, recurrence: "FREQ=WEEKLY;COUNT=3" }, maya)
+      const { booking, events } = await test.api.book({ seriesId: seriesId!, person: typed("Ann") }, maya)
+      const [first, second] = events.map(({ id }) => id) as [string, string]
+      vi.setSystemTime(at("2027-01-05T10:15"))
+      const attendees = [{ bookingId: booking.id, attended: true }]
+      await test.api.markAttendance({ eventId: first, attendees }, maya)
+      const cameTo = (await test.api.getBooking({ bookingId: booking.id }, maya)).events.map(({ attended }) => attended)
+      expect(cameTo).toEqual([true, null, null])
+      expect((await test.api.listAttendees({ eventId: second }, maya)).attendees).toMatchObject([{ attended: null }])
+      checkEverything(test)
+    })
+
+    it("can be whoever turns up at the front desk, also the next day", async () => {
+      const test = setup()
+      const { eventId, maya, list } = await openClass(test, { title: "Open fencing", capacity: 3, isPublic: true })
+      const { booking: member } = await test.api.book({ eventId }, test.as("priya"))
+      const { booking: byAddress } = await test.api.book({ eventId, ...visitor }, guest)
+      const mark = async (bookingId: string) =>
+        test.api.markAttendance({ eventId, attendees: [{ bookingId, attended: true }] }, maya)
+      const checkIn = async (person: { userId: string } | { name: string }, more: object = {}) => {
+        const { booking } = await test.api.book({ eventId, person, ...more }, maya)
+        await mark(booking.id)
+        return booking.id
+      }
+      vi.setSystemTime(at("2027-01-05T10:15"))
+      await test.forget()
+      // A member who said they'd come keeps the booking they have, and isn't told again.
+      expect(await checkIn({ userId: "priya" })).toBe(member.id)
+      // Nobody checked the address of someone without an account, so the desk looks for them.
+      const found = await list({ search: "vic@client" })
+      expect(found.attendees).toMatchObject([{ bookingId: byAddress.id }])
+      await mark(byAddress.id)
+      expect((await test.sent()).map(({ type }) => type)).toEqual(["attendance.marked", "attendance.marked"])
+      vi.setSystemTime(at("2027-01-06T09:00"))
+      await checkIn({ userId: "theo" })
+      // The app can tell that this is about something that's over.
+      const [confirmed] = await test.sent("booking.confirmed")
+      expect(confirmed?.data).toMatchObject({ events: [{ startTime: ten.toISOString() }] })
+      expect(await refusal(checkIn({ name: "Kim" }))).toBe("FULL")
+      await checkIn({ name: "Kim" }, { allowConflicts: true })
+      const { attendees, counts } = await list({ attended: true })
+      expect(attendees.map(({ name }) => name).sort()).toEqual(["Kim", "Priya Shah", "Theo Park", "Vic Visitor"])
+      expect(counts?.attended).toEqual({ true: 4, false: 0, none: 0 })
+      checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([eventId]) })
     })
 
     it("lets two hosts mark at once, and tells nobody twice", async () => {
@@ -941,7 +996,10 @@ describe("the people in an event", () => {
       vi.setSystemTime(at("2027-01-05T10:15"))
       const [half, rest] = [attendees.slice(0, 3), attendees.slice(3)]
       const mark = async (some: typeof half) =>
-        test.api.markAttendance({ eventId, attendees: some.map(({ id }) => ({ id, attended: true })) }, maya)
+        test.api.markAttendance(
+          { eventId, attendees: some.map(({ bookingId }) => ({ bookingId: bookingId!, attended: true })) },
+          maya
+        )
       await Promise.all([mark(half), mark(rest)])
       expect((await list()).counts?.attended.true).toBe(6)
       await test.forget()
@@ -954,7 +1012,7 @@ describe("the people in an event", () => {
       const { test, eventId, maya, list } = await open()
       const [ann] = (await list()).attendees
       vi.setSystemTime(at("2027-01-05T09:50"))
-      await test.api.markAttendance({ eventId, attendees: [{ id: ann!.id, attended: true }] }, maya)
+      await test.api.markAttendance({ eventId, attendees: [{ bookingId: ann!.bookingId!, attended: true }] }, maya)
       await test.api.updateEvent({ eventId, title: "Epee" }, maya)
       expect((await list()).attendees[0]?.attended).toBe(true)
       await test.api.updateEvent({ eventId, startTime: eleven }, maya)
@@ -972,7 +1030,10 @@ describe("the people in an event", () => {
       }
       const test = setup({ hooks })
       const { eventId } = await openForClass(test)
-      const mark = test.api.markAttendance({ eventId, attendees: [{ id: "x", attended: true }] }, test.as("maya"))
+      const mark = test.api.markAttendance(
+        { eventId, attendees: [{ bookingId: "x", attended: true }] },
+        test.as("maya")
+      )
       expect(await refusal(mark)).toBe("REJECTED_BY_HOOK")
     })
   })

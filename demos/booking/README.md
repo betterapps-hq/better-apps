@@ -34,6 +34,7 @@ Browsers send every address that ends in `.localhost` to your own machine, so do
 | <http://book.hollisstreet.example.com.booking.localhost:4192>         | The sample studio's booking page       |
 | <http://hollis-street.booking.localhost:4192>                         | The same page at the studio's free one |
 | <http://book.hollisstreet.example.com.booking.localhost:4192/s/intro> | A short link to the intro call         |
+| `http://btap.app.booking.localhost:4192/s/{code}`                     | Links of a studio without a domain     |
 
 ## What to try
 

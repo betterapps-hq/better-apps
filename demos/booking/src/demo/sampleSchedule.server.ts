@@ -74,7 +74,9 @@ export async function addSampleSchedule(orgId: string, actorOf: (host: sample.Ho
   async function markCame(eventId: string, start: Date): Promise<void> {
     if (isBefore(start, subHours(now, 2))) {
       const { attendees } = await scheduling.listAttendees({ eventId, status: "confirmed" })
-      const marks = attendees.map(({ id }, index) => ({ id, attended: index === 0 || index < attendees.length - 1 }))
+      const marks = attendees.flatMap(({ bookingId }, index) =>
+        bookingId ? { bookingId, attended: index === 0 || index < attendees.length - 1 } : []
+      )
       await scheduling.markAttendance({ eventId, attendees: marks }, { createdAt: now, silent: true })
     }
   }

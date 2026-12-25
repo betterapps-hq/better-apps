@@ -20,7 +20,7 @@ interface LinkDialogProps {
   link: ShortLink | null
   client: StudioLinks["client"]
   targets: readonly LinkTarget[]
-  /** Where new links open. */
+  /** Where the organization's links open. */
   origin: string
   onClose: () => void
 }

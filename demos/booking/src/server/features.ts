@@ -7,6 +7,7 @@ import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { handoutsType } from "../files/handoutsType.ts"
 import { guestEmails, type SendGuestEmail } from "./guestEmails.ts"
+import { linkAddress } from "./linkAddress.ts"
 import { localDns } from "./localDns.ts"
 import { bookingScheduling, isManager, type FreeSlug } from "./schedulingRules.ts"
 
@@ -46,12 +47,17 @@ export interface FeatureOptions {
 export function createFeatures(options: FeatureOptions) {
   const { url, zone, hostnames, storage, secret, records, freeSlug, sendEmail } = options
   const local = "dns" in hostnames ? hostnames : null
+  const links = linkAddress(url)
 
   /**
-   * Where links open: on the app's own address, and on an organization's domains once they're ready. On your machine, a
-   * domain such as `book.example.com` opens at `book.example.com.booking.localhost`.
+   * Where links open: on `btap.app`, and on an organization's domains once they're ready. On your machine, a domain such
+   * as `book.example.com` opens at `book.example.com.booking.localhost`.
    */
-  const linkHosts = domainHosts({ url, ...(local ? { localSuffix: url.hostname } : {}) })
+  const linkHosts = domainHosts({
+    url,
+    hostnames: [new URL(links.baseUrl).hostname],
+    ...(local ? { localSuffix: url.hostname } : {})
+  })
   const { hosts } = linkHosts
 
   const isInOrganization = async ({ actor, ...ref }: SubjectArgs) =>
@@ -87,7 +93,7 @@ export function createFeatures(options: FeatureOptions) {
           // The link a guest opens their booking with. Only the app's server makes one.
           [schedulingSubjectTypes.booking]: { url: records.urlOf, canShare: () => false }
         },
-        baseUrl: url.origin,
+        ...links,
         hosts,
         source: { param: "via" },
         // Everyone else changes only the links they made.

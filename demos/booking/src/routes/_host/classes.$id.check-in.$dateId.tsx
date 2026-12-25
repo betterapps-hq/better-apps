@@ -32,6 +32,15 @@ function CheckInPage() {
   const joined = event?.bookedAsWhole ? series : date
   const error = date.error ?? people.error
 
+  /** Gives someone at the door a seat, also when it's full, and marks them as here. */
+  async function add(person: { name: string; email?: string }): Promise<boolean> {
+    const added = await joined.book({ person, allowConflicts: true, additionalFields: {} })
+    if (added) {
+      await mark({ bookingId: added.booking.id }, true)
+    }
+    return added !== null
+  }
+
   return (
     <div className="check-in">
       <header>
@@ -51,7 +60,7 @@ function CheckInPage() {
       {attendees.length ? (
         <ul className="lined">
           {attendees.map((attendee) => {
-            const { id: attendeeId, attended } = attendee
+            const { id: attendeeId, bookingId, attended } = attendee
             const name = attendee.name ?? attendee.email ?? "Someone"
             const isHere = attended === true
             return (
@@ -63,7 +72,7 @@ function CheckInPage() {
                     className={isHere ? undefined : "push"}
                     aria-label={`${name} is here`}
                     checked={isHere}
-                    disabled={!viewer.canManage || isPending(attendeeId)}
+                    disabled={!viewer.canManage || (bookingId !== null && isPending(bookingId))}
                     onCheckedChange={(next) => void mark(attendee, next ? true : null)}
                   />
                 </label>
@@ -82,13 +91,7 @@ function CheckInPage() {
           </Button>
         </footer>
       )}
-      {isAdding && (
-        <AddPersonDialog
-          onAdd={async (person) => (await joined.book({ person, allowConflicts: true, additionalFields: {} })) !== null}
-          writeError={joined.writeError}
-          onClose={() => setAdding(false)}
-        />
-      )}
+      {isAdding && <AddPersonDialog onAdd={add} writeError={joined.writeError} onClose={() => setAdding(false)} />}
     </div>
   )
 }

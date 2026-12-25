@@ -482,7 +482,14 @@ describe("a class", () => {
     expect(marked?.attendees).toHaveLength(shown.length)
     await settled(list)
     expect(list.result.current.counts?.attended).toMatchObject({ true: shown.length })
-    await act(async () => list.result.current.mark(shown[0]!, null))
+    let unmarked: Promise<unknown> = Promise.resolve()
+    act(() => {
+      unmarked = list.result.current.mark(shown[0]!, null)
+    })
+    // Only that row waits.
+    const waits = shown.slice(0, 2).map(({ bookingId }) => list.result.current.isPending(bookingId!))
+    expect(waits).toEqual([true, false])
+    await act(async () => unmarked)
     await settled(list)
     expect(list.result.current.counts?.attended).toMatchObject({ true: shown.length - 1 })
   })
@@ -493,8 +500,11 @@ describe("a class", () => {
     await act(async () => expect(await result.current.invite({ people: [{ email: "p@client.test" }] })).toBeNull())
     expect(result.current.writeError).toMatchObject({ code: "FORBIDDEN" })
     const attendees = await page(test, "sam").show(() => hooks.useAttendees({ eventId }))
-    await act(async () => expect(await attendees.result.current.mark({ id: "nobody" }, true)).toBeNull())
-    expect(attendees.result.current.writeError).not.toBeNull()
+    // Someone who only sees names has no booking to mark.
+    for (const bookingId of [null, "nobody"]) {
+      await act(async () => expect(await attendees.result.current.mark({ bookingId }, true)).toBeNull())
+      expect(attendees.result.current.writeError).toMatchObject({ code: "FORBIDDEN" })
+    }
     expect((await page(test, "sam").show(() => hooks.useAttendees(null))).result.current.state).toBe("idle")
   })
 

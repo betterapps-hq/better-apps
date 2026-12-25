@@ -16,7 +16,7 @@ The editor is [TipTap](https://tiptap.dev), and [Yjs](https://yjs.dev) merges wh
 - [`@better-apps/mentions`](../../packages/features/mentions/README.md),
   [`@better-apps/reactions`](../../packages/features/reactions/README.md) and
   [`@better-apps/attachments`](../../packages/features/attachments/README.md) add people, emojis and files to comments.
-- [`@better-apps/short-links`](../../packages/features/short-links/README.md) makes the invite link.
+- [`@better-apps/short-links`](../../packages/features/short-links/README.md) makes the invite link, on `btap.app`.
 
 ## Run it
 
@@ -27,8 +27,8 @@ pnpm exec vp run --filter "@better-apps/collab-editor-demo^..." build
 DEPLOY_TARGET=cloudflare pnpm --filter @better-apps/collab-editor-demo dev
 ```
 
-Open <http://127.0.0.1:4200> and choose one of the sample accounts on the sign-in page. The first start fills an empty
-database with a sample space.
+Open <http://pages.localhost:4200> and choose one of the sample accounts on the sign-in page. The first start fills an
+empty database with a sample space.
 
 `DEPLOY_TARGET=cloudflare` makes `void.config.ts` export and bind the rooms' two classes: one shows who's there, and one
 keeps the pages' text. It also changes `void.lock.json`, so leave that file out of commits.
@@ -37,8 +37,9 @@ keeps the pages' text. It also changes `void.lock.json`, so leave that file out 
 
 1. Sign in as Ada, and as Grace in a private window. Open the same page in both, write in one, and watch the other.
 2. Select some words and choose **Comment**. Mention someone with `@`, add a file, or react to a reply.
-3. Choose **Invite** and copy the link. Open it in another browser to watch the page being written, then join as a
-   guest. **Can write**, **Can comment** and **Can view** each have a link of their own.
+3. Choose **Invite** and copy the link. It shows as `btap.app`, and opens at `btap.app.pages.localhost:4200` on your
+   machine. Open it in another browser to watch the page being written, then join as a guest. **Can write**, **Can
+   comment** and **Can view** each have a link of their own.
 4. Back as Ada, change what the guest can do to **Can comment**. Their page turns read-only while they have it open.
 5. Email someone a link, and read it in Void's local inbox. `dev` prints the inbox's address when it starts.
 6. Type `/` on an empty line for headings, lists and other blocks.
