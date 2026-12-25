@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Support `anyOf` in a `where`, for several lists of conditions of which at least one has to match",
+  "packageName": "@better-apps/database-drizzle",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

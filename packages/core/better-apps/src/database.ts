@@ -26,6 +26,7 @@ export interface FieldWhere {
   connector?: "AND" | "OR" | undefined
   /** Compares strings without regard to case. The default is `sensitive`. */
   mode?: "sensitive" | "insensitive" | undefined
+  anyOf?: undefined
 }
 
 /** A value inside a `json` field that a condition can compare. */
@@ -44,6 +45,7 @@ export interface JsonWhere {
   value: JsonScalar | readonly JsonScalar[]
   operator?: "eq" | "in" | undefined
   connector?: "AND" | "OR" | undefined
+  anyOf?: undefined
 }
 
 /**
@@ -60,13 +62,26 @@ export interface RelatedWhere {
   /** What the other row has to match. */
   matches: readonly Where[]
   connector?: "AND" | "OR" | undefined
+  anyOf?: undefined
+}
+
+/**
+ * Lists of conditions, of which at least one has to match, such as tasks that are open, or that Ada closed today. Each
+ * works like a `where` of its own. An empty list matches every row, and no lists match none.
+ */
+export interface AnyOfWhere {
+  anyOf: readonly (readonly Where[])[]
+  field?: undefined
+  path?: undefined
+  matches?: undefined
+  connector?: "AND" | "OR" | undefined
 }
 
 /**
  * One condition. Conditions joined with `AND`, the default, must all match. Those joined with `OR` match when any of
  * them does, and a list with both needs both groups to match.
  */
-export type Where = FieldWhere | JsonWhere | RelatedWhere
+export type Where = FieldWhere | JsonWhere | RelatedWhere | AnyOfWhere
 
 /** One key of a sort order. */
 export interface SortBy {

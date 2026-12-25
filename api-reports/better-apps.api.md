@@ -52,6 +52,20 @@ export interface Actor {
 }
 
 // @public
+export interface AnyOfWhere {
+    // (undocumented)
+    anyOf: readonly (readonly Where[])[];
+    // (undocumented)
+    connector?: "AND" | "OR" | undefined;
+    // (undocumented)
+    field?: undefined;
+    // (undocumented)
+    matches?: undefined;
+    // (undocumented)
+    path?: undefined;
+}
+
+// @public
 export interface ApiCallOptions {
     actor?: Actor | null | undefined;
     author?: Author | undefined;
@@ -404,6 +418,8 @@ export type FieldValue = string | number | boolean | Date | null | undefined | s
 // @public
 export interface FieldWhere {
     // (undocumented)
+    anyOf?: undefined;
+    // (undocumented)
     connector?: "AND" | "OR" | undefined;
     // (undocumented)
     field: string;
@@ -497,6 +513,8 @@ export type JsonScalar = string | number | boolean;
 // @public
 export interface JsonWhere {
     // (undocumented)
+    anyOf?: undefined;
+    // (undocumented)
     connector?: "AND" | "OR" | undefined;
     field: string;
     // (undocumented)
@@ -528,6 +546,8 @@ export type QueryKind = "boolean" | "number" | "list" | "json";
 
 // @public
 export interface RelatedWhere {
+    // (undocumented)
+    anyOf?: undefined;
     // (undocumented)
     connector?: "AND" | "OR" | undefined;
     field: string;
@@ -730,7 +750,7 @@ export interface VisitorOptions {
 }
 
 // @public
-export type Where = FieldWhere | JsonWhere | RelatedWhere;
+export type Where = FieldWhere | JsonWhere | RelatedWhere | AnyOfWhere;
 
 // @public
 export type WhereOperator = "eq" | "ne" | "lt" | "lte" | "gt" | "gte" | "in" | "not_in" | "contains" | "starts_with" | "ends_with";

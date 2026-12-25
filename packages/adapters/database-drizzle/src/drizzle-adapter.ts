@@ -239,6 +239,10 @@ const isAboutFew = (where: ColumnWhere): boolean =>
   where.type === "related" &&
   (where.isPointedTo || where.where.some((item) => item.connector === "AND" && (namesOwner(item) || isAboutFew(item))))
 
+/** Whether a condition reads other rows, which a write before it can change. */
+const readsOthers = (where: ColumnWhere): boolean =>
+  where.type === "related" || (where.type === "anyOf" && where.lists.some((list) => list.some(readsOthers)))
+
 /** Creates a database adapter for a Drizzle database. */
 export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig): DatabaseAdapterFactory {
   const root = db as unknown as Database
@@ -300,6 +304,10 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   }
 
   function condition(table: Table, name: string, where: ColumnWhere, depth: number): SQL {
+    if (where.type === "anyOf") {
+      const lists = where.lists.map((list) => whereClause(table, name, list, depth) ?? sql`true`)
+      return or(...lists) ?? sql`false`
+    }
     const column = getColumn(table, name, where.column)
     if (where.type === "related") {
       return relatedCondition(column, where, depth)
@@ -363,7 +371,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   // rows are found first, and DISTINCT keeps MySQL from joining the two steps into one again.
   function mysqlWriteClause(table: Table, name: string, where: readonly ColumnWhere[]): SQL | undefined {
     const clause = whereClause(table, name, where)
-    if (!where.some(({ type }) => type === "related")) {
+    if (!where.some(readsOthers)) {
       return clause
     }
     const id = getColumn(table, name, "id")
@@ -638,7 +646,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       where.mode === "insensitive" ||
       (where.connector === "OR" && others.length > 0) ||
       // The write before it can change another row that this one goes by.
-      others.some(({ type }) => type === "related") ||
+      others.some(readsOthers) ||
       // The next write can be about the id that this one gives a row, or take the unique number that it sets free.
       write.setsKey
     ) {

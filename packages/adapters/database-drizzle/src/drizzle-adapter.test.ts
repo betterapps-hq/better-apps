@@ -686,6 +686,107 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
     })
   })
 
+  describe("anyOf", () => {
+    const mine: Where[] = [{ field: "authorName", value: "Ada" }]
+    const pinned: Where[] = [{ field: "pinned", value: true }]
+    const find = async (...where: Where[]) =>
+      ids(await adapter.findMany({ model: "comment", where, sortBy: { field: "id", direction: "asc" } }))
+
+    beforeEach(async () => {
+      await adapter.createMany({
+        model: "comment",
+        data: [
+          { id: "a", subjectId: "x", body: "1", authorName: "Ada" },
+          { id: "b", subjectId: "x", body: "2", pinned: true },
+          { id: "c", subjectId: "x", body: "3" },
+          { id: "d", subjectId: "y", body: "4", authorName: "Ada", pinned: true }
+        ]
+      })
+      await adapter.createMany({
+        model: "reaction",
+        data: [
+          { id: "r1", commentId: "a", emoji: "+1" },
+          { id: "r2", commentId: "c", emoji: "eyes" }
+        ]
+      })
+    })
+
+    it("matches when any of its lists does, and every condition next to it", async () => {
+      const onX: Where = { field: "subjectId", value: "x" }
+      expect(await find({ anyOf: [mine, pinned] })).toEqual(["a", "b", "d"])
+      expect(await find(onX, { anyOf: [mine, pinned] })).toEqual(["a", "b"])
+      expect(await find({ anyOf: [[...mine, ...pinned], [{ field: "body", value: "3" }]] })).toEqual(["c", "d"])
+      expect(await find({ anyOf: [mine, pinned] }, { anyOf: [[onX], [{ field: "id", value: "c" }]] })).toEqual([
+        "a",
+        "b"
+      ])
+    })
+
+    it("can be inside another, and next to conditions joined with OR", async () => {
+      const either: Where[] = [
+        { field: "body", value: "1", connector: "OR" },
+        { field: "body", value: "2", connector: "OR" }
+      ]
+      expect(await find({ anyOf: [either, [{ field: "id", value: "d" }]] })).toEqual(["a", "b", "d"])
+      expect(await find(...either, { anyOf: [pinned, [{ field: "id", value: "c" }]] })).toEqual(["b"])
+      expect(await find(either[0]!, { anyOf: [[...mine, ...pinned]], connector: "OR" })).toEqual(["a", "d"])
+      expect(await find({ anyOf: [[{ anyOf: [mine, pinned] }, { field: "subjectId", value: "y" }]] })).toEqual(["d"])
+    })
+
+    it("matches everything with an empty list, and nothing without lists", async () => {
+      expect(await find({ anyOf: [mine, []] })).toHaveLength(4)
+      expect(await find({ anyOf: [] })).toEqual([])
+    })
+
+    it("works on other rows, with matchAny and with distinct", async () => {
+      const withEyes: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "eyes" }] }
+      expect(await find({ anyOf: [[withEyes], pinned] })).toEqual(["b", "c", "d"])
+      const reactions = await adapter.findMany({
+        model: "reaction",
+        where: [{ field: "commentId", matches: [{ anyOf: [mine, pinned] }] }]
+      })
+      expect(ids(reactions)).toEqual(["r1"])
+      const first = await adapter.findMany({
+        model: "comment",
+        where: [{ anyOf: [[withEyes], pinned] }],
+        matchAny: [[{ field: "subjectId", value: "x" }], mine],
+        distinct: "subjectId",
+        sortBy: { field: "id", direction: "asc" }
+      })
+      expect(ids(first)).toEqual(["b", "d"])
+    })
+
+    it("works in writes, also when it leads back to the same table", async () => {
+      const looked: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "eyes" }] }
+      const where: Where[] = [
+        { anyOf: [[{ field: "commentId", matches: [looked] }], [{ field: "emoji", value: "-1" }]] }
+      ]
+      expect(await adapter.updateMany({ model: "reaction", where, update: { emoji: "heart" } })).toBe(1)
+      expect(await adapter.deleteMany({ model: "comment", where: [{ anyOf: [mine, pinned] }] })).toBe(3)
+      expect(await find()).toEqual(["c"])
+    })
+
+    it("sees what the write before it in a batch did", async () => {
+      const seen: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "seen" }] }
+      await adapter.batch([
+        { type: "updateMany", model: "reaction", where: [{ field: "id", value: "r1" }], update: { emoji: "seen" } },
+        {
+          type: "updateMany",
+          model: "comment",
+          where: [{ field: "id", value: "a" }, { anyOf: [[seen]] }],
+          update: { body: "read" }
+        },
+        {
+          type: "updateMany",
+          model: "comment",
+          where: [{ field: "id", value: "b" }, { anyOf: [[seen]] }],
+          update: { body: "read" }
+        }
+      ])
+      expect(await find({ field: "body", value: "read" })).toEqual(["a"])
+    })
+  })
+
   describe("matchAny", () => {
     const at = (day: number) => new Date(Date.UTC(2026, 0, day))
     const mine: Where[] = [{ field: "authorName", value: "Ada" }]

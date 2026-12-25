@@ -13,7 +13,7 @@ function compare(left: unknown, right: unknown): number {
 
 function matches(row: Row, where: readonly Where[] = []): boolean {
   return where.every((condition) => {
-    if (condition.path !== undefined || condition.matches) {
+    if (condition.path !== undefined || condition.matches || condition.anyOf) {
       throw new Error("The memory database only compares whole fields.")
     }
     const { field, value, operator = "eq" } = condition
