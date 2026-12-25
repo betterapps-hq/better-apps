@@ -45,7 +45,6 @@ import {
   insensitiveInArray,
   insensitiveNe,
   insensitiveNotInArray,
-  isReadable,
   jsonValueIn,
   maxSqliteListed,
   maxSqliteParameters,
@@ -302,7 +301,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       return values
     }
     const bound = values.map((value) => (value === null ? null : column.mapToDriverValue(value)))
-    const isPlain = bound.every((value) => value === null || typeof value === "string" || isReadable(value))
+    const isPlain = bound.every((value) => value === null || typeof value === "string" || Number.isSafeInteger(value))
     return isPlain ? sql`(select ${each} from json_each(${JSON.stringify(bound)}))` : values
   }
 
