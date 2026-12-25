@@ -95,6 +95,15 @@ export function dateAt(time: number, timeZone: string): string {
 export const localTimeAt = (time: Date, timeZone: string): string =>
   new Date(time.getTime() + tzOffset(timeZone, time) * minute).toISOString().slice(0, 16)
 
+/**
+ * The moment of a date in something that repeats, when someone picked one of them as a moment. On the night the clocks go
+ * back a local time comes twice, and then it's the one they picked.
+ */
+export const asPicked = (planned: Date, picked: Date, timeZone: string): Date =>
+  localTimeAt(planned, timeZone) === localTimeAt(picked, timeZone)
+    ? new Date(Math.floor(picked.getTime() / minute) * minute)
+    : planned
+
 /** How many days one date is after another. */
 export const daysAfter = (date: string, from: string): number =>
   Math.round((midnightUtc(date) - midnightUtc(from)) / dayLength)

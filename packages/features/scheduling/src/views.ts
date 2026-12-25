@@ -12,7 +12,7 @@ import {
   type LoadedSeries,
   type Placed
 } from "./load.js"
-import { momentOfLocal } from "./localTime.js"
+import { asPicked, momentOfLocal } from "./localTime.js"
 import { isStillOpen, whyNotCancel, whyNotReschedule, type Asking } from "./notice.js"
 import type {
   Attendee,
@@ -165,7 +165,7 @@ export function toSeries({ series, hostIds }: LoadedSeries, directory: Directory
     description: series.description,
     location: settings.location,
     recurrence: series.recurrence,
-    startTime: momentOfLocal(startTime, timeZone),
+    startTime: asPicked(momentOfLocal(startTime, timeZone), series.firstStartTime, timeZone),
     timeZone,
     durationMinutes: settings.durationMinutes,
     hosts: hostIds.map((userId) => toHost(directory, userId)),

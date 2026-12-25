@@ -85,6 +85,27 @@ describe("booking an appointment several times", () => {
     checkEverything(test)
   })
 
+  it.each([
+    ["first", "00:30"],
+    ["second", "01:30"]
+  ])("starts at the %s of two times that are both 1:30, on the night the clocks go back", async (_, time) => {
+    const test = setup() as TestApp
+    const maya = test.as("maya")
+    const hosting = { hostId: "maya", hours: { SU: [["00:00", "04:00"]] }, timeZone: "Europe/London" } as const
+    const eventType = await openForBooking(
+      test,
+      { ...weekly, intervalMinutes: 30, availableDaysInFuture: 365 },
+      hosting
+    )
+    const startTime = at(`2027-10-31T${time}`)
+    const asked = { eventTypeId: eventType.id, startTime, recurrenceCount: 3, ...visitor }
+    const booked = await test.api.book(asked, guest)
+    expect(startsOf(booked)).toEqual([`2027-10-31T${time}`, "2027-11-07T01:30", "2027-11-14T01:30"])
+    const { series } = await test.api.getSeries({ seriesId: booked.events[0]!.seriesId! }, maya)
+    expect(series).toMatchObject({ startTime, firstStartTime: startTime })
+    checkEverything(test)
+  })
+
   it("only goes as far as the event type lets it", async () => {
     const { book } = await open({ maxOccurrences: 3 })
     expect(await refusal(book(4))).toBe("INVALID_INPUT")

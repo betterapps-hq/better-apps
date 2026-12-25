@@ -19,7 +19,7 @@ import { withSettings } from "./eventTypes.js"
 import { readHostDays } from "./getAvailability.js"
 import type { Parsed } from "./inputs.js"
 import { hostsIn, partOfIt, readDirectory, type HostedEvent, type LoadedEvent } from "./load.js"
-import { addDays, dateAt, daysAfter, localTimeAt, minute, minutesOf, momentOf } from "./localTime.js"
+import { addDays, asPicked, dateAt, daysAfter, localTimeAt, minute, momentOfLocal } from "./localTime.js"
 import { aboutSeries } from "./messages.js"
 import { isWaitingForTime, refuse } from "./notice.js"
 import { readNumbers } from "./numbers.js"
@@ -55,7 +55,7 @@ const fieldsOf = ({ title, description, timeZone, data, settings }: EventRow | S
 })
 
 /** How the dates of a series move together, from some moment on: by how many days, and to which time of day. */
-type Shift = { from: Date; days: number; time: string; timeZone: string }
+type Shift = { from: Date; start: Date; days: number; time: string; timeZone: string }
 
 /** What someone wants of a series, worked out for the series itself. */
 type Wanted = {
@@ -117,7 +117,7 @@ function readShift(
     refuse({ code: "CLOSED", message: "That time has passed. Pick one that's still ahead." })
   }
   const [day = "", time = ""] = localTimeAt(start, timeZone).split("T")
-  return { from, days: daysAfter(day, next.date), time, timeZone }
+  return { from, start, days: daysAfter(day, next.date), time, timeZone }
 }
 
 /** Whether a date moves with the rule. One that was planned before the rule starts over was only moved to after it. */
@@ -145,7 +145,11 @@ function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: 
   const day = plannedDay(event, series)
   const planned =
     shift && isWithRule
-      ? new Date(momentOf(addDays(day, shift.days), minutesOf(shift.time) ?? 0, shift.timeZone).time)
+      ? asPicked(
+          momentOfLocal(`${addDays(day, shift.days)}T${shift.time}`, shift.timeZone),
+          shift.start,
+          shift.timeZone
+        )
       : event.originalStartTime
   const startTime = isMovedAlone(event) || isWaiting ? event.startTime : (planned ?? event.startTime)
   const isOwnLength = isWaiting || (length !== null && isItsOwn("endTime", lengthOf(event) !== length.before))

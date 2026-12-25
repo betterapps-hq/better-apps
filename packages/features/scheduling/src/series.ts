@@ -2,7 +2,7 @@ import { changeSeries, create, logSeries, makeChange, send, settleSeries, type D
 import { membersAmong, unique, type Engine } from "./engine.js"
 import { refuseInput } from "./errors.js"
 import { loadSeries, readDirectory, type LoadedEvent, type LoadedSeries } from "./load.js"
-import { addDays, dateAt, localTimeAt, minute, startOfDay } from "./localTime.js"
+import { addDays, asPicked, dateAt, localTimeAt, minute, startOfDay } from "./localTime.js"
 import { aboutSeries } from "./messages.js"
 import { addEvent } from "./newEvent.js"
 import { readNumbers } from "./numbers.js"
@@ -44,20 +44,22 @@ export function planSeries(engine: Engine, { recurrence, startTime, ...fields }:
   }
   // One that starts later than that has its first date only, until the next one comes near.
   const to = [horizonOf(engine, timeZone), first.date].sort()[1]
-  const planned = hasNoEnd(repeat.recurrence)
+  const found = hasNoEnd(repeat.recurrence)
     ? plannedDates(repeat, { to, most: daysPlannedAhead + 1 })
     : plannedDates(repeat, { most: datesPerSeries + 1 })
+  const planned = found.map((one) => ({ ...one, startTime: asPicked(one.startTime, startTime, timeZone) }))
   if (!hasNoEnd(repeat.recurrence) && planned.length > datesPerSeries) {
     refuseInput(`A series that ends can have up to ${datesPerSeries} dates.`, ["recurrence"])
   }
   const last = planned.at(-1) ?? first
+  const firstStartTime = asPicked(first.startTime, startTime, timeZone)
   const series: SeriesRow = {
     id: crypto.randomUUID(),
     ...fields,
     ...repeat,
     status: "scheduled",
     plannedUntil: last.date,
-    firstStartTime: first.startTime,
+    firstStartTime,
     lastStartTime: last.startTime,
     nextDueAt: null,
     lastNumber: 0,

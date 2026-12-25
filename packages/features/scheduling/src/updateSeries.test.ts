@@ -105,6 +105,30 @@ describe("changing a class", () => {
     checkEverything(test)
   })
 
+  it("starts at the second of two times that are both 1:30, when a host picks that one", async () => {
+    // The clocks go back from 2:00 to 1:00 on 31 October.
+    const second = "2027-10-31T01:30:00Z"
+    const { test, maya, seriesId, ids, starts, update } = await open({
+      startTime: second,
+      timeZone: "Europe/London",
+      recurrence: "FREQ=DAILY;COUNT=3"
+    })
+    const nights = ["10-31T01:30", "11-01T01:30", "11-02T01:30"]
+    expect(await starts()).toEqual(nights)
+    await update({ title: "Night fencing", fromEventId: ids[0]! })
+    await update({ startTime: "2027-10-31T03:00", fromEventId: ids[0]! })
+    expect(await starts()).toEqual(["10-31T03:00", "11-01T03:00", "11-02T03:00"])
+    await update({ startTime: second })
+    expect(await starts()).toEqual(nights)
+    await update({ startTime: "2027-10-31T00:30:00Z", fromEventId: ids[0]! })
+    expect(await starts()).toEqual(["10-31T00:30", ...nights.slice(1)])
+    await update({ startTime: second, fromEventId: ids[0]! })
+    expect(await starts()).toEqual(nights)
+    const { series } = await test.api.getSeries({ seriesId }, maya)
+    expect(series).toMatchObject({ recurrence: "FREQ=DAILY;COUNT=3", startTime: new Date(second) })
+    checkEverything(test)
+  })
+
   it("lets everyone cancel late once a host has moved it, until they say yes to the new time", async () => {
     const { test, ids, join, joinDate, update } = await open({ minimumCancellationNotice: 14 * 24 * 60 })
     const bo = await join("Bo")

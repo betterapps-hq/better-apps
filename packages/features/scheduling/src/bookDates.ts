@@ -10,7 +10,7 @@ import { bookableAs, readHostDays } from "./getAvailability.js"
 import { byTurn, everyoneIn, teamOf, withHost, type Team } from "./hosting.js"
 import { answerInvited, joinPlaces } from "./joinEvent.js"
 import { as, isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent } from "./load.js"
-import { localTimeAt, minute } from "./localTime.js"
+import { asPicked, localTimeAt, minute } from "./localTime.js"
 import { refuse, type Refusal } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { pickForDates } from "./pickForDates.js"
@@ -83,10 +83,10 @@ function datesByZone(slot: WantedSlot): (timeZone: string) => number[] {
       return before
     }
     const repeat = { recurrence, startTime: localTimeAt(startTime, timeZone), timeZone }
-    const [first, ...rest] = plannedDates(repeat, { most: slot.input.recurrenceCount ?? 1 })
-    // By the time of day there, since it comes twice when the clocks go back.
-    const isFirst = first && localTimeAt(first.startTime, timeZone) === repeat.startTime
-    const dates = isFirst ? [startTime.getTime(), ...rest.map((date) => date.startTime.getTime())] : []
+    const planned = plannedDates(repeat, { most: slot.input.recurrenceCount ?? 1 }).map((date) =>
+      asPicked(date.startTime, startTime, timeZone).getTime()
+    )
+    const dates = planned[0] === startTime.getTime() ? planned : []
     known.set(timeZone, dates)
     return dates
   }

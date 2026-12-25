@@ -385,8 +385,9 @@ everyone their own time. Ada's 15:00 in London is 10:00 for Sam in New York, and
   Without React, `groupByDay(slots, { from, to, timeZone })` from the package does the same.
 - **Hours are in the host's own time zone**, so 9 to 5 is their day wherever the visitor is, also after the clocks
   change.
-- **On the night the clocks change, a local time can come twice, or not at all.** A time that comes twice is the first
-  of the two, and one that doesn't exist is `INVALID_INPUT`. In something that repeats, that date is
+- **On the night the clocks change, a local time can come twice, or not at all.** A local time that comes twice is the
+  first of the two, and a moment such as `2027-10-31T01:30:00Z` says which one it is, also for the first date of
+  something that repeats. One that doesn't exist is `INVALID_INPUT`. In something that repeats, that date is
   [skipped](#repeating). Weekly hours over that night are an hour shorter or longer.
 - **A page asks for its visitor's days.** `from` and `to` are moments, so a Tuesday in New York runs from midnight to
   midnight there.

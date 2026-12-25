@@ -1,6 +1,6 @@
 // When the dates of a series are once all of it moves, or once it ends at another time.
 import { refuseInput } from "./errors.js"
-import { addDays, dateAt } from "./localTime.js"
+import { addDays, asPicked, dateAt } from "./localTime.js"
 import {
   countOf,
   hasNoEnd,
@@ -25,7 +25,9 @@ const firstDay = ({ startTime }: Plan) => startTime.slice(0, 10)
 export function plannedFrom(plan: Plan, from: Date): Planned | undefined {
   const after = addDays(dateAt(from.getTime(), plan.timeZone), -1)
   // The one on that day can have started already.
-  return plannedDates(plan, { after, most: 2 }).find(({ startTime }) => startTime >= from)
+  return plannedDates(plan, { after, most: 2 }).find(
+    ({ startTime }) => asPicked(startTime, from, plan.timeZone) >= from
+  )
 }
 
 type Move = {
