@@ -223,6 +223,8 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       // Whoever hosts it takes no seat in it.
       const hasSeats = (there: Meeting) =>
         seatsOf(there) >= 1 + others.filter((other) => !there.hosts.has(other)).length
+      const always = model.alwaysHosting(eventType)
+      const fitsNew = (eventType.capacity ?? Infinity) >= 1 + others.filter((other) => !always.includes(other)).length
       const roomyAt = (start: number) => {
         const open = sharedAt(start).filter(hasSeats)
         return open.find((there) => areFree(start, there)) ?? open[0]
@@ -240,7 +242,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
           expected.set(start, seatsOf(roomy))
         }
       }
-      if ((eventType.capacity ?? Infinity) >= seats) {
+      if (fitsNew) {
         for (const start of model.shownStarts(eventType, asked, asking).filter((one) => areFree(one))) {
           expected.set(start, expected.get(start) ?? eventType.capacity ?? 1)
         }
@@ -286,7 +288,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
           const needed = asks.length + Number(own?.status === "invited")
           return seatsOf(mine) < needed ? ["FULL"] : ["ok"]
         }
-        if (!roomy && (eventType.capacity ?? Infinity) < seats) {
+        if (!roomy && !fitsNew) {
           return ["FULL"]
         }
         if (roomy || isOpen) {

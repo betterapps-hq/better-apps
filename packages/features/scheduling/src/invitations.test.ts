@@ -567,6 +567,23 @@ describe("people who come along with a booking", () => {
     checkEverything(test)
   })
 
+  it("can be the host of a new one too, when that's who always hosts it", async () => {
+    const test = await setupTeam()
+    const maya = test.as("maya")
+    const alone = await openTeam(test, hostedBy("ann"), { capacity: 1 })
+    const turns = await openTeam(test, hostedBy("ann", "ben"), { capacity: 1, availabilityMethod: "maxAvailability" })
+    const input = { attendeeIds: ["ann"], from: ten, to: new Date(ten.getTime() + 1) }
+    const seats = async (more: object, as = maya) =>
+      (await test.api.getAvailability({ eventTypeId: turns, ...input, ...more }, as)).slots.length
+    expect([await seats({ eventTypeId: alone }), await seats({})]).toEqual([1, 0])
+    expect(await seats({ hostId: "ann" }, test.as("ada"))).toBe(1)
+    const asked = { startTime: ten, attendeeIds: ["ann"] }
+    expect(await refusal(test.api.book({ eventTypeId: turns, ...asked }, maya))).toBe("FULL")
+    const { events } = await test.api.book({ eventTypeId: alone, ...asked }, maya)
+    expect(events).toMatchObject([{ hosts: [{ userId: "ann" }], coming: 1, seatsLeft: 0 }])
+    checkEverything(test)
+  })
+
   it("go to the one they host, of two at the same time", async () => {
     const test = await setupTeam()
     const eventTypeId = await openTeam(test, hostedBy("ann", "ben"), {
