@@ -6,6 +6,7 @@ import { findIn, isPresent, unique, type Engine } from "./engine.js"
 import {
   isIn,
   isMadeByHost,
+  notRunOut,
   partOfIt,
   type BookedEvent,
   type HostedEvent,
@@ -173,10 +174,7 @@ export function bringEveryone(
   const place = { status: "confirmed", endedBy: null, endedById: null } as const
   const waiting = people.filter((one) => one.place.status === "pending" && !except.includes(one.place)).length
   // One that ran out is over, also when nothing has saved that yet.
-  const isOpen: Where[] = [
-    { field: "answerBy", value: null, connector: "OR" },
-    { field: "answerBy", operator: "gt", value: draft.engine.now, connector: "OR" }
-  ]
+  const isOpen = notRunOut(draft.engine.now)
   const everyone = {
     ...time,
     ...place,

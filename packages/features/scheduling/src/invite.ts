@@ -1,5 +1,5 @@
 import { openEvent } from "./access.js"
-import { readAlreadyIn } from "./alreadyIn.js"
+import { isAmong, readAlreadyIn } from "./alreadyIn.js"
 import { byStaff, logEvent, makeChange, send } from "./change.js"
 import { requireStaffOf } from "./changeEvent.js"
 import type { Config } from "./config.js"
@@ -64,25 +64,21 @@ export async function invite(
       if (hasStarted(loaded, engine.now)) {
         refuse({ code: "CLOSED", message: "This has already started." })
       }
-      const { userIds: accounts, emails } = await readAlreadyIn(
-        engine,
-        event.id,
-        named.map(({ booker }) => booker)
-      )
+      const bookers = named.map(({ booker }) => booker)
+      const known = (await readAlreadyIn(engine, [event.id], bookers))(event.id)
       for (const userId of hostIds(loaded)) {
-        accounts.add(userId)
-        emails.add(directory.users.get(userId)?.email?.toLowerCase() ?? null)
+        known.userIds.add(userId)
+        known.emails.add(directory.users.get(userId)?.email?.toLowerCase() ?? null)
       }
       const alreadyIn: Named[] = []
       const bookings: Booking[] = []
       for (const { person, booker } of named) {
-        const { userId, email } = booker
-        if ((userId !== null && accounts.has(userId)) || (email !== null && emails.has(email))) {
+        if (isAmong(known, booker)) {
           alreadyIn.push(person)
           continue
         }
-        accounts.add(userId)
-        emails.add(email)
+        known.userIds.add(booker.userId)
+        known.emails.add(booker.email)
         const booking = addBooking(draft, { ...booker, isInvited: true })
         const invited = addPlace(draft, loaded, booking, { status: "invited", takesNumber: false })
         logEvent(draft, event, "invited", { bookingId: booking.id, details: comment === null ? null : { comment } })

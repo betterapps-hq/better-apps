@@ -29,7 +29,7 @@ import { setTimer } from "./timers.js"
 import { toEvent } from "./views.js"
 
 /** Reads the places that someone with an account has in some events. */
-export const placesOf =
+const placesOf =
   ({ db }: Engine, userId: string | null): ReadOwn =>
   async (events) =>
     userId === null
@@ -45,6 +45,16 @@ export const placesOf =
             { field: "status", operator: "in", value: partOfIt }
           ]
         )
+
+/**
+ * Reads the places that whoever a booking is for has in some events. Someone who books for themselves is also found by
+ * their verified address, since a host can have invited them by that.
+ */
+export const readOwnOf = (
+  engine: Engine,
+  { person }: Pick<BookInput, "person">,
+  { userId, orgId }: { userId: string | null; orgId: string }
+): ReadOwn => (person !== undefined || engine.trusted ? placesOf(engine, userId) : ownPlacesIn(engine, orgId))
 
 /** Gives someone who was invited their place, since booking is a yes too. */
 export function sayYes(draft: Draft, loaded: BookedEvent): void {
@@ -126,7 +136,7 @@ export async function joinEvent(
     request
   }
   const { userId } = wanted.booker
-  const readOwn = isForPerson || engine.trusted ? placesOf(engine, userId) : ownPlacesIn(engine, orgId)
+  const readOwn = readOwnOf(engine, input, { userId, orgId })
 
   let isRetry = false
   // Very many people can sign up at the same moment, so each try reads as little as it can.

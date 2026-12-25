@@ -21,7 +21,7 @@ import { isOpenNow, isStaffOf, openEventType, readHosts, type OpenEventType } fr
 import { freeRanges } from "./freeTimes.js"
 import { bookableAs, readHostDays, requireBooking } from "./getAvailability.js"
 import { sizeOf, teamOf, withHost } from "./hosting.js"
-import { joinEvent, joinPlace, placesOf, sayYes } from "./joinEvent.js"
+import { joinEvent, joinPlace, readOwnOf, sayYes } from "./joinEvent.js"
 import {
   withBookings,
   as,
@@ -30,7 +30,8 @@ import {
   type BookedEvent,
   type LoadedBooking,
   type LoadedEvent,
-  type Placed
+  type Placed,
+  type ReadOwn
 } from "./load.js"
 import { minute } from "./localTime.js"
 import { addBooking, addEvent, toBooker } from "./newEvent.js"
@@ -142,8 +143,8 @@ type Seating = {
   hostId: string | undefined
   /** How many seats it takes: one for whoever books, and one for each person who comes along. */
   seats: number
-  /** Whose place it's for, when they have an account. */
-  userId: string | null
+  /** Finds the place that whoever it's for has already. */
+  readOwn: ReadOwn
 }
 
 /** Finds the events of an event type that someone else booked at a time, and that can still be booked. */
@@ -170,16 +171,16 @@ async function findAt(
 async function pickSeat(
   engine: Engine,
   found: readonly Shared[],
-  { seats, userId }: Seating,
+  { seats, readOwn }: Seating,
   /** Whether a host or manager lets them in when it's full. */
   isOver: boolean
 ): Promise<LoadedEvent | null> {
-  const own = await placesOf(engine, userId)(found.map(({ event }) => event))
+  const own = await readOwn(found.map(({ event }) => event))
   const theirs = found.filter(({ event }) => own.some(({ eventId }) => eventId === event.id))
   const open = found.filter((one) => (isOver ? one.room : one.seats) >= seats)
   for (const one of [...theirs, ...open]) {
     // One after the other, since the first is nearly always the one.
-    const loaded = await loadShared(engine, one, placesOf(engine, userId))
+    const loaded = await loadShared(engine, one, readOwn)
     const { capacity } = loaded?.event.settings ?? {}
     const left = loaded ? (isOver ? loaded.crowd.most : (capacity ?? 0)) - loaded.crowd.taken : 0
     if (loaded && (loaded.place || left >= seats)) {
@@ -259,16 +260,14 @@ async function bookSlot(
   const isOver = whoseConflicts(engine, opened, input)
   const others = attendeeIds.filter((userId) => userId !== booker.userId)
   const { capacity } = row.settings
-  if (capacity !== null && capacity <= others.length) {
-    refuse({ code: "FULL", message: "That's more people than fit." })
-  }
   const wanted: NewBooking = {
     booker,
     additionalFields,
     idempotencyKey: input.idempotencyKey ?? null,
     request
   }
-  const seating: Seating = { startTime, isByStaff, hostId, seats: 1 + others.length, userId: booker.userId }
+  const readOwn = readOwnOf(engine, input, { userId: booker.userId, orgId: row.orgId })
+  const seating: Seating = { startTime, isByStaff, hostId, seats: 1 + others.length, readOwn }
   const picking: Picking = { startTime, isByStaff, hostId, isOver, looks: 0 }
 
   /** Finds an event to join, or picks hosts for a new one. */
@@ -277,6 +276,10 @@ async function bookSlot(
     const joined = await pickSeat(engine, found, seating, false)
     if (joined) {
       return { joined }
+    }
+    // An event that's there already keeps its own seats, also when its event type has fewer now.
+    if (capacity !== null && capacity <= others.length) {
+      refuse({ code: "FULL", message: "That's more people than fit." })
     }
     try {
       // With a full event at that time, a host lets them into that one rather than have two at once.

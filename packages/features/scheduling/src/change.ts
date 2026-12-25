@@ -261,11 +261,12 @@ async function wasBeaten({ engine, claims }: Draft): Promise<boolean> {
 
 /** How long a change keeps trying when others get there first, in milliseconds. */
 const patience = 10_000
-const longestWait = 400
+const longestWait = 1000
 
 /**
  * Works a change out and saves it. When another one got there first, it's worked out again from what's there now, after
- * a short random wait, so many people who want the same thing don't all try again at once.
+ * a random wait, so many people who want the same thing don't all try again at once. It's as long as a few tries take,
+ * which is longer when there are more of them, or when the database is slow.
  */
 export async function makeChange<Result>(
   engine: Engine,
@@ -273,7 +274,8 @@ export async function makeChange<Result>(
   by?: Draft["by"]
 ): Promise<Result> {
   const started = performance.now()
-  for (let attempt = 1; ; attempt += 1) {
+  for (;;) {
+    const began = performance.now()
     const draft = newDraft(engine, by)
     const result = await work(draft)
     if (isEmpty(draft)) {
@@ -288,7 +290,9 @@ export async function makeChange<Result>(
       if (performance.now() - started > patience) {
         throw new SchedulingError("CONFLICT", "Too many people are changing this at once. Try again.", { cause: error })
       }
-      await new Promise((resolve) => setTimeout(resolve, Math.random() * Math.min(longestWait, 20 * 2 ** attempt)))
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.random() * Math.min(longestWait, (performance.now() - began) * 10))
+      )
       continue
     }
     await finish(draft)

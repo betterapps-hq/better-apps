@@ -3,6 +3,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router"
 import { useState, type FormEvent } from "react"
 import { TextField } from "../components/TextField"
 import { authRequest } from "../session/authRequest"
+import { createOrganization } from "../session/createOrganization"
 import { SignInFrame } from "../session/SignInFrame"
 import { getViewer } from "../session/viewer.functions"
 
@@ -18,25 +19,14 @@ export const Route = createFileRoute("/sign-up")({
   component: SignUp
 })
 
-/** A short name for a studio's addresses, with a few random letters so two studios can share a name. */
-function slugOf(studio: string): string {
-  const base = studio
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
-  return `${base || "studio"}-${crypto.randomUUID().slice(0, 4)}`
-}
-
 function SignUp() {
   const loaded = Route.useLoaderData()
   const [hasAccount, setHasAccount] = useState(loaded.hasAccount)
-  const action = hasAccount ? "Create studio" : "Create account"
+  const action = hasAccount ? "Create organization" : "Create account"
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [studio, setStudio] = useState("")
+  const [organization, setOrganization] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [isBusy, setBusy] = useState(false)
 
@@ -48,7 +38,7 @@ function SignUp() {
       }
       setHasAccount(true)
     }
-    return authRequest("organization/create", { name: studio, slug: slugOf(studio) })
+    return createOrganization(organization)
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -69,7 +59,7 @@ function SignUp() {
 
   return (
     <SignInFrame
-      title={hasAccount ? "Name your studio" : "Create your account"}
+      title={hasAccount ? "Name your organization" : "Create your account"}
       about="Take bookings for lessons, calls and classes."
     >
       <form onSubmit={(event) => void handleSubmit(event)}>
@@ -99,13 +89,13 @@ function SignUp() {
             </>
           )}
           <TextField
-            label="Studio name"
+            label="Organization name"
             autoComplete="organization"
             hint="People see it on your booking pages."
             maxLength={80}
             required
-            value={studio}
-            onChange={setStudio}
+            value={organization}
+            onChange={setOrganization}
           />
           {error && <FieldError role="alert">{error}</FieldError>}
           <div className="stack gap-3">

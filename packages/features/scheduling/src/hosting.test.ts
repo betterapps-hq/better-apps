@@ -331,6 +331,22 @@ describe("swapping a host", () => {
     expect(await times(test, id)).toEqual(["10:00", "11:00"])
   })
 
+  it("says what a new host's own calendar has at that time, and not what it has of the event itself", async () => {
+    const busy = ["ann", "ben"].map((userId) => ({
+      userId,
+      startTime: at("2027-01-05T09:00"),
+      endTime: at("2027-01-05T10:00")
+    }))
+    let hasCalendar = false
+    const test = await setupTeam(nineToTwelve, { getBusyTimes: () => (hasCalendar ? busy : []) })
+    const { eventId } = await bookAt(test, await openTeam(test, hostedBy("ann")), "09:00")
+    // From now on the app gives scheduling Ann's calendar, which has this event, and Ben's, which has another.
+    hasCalendar = true
+    const update = { eventId, hosts: hostedBy("ann", "ben"), startTime: at("2027-01-05T09:30") }
+    const { overlaps } = await test.api.updateEvent(update, test.as("ada"))
+    expect(overlaps).toMatchObject([{ userId: "ben", eventId: null, startTime: busy[1]!.startTime }])
+  })
+
   it("lets a host take someone off, and only a manager add someone", async () => {
     const { test, eventId, ada } = await booked()
     await test.api.updateEvent({ eventId, hosts: hostedBy("ann", "ben", "cat") }, ada)

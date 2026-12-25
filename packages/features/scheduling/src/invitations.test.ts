@@ -368,6 +368,18 @@ describe("people who come along with a booking", () => {
     checkEverything(test)
   })
 
+  it("fit in the seats of the event that's there, also when its event type has fewer now", async () => {
+    const { test, eventTypeId, book, isOpen } = await open({ capacity: 3 })
+    await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
+    await test.api.updateEventType({ eventTypeId, capacity: 1 })
+    expect(await isOpen(["priya"])).toBe(true)
+    expect(await isOpen(["priya"], eleven)).toBe(false)
+    expect(await refusal(book(["priya"], { startTime: eleven }))).toBe("FULL")
+    const { events } = await book(["priya"])
+    expect(events[0]).toMatchObject({ coming: 3, seatsLeft: 0 })
+    checkEverything(test)
+  })
+
   it("have to be free for all of an event that a host made longer", async () => {
     const { test, book, isOpen } = await open({ capacity: 4 })
     const { events } = await book([])
@@ -489,14 +501,17 @@ describe("people who come along with a booking", () => {
     checkEverything(test)
   })
 
-  it("keep the one place they have where the booking moves to", async () => {
-    const { test, eventTypeId, book } = await open({ capacity: 4 })
+  it("keep the one place they have where the booking moves to, also when that has one seat left", async () => {
+    const { test, eventTypeId, book } = await open({ capacity: 3 })
     const later = await test.api.book({ eventTypeId, startTime: eleven, attendeeIds: ["priya"] }, test.as("theo"))
     const { booking, events } = await book(["priya"])
     const eventId = events[0]!.id
+    const asked = { eventTypeId, ...tuesday, bookingId: booking.id, eventId }
+    const { slots } = await test.api.getAvailability(asked, test.as("maya"))
+    expect(slots).toContainEqual(expect.objectContaining({ startTime: eleven, seatsLeft: 1 }))
     const move = { bookingId: booking.id, eventId, startTime: eleven }
     const moved = await test.api.rescheduleBooking(move, test.as("maya"))
-    expect(moved.events[0]).toMatchObject({ id: later.events[0]!.id, coming: 3, seatsLeft: 1 })
+    expect(moved.events[0]).toMatchObject({ id: later.events[0]!.id, coming: 3, seatsLeft: 0 })
     const { attendees } = await test.api.listAttendees({ eventId: later.events[0]!.id }, test.as("ann"))
     expect(attendees.map(({ userId }) => userId).sort()).toEqual(["maya", "priya", "theo"])
     checkEverything(test)
@@ -592,7 +607,9 @@ describe("the people in an event", () => {
     await test.api.cancelEvent({ eventId }, maya)
     expect((await list({ status: "cancelled" })).attendees).toHaveLength(7)
     expect((await list({ status: "confirmed" })).attendees).toEqual([])
-    expect((await list()).counts?.status).toEqual({ confirmed: 0, pending: 0, invited: 0, declined: 0, cancelled: 7 })
+    const { attendees: left, counts } = await list()
+    expect(left).toEqual([])
+    expect(counts?.status).toEqual({ confirmed: 0, pending: 0, invited: 0, declined: 0, cancelled: 7 })
   })
 
   it("don't have a request that ran out, before that's saved", async () => {
@@ -604,6 +621,28 @@ describe("the people in an event", () => {
     const { attendees, counts } = await list()
     expect(attendees).toEqual([])
     expect(counts?.status.pending).toBe(0)
+  })
+
+  it("can be asked, or ask again, once a request ran out and before that's saved", async () => {
+    const test = setup()
+    const settings = { isPublic: true, requiresConfirmation: true, confirmWithin: 60 }
+    const { eventId, invite, list } = await openClass(test, settings)
+    const sam = test.as("sam")
+    await test.api.book({ eventId, ...visitor }, guest)
+    await test.api.book({ eventId }, sam)
+    expect((await invite([{ email: visitor.email }])).bookings).toEqual([])
+    vi.setSystemTime(at("2027-01-04T09:00"))
+    expect((await test.api.getEvent({ eventId }, sam)).viewer).toMatchObject({ bookingId: null, canBook: true })
+    const { bookings, refs } = await invite([{ email: visitor.email }])
+    expect(bookings).toMatchObject([{ status: "invited" }])
+    const again = await test.api.book({ eventId }, sam)
+    expect(again.booking.status).toBe("pending")
+    // The timers of the first two end those, and leave the new ones alone.
+    await test.app.deliverEvents()
+    expect((await test.api.getBooking(refs[0]!, guest)).booking.status).toBe("invited")
+    expect((await test.api.getEvent({ eventId }, sam)).viewer.bookingId).toBe(again.booking.id)
+    expect((await list()).counts?.status).toMatchObject({ invited: 1, pending: 1, declined: 2 })
+    checkEverything(test)
   })
 
   describe("who came", () => {
