@@ -26,7 +26,7 @@ function nextRange([, end]: TimeRange): TimeRange | null {
 
 /** One day of the week: whether someone can be booked, and up to two parts of the day when they can. */
 export function DayHours({ name, ranges, onChange, isDisabled }: DayHoursProps) {
-  const firstButton = useRef<HTMLButtonElement>(null)
+  const dayHours = useRef<HTMLDivElement>(null)
   const [first] = ranges
   const next = first && nextRange(first)
   return (
@@ -38,7 +38,7 @@ export function DayHours({ name, ranges, onChange, isDisabled }: DayHoursProps) 
         onCheckedChange={(isOn) => onChange(isOn ? [usualHours] : [])}
       />
       <span className="day-name">{name}</span>
-      <div className="day-ranges">
+      <div ref={dayHours} className="day-ranges">
         {ranges.map((range, index) => (
           // The hours have nothing but their place to tell them apart.
           <div key={index} className="row">
@@ -53,14 +53,13 @@ export function DayHours({ name, ranges, onChange, isDisabled }: DayHoursProps) 
             {!isDisabled &&
               (ranges.length > 1 ? (
                 <Button
-                  ref={index === 0 ? firstButton : undefined}
                   className="remove-hours"
                   variant="ghost"
                   size="icon-sm"
                   aria-label={`Remove ${formatTimes(...range)} on ${name}`}
                   onClick={() => {
-                    // The first button stays, so the keyboard keeps its place on this day.
-                    firstButton.current?.focus()
+                    // The day's first list stays, so the keyboard keeps its place.
+                    dayHours.current?.querySelector("button")?.focus()
                     onChange(ranges.filter((other) => other !== range))
                   }}
                 >
@@ -69,7 +68,6 @@ export function DayHours({ name, ranges, onChange, isDisabled }: DayHoursProps) 
               ) : (
                 next && (
                   <Button
-                    ref={firstButton}
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`Add hours on ${name}`}
