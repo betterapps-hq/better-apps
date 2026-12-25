@@ -182,6 +182,21 @@ describe("a resource", () => {
     checkEverything(test)
   })
 
+  it("can't be deleted between two dates of a class with no end", async () => {
+    const app = setup({ limits: { daysPlannedAhead: 7 } }) as TestApp
+    const { test, api, maya, ada, hallA, make } = await openClub(app)
+    const recurrence = "FREQ=WEEKLY;INTERVAL=3"
+    const { seriesId } = await make("2027-01-05T10:00", [hallA], { recurrence })
+    await test.goTo(at("2027-01-05T07:00"))
+    await test.goTo(at("2027-01-06T12:00"))
+    expect(await refusal(api.deleteResource({ resourceId: hallA }))).toBe("CONFLICT")
+    const { events } = await api.listEvents({ seriesId: seriesId! }, ada)
+    expect(events).toMatchObject([{ startTime: at("2027-01-26T10:00"), resourceIds: [hallA] }])
+    await api.cancelSeries({ seriesId: seriesId! }, maya)
+    await api.deleteResource({ resourceId: hallA })
+    checkEverything(test)
+  })
+
   it("keeps its location's hours from being deleted", async () => {
     const { api, scheduleId, hallA, hallB, openLocation } = await openClub()
     expect(await whyNot(api.deleteSchedule({ scheduleId }))).toMatchObject({

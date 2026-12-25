@@ -904,7 +904,8 @@ meanwhile. One that a host or manager makes with `person` is confirmed at once, 
 - **Each date is an event of its own**, with its own attendees and hosts.
 - **Without `COUNT` or `UNTIL`, it goes on.** A year of dates is on the calendar at any time, or what the app sets as
   `daysPlannedAhead`, and the rest are added as time passes. One that starts later than that has only its first date
-  until then.
+  until then. The next date is always there, however far ahead it is, so a class that goes on never looks like it's
+  over.
 - **It keeps its local time.** A class at 18:00 in London stays at 18:00 when the clocks change. An appointment that
   repeats keeps the local time of its host's schedule, or the first host's when there are several.
 - **A date that doesn't exist is skipped**, as the standard says, such as the 31st in April, or 1:30 on the night the

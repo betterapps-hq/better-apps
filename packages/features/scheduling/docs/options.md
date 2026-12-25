@@ -235,7 +235,7 @@ export type SchedulingLimits = {
   daysPerSearch: number // 62, the days in one `getAvailability` call
   peoplePerSearch: number // 20, the people in `attendeeIds`, or in `userIds`
   datesPerSeries: number // 365, the dates in a series that ends
-  daysPlannedAhead: number // 365, how far ahead a series with no end has its dates on the calendar
+  daysPlannedAhead: number // 365, how far ahead a series with no end has its dates on the calendar, and at least the next one
   peoplePerEvent: number // 1000
   peoplePerWaitlist: number // 1000
   peoplePerCall: number // 100, the people marked, invited or added, or whose keys are read, in one call

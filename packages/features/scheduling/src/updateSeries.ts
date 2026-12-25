@@ -472,8 +472,8 @@ export async function updateSeries(
     endDates(draft, ended, reason)
     const more = await addMore(draft, opened, planned)
     const taken = await overlapsOfResources(draft, allowConflicts)
-    setSeriesTimer(draft, series)
     await settleSeries(draft)
+    setSeriesTimer(draft, series)
     const waitedFor = changes.filter(({ isWaitedFor }) => isWaitedFor).map(({ date }) => date.event.id)
     if (series.bookedAsWhole) {
       draft.waitedFor.classes.set(series.id, loaded)

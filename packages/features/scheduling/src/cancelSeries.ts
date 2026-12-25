@@ -36,8 +36,8 @@ export async function cancelSeries(
         changeSeries(draft, series, plan)
       }
       logSeries(draft, series, "cancelled")
-      setSeriesTimer(draft, series)
       await settleSeries(draft)
+      setSeriesTimer(draft, series)
       await tellCancelled(draft, { loaded, directory, reason }, ending, { waiting, isOver: !ahead.some(isOn) })
       return {}
     }

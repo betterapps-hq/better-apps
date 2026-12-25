@@ -21,7 +21,7 @@ import {
 } from "./schema.js"
 import { tellExtended } from "./seriesDates.js"
 import { settleResources } from "./settleResources.js"
-import { setSeriesTimer, settleSeries } from "./settleSeries.js"
+import { lastToPlan, setSeriesTimer, settleSeries } from "./settleSeries.js"
 import { setTimer } from "./timers.js"
 
 /** What a series is made from. Its first date starts at `startTime`. */
@@ -167,14 +167,14 @@ export async function runSeriesTimer(
       return
     }
     const { series, crowd } = loaded
-    const { plannedUntil: after, timeZone } = series
+    const { plannedUntil: after } = series
     changeSeries(draft, series, { nextDueAt: null, updatedAt: series.updatedAt })
     if (crowd && crowd.late > 0) {
       send(draft, "waitlist.continue", { seriesId }, { isInternal: true })
     }
     const next = plannedDates(series, {
       after,
-      to: horizonOf(engine, timeZone),
+      to: lastToPlan(engine, series),
       most: engine.config.limits.daysPlannedAhead + 1
     })
     if (next.length === 0) {

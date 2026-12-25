@@ -133,7 +133,11 @@ export function seriesModel(
     if (rule.last !== null) {
       return
     }
-    const next = daysUntil(today() + daysPlannedAhead).filter((date) => date > rule.until)
+    const near = daysUntil(today() + daysPlannedAhead).filter((date) => date > rule.until)
+    // There's always one after today, however far ahead it is.
+    const isLeft = dates.some(({ isOn, start }) => isOn && dateAt(rule.timeZone, start) > today())
+    const later = daysOfRule().filter((date) => date > rule.until && date > today())
+    const next = isLeft || near.some((date) => date > today()) ? near : [...near, ...later.slice(0, 1)]
     for (const one of next) {
       // Nobody can be asked, so a date goes without a room that isn't free.
       for (const date of add([one])) {
