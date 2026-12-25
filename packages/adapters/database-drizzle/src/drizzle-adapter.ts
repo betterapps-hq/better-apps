@@ -296,13 +296,13 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   }
 
   // The values of an `in` or `not_in`, each its own parameter, or for a long list in SQLite one JSON text with them all.
-  function listed(column: Column, values: unknown[]): unknown[] | SQL {
+  function listed(column: Column, values: unknown[], each = sql`value`): unknown[] | SQL {
     if (provider !== "sqlite" || values.length <= maxSqliteListed) {
       return values
     }
     const bound = values.map((value) => (value === null ? null : column.mapToDriverValue(value)))
     const isPlain = bound.every((value) => value === null || typeof value === "string" || Number.isSafeInteger(value))
-    return isPlain ? sql`(select value from json_each(${JSON.stringify(bound)}))` : values
+    return isPlain ? sql`(select ${each} from json_each(${JSON.stringify(bound)}))` : values
   }
 
   function condition(table: Table, name: string, where: ColumnWhere, depth: number): SQL {
@@ -325,11 +325,11 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     switch (operator) {
       case "in":
         return insensitive
-          ? insensitiveInArray(column, value as string[])
+          ? insensitiveInArray(column, listed(column, value as string[], sql`LOWER(value)`) as string[] | SQL)
           : inArray(column, listed(column, value as unknown[]) as SQL)
       case "not_in":
         return insensitive
-          ? insensitiveNotInArray(column, value as string[])
+          ? insensitiveNotInArray(column, listed(column, value as string[], sql`LOWER(value)`) as string[] | SQL)
           : notInArray(column, listed(column, value as unknown[]) as SQL)
       case "contains":
       case "starts_with":

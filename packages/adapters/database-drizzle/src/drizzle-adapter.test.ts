@@ -976,20 +976,43 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       await add("a2", "a", 2, { body: "É'1", authorName: "Ada" })
       await add("b1", "b", 3, { body: "é'2" })
       const bodies = (count: number) => Array.from({ length: count }, (_, index) => `é'${index}`)
-      const mode = "insensitive"
       const page = { model: "comment", sortBy: byScore, limit: 2, offset: 0 }
       for (const count of [12, 47, 48, 49, 50, 51]) {
         const matchAny = bodies(count).map((value): Where[] => [{ field: "body", value: value.replace("é", "É") }])
         expect(ids(await adapter.findMany({ ...page, matchAny }))).toEqual(["a1", "a2"])
-        // Each of the two ways has the whole list twice.
-        const where: Where[] = [{ field: "body", operator: "in", value: ["É'1", ...bodies(count)], mode }]
+        // Each of the two ways has all of these twice. A list of four is still four values.
+        const other = bodies(count).flatMap((_, index, all): Where[] =>
+          index % 4 === 0
+            ? [{ field: "body", operator: "not_in", value: all.slice(index, index + 4).map((value) => `${value}!`) }]
+            : []
+        )
         const either: Where[][] = [
           [{ field: "authorName", value: "Ada" }],
           [{ field: "score", operator: "gt", value: 0 }]
         ]
-        const found = await adapter.findMany({ ...page, where, matchAny: either, distinct: "subjectId" })
+        const found = await adapter.findMany({ ...page, where: other, matchAny: either, distinct: "subjectId" })
         expect(ids(found)).toEqual(["a1", "b1"])
       }
+    })
+
+    it("takes a long list of long texts in any case", async () => {
+      await add("a1", "a", 1, { body: "HELLO" })
+      await add("a2", "a", 2, { body: "hello", authorName: "Ada" })
+      await add("b1", "b", 3, { body: "axb" })
+      const long = Array.from({ length: 51 }, (_, index) => `${index}${"x".repeat(30_000)}`)
+      const either: Where[][] = [[{ field: "authorName", value: "Ada" }], [{ field: "authorName", value: null }]]
+      const find = async (operator: "in" | "not_in", value: string[]) =>
+        ids(
+          await adapter.findMany({
+            model: "comment",
+            where: [{ field: "body", operator, value, mode: "insensitive" }],
+            matchAny: either,
+            sortBy: byScore,
+            distinct: "subjectId"
+          })
+        )
+      expect(await find("in", ["Hello", ...long])).toEqual(["a1"])
+      expect(await find("not_in", ["Hello", ...long])).toEqual(["b1"])
     })
 
     it("sorts by a field that some rows leave empty", async () => {

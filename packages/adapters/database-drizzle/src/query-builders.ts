@@ -202,26 +202,23 @@ function sqliteJsonValueIn(column: Column, path: string, values: readonly (strin
   return sql`(${sql.join(found, sql` OR `)})`
 }
 
+/** The values of a case-insensitive list. When they come from a query, that gives them in lower case. */
+const lowered = (values: readonly string[] | SQL): SQL =>
+  Array.isArray(values)
+    ? sql`(${sql.join(
+        values.map((value) => sql`LOWER(${value})`),
+        sql`, `
+      )})`
+    : sql`${values}`
+
 /** Case-insensitive IN for strings. */
-export function insensitiveInArray(column: Column, values: readonly string[]): SQL {
-  if (values.length === 0) {
-    return sql`false`
-  }
-  return sql`LOWER(${column}) IN (${sql.join(
-    values.map((value) => sql`LOWER(${value})`),
-    sql`, `
-  )})`
+export function insensitiveInArray(column: Column, values: readonly string[] | SQL): SQL {
+  return Array.isArray(values) && values.length === 0 ? sql`false` : sql`LOWER(${column}) IN ${lowered(values)}`
 }
 
 /** Case-insensitive NOT IN for strings. */
-export function insensitiveNotInArray(column: Column, values: readonly string[]): SQL {
-  if (values.length === 0) {
-    return sql`true`
-  }
-  return sql`LOWER(${column}) NOT IN (${sql.join(
-    values.map((value) => sql`LOWER(${value})`),
-    sql`, `
-  )})`
+export function insensitiveNotInArray(column: Column, values: readonly string[] | SQL): SQL {
+  return Array.isArray(values) && values.length === 0 ? sql`true` : sql`LOWER(${column}) NOT IN ${lowered(values)}`
 }
 
 /** Case-insensitive equality for strings. */
