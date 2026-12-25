@@ -18,6 +18,7 @@ import {
   type ReadOwn
 } from "./load.js"
 import { pagesOf } from "./pagesOf.js"
+import { hostIds } from "./places.js"
 import type { Range } from "./ranges.js"
 import { readResourceIds } from "./resourceLinks.js"
 import { attendeeModel, eventModel, type AttendeeRow, type EventRow } from "./schema.js"
@@ -45,14 +46,41 @@ export type Shared = {
   room: number
 }
 
+/** What an event has to have for someone to join it. What's left out doesn't matter to them. */
+export type Wanted = {
+  /** One of its hosts. */
+  hostId?: string | undefined
+  /** All of its hosts. */
+  hostIds?: readonly string[] | undefined
+  /** Everything it uses, such as its room. */
+  resourceIds?: readonly string[] | undefined
+}
+
+export const hasSame = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((id) => b.includes(id))
+
 /**
- * Finds the events of some event types that start in a stretch of time, or at some moments, and that several people can
- * book, the first made first. It takes three queries for a month as for a moment, since each finds its rows by event type and start.
+ * Whether an event is one that someone wants to join. It's asked when events are looked for, and again of the one they
+ * join once it's loaded, since a host can change it in between.
+ */
+export const isWanted = (
+  one: { hostIds: readonly string[]; resourceIds: readonly string[] },
+  { hostId, hostIds: all, resourceIds }: Wanted
+): boolean =>
+  (hostId === undefined || one.hostIds.includes(hostId)) &&
+  (all === undefined || hasSame(one.hostIds, all)) &&
+  (resourceIds === undefined || hasSame(one.resourceIds, resourceIds))
+
+/**
+ * Finds the events of some event types that start in a stretch of time, or at some moments, and that someone wants and
+ * several people can book, the first made first. It takes three queries for a month as for a moment, since each finds its
+ * rows by event type and start, and one more when it matters what they use.
  */
 export async function findShared(
   engine: Engine,
   eventTypeIds: readonly string[],
-  time: Range | { starts: readonly number[] }
+  time: Range | { starts: readonly number[] },
+  wanted: Wanted
 ): Promise<Shared[]> {
   const { db, now } = engine
   if (eventTypeIds.length === 0) {
@@ -91,6 +119,14 @@ export async function findShared(
   for (const host of hosts) {
     hostsOf.set(host.eventId, [...(hostsOf.get(host.eventId) ?? []), host])
   }
+  const resourceIdsOf =
+    wanted.resourceIds === undefined || events.length === 0
+      ? () => []
+      : await readResourceIds(
+          db,
+          "event",
+          events.map(({ id }) => id)
+        )
   return events
     .flatMap((event): Shared[] => {
       const theirs = hostsOf.get(event.id) ?? []
@@ -108,24 +144,8 @@ export async function findShared(
           ]
         : []
     })
+    .filter((one) => isWanted({ hostIds: one.hostIds, resourceIds: resourceIdsOf(one.event.id) }, wanted))
     .sort((a, b) => a.event.createdAt.getTime() - b.event.createdAt.getTime() || (a.event.id < b.event.id ? -1 : 1))
-}
-
-/** Leaves out the events that use anything else than these resources, when someone says which. */
-export async function usingOnly(
-  { db }: Engine,
-  shared: readonly Shared[],
-  resourceIds: readonly string[] | undefined
-): Promise<readonly Shared[]> {
-  if (resourceIds === undefined || shared.length === 0) {
-    return shared
-  }
-  const idsOf = await readResourceIds(
-    db,
-    "event",
-    shared.map(({ event }) => event.id)
-  )
-  return shared.filter(({ event }) => idsOf(event.id).join() === resourceIds.join())
 }
 
 /** How many more people can get into an event, or how many a host or manager can let in when it's full. */
@@ -138,9 +158,6 @@ export function isInWindow({ event }: Pick<Shared, "event">, asking: Asking): bo
   const start = event.startTime.getTime()
   return open !== null && start >= open.start && start < open.end
 }
-
-export const hasSameHosts = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((userId) => b.includes(userId))
 
 /** How many seats a booking takes when it moves: its own, and one for everyone who comes along with it. */
 export const seatsToMove = ({ crowd, place }: Pick<LoadedEvent, "crowd" | "place">, isAlone: boolean): number =>
@@ -176,13 +193,22 @@ export async function readAlreadyThere(
   }
 }
 
-/** Loads an event to join, with who's in it read after its number, and the place that someone has in it already. */
+/**
+ * Whether an event that was found is still on at that time, and still what someone wants. Everything about it was read
+ * after its number, so a change that comes later is refused.
+ */
+export const isStillWanted = (loaded: LoadedEvent, start: number, wanted: Wanted): boolean =>
+  loaded.event.status === "scheduled" &&
+  loaded.event.startTime.getTime() === start &&
+  isWanted({ hostIds: hostIds(loaded), resourceIds: loaded.resourceIds }, wanted)
+
+/** Loads an event to join, with who's in it and the place that someone has in it already. `null` when it changed. */
 export async function loadShared(
   engine: Engine,
   { event }: Pick<Shared, "event">,
+  wanted: Wanted,
   readOwn?: ReadOwn
 ): Promise<LoadedEvent | null> {
   const loaded = await loadEvent(engine, event.id, readOwn)
-  const isSame = loaded?.event.startTime.getTime() === event.startTime.getTime()
-  return loaded && isSame && loaded.event.status === "scheduled" ? loaded : null
+  return loaded && isStillWanted(loaded, event.startTime.getTime(), wanted) ? loaded : null
 }

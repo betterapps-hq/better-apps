@@ -50,7 +50,6 @@ import { requireStaff } from "./rules.js"
 import { attendeeModel, eventModel, logModel, type EventRow, type LogRow } from "./schema.js"
 import {
   findShared,
-  hasSameHosts,
   isInWindow,
   loadShared,
   readAlreadyThere,
@@ -105,15 +104,16 @@ async function findToJoin(
   engine: Engine,
   loaded: BookedEvent,
   start: number,
-  { seats, people, asking }: { seats: number; people: readonly Placed[]; asking: Asking }
+  moving: { seats: number; people: readonly Placed[]; asking: Asking }
 ): Promise<Joining | null> {
+  const { seats, people, asking } = moving
   const { event, booking } = loaded
   if (event.settings.capacity === null || event.eventTypeId === null) {
     return null
   }
-  const found = (await findShared(engine, [event.eventTypeId], { start, end: start + 1 })).filter(
-    (one) => one.event.id !== event.id && hasSameHosts(one.hostIds, hostIds(loaded))
-  )
+  const wanted = { hostIds: hostIds(loaded) }
+  const shared = await findShared(engine, [event.eventTypeId], { start, end: start + 1 }, wanted)
+  const found = shared.filter((one) => one.event.id !== event.id)
   if (found.length === 0) {
     return null
   }
@@ -132,13 +132,17 @@ async function findToJoin(
   if (!roomy) {
     return refuse({ code: "FULL", message: "That time is full. Pick another one." })
   }
-  const joined = await loadShared(engine, roomy, placesOfOne(engine, await accountOf(engine, booking)))
-  if (joined?.place) {
+  const joined = await loadShared(engine, roomy, wanted, placesOfOne(engine, await accountOf(engine, booking)))
+  if (!joined) {
+    // It's another host's by now, or at another time, so whoever moves looks again.
+    return findToJoin(engine, loaded, start, moving)
+  }
+  if (joined.place) {
     throw new SchedulingError("CONFLICT", "They already have a place at that time.")
   }
   const { isThere, isOnlyInvited, count } = (await readAlreadyThere(engine, [roomy.event.id], people))(roomy.event.id)
-  // It filled up or moved since it was found.
-  if (!joined || roomIn(joined, asking.allowConflicts === true) + count < seats) {
+  // It filled up since it was found.
+  if (roomIn(joined, asking.allowConflicts === true) + count < seats) {
     return refuse({ code: "FULL", message: "That time is full. Pick another one." })
   }
   return { joined, isThere, invitations: await readInvitationsOf(engine, joined, people.filter(isOnlyInvited)) }

@@ -35,7 +35,7 @@ import {
   type EventTypeHostRow,
   type EventTypeRow
 } from "./schema.js"
-import { findShared, hasSameHosts, isInWindow, readAlreadyThere, seatsToMove, usingOnly, type Shared } from "./seats.js"
+import { findShared, isInWindow, readAlreadyThere, seatsToMove, type Shared } from "./seats.js"
 import { toEventType } from "./views.js"
 
 /** Who hosts, by which of their schedules, and when they last had a turn. */
@@ -188,10 +188,10 @@ async function slotsToMove(
       readHostDays(engine, { orgId: event.orgId, hosts: refs }, whole, isAlone ? [event] : [])
     ),
     readPlacesOf(engine, loaded, whole, { isAlone }),
-    findShared(engine, hasSeats ? [eventTypeId] : [], time)
+    findShared(engine, hasSeats ? [eventTypeId] : [], time, { hostIds: hostIds(loaded) })
   ])
   const asking = { now: engine.now, isStaff: isStaff(standing) }
-  const others = shared.filter((one) => one.event.id !== event.id && hasSameHosts(one.hostIds, hostIds(loaded)))
+  const others = shared.filter((one) => one.event.id !== event.id)
   const seats = seatsToMove(loaded, isAlone)
   // Someone who comes along and is in one of them already takes no other seat there.
   const nearlyFull = seats > 1 ? others.filter((one) => one.seats < seats).map((one) => one.event.id) : []
@@ -236,7 +236,7 @@ async function slotsToBook(
       whole
     ),
     readDays(engine, userIds, whole),
-    findShared(engine, withSeats, time).then(async (found) => usingOnly(engine, found, resourceIds)),
+    findShared(engine, withSeats, time, { hostId, resourceIds }),
     attendeeIds.length === 0 ? null : readFree(engine, attendeeIds, whole),
     ...open.map(async ({ row, hosts }) =>
       membersAmong(
@@ -289,10 +289,7 @@ async function slotsToBook(
     return toSlots(bookable, {
       eventTypeId: row.id,
       starts: allFree ? starts.filter((start) => isWithin(allFree, { start, end: start + lasts })) : starts,
-      shared: shared.filter(
-        (one) =>
-          one.event.eventTypeId === row.id && (hostId === undefined || one.hostIds.includes(hostId)) && isFreeFor(one)
-      ),
+      shared: shared.filter((one) => one.event.eventTypeId === row.id && isFreeFor(one)),
       seats: 1 + others.length,
       seatsIn: (eventId) => {
         const hosting = eventId === null ? always : hostedBy.get(eventId)

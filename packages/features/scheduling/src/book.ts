@@ -31,7 +31,7 @@ import { giveTurns, hostIds } from "./places.js"
 import { isWithin } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import { endInTheWay } from "./requests.js"
-import { findShared, isInWindow, loadShared, roomIn, usingOnly, type Shared } from "./seats.js"
+import { findShared, isInWindow, loadShared, roomIn, type Shared, type Wanted } from "./seats.js"
 import { overlapsOfResources, refuseTaken } from "./settleResources.js"
 import {
   fewHosts,
@@ -116,9 +116,8 @@ async function readPicked(draft: Draft, eventType: OpenEventType, picking: Picki
 type Seating = {
   startTime: Date
   isByStaff: boolean
-  hostId: string | undefined
-  /** What it has to use, when whoever books says so. */
-  resourceIds: readonly string[] | undefined
+  /** The host and the resources it has to have, when whoever books says so. */
+  wanted: Wanted
   /** The people who come along. */
   others: readonly string[]
   /** Finds the place that whoever it's for has already. */
@@ -129,17 +128,14 @@ type Seating = {
 async function findAt(
   engine: Engine,
   { row }: OpenEventType,
-  { startTime, isByStaff, hostId, resourceIds }: Seating
+  { startTime, isByStaff, wanted }: Seating
 ): Promise<Shared[]> {
   if (row.settings.capacity === null) {
     return []
   }
   const start = startTime.getTime()
-  const found = await usingOnly(engine, await findShared(engine, [row.id], { start, end: start + 1 }), resourceIds)
-  return found.filter(
-    (one) =>
-      (hostId === undefined || one.hostIds.includes(hostId)) && isInWindow(one, { now: engine.now, isStaff: isByStaff })
-  )
+  const found = await findShared(engine, [row.id], { start, end: start + 1 }, wanted)
+  return found.filter((one) => isInWindow(one, { now: engine.now, isStaff: isByStaff }))
 }
 
 /**
@@ -149,7 +145,7 @@ async function findAt(
 async function pickSeat(
   engine: Engine,
   found: readonly Shared[],
-  { others, readOwn }: Seating,
+  { others, wanted, readOwn }: Seating,
   /** Whether a host or manager lets them in when it's full. */
   isOver: boolean
 ): Promise<LoadedEvent | null> {
@@ -163,7 +159,7 @@ async function pickSeat(
   const isFor = (one: Shared) => notAmong(hosting, one.hostIds).length === 0
   for (const one of [...theirs, ...open.filter(isFor), ...open.filter((one) => !isFor(one))]) {
     // One after the other, since the first is nearly always the one.
-    const loaded = await loadShared(engine, one, readOwn)
+    const loaded = await loadShared(engine, one, wanted, readOwn)
     if (loaded && (loaded.place || roomIn(loaded, isOver) >= seatsIn(hostIds(loaded)))) {
       return loaded
     }
@@ -190,7 +186,8 @@ async function bookSlot(
   const { capacity } = row.settings
   const team = teamOf(row.settings.availabilityMethod, opened.hosts)
   const always = alwaysIn(hostId === undefined ? team : withHost(team, hostId)).map(({ userId }) => userId)
-  const seating: Seating = { startTime, isByStaff, hostId, resourceIds: input.resourceIds, others, readOwn }
+  const asksFor: Wanted = { hostId, resourceIds: input.resourceIds }
+  const seating: Seating = { startTime, isByStaff, wanted: asksFor, others, readOwn }
   const picking: Picking = { startTime, isByStaff, hostId, resourceIds, isOver, looks: 0 }
 
   /** Finds an event to join, or picks hosts for a new one. */
