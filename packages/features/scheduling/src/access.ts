@@ -528,7 +528,13 @@ export async function seenBookings(engine: Engine, ids: readonly string[], orgId
 /** Whether the app's rules let someone book an event they can see. */
 export async function canBookEvent(
   { config, actor }: Engine,
-  { loaded, directory, standing }: Omit<OpenEvent, "canBook">
+  {
+    loaded,
+    directory,
+    standing
+  }: Pick<OpenEvent, "loaded" | "directory"> & {
+    standing: Pick<Standing, "isHost" | "isManager">
+  }
 ): Promise<boolean> {
   const { canBook } = config.options
   return isStaff(standing) || !canBook || (await canBook({ actor, event: toEvent(loaded, directory) })) === true

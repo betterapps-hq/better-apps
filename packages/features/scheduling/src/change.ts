@@ -165,6 +165,13 @@ export function logEvent(
   log(draft, `event:${event.id}:${lastNumber}`, { type, eventId: event.id, bookingId, details }, { isClaimed })
 }
 
+/** Takes a booking's next number, so two changes that are about several of its dates follow each other. */
+export function logBooking(draft: Draft, booking: BookingRow, type: string): void {
+  const lastNumber = booking.lastNumber + 1
+  change(draft, bookingModel, booking, { lastNumber })
+  log(draft, `booking:${booking.id}:${lastNumber}`, { type, bookingId: booking.id })
+}
+
 /** Takes a series' next number, so two changes to its dates or its rule follow each other. */
 export function logSeries(draft: Draft, series: SeriesRow, type: string): void {
   const lastNumber = series.lastNumber + 1
@@ -226,25 +233,32 @@ const largestMessage = 900_000
 
 const sizeOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
 
-/** A message with very many people, in parts that aren't too large. Each is about the same thing. */
+/** A message with very many people or events, in parts that aren't too large. Each is about the same thing. */
 function inParts(data: unknown): unknown[] {
-  const { people } = data as { people?: unknown }
-  if (!Array.isArray(people) || people.length < 2 || sizeOf(data) <= largestMessage) {
+  if (sizeOf(data) <= largestMessage) {
     return [data]
   }
-  const room = largestMessage - sizeOf({ ...(data as object), people: [] })
+  const lists = Object.entries(data as object).filter(([, list]) => Array.isArray(list) && list.length > 1)
+  const [longest] = lists
+    .map(([name, list]) => ({ name, list: list as unknown[], size: sizeOf(list) }))
+    .sort((a, b) => b.size - a.size)
+  if (!longest) {
+    return [data]
+  }
+  const { name, list } = longest
+  const room = largestMessage - sizeOf({ ...(data as object), [name]: [] })
   const parts: unknown[][] = []
   let left = 0
-  for (const person of people) {
-    const size = sizeOf(person) + 1
+  for (const one of list) {
+    const size = sizeOf(one) + 1
     if (parts.length === 0 || size > left) {
       parts.push([])
       left = room
     }
-    parts.at(-1)?.push(person)
+    parts.at(-1)?.push(one)
     left -= size
   }
-  return parts.map((part) => ({ ...(data as object), people: part }))
+  return parts.map((part) => ({ ...(data as object), [name]: part }))
 }
 
 /** Adds a message for the app, or an internal one for scheduling itself. */
@@ -270,8 +284,8 @@ function emitAll({ engine }: Draft, messages: readonly NewMessage[]): void {
 // Rows come after the ones they point to.
 const order = [seriesModel, bookingModel, eventModel]
 
-/** The rows in one statement. D1 takes 100 values in it, and what they change to takes some too. */
-const updatedAtOnce = 50
+/** The rows in one statement, which has their ids as one value. */
+const updatedAtOnce = 1000
 
 /** One statement for all the rows of a table that change to the same. */
 function toUpdates(updated: Draft["updated"]): WriteOperation[] {

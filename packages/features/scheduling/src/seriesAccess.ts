@@ -25,6 +25,8 @@ export type OpenSeries = {
   standing: Pick<Standing, "isHost" | "isManager">
   /** Whether the app's rules let the caller book it, while sign-up is open. */
   canBook: boolean
+  /** Whether only a link lets them see it. */
+  isByLink: boolean
 }
 
 export type ShownSeries = { series: EventSeries; viewer: Viewer }
@@ -45,7 +47,7 @@ async function standOf(engine: Engine, all: readonly LoadedSeries[], directory: 
         isManager: await canManage(engine, { series }, loaded.hostIds)
       }
       const isAllowed = isStaff(standing) || !canBook || (await canBook({ actor, series })) === true
-      return { loaded, directory, standing, canBook: isAllowed }
+      return { loaded, directory, standing, canBook: isAllowed, isByLink: false }
     })
   )
 }
@@ -185,7 +187,8 @@ export async function openSeries(engine: Engine, seriesId: string): Promise<Open
   const allowed = canBookWhenShared
     ? await Promise.all(shares.map(async (share) => canBookWhenShared({ actor, share, series })))
     : []
-  return { ...opened!, standing: { isHost: false, isManager: false }, canBook: allowed.includes(true) }
+  const canBook = allowed.includes(true)
+  return { ...opened!, standing: { isHost: false, isManager: false }, canBook, isByLink: true }
 }
 
 export async function getSeries(

@@ -1,7 +1,7 @@
 // Bookings that wait for a host to say yes. One holds everyone's time until its `answerBy`, and is over at that moment.
 // Its timer only saves that, unless a change that needs the time gets there first.
 import { rowsInTheWay, type HostDays } from "./availability.js"
-import { changeEvent, logEvent, makeChange, send, type Draft } from "./change.js"
+import { changeEvent, changePlace, logBooking, logEvent, makeChange, send, type Draft } from "./change.js"
 import { endPlaces } from "./endPlaces.js"
 import { findIn, isPresent, type Engine } from "./engine.js"
 import { loadBooking, loadHosts, peopleIn, readDirectory, type BookedEvent } from "./load.js"
@@ -18,21 +18,36 @@ function lastMoment({ startTime, settings: { confirmWithin } }: EventRow, now: D
     : new Date(Math.min(startTime.getTime(), now.getTime() + confirmWithin * minute))
 }
 
+/** A date to ask about, and how long the others in it need its hosts. */
+export type Asked = { loaded: BookedEvent; others: Hold }
+
 /**
- * Asks a host to confirm someone's place at the time the event has now, and sets the timer that ends it. Its hosts keep
- * their time that long, or longer when `others` in it need them to.
+ * Asks a host to confirm someone's places at the times their events have now, along with the dates of the booking that
+ * still `wait`, and sets the timers that end it. The hosts of each keep their time that long, or longer when others in
+ * it need them to.
  */
-export function askHost(draft: Draft, loaded: BookedEvent, others: Hold): void {
-  const answerBy = lastMoment(loaded.event, draft.engine.now)
-  setPlace(draft, loaded, loaded.place, {
-    status: "pending",
-    requestId: crypto.randomUUID(),
-    answerBy,
-    endedBy: null,
-    endedById: null
-  })
-  holdHosts(draft, loaded, others instanceof Date && others < answerBy ? answerBy : (others ?? answerBy))
-  send(draft, "request.expire", { bookingId: loaded.booking.id }, { availableAt: answerBy, isInternal: true })
+export function askHosts(draft: Draft, asked: readonly Asked[], waiting: readonly BookedEvent[] = []): void {
+  const requestId = crypto.randomUUID()
+  const ends = new Set<number>()
+  for (const { loaded, others } of asked) {
+    const answerBy = lastMoment(loaded.event, draft.engine.now)
+    setPlace(draft, loaded, loaded.place, { status: "pending", requestId, answerBy, endedBy: null, endedById: null })
+    holdHosts(draft, loaded, others instanceof Date && others < answerBy ? answerBy : (others ?? answerBy))
+    ends.add(answerBy.getTime())
+  }
+  waiting.forEach(({ place }) => changePlace(draft, place, { requestId }))
+  const [first] = asked
+  if (!first) {
+    return
+  }
+  const { booking } = first.loaded
+  if (asked.length + waiting.length > 1) {
+    logBooking(draft, booking, "asked")
+  }
+  for (const time of ends) {
+    const availableAt = new Date(time)
+    send(draft, "request.expire", { bookingId: booking.id }, { availableAt, isInternal: true })
+  }
 }
 
 /** Gives someone their place. Its hosts keep their time for good then. */

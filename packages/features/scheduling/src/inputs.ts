@@ -285,7 +285,9 @@ export function createInputs(limits: SchedulingLimits) {
       .strictObject({
         eventTypeId: id.optional(),
         eventId: id.optional(),
+        seriesId: id.optional(),
         startTime: eventTime.optional(),
+        skipTaken: z.boolean().optional(),
         hostId: id.optional(),
         attendeeIds,
         name: personName.optional(),
@@ -296,17 +298,22 @@ export function createInputs(limits: SchedulingLimits) {
         allowConflicts,
         idempotencyKey: z.string().min(16, "Use a random key, such as a UUID.").max(200).optional()
       })
-      .refine(({ eventTypeId, eventId }) => (eventTypeId === undefined) !== (eventId === undefined), {
-        message: "Book either an `eventTypeId` or an `eventId`.",
-        path: ["eventTypeId"]
-      })
+      .refine(
+        ({ eventTypeId, eventId, seriesId }) =>
+          [eventTypeId, eventId, seriesId].filter((value) => value !== undefined).length === 1,
+        { message: "Book one of an `eventTypeId`, an `eventId` and a `seriesId`.", path: ["eventTypeId"] }
+      )
       .refine(({ eventTypeId, startTime }) => eventTypeId === undefined || startTime !== undefined, {
         message: "Say which slot with its `startTime`.",
         path: ["startTime"]
       })
+      .refine(({ seriesId, startTime }) => seriesId === undefined || startTime === undefined, {
+        message: "This books every date that's left. To book one of them, use its `eventId`.",
+        path: ["startTime"]
+      })
       .refine(
-        ({ eventId, hostId, attendeeIds: others }) =>
-          eventId === undefined || (hostId === undefined && others === undefined),
+        ({ eventTypeId, hostId, attendeeIds: others }) =>
+          eventTypeId !== undefined || (hostId === undefined && others === undefined),
         { message: "An event already has its hosts. To add others, invite them.", path: ["eventId"] }
       ),
     getBooking: z.strictObject(booking),

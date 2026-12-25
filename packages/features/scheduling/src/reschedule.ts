@@ -42,7 +42,7 @@ import {
 import { isSameProposal, proposedIn, readProposal, toProposed } from "./proposal.js"
 import type { Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
-import { askHost, confirmPlace, endInTheWay } from "./requests.js"
+import { askHosts, confirmPlace, endInTheWay } from "./requests.js"
 import { requireStaff } from "./rules.js"
 import { attendeeModel, eventModel, logModel, type BookingRow, type EventRow, type LogRow } from "./schema.js"
 import {
@@ -276,8 +276,9 @@ async function move(
       const { event: there } = moved
       // A host agrees to a time by picking or proposing it.
       const needsAnswer = there.settings.requiresConfirmation && !isStaffAsking && !isProposed
+      const waiting = opened.events.filter((one) => one !== loaded && one.place.status === "pending")
       if (needsAnswer) {
-        askHost(draft, moved, toJoin && holdOf(toJoin))
+        askHosts(draft, [{ loaded: moved, others: toJoin && holdOf(toJoin) }], waiting)
       } else {
         confirmPlace(draft, moved)
       }
@@ -290,7 +291,7 @@ async function move(
       logEvent(draft, there, "rescheduled", { bookingId: booking.id, details })
       setTimer(draft, there)
       opened.events[opened.events.indexOf(loaded)] = moved
-      tellMoved(draft, opened, { moved, before, status, needsAnswer, reason, people })
+      tellMoved(draft, opened, { moved, before, status, asked: needsAnswer ? [moved, ...waiting] : [], reason, people })
       return allowConflicts && !toJoin ? readOverlaps(engine, [{ event: there, time }], current) : []
     }
   })
@@ -300,7 +301,8 @@ type Told = {
   moved: BookedEvent
   before: { previousEventId: string; previousStartTime: Date; previousEndTime: Date }
   status: ReturnType<typeof statusBefore>
-  needsAnswer: boolean
+  /** The dates that a host has to say yes to now. */
+  asked: readonly BookedEvent[]
   reason: string | null
   people: readonly Placed[]
 }
@@ -308,7 +310,7 @@ type Told = {
 function tellMoved(draft: Draft, opened: OpenBooking, told: Told): void {
   const { engine } = draft
   const { directory, booking } = opened
-  const { moved: loaded, before, status, needsAnswer, reason } = told
+  const { moved: loaded, before, status, asked, reason } = told
   const along = told.people.map((one) => as(loaded, one))
   const isNewStatus = toPlaceStatus(loaded).status !== status.previousStatus
   send(draft, "booking.updated", {
@@ -321,8 +323,9 @@ function tellMoved(draft: Draft, opened: OpenBooking, told: Told): void {
     reason,
     rescheduledBy: toEndedBy(directory, booking, draft.by.changedBy, draft.by.userId)
   })
-  if (needsAnswer) {
-    send(draft, "booking.requested", aboutBooking(engine, opened, directory, [{ loaded, before: {} }]))
+  if (asked.length > 0) {
+    const events = asked.map((date) => ({ loaded: date, before: {} }))
+    send(draft, "booking.requested", aboutBooking(engine, opened, directory, events))
   } else if (status.previousStatus === "pending" || status.previousStatus === "declined") {
     send(draft, "booking.confirmed", aboutBooking(engine, opened, directory, [{ loaded, before: status }]))
   }

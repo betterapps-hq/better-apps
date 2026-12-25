@@ -3,18 +3,18 @@ import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields.
 import { placesOf } from "./alreadyIn.js"
 import { teamAt, readOverlaps, withBreaks, type Host } from "./availability.js"
 import {
-  aboutNew,
   answerWith,
   findFirst,
   fingerprint,
   placeBooker,
   readBooker,
+  sendNew,
   whoBooks,
   type Booked,
   type BookInput,
   type NewBooking
 } from "./booker.js"
-import { logEvent, makeChange, send, type Draft } from "./change.js"
+import { logEvent, makeChange, type Draft } from "./change.js"
 import type { Config } from "./config.js"
 import { engineOf, isPresent, type Context, type Engine } from "./engine.js"
 import { refuseInput, SchedulingError } from "./errors.js"
@@ -22,7 +22,8 @@ import { isOpenNow, isStaffOf, openEventType, readHosts, type OpenEventType } fr
 import { freeRanges } from "./freeTimes.js"
 import { bookableAs, readHostDays, requireBooking } from "./getAvailability.js"
 import { sizeOf, teamOf, withHost } from "./hosting.js"
-import { joinEvent, joinPlace, readOwnOf, sayYes } from "./joinEvent.js"
+import { joinEvent, joinPlaces, readOwnOf, sayYes } from "./joinEvent.js"
+import { joinSeries } from "./joinSeries.js"
 import {
   withBookings,
   as,
@@ -323,7 +324,7 @@ async function bookSlot(
           const message = "Whoever this is for has a place then already. Invite the others to that event instead."
           refuse({ code: "CONFLICT", message })
         }
-        return { loaded: await joinPlace(draft, joined, wanted), overlaps: [] }
+        return { loaded: await joinPlaces(draft, [joined], wanted), overlaps: [] }
       }
       // A host can have made the event longer than its event type says.
       const taken = joined ? { start: joined.event.startTime.getTime(), end: joined.event.endTime.getTime() } : time
@@ -349,11 +350,10 @@ async function bookSlot(
         )
       // The ones who attend every time had a turn too, for when that changes.
       giveTurns(draft, hosts)
-      const booked = placeBooker(draft, event, wanted, {
-        isNew: hosts.length > 0,
-        // A host who books for someone else has agreed by doing that.
-        isRequest: event.event.settings.requiresConfirmation && !isForPerson
-      })
+      // A host who books for someone else has agreed by doing that.
+      const isRequest = event.event.settings.requiresConfirmation && !isForPerson
+      const [placed] = placeBooker(draft, [{ loaded: event, isNew: hosts.length > 0, isRequest }], wanted)
+      const booked = placed!
       const attending = hostIds(booked)
       const directory = await readDirectory(engine, attending)
       const along = placeOthers(
@@ -363,8 +363,7 @@ async function bookSlot(
         { known, placeOf }
       )
       setTimer(draft, booked.event)
-      const { loaded, type, data } = aboutNew(engine, booked, directory, along)
-      send(draft, type, data)
+      const loaded = sendNew(draft, [booked], directory, along)
       const isOverSomething = allowConflicts && hosts.length > 0
       return {
         loaded,
@@ -377,7 +376,7 @@ async function bookSlot(
 
 export async function book(config: Config, context: Context, asked: BookInput): Promise<Booked> {
   const engine = engineOf(config, context)
-  const { eventId, eventTypeId, startTime, person, idempotencyKey } = asked
+  const { eventId, eventTypeId, seriesId, startTime, person, idempotencyKey } = asked
   const isForPerson = person !== undefined
   const request = idempotencyKey === undefined ? null : await fingerprint(engine, asked)
   const readFirst = async () => (request && idempotencyKey ? findFirst(engine, idempotencyKey, request) : null)
@@ -385,11 +384,15 @@ export async function book(config: Config, context: Context, asked: BookInput): 
   if (first) {
     return answerWith(engine, first, { isForPerson })
   }
-  const making =
-    eventTypeId !== undefined && startTime !== undefined
+  const make = async () => {
+    if (seriesId !== undefined) {
+      return joinSeries(engine, { ...asked, seriesId }, { readFirst, request })
+    }
+    return eventTypeId !== undefined && startTime !== undefined
       ? bookSlot(engine, { ...asked, eventTypeId, startTime }, { readFirst, request })
       : joinEvent(engine, { ...asked, eventId: eventId ?? "" }, { readFirst, request })
-  const made = await making.catch(async (error: unknown) => {
+  }
+  const made = await make().catch(async (error: unknown) => {
     // The other one can also have the time already.
     const again = await readFirst()
     if (!again) {

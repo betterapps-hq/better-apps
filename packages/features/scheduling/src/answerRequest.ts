@@ -1,6 +1,6 @@
 import { isStaff, type ShownBooking } from "./access.js"
 import { changeOpened } from "./bookingChange.js"
-import { byStaff, logEvent, send } from "./change.js"
+import { byStaff, logBooking, logEvent, send } from "./change.js"
 import type { Config } from "./config.js"
 import { endPlaces } from "./endPlaces.js"
 import { engineOf, requireActor, type Context } from "./engine.js"
@@ -47,6 +47,9 @@ export async function answerRequest(
       }
       if (dates.length === 0) {
         return
+      }
+      if (opened.events.length > 1) {
+        logBooking(draft, opened.booking, "decided")
       }
       if (status === "declined") {
         await endPlaces(draft, [{ ...opened, dates }], { status, reason })

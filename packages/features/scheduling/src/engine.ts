@@ -112,8 +112,8 @@ export const isPresent = <Value>(value: Value | null | undefined): value is Valu
 
 export const unique = <Value>(values: Iterable<Value>): Value[] => [...new Set(values)]
 
-/** The values in one list. D1 takes 100 in a statement, and a query has a few besides the list. */
-export const listSize = 90
+/** The values in one list. Where a statement takes few values, as on D1, the adapter sends a list as one. */
+export const listSize = 1000
 
 /** The ids in a query for which of them someone can see. Each way to see something repeats them, and so do its values. */
 export const seenAtOnce = 15

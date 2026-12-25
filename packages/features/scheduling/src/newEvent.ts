@@ -91,6 +91,7 @@ export function addBooking(draft: Draft, fields: NewBooking): BookingRow {
     idempotencyKey: null,
     isInvited: false,
     additionalFields: null,
+    lastNumber: 0,
     createdAt: now,
     updatedAt: now,
     ...fields

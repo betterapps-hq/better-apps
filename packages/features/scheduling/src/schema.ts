@@ -180,6 +180,8 @@ export const schedulingSchema = {
       /** Whether a host asked them to come, and they didn't book it themselves. */
       isInvited: flag,
       additionalFields: optionalJson,
+      /** Taken by what's about several of its dates at once, such as a request. */
+      lastNumber: number,
       createdAt: date,
       updatedAt: date
     },
@@ -385,6 +387,7 @@ export type BookingRow = {
   timeZone: string | null
   isInvited: boolean
   additionalFields: Record<string, unknown> | null
+  lastNumber: number
   createdAt: Date
   updatedAt: Date
 }
