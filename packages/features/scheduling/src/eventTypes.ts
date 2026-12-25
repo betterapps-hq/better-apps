@@ -8,10 +8,10 @@ import {
   engineOf,
   findIn,
   isPresent,
+  listSize,
   membersAmong,
   orgOf,
   requireActor,
-  seenAtOnce,
   unique,
   type Context,
   type Engine
@@ -78,7 +78,7 @@ export async function seenEventTypes(engine: Engine, rows: readonly EventTypeRow
     unique(unsure.map(({ orgId }) => orgId)).map(async (orgId) => {
       const ids = unsure.filter((row) => row.orgId === orgId).map(({ id }) => id)
       const matchAny = await waysToSeeEventTypes(engine, orgId)
-      const pages = pagesOf(ids, seenAtOnce).map(async (value) =>
+      const pages = pagesOf(ids, listSize).map(async (value) =>
         engine.db.findMany<Pick<EventTypeRow, "id">>({
           model: eventTypeModel,
           where: [

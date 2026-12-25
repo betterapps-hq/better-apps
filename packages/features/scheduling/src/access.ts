@@ -1,7 +1,7 @@
 // Who can see and change events and bookings. A list and a page ask the same way, so they never disagree.
 import type { Where } from "better-apps"
 import { byStaff, type Draft } from "./change.js"
-import { findIn, isPresent, membersAmong, orgOf, seenAtOnce, seenByOneWay, type Engine } from "./engine.js"
+import { findIn, isPresent, listSize, membersAmong, orgOf, type Engine } from "./engine.js"
 import { notFound } from "./errors.js"
 import { hostedBy, ofEvent, seriesHostedBy, waysOf, withDate, type FilteredRows } from "./filters.js"
 import {
@@ -94,7 +94,7 @@ export function ownPlacesIn(engine: Engine, orgId: string | undefined): ReadOwn 
           ]
     const pages = pagesOf(
       events.map(({ id }) => id),
-      seenByOneWay
+      listSize
     )
     const found = await Promise.all(
       ways.flatMap((where) =>
@@ -489,17 +489,12 @@ async function findSeen<Row extends Record<string, unknown>>(
   if (matchAny.length === 0) {
     return []
   }
-  // A few are one query for every way at once, and many are one for each way, or it would have too many values for D1.
-  const asked =
-    ids.length <= Math.floor(seenAtOnce / Math.max(1, matchAny.length - 3))
-      ? [{ value: ids, ways: matchAny }]
-      : matchAny.flatMap((way) => pagesOf(ids, seenByOneWay).map((value) => ({ value, ways: [way] })))
   const found = await Promise.all(
-    asked.map(async ({ value, ways }) =>
+    pagesOf(ids, listSize).map(async (value) =>
       engine.db.findMany<Row>({
         model: modelOf[rows],
         where: [{ field, operator: "in", value }],
-        matchAny: ways,
+        matchAny,
         select: [field]
       })
     )

@@ -115,12 +115,6 @@ export const unique = <Value>(values: Iterable<Value>): Value[] => [...new Set(v
 /** The values in one list. Where a statement takes few values, as on D1, the adapter sends a list as one. */
 export const listSize = 1000
 
-/** The ids in a query for which of them someone can see. Each way to see something repeats them, and so do its values. */
-export const seenAtOnce = 15
-
-/** The ids in one query for a single way to see something, which has a few values of its own. */
-export const seenByOneWay = 75
-
 /** The rows whose field has any of these values, however many there are. */
 export async function findIn<Row extends Record<string, unknown>>(
   db: DatabaseAdapter,
