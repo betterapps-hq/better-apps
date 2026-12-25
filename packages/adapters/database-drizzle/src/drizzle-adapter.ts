@@ -275,12 +275,15 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       const found = root.select({ found: related }).from(other).where(matches) as unknown as SQL
       return sql`${column} in ${found}`
     }
-    return exists(
+    const isThere = exists(
       root
         .select({ found: sql`1` })
         .from(other)
         .where(and(eq(related, column), matches)) as unknown as SQL
     )
+    // Newer versions of SQLite turn an EXISTS into a join, which they run after every other condition, also after one
+    // that costs far more, such as the one that keeps the first row of each. The plus keeps it where it's written.
+    return provider === "sqlite" ? sql`+${isThere}` : isThere
   }
 
   // The values of an `in` or `not_in`, each its own parameter, or for a long list in SQLite one JSON text with them all.
