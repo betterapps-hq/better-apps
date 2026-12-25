@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Let other requests in while many events are delivered, such as on a Node server with SQLite",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

@@ -46,6 +46,12 @@ const maxBackoffMs = 60 * 60_000
 // emitting can't run forever. The rest wait for `deliverEvents`.
 const maxDeliveriesPerRun = 1000
 
+/**
+ * After how many milliseconds a run lets other work in. A database in the same process, such as SQLite in Node, answers
+ * at once, so a long run would otherwise keep every request to the server waiting until it's done.
+ */
+const longestTurn = 10
+
 function backoffMs(attempts: number): number {
   return Math.min(30_000 * 2 ** Math.max(attempts - 1, 0), maxBackoffMs)
 }
@@ -254,7 +260,12 @@ export function createOutbox(options: {
   async function deliver(ids: readonly string[], waitUntil?: WaitUntil): Promise<DeliveryReport> {
     const report: DeliveryReport = { delivered: 0, failed: 0 }
     const queue = [...ids]
+    let turnStarted = performance.now()
     for (let count = 0; queue.length > 0 && count < maxDeliveriesPerRun; count += 1) {
+      if (performance.now() - turnStarted > longestTurn) {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        turnStarted = performance.now()
+      }
       const id = queue.shift() as string
       try {
         queue.push(...(await deliverOne(id, report, waitUntil)))

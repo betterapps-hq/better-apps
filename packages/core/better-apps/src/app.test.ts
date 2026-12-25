@@ -670,6 +670,34 @@ describe("events", () => {
     expect(received).toEqual(["relayed"])
   })
 
+  it("lets other work in during a long run, also when nothing it does ever waits", async () => {
+    const last = 100
+    let step = 0
+    const chain = defineFeature({
+      id: "chain",
+      events: { step: defineEvent<null>() },
+      actions: { start: defineAction({ handler: ({ emit }) => emit("step", null) }) },
+      on: {
+        chain: {
+          step: (_, { emit }) => {
+            const started = performance.now()
+            while (performance.now() - started < 1) {
+              // Busy, the way a database in the same process is.
+            }
+            step += 1
+            return step < last ? emit("step", null) : undefined
+          }
+        }
+      }
+    })
+    const { app } = setup({ features: [chain] })
+    const run = app.api.chain.start()
+    const stepOfOtherWork = await new Promise<number>((resolve) => setTimeout(() => resolve(step), 0))
+    await run
+    expect(step).toBe(last)
+    expect(stepOfOtherWork).toBeLessThan(last)
+  })
+
   it.each([
     ["the call's actor and author", undefined, ada, { type: "user", userId: "ada" }],
     [
