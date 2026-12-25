@@ -413,6 +413,10 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(await find("seats", ["1", 2.5])).toEqual(["b", "c"])
       expect(await find("open", [false, 1])).toEqual(["b", "d"])
       expect(await find("open", ["true", 0])).toEqual([])
+      // More than Cloudflare D1 binds in one statement.
+      const many = Array.from({ length: 150 }, (_, index) => (index % 2 === 0 ? `level ${index}` : index + 100))
+      expect(await find("level", [...many, "beginner"])).toEqual(["a"])
+      expect(await find("seats", [...many, 2.5, true])).toEqual(["b"])
     })
 
     it("joins them with other conditions, also in writes", async () => {

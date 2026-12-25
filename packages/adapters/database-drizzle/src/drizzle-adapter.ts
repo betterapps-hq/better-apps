@@ -45,6 +45,7 @@ import {
   insensitiveNe,
   insensitiveNotInArray,
   jsonValueIn,
+  maxSqliteListed,
   sqliteTextMatch
 } from "./query-builders.js"
 
@@ -109,8 +110,6 @@ interface Database {
 
 // Cloudflare D1 binds at most 100 parameters per statement, so multi-row SQLite inserts stay under it.
 const maxSqliteParameters = 100
-// A longer list of values is one parameter in SQLite, since a statement can hold the same list several times.
-const maxSqliteListed = 4
 const maxRowsPerInsert = 1000
 
 const isJsonField = (type: unknown) => type === "json" || type === "string[]" || type === "number[]"

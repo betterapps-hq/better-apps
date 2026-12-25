@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "A database `where` can compare a value inside a `json` field with `path`, and another row with `matches`. `findMany` takes `matchAny`, for rows that match in any of several ways",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

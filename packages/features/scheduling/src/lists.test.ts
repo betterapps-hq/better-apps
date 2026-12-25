@@ -179,6 +179,29 @@ describe("listEvents", () => {
     expect(bookings.result.bookings).toHaveLength(1)
   })
 
+  it("takes as many values of the app's own fields as one call allows, within what Cloudflare D1 binds", async () => {
+    const test = setup({
+      data: { event: z.object({ room: z.string() }) },
+      additionalFields: z.object({ level: z.string() })
+    })
+    const { id: eventTypeId } = await openForBooking(test)
+    const level = { level: "Level 7" }
+    const { events } = await test.api.book(
+      { eventTypeId, startTime: dayAt(5), additionalFields: level, ...visitor },
+      guest
+    )
+    await test.api.updateEvent({ eventId: events[0]!.id, data: { room: "Room 7" } }, test.as("maya"))
+    const hundred = (name: string) => Array.from({ length: 100 }, (_, index) => `${name} ${index}`)
+    const limited = limitQueries(test.database)
+    const { result } = await limited(async () =>
+      test.api.listEvents({ data: { room: hundred("Room") } }, test.as("maya"))
+    )
+    expect(result.events).toHaveLength(1)
+    const additionalFields = { level: hundred("Level") }
+    const found = await limited(async () => test.api.listBookings({ additionalFields }, test.as("maya")))
+    expect(found.result.bookings).toHaveLength(1)
+  })
+
   it("takes as few queries for fifty events as for one", async () => {
     const test = setup()
     const { id: eventTypeId } = await openForBooking(test, { durationMinutes: 15 })
