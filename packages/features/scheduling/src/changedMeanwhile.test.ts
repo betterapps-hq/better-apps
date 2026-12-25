@@ -1,4 +1,4 @@
-// A host changes a class while someone is joining it. The change is made before each read of the call in turn, up to the
+// A host changes a class while someone is joining it, or while another host changes it. The change is made before each read of the call in turn, up to the
 // moment it's saved, so there's no moment left where it could slip through.
 import { describe, expect, it } from "vite-plus/test"
 import {
@@ -89,6 +89,39 @@ async function atEachMoment(scene: (club: Club) => Promise<{ isMade: boolean }>,
   // Fewer would mean that the change was never in between.
   expect(moment).toBeGreaterThan(8)
 }
+
+describe("a class that repeats", () => {
+  it("has the hosts and the hall of the last of two changes, and nothing of the one before", async () => {
+    await atEachMoment(async ({ test, api, ada, hallB, during }) => {
+      const hallC = (await api.createResource({ orgId: "acme" })).resource.id
+      const { seriesId } = await api.createEvent(
+        {
+          title: "Epee",
+          startTime: at("2027-01-06T10:00"),
+          durationMinutes: 60,
+          timeZone: "Europe/London",
+          recurrence: "FREQ=WEEKLY;COUNT=2",
+          hosts: hostedBy("ann"),
+          resourceIds: [hallB]
+        },
+        ada
+      )
+      const change = (userId: string, resourceId: string) =>
+        api.updateSeries({ seriesId: seriesId!, hosts: hostedBy(userId), resourceIds: [resourceId] }, ada)
+      const hallD = (await api.createResource({ orgId: "acme" })).resource.id
+      const { isMade } = await during(
+        () => change("ben", hallC),
+        () => change("cat", hallD)
+      )
+      const { series } = await api.getSeries({ seriesId: seriesId! }, ada)
+      const { events } = await api.listEvents({ seriesId: seriesId! }, ada)
+      const found = [series, ...events].map((one) => ({ hosts: hostsOf(one), resourceIds: one.resourceIds }))
+      expect(found).toEqual(found.map(() => ({ hosts: ["cat"], resourceIds: [hallD] })))
+      expect(test.errors).toEqual([])
+      return { isMade }
+    })
+  })
+})
 
 describe("a class that changes while someone joins it", () => {
   const toHallB = ({ api, ada, eventId, hallB }: Club) => api.updateEvent({ eventId, resourceIds: [hallB] }, ada)

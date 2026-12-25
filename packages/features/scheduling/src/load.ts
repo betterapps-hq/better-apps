@@ -379,22 +379,24 @@ export async function readSeriesHosts(
 }
 
 /**
- * Loads some series by their ids, in any order. Who's in a class as a whole is counted after its row is read, whose
- * number says which change came last, as in `loadEvent`.
+ * Loads some series by their ids, in any order. Their rows come first, whose number says which change came last, as in
+ * `loadEvent`. So a change that goes by their hosts, their resources, or who's in a class as a whole is refused when
+ * another one landed in between.
  */
 export async function loadSeries(reader: Reader, seriesIds: readonly string[]): Promise<LoadedSeries[]> {
   const { db } = reader
-  const [rows, hostsOf, resourceIdsOf] = await Promise.all([
-    findIn<SeriesRow>(db, seriesModel, "id", seriesIds),
-    readSeriesHosts(db, seriesIds),
-    readResourceIds(db, "series", seriesIds)
-  ])
+  const rows = await findIn<SeriesRow>(db, seriesModel, "id", seriesIds)
+  const ids = rows.map(({ id }) => id)
   const whole = rows.filter(({ bookedAsWhole }) => bookedAsWhole).map(({ id }) => id)
-  const counted = await countBy(
-    reader,
-    { model: bookingModel, field: "seriesId" },
-    pagesOf(whole, listSize).map((value): Where[] => [{ field: "seriesId", operator: "in", value }])
-  )
+  const [hostsOf, resourceIdsOf, counted] = await Promise.all([
+    readSeriesHosts(db, ids),
+    readResourceIds(db, "series", ids),
+    countBy(
+      reader,
+      { model: bookingModel, field: "seriesId" },
+      pagesOf(whole, listSize).map((value): Where[] => [{ field: "seriesId", operator: "in", value }])
+    )
+  ])
   return rows.map((series) => ({
     series,
     hostIds: hostsOf(series.id),
