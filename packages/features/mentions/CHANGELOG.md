@@ -1,8 +1,16 @@
 # Change Log - @better-apps/mentions
 
-<!-- This log was last generated on Fri, 25 Dec 2026 20:09:10 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 23:08:24 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.2.10
+
+Fri, 25 Dec 2026 23:08:24 GMT
+
+### Patches
+
+- Bump better-apps to v0.9.0
 
 ## 0.2.9
 

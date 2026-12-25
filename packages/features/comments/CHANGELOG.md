@@ -1,8 +1,19 @@
 # Change Log - @better-apps/comments
 
-<!-- This log was last generated on Fri, 25 Dec 2026 20:09:10 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 23:08:24 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.3.12
+
+Fri, 25 Dec 2026 23:08:24 GMT
+
+### Patches
+
+- Bump @better-apps/anchors to v0.3.8
+- Bump @better-apps/mentions to v0.2.10
+- Bump @better-apps/react to v0.9.0
+- Bump better-apps to v0.9.0
 
 ## 0.3.11
 

@@ -1,8 +1,18 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Fri, 25 Dec 2026 20:09:10 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 23:08:24 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.9.0
+
+Fri, 25 Dec 2026 23:08:24 GMT
+
+### Minor changes
+
+- A `where` on rows that point to this one takes `isMany` for when very many of them can match, so each row is checked
+  for one instead of finding all of them first (ajcraswell@gmail.com)
+- Bump better-apps to v0.9.0
 
 ## 0.8.3
 
