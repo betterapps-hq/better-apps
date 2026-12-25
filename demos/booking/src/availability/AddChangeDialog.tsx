@@ -15,7 +15,8 @@ import { TextField } from "../components/TextField"
 import { formatRange } from "../lib/dates"
 import type { HoursChange, TimeRange } from "../scheduling/types"
 import { fromCalendarDate, toCalendarDate } from "../times/calendarDates"
-import { HoursRange } from "./HoursRange"
+import { AddHoursButton } from "./AddHoursButton"
+import { DayRanges } from "./DayRanges"
 
 interface AddChangeDialogProps {
   today: string
@@ -27,7 +28,7 @@ interface AddChangeDialogProps {
 export function AddChangeDialog({ today, onAdd, onClose }: AddChangeDialogProps) {
   const [dates, setDates] = useState<{ from: string; to: string } | null>(null)
   const [isOff, setOff] = useState(true)
-  const [hours, setHours] = useState<TimeRange>(["09:00", "12:30"])
+  const [hours, setHours] = useState<TimeRange[]>([["09:00", "12:30"]])
   const [note, setNote] = useState("")
   const [error, setError] = useState<string | null>(null)
 
@@ -38,7 +39,7 @@ export function AddChangeDialog({ today, onAdd, onClose }: AddChangeDialogProps)
     if (!dates) {
       setError("Pick a date first.")
     } else {
-      onAdd({ ...dates, hours: isOff ? [] : [hours], note: note.trim() })
+      onAdd({ ...dates, hours: isOff ? [] : hours, note: note.trim() })
     }
   }
 
@@ -71,8 +72,9 @@ export function AddChangeDialog({ today, onAdd, onClose }: AddChangeDialogProps)
           <div className="stack gap-3">
             <SwitchSetting title="Off all day" isOn={isOff} onChange={setOff} />
             {!isOff && (
-              <div className="row">
-                <HoursRange label="Hours" hours={hours} onChange={setHours} />
+              <div className="other-hours">
+                <DayRanges ranges={hours} onChange={setHours} />
+                <AddHoursButton label="Add hours" ranges={hours} onChange={setHours} />
               </div>
             )}
           </div>
