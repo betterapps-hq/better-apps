@@ -1,6 +1,11 @@
 import { organization } from "@schema"
 import { db, eq } from "void/db"
-import type { OrganizationSummary } from "./people.server"
+/** An organization as pages name it. */
+export interface OrganizationSummary {
+  id: string
+  name: string
+  slug: string
+}
 
 /** Finds the organization a booking page is for, by the host it's on, such as `book.example.com`, or by its short name. */
 export async function findOrganization(hostOrSlug: string): Promise<OrganizationSummary | null> {

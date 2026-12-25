@@ -232,6 +232,9 @@ importers:
       '@better-apps/react':
         specifier: workspace:*
         version: link:../../packages/integrations/react
+      '@better-apps/scheduling':
+        specifier: workspace:*
+        version: link:../../packages/features/scheduling
       '@better-apps/short-links':
         specifier: workspace:*
         version: link:../../packages/features/short-links
@@ -256,6 +259,15 @@ importers:
       '@buildkitgg/tanstack-router':
         specifier: 0.1.1
         version: 0.1.1(@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+      '@date-fns/tz':
+        specifier: ^1.5.0
+        version: 1.5.0
+      '@mantine/hooks':
+        specifier: ^9.9.2
+        version: 9.9.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-form':
+        specifier: ^1.33.6
+        version: 1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.15)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-router':
         specifier: ^1.171.0
         version: 1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -271,9 +283,15 @@ importers:
       cloudflare:
         specifier: 7.5.0
         version: 7.5.0
+      date-fns:
+        specifier: ^4.4.0
+        version: 4.4.0
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(@neondatabase/serverless@1.2.2)(@types/pg@8.23.1)(better-sqlite3@13.2.0)(kysely@0.29.7)(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1)
+      es-toolkit:
+        specifier: ^1.54.0
+        version: 1.54.0
       lucide-react:
         specifier: 1.94.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -2885,6 +2903,12 @@ packages:
   '@jridgewell/trace-mapping@0.3.9':
     resolution: {integrity: sha512-3Belt6tdc8bPgAtbcmdtNJlirVoTmEb5e2gC94PnkwEW9jI6CAHUeoG85tjWP5WquqfavoMtMwiG4P926ZKKuQ==}
 
+  '@mantine/hooks@9.9.2':
+    resolution: {integrity: sha512-1CC1enLKlQ8n9x5lAV/ejhL+Wq8ie6Jtu8oSRiHuVJ0wjKRo+5I5y5ApRbuFVDImCkZBRsmKAMmcHw1d2Itg2w==}
+    peerDependencies:
+      react: 19.3.1
+      react-dom: 19.3.1
+
   '@microsoft/api-extractor-model@7.33.20':
     resolution: {integrity: sha512-k/CnNdG8gsooynbB8tPP6RJDYGbToOhu0ba4r13BzVMggQTzqTKA+wjDqum4DAq6Gtho2SdIev5469twpwJaqw==}
     engines: {node: '>=20.9.0'}
@@ -4247,12 +4271,32 @@ packages:
   '@standard-schema/utils@0.3.0':
     resolution: {integrity: sha512-e7Mew686owMaPJVNNLs55PUvgz371nKgwsc4vxE49zsODpJEnxgxRo2y/OKrqueavXgZNMDVj3DdHFlaSAeU8g==}
 
+  '@tanstack/devtools-event-client@0.5.2':
+    resolution: {integrity: sha512-FKOQ6l5f8W7NtV2E+lrzI3cShSP4zYGTjypI1Zf1dQChD0txt6i7/qpdS3q05Fcfqff29VD/WNFPnVO6lvxX4g==}
+    engines: {node: '>=18'}
+
+  '@tanstack/form-core@1.33.6':
+    resolution: {integrity: sha512-kyJN+qYVIxv4dXatQzKkay++NwEDkwS2hmZe80lRGxs4i+AbWKAucbKPndYgwSczbEoZms2VRqNeR+WnM4jucg==}
+
   '@tanstack/history@1.162.5':
     resolution: {integrity: sha512-w1+YvwmTkwt5n8yUqEH3IWZ9DsmorCZW/EQ3KYHnqEgIkOZpH54NvW6/Epq3Dzb8H0ifIeYX8PExvrNLIH5FIA==}
     engines: {node: '>=20.19'}
 
+  '@tanstack/pacer-lite@0.1.1':
+    resolution: {integrity: sha512-y/xtNPNt/YeyoVxE/JCx+T7yjEzpezmbb+toK8DDD1P4m7Kzs5YR956+7OKexG3f8aXgC3rLZl7b1V+yNUSy5w==}
+    engines: {node: '>=18'}
+
   '@tanstack/query-core@5.105.0':
     resolution: {integrity: sha512-7p56vRmT/z4UJ6sctGIdl5WRUQyUv53IUpUwEKi2g97zMbO7zh8ZsCLffGAvCPBR4xD72e3VXsDyLwXHhoNTMQ==}
+
+  '@tanstack/react-form@1.33.6':
+    resolution: {integrity: sha512-4JRcQZ0uQrsvkVEd2uZ/d6xIb711Jj/+MQjBLCFpK29xvSIRzz1h6YrA+BsQ+ZjQZNYoOugp1idLmoWpelUSgQ==}
+    peerDependencies:
+      '@tanstack/react-start': '*'
+      react: 19.3.1
+    peerDependenciesMeta:
+      '@tanstack/react-start':
+        optional: true
 
   '@tanstack/react-router@1.171.0':
     resolution: {integrity: sha512-CkJnK1pIOis7IPka5CL5YwaLTQTf5Tcgw1yJq0xUBNIOrd2zLY9G/SV8X72yQmuT8MzhensCroGPxDyKTjkc8g==}
@@ -5994,6 +6038,9 @@ packages:
 
   es-toolkit@1.53.0:
     resolution: {integrity: sha512-3+AYXp9fmJ/UhHBMYj2/U+RaUouMD90SzoItyDOB2Za7W6dB7fQApFGnZPl2MF6K8/Tv1koh1JyirSx/kju6Pw==}
+
+  es-toolkit@1.54.0:
+    resolution: {integrity: sha512-FJGi3boRWj37yPXkjLxSJnz0NZoDrBZbmWFz1EBu4bi57oeiOubUrucPwm4TEF4z5G4RIfD28utqMrXa/evTNQ==}
 
   esbuild@0.18.20:
     resolution: {integrity: sha512-ceqxoedUrcayh7Y7ZX6NdbbDzGROiyVBgC4PriJThBKSVPWnnFHZAkfI1lJT8QFkOwH4qOS2SJkS4wvpGl8BpA==}
@@ -9175,6 +9222,11 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
+  '@mantine/hooks@9.9.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
   '@microsoft/api-extractor-model@7.33.20(@types/node@24.19.5)':
     dependencies:
       '@microsoft/tsdoc': 0.17.1
@@ -10118,9 +10170,29 @@ snapshots:
 
   '@standard-schema/utils@0.3.0': {}
 
+  '@tanstack/devtools-event-client@0.5.2': {}
+
+  '@tanstack/form-core@1.33.6':
+    dependencies:
+      '@tanstack/devtools-event-client': 0.5.2
+      '@tanstack/pacer-lite': 0.1.1
+      '@tanstack/store': 0.11.2
+
   '@tanstack/history@1.162.5': {}
 
+  '@tanstack/pacer-lite@0.1.1': {}
+
   '@tanstack/query-core@5.105.0': {}
+
+  '@tanstack/react-form@1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.15)(rollup@4.64.10)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tanstack/form-core': 1.33.6
+      '@tanstack/react-store': 0.11.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react: 19.3.1
+    optionalDependencies:
+      '@tanstack/react-start': 1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.15)(rollup@4.64.10)(supports-color@10.2.2)
+    transitivePeerDependencies:
+      - react-dom
 
   '@tanstack/react-router@1.171.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -11867,6 +11939,8 @@ snapshots:
 
   es-toolkit@1.53.0: {}
 
+  es-toolkit@1.54.0: {}
+
   esbuild@0.18.20:
     optionalDependencies:
       '@esbuild/android-arm': 0.18.20
@@ -13308,7 +13382,7 @@ snapshots:
       '@reduxjs/toolkit': 2.14.0(@types/react@19.3.4)(react-redux@9.3.1(@types/react@19.3.4)(react@19.3.1)(redux@5.0.1))(react@19.3.1)
       clsx: 2.1.1
       decimal.js-light: 2.5.1
-      es-toolkit: 1.53.0
+      es-toolkit: 1.54.0
       eventemitter3: 5.0.4
       immer: 11.2.9
       react: 19.3.1

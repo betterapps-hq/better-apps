@@ -1,6 +1,6 @@
 import type { ShortLink } from "@better-apps/short-links/react"
 import { Button } from "@buildkitgg/shadcn"
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
 import { PlusIcon } from "lucide-react"
 import { useState } from "react"
 import { DataTable, type Column } from "../../components/DataTable"
@@ -8,14 +8,14 @@ import { PageHeader } from "../../components/PageHeader"
 import { StatusBadge } from "../../components/StatusBadge"
 import { shownAddress } from "../../lib/words"
 import { LinkActions } from "../../links/LinkActions"
-import { sharedOnOf } from "../../links/linkCode"
 import { LinkDialog } from "../../links/LinkDialog"
+import { sharedOnOf } from "../../links/linkNotes"
+import { getLinkOrigin } from "../../links/links.functions"
+import { useLinkTargets } from "../../links/useLinkTargets"
 import { useStudioLinks } from "../../links/useStudioLinks"
-import { getLinkTargets } from "../../scheduling/host.functions"
-import { useViewer } from "../../session/useViewer"
 
 export const Route = createFileRoute("/_host/links")({
-  loader: () => getLinkTargets(),
+  loader: () => getLinkOrigin(),
   head: () => ({ meta: [{ title: "Links | Better Booking" }] }),
   component: LinksPage
 })
@@ -25,20 +25,19 @@ const columns: Column[] = [
   { title: "Goes to", width: 166 },
   { title: "Shared on", width: 166 },
   { title: "Clicks", width: 86, align: "end" },
-  { title: "Booked", width: 86, align: "end" },
+  { title: "Bookings", width: 130 },
   { title: "Actions", align: "end", isTitleHidden: true }
 ]
 
 function LinksPage() {
-  const { targets, bookings, address } = Route.useLoaderData()
+  const origin = Route.useLoaderData()
+  const targets = useLinkTargets()
   const { links, state, error, cursor, loadMore, client } = useStudioLinks()
-  const { id: viewerId, isManager } = useViewer()
   const [editing, setEditing] = useState<ShortLink | "new" | null>(null)
-  const titleOf = (link: ShortLink) =>
-    link.target.type === "subject"
-      ? (targets.find(({ id }) => id === (link.target.type === "subject" && link.target.subjectId))?.title ??
-        "Something deleted")
-      : link.target.url
+  const titleOf = ({ target }: ShortLink) =>
+    target.type === "subject"
+      ? (targets.find(({ subjectId }) => subjectId === target.subjectId)?.title ?? "Something that’s over")
+      : target.url
   const empty = {
     idle: "Loading links",
     loading: "Loading links",
@@ -74,16 +73,10 @@ function LinksPage() {
             <span key="clicks" className="number">
               {link.clicks} <span className="phone-only">{link.clicks === 1 ? "click" : "clicks"}</span>
             </span>,
-            <span key="booked" className="number">
-              {bookings[link.code ?? ""] ?? 0} <span className="phone-only">booked</span>
-            </span>,
-            <LinkActions
-              key="actions"
-              link={link}
-              client={client}
-              canChange={isManager || link.createdBy === viewerId}
-              onEdit={() => setEditing(link)}
-            />
+            <Link key="bookings" to="/bookings" search={{ via: link.code ?? undefined }} className="text-link">
+              See bookings<span className="visually-hidden"> from /s/{link.code}</span>
+            </Link>,
+            <LinkActions key="actions" link={link} client={client} onEdit={() => setEditing(link)} />
           ]
         }))}
       />
@@ -99,7 +92,7 @@ function LinksPage() {
           link={editing === "new" ? null : editing}
           client={client}
           targets={targets}
-          address={address}
+          origin={origin}
           onClose={() => setEditing(null)}
         />
       )}

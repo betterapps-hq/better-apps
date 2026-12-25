@@ -1,9 +1,9 @@
 import { Button } from "@buildkitgg/shadcn"
 import { Trash2Icon } from "lucide-react"
 import { useRef } from "react"
-import { formatTimes } from "../lib/dates"
-import type { TimeRange } from "../scheduling/types"
+import { formatClockRange } from "../times/clock"
 import { HoursRange } from "./HoursRange"
+import type { TimeRange } from "./moreHours"
 
 interface DayRangesProps {
   /** Such as "Monday", where there's more than one day to tell apart. */
@@ -35,7 +35,7 @@ export function DayRanges({ day, ranges, onChange, isDisabled }: DayRangesProps)
               className="remove-hours"
               variant="ghost"
               size="icon-sm"
-              aria-label={`Remove ${formatTimes(...range)}${day ? ` on ${day}` : ""}`}
+              aria-label={`Remove ${formatClockRange(range)}${day ? ` on ${day}` : ""}`}
               onClick={() => {
                 // The first list of times stays, so the keyboard keeps its place.
                 list.current?.querySelector("button")?.focus()

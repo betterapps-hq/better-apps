@@ -5,58 +5,53 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogTitle,
-  FieldError
+  DialogTitle
 } from "@buildkitgg/shadcn"
-import { useState, type FormEvent } from "react"
-import { TextField } from "../components/TextField"
-import { useAction } from "../lib/useAction"
-import { addPerson } from "../scheduling/host.functions"
+import { useAppForm } from "../forms/useAppForm"
+import { announce } from "../lib/announce"
 
 interface AddPersonDialogProps {
-  classId: string
-  dateId: string
+  /** Gives them a seat, and gives back whether that went through. */
+  onAdd: (person: { name: string; email?: string }) => Promise<boolean>
+  writeError: Error | null
   onClose: () => void
 }
 
-/** Adds someone who walked in to a class date. */
-export function AddPersonDialog({ classId, dateId, onClose }: AddPersonDialogProps) {
-  const [name, setName] = useState("")
-  const [email, setEmail] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const { isBusy, run } = useAction()
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const added = await run(() => addPerson({ data: { classId, dateId, person: { name, email } } }), {
-      done: `${name} is here`,
-      onRefused: setError
-    })
-    if (added) {
-      onClose()
+/** Gives someone who walked in a seat in a class. */
+export function AddPersonDialog({ onAdd, writeError, onClose }: AddPersonDialogProps) {
+  const form = useAppForm({
+    defaultValues: { name: "", email: "" },
+    onSubmit: async ({ value: { name, email } }) => {
+      if (await onAdd({ name, ...(email ? { email } : {}) })) {
+        announce(`${name} has a seat`)
+        onClose()
+      }
     }
-  }
-
+  })
   return (
     <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Add someone</DialogTitle>
-          <DialogDescription>They’re checked in for this date, even when it’s full.</DialogDescription>
+          <DialogDescription>They get a seat, even when it’s full.</DialogDescription>
         </DialogHeader>
-        <form className="stack gap-6" onSubmit={(event) => void handleSubmit(event)}>
-          <TextField label="Name" required maxLength={100} value={name} onChange={setName} />
-          <TextField label="Email" type="email" required maxLength={200} value={email} onChange={setEmail} />
-          {error && <FieldError role="alert">{error}</FieldError>}
-          <DialogFooter>
-            <Button variant="outline" onClick={onClose}>
-              Close
-            </Button>
-            <Button type="submit" aria-disabled={isBusy}>
-              Add and check in
-            </Button>
-          </DialogFooter>
-        </form>
+        <form.AppForm>
+          <form.Form className="stack gap-6">
+            <form.AppField name="name">{({ Text }) => <Text label="Name" required maxLength={100} />}</form.AppField>
+            <form.AppField name="email">
+              {({ Text }) => (
+                <Text label="Email" type="email" maxLength={200} hint="Optional. We’ll send them the details." />
+              )}
+            </form.AppField>
+            <form.Refusal error={writeError} />
+            <DialogFooter>
+              <Button variant="outline" onClick={onClose}>
+                Close
+              </Button>
+              <form.Submit>Add to class</form.Submit>
+            </DialogFooter>
+          </form.Form>
+        </form.AppForm>
       </DialogContent>
     </Dialog>
   )

@@ -1,6 +1,284 @@
 import { relations } from "drizzle-orm"
 import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core"
 
+export const schedule = sqliteTable(
+  "schedule",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id"),
+    orgId: text("org_id"),
+    name: text("name").notNull(),
+    timeZone: text("time_zone").notNull(),
+    hours: text("hours", { mode: "json" }).notNull(),
+    overrides: text("overrides", { mode: "json" }).notNull(),
+    maxPerDay: integer("max_per_day"),
+    defaultKey: text("default_key").unique(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [index("schedule_userId_idx").on(table.userId), index("schedule_orgId_idx").on(table.orgId)]
+)
+
+export const eventType = sqliteTable(
+  "event_type",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").notNull(),
+    title: text("title").notNull(),
+    scheduleId: text("schedule_id").references(() => schedule.id, {
+      onDelete: "restrict"
+    }),
+    settings: text("settings", { mode: "json" }).notNull(),
+    data: text("data", { mode: "json" }),
+    createdBy: text("created_by"),
+    archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+    lastNumber: integer("last_number").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    index("eventType_orgId_createdAt_idx").on(table.orgId, table.createdAt),
+    index("eventType_scheduleId_idx").on(table.scheduleId)
+  ]
+)
+
+export const eventTypeHost = sqliteTable(
+  "event_type_host",
+  {
+    id: text("id").primaryKey(),
+    eventTypeId: text("event_type_id")
+      .notNull()
+      .references(() => eventType.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    scheduleId: text("schedule_id").references(() => schedule.id, {
+      onDelete: "set null"
+    }),
+    isFixed: integer("is_fixed", { mode: "boolean" }).notNull(),
+    group: text("group"),
+    lastTurnAt: integer("last_turn_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    uniqueIndex("eventTypeHost_eventTypeId_userId_uidx").on(table.eventTypeId, table.userId),
+    index("eventTypeHost_userId_idx").on(table.userId),
+    index("eventTypeHost_scheduleId_idx").on(table.scheduleId)
+  ]
+)
+
+export const eventSeries = sqliteTable(
+  "event_series",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").notNull(),
+    eventTypeId: text("event_type_id").references(() => eventType.id, {
+      onDelete: "set null"
+    }),
+    status: text("status").notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    startTime: text("start_time").notNull(),
+    timeZone: text("time_zone").notNull(),
+    recurrence: text("recurrence").notNull(),
+    plannedUntil: text("planned_until").notNull(),
+    bookedAsWhole: integer("booked_as_whole", { mode: "boolean" }).notNull(),
+    settings: text("settings", { mode: "json" }).notNull(),
+    data: text("data", { mode: "json" }),
+    createdBy: text("created_by"),
+    firstStartTime: integer("first_start_time", {
+      mode: "timestamp_ms"
+    }).notNull(),
+    lastStartTime: integer("last_start_time", {
+      mode: "timestamp_ms"
+    }).notNull(),
+    nextDueAt: integer("next_due_at", { mode: "timestamp_ms" }),
+    lastNumber: integer("last_number").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    index("eventSeries_orgId_lastStartTime_idx").on(table.orgId, table.lastStartTime),
+    index("eventSeries_eventTypeId_idx").on(table.eventTypeId)
+  ]
+)
+
+export const eventSeriesHost = sqliteTable(
+  "event_series_host",
+  {
+    id: text("id").primaryKey(),
+    seriesId: text("series_id")
+      .notNull()
+      .references(() => eventSeries.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    uniqueIndex("eventSeriesHost_seriesId_userId_uidx").on(table.seriesId, table.userId),
+    index("eventSeriesHost_userId_idx").on(table.userId)
+  ]
+)
+
+export const scheduledEvent = sqliteTable(
+  "scheduled_event",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").notNull(),
+    eventTypeId: text("event_type_id").references(() => eventType.id, {
+      onDelete: "set null"
+    }),
+    seriesId: text("series_id").references(() => eventSeries.id, {
+      onDelete: "set null"
+    }),
+    position: integer("position"),
+    originalStartTime: integer("original_start_time", { mode: "timestamp_ms" }),
+    status: text("status").notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    startTime: integer("start_time", { mode: "timestamp_ms" }).notNull(),
+    endTime: integer("end_time", { mode: "timestamp_ms" }).notNull(),
+    timeZone: text("time_zone").notNull(),
+    settings: text("settings", { mode: "json" }).notNull(),
+    data: text("data", { mode: "json" }),
+    createdBy: text("created_by"),
+    reason: text("reason"),
+    endedBy: text("ended_by"),
+    endedById: text("ended_by_id"),
+    changedAlone: text("changed_alone", { mode: "json" }).notNull(),
+    nextDueAt: integer("next_due_at", { mode: "timestamp_ms" }),
+    lastNumber: integer("last_number").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    index("scheduledEvent_orgId_startTime_idx").on(table.orgId, table.startTime),
+    index("scheduledEvent_eventTypeId_startTime_idx").on(table.eventTypeId, table.startTime),
+    index("scheduledEvent_seriesId_startTime_idx").on(table.seriesId, table.startTime),
+    uniqueIndex("scheduledEvent_seriesId_position_uidx").on(table.seriesId, table.position)
+  ]
+)
+
+export const booking = sqliteTable(
+  "booking",
+  {
+    id: text("id").primaryKey(),
+    key: text("key").notNull().unique(),
+    idempotencyKey: text("idempotency_key").unique(),
+    userId: text("user_id"),
+    name: text("name"),
+    email: text("email"),
+    timeZone: text("time_zone"),
+    isInvited: integer("is_invited", { mode: "boolean" }).notNull(),
+    additionalFields: text("additional_fields", { mode: "json" }),
+    seriesId: text("series_id").references(() => eventSeries.id, {
+      onDelete: "cascade"
+    }),
+    status: text("status"),
+    waitNumber: integer("wait_number"),
+    requestId: text("request_id"),
+    answerBy: integer("answer_by", { mode: "timestamp_ms" }),
+    reason: text("reason"),
+    endedBy: text("ended_by"),
+    endedById: text("ended_by_id"),
+    lastNumber: integer("last_number").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    index("booking_userId_idx").on(table.userId),
+    index("booking_email_idx").on(table.email),
+    index("booking_seriesId_status_waitNumber_answerBy_idx").on(
+      table.seriesId,
+      table.status,
+      table.waitNumber,
+      table.answerBy
+    )
+  ]
+)
+
+export const eventAttendee = sqliteTable(
+  "event_attendee",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id").references(() => scheduledEvent.id, {
+      onDelete: "cascade"
+    }),
+    bookingId: text("booking_id").references(() => booking.id, {
+      onDelete: "cascade"
+    }),
+    orgId: text("org_id").notNull(),
+    startTime: integer("start_time", { mode: "timestamp_ms" }).notNull(),
+    eventTypeId: text("event_type_id"),
+    role: text("role").notNull(),
+    status: text("status").notNull(),
+    waitNumber: integer("wait_number"),
+    userId: text("user_id"),
+    email: text("email"),
+    answer: text("answer"),
+    comment: text("comment"),
+    proposedStartTime: integer("proposed_start_time", { mode: "timestamp_ms" }),
+    proposedEndTime: integer("proposed_end_time", { mode: "timestamp_ms" }),
+    answeredAt: integer("answered_at", { mode: "timestamp_ms" }),
+    requestId: text("request_id"),
+    answerBy: integer("answer_by", { mode: "timestamp_ms" }),
+    reason: text("reason"),
+    endedBy: text("ended_by"),
+    endedById: text("ended_by_id"),
+    attended: integer("attended", { mode: "boolean" }),
+    busyFrom: integer("busy_from", { mode: "timestamp_ms" }),
+    busyTo: integer("busy_to", { mode: "timestamp_ms" }),
+    busyNumber: integer("busy_number"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    index("eventAttendee_eventId_role_status_waitNumber_answerBy_idx").on(
+      table.eventId,
+      table.role,
+      table.status,
+      table.waitNumber,
+      table.answerBy
+    ),
+    index("eventAttendee_userId_startTime_idx").on(table.userId, table.startTime),
+    index("eventAttendee_email_startTime_idx").on(table.email, table.startTime),
+    index("eventAttendee_orgId_startTime_idx").on(table.orgId, table.startTime),
+    index("eventAttendee_orgId_status_startTime_idx").on(table.orgId, table.status, table.startTime),
+    index("eventAttendee_bookingId_startTime_idx").on(table.bookingId, table.startTime),
+    index("eventAttendee_eventTypeId_startTime_idx").on(table.eventTypeId, table.startTime),
+    index("eventAttendee_eventTypeId_userId_createdAt_idx").on(table.eventTypeId, table.userId, table.createdAt),
+    uniqueIndex("eventAttendee_userId_busyNumber_uidx").on(table.userId, table.busyNumber)
+  ]
+)
+
+export const eventLog = sqliteTable(
+  "event_log",
+  {
+    id: text("id").primaryKey(),
+    eventTypeId: text("event_type_id").references(() => eventType.id, {
+      onDelete: "cascade"
+    }),
+    eventId: text("event_id").references(() => scheduledEvent.id, {
+      onDelete: "cascade"
+    }),
+    seriesId: text("series_id").references(() => eventSeries.id, {
+      onDelete: "cascade"
+    }),
+    bookingId: text("booking_id").references(() => booking.id, {
+      onDelete: "cascade"
+    }),
+    logKey: text("log_key").notNull().unique(),
+    changedBy: text("changed_by").notNull(),
+    userId: text("user_id"),
+    type: text("type").notNull(),
+    details: text("details", { mode: "json" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [
+    index("eventLog_eventTypeId_idx").on(table.eventTypeId),
+    index("eventLog_eventId_idx").on(table.eventId),
+    index("eventLog_seriesId_idx").on(table.seriesId),
+    index("eventLog_bookingId_idx").on(table.bookingId),
+    index("eventLog_userId_idx").on(table.userId)
+  ]
+)
+
 export const domain = sqliteTable(
   "domain",
   {
@@ -182,6 +460,103 @@ export const betterAppsEvent = sqliteTable(
   },
   (table) => [index("betterAppsEvent_availableAt_idx").on(table.availableAt)]
 )
+
+export const scheduleRelations = relations(schedule, ({ many }) => ({
+  eventTypes: many(eventType),
+  eventTypeHosts: many(eventTypeHost)
+}))
+
+export const eventTypeRelations = relations(eventType, ({ one, many }) => ({
+  schedule: one(schedule, {
+    fields: [eventType.scheduleId],
+    references: [schedule.id]
+  }),
+  eventTypeHosts: many(eventTypeHost),
+  eventSeriess: many(eventSeries),
+  scheduledEvents: many(scheduledEvent),
+  eventLogs: many(eventLog)
+}))
+
+export const eventTypeHostRelations = relations(eventTypeHost, ({ one }) => ({
+  eventType: one(eventType, {
+    fields: [eventTypeHost.eventTypeId],
+    references: [eventType.id]
+  }),
+  schedule: one(schedule, {
+    fields: [eventTypeHost.scheduleId],
+    references: [schedule.id]
+  })
+}))
+
+export const eventSeriesRelations = relations(eventSeries, ({ one, many }) => ({
+  eventType: one(eventType, {
+    fields: [eventSeries.eventTypeId],
+    references: [eventType.id]
+  }),
+  eventSeriesHosts: many(eventSeriesHost),
+  scheduledEvents: many(scheduledEvent),
+  bookings: many(booking),
+  eventLogs: many(eventLog)
+}))
+
+export const eventSeriesHostRelations = relations(eventSeriesHost, ({ one }) => ({
+  eventSeries: one(eventSeries, {
+    fields: [eventSeriesHost.seriesId],
+    references: [eventSeries.id]
+  })
+}))
+
+export const scheduledEventRelations = relations(scheduledEvent, ({ one, many }) => ({
+  eventType: one(eventType, {
+    fields: [scheduledEvent.eventTypeId],
+    references: [eventType.id]
+  }),
+  eventSeries: one(eventSeries, {
+    fields: [scheduledEvent.seriesId],
+    references: [eventSeries.id]
+  }),
+  eventAttendees: many(eventAttendee),
+  eventLogs: many(eventLog)
+}))
+
+export const bookingRelations = relations(booking, ({ one, many }) => ({
+  eventSeries: one(eventSeries, {
+    fields: [booking.seriesId],
+    references: [eventSeries.id]
+  }),
+  eventAttendees: many(eventAttendee),
+  eventLogs: many(eventLog)
+}))
+
+export const eventAttendeeRelations = relations(eventAttendee, ({ one }) => ({
+  scheduledEvent: one(scheduledEvent, {
+    fields: [eventAttendee.eventId],
+    references: [scheduledEvent.id]
+  }),
+  booking: one(booking, {
+    fields: [eventAttendee.bookingId],
+    references: [booking.id]
+  })
+}))
+
+export const eventLogRelations = relations(eventLog, ({ one }) => ({
+  eventType: one(eventType, {
+    fields: [eventLog.eventTypeId],
+    references: [eventType.id]
+  }),
+  scheduledEvent: one(scheduledEvent, {
+    fields: [eventLog.eventId],
+    references: [scheduledEvent.id]
+  }),
+  eventSeries: one(eventSeries, {
+    fields: [eventLog.seriesId],
+    references: [eventSeries.id]
+  }),
+  booking: one(booking, {
+    fields: [eventLog.bookingId],
+    references: [booking.id]
+  })
+}))
 
 export const shortLinkRelations = relations(shortLink, ({ many }) => ({
   shortLinkClicks: many(shortLinkClick)

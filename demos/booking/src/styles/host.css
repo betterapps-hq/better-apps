@@ -400,9 +400,16 @@
   --first-column: 0 1 37.5rem;
 }
 
+/* A click on the bar goes to the row's link under it. */
 .seats-bar {
   flex: none;
   width: 7.5rem;
+  pointer-events: none;
+}
+
+/* The open date's row is as gray as an empty bar. */
+tr[data-selected] .seats-bar [data-slot="progress-track"] {
+  background: var(--border);
 }
 
 .class-date [data-slot="card-content"],
@@ -476,44 +483,6 @@
 .picker-content[data-slot] {
   width: auto;
   min-width: 14rem;
-}
-
-.class-months {
-  display: flex;
-  justify-content: center;
-}
-
-.class-months .month-calendar {
-  margin-inline: auto;
-}
-
-.class-months .rdp-months {
-  flex-direction: column;
-  gap: 1.25rem;
-}
-
-.class-months .rdp-day {
-  display: flex;
-  flex: none;
-  width: var(--cell-size);
-  height: var(--cell-size);
-  align-items: center;
-  justify-content: center;
-}
-
-.class-months .rdp-today {
-  background: none;
-}
-
-.class-months .rdp-day.calendar-on {
-  background-color: var(--primary);
-  color: var(--primary-foreground);
-  font-weight: 500;
-}
-
-.calendar-off {
-  color: var(--muted-foreground);
-  opacity: 0.5;
 }
 
 .move-date {

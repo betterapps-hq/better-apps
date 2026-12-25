@@ -1,4 +1,4 @@
-import { domainModel, type DomainRow, type DomainsEventData, type LocalHostnames } from "@better-apps/domains"
+import type { DomainRow, DomainsEventData, DomainSummary, LocalHostnames } from "@better-apps/domains"
 import { defineFeature } from "better-apps"
 
 /** A domain whose name starts with this stays pending, to show what waiting for DNS looks like. */
@@ -16,6 +16,13 @@ export function publishRecords(hostnames: LocalHostnames, { hostname, records }:
   }
 }
 
+/** Reads a domain with its records, once the app is made: it takes this feature to make it. */
+async function readDomain({ id, orgId }: DomainSummary): Promise<DomainRecords | undefined> {
+  const { app } = await import("./app.server")
+  const { domains } = await app.api.domains.list(orgId === null ? {} : { orgId })
+  return domains.find((domain) => domain.id === id)
+}
+
 /**
  * Plays the part of the organization's DNS provider on your machine, where nobody can add a real record: a domain's
  * records appear a moment after it's added, so checking it finds them.
@@ -25,11 +32,11 @@ export function localDns(hostnames: LocalHostnames) {
     id: "local-dns",
     on: {
       domains: {
-        "domain.added": async (event, { db }) => {
+        "domain.added": async (event) => {
           const { domain } = event.data as DomainsEventData["domain.added"]
-          const row = await db.findOne<DomainRow>({ model: domainModel, where: [{ field: "id", value: domain.id }] })
-          if (row) {
-            publishRecords(hostnames, row)
+          const added = await readDomain(domain)
+          if (added) {
+            publishRecords(hostnames, added)
           }
         }
       }

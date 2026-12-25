@@ -1,8 +1,7 @@
 import { Switch } from "@buildkitgg/shadcn"
-import type { TimeRange } from "../scheduling/types"
 import { AddHoursButton } from "./AddHoursButton"
 import { DayRanges } from "./DayRanges"
-import { usualHours } from "./moreHours"
+import { usualHours, type TimeRange } from "./moreHours"
 
 interface DayHoursProps {
   /** Such as "Monday". */

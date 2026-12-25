@@ -9,10 +9,11 @@ import { waitUntil } from "void"
 import { db } from "void/db"
 import { env } from "void/env"
 import { storage } from "void/storage"
-import { records } from "../scheduling/records.server"
 import { auth, localSecret } from "./auth.server"
 import { createFeatures } from "./features"
 import { publishRecords } from "./localDns"
+import { freeSlug, records } from "./records.server"
+import { sendGuestEmail } from "./sendGuestEmail.server"
 import { appUrl } from "./url"
 
 /** Who requests act for: the person signed in with Better Auth, in their active organization. */
@@ -35,7 +36,9 @@ const { features, linkHosts } = createFeatures({
     localDomains ?? cloudflareHostnames({ apiToken: apiToken!, zoneId: zoneId!, zone: zone!, target: target! }),
   storage: r2Storage({ bucket: storage }),
   secret: env.ATTACHMENTS_SECRET ?? localSecret("attachments"),
-  records
+  records,
+  freeSlug,
+  sendEmail: sendGuestEmail
 })
 
 /** The app's features on its D1 database. */

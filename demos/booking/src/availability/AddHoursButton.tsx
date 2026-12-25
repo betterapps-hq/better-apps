@@ -1,7 +1,6 @@
 import { Button } from "@buildkitgg/shadcn"
 import { PlusIcon } from "lucide-react"
-import type { TimeRange } from "../scheduling/types"
-import { moreHours } from "./moreHours"
+import { moreHours, type TimeRange } from "./moreHours"
 
 interface AddHoursButtonProps {
   /** The accessible name, such as "Add hours on Monday". */

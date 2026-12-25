@@ -1,13 +1,13 @@
 import { AlertRegion } from "@buildkitgg/shadcn-alerts-manager"
 import { createFileRoute, Outlet, retainSearchParams } from "@tanstack/react-router"
 import { z } from "zod"
-import { getOrganization } from "../../scheduling/guest.functions"
+import { getOrganization } from "../../site/site.functions"
 import { SiteHeader } from "../../site/SiteHeader"
 import { alerts } from "../../ui"
 
 export const Route = createFileRoute("/book/$org")({
   validateSearch: z.object({
-    /** The short link someone came from, which counts what they book. */
+    /** The short link someone came from, which their booking keeps. */
     via: z.string().max(64).optional().catch(undefined)
   }),
   search: { middlewares: [retainSearchParams(["via"])] },
