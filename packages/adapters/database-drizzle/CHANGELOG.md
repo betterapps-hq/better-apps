@@ -1,8 +1,18 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Fri, 25 Dec 2026 04:16:49 GMT and should not be manually modified. -->
+<!-- This log was last generated on Fri, 25 Dec 2026 04:44:36 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.7.1
+
+Fri, 25 Dec 2026 04:44:36 GMT
+
+### Patches
+
+- Updates by `id` that follow each other in a `batch` also run as one statement on SQLite and Cloudflare D1 when they
+  share their other conditions (ajcraswell@gmail.com)
+- Bump better-apps to v0.7.1
 
 ## 0.7.0
 
