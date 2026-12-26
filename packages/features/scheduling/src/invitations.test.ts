@@ -147,7 +147,7 @@ describe("inviting people", () => {
     expect(await refusal(see(test.as("theo")))).toBe("NOT_FOUND")
     // Eve says she has Sam's address, which nobody has checked.
     expect(await refusal(see(test.as("eve")))).toBe("NOT_FOUND")
-    expect(await refusal(see(guest))).toBe("NOT_FOUND")
+    expect(await refusal(see(guest))).toBe("UNAUTHENTICATED")
     expect((await test.api.listEvents({ mine: true, ...tuesday }, test.as("priya"))).events).toHaveLength(1)
   })
 

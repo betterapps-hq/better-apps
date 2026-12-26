@@ -98,7 +98,7 @@ describe("the hours of a location", () => {
     expect(await refusal(usual.api.createSchedule(northClub, usual.as("ada")))).toBe("FORBIDDEN")
     expect(await refusal(usual.api.createSchedule(northClub, guest))).toBe("UNAUTHENTICATED")
     expect(await refusal(usual.api.getSchedule({ scheduleId }, usual.as("ada")))).toBe("NOT_FOUND")
-    expect(await refusal(usual.api.getSchedule({ scheduleId }, guest))).toBe("NOT_FOUND")
+    expect(await refusal(usual.api.getSchedule({ scheduleId }, guest))).toBe("UNAUTHENTICATED")
     expect((await usual.api.getSchedule({ scheduleId })).canManage).toBe(true)
 
     const asked: unknown[] = []

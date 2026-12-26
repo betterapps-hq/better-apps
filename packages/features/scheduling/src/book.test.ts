@@ -212,7 +212,7 @@ describe("book", () => {
     })
     expect(await refusal(test.api.book(input, { ...test.as("theo") }))).toBe("FORBIDDEN")
     expect(await refusal(test.api.book(input, { actor: null, request: new Request("https://app.test/") }))).toBe(
-      "NOT_FOUND"
+      "UNAUTHENTICATED"
     )
     expect(await refusal(test.api.book(input, link(false)))).toBe("UNAUTHENTICATED")
     expect((await test.api.book(input, link(true))).booking.status).toBe("confirmed")

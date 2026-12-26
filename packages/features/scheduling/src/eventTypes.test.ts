@@ -129,7 +129,7 @@ describe("event types", () => {
     expect(await refusal(open(advanced.id, test.as("priya")))).toBe("NOT_FOUND")
     const link = { request: visit([{ subjectType: "scheduling.eventType", subjectId: advanced.id }]) }
     expect((await open(advanced.id, link)).viewer.canBook).toBe(false)
-    expect(await refusal(open(beginner.id, link))).toBe("NOT_FOUND")
+    expect(await refusal(open(beginner.id, link))).toBe("UNAUTHENTICATED")
   })
 
   it("lists archived ones apart, and pages through many", async () => {
