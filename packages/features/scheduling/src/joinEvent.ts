@@ -178,6 +178,8 @@ export async function joinEvent(
   const readOwn = readOwnOf(engine, input, { userId, orgId })
 
   let isRetry = false
+  // It was just read for the caller, so the first try goes by that. When something changed since, it isn't saved.
+  let first = isForPerson || engine.trusted ? null : opened.loaded
   // Very many people can sign up at the same moment, so each try reads as little as it can.
   return makeChange(
     engine,
@@ -187,8 +189,10 @@ export async function joinEvent(
       if (again) {
         return { loaded: again, overlaps: [] }
       }
+      const known = first
+      first = null
       const [loaded] = await Promise.all([
-        loadEvent(engine, eventId, readOwn),
+        known ?? loadEvent(engine, eventId, readOwn),
         readNumbers(draft, [userId].filter(isPresent))
       ])
       if (!loaded) {

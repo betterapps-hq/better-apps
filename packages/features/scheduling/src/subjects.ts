@@ -1,7 +1,7 @@
 import type { Actor, SubjectContext, SubjectDefinition } from "better-apps"
 import { seenBookings, seenEvents, seenSeries } from "./access.js"
 import type { Config } from "./config.js"
-import { findIn, isPresent, readVerifiedEmail, unique, type Engine } from "./engine.js"
+import { findIn, isPresent, nothingKnown, unique, type Engine } from "./engine.js"
 import { seenEventTypes } from "./eventTypes.js"
 import {
   attendeeModel,
@@ -19,7 +19,6 @@ type Pair = { actor: Actor; subjectId: string }
 
 /** Someone who looks at something from another feature, such as at a comment on their booking. */
 function engineFor(config: Config, { db, identity, subjects }: SubjectContext, actor: Actor | null): Engine {
-  let email: Promise<string | null> | undefined
   return {
     config,
     db,
@@ -36,8 +35,7 @@ function engineFor(config: Config, { db, identity, subjects }: SubjectContext, a
     request: null,
     trusted: false,
     isDelivery: false,
-    verifiedEmail: async () => (email ??= readVerifiedEmail(identity, actor)),
-    people: new Map()
+    known: nothingKnown()
   }
 }
 

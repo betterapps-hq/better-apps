@@ -266,10 +266,17 @@ async function move(
       }
       const time = { start, end }
       const asking = { now, isStaff: isStaffAsking, allowConflicts }
-      await readNumbers(draft, [...hostIds(loaded), booking.userId].filter(isPresent))
-      const hold = event.status === "scheduled" ? await holdWithout(engine, loaded, [loaded]) : null
+      const readWhoStays = async () => {
+        const hold = event.status === "scheduled" ? await holdWithout(engine, loaded, [loaded]) : null
+        const people = hold === null ? await loadPeople(engine, loaded) : []
+        return { hold, people: people.filter((one) => one.place.id !== place.id) }
+      }
+      const [{ hold, people }, refs] = await Promise.all([
+        readWhoStays(),
+        hostsOf(engine, loaded),
+        readNumbers(draft, [...hostIds(loaded), booking.userId].filter(isPresent))
+      ])
       const isAlone = hold === null
-      const people = isAlone ? (await loadPeople(engine, loaded)).filter((one) => one.place.id !== place.id) : []
       const found = await findToJoin(engine, loaded, start, { seats: seatsToMove(loaded, isAlone), people, asking })
       const toJoin = found?.joined ?? null
       const isThere = found?.isThere ?? (() => false)
@@ -278,13 +285,14 @@ async function move(
       let current: Awaited<ReturnType<typeof readHostDays>> = []
       if (!toJoin) {
         const busy = withBreaks(start, end, event.settings)
-        const refs = { orgId: event.orgId, hosts: await hostsOf(engine, loaded) }
         // While others keep the old event, its hosts still have that on.
-        current = await readHostDays(engine, refs, time, { leaveOut: isAlone ? [event] : [], draft })
+        const reading = { leaveOut: isAlone ? [event] : [], draft }
+        const [days, places] = await Promise.all([
+          readHostDays(engine, { orgId: event.orgId, hosts: refs }, time, reading),
+          allowConflicts ? anywhere : readPlacesOf(engine, loaded, time, { isAlone, known: draft.resources })
+        ])
+        current = days
         const team = { fixed: current, groups: [] }
-        const places = allowConflicts
-          ? anywhere
-          : await readPlacesOf(engine, loaded, time, { isAlone, known: draft.resources })
         const bookable = bookableOf({ ...event, startTime, endTime: new Date(end) }, places)
         const then = teamAt(bookable, team, start, asking)
         if (allowConflicts) {
@@ -423,12 +431,16 @@ export async function requestReschedule(
         return
       }
       if (proposed) {
-        const refs = { orgId: event.orgId, hosts: await hostsOf(engine, loaded) }
-        const current = await readHostDays(engine, refs, proposed, { leaveOut: [event], draft })
+        // It can be outside their hours, so it doesn't matter by which schedule they're booked.
+        const refs = hostIds(loaded).map((userId) => ({ userId, scheduleId: null, lastTurnAt: null }))
+        const [current, places] = await Promise.all([
+          readHostDays(engine, { orgId: event.orgId, hosts: refs }, proposed, { leaveOut: [event], draft }),
+          readPlacesOf(engine, loaded, proposed, { isAlone: true })
+        ])
         if (!areFree(current, withBreaks(proposed.start, proposed.end, event.settings))) {
           refuse({ code: "TAKEN", message: "That time isn't free. Propose another one." })
         }
-        const inTheWay = (await readPlacesOf(engine, loaded, proposed, { isAlone: true })).inTheWay(proposed)
+        const inTheWay = places.inTheWay(proposed)
         if (inTheWay.length > 0) {
           refuseTaken([{ date: event.id, inTheWay }])
         }

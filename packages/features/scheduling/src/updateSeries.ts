@@ -1,4 +1,4 @@
-import { readOverlaps } from "./availability.js"
+import { findOverlaps } from "./availability.js"
 import {
   changeForEveryone,
   changePlace,
@@ -15,7 +15,6 @@ import { engineOf, findIn, membersAmong, requireActor, unique, type Context, typ
 import { forbid, refuseInput } from "./errors.js"
 import { setResources, setSeriesResources } from "./eventResources.js"
 import { withSettings } from "./eventTypes.js"
-import { readHostDays } from "./getAvailability.js"
 import type { Parsed } from "./inputs.js"
 import { hostsIn, isMovedAlone, partOfIt, readDirectory, type HostedEvent, type LoadedEvent } from "./load.js"
 import { addDays, asPicked, dateAt, daysAfter, localTimeAt, minute, momentOfLocal } from "./localTime.js"
@@ -315,7 +314,6 @@ async function addMore(draft: Draft, opened: OpenSeries, planned: readonly Plann
 /** What the hosts of a series have on at the new times of its dates, and on dates they're new to. */
 async function overlapsOf(
   draft: Draft,
-  { orgId }: SeriesRow,
   changes: readonly DateChange[],
   { added, ended }: { added: readonly LoadedEvent[]; ended: readonly HostedEvent[] }
 ): Promise<Overlap[]> {
@@ -338,19 +336,10 @@ async function overlapsOf(
     time: { start: event.startTime.getTime(), end: event.endTime.getTime() },
     userIds
   }))
-  const time = {
-    start: Math.min(...placings.map((one) => one.time.start)),
-    end: Math.max(...placings.map((one) => one.time.end))
-  }
-  const refs = unique(placed.flatMap(({ userIds }) => userIds)).map((userId) => ({
-    userId,
-    scheduleId: null,
-    lastTurnAt: null
-  }))
+  const userIds = unique(placed.flatMap((one) => one.userIds))
   // The calendar of whoever hosted a date can still have it at its old time, which isn't in the way.
   const own = [...placed.flatMap((one) => one.own ?? []), ...ended.map(({ event }) => event)]
-  const days = await readHostDays(draft.engine, { orgId, hosts: refs }, time, { leaveOut: own, draft })
-  return [...(await readOverlaps(draft.engine, placings, days)), ...overlapsAmong(placed)]
+  return [...(await findOverlaps(draft.engine, placings, userIds, { leaveOut: own, draft })), ...overlapsAmong(placed)]
 }
 
 const planOf = ({ recurrence, startTime, timeZone, excludedDates, plannedUntil }: SeriesRow): Plan => ({
@@ -541,7 +530,7 @@ export async function updateSeries(
       await tellCancelled(draft, { loaded, directory, reason }, ended, { waiting, isOver })
     }
     await tellExtended(draft, { loaded, directory }, more)
-    return { overlaps: [...(await overlapsOf(draft, series, changes, { added: more, ended })), ...taken] }
+    return { overlaps: [...(await overlapsOf(draft, changes, { added: more, ended })), ...taken] }
   }
   const check = async (input: typeof asked) => {
     const metadata =

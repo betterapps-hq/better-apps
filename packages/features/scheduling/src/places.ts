@@ -15,6 +15,7 @@ import { findIn, isPresent, unique, type Engine } from "./engine.js"
 import {
   forgetOldTime,
   isIn,
+  isForOne,
   isInWhole,
   isMadeByHost,
   notRunOut,
@@ -94,7 +95,9 @@ function changeRow(
   update: Partial<Omit<AttendeeRow, "busyFrom" | "busyTo">>
 ): void {
   const busy = busyTimes(loaded, { ...row, ...update })
-  changeHeld(draft, row, { ...update, ...busy })
+  // Nobody else can have a place in what someone booked for themselves.
+  const endsEvent = row.role === "host" || isForOne(loaded.event)
+  changeHeld(draft, row, { ...update, ...busy }, { endsEvent })
 }
 
 type Joining = {
@@ -416,7 +419,7 @@ export function addPlace(
   }
   const place = create(draft, attendeeModel, newRow(loaded, row, now))
   count(draft, loaded, null, status)
-  const isTheirs = !booking.isInvited && !isMadeByHost(event) && event.settings.capacity === null
+  const isTheirs = !booking.isInvited && isForOne(event)
   return { ...loaded, maker: isTheirs ? { place, booking } : loaded.maker, place, booking, ahead: 0, ranOut: null }
 }
 

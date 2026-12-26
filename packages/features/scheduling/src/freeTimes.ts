@@ -34,8 +34,9 @@ export async function requireColleagues(
 }
 
 /** What people booked without signing in, with an address that their provider has checked. */
-async function readBookedByAddress({ db, identity, now }: Engine, userIds: readonly string[], asked: Range) {
-  const emails = await readVerifiedEmails(identity, userIds)
+async function readBookedByAddress(engine: Engine, userIds: readonly string[], asked: Range) {
+  const { db, now } = engine
+  const emails = await readVerifiedEmails(engine, userIds)
   const owners = new Map([...emails].map(([userId, email]) => [email, userId]))
   const rows = await findIn<AttendeeRow>(db, attendeeModel, "email", owners.keys(), [
     { field: "startTime", operator: "gte", value: new Date(asked.start - longestEvent * minute) },
@@ -54,10 +55,7 @@ export async function readFree(
   draft?: KnownDays
 ): Promise<(userId: string) => Range[]> {
   const [schedulesOf, daysOf, bookedByAddress] = await Promise.all([
-    readSchedules(
-      engine,
-      userIds.map((userId) => ({ userId, scheduleId: null }))
-    ),
+    readSchedules(engine, userIds),
     readDays(engine, userIds, asked, { draft }),
     readBookedByAddress(engine, userIds, asked)
   ])

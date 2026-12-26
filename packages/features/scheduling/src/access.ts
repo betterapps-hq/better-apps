@@ -1,7 +1,17 @@
 // Who can see and change events and bookings. A list and a page ask the same way, so they never disagree.
 import type { Where } from "better-apps"
 import { byStaff, type Draft } from "./change.js"
-import { findIn, isPresent, listSize, membersAmong, orgOf, refuseHidden, unique, type Engine } from "./engine.js"
+import {
+  findIn,
+  isPresent,
+  listSize,
+  membersAmong,
+  orgOf,
+  readOwnEmail,
+  refuseHidden,
+  unique,
+  type Engine
+} from "./engine.js"
 import { notFound } from "./errors.js"
 import {
   hostedBy,
@@ -85,7 +95,7 @@ export async function ownPlaces(engine: Engine, orgId: string | undefined, isMem
     return []
   }
   const where: Where[] = [isPlace, ...(orgId === undefined ? [] : [inOrgOf(orgId)])]
-  const email = await engine.verifiedEmail()
+  const email = await readOwnEmail(engine)
   const isTheirs: Where[] =
     orgId === undefined || !isMember
       ? [
@@ -349,7 +359,7 @@ export async function standingsIn(
       })
     )
   )
-  const email = events.some(({ place }) => isPresent(place?.email)) ? await engine.verifiedEmail() : null
+  const email = events.some(({ place }) => isPresent(place?.email)) ? await readOwnEmail(engine) : null
   return Promise.all(
     events.map(async (loaded) => {
       const { event, hosts, place } = loaded
@@ -620,6 +630,17 @@ export function showBooking(
 }
 
 /**
+ * Whether a member of an organization hosts some of its events, or has a place in them by their account. They see those
+ * whatever the app's rules say, so nobody has to ask the database again.
+ */
+async function isPartOf(engine: Engine, events: readonly LoadedEvent[], orgId: string): Promise<boolean> {
+  const userId = engine.actor?.userId
+  const isTheirs = ({ hosts, place }: LoadedEvent) =>
+    place?.userId === userId || hosts.some((host) => host.userId === userId)
+  return userId !== undefined && events.some(isTheirs) && (await membersAmong(engine, [userId], orgId)).has(userId)
+}
+
+/**
  * Opens a booking for whoever booked it, by their account, their address or its key, its hosts, and who else sees it.
  */
 export async function openBooking(
@@ -628,11 +649,18 @@ export async function openBooking(
 ): Promise<OpenBooking> {
   const loaded = (await loadBooking(engine, bookingId)) ?? notFound("booking")
   const orgId = loaded.events[0]?.event.orgId ?? ""
-  const hasKey = key === loaded.booking.key && (await isStillTheirs(engine, loaded.booking, orgId))
-  if (!hasKey && !engine.trusted && !(await seenBookings(engine, [bookingId], orgId)).has(bookingId)) {
+  const look = async () => {
+    const hasKey = key === loaded.booking.key && (await isStillTheirs(engine, loaded.booking, orgId))
+    const isSeen = hasKey || engine.trusted || (await isPartOf(engine, loaded.events, orgId))
+    return { hasKey, isSeen: isSeen || (await seenBookings(engine, [bookingId], orgId)).has(bookingId) }
+  }
+  const [{ hasKey, isSeen }, directory] = await Promise.all([
+    look(),
+    readDirectory(engine, [...peopleIn(loaded.events), engine.actor?.userId ?? null])
+  ])
+  if (!isSeen) {
     notFound("booking")
   }
-  const directory = await readDirectory(engine, [...peopleIn(loaded.events), engine.actor?.userId ?? null])
   const standings = await standingsIn(engine, loaded.events, directory, { hasKey })
   const [opened] = await withSeries(engine, [{ ...loaded, directory, hasKey, standings }], directory)
   return opened!
@@ -744,20 +772,31 @@ export async function openEvent(
 ): Promise<OpenEvent> {
   const { config, actor } = engine
   const readOwn: ReadOwn = async (events) => ownPlacesIn(engine, events[0]?.orgId)(events)
-  const loaded =
-    (await loadEvent(engine, eventId, key === undefined ? readOwn : placeWith(engine, key))) ??
-    refuseHidden(engine, "event")
+  // Their own place is found by their address too, which is looked up while the event is.
+  const [found] = await Promise.all([
+    loadEvent(engine, eventId, key === undefined ? readOwn : placeWith(engine, key)),
+    key === undefined ? readOwnEmail(engine) : null
+  ])
+  const loaded = found ?? refuseHidden(engine, "event")
   const { orgId } = loaded.event
-  const hasKey = key !== undefined && isBooked(loaded) && (await isStillTheirs(engine, loaded.booking, orgId))
-  const isSeen = hasKey || engine.trusted || (await seenEvents(engine, [eventId], orgId)).has(eventId)
-  const shares = isSeen ? [] : await sharesOf(engine, "event", loaded.event)
+  const look = async () => {
+    const hasKey = key !== undefined && isBooked(loaded) && (await isStillTheirs(engine, loaded.booking, orgId))
+    // Without a key, a place in it is their own.
+    const isTheirs = hasKey || engine.trusted || (key === undefined && isBooked(loaded))
+    const isKnown = isTheirs || (await isPartOf(engine, [{ ...loaded, place: null }], orgId))
+    const isSeen = isKnown || (await seenEvents(engine, [eventId], orgId)).has(eventId)
+    return { hasKey, isSeen, shares: isSeen ? [] : await sharesOf(engine, "event", loaded.event) }
+  }
+  const [{ hasKey, isSeen, shares }, directory] = await Promise.all([
+    look(),
+    readDirectory(engine, [...peopleIn([loaded]), actor?.userId ?? null])
+  ])
   if (!isSeen && shares.length === 0) {
     refuseHidden(engine, "event")
   }
-  const directory = await readDirectory(engine, [...peopleIn([loaded]), actor?.userId ?? null])
-  const [found] = await standingsIn(engine, [loaded], directory, { hasKey })
+  const [standing] = await standingsIn(engine, [loaded], directory, { hasKey })
   if (isSeen) {
-    const opened = { loaded, directory, standing: found! }
+    const opened = { loaded, directory, standing: standing! }
     return { ...opened, canBook: await canBookEvent(engine, opened) }
   }
   // A link lets someone see it, and only the app's own rule lets them book with one.
@@ -766,5 +805,5 @@ export async function openEvent(
   const allowed = canBookWhenShared
     ? await Promise.all(shares.map(async (share) => canBookWhenShared({ actor, share, event })))
     : []
-  return { loaded, directory, standing: { ...found!, isManager: false }, canBook: allowed.includes(true) }
+  return { loaded, directory, standing: { ...standing!, isManager: false }, canBook: allowed.includes(true) }
 }

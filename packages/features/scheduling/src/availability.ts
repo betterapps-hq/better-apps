@@ -1,5 +1,5 @@
 import type { KnownDays, UsesResources } from "./change.js"
-import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
+import { findIn, groupsOf, isPresent, readSchedulesOf, unique, type Engine } from "./engine.js"
 import { byTurn, everyoneIn, type Team } from "./hosting.js"
 import { openRanges, originOf, slotStarts } from "./hours.js"
 import { longestBreak, longestEvent } from "./limits.js"
@@ -30,7 +30,17 @@ import {
 /** A host's hours: the schedule they're booked by, and their default one, whose days off and total count too. */
 export type HostSchedules = { schedule: ScheduleRow | null; defaultSchedule: ScheduleRow | null }
 
-const busyFields = ["userId", "eventId", "eventTypeId", "role", "startTime", "answerBy", "busyFrom", "busyTo"] as const
+const busyFields = [
+  "id",
+  "userId",
+  "eventId",
+  "eventTypeId",
+  "role",
+  "startTime",
+  "answerBy",
+  "busyFrom",
+  "busyTo"
+] as const
 type BusyRow = Pick<AttendeeRow, (typeof busyFields)[number]>
 
 /** What a host has on around some time. */
@@ -78,16 +88,12 @@ export type Asking = {
 
 /** The schedules that some hosts are booked by, by user id. One names a schedule, or it's their default. */
 export async function readSchedules(
-  { db }: Engine,
-  hosts: readonly { userId: string; scheduleId: string | null }[]
+  engine: Engine,
+  userIds: readonly string[]
 ): Promise<(host: { userId: string; scheduleId: string | null }) => HostSchedules> {
-  const rows = await findIn<ScheduleRow>(
-    db,
-    scheduleModel,
-    "userId",
-    hosts.map(({ userId }) => userId)
-  )
+  const all = await readSchedulesOf(engine, userIds)
   return ({ userId, scheduleId }) => {
+    const rows = all.get(userId) ?? []
     const defaultSchedule = rows.find(({ defaultKey }) => defaultKey === userId) ?? null
     return {
       defaultSchedule,
@@ -223,7 +229,7 @@ export type Reading = { leaveOut?: readonly OwnTime[] | undefined; draft?: Known
 
 /**
  * What some people have on around a stretch of time, in as many queries for one of them as for fifty. A change passes
- * itself, so it doesn't have to look for the requests that ran out again.
+ * itself. Then this also finds the requests that ran out of everyone whose number it has, so nothing reads them again.
  */
 export async function readDays(
   engine: Engine,
@@ -232,14 +238,14 @@ export async function readDays(
   { leaveOut = [], draft }: Reading = {}
 ): Promise<(userId: string) => HostDays> {
   const ids = unique(userIds)
-  const numbered = ids.filter((userId) => draft?.numbers.has(userId))
+  const numbered = ids.length === 0 ? [] : [...(draft?.numbers.keys() ?? [])]
   const window = { start: asked.start - margin, end: asked.end + margin }
   const [rows, outside] = await Promise.all([
     findIn<BusyRow>(
       engine.db,
       attendeeModel,
       "userId",
-      ids,
+      [...ids, ...numbered],
       [
         // By when they start, so a day doesn't read everything that comes after it.
         {
@@ -505,6 +511,32 @@ export type Placing = {
   time: Range
   /** Which of the hosts it's about, when it isn't about all of them. */
   userIds?: readonly string[]
+}
+
+/**
+ * Reads what some people have on around some events that a change gives them. A host can put something on top of their
+ * own events, so this says what's there and refuses nothing.
+ */
+export async function findOverlaps(
+  engine: Engine,
+  placings: readonly Placing[],
+  userIds: readonly string[],
+  reading?: Reading
+): Promise<Overlap[]> {
+  const [first, ...others] = placings.map(({ time }) => time)
+  if (!first || userIds.length === 0) {
+    return []
+  }
+  const time = others.reduce(
+    (whole, { start, end }) => ({ start: Math.min(whole.start, start), end: Math.max(whole.end, end) }),
+    first
+  )
+  const daysOf = await readDays(engine, userIds, time, reading)
+  return readOverlaps(
+    engine,
+    placings,
+    userIds.map((userId) => ({ userId, ...daysOf(userId) }))
+  )
 }
 
 /** What some hosts already have at the time of some events. What's from another organization stays unnamed. */

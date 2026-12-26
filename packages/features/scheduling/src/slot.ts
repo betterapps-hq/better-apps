@@ -8,6 +8,7 @@ import { isPresent, type Engine } from "./engine.js"
 import { refuseInput } from "./errors.js"
 import { isStaffOf, openEventType, type OpenEventType } from "./eventTypes.js"
 import { requireBooking } from "./getAvailability.js"
+import { alwaysIn, sizeOf, teamOf, withHost } from "./hosting.js"
 import { readOwnOf, sayYes } from "./joinEvent.js"
 import { as, readDirectory, withBookings, type BookedEvent, type Directory, type Placed, type ReadOwn } from "./load.js"
 import { addBooking, toBooker } from "./newEvent.js"
@@ -32,8 +33,20 @@ export function settingsOf({
 /** A host of an event type, with what they have on. */
 export type PickedHost = Host & EventTypeHostRow
 
-/** Up to this many hosts, all of their numbers are read before anyone is picked. */
-export const fewHosts = 2
+/** Up to this many hosts, all of their numbers are read before one is picked. That's one query for each of them. */
+const fewHosts = 4
+
+/**
+ * Whose numbers are read before what the hosts have on, so that doesn't have to be read again for whoever is picked:
+ * those who host every booking, and all of them when one is picked out of a few.
+ */
+export function likelyHosts({ row, hosts }: OpenEventType, hostId: string | undefined): string[] {
+  const everyone = teamOf(row.settings.availabilityMethod, hosts)
+  const team = hostId === undefined ? everyone : withHost(everyone, hostId)
+  const always = alwaysIn(team)
+  const isPicked = always.length < sizeOf(team)
+  return (isPicked && hosts.length <= fewHosts ? hosts : always).map(({ userId }) => userId)
+}
 /** A booking looks twice when nobody is in its way. After this many looks, it no longer waits for whose turn it is. */
 export const patientLooks = 4
 

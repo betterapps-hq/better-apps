@@ -35,11 +35,13 @@ export async function readNamed<Person extends Named | Added>(
   if (userIds.length > 0 && orgId === "" && !engine.trusted) {
     forbid(`Without an organization, only the app's server can name someone's account. Use their ${instead} instead.`)
   }
-  await requireMembers(engine, userIds, orgId, {
-    message: `They have to be members of the organization. Use their ${instead} instead.`,
-    pathOf: (userId) => ["people", people.findIndex((one) => "userId" in one && one.userId === userId)]
-  })
-  const known = await readDirectory(engine, userIds)
+  const [known] = await Promise.all([
+    readDirectory(engine, userIds),
+    requireMembers(engine, userIds, orgId, {
+      message: `They have to be members of the organization. Use their ${instead} instead.`,
+      pathOf: (userId) => ["people", people.findIndex((one) => "userId" in one && one.userId === userId)]
+    })
+  ])
   return people.map((person) => {
     const booker =
       "userId" in person
