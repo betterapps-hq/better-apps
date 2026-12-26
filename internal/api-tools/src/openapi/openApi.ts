@@ -86,7 +86,7 @@ export const components = {
   },
   responses: {
     InvalidInput: {
-      description: "`INVALID_INPUT`: Something is missing or wrong. `issues` says which field.",
+      description: "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.",
       content: errorBody
     },
     PayloadTooLarge: {
