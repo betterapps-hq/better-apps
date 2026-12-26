@@ -87,7 +87,7 @@ describe("cancelling a class", () => {
       eventIds: ids.slice(1)
     })
     expect(message?.people.find(({ name }) => name === "Ben")?.eventIds).toEqual([ids[3]])
-    checkEverything(test)
+    await checkEverything(test)
     // The one that was held is still in what Ann booked.
     const { events } = await test.api.getBooking({ bookingId: all.booking.id, key: all.key! }, guest)
     expect(events.map(({ status }) => status)).toEqual(["confirmed", ...ids.slice(1).map(() => "cancelled")])
@@ -103,7 +103,7 @@ describe("cancelling a class", () => {
     expect(await test.sent()).toEqual([])
     expect((await test.api.listSeries({}, test.as("maya"))).series).toEqual([])
     expect((await test.api.getSeries({ seriesId }, test.as("maya"))).series.status).toBe("cancelled")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can start with one of its dates", async () => {
@@ -112,7 +112,7 @@ describe("cancelling a class", () => {
     expect(series).toMatchObject({ status: "scheduled", lastStartTime: at("2027-01-26T18:00") })
     expect((await list("scheduled")).map(({ id }) => id)).toEqual(ids.slice(0, 4))
     expect((await told())[0]?.eventIds).toEqual(ids.slice(4))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("adds no more dates to one without an end", async () => {
@@ -123,7 +123,7 @@ describe("cancelling a class", () => {
     await test.goTo(at("2028-06-01T09:00"))
     const later = await test.api.listEvents({ seriesId, from: at("2028-01-01T00:00") }, maya)
     expect(later.events).toEqual([])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("takes the dates that were moved or changed alone too", async () => {
@@ -138,7 +138,7 @@ describe("cancelling a class", () => {
     const { event } = await test.api.getEvent({ eventId: ids[2]! }, maya)
     expect(event.reason).toBe("Snow")
     expect(series.lastStartTime).toEqual(at("2027-01-05T18:00"))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("ends requests that nobody answered, and invitations", async () => {
@@ -158,7 +158,7 @@ describe("cancelling a class", () => {
     await test.forget()
     await test.goTo(at("2027-03-01T09:00"))
     expect(await test.sent()).toEqual([])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("ends a date that waits for another time too", async () => {
@@ -181,7 +181,7 @@ describe("cancelling a class", () => {
     // She can't pick another time for it any more.
     const move = { ...ref, eventId: events[1]!.id, startTime: at("2027-01-13T09:00") }
     expect(await refusal(test.api.rescheduleBooking(move, guest))).toBe("CONFLICT")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is for its hosts and managers, and asks the app's hook", async () => {
@@ -226,7 +226,7 @@ describe("cancelling a class", () => {
       test.as("theo")
     )
     expect(overlaps).toEqual([])
-    checkEverything(test)
+    await checkEverything(test)
   })
 })
 
@@ -247,7 +247,7 @@ describe("cancelling a class with very many people", () => {
     expect(parts.every(({ eventIds }) => eventIds.length === 6)).toBe(true)
     const people = parts.flatMap((part) => part.people)
     expect(people.map(({ bookingId }) => bookingId).sort()).toEqual(booked.sort())
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("keeps to what Cloudflare D1 allows per request", async () => {
@@ -266,6 +266,6 @@ describe("cancelling a class with very many people", () => {
     await delivery
     expect(queries).toBeLessThanOrEqual(50)
     expect(result.series.status).toBe("cancelled")
-    checkEverything(test)
+    await checkEverything(test)
   })
 })

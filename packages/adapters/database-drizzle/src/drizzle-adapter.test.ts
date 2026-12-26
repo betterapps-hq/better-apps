@@ -1206,6 +1206,28 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       })
     })
 
+    it("saves all that change the same rows at once, each in an order of its own", async ({ skip }) => {
+      skip(/SQLite|D1/.test(name), "SQLite has one writer at a time, so none waits for another")
+      const all = ["a", "b", "c", "d"]
+      await Promise.all(all.map(async (id) => addComment({ id })))
+      const add = (id: string) => ({
+        type: "incrementOne" as const,
+        model: "comment",
+        where: [{ field: "id", value: id }],
+        increment: { score: 1 }
+      })
+      for (let round = 0; round < 10; round += 1) {
+        await Promise.all([
+          adapter.batch(all.map(add)),
+          adapter.batch([...all].reverse().map(add)),
+          adapter.batch(["c", "a"].map(add)),
+          adapter.incrementOne(add("b"))
+        ])
+      }
+      const scores = (await adapter.findMany({ model: "comment" })).map(({ id, score }) => [id, score])
+      expect(Object.fromEntries(scores)).toEqual({ a: 30, b: 30, c: 30, d: 20 })
+    })
+
     it("creates many rows across several statements, atomically with the rest", async () => {
       const data = Array.from({ length: 25 }, (_, index) => ({ id: `c${index}`, subjectId: "post", body: `${index}` }))
       const results = await adapter.batch([
@@ -1528,6 +1550,58 @@ describe("drizzleAdapter", () => {
       id: "from-schema"
     })
     await database.close?.()
+  })
+
+  describe("a write that the database ends so another can go on", () => {
+    const deadlock = (more: object) => Object.assign(new Error("Failed query"), more)
+    const causes = [
+      ["PostgreSQL", deadlock({ cause: deadlock({ code: "40P01" }) })],
+      ["PostgreSQL, when both changed the same rows", deadlock({ cause: deadlock({ code: "40001" }) })],
+      ["MySQL", deadlock({ cause: deadlock({ code: "ER_LOCK_DEADLOCK" }) })],
+      ["PlanetScale", deadlock({ cause: new Error("Deadlock found (errno 1213) (sqlstate 40001)") })]
+    ] as const
+
+    /** Fails the first few times that something is inserted. */
+    async function failing(times: number, error: Error, more: object = {}) {
+      const { db, close } = await databases[0]!.connect()
+      let tries = 0
+      const insert = (...given: unknown[]) => {
+        tries += 1
+        if (tries <= times) {
+          throw error
+        }
+        return (db as unknown as { insert: (...args: unknown[]) => unknown }).insert(...given)
+      }
+      const adapter = createDatabaseAdapter({
+        database: drizzleAdapter(Object.assign(Object.create(db) as typeof db, { insert, ...more }), {
+          provider: "sqlite"
+        }),
+        features: [comments]
+      })
+      const add = async () => adapter.create({ model: "comment", data: { id: "a", subjectId: "post", body: "Hi" } })
+      return { add, close, tries: () => tries }
+    }
+
+    it.each(causes)("runs again on %s", async (_, error) => {
+      const { add, close, tries } = await failing(2, error)
+      expect(await add()).toMatchObject({ id: "a" })
+      expect(tries()).toBe(3)
+      await close?.()
+    })
+
+    it("fails when it keeps happening, for any other reason, and in a transaction of the app's own", async () => {
+      const error = causes[0][1]
+      const cases = [
+        [await failing(100, error), 10],
+        [await failing(1, new Error("The disk is full")), 1],
+        [await failing(1, error, { rollback: () => undefined }), 1]
+      ] as const
+      for (const [{ add, close, tries }, expected] of cases) {
+        await expect(add()).rejects.toThrow(/Failed query|The disk is full/)
+        expect(tries()).toBe(expected)
+        await close?.()
+      }
+    })
   })
 
   it("keeps the order of updates when the schema fills in a unique field", async () => {

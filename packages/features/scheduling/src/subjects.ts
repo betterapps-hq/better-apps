@@ -36,7 +36,8 @@ function engineFor(config: Config, { db, identity, subjects }: SubjectContext, a
     request: null,
     trusted: false,
     isDelivery: false,
-    verifiedEmail: async () => (email ??= readVerifiedEmail(identity, actor))
+    verifiedEmail: async () => (email ??= readVerifiedEmail(identity, actor)),
+    people: new Map()
   }
 }
 

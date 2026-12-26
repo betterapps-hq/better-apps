@@ -120,10 +120,45 @@ interface Database {
 const maxSqliteText = 600_000
 const maxRowsPerInsert = 1000
 
+// How often a write is tried when the database keeps ending it for another one, and the longest wait after the first try.
+const mostTries = 10
+const longestWait = 10
+
 // A row without a value never matches one of these.
 const comparisons: ReadonlySet<string> = new Set(["eq", "lt", "lte", "gt", "gte"])
 
 const isJsonField = (type: unknown) => type === "json" || type === "string[]" || type === "number[]"
+
+/** What PostgreSQL and MySQL call a transaction that they ended so another could go on. */
+const endedForAnother: ReadonlySet<unknown> = new Set(["40P01", "40001", "ER_LOCK_DEADLOCK"])
+
+/**
+ * Whether the database ended a write because it and another waited for each other, or changed the same rows. Nothing of
+ * it was saved then. PlanetScale's driver only has MySQL's number for it, inside the message.
+ */
+function wasEndedForAnother(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false
+  }
+  const { code, cause, message } = error as Error & { code?: unknown }
+  return endedForAnother.has(code) || message.includes("(errno 1213)") || wasEndedForAnother(cause)
+}
+
+/** Runs a write again when the database ended it for another one. */
+const untilSaved =
+  <Write, Result>(run: (write: Write) => Promise<Result>) =>
+  async (write: Write): Promise<Result> => {
+    for (let tries = 1; ; tries += 1) {
+      try {
+        return await run(write)
+      } catch (error) {
+        if (tries === mostTries || !wasEndedForAnother(error)) {
+          throw error
+        }
+        await new Promise((resolve) => setTimeout(resolve, Math.random() * longestWait * tries))
+      }
+    }
+  }
 
 /**
  * Reads the number of affected rows from a MySQL write result: mysql2 returns a `[ResultSetHeader]` tuple with
@@ -983,6 +1018,10 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     return driver
   }
 
+  const driver = createDriver(root, false)
+  // A transaction of the app's own is over when the database ends it, with whatever else the app did in it.
+  const isTransaction = "rollback" in root
+
   return createAdapterFactory(
     {
       id: "drizzle",
@@ -1009,6 +1048,17 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         return isJsonField(field.type) ? fromDriverJson(value, getTableColumns(getTable(table))[column]) : value
       }
     },
-    createDriver(root, false)
+    isTransaction
+      ? driver
+      : {
+          ...driver,
+          create: untilSaved(driver.create),
+          createMany: untilSaved(driver.createMany),
+          update: untilSaved(driver.update),
+          updateMany: untilSaved(driver.updateMany),
+          incrementOne: untilSaved(driver.incrementOne),
+          deleteMany: untilSaved(driver.deleteMany),
+          batch: untilSaved(driver.batch)
+        }
   )
 }

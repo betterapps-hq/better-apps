@@ -33,6 +33,7 @@ those files too.
   column, stored a JSON string of the JSON.
 - An optional field with `onUpdate` and no default starts empty on create, instead of taking the value Drizzle's
   `$onUpdate()` writes on insert.
+- A write runs again when PostgreSQL or MySQL ended it so that another could go on.
 - Joins, the Drizzle schema check, debug logging and the `transaction` option are gone. Better Apps doesn't use them,
   and batches choose `batch()` or a transaction on their own. `batch: false` forces the transaction for sqlite-proxy
   without a batch callback.

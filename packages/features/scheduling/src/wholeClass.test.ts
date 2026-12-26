@@ -79,7 +79,7 @@ describe("signing up for a whole class", () => {
     expect(await seats()).toBe(2)
     const { series, viewer } = await test.api.getSeries({ seriesId }, guest)
     expect([series.bookedAsWhole, series.seatsLeft, viewer.canBook]).toEqual([true, 2, true])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("has one set of seats, and shows the class as full", async () => {
@@ -93,7 +93,7 @@ describe("signing up for a whole class", () => {
     const input = { seriesId, person: { name: "Kim" } }
     expect(await refusal(test.api.book(input, maya))).toBe("FULL")
     expect((await test.api.book({ ...input, allowConflicts: true }, maya)).booking.status).toBe("confirmed")
-    checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set(ids) })
+    await checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set(ids) })
   })
 
   it("isn't booked, joined or given up by the date", async () => {
@@ -107,7 +107,7 @@ describe("signing up for a whole class", () => {
     expect(await refusal(test.api.cancelBookingEvent(one, guest))).toBe("CONFLICT")
     expect(await refusal(test.api.rescheduleBooking({ ...one, toEventId: ids[2]! }, guest))).toBe("CONFLICT")
     expect(await refusal(test.api.cancelBooking({ ...refOf(booked), fromEventId: ids[2]! }, guest))).toBe("CONFLICT")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("closes when the first date starts, unless it closes later", async () => {
@@ -121,7 +121,7 @@ describe("signing up for a whole class", () => {
     expect(idsOf(booked.events)).toEqual(later.ids.slice(2))
     vi.setSystemTime(at("2027-01-26T00:01"))
     expect(await refusal(later.join("Lee"))).toBe("CLOSED")
-    checkEverything(later.test)
+    await checkEverything(later.test)
   })
 
   it("lets a host add someone while it's under way", async () => {
@@ -131,7 +131,7 @@ describe("signing up for a whole class", () => {
     expect(idsOf(booked.events)).toEqual(ids.slice(2))
     vi.setSystemTime(at("2027-02-08T18:30"))
     expect(await refusal(test.api.book({ seriesId, person: { name: "Lee" } }, maya))).toBe("CLOSED")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can be kept to whoever a host lets in, once it's filled or by the app's own rule", async () => {
@@ -150,7 +150,7 @@ describe("signing up for a whole class", () => {
       const { bookings } = await test.api.inviteToSeries({ seriesId, people: [{ userId: "priya" }] }, maya)
       const yes = { bookingId: bookings[0]!.id, answer: "yes" } as const
       expect((await test.api.answerInvitation(yes, test.as("priya"))).booking.status).toBe("confirmed")
-      checkEverything(test)
+      await checkEverything(test)
     }
     expect((await filled.test.api.getBooking(refOf(inIt), filled.test.as("theo"))).booking.status).toBe("confirmed")
   })
@@ -163,7 +163,7 @@ describe("signing up for a whole class", () => {
     expect(again.booking.id).toBe(first.booking.id)
     expect(await seats()).toBe(2)
     expect(await test.sent()).toEqual([])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("books once with one key, also sent twice at once", async () => {
@@ -174,7 +174,7 @@ describe("signing up for a whole class", () => {
     expect((await join("Bo", key)).booking.id).toBe(first.booking.id)
     expect(await refusal(join("Lee", key))).toBe("CONFLICT")
     expect(await seats()).toBe(2)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("never has more people than seats when many sign up at once", async () => {
@@ -190,7 +190,7 @@ describe("signing up for a whole class", () => {
     expect(answers.filter((answer) => answer === "in").length).toBe(3)
     expect(answers.filter((answer) => answer === "FULL").length).toBe(9)
     expect(await seats()).toBe(0)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("asks the app's rule about the class", async () => {
@@ -217,7 +217,7 @@ describe("leaving a whole class", () => {
     // Once more changes nothing.
     await test.api.cancelBooking(refOf(booked), guest)
     expect((await told("booking.cancelled")).length).toBe(1)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("goes by the next date for how late it can be", async () => {
@@ -234,7 +234,7 @@ describe("leaving a whole class", () => {
     vi.setSystemTime(at("2027-01-18T09:00"))
     await test.api.cancelBooking({ bookingId: booked.booking.id }, maya)
     expect(await has(booked)).toEqual(["cancelled", "confirmed", ...Array.from({ length: 4 }, () => "cancelled")])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is refused once every date has started", async () => {
@@ -252,7 +252,7 @@ describe("leaving a whole class", () => {
     const second = await joinAs("theo")
     expect(second.booking.id).not.toBe(first.booking.id)
     expect(await seats()).toBe(2)
-    checkEverything(test)
+    await checkEverything(test)
   })
 })
 
@@ -282,7 +282,7 @@ describe("inviting people to a whole class", () => {
     second.key = (await test.api.getBookingKeys({ bookingIds: [second.bookingId] })).keys[second.bookingId]!
     expect(await refusal(test.api.answerInvitation({ ...second, answer: "yes" }, guest))).toBe("FULL")
     expect((await test.api.answerInvitation({ ...second, answer: "maybe" }, guest)).booking.status).toBe("invited")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("takes a no after a yes, which frees the seat, and a yes again", async () => {
@@ -295,7 +295,7 @@ describe("inviting people to a whole class", () => {
     expect([await say("no"), await seats()]).toEqual(["invited", 3])
     expect([await say("yes"), await seats()]).toEqual(["confirmed", 2])
     expect((await test.api.listEvents({ mine: true }, theo)).events.length).toBe(5)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("leaves out who's in it, asked to be, or was invited", async () => {
@@ -309,7 +309,7 @@ describe("inviting people to a whole class", () => {
     const again = { seriesId, people: [{ email: "new@client.test" }] }
     expect((await test.api.inviteToSeries(again, maya)).bookings).toEqual([])
     expect(await refusal(test.api.inviteToSeries({ ...again, fromEventId: ids[1]! }, maya))).toBe("CONFLICT")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives someone who was invited their place when they book it", async () => {
@@ -324,7 +324,7 @@ describe("inviting people to a whole class", () => {
     expect(booked.booking).toMatchObject({ id: bookings[0]!.id, status: "confirmed" })
     expect(await seats()).toBe(2)
     expect((await told("booking.confirmed")).length).toBe(1)
-    checkEverything(test)
+    await checkEverything(test)
   })
 })
 
@@ -340,7 +340,7 @@ describe("one date of a whole class", () => {
     const all = Array.from({ length: 5 }, () => ["confirmed", "yes"])
     expect(await say("no")).toEqual([all[0], ["confirmed", "no"], ...all.slice(2)])
     expect(await seats()).toBe(2)
-    checkEverything(test)
+    await checkEverything(test)
     // They're free then, and the host sees who said no.
     const busy = await test.api.listAttendees({ eventId: ids[1]!, answer: ["no"] }, maya)
     expect(busy.attendees).toMatchObject([{ userId: "theo", status: "confirmed", answer: "no" }])
@@ -350,7 +350,7 @@ describe("one date of a whole class", () => {
     await say("no")
     vi.setSystemTime(at("2027-01-18T18:00"))
     expect(await refusal(say("yes"))).toBe("CLOSED")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("has no answer of its own while someone is invited or waits to be let in", async () => {
@@ -360,7 +360,7 @@ describe("one date of a whole class", () => {
       refusal(test.api.answerBookingEvent({ bookingId, eventId: ids[0]!, answer: "no" }, test.as(name)))
     expect(await say(bookings[0]!.id, "theo")).toBe("CONFLICT")
     expect(await say((await joinAs("priya")).booking.id, "priya")).toBe("CONFLICT")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("moves with everyone in the class, and whoever said no stays free", async () => {
@@ -371,16 +371,16 @@ describe("one date of a whole class", () => {
     await test.api.answerBookingEvent({ bookingId: booking.id, eventId: ids[1]!, answer: "no" }, theo)
     await test.forget()
     await test.api.updateEvent({ eventId: ids[1]!, startTime: at("2027-01-19T17:00") }, maya)
-    checkEverything(test)
+    await checkEverything(test)
     const sent = await test.sent("event.rescheduled")
     expect((sent[0]!.data as ToldAll).people.map(({ name, status }) => [name, status]).sort()).toEqual([
       ["Bo", "confirmed"],
       ["Theo Park", "confirmed"]
     ])
     await update({ startTime: at("2027-01-11T19:00") })
-    checkEverything(test)
+    await checkEverything(test)
     await test.api.answerBookingEvent({ bookingId: booking.id, eventId: ids[1]!, answer: "yes" }, theo)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("comes back with whoever is in the class then", async () => {
@@ -389,7 +389,7 @@ describe("one date of a whole class", () => {
     await joinAs("theo")
     await test.api.cancelEvent({ eventId: ids[2]!, reason: "Snow" }, maya)
     expect(await has(bo)).toEqual(["confirmed", "confirmed", "confirmed", "cancelled", "confirmed", "confirmed"])
-    checkEverything(test)
+    await checkEverything(test)
     await test.api.cancelBooking(refOf(bo), guest)
     const kim = await join("Kim")
     expect(await has(kim)).toEqual(["confirmed", "confirmed", "confirmed", "cancelled", "confirmed", "confirmed"])
@@ -397,7 +397,7 @@ describe("one date of a whole class", () => {
     expect(await has(bo)).toEqual(Array.from({ length: 6 }, () => "cancelled"))
     expect(await has(kim)).toEqual(Array.from({ length: 6 }, () => "confirmed"))
     expect((await dates()).map(({ coming }) => coming)).toEqual([2, 2, 2, 2, 2])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("keeps the settings that are about the class", async () => {
@@ -442,7 +442,7 @@ describe("a list of bookings", () => {
     await test.api.cancelSeries({ seriesId }, maya)
     expect((await list(["confirmed"], { from: at("2027-01-01T00:00") })).length).toBe(2)
 
-    checkEverything(test)
+    await checkEverything(test)
 
     // A request that ran out is declined, also before its timer has said so.
     vi.setSystemTime(at("2027-01-04T08:00"))
@@ -452,7 +452,7 @@ describe("a list of bookings", () => {
     expect([await requests("pending"), await requests("declined")]).toEqual([1, 0])
     vi.setSystemTime(course.startTime as Date)
     expect([await requests("pending"), await requests("declined")]).toEqual([0, 1])
-    checkEverything(asked.test)
+    await checkEverything(asked.test)
   })
 
   it("has everyone in the class, also on a date that's cancelled or over", async () => {
@@ -506,7 +506,7 @@ describe("changing a whole class", () => {
     expect(await canCancel()).toBe(true)
     await test.api.answerBookingEvent({ bookingId: booking.id, eventId: ids[2]!, answer: "yes" }, theo)
     expect(await canCancel()).toBe(false)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives everyone in it the dates that are added", async () => {
@@ -519,7 +519,7 @@ describe("changing a whole class", () => {
     await test.api.answerInvitation({ bookingId: bookings[0]!.id, answer: "no", comment: "Away" }, test.as("priya"))
     await test.forget()
     await update({ recurrence: "FREQ=WEEKLY;COUNT=7" })
-    checkEverything(test)
+    await checkEverything(test)
     expect(await has(bo)).toEqual(Array.from({ length: 8 }, () => "pending"))
     const { events } = await test.api.getBooking({ bookingId: bookings[0]!.id }, maya)
     expect(events.map(({ status, comment }) => [status, comment])).toEqual(
@@ -564,7 +564,7 @@ describe("changing a whole class", () => {
     await test.forget()
     expect(again).toEqual(booked)
     expect(await seats()).toBe(7)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("does the same as time passes, in a class with no end", async () => {
@@ -579,7 +579,7 @@ describe("changing a whole class", () => {
     const before = ids.length
     await test.goTo(at("2027-01-26T09:00"))
     expect((await dates()).length).toBeGreaterThan(before)
-    checkEverything(test)
+    await checkEverything(test)
     expect((await dates()).at(-1)!.coming).toBe(3)
     for (const { booking } of booked) {
       const { events } = await test.api.getBooking({ bookingId: booking.id }, maya)
@@ -596,11 +596,11 @@ describe("changing a whole class", () => {
     expect(await read()).toMatchObject({ status: "cancelled", reason: "Not enough people" })
     expect(await seats()).toBe(0)
     expect(await refusal(joinAs("priya"))).toBe("CONFLICT")
-    checkEverything(test)
+    await checkEverything(test)
     await test.api.updateEvent({ eventId: ids[4]!, status: "scheduled" }, maya)
     expect(await read()).toMatchObject({ status: "confirmed", reason: null })
     expect(await seats()).toBe(2)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("ends the requests with its last date, however that's cancelled", async () => {
@@ -612,13 +612,13 @@ describe("changing a whole class", () => {
     for (const eventId of ids) {
       expect((await has(bo))[0]).toBe("pending")
       await test.api.cancelEvent({ eventId }, maya)
-      checkEverything(test)
+      await checkEverything(test)
     }
     expect(await has(bo)).toEqual(Array.from({ length: 6 }, () => "cancelled"))
     await test.api.updateEvent({ eventId: ids[0]!, status: "scheduled" }, maya)
     expect((await has(bo))[0]).toBe("cancelled")
     expect((await test.api.getBooking({ bookingId: theo.booking.id }, maya)).booking.status).toBe("confirmed")
-    checkEverything(test)
+    await checkEverything(test)
   })
 })
 
@@ -641,7 +641,7 @@ describe("asking to join a whole class", () => {
     const [sent] = await told("booking.confirmed")
     expect(sent!.events.map(({ previousStatus }) => previousStatus)).toEqual(Array.from({ length: 5 }, () => "pending"))
     expect((await test.api.getSeries({ seriesId }, maya)).viewer.canDecide).toBe(false)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("ends with a no, and the seat is free again", async () => {
@@ -653,7 +653,7 @@ describe("asking to join a whole class", () => {
     expect(booking).toMatchObject({ status: "declined", reason: "Too early for you" })
     expect(await has(booked)).toEqual(Array.from({ length: 6 }, () => "declined"))
     expect(await seats()).toBe(1)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("runs out when nobody answers, also before the timer has said so", async () => {
@@ -670,7 +670,7 @@ describe("asking to join a whole class", () => {
     expect(booking.endedBy).toMatchObject({ type: "system", rule: "noAnswer" })
     expect((await told("booking.declined")).length).toBeLessThanOrEqual(1)
     expect((await join("Lee")).booking.status).toBe("pending")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("has to be answered before the next date at the latest", async () => {
@@ -685,12 +685,12 @@ describe("asking to join a whole class", () => {
     await update({ startTime: at("2027-01-11T19:00") })
     await test.api.cancelEvent({ eventId: ids[2]! }, maya)
     expect(await has(booked)).toEqual(["pending", "pending", "pending", "cancelled", "pending", "pending"])
-    checkEverything(test)
+    await checkEverything(test)
     await test.forget()
     await test.api.cancelSeries({ seriesId: booked.events[0]!.seriesId! }, maya)
     expect(await has(booked)).toEqual(Array.from({ length: 6 }, () => "cancelled"))
     const [sent] = await toldAll("series.cancelled")
     expect(sent!.people).toMatchObject([{ name: "Bo", previousStatus: "pending", status: "cancelled" }])
-    checkEverything(test)
+    await checkEverything(test)
   })
 })

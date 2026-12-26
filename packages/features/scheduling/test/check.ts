@@ -1,5 +1,15 @@
 // Looks through every row for something that can't be, whatever the calls answered.
 import { expect } from "vite-plus/test"
+import {
+  attendeeModel,
+  bookingModel,
+  eventModel,
+  eventResourceModel,
+  eventTypeHostModel,
+  logModel,
+  resourceModel,
+  seriesModel
+} from "../src/schema.js"
 import type { TestApp } from "./app.js"
 
 export type Place = {
@@ -61,34 +71,28 @@ type BookingRow = {
   waitNumber: number | null
 }
 
-export function tables({ database }: Pick<TestApp, "database">) {
-  const names = database.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
-    name: string
-  }[]
-  const all = <Row>(ending: RegExp) => {
-    const { name } = names.find((table) => ending.test(table.name))!
-    return database.sqlite.prepare(`SELECT * FROM "${name}"`).all() as Row[]
-  }
-  return {
-    places: all<Record<string, unknown>>(/attendee/i),
-    events: all<Record<string, unknown>>(/event$/i),
-    series: all<Record<string, unknown>>(/series$/i),
-    log: all<Record<string, unknown>>(/log$/i),
-    typeHosts: all<Record<string, unknown>>(/type_?host$/i),
-    resources: all<Record<string, unknown>>(/^(?!.*(?:event|series|type)).*resource$/i),
-    uses: all<Record<string, unknown>>(/(?<!series)(?<!type)event_?resource$/i),
-    bookings: all<Record<string, unknown>>(/booking$/i)
-  }
-}
-
-/** Columns by the name the code gives them, whatever the database calls them. */
-export function named<Row>(row: Record<string, unknown>): Row {
-  return Object.fromEntries(
-    Object.entries(row).map(([key, value]) => [
-      key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()),
-      value
-    ])
-  ) as Row
+/** Everything in the tables that these checks go by. */
+export async function tables({ rowsOf }: Pick<TestApp, "rowsOf">) {
+  const [places, events, series, log, typeHosts, resources, uses, bookings] = (await rowsOf([
+    attendeeModel,
+    eventModel,
+    seriesModel,
+    logModel,
+    eventTypeHostModel,
+    resourceModel,
+    eventResourceModel,
+    bookingModel
+  ])) as [
+    Place[],
+    EventRow[],
+    SeriesRow[],
+    { logKey: string }[],
+    { userId: string; eventTypeId: string; lastTurnAt: number | null }[],
+    { id: string; lastNumber: number }[],
+    { eventId: string; resourceId: string }[],
+    BookingRow[]
+  ]
+  return { places, events, series, log, typeHosts, resources, uses, bookings }
 }
 
 /** What a host asked for that's refused otherwise. */
@@ -305,8 +309,8 @@ function checkWhole(
  * still going that isn't looked at. Free places are only looked at once every message is delivered, with `isPassedOn`,
  * since a long waitlist gets them a part at a time.
  */
-export function checkEverything(
-  test: Pick<TestApp, "database">,
+export async function checkEverything(
+  test: Pick<TestApp, "rowsOf">,
   { all, over, crowded = new Set() }: PutOn = { all: new Set(), over: new Set() },
   {
     isStillGoing = false,
@@ -317,17 +321,16 @@ export function checkEverything(
   const {
     places: placeRows,
     events: eventRows,
-    series: seriesRows,
+    series,
     log,
     typeHosts,
     bookings: bookingRows,
     resources,
     uses
-  } = tables(test)
-  const events = new Map(eventRows.map((row) => named<EventRow>(row)).map((event) => [event.id, event]))
-  const bookings = new Map(bookingRows.map((row) => named<BookingRow>(row)).map((one) => [one.id, one]))
+  } = await tables(test)
+  const events = new Map(eventRows.map((event) => [event.id, event]))
+  const bookings = new Map(bookingRows.map((one) => [one.id, one]))
   const places = placeRows
-    .map((row) => named<Place>(row))
     // The others only keep a number.
     .filter(({ eventId }) => eventId !== null)
     // A request that ran out in an event that ended for it is over. Its own timer, which is due, saves that.
@@ -351,7 +354,6 @@ export function checkEverything(
     }
   }
   const inRooms = uses
-    .map((row) => named<{ eventId: string; resourceId: string }>(row))
     .map(({ eventId, resourceId }) => ({ resourceId, ...events.get(eventId)! }))
     .filter(({ status }) => status === "scheduled")
   for (const theirs of groupBy(inRooms, ({ resourceId }) => resourceId).values()) {
@@ -376,7 +378,6 @@ export function checkEverything(
     }
   }
   const isInvited = ({ bookingId }: Place) => bookings.get(bookingId ?? "")?.isInvited === 1
-  const series = seriesRows.map((row) => named<SeriesRow>(row))
   const whole = series.filter(({ bookedAsWhole }) => bookedAsWhole === 1)
   // Whose data was removed. The row stays, without a time that they're busy.
   const isGone = ({ role, userId, email, bookingId }: Place) =>
@@ -405,9 +406,7 @@ export function checkEverything(
       )
     )
   }
-  for (const { userId, eventTypeId, lastTurnAt } of typeHosts.map((row) =>
-    named<{ userId: string; eventTypeId: string; lastTurnAt: number | null }>(row)
-  )) {
+  for (const { userId, eventTypeId, lastTurnAt } of typeHosts) {
     const turns = busy.filter((place) => place.userId === userId && place.eventTypeId === eventTypeId)
     const newest = turns.reduce((latest, { createdAt }) => Math.max(latest, createdAt), 0)
     if (newest > (lastTurnAt ?? 0)) {
@@ -420,14 +419,13 @@ export function checkEverything(
   }
   problems.push(...checkSeries(series, [...events.values()]))
   const counts = new Map<string, number>()
-  for (const { logKey } of log.map((row) => named<{ logKey: string }>(row))) {
+  for (const { logKey } of log) {
     const [, id] = /^(?:event|series|resource):(.+):\d+$/.exec(logKey) ?? []
     if (id) {
       counts.set(id, (counts.get(id) ?? 0) + 1)
     }
   }
-  const numbered = resources.map((row) => named<{ id: string; lastNumber: number }>(row))
-  for (const { id, lastNumber } of [...events.values(), ...series, ...numbered]) {
+  for (const { id, lastNumber } of [...events.values(), ...series, ...resources]) {
     const count = counts.get(id) ?? 0
     if (count !== lastNumber) {
       problems.push(`an event, series or resource has ${count} entries, and its last number is ${lastNumber}`)

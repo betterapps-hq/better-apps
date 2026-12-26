@@ -446,7 +446,7 @@ describe("deleting hours that something uses", () => {
     for (let done = false; !done;) {
       ;({ done } = await test.api.removeOrganization({ orgId: "acme" }))
     }
-    const left = test.database.sqlite.prepare("SELECT * FROM schedule").all() as { id: string }[]
+    const left = await test.rows("schedule")
     // Someone's own hours stay, since they count in every organization they're in.
     expect(left).toHaveLength(2)
     expect(left.map(({ id }) => id)).toContain(other)

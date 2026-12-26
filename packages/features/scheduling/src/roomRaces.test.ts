@@ -88,7 +88,7 @@ describe("at the same moment, in one hall", () => {
       await settle()
       const there = (await idsIn(hallA)).filter(({ startTime: start }) => start < at("2027-01-05T12:00"))
       expect(there).toHaveLength(1)
-      checkEverything(test, { all: new Set(), over: new Set() })
+      await checkEverything(test, { all: new Set(), over: new Set() })
     })
   )
 
@@ -114,7 +114,7 @@ describe("at the same moment, in one hall", () => {
       expect(new Set(results)).toEqual(new Set(["ok", "TAKEN"]))
       await settle()
       expect((await idsIn(hallA)).map(({ startTime }) => startTime.getUTCHours())).toEqual([8, 9, 10, 11, 12, 13])
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -133,7 +133,7 @@ describe("at the same moment, in one hall", () => {
       ])
       expect(results.filter((code) => !["ok", "TAKEN", "CONFLICT", "CLOSED"].includes(code!))).toEqual([])
       await settle()
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -166,7 +166,7 @@ describe("at the same moment, in one hall", () => {
       expect(missing.map(({ eventId }) => eventId).sort()).toEqual(
         added.flatMap(({ id }, index) => (taken[index] ? [id] : [])).sort()
       )
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -192,7 +192,7 @@ describe("at the same moment, in one hall", () => {
         ]).toContainEqual([used, deleted])
       }
       await settle()
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -231,7 +231,7 @@ describe("at the same moment, in one hall", () => {
       expect((await api.getBooking({ bookingId: booking.id }, ada)).booking.status).toBe(
         yes === "ok" ? "confirmed" : "declined"
       )
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 
@@ -256,7 +256,7 @@ describe("at the same moment, in one hall", () => {
       expect(results.slice(0, 2).filter((code) => code === "ok")).toHaveLength(1)
       await settle()
       expect((await api.getBooking({ bookingId: booking.id }, ada)).booking.status).toBe("declined")
-      checkEverything(test)
+      await checkEverything(test)
     })
   )
 })

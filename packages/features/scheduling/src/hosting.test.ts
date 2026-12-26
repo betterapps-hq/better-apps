@@ -16,6 +16,7 @@ import {
   visitor,
   type TestApp
 } from "../test/app.js"
+import { eventTypeHostModel } from "./schema.js"
 
 stopTheClock()
 
@@ -524,10 +525,14 @@ describe("fifty hosts", () => {
     expect(made.hosts).toHaveLength(10)
     expect(queries).toBeLessThanOrEqual(45)
     // Each of them last had a turn at another time, so no two get theirs back in one statement.
-    const { name: table } = test.database.sqlite
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%typeHost'")
-      .get() as { name: string }
-    test.database.sqlite.exec(`UPDATE "${table}" SET "lastTurnAt" = 1700000000000 + rowid`)
+    for (const [index, userId] of ids.entries()) {
+      const lastTurnAt = new Date(at("2027-01-01T00:00").getTime() + index)
+      await test.db.updateMany({
+        model: eventTypeHostModel,
+        where: [{ field: "userId", value: userId }],
+        update: { lastTurnAt }
+      })
+    }
     const calls = [
       async () =>
         test.api.updateEvent({ eventId: made.eventId, hosts: hostedBy(...ids.slice(20, 30)) }, test.as("ada")),

@@ -28,4 +28,5 @@ The Neon proxy image is a community build of Neon's open-source proxy that Neon'
 serves the serverless driver's HTTP and WebSocket protocols, so no Neon account is needed. The compose file pins it by
 digest.
 
-CI runs `test:servers` in its `databases` job on Linux. Releases wait for it.
+CI runs `test:servers` in its `adapter-databases` job on Linux. Its `databases` check sums that up with
+[scheduling's tests on each database](../../../features/scheduling/docs/testing.md), and releases wait for it.

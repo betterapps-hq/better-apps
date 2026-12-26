@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test"
 import { colleagues, everyDay, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
 import { dateAt } from "../test/model.js"
-import { chance, compare, places } from "../test/random.js"
+import { chance, compare, places, seedsFor } from "../test/random.js"
 import {
   exists,
   isMoved,
@@ -481,7 +481,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     await look(about)
     // Two of the others can have the same host at once, in different halls.
     const all = new Set([...model.dates(), ...model.others].map(({ id }) => id))
-    checkEverything(test, { all, over: all })
+    await checkEverything(test, { all, over: all })
   }
   // Everything that goes out later gets there, and leaves things as they are.
   for (let run = 0; run < 5; run += 1) {
@@ -494,7 +494,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
 
 describe("random series", () => {
   // `SEEDS=500 FIRST=1000 vp test run src/stressSeries.test.ts` tries others.
-  const [firstSeed, seeds] = [Number(process.env["FIRST"] ?? 1), Number(process.env["SEEDS"] ?? 30)]
+  const { first: firstSeed, seeds, tooRare } = seedsFor(30)
 
   it("have the dates, people and overlaps that a second calculation says", async () => {
     const counts: Record<string, number> = {}
@@ -521,6 +521,6 @@ describe("random series", () => {
       "hall of one taken TAKEN",
       "hall of one taken ok"
     )
-    expect(usual.filter((name) => (counts[name] ?? 0) < seeds / 10)).toEqual([])
+    expect(tooRare(counts, usual, 1 / 10)).toEqual([])
   }, 600_000)
 })

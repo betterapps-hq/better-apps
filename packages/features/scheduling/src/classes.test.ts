@@ -17,6 +17,7 @@ import {
 } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
 import type { SchedulingOptions } from "./index.js"
+import { attendeeModel, bookingModel } from "./schema.js"
 
 stopTheClock()
 
@@ -83,7 +84,7 @@ describe("an event that a host makes", () => {
     })
     expect((await test.sent()).map(({ type }) => type)).toEqual(["event.created", "booking.confirmed"])
     expect((await test.sent("event.created"))[0]?.data).toMatchObject({ event: { id: made.event.id }, people: [] })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("takes the app's own defaults, and as many people as the app allows without a capacity", async () => {
@@ -169,7 +170,7 @@ describe("an event that a host makes", () => {
       seatsLeft: 3
     })
     expect(await isOpen(ten)).toBe(false)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is only seen and booked by those the app lets", async () => {
@@ -214,7 +215,7 @@ describe("signing up", () => {
     const { bookingId, key } = refOf(first)
     await test.api.cancelBooking({ bookingId, key }, guest)
     expect((await join(test, eventId, "Cy")).events[0]).toMatchObject({ coming: 2, seatsLeft: 0 })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("lets a host add someone, also when it's full, and up to the most the app allows", async () => {
@@ -230,7 +231,7 @@ describe("signing up", () => {
     expect(added).toMatchObject({ key: null, booking: { name: "Dee", email: null }, events: [{ coming: 2 }] })
     expect((await add({ person: { userId: "priya" }, allowConflicts: true })).booking.userId).toBe("priya")
     expect(await refusal(add({ allowConflicts: true }))).toBe("FULL")
-    checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([eventId]) })
+    await checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([eventId]) })
   })
 
   it("lets a host add someone they invited before too, when it's full", async () => {
@@ -248,7 +249,7 @@ describe("signing up", () => {
     expect(added).toMatchObject({ booking: { id: bookings[0]!.id, status: "confirmed" }, events: [{ coming: 2 }] })
     // Nobody goes past the most that the app allows.
     expect(await refusal(add("theo", { allowConflicts: true }))).toBe("FULL")
-    checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([eventId]) })
+    await checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([eventId]) })
   })
 
   it("follows when sign-up is open, which its hosts aren't held to", async () => {
@@ -280,7 +281,7 @@ describe("signing up", () => {
     expect(await refusal(test.api.book({ eventId }, test.as("priya")))).toBe("CLOSED")
     const invited = await test.api.book({ eventId, person: { userId: "priya" } }, test.as("maya"))
     expect(invited.events[0]).toMatchObject({ status: "confirmed", coming: 4 })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives someone with an account one place, and someone without one as many as they ask for", async () => {
@@ -300,7 +301,7 @@ describe("signing up", () => {
     expect((await join(test, eventId, "Ann")).events[0]).toMatchObject({ coming: 3, seatsLeft: 0 })
     // Once it's full, whoever has a place still gets that.
     expect((await test.api.book({ eventId }, test.as("sam"))).booking.id).toBe(first.booking.id)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("books once with one key, however often it's sent", async () => {
@@ -364,13 +365,13 @@ describe("signing up", () => {
     expect(ann.booking.status).toBe("pending")
     expect(ann.events[0]).toMatchObject({ coming: 0, seatsLeft: 1, answerBy: at("2027-01-04T09:00") })
     expect(await refusal(join(test, eventId, "Cy"))).toBe("FULL")
-    checkEverything(test)
+    await checkEverything(test)
     const answer = async ({ booking }: Booked, status: "confirmed" | "declined") =>
       test.api.answerRequest({ bookingId: booking.id, requestId: booking.requestId!, status }, test.as("maya"))
     expect((await answer(ann, "confirmed")).events[0]).toMatchObject({ status: "confirmed", coming: 1, seatsLeft: 0 })
     await answer(bo, "declined")
     const cy = await join(test, eventId, "Cy")
-    checkEverything(test)
+    await checkEverything(test)
     // Nobody answers this one, so the seat is free from that moment on.
     vi.setSystemTime(at("2027-01-04T09:00"))
     expect((await test.api.getEvent({ eventId }, guest)).event).toMatchObject({ coming: 1, seatsLeft: 1 })
@@ -382,7 +383,7 @@ describe("signing up", () => {
     expect(added.booking.status).toBe("confirmed")
     await test.app.deliverEvents()
     expect((await test.api.getEvent({ eventId }, guest)).event).toMatchObject({ status: "scheduled", coming: 2 })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("lets nobody new in after the capacity drops, until there's room", async () => {
@@ -400,7 +401,7 @@ describe("signing up", () => {
     }
     await test.api.cancelBooking({ bookingId: people[2]!.bookingId, key: people[2]!.key }, guest)
     expect((await join(test, eventId, "New")).events[0]).toMatchObject({ coming: 8, seatsLeft: 0 })
-    checkEverything(test)
+    await checkEverything(test)
   })
 })
 
@@ -434,7 +435,7 @@ describe("a host who changes a class", () => {
       ],
       reason: "Hall is taken"
     })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives a place to whoever was waiting when they pick another time", async () => {
@@ -447,7 +448,7 @@ describe("a host who changes a class", () => {
       { data: { events: [{ previousStatus: "pending" }] } },
       { data: { events: [{ previousStatus: "pending" }] } }
     ])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("cancels it for everyone, and brings back whoever is still there", async () => {
@@ -462,7 +463,7 @@ describe("a host who changes a class", () => {
         data: { reason: "Snow", people: [{}, {}, {}].map(() => ({ status: "cancelled", previousStatus: "confirmed" })) }
       }
     ])
-    checkEverything(test)
+    await checkEverything(test)
     expect(await refusal(join(test, eventId, "Late"))).toBe("CONFLICT")
     // One gives up their place meanwhile.
     await test.api.cancelBooking({ bookingId: sam.booking.id }, test.as("sam"))
@@ -475,7 +476,7 @@ describe("a host who changes a class", () => {
       changed: ["status"],
       people: [{ bookingId: ann.booking.id }, { bookingId: priya.booking.id }]
     })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("brings back a class that nobody signed up for", async () => {
@@ -484,7 +485,7 @@ describe("a host who changes a class", () => {
     await test.api.cancelEvent({ eventId }, test.as("maya"))
     const { event } = await test.api.updateEvent({ eventId, status: "scheduled" }, test.as("maya"))
     expect(event).toMatchObject({ status: "scheduled", seatsLeft: 3 })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can swap its host, and the people stay", async () => {
@@ -492,7 +493,7 @@ describe("a host who changes a class", () => {
     const { event } = await test.api.updateEvent({ eventId, hosts: hostedBy("theo") }, test.as("ada"))
     expect(event).toMatchObject({ hosts: [{ userId: "theo" }], coming: 2 })
     expect((await openBooking(test, ann)).events[0]?.hosts).toMatchObject([{ userId: "theo" }])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("reminds everyone who's in it, and nobody who waits for a yes", async () => {
@@ -532,7 +533,7 @@ describe("a time that several people book", () => {
     // Nobody sees who else is there, or whose booking made it.
     const { event } = await test.api.getEvent({ eventId: ann.events[0]!.id }, test.as("maya"))
     expect(event).toMatchObject({ booking: null, coming: 3, seatsLeft: 0 })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is free again when the last one leaves", async () => {
@@ -540,13 +541,13 @@ describe("a time that several people book", () => {
     const [ann, bo] = [refOf(await book("Ann")), refOf(await book("Bo"))]
     await test.api.cancelBooking({ bookingId: ann.bookingId, key: ann.key }, guest)
     expect(await seatsAt(ten)).toBe(2)
-    checkEverything(test)
+    await checkEverything(test)
     await test.forget()
     await test.api.cancelBooking({ bookingId: bo.bookingId, key: bo.key }, guest)
     expect(await seatsAt(ten)).toBe(3)
     expect((await test.api.getEvent({ eventId: ann.eventId }, test.as("maya"))).event.status).toBe("cancelled")
     expect((await test.sent()).map(({ type }) => type)).toEqual(["booking.cancelled"])
-    checkEverything(test)
+    await checkEverything(test)
     // The next one gets an event of their own.
     expect((await book("Cy")).events[0]!.id).not.toBe(ann.eventId)
   })
@@ -567,7 +568,7 @@ describe("a time that several people book", () => {
     // At a desk, someone asks for one host's times.
     const { slots } = await test.api.getAvailability({ eventTypeId, ...tuesday, hostId: "ann" }, test.as("ada"))
     expect(slots.some(({ startTime }) => startTime.getTime() === ten.getTime())).toBe(false)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives someone with an account one place at a time", async () => {
@@ -575,7 +576,7 @@ describe("a time that several people book", () => {
     const book = async () => test.api.book({ eventTypeId, startTime: ten }, test.as("sam"))
     const first = await book()
     expect((await book()).booking.id).toBe(first.booking.id)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives someone who was invited by their address that place", async () => {
@@ -595,7 +596,7 @@ describe("a time that several people book", () => {
     // An address that nobody checked could be anyone's.
     const other = await test.api.book({ eventTypeId, startTime: ten }, test.as("eve"))
     expect(other.booking.id).not.toBe(own.booking.id)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives nobody a second place by moving a booking to where they were invited by their address", async () => {
@@ -610,7 +611,7 @@ describe("a time that several people book", () => {
     expect(await refusal(move(ten, "sam"))).toBe("CONFLICT")
     // Nobody has checked that this address is theirs.
     expect((await move(ten, "eve")).events[0]).toMatchObject({ id: later, coming: 2 })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("knows someone's place there when they move what they booked without signing in", async () => {
@@ -622,7 +623,7 @@ describe("a time that several people book", () => {
     await test.api.book({ eventTypeId, startTime: eleven }, test.as("sam"))
     const move = { bookingId: booking.id, eventId: events[0]!.id, startTime: eleven }
     expect(await refusal(test.api.rescheduleBooking(move, test.as("sam")))).toBe("CONFLICT")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is for one booking again once a host clears the seats, and whoever is there stays", async () => {
@@ -636,7 +637,7 @@ describe("a time that several people book", () => {
     expect(bookings).toHaveLength(1)
     const { event } = await test.api.getEvent({ eventId }, test.as("maya"))
     expect(event).toMatchObject({ status: "scheduled", capacity: 3, coming: 1 })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("keeps the length it had when it was first booked", async () => {
@@ -656,7 +657,7 @@ describe("a time that several people book", () => {
       test.as("maya")
     )
     expect(added.events[0]).toMatchObject({ id: events[0]!.id, coming: 2 })
-    checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([events[0]!.id]) })
+    await checkEverything(test, { all: new Set(), over: new Set(), crowded: new Set([events[0]!.id]) })
   })
 
   it("lets a host bring in a group that's larger than its seats", async () => {
@@ -674,7 +675,7 @@ describe("a time that several people book", () => {
     expect(made.events[0]).toMatchObject({ coming: 2, capacity: 1, seatsLeft: 0 })
     expect(await refusal(add(eleven, ["ada", "priya"]))).toBe("FULL")
     const crowded = new Set([events[0]!.id, made.events[0]!.id])
-    checkEverything(test, { all: new Set(), over: new Set(), crowded })
+    await checkEverything(test, { all: new Set(), over: new Set(), crowded })
   })
 
   it("waits for a host for each of them, and keeps the time as long as one still waits", async () => {
@@ -683,18 +684,18 @@ describe("a time that several people book", () => {
     vi.setSystemTime(at("2027-01-04T08:30"))
     const bo = await book("Bo")
     expect(bo.events[0]!.id).toBe(ann.events[0]!.id)
-    checkEverything(test)
+    await checkEverything(test)
     vi.setSystemTime(at("2027-01-04T09:00"))
     expect(await seatsAt(ten)).toBe(2)
     await test.app.deliverEvents()
-    checkEverything(test)
+    await checkEverything(test)
     const { requestId, id: bookingId } = bo.booking
     await test.api.answerRequest({ bookingId, requestId: requestId!, status: "confirmed" }, test.as("maya"))
-    checkEverything(test)
+    await checkEverything(test)
     vi.setSystemTime(at("2027-01-04T10:00"))
     expect(await seatsAt(ten)).toBe(2)
     expect((await test.api.getEvent({ eventId: bo.events[0]!.id }, test.as("maya"))).event.status).toBe("scheduled")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is over when nobody answers any of them in time", async () => {
@@ -705,10 +706,10 @@ describe("a time that several people book", () => {
     expect(await seatsAt(ten)).toBe(3)
     const cy = await book("Cy")
     expect(cy.events[0]!.id).not.toBe(ann.events[0]!.id)
-    checkEverything(test)
+    await checkEverything(test)
     await test.app.deliverEvents()
     expect(await test.sent("booking.declined")).toHaveLength(2)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   describe("and one of them moves", () => {
@@ -741,13 +742,13 @@ describe("a time that several people book", () => {
           }
         }
       ])
-      checkEverything(test)
+      await checkEverything(test)
       // Sent again after the connection dropped, it's still the same move.
       expect((await move(test, ann, eleven)).events[0]!.id).toBe(moved.events[0]!.id)
       expect(await refusal(move(test, ann, at("2027-01-05T12:00")))).toBe("NOT_FOUND")
       expect((await move(test, bo, eleven)).events[0]).toMatchObject({ id: moved.events[0]!.id, coming: 2 })
       expect(await seatsAt(ten)).toBe(3)
-      checkEverything(test)
+      await checkEverything(test)
     })
 
     it("with the event, when they're the only one", async () => {
@@ -755,7 +756,7 @@ describe("a time that several people book", () => {
       const ann = await book("Ann")
       const moved = await move(test, ann, eleven)
       expect(moved.events[0]).toMatchObject({ id: ann.events[0]!.id, startTime: eleven })
-      checkEverything(test)
+      await checkEverything(test)
     })
 
     it("to where others are, and leaves the old time free", async () => {
@@ -764,10 +765,10 @@ describe("a time that several people book", () => {
       expect((await move(test, ann, eleven)).events[0]).toMatchObject({ id: bo.events[0]!.id, coming: 2 })
       expect(await seatsAt(ten)).toBe(2)
       expect((await test.api.getEvent({ eventId: ann.events[0]!.id }, test.as("maya"))).event.status).toBe("cancelled")
-      checkEverything(test)
+      await checkEverything(test)
       const cy = await book("Cy")
       expect(await refusal(move(test, cy, eleven))).toBe("FULL")
-      checkEverything(test)
+      await checkEverything(test)
     })
 
     it("and shows the times that others are at", async () => {
@@ -780,7 +781,7 @@ describe("a time that several people book", () => {
       await book("Cy", eleven)
       const later = await slots({ bookingId, key })
       expect(later.some(({ startTime }) => startTime.getTime() === eleven.getTime())).toBe(false)
-      checkEverything(test)
+      await checkEverything(test)
     })
 
     it("not to a time where they have a place already", async () => {
@@ -797,7 +798,7 @@ describe("a time that several people book", () => {
       await test.api.answerRequest(answer, test.as("maya"))
       const moved = await move(test, ann, eleven)
       expect(moved.booking.status).toBe("pending")
-      checkEverything(test)
+      await checkEverything(test)
       // Bo hasn't got a yes, so nobody keeps the old time for good.
       expect((await test.api.getEvent({ eventId: bo.events[0]!.id }, test.as("maya"))).event.coming).toBe(0)
     })
@@ -842,27 +843,14 @@ describe("on Cloudflare D1", () => {
     const join1 = async (name: string) => (await limited(async () => join(test, eventId, name))).queries
     const first = await join1("First")
     expect(first).toBeLessThanOrEqual(20)
-    const { sqlite } = test.database
-    const [places, bookings] = ["%attendee", "%booking"].map(
-      (ending) =>
-        (
-          sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE ?`).get(ending) as {
-            name: string
-          }
-        ).name
-    ) as [string, string]
-    const copy = (table: string, columns: string, values: string) => {
-      const names = (sqlite.prepare(`PRAGMA table_info("${table}")`).all() as { name: string }[])
-        .map(({ name }) => name)
-        .filter((name) => !columns.split(",").includes(name))
-        .map((name) => `"${name}"`)
-        .join(",")
-      sqlite.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 997)
-        INSERT INTO "${table}" (${columns}, ${names}) SELECT ${values}, ${names} FROM "${table}", n
-        WHERE ${table === places ? "role = 'attendee'" : "1"}`)
-    }
-    copy(bookings, "id,key", "'b' || i, 'k' || i")
-    copy(places, "id,bookingId", "'a' || i, 'b' || i")
+    const booking = await test.db.findOne({ model: bookingModel, where: [] })
+    const place = await test.db.findOne({ model: attendeeModel, where: [{ field: "role", value: "attendee" }] })
+    const others = Array.from({ length: 997 }, (_, index) => ({ id: `other${index}`, key: `key${index}` }))
+    await test.db.createMany({ model: bookingModel, data: others.map((other) => ({ ...booking, ...other })) })
+    await test.db.createMany({
+      model: attendeeModel,
+      data: others.map(({ id }) => ({ ...place, id, bookingId: id }))
+    })
     expect(await join1("Last")).toBe(first)
     const count = async (call: () => Promise<unknown>) => (await limited(call)).queries
     const maya = test.as("maya")
@@ -876,6 +864,6 @@ describe("on Cloudflare D1", () => {
     const told = await test.sent("event.cancelled")
     const people = told.flatMap(({ data }) => (data as { people: { bookingId: string }[] }).people)
     expect(new Set(people.map(({ bookingId }) => bookingId)).size).toBe(999)
-    checkEverything(test)
+    await checkEverything(test)
   })
 })

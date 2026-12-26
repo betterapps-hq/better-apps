@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vite-plus/test"
 import { colleagues, guest, setup, stopTheClock, visitor, type TestApp } from "../test/app.js"
 import { modelOf, type ModelEvent, type ModelEventType, type ModelHost, type ModelSchedule } from "../test/model.js"
-import { chance, compare, places, someHours, someSchedule } from "../test/random.js"
+import { chance, compare, places, seedsFor, someHours, someSchedule } from "../test/random.js"
 import { SchedulingError } from "./errors.js"
 
 stopTheClock()
@@ -347,7 +347,7 @@ async function tryOut(seed: number) {
 
 describe("random teams", () => {
   // `SEEDS=500 FIRST=1000 vp test run src/stress.test.ts` tries others.
-  const [first, seeds] = [Number(process.env["FIRST"] ?? 1), Number(process.env["SEEDS"] ?? 60)]
+  const { first, seeds, tooRare } = seedsFor(60)
 
   it("are open, picked, moved and freed just as a second calculation says", async () => {
     const totals = { booked: 0, moved: 0, shown: 0, answered: 0, ranOut: 0, inRooms: 0, noRoom: 0 }
@@ -365,9 +365,8 @@ describe("random teams", () => {
     }
     expect(failures).toEqual([])
     // Enough has to happen for this to say anything.
-    expect(totals.booked).toBeGreaterThan(seeds)
-    expect(totals.shown).toBeGreaterThan(20 * seeds)
-    expect(Math.min(totals.moved, totals.answered, totals.ranOut)).toBeGreaterThan(seeds / 5)
-    expect(Math.min(totals.inRooms, totals.noRoom)).toBeGreaterThan(seeds / 5)
+    expect(tooRare(totals, ["shown"], 20)).toEqual([])
+    expect(tooRare(totals, ["booked"], 1)).toEqual([])
+    expect(tooRare(totals, ["moved", "answered", "ranOut", "inRooms", "noRoom"], 1 / 5)).toEqual([])
   }, 600_000)
 })

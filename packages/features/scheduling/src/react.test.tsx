@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The hooks in a page that talks to a real app.
 import { BetterAppsProvider } from "@better-apps/react"
-import { act, renderHook, waitFor } from "@testing-library/react"
+import { act, configure, renderHook, waitFor } from "@testing-library/react"
 import { StrictMode, type ReactNode } from "react"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { z } from "zod"
@@ -25,21 +25,32 @@ function page<Test extends Parameters<typeof browser>[0]>(test: Test, userId: st
       <BetterAppsProvider client={server.client}>{children}</BetterAppsProvider>
     </StrictMode>
   )
-  /** Shows a hook until it has loaded. */
+  /** Shows a hook, or several in one object, until all have loaded. */
   const show = async <Result extends { state: string }, Props = undefined>(
     hook: (props: Props) => Result,
     initialProps?: NoInfer<Props>
   ) => {
     const view = renderHook(hook, { wrapper, ...(initialProps === undefined ? {} : { initialProps }) })
-    await waitFor(() => expect(view.result.current.state).not.toBe("loading"))
+    await waitFor(() => {
+      const states = [view.result.current, ...Object.values(view.result.current)].map(
+        (one) => (one as { state?: string } | null)?.state
+      )
+      expect(states).not.toContain("loading")
+    })
     return view
   }
   return { ...server, show }
 }
 
+// Some databases that the tests run on take longer than the second that this library waits.
+configure({ asyncUtilTimeout: 10_000 })
+
 /** Waits until nothing newer is on its way. */
-const settled = async ({ result }: { result: { current: { isRefreshing: boolean } } }) =>
-  waitFor(() => expect(result.current.isRefreshing).toBe(false))
+const settled = async ({ result }: { result: { current: { state: string; isRefreshing: boolean } } }) =>
+  waitFor(() => {
+    expect(result.current.state).not.toBe("loading")
+    expect(result.current.isRefreshing).toBe(false)
+  })
 
 const startsOf = (slots: readonly { startTime: string }[]) => slots.map(({ startTime }) => startTime)
 
@@ -96,6 +107,7 @@ describe("useAvailability", () => {
     const [once, twice] = await act(async () => Promise.all([book(ten), book(ten)]))
     expect(twice?.booking.id).toBe(once?.booking.id)
     expect(asked().filter((request) => request === "POST /bookings")).toHaveLength(1)
+    await settled(view)
     // The server booked this one, and the answer got lost.
     dropped.after = 1
     await act(async () => expect(await book(eleven)).toBeNull())

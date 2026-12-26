@@ -890,20 +890,33 @@ export function requestIn<Host extends Pick<AttendeeRow, "answer">>(hosts: reado
 /** The names, pictures and addresses of people, and their time zones. */
 export type Directory = { users: Map<string, IdentityUser>; schedules: Map<string, ScheduleRow> }
 
-/** Looks people up, all at once. Someone without a default schedule has no time zone. */
-export async function readDirectory({ db, identity }: Engine, userIds: Iterable<string | null>): Promise<Directory> {
+/** Looks people up, all at once, unless the call did before. Someone without a default schedule has no time zone. */
+export async function readDirectory(
+  { db, identity, people }: Engine,
+  userIds: Iterable<string | null>
+): Promise<Directory> {
   const ids = unique(userIds).filter(isPresent)
-  if (ids.length === 0) {
-    return { users: new Map(), schedules: new Map() }
+  const missing = ids.filter((id) => !people.has(id))
+  if (missing.length > 0) {
+    const [users, schedules] = await Promise.all([
+      identity.getUsers ? identity.getUsers(missing) : [],
+      findIn<ScheduleRow>(db, scheduleModel, "defaultKey", missing)
+    ])
+    const userOf = new Map(users.map((user) => [user.id, user]))
+    const scheduleOf = new Map(schedules.map((schedule) => [schedule.userId, schedule]))
+    missing.forEach((id) => people.set(id, { user: userOf.get(id), schedule: scheduleOf.get(id) }))
   }
-  const [users, schedules] = await Promise.all([
-    identity.getUsers ? identity.getUsers(ids) : [],
-    findIn<ScheduleRow>(db, scheduleModel, "defaultKey", ids)
-  ])
-  return {
-    users: new Map(users.map((user) => [user.id, user])),
-    schedules: new Map(schedules.flatMap((schedule) => (schedule.userId ? [[schedule.userId, schedule]] : [])))
+  const directory: Directory = { users: new Map(), schedules: new Map() }
+  for (const id of ids) {
+    const { user, schedule } = people.get(id) ?? {}
+    if (user) {
+      directory.users.set(id, user)
+    }
+    if (schedule) {
+      directory.schedules.set(id, schedule)
+    }
   }
+  return directory
 }
 
 /** Everyone that some events name, and that the classes name that they're dates of. */

@@ -5,12 +5,14 @@ import type {
   DatabaseAdapter,
   EventContext,
   Identity,
+  IdentityUser,
   Subjects,
   Where
 } from "better-apps"
 import type { Config } from "./config.js"
 import { SchedulingError } from "./errors.js"
 import { pagesOf } from "./pagesOf.js"
+import type { ScheduleRow } from "./schema.js"
 
 export type Context = ActionContext<unknown>
 
@@ -33,6 +35,8 @@ export type Engine = {
   isDelivery: boolean
   /** The caller's address, when their provider has checked it. */
   verifiedEmail: () => Promise<string | null>
+  /** Who was looked up already, by their id. A call shows everyone the same way throughout. */
+  people: Map<string, { user: IdentityUser | undefined; schedule: ScheduleRow | undefined }>
 }
 
 /** Runs a lookup when it's first needed, and once. */
@@ -70,7 +74,8 @@ export function engineOf(config: Config, context: Context): Engine {
     request,
     trusted,
     isDelivery: false,
-    verifiedEmail: once(async () => readVerifiedEmail(identity, actor))
+    verifiedEmail: once(async () => readVerifiedEmail(identity, actor)),
+    people: new Map()
   }
 }
 
@@ -92,7 +97,8 @@ export function engineFor(config: Config, _event: BetterAppsEvent, context: Even
     request: null,
     trusted: true,
     isDelivery: true,
-    verifiedEmail: async () => null
+    verifiedEmail: async () => null,
+    people: new Map()
   }
 }
 

@@ -18,6 +18,7 @@ import {
   type TestApp
 } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
+import { isSqlite } from "../test/databases.js"
 import type { CreateEventInput } from "./callInputs.js"
 import type { SchedulingOptions } from "./options.js"
 
@@ -143,11 +144,11 @@ describe("a resource", () => {
         api.getAvailability({ resourceIds, ...ask }, maya),
         api.book({ eventTypeId, startTime: at("2027-01-05T12:00"), person, resourceIds }, maya)
       ]
-      for (const call of calls) {
-        expect(await whyNot(call)).toMatchObject({ code: "INVALID_INPUT", paths: [["resourceIds"]] })
-      }
+      const refusals = await Promise.all(calls.map(whyNot))
+      const refused = { code: "INVALID_INPUT", paths: [["resourceIds"]] }
+      expect(refusals).toMatchObject(refusals.map(() => refused))
     }
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can't be deleted while something uses it, and is lost by what's over", async () => {
@@ -179,7 +180,7 @@ describe("a resource", () => {
       ""
     )
     await api.deleteResource({ resourceId: hallB })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can't be deleted between two dates of a class with no end", async () => {
@@ -194,7 +195,7 @@ describe("a resource", () => {
     expect(events).toMatchObject([{ startTime: at("2027-01-26T10:00"), resourceIds: [hallA] }])
     await api.cancelSeries({ seriesId: seriesId! }, maya)
     await api.deleteResource({ resourceId: hallA })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("keeps its location's hours from being deleted", async () => {
@@ -220,10 +221,9 @@ describe("a resource", () => {
     for (let done = false; !done;) {
       ;({ done } = await api.removeOrganization({ orgId: "acme" }))
     }
-    const { sqlite } = test.database
-    expect(sqlite.prepare("SELECT id FROM resource").all()).toEqual([{ id: theirs }])
+    expect((await test.rows("resource")).map(({ id }) => id)).toEqual([theirs])
     const links = ["eventTypeResource", "eventSeriesResource", "eventResource"]
-    expect(links.map((table) => sqlite.prepare(`SELECT * FROM "${table}"`).all())).toEqual([[], [], []])
+    expect(await Promise.all(links.map(test.rows))).toEqual([[], [], []])
   })
 })
 
@@ -249,7 +249,7 @@ describe("an event's resources", () => {
     expect(await free([hallA])).toEqual(["08:00-09:00", "12:00-22:00"])
     await api.cancelEvent({ eventId: event.id }, maya)
     expect(await free([hallA])).toEqual(["08:00-09:00", "10:00-11:00", "12:00-22:00"])
-    checkEverything(test, {
+    await checkEverything(test, {
       all: new Set(),
       over: new Set((await api.listEvents({}, maya)).events.map(({ id }) => id))
     })
@@ -296,7 +296,7 @@ describe("an event's resources", () => {
       ])
     )
     expect(await free([hallA])).toEqual(["08:00-20:30"])
-    checkEverything(test, { all: new Set([event.id]), over: new Set([event.id]) })
+    await checkEverything(test, { all: new Set([event.id]), over: new Set([event.id]) })
   })
 
   it("come along when it moves, and can be changed on their own", async () => {
@@ -333,7 +333,7 @@ describe("an event's resources", () => {
       [false, null],
       [true, [hallA]]
     ])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("are needed again when it comes back", async () => {
@@ -349,7 +349,7 @@ describe("an event's resources", () => {
     await api.cancelEvent({ eventId }, maya)
     await api.cancelEvent({ eventId: other.id }, theo)
     await bringBack({ resourceIds: [hallA] })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("find it in lists", async () => {
@@ -436,7 +436,7 @@ describe("a class with a hall", () => {
     await update({ resourceIds: [hallB] })
     await update({ resourceIds: [hallA] })
     expect(await halls()).toEqual(ids.map(() => hallA))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is refused with each date and hall that's taken, or goes ahead and says which", async () => {
@@ -470,7 +470,7 @@ describe("a class with a hall", () => {
     ])
     // Changing something else doesn't look at the halls again.
     expect((await update({ title: "Sabre" })).overlaps).toEqual([])
-    checkEverything(test, {
+    await checkEverything(test, {
       all: new Set([foil[1]!.id, foil[2]!.id, ids[3]!]),
       over: new Set([...foil.map(({ id }) => id), ...ids])
     })
@@ -486,7 +486,7 @@ describe("a class with a hall", () => {
     const always = { ...daily, durationMinutes: 25 * 60 }
     const refused = await whyNot(make("2027-02-01T09:00", [hallB], always))
     expect(refused?.code).toBe("TAKEN")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can't be in one hall twice, also with itself", async () => {
@@ -540,7 +540,7 @@ describe("a class with a hall", () => {
     await api.cancelEvent({ eventId: other.id }, theo)
     await api.updateEvent({ eventId: added[0]!.id, resourceIds: [hallA, hallB] }, maya)
     expect(await free([hallA], next!.toISOString().slice(0, 10))).toEqual(["08:00-10:00", "11:00-22:00"])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gives more dates its halls, and says when one of those is taken", async () => {
@@ -606,7 +606,7 @@ describe("booking a time with a room", () => {
     expect(await uses(events[0]!.id)).toEqual([hallA])
     expect(events[0]!.resourceIds).toEqual([hallA])
     expect(await open()).toEqual([12, 13, 14, 15, 16])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("keeps the rooms that were booked when the event type gets others", async () => {
@@ -649,7 +649,7 @@ describe("booking a time with a room", () => {
     expect(await uses(events[0]!.id)).toEqual([hallB])
     const none = await book("2027-01-05T11:00", { ...forSam, resourceIds: [] }, maya)
     expect(await uses(none.events[0]!.id)).toEqual([])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gets the room that a visitor picked from the app's own hook", async () => {
@@ -701,7 +701,7 @@ describe("booking a time with a room", () => {
       }
     ])
     const ids = new Set([events[0]!.id, early.events[0]!.id])
-    checkEverything(test, { all: ids, over: ids })
+    await checkEverything(test, { all: ids, over: ids })
   })
 
   it("has one class at a time in it, and seats in what's there", async () => {
@@ -730,7 +730,7 @@ describe("booking a time with a room", () => {
     expect(await refusal(test.api.updateEvent({ eventId: second.events[0]!.id, resourceIds: [hallA] }, maya))).not.toBe(
       ""
     )
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("moves with its room", async () => {
@@ -751,7 +751,7 @@ describe("booking a time with a room", () => {
     expect(await free([hallA])).toEqual(["08:00-11:00", "12:00-14:00", "15:00-22:00"])
     const { overlaps } = await move("2027-01-05T14:00", { allowConflicts: true, key: undefined }, maya)
     expect(overlaps).toMatchObject([{ resourceId: hallA, forEventId: about.eventId }])
-    checkEverything(test, { all: new Set([about.eventId]), over: new Set([about.eventId]) })
+    await checkEverything(test, { all: new Set([about.eventId]), over: new Set([about.eventId]) })
   })
 
   it("gives someone who moves out of a class an event with the same rooms", async () => {
@@ -792,7 +792,7 @@ describe("booking a time with a room", () => {
     expect(await whyNot(pick())).toMatchObject({ code: "TAKEN", paths: [[about.eventId, hallA]] })
     await api.cancelEvent({ eventId: other.id }, theo)
     expect((await pick()).booking.status).toBe("confirmed")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("frees the room of a request that nobody answers, also before its timer has run", async () => {
@@ -810,7 +810,7 @@ describe("booking a time with a room", () => {
     expect(overlaps).toEqual([])
     expect((await api.getBooking({ bookingId: booking.id }, maya)).booking.status).toBe("declined")
     expect((await test.sent("booking.declined")).length).toBe(1)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is held by a request that a host has said yes to just before that", async () => {
@@ -826,7 +826,7 @@ describe("booking a time with a room", () => {
     )
     vi.setSystemTime(at("2027-01-05T09:59"))
     expect(await refusal(make("2027-01-05T10:00", [hallA], {}, theo))).toBe("TAKEN")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is asked about for each date of an appointment that repeats", async () => {
@@ -851,7 +851,7 @@ describe("booking a time with a room", () => {
     const over = await book("2027-01-05T11:00", { ...forSam, ...four, allowConflicts: true }, maya)
     expect(over.overlaps).toMatchObject([{ resourceId: hallA, forEventId: over.events[1]!.id }])
     const ids = new Set(over.events.map(({ id }) => id))
-    checkEverything(test, { all: ids, over: ids })
+    await checkEverything(test, { all: ids, over: ids })
   })
 
   it("fits a year of dates with two rooms, and any change to them, in what D1 allows", async () => {
@@ -955,7 +955,7 @@ describe("two things at one moment", () => {
           .events
       ).toHaveLength(1)
     }
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("never leave something with a room that was deleted, or one without its hours", async () => {
@@ -989,12 +989,12 @@ describe("two things at one moment", () => {
     const other = await spare()
     before("deleteMany", async () => api.updateResource({ resourceId: hallA, scheduleId: other }))
     expect(await refusal(api.deleteSchedule({ scheduleId: other }))).toBe("CONFLICT")
-    checkEverything(test)
+    await checkEverything(test)
   })
 })
 
 describe("a room that's been used for years", () => {
-  it("is found by what's on around that time, and so is what someone hosts or is in", async () => {
+  it.skipIf(!isSqlite)("is found by what's on around that time, and so is what someone hosts or is in", async () => {
     const { test, api, ada, maya, hallA, hallB, make } = await openClub()
     const eventTypeId = await openTeam(test, hostedBy("maya"), { resourceIds: [hallA] })
     await make("2027-01-05T10:00", [hallA, hallB])

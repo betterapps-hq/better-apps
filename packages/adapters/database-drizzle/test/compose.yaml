@@ -1,9 +1,11 @@
-# Database servers for the adapter tests. `pnpm test:servers` starts them and runs the tests against them, and
-# `pnpm test:servers:down` stops them. Data lives in memory, so every start is a clean database.
+# Database servers for the tests of the adapter and of scheduling. `pnpm test:servers` starts them and runs the adapter's
+# tests against them, and `pnpm test:servers:down` stops them. Data lives in memory, so every start is a clean database.
 name: better-apps-drizzle-test
 services:
   postgres:
     image: postgres:17
+    # Each test file that runs at the same time has a few databases, with several connections each.
+    command: postgres -c max_connections=500
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: better_apps
@@ -48,6 +50,7 @@ services:
 
   mysql:
     image: mysql:8.4
+    command: --max-connections=500
     environment:
       MYSQL_ROOT_PASSWORD: mysql
       MYSQL_DATABASE: better_apps

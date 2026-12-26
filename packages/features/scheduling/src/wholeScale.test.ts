@@ -102,7 +102,7 @@ describe("a class of a whole year that's booked as a whole", () => {
     await request(async () => api.listEvents({ ...ref, limit: 100 }, maya))
     await request(async () => api.listSeries({}, maya))
     await request(async () => api.cancelBooking(mine, guest))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("gets more dates, and gives everyone their place on them a part at a time", async () => {
@@ -115,7 +115,7 @@ describe("a class of a whole year that's booked as a whole", () => {
     expect(new Set(told.map(({ bookingId }) => bookingId)).size).toBe(40)
     expect(told).toHaveLength(40)
     expect(new Set(told.map(({ eventIds }) => eventIds.length))).toEqual(new Set([40]))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("moves and is cancelled a part at a time, and tells everyone once", async () => {
@@ -125,11 +125,11 @@ describe("a class of a whole year that's booked as a whole", () => {
     const moved = await settle("series.rescheduled")
     expect(new Set(moved.map(({ bookingId }) => bookingId)).size).toBe(40)
     expect(moved).toHaveLength(40)
-    checkEverything(test)
+    await checkEverything(test)
     await request(async (as) => test.api.cancelSeries({ ...ref, reason: "Closed" }, as), big)
     const cancelled = await settle("series.cancelled")
     expect(new Set(cancelled.map(({ bookingId }) => bookingId)).size).toBe(40)
     expect(cancelled).toHaveLength(40)
-    checkEverything(test)
+    await checkEverything(test)
   })
 })

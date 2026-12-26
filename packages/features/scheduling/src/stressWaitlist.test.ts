@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vite-plus/test"
 import { adminSeesAll, at, colleagues, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
-import { chance, compare } from "../test/random.js"
+import { chance, compare, seedsFor } from "../test/random.js"
 import { checkStatuses } from "../test/statuses.js"
 import { SchedulingError } from "./errors.js"
 
@@ -622,7 +622,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     )
     steps.push(`${new Date().toISOString()} ${action}: ${line.join(", ")}; ${about2.join(", ")}`)
     await look(about)
-    checkEverything(
+    await checkEverything(
       test,
       { all: new Set(), over: new Set(eventIds), crowded: new Set() },
       { seats: false, isPassedOn: true }
@@ -661,7 +661,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
 
 describe("random waitlists", () => {
   // `SEEDS=500 FIRST=1000 vp test run src/stressWaitlist.test.ts` tries others.
-  const [firstSeed, seeds] = [Number(process.env["FIRST"] ?? 1), Number(process.env["SEEDS"] ?? 20)]
+  const { first: firstSeed, seeds, tooRare } = seedsFor(20)
 
   it("give everyone the place, and the news, that a second calculation says", async () => {
     const counts: Record<string, number> = {}
@@ -680,6 +680,6 @@ describe("random waitlists", () => {
     }
     expect(failures).toEqual([])
     const usual = ["join waits", "join ok", "offer yes", "offer no", "promote ok", "decide confirmed", "seats", "move"]
-    expect(usual.filter((name) => (counts[name] ?? 0) < seeds / 20)).toEqual([])
+    expect(tooRare(counts, usual, 1 / 20)).toEqual([])
   }, 600_000)
 })

@@ -111,7 +111,7 @@ describe("listSeriesAttendees", () => {
     expect((await list()).counts?.answer).toEqual({ yes: 2, no: 1, maybe: 1, none: 1 })
     vi.setSystemTime(at("2027-01-11T18:01"))
     expect(await names({ answer: "no" })).toEqual([])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("comes a page at a time", async () => {
@@ -204,7 +204,7 @@ describe("addSeriesAttendees", () => {
     const sent = await test.sent("booking.confirmed")
     expect(sent.map(({ data }) => (data as { events: unknown[] }).events.length)).toEqual([4, 4, 4])
     expect((await list()).counts?.status.confirmed).toBe(3)
-    checkEverything(test)
+    await checkEverything(test)
 
     // Once more only finds those who can be told apart: Ann gave no address.
     await test.api.updateSeries({ seriesId: february, capacity: 10 }, maya)
@@ -212,7 +212,7 @@ describe("addSeriesAttendees", () => {
     expect(again.bookings.map(nameOf)).toEqual(["Ann", "lee@client.test"])
     expect(again.alreadyIn).toEqual([people[0], people[2]])
     expect(ids.length).toBe(4)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("leaves the hosts, and whoever was invited or waits for a yes, as they are", async () => {
@@ -227,7 +227,7 @@ describe("addSeriesAttendees", () => {
     // Booking for someone is how a host gives them their place.
     const { booking } = await test.api.book({ seriesId, person: { userId: "theo" } }, maya)
     expect(booking).toMatchObject({ status: "confirmed", isInvited: true })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("adds people to every date that's left of a class that's booked by the date", async () => {
@@ -246,7 +246,7 @@ describe("addSeriesAttendees", () => {
     const sent = (await test.sent("booking.confirmed")).map(({ data }) => (data as { events: { id: string }[] }).events)
     expect(sent.map((events) => events.map(({ id }) => ids.indexOf(id)))).toEqual([[2], [1]])
     expect(await refusal(test.api.addSeriesAttendees({ seriesId, people: [] }, maya))).toBe("INVALID_INPUT")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("checks what the app's form has of each person, and says whose is wrong", async () => {
@@ -304,7 +304,7 @@ describe("addSeriesAttendees", () => {
     const { bookings } = await add([typed("Bo"), typed("Kim")])
     expect(asked).toEqual(["2 to Epee, level 1"])
     expect(bookings.map(nameOf)).toEqual(["Bo"])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("fits in one request on Cloudflare D1, and says how many people do", async () => {
@@ -313,7 +313,7 @@ describe("addSeriesAttendees", () => {
     const many = (count: number, from = 0) => Array.from({ length: count }, (_, index) => typed(`Guest${from + index}`))
     const { result } = await counted(async () => add(many(100)))
     expect(result.bookings.length).toBe(100)
-    checkEverything(test)
+    await checkEverything(test)
     await counted(async () => test.api.listSeriesAttendees({ seriesId, limit: 100 }, maya))
     await test.api.updateSeries({ seriesId, recurrence: "FREQ=WEEKLY;COUNT=60" }, maya)
     const tooMany = await add(many(100, 100)).catch((error: unknown) => error)

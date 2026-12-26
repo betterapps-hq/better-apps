@@ -74,7 +74,7 @@ describe("booking an appointment several times", () => {
     const { series } = await test.api.getSeries({ seriesId: booked.events[0]!.seriesId! }, maya)
     expect(series).toMatchObject({ title: "Therapy", bookedAsWhole: false })
     expect(series.recurrence).toContain("COUNT=4")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("stays at the same time of day when the clocks change", async () => {
@@ -82,7 +82,7 @@ describe("booking an appointment several times", () => {
     const booked = await book(3, { startTime: at("2027-03-22T09:00") })
     // Summer time starts in London on March 28.
     expect(startsOf(booked)).toEqual(["2027-03-22T09:00", "2027-03-29T08:00", "2027-04-05T08:00"])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it.each([
@@ -103,7 +103,7 @@ describe("booking an appointment several times", () => {
     expect(startsOf(booked)).toEqual([`2027-10-31T${time}`, "2027-11-07T01:30", "2027-11-14T01:30"])
     const { series } = await test.api.getSeries({ seriesId: booked.events[0]!.seriesId! }, maya)
     expect(series).toMatchObject({ startTime, firstStartTime: startTime })
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("only goes as far as the event type lets it", async () => {
@@ -144,7 +144,7 @@ describe("booking an appointment several times", () => {
     expect(startsOf(booked)).toEqual(["2027-01-11T09:00", "2027-01-25T09:00"])
     // Nothing is left of these.
     expect(await refusal(book(4, { skipTaken: true, name: "Lee", email: "lee@client.test" }))).toBe("TAKEN")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can leave out the first date when that's taken", async () => {
@@ -155,7 +155,7 @@ describe("booking an appointment several times", () => {
     expect(startsOf(booked)).toEqual(["2027-01-18T09:00", "2027-01-25T09:00"])
     const { series } = await test.api.getSeries({ seriesId: booked.events[0]!.seriesId! }, test.as("maya"))
     expect(series.lastStartTime).toEqual(at("2027-01-25T09:00"))
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("doesn't put dates on top of each other", async () => {
@@ -172,7 +172,7 @@ describe("booking an appointment several times", () => {
     expect(await issuesOf(test.api.book(input, guest))).toEqual(["2027-01-12T00:00", "2027-01-14T00:00"])
     const booked = await test.api.book({ ...input, skipTaken: true }, guest)
     expect(startsOf(booked)).toEqual(["2027-01-11T00:00", "2027-01-13T00:00"])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("answers with the same booking when it's sent again", async () => {
@@ -182,7 +182,7 @@ describe("booking an appointment several times", () => {
     expect(two.booking.id).toBe(one.booking.id)
     expect((await book(3, { idempotencyKey })).events).toHaveLength(3)
     expect(await test.sent("booking.confirmed")).toHaveLength(1)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("asks once for all dates that a host has to confirm", async () => {
@@ -196,7 +196,7 @@ describe("booking an appointment several times", () => {
     expect((await test.sent()).map(({ type }) => type)).toEqual(["booking.confirmed"])
     const after = await test.api.getBooking({ bookingId: booking.id }, maya)
     expect(after.events.map(({ status }) => status)).toEqual(["confirmed", "confirmed", "confirmed"])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("lets one date be moved, and the rest be cancelled", async () => {
@@ -213,7 +213,7 @@ describe("booking an appointment several times", () => {
     expect((await test.sent("booking.cancelled")).length).toBe(1)
     const after = await test.api.getBooking(ref, guest)
     expect(after.events.map(({ status }) => status)).toEqual(["confirmed", "confirmed", "cancelled", "cancelled"])
-    checkEverything(test)
+    await checkEverything(test)
   })
 })
 
@@ -224,7 +224,7 @@ describe("who hosts every date", () => {
     await occupy("ben", at("2027-02-01T09:00"))
     const booked = await book(4)
     expect(hostsOf(booked)).toEqual([["cat"], ["cat"], ["cat"], ["cat"]])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is whoever has the most dates, when nobody has them all", async () => {
@@ -235,7 +235,7 @@ describe("who hosts every date", () => {
     expect(await issuesOf(book(4))).toEqual(["2027-02-01T09:00"])
     const booked = await book(4, { skipTaken: true })
     expect(hostsOf(booked)).toEqual([["ben"], ["ben"], ["ben"]])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is someone else the next time", async () => {
@@ -246,7 +246,7 @@ describe("who hosts every date", () => {
       who.push(...new Set(hostsOf(booked).flat()))
     }
     expect(who.sort()).toEqual(["ann", "ben", "cat"])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("is everyone when they all attend", async () => {
@@ -258,7 +258,7 @@ describe("who hosts every date", () => {
       ["ann", "ben"],
       ["ann", "ben"]
     ])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can be picked by a manager, also over something else", async () => {
@@ -289,7 +289,7 @@ describe("dates that others can book too", () => {
     expect(await issuesOf(book(3, next))).toEqual(["2027-01-18T09:00"])
     const rest = await book(3, { ...next, skipTaken: true })
     expect(rest.events.map(({ id }) => id)).toEqual([booked.events[0]!.id, booked.events[2]!.id])
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("stays with the hosts of what's there on the first date", async () => {
@@ -299,7 +299,7 @@ describe("dates that others can book too", () => {
     expect(hostsOf(booked)).toEqual([hostsOf(first)[0], hostsOf(first)[0], hostsOf(first)[0]])
     expect(booked.events[0]!.id).toBe(first.events[0]!.id)
     expect(booked.events[0]!.seriesId).toBeNull()
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("keeps the dates that someone has already", async () => {
@@ -316,7 +316,7 @@ describe("dates that others can book too", () => {
     expect([before.booking.id, booked.booking.id]).toContain(again.booking.id)
     expect(await test.sent()).toEqual([])
     expect((await book(3)).events.map(({ coming }) => coming)).toEqual([2, 2, 2])
-    checkEverything(test)
+    await checkEverything(test)
   })
 })
 
@@ -334,7 +334,7 @@ describe("people who come along every time", () => {
     const { bookings } = await test.api.listBookings({}, test.as("maya"))
     expect(bookings).toHaveLength(1)
     expect(bookings[0]!.events).toHaveLength(3)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("get their place where they were invited before", async () => {
@@ -354,7 +354,7 @@ describe("people who come along every time", () => {
     expect(attendees).toMatchObject([{ status: "confirmed", bookingId: bookings[0]!.id }])
     // Someone who isn't there yet can't be added to a date that they have.
     expect(await refusal(test.api.book({ ...input, attendeeIds: ["priya"] }, theo))).toBe("CONFLICT")
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("can be more than there are seats when a host brings them", async () => {
@@ -374,7 +374,7 @@ describe("people who come along every time", () => {
     const more = { ...input, person: { name: "Lee" }, attendeeIds: ["theo"], allowConflicts: true }
     expect(await refusal(test.api.book(more, ada))).toBe("FULL")
     const crowded = new Set(booked.events.map(({ id }) => id))
-    checkEverything(test, { all: new Set(), over: new Set(), crowded })
+    await checkEverything(test, { all: new Set(), over: new Set(), crowded })
   })
 
   it("have to be free on every date", async () => {
@@ -385,7 +385,7 @@ describe("people who come along every time", () => {
     expect(await issuesOf(test.api.book(input, theo))).toEqual(["2027-01-18T09:00"])
     const booked = await test.api.book({ ...input, skipTaken: true }, theo)
     expect(startsOf(booked)).toEqual(["2027-01-11T09:00", "2027-01-25T09:00"])
-    checkEverything(test)
+    await checkEverything(test)
   })
 })
 
@@ -401,7 +401,7 @@ describe("many dates at once", () => {
     )
     expect(result.events.length).toBe(250)
     expect(queries).toBeLessThanOrEqual(50)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("end together, with everyone who came along, within the same", async () => {
@@ -432,7 +432,7 @@ describe("many dates at once", () => {
     const { data } = sent[0] as { data: { events: unknown[]; people: { email: string | null }[] } }
     expect(data.events).toHaveLength(200)
     expect(data.people.filter(({ email }) => email === "guest@client.test")).toHaveLength(1)
-    checkEverything(test)
+    await checkEverything(test)
   })
 
   it("don't get in each other's way when several people book them together", async () => {
@@ -446,6 +446,6 @@ describe("many dates at once", () => {
     const booked = answers.flatMap((one) => (one.status === "fulfilled" ? [one.value] : []))
     expect(booked).toHaveLength(3)
     expect(new Set(booked.flatMap((one) => hostsOf(one).flat())).size).toBe(3)
-    checkEverything(test)
+    await checkEverything(test)
   })
 })
