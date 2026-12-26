@@ -18,7 +18,11 @@ import { newTurn } from "./turns.js"
 
 vi.mock("./turns.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./turns.js")>()),
-  newTurn: (): ReturnType<typeof newTurn> => ({ wait: async () => false, leave: () => undefined })
+  newTurn: (): ReturnType<typeof newTurn> => ({
+    start: async () => undefined,
+    wait: async () => false,
+    leave: () => undefined
+  })
 }))
 
 stopTheClock()

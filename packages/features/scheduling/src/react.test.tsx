@@ -25,13 +25,18 @@ function page<Test extends Parameters<typeof browser>[0]>(test: Test, userId: st
       <BetterAppsProvider client={server.client}>{children}</BetterAppsProvider>
     </StrictMode>
   )
-  /** Shows a hook until it has loaded. */
+  /** Shows a hook, or several in one object, until all have loaded. */
   const show = async <Result extends { state: string }, Props = undefined>(
     hook: (props: Props) => Result,
     initialProps?: NoInfer<Props>
   ) => {
     const view = renderHook(hook, { wrapper, ...(initialProps === undefined ? {} : { initialProps }) })
-    await waitFor(() => expect(view.result.current.state).not.toBe("loading"))
+    await waitFor(() => {
+      const states = [view.result.current, ...Object.values(view.result.current)].map(
+        (one) => (one as { state?: string } | null)?.state
+      )
+      expect(states).not.toContain("loading")
+    })
     return view
   }
   return { ...server, show }

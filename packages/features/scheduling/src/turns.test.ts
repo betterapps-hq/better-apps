@@ -21,6 +21,35 @@ function openLine() {
   }
 }
 
+describe("room to work something out", () => {
+  it("is for twenty at once, whatever it's about, and then for whoever came first", async () => {
+    const went: number[] = []
+    const all = Array.from({ length: 23 }, (_, index) => {
+      const turn = newTurn()
+      return { turn, started: turn.start(soon()).then(() => went.push(index)) }
+    })
+    const leave = (index: number) => all[index]!.turn.leave({ isTurnedDown: false })
+    await sleep(30)
+    expect(went).toEqual(Array.from({ length: 20 }, (_, index) => index))
+    leave(7)
+    await all[20]!.started
+    // Someone who waits for their turn leaves room for others.
+    await all[3]!.turn.wait(["class"], soon())
+    const waiting = all[5]!.turn.wait(["class"], soon())
+    await all[21]!.started
+    await sleep(30)
+    expect(went.slice(20)).toEqual([20, 21])
+    leave(3)
+    expect(await waiting).toBe(true)
+    // They go on before anyone who came later.
+    await all[5]!.turn.start(soon())
+    expect(went).toHaveLength(22)
+    all.forEach((_, index) => leave(index))
+    await all[22]!.started
+    leave(22)
+  })
+})
+
 describe("a line", () => {
   it("lets in the first at once, and the others in order, each when the one before is done", async () => {
     const { join, went } = openLine()

@@ -76,6 +76,8 @@ async function saveInTurn<Result>(
   let isSaved = false
   try {
     for (;;) {
+      await turn.start(deadline)
+      giveUpWhenLate()
       const began = performance.now()
       const draft = newDraft(engine, by)
       const result = await work(draft)
@@ -86,7 +88,6 @@ async function saveInTurn<Result>(
         return { draft, result }
       }
       if (await turn.wait(whatIsClaimed(draft), deadline)) {
-        giveUpWhenLate()
         continue
       }
       try {

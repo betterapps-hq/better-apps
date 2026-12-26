@@ -79,9 +79,9 @@ describe("a class of a whole year", () => {
     )
     // A database that doesn't count queries has it all done at once.
     expect(first).toBeLessThan(countsQueries ? 10 : count + 1)
-    expect(people.map(({ bookingId }) => bookingId).sort()).toEqual(
-      booked.slice(0, -2).map(({ bookingId }) => bookingId)
-    )
+    // Then those who left had heard it before they did.
+    const told = countsQueries ? booked.slice(0, -2) : booked
+    expect(people.map(({ bookingId }) => bookingId).sort()).toEqual(told.map(({ bookingId }) => bookingId))
     expect(new Set(people.map(({ eventIds }) => eventIds.length))).toEqual(new Set([52]))
     await checkEverything(test)
   })
