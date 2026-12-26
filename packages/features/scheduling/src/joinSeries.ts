@@ -5,7 +5,15 @@ import { placeBooker, readBooker, refuseDates, sendNew, whoBooks, type BookInput
 import { isPresent, type Engine } from "./engine.js"
 import { answerInvited, entryAgain, joinPlaces, readOwnOf } from "./joinEvent.js"
 import { joinWhole } from "./joinWhole.js"
-import { isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent, type ReadOwn } from "./load.js"
+import {
+  isBooked,
+  loadAround,
+  readDirectory,
+  type LoadedBooking,
+  type LoadedEvent,
+  type LoadedSeries,
+  type ReadOwn
+} from "./load.js"
 import { makeChange } from "./makeChange.js"
 import { entryTo, noDatesLeft, notAllowed, refuse, type Entry } from "./notice.js"
 import { readNumbers } from "./numbers.js"
@@ -81,6 +89,8 @@ export async function joinSeries(
   const readOwn = readOwnOf(engine, input, { userId, orgId: series.orgId })
 
   let isRetry = false
+  // It was just read, so the first try goes by that. When something changed since, it isn't saved.
+  let first: LoadedSeries | null = opened.loaded
   return makeChange(
     engine,
     async (draft) => {
@@ -90,7 +100,9 @@ export async function joinSeries(
         return { loaded: again, overlaps: [] }
       }
       if (series.bookedAsWhole) {
-        return { loaded: await joinWhole(draft, { opened, wanted, readOwn, entering }), overlaps: [] }
+        const known = first
+        first = null
+        return { loaded: await joinWhole(draft, { opened, known, wanted, readOwn, entering }), overlaps: [] }
       }
       const [dates] = await Promise.all([
         readDatesLeft(engine, opened, readOwn),

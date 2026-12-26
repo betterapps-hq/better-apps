@@ -1,12 +1,11 @@
 import type { Actor } from "better-apps"
 import { canBookEvent, eventViewer, showEvent, standingsIn } from "./access.js"
-import { readOverlaps } from "./availability.js"
+import { findOverlaps } from "./availability.js"
 import { byStaff, logEvent, logSeries, send, type Draft } from "./change.js"
 import { checkData, keptData, type Config } from "./config.js"
-import { engineOf, orgOf, requireActor, type Context, type Engine } from "./engine.js"
+import { engineOf, membersAmong, orgOf, requireActor, type Context, type Engine } from "./engine.js"
 import { forbid, refuseInput } from "./errors.js"
 import { withSettings } from "./eventTypes.js"
-import { readHostDays } from "./getAvailability.js"
 import type { Parsed } from "./inputs.js"
 import { readDirectory, type Directory, type LoadedEvent } from "./load.js"
 import { minute } from "./localTime.js"
@@ -47,7 +46,11 @@ async function prepare(engine: Engine, input: Parsed<"createEvent">, actor: Acto
   } = others
   const hostIds =
     hosts?.map(({ userId }) => userId) ?? (actor ? [actor.userId] : refuseInput("Name who hosts it.", ["hosts"]))
-  const directory = await readDirectory(engine, [...hostIds, actor?.userId ?? null])
+  // Whether the hosts are members is asked later, and looked up together with who they are.
+  const [directory] = await Promise.all([
+    readDirectory(engine, [...hostIds, actor?.userId ?? null]),
+    membersAmong(engine, hostIds, orgId ?? orgOf(actor))
+  ])
   const zone = timeZone ?? directory.schedules.get(hostIds[0] ?? "")?.timeZone ?? "UTC"
   const start = readStart(startTime, zone)
   if (start <= now) {
@@ -170,10 +173,7 @@ export async function createEvent(
         event,
         time: { start: event.startTime.getTime(), end: event.endTime.getTime() }
       }))
-      // A host can put something on top of their own events, so this says what's there and refuses nothing.
-      const refs = hostIds.map((userId) => ({ userId, scheduleId: null, lastTurnAt: null }))
-      const time = { start: placings[0]!.time.start, end: placings.at(-1)!.time.end }
-      const days = await readHostDays(engine, { orgId, hosts: refs }, time, { draft })
+      const overlaps = await findOverlaps(engine, placings, hostIds, { draft })
       const loaded = dates[0]!
       const [standing] = await standingsIn(engine, [loaded], directory)
       const opened = { loaded, directory, standing: standing! }
@@ -182,7 +182,7 @@ export async function createEvent(
         event: showEvent(loaded, directory, opened.standing),
         seriesId: loaded.event.seriesId,
         viewer,
-        overlaps: [...(await readOverlaps(engine, placings, days)), ...overlapsAmong(dates), ...taken]
+        overlaps: [...overlaps, ...overlapsAmong(dates), ...taken]
       }
     },
     byStaff(engine)

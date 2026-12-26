@@ -1,5 +1,5 @@
 import type { Where } from "better-apps"
-import { findIn, isPresent, once, readVerifiedEmails, unique, type Engine } from "./engine.js"
+import { findIn, isPresent, readOwnEmail, readVerifiedEmails, unique, type Engine } from "./engine.js"
 import { inSomeOf } from "./filters.js"
 import { hasRunOut, notRunOut, partOfIt, type ReadOwn } from "./load.js"
 import type { Booker } from "./newEvent.js"
@@ -20,19 +20,19 @@ type Typed = Pick<BookingRow, "id" | "userId" | "email">
  * checked. Whatever someone with an account typed says nothing.
  */
 async function readByAddress(
-  { db, identity }: Engine,
+  engine: Engine,
   people: readonly Named[],
   where: Where[]
 ): Promise<{ addressOf: (person: Named) => string | null; bookings: Typed[] }> {
-  const checked = await readVerifiedEmails(identity, accountsOf(people))
+  const checked = await readVerifiedEmails(engine, accountsOf(people))
   const addressOf = ({ userId, email }: Named) => (userId === null ? email : (checked.get(userId) ?? null))
-  const found = await findIn<Typed>(db, bookingModel, "email", people.map(addressOf).filter(isPresent), where, [
+  const found = await findIn<Typed>(engine.db, bookingModel, "email", people.map(addressOf).filter(isPresent), where, [
     "id",
     "userId",
     "email"
   ])
   const others = await readVerifiedEmails(
-    identity,
+    engine,
     accountsOf(found).filter((userId) => !checked.has(userId))
   )
   others.forEach((email, userId) => checked.set(userId, email))
@@ -147,10 +147,10 @@ export async function findInSeries(engine: Engine, seriesId: string, userId: str
  * Finds out which of some people are the same person, by their account or an address that their provider has checked.
  */
 export async function readSamePeople(
-  { identity }: Engine,
+  engine: Engine,
   people: readonly Named[]
 ): Promise<(one: Named, other: Named) => boolean> {
-  const checked = await readVerifiedEmails(identity, unique(people.map(({ userId }) => userId).filter(isPresent)))
+  const checked = await readVerifiedEmails(engine, accountsOf(people))
   const addressOf = ({ userId, email }: Named) => (userId === null ? email : (checked.get(userId) ?? null))
   return (one, other) => {
     const address = addressOf(one)
@@ -163,12 +163,12 @@ export async function readSamePeople(
  * have invited them by their address, so they're found by that too, when their provider has checked that it's theirs.
  */
 export function placesOf(
-  { db, identity, now }: Engine,
+  engine: Engine,
   userIds: readonly string[]
 ): (eventIds: readonly string[]) => Promise<(userId: string) => AttendeeRow[]> {
-  const readEmails = once(async () => readVerifiedEmails(identity, userIds))
+  const { db, now } = engine
   return async (eventIds) => {
-    const emails = eventIds.length > 0 ? await readEmails() : new Map<string, string>()
+    const emails = await readVerifiedEmails(engine, eventIds.length > 0 ? userIds : [])
     const read = async (field: "userId" | "email", value: string[]) =>
       value.length === 0
         ? []
@@ -201,10 +201,7 @@ export function placesOfOne(engine: Engine, userId: string | null): ReadOwn {
 }
 
 /** The account of whoever made a booking. One made without signing in is the caller's when it has their address. */
-export async function accountOf(
-  { actor, verifiedEmail }: Engine,
-  { userId, email }: BookingRow
-): Promise<string | null> {
-  const isCallers = userId === null && email !== null && email === (await verifiedEmail())
-  return isCallers ? (actor?.userId ?? null) : userId
+export async function accountOf(engine: Engine, { userId, email }: BookingRow): Promise<string | null> {
+  const isCallers = userId === null && email !== null && email === (await readOwnEmail(engine))
+  return isCallers ? (engine.actor?.userId ?? null) : userId
 }

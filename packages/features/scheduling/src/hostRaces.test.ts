@@ -149,8 +149,8 @@ async function atTen({ test }: Club): Promise<string[]> {
     .map(({ eventId }) => eventId)
 }
 
-/** How many moments to go on at a time. With `STEP=1` it's every single one, which takes two minutes. */
-const step = Number(process.env["STEP"] ?? 4)
+/** How many moments to go on at a time while someone gets something else. With `STEP=1` it's every single one. */
+const longStep = Number(process.env["STEP"] ?? 4)
 
 /**
  * Lets someone do one of these while the yes is on its way, or says yes while they're at it. It's tried at moments from
@@ -158,6 +158,8 @@ const step = Number(process.env["STEP"] ?? 4)
  */
 async function atManyMoments(way: string, isDuringYes: boolean): Promise<Set<string | undefined>> {
   const answers = new Set<string | undefined>()
+  // A yes is short, so it's tried at all of its moments.
+  const step = isDuringYes ? 1 : longStep
   // Each way starts at another moment, so together they have them all.
   for (let moment = 1 + (Object.keys(ways).indexOf(way) % step); ; moment += step) {
     vi.setSystemTime(at("2027-01-04T08:00"))

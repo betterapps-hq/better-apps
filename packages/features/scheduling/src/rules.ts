@@ -50,14 +50,12 @@ export const aboutSchedule = ({
  * Whether the rules for schedules are asked about it. In an organization that's for its members and its locations.
  * Outside one, it's for anyone.
  */
-async function isAskedAbout({ identity }: Engine, actor: Actor, { userId, orgId }: AboutSchedule): Promise<boolean> {
+async function isAskedAbout(engine: Engine, actor: Actor, { userId, orgId }: AboutSchedule): Promise<boolean> {
   if (userId === null) {
     return orgOf(actor) === orgId
   }
   return (
-    actor.userId === userId ||
-    actor.orgId === null ||
-    (await identity.getActorsFor([userId], actor.orgId)).some((other) => other.userId === userId)
+    actor.userId === userId || actor.orgId === null || (await membersAmong(engine, [userId], actor.orgId)).has(userId)
   )
 }
 

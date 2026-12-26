@@ -50,6 +50,8 @@ import {
 
 type Joining = {
   opened: OpenSeries
+  /** The series, when it was just read and nothing changed it yet. */
+  known: LoadedSeries | null
   wanted: NewBooking
   readOwn: ReadOwn
   entering: Entering
@@ -114,20 +116,22 @@ async function joinAgain(
 }
 
 /** Books a series as a whole. Someone who's in it keeps the booking they have. */
-export async function joinWhole(draft: Draft, { opened, wanted, readOwn, entering }: Joining): Promise<LoadedBooking> {
+export async function joinWhole(
+  draft: Draft,
+  { opened, known: justRead, wanted, readOwn, entering }: Joining
+): Promise<LoadedBooking> {
   const { engine } = draft
   const { booker, additionalFields, idempotencyKey, request } = wanted
-  const [loaded = notFound("series")] = await loadSeries(engine, [opened.loaded.series.id])
+  const [loaded = notFound("series")] = justRead ? [justRead] : await loadSeries(engine, [opened.loaded.series.id])
   const { series, crowd } = loaded
-  const [dates] = await Promise.all([
+  const [dates, foundId] = await Promise.all([
     readSeriesDates(engine, loaded, readOwn),
+    findInSeries(engine, series.id, booker.userId),
     readNumbers(draft, [booker.userId].filter(isPresent))
   ])
   const place = dates.filter(isBooked).sort((a, b) => Number(isInvited(a)) - Number(isInvited(b)))[0]
   // Dates that were just added get their people a part at a time, so someone's place on them can be missing still.
-  const bookingId =
-    place?.booking.id ??
-    (aheadIn(dates, engine.now).length > 0 ? await findInSeries(engine, series.id, booker.userId) : null)
+  const bookingId = place?.booking.id ?? (aheadIn(dates, engine.now).length > 0 ? foundId : null)
   const known = bookingId === null ? null : await loadBooking(engine, bookingId)
   const status = known?.booking.status
   if (known && !stepAgain(known.booking, entering) && series.status === "scheduled") {

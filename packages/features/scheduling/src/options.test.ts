@@ -1,7 +1,18 @@
 // What an app sets up: its hooks, its calendar, its rules, and the mistakes it can make with them.
 import { describe, expect, it } from "vite-plus/test"
 import { z } from "zod"
-import { at, guest, openForBooking, refusal, setup, stopTheClock, visitor, weekdays } from "../test/app.js"
+import {
+  at,
+  guest,
+  openForBooking,
+  refusal,
+  setup,
+  stopTheClock,
+  visitor,
+  weekdays,
+  type TestApp
+} from "../test/app.js"
+import { checkEverything } from "../test/check.js"
 import { SchedulingError } from "./index.js"
 
 stopTheClock()
@@ -113,6 +124,31 @@ describe("before hooks", () => {
       "markAttendance",
       "book"
     ])
+  })
+
+  it("can say who a booking is for, also when the caller has a place there", async () => {
+    let person: { userId: string } | { name: string; email: string } | undefined
+    const test = setup({
+      hooks: { before: { book: ({ input }) => ({ ...input, ...(person && { person }) }) } }
+    }) as TestApp
+    const maya = test.as("maya")
+    const { event } = await test.api.createEvent(
+      { title: "Open fencing", isPublic: true, capacity: 10, startTime: ten, durationMinutes: 60 },
+      maya
+    )
+    const book = async () => (await test.api.book({ eventId: event.id }, test.as("theo"))).booking
+    const own = await book()
+    expect(own.userId).toBe("theo")
+    person = { userId: "maya" }
+    const hers = await book()
+    expect(hers).toMatchObject({ userId: "maya" })
+    // She has a place now, and keeps it.
+    expect((await book()).id).toBe(hers.id)
+    person = { name: "Kim", email: "kim@client.test" }
+    expect(await book()).toMatchObject({ userId: null, name: "Kim" })
+    person = undefined
+    expect((await book()).id).toBe(own.id)
+    await checkEverything(test)
   })
 
   it("have the app's own fields as its schema returned them, and can change those too", async () => {
