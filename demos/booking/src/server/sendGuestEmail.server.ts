@@ -11,7 +11,7 @@ export async function guestLink(bookingId: string): Promise<string | null> {
   const target = { subjectType: schedulingSubjectTypes.booking, subjectId: bookingId }
   const { links } = await shortLinks.list(target)
   const made = links.find((link) => link.grantsView && link.enabled && link.shortUrl)
-  return made?.shortUrl ?? (await shortLinks.create({ target, grantsView: true })).shortUrl
+  return made?.shortUrl ?? (await shortLinks.create({ target, grantsView: true })).link.shortUrl
 }
 
 /**

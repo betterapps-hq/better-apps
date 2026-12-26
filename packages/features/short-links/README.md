@@ -104,7 +104,7 @@ custom `code`, such as one the app generates: 1 to 64 letters, digits, `-` and `
 stored in lowercase, so every database compares them alike, and `/s/Sale` opens `sale`. Codes are unique across the app,
 except on organizations' domains, where each organization has its own, as
 [Codes on organizations' domains](#codes-on-organizations-domains) describes. A custom code that's taken in the link's
-scope returns `CONFLICT`; a generated one that collides is tried again with a new one, up to three tries in all.
+scope returns `TAKEN`; a generated one that collides is tried again with a new one, up to three tries in all.
 
 The code of a link that grants access is all it takes to see the record, so it always has 12 random characters: a
 generated code is at least that long, whatever `codeLength` says, and a custom one, up to 51 characters, gets them after
@@ -140,7 +140,7 @@ A link to an organization's record that grants access must be the organization's
 link someone made outside any organization stands for them instead: each time it's asked, it grants access only while
 they can still see the record and `canShare` still allows the link. For an organization's link, `canShare` runs when the
 link is made or changed, not on each request, so a new answer doesn't end existing links' access. Turn those links'
-access off with `update({ id, grantsView: false })`, or remove them with `removeSubject`.
+access off with `update({ linkId, grantsView: false })`, or remove them with `removeSubject`.
 
 Access can't be turned on for an existing link, only off: a link that grants it is made that way. `for` and `signIn`
 never change either, since whoever made the link may have seen its code.
@@ -165,7 +165,7 @@ const mayRename = shares.some((share) => share.metadata?.canRename === true)
 
 - A browser can write it only to a record type with a `metadata` schema, which checks its shape, and with `canShare`,
   which checks who's asking. Server code can write any, on links to web addresses too, such as a campaign's name.
-- `update({ id, metadata })` replaces it for everyone who has the link, from their next request on.
+- `update({ linkId, metadata })` replaces it for everyone who has the link, from their next request on.
 - Visitors never get it. The server reads it and decides what the page shows. The link's managers see it, and it's in
   the link's events.
 
@@ -198,7 +198,7 @@ A link with `for` and without `signIn` makes whoever opens it that person, with 
 `person` has their address as its `id`, so they're the same author with their next link:
 
 ```ts
-const { shortUrl } = await app.api.shortLinks.create(
+const { link } = await app.api.shortLinks.create(
   {
     target: { subjectType: "design", subjectId: "des_123" },
     grantsView: true,
@@ -207,7 +207,7 @@ const { shortUrl } = await app.api.shortLinks.create(
   },
   { actor }
 )
-await sendEmail({ to: "sam@client.example", link: shortUrl })
+await sendEmail({ to: "sam@client.example", link: link.shortUrl })
 ```
 
 - **Its code is a key to being Sam**, so it stays between the server and Sam. Only server code can make one, and
@@ -245,31 +245,37 @@ await app.api.shortLinks.create({ target: { subjectType: "invoice", subjectId: "
 
 ## Actions
 
+Each action answers at [an address of its own](docs/spec.md#actions), such as `GET /api/apps/short-links/:linkId`.
+
 - `create({ target, code?, owner?, grantsView?, metadata?, for?, signIn?, expiresAt? })`, where `target` is `{ url }` or
-  `{ subjectType, subjectId }` and `for` is `{ email, name }`, returns the new link.
-- `get({ id })` returns a link. The actions that manage a link take its `id`, since one person can manage two links with
-  the same code, such as their organization's on its domain and their own on the app's host.
+  `{ subjectType, subjectId }` and `for` is `{ email, name }`, makes a link.
+- `get({ linkId })` reads a link. The actions that manage a link take its `id`, since one person can manage two links
+  with the same code, such as their organization's on its domain and their own on the app's host.
 - `list({ subjectType?, subjectId?, owner?, sort?, cursor?, limit? })` pages through the links the caller manages,
   newest first: 20 by default, up to 50. Those are the links made in their current organization that they manage, and
   their own made outside any, such as before they joined one. Pass `subjectType` and `subjectId` for one record's,
   `owner` for only the caller's own, `user`, or their organization's, `org`, and `sort: "clicks"` for the most opened
   first, such as for top links. A record's page can hold fewer than `limit`, since `canShare` is asked about each of the
   app's own links.
-- `update({ id, url?, grantsView?, metadata?, enabled?, expiresAt? })` changes a link and returns it. `url` is for URL
-  links, `grantsView: false` ends the access a link gives, `metadata` replaces the app's data, `enabled: false` turns a
-  link off, and `expiresAt: null` clears its expiry. Each change is checked like `create`.
-- `remove({ id })` removes a link and returns `{ removed }`. Its code is free again.
-- `needsSignIn({ subjectType, subjectId })` returns whether a link this browser opened is waiting for sign-in.
+- `update({ linkId, target?, grantsView?, metadata?, enabled?, expiresAt? })` changes a link. `target` takes a new
+  `{ url }`, for URL links, `grantsView: false` ends the access a link gives, `metadata` replaces the app's data,
+  `enabled: false` turns a link off, and `expiresAt: null` clears its expiry. Each change is checked like `create`. One
+  that asks for what the link already has writes nothing and emits no event.
+- `remove({ linkId })` removes a link and returns nothing. Its code is free again. A link that isn't there gives
+  `NOT_FOUND`.
+- `needsSignIn({ subjectType, subjectId })` returns `{ needsSignIn }`: whether a link this browser opened is waiting for
+  sign-in.
 - `clicksByDay`, `clickTotals`, `clicksBy` and the server-only `recordClicks` read and record clicks, as
   [Clicks over time](#clicks-over-time) shows.
-- Each link comes back with its `id`, `code`, `shortUrl`, `owner` as `{ type, id }`, `orgId`, `createdBy`, `target`,
-  `grantsView`, `metadata`, `for`, `signIn`, `enabled`, `expiresAt`, `clicks`, `lastClickedAt`, `createdAt` and
-  `updatedAt`. `code` and `shortUrl` are `null` for
-  [a person who doesn't sign in](#links-for-a-person-who-doesnt-sign-in). With `hosts`, `shortUrl` is also `null` for a
-  link on an organization's domain while `origin` returns `null` for the organization, or while the cookie wouldn't
-  reach the record the link grants access to from the domain `origin` gives.
+- `expiresAt` is a `Date`, or ISO text with a time and an offset, such as `2027-01-05T09:00:00Z`.
+- `create`, `get` and `update` return the link as `{ link }`, and `list` returns `{ links, cursor }`. Each has its `id`,
+  `code`, `shortUrl`, `owner` as `{ type, id }`, `orgId`, `createdBy`, `target`, `grantsView`, `metadata`, `for`,
+  `signIn`, `enabled`, `expiresAt`, `clicks`, `lastClickedAt`, `createdAt` and `updatedAt`. `code` and `shortUrl` are
+  `null` for [a person who doesn't sign in](#links-for-a-person-who-doesnt-sign-in). With `hosts`, `shortUrl` is also
+  `null` for a link on an organization's domain while `origin` returns `null` for the organization, or while the cookie
+  wouldn't reach the record the link grants access to from the domain `origin` gives.
 - Errors are `ShortLinksError`s: `UNAUTHENTICATED`, `FORBIDDEN` when a rule refuses, `NOT_FOUND` for links and records
-  the caller can't see or manage, `INVALID_INPUT`, and `CONFLICT` for a code that's taken in the link's scope.
+  the caller can't see or manage, `INVALID_INPUT`, and `TAKEN` for a code that's taken in the link's scope.
 
 ## Opening a link
 
@@ -290,19 +296,19 @@ like `get`:
 
 ```ts
 const { days, total } = await app.api.shortLinks.clicksByDay(
-  { id: link.id, from: "2026-10-12", to: "2026-11-10", timeZone: "Europe/Paris" },
+  { linkId: link.id, from: "2026-10-12", to: "2026-11-10", timeZone: "Europe/Paris" },
   { actor }
 )
 // days: [{ date: "2026-10-12", clicks: 14 }, ...], one per day, days without clicks included.
 
 const { links } = await app.api.shortLinks.clickTotals(
-  { ids: page.links.map((link) => link.id), from: "2026-10-12", to: "2026-11-10", timeZone: "Europe/Paris" },
+  { linkIds: page.links.map((link) => link.id), from: "2026-10-12", to: "2026-11-10", timeZone: "Europe/Paris" },
   { actor }
 )
 // links: [{ id, clicks: 412 }, ...], for up to 50 links, in the order asked.
 
 const { values } = await app.api.shortLinks.clicksBy(
-  { ids: page.links.map((link) => link.id), by: "country", from: "2026-10-12", to: "2026-11-10" },
+  { linkIds: page.links.map((link) => link.id), by: "country", from: "2026-10-12", to: "2026-11-10" },
   { actor }
 )
 // values: [{ value: "DE", clicks: 31 }, { value: "FR", clicks: 12 }, { value: null, clicks: 4 }], most first.
@@ -313,9 +319,9 @@ with `null` for clicks without one, such as visits with no `Referer`. Its `total
 `clicksBy` leave out ids of no link and links the caller doesn't manage. Lifetime counts are each link's `clicks`, and
 `list({ sort: "clicks" })` lists the most opened links first.
 
-`recordClicks({ id, clicks })`, server only, records up to 500 clicks, each `{ at, host?, country?, referrer? }`, such
-as a demo's history, from 2011 to now. It adds them to `clicks` and moves `lastClickedAt` to the latest of them and the
-link's last click, in one batch with their rows, so a seeded link's counter and chart agree, and returns the link.
+`recordClicks({ linkId, clicks })`, server only, records up to 500 clicks, each `{ at, host?, country?, referrer? }`,
+such as a demo's history, from 2011 to now. It adds them to `clicks` and moves `lastClickedAt` to the latest of them and
+the link's last click, in one batch with their rows, so a seeded link's counter and chart agree, and returns `{ link }`.
 
 ## Which link opened a page
 
@@ -397,8 +403,8 @@ a domain, so a code is one link on each host. An organization's domains share it
   app's host, which still opens them, and its domains open them too, unless the organization has the same code on its
   domains. Links made on its domain open on whichever ready domain it has. While `origin` returns `null` for it, their
   `shortUrl` is `null`, since the app's host may have the same code for another link.
-- `create` says `CONFLICT` only for a code taken among the link's own codes, or, on an organization's domain, by one of
-  its older links that the domain opens, so it tells nobody about another organization's codes. The
+- `create` says `TAKEN` only for a code taken among the link's own codes, or, on an organization's domain, by one of its
+  older links that the domain opens, so it tells nobody about another organization's codes. The
   [spec](docs/spec.md#codes-on-organizations-domains) has the details.
 
 ## Records, owners and people that go
@@ -433,22 +439,27 @@ the link, cancels it. See the [spec](docs/spec.md#events) for each event's field
 
 ## In the browser
 
-`@better-apps/short-links/client` keeps lists of links in a store any framework can bind to, with no server code in the
-bundle:
+The app's client needs the addresses of the calls. `@better-apps/short-links/client` then keeps lists of links in a
+store any framework can bind to, with no server code in the bundle:
 
 ```ts
 import { createShortLinksClient } from "@better-apps/short-links/client"
+import { shortLinksHttp } from "@better-apps/short-links/http"
+import { createBetterAppsClient } from "better-apps/client"
 
+const client = createBetterAppsClient<App>({ http: { shortLinks: shortLinksHttp } })
 const links = createShortLinksClient(client)
 await links.load({ subjectType: "invoice", subjectId: "inv-1" })
 const link = await links.create({ target: { subjectType: "invoice", subjectId: "inv-1" }, grantsView: true })
-await links.update({ id: link.id, enabled: false })
+await links.update({ linkId: link.id, enabled: false })
+await links.remove(link.id)
 ```
 
 - `load(filter)` loads a list's first page, `loadMore(filter)` the next. A filter is a record, an `owner`, or nothing
   for every link the person manages. Lists are in `store`, keyed by `listKey(filter)`, with their `state` and `error`.
 - `create` puts the new link first in the loaded lists it belongs in. `update` and `remove` show in every list. A list
-  that was loading when one of them answered keeps the change, even when its answer was read before it.
+  that was loading when one of them answered keeps the change, even when its answer was read before it. Removing a link
+  that's already gone is done too.
 - `create` takes `signIn: true` with `for`, since only the app's server makes a link for a person who doesn't sign in.
 - `checkSignIn(subject)` asks `needsSignIn` about a record. The answer is in `store`, keyed by `subjectKey(subject)`.
 - Dates arrive as `Date`s.
@@ -471,7 +482,7 @@ const subject = { subjectType: "invoice", subjectId } as const
 const { links, state, error, cursor, loadMore, client } = useLinks(subject)
 
 const share = () => client.create({ target: subject, grantsView: true, metadata: { canComment: true } })
-const stop = (id: string) => client.update({ id, enabled: false })
+const stop = (linkId: string) => client.update({ linkId, enabled: false })
 ```
 
 `code` and `shortUrl` are `null` on a link for a person who doesn't sign in, so show `link.for?.name` instead of its

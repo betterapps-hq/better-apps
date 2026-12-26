@@ -60,7 +60,9 @@ describe("reactions client", () => {
     expect(reactions.store.getSnapshot().subjects[key1]?.pending).toEqual([])
     await reactions.toggle({ ...inv1, emoji: "👍" })
     expect(reactions.store.getSnapshot().subjects[key1]?.reactions).toEqual([])
-    expect(await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] })).toEqual({ "inv-1": [] })
+    expect((await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] })).reactions).toEqual({
+      "inv-1": []
+    })
   })
 
   it("ends where the last of several quick toggles left it", async () => {
@@ -69,7 +71,7 @@ describe("reactions client", () => {
     const target = { ...inv1, emoji: "👍" }
     await Promise.all([reactions.toggle(target), reactions.toggle(target), reactions.toggle(target)])
     expect(reactions.store.getSnapshot().subjects[key1]?.reactions).toEqual([{ emoji: "👍", count: 1, reacted: true }])
-    expect(await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] })).toEqual({
+    expect((await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] })).reactions).toEqual({
       "inv-1": [{ emoji: "👍", count: 1, reacted: false }]
     })
   })
@@ -83,7 +85,7 @@ describe("reactions client", () => {
     expect(state.subjects[key1]?.reactions).toEqual([{ emoji: "🎉", count: 1, reacted: true }])
     expect(state.reactors[reactionKey("invoice", "inv-1", "👍")]?.userIds ?? []).toEqual([])
     expect(state.subjects[key1]?.pending).toEqual([])
-    expect(await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] })).toEqual({
+    expect((await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] })).reactions).toEqual({
       "inv-1": [{ emoji: "🎉", count: 1, reacted: false }]
     })
   })
@@ -157,10 +159,49 @@ describe("reactions client", () => {
     await reactions.load("invoice", ["inv-1"])
     await reactions.loadReactors({ ...inv1, emoji: "👍" })
     await expect(reactions.removeReactions({ ...inv1, emoji: "👍", userId: "bob" })).resolves.toEqual({ removed: 1 })
-    expect(requests.at(-1)).toBe("listReactions")
+    expect(requests.slice(-2)).toEqual(["removeReaction", "listReactions"])
     const state = reactions.store.getSnapshot()
     expect(state.subjects[key1]?.reactions).toEqual([])
     expect(state.reactors[reactionKey("invoice", "inv-1", "👍")]?.stale).toBe(true)
+  })
+
+  it("asks for just the reactions to remove, and counts one that's gone already as none", async () => {
+    const { api, as, reactions, requests } = browser("ada", {
+      subjects: { invoice: { canModerate: ({ actor }) => actor.roles.includes("admin") }, page: {} }
+    })
+    for (const userId of ["bob", "cy"] as const) {
+      await api.react({ ...inv1, emoji: "👍" }, as(userId))
+      await api.react({ ...inv1, emoji: "🎉" }, as(userId))
+    }
+    const removing = async (filter: { emoji?: string; userId?: string }) => {
+      const before = requests.length
+      const { removed } = await reactions.removeReactions({ ...inv1, ...filter })
+      return { removed, call: requests[before] }
+    }
+    expect(await removing({ emoji: "👍", userId: "bob" })).toEqual({ removed: 1, call: "removeReaction" })
+    expect(await removing({ emoji: "👍", userId: "bob" })).toEqual({ removed: 0, call: "removeReaction" })
+    expect(await removing({ emoji: "👍" })).toEqual({ removed: 1, call: "removeEmojiReactions" })
+    expect(await removing({ userId: "bob" })).toEqual({ removed: 1, call: "removeUserReactions" })
+    expect(await removing({})).toEqual({ removed: 1, call: "removeReactions" })
+    // Every filter says so when the record is one the moderator can't see.
+    const hidden = { subjectType: "invoice", subjectId: "inv-globex" } as const
+    for (const filter of [{ emoji: "👍", userId: "gus" }, { emoji: "👍" }, { userId: "gus" }, {}]) {
+      await expect(reactions.removeReactions({ ...hidden, ...filter })).rejects.toMatchObject({ code: "NOT_FOUND" })
+    }
+    const other = browser("bob", { subjects: { invoice: {}, page: {} } })
+    await expect(other.reactions.removeReactions({ ...inv1, emoji: "👍", userId: "cy" })).rejects.toMatchObject({
+      code: "FORBIDDEN"
+    })
+  })
+
+  it("splits records whose ids would make a long address", async () => {
+    const { addresses, reactions } = browser("bob")
+    const ids = Array.from({ length: 40 }, (_, index) => `${index}`.padEnd(250, "x"))
+    await reactions.load("page", ids)
+    const loads = addresses.filter((address) => address.startsWith("GET /api/apps/reactions?"))
+    expect(loads).toHaveLength(2)
+    expect(Math.max(...loads.map((address) => address.length))).toBeLessThan(8000)
+    expect(Object.values(reactions.store.getSnapshot().subjects)).toHaveLength(40)
   })
 
   it("stops removing reactions at a reset, without loading anything as the next person", async () => {

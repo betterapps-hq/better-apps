@@ -57,17 +57,14 @@ export interface ClicksByDay {
 }
 
 // @public
-export interface ClicksByDayInput extends DayRangeInput {
-    // (undocumented)
-    id: string;
+export interface ClicksByDayInput extends LinkInput, DayRangeInput {
 }
 
 // @public
 export interface ClicksByInput extends DayRangeInput {
-    // (undocumented)
     by: ClickDimension;
-    ids: readonly string[];
     limit?: number | undefined;
+    linkIds: readonly string[];
 }
 
 // @public
@@ -81,7 +78,7 @@ export interface ClickTotals {
 
 // @public
 export interface ClickTotalsInput extends DayRangeInput {
-    ids: readonly string[];
+    linkIds: readonly string[];
 }
 
 // @public
@@ -102,7 +99,6 @@ export interface CreateLinkInput<SubjectType extends string = string> {
     metadata?: Record<string, unknown> | null | undefined;
     owner?: OwnerType | undefined;
     signIn?: boolean | undefined;
-    // (undocumented)
     target: LinkTarget<SubjectType>;
 }
 
@@ -183,6 +179,11 @@ export interface LinkHosts {
 }
 
 // @public
+export interface LinkInput {
+    linkId: string;
+}
+
+// @public
 export const linkModel = "shortLink";
 
 // @public
@@ -211,7 +212,6 @@ export type LinkOwner = {
 // @public
 export interface LinkPage {
     cursor: string | null;
-    // (undocumented)
     links: ShortLink[];
 }
 
@@ -254,7 +254,7 @@ export interface LinkRules {
 }
 
 // @public
-export type LinkSort = "newest" | "clicks";
+export type LinkSort = "createdAt" | "clicks";
 
 // @public
 export interface LinkSource {
@@ -265,16 +265,12 @@ export interface LinkSource {
 
 // @public
 export interface LinkSubject<SubjectType extends string = string> {
-    // (undocumented)
     subjectId: string;
-    // (undocumented)
     subjectType: SubjectType;
 }
 
 // @public
-export type LinkTarget<SubjectType extends string = string> = {
-    url: string;
-} | LinkSubject<SubjectType>;
+export type LinkTarget<SubjectType extends string = string> = UrlTarget | RecordTarget<SubjectType>;
 
 // @public
 export interface LinkTargetArgs {
@@ -287,12 +283,10 @@ export interface LinkTargetArgs {
 
 // @public
 export interface ListLinksInput<SubjectType extends string = string> {
-    // (undocumented)
     cursor?: string | undefined;
     limit?: number | undefined;
     owner?: OwnerType | undefined;
     sort?: LinkSort | undefined;
-    // (undocumented)
     subjectId?: string | undefined;
     subjectType?: SubjectType | undefined;
 }
@@ -334,11 +328,9 @@ export interface OpenedLink {
 export type OwnerType = "user" | "org";
 
 // @public
-export interface RecordClicksInput {
+export interface RecordClicksInput extends LinkInput {
     // (undocumented)
     clicks: readonly RecordedClick[];
-    // (undocumented)
-    id: string;
 }
 
 // @public
@@ -347,6 +339,20 @@ export interface RecordedClick {
     country?: string | undefined;
     host?: string | undefined;
     referrer?: string | undefined;
+}
+
+// @public
+export interface RecordTarget<SubjectType extends string = string> extends LinkSubject<SubjectType> {
+    type?: "subject" | undefined;
+}
+
+// @public
+export interface RemoveOwnerInput {
+    // (undocumented)
+    owner: {
+        type: OwnerType;
+        id: string;
+    };
 }
 
 // @public
@@ -383,21 +389,17 @@ export interface ShortLink {
     createdAt: Date;
     createdBy: string | null;
     enabled: boolean;
-    // (undocumented)
     expiresAt: Date | null;
     for: LinkPerson | null;
     grantsView: boolean;
     // (undocumented)
     id: string;
-    // (undocumented)
     lastClickedAt: Date | null;
     metadata: Record<string, unknown> | null;
     orgId: string | null;
-    // (undocumented)
     owner: LinkOwner;
     shortUrl: string | null;
     signIn: boolean;
-    // (undocumented)
     target: ShortLinkTarget;
     // (undocumented)
     updatedAt: Date;
@@ -489,6 +491,55 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
     };
     readonly usesSubjects: string[];
     readonly options: Options;
+    readonly http: {
+        readonly list: {
+            readonly method: "GET";
+            readonly path: "/";
+            readonly query: {
+                readonly limit: "number";
+            };
+        };
+        readonly create: {
+            readonly method: "POST";
+            readonly path: "/";
+            readonly created: "/:link.id";
+        };
+        readonly get: {
+            readonly method: "GET";
+            readonly path: "/:linkId";
+        };
+        readonly update: {
+            readonly method: "PATCH";
+            readonly path: "/:linkId";
+        };
+        readonly remove: {
+            readonly method: "DELETE";
+            readonly path: "/:linkId";
+        };
+        readonly clicksByDay: {
+            readonly method: "GET";
+            readonly path: "/:linkId/daily-clicks";
+        };
+        readonly clickTotals: {
+            readonly method: "GET";
+            readonly path: "/click-totals";
+            readonly query: {
+                readonly linkIds: "list";
+            };
+        };
+        readonly clicksBy: {
+            readonly method: "GET";
+            readonly path: "/click-breakdown";
+            readonly query: {
+                readonly linkIds: "list";
+                readonly limit: "number";
+            };
+        };
+        readonly needsSignIn: {
+            readonly method: "GET";
+            readonly path: "/subjects/:subjectType/:subjectId/access";
+        };
+    };
     readonly routes: {
         open: RouteDefinition;
     };
@@ -502,29 +553,25 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
     };
     readonly grants: SubjectGrants;
     readonly actions: {
-        create: ActionDefinition<StandardSchemaV1<CreateLinkInput<SubjectTypeOf<Options>>, CreateLinkInput<SubjectTypeOf<Options>>>, NewShortLink> & {
-            serverOnly?: false | undefined;
-        };
-        get: ActionDefinition<StandardSchemaV1<{
-        id: string;
-        }, {
-        id: string;
-        }>, ShortLink> & {
-            serverOnly?: false | undefined;
-        };
         list: ActionDefinition<StandardSchemaV1<ListLinksInput<SubjectTypeOf<Options>>, ListLinksInput<SubjectTypeOf<Options>>>, LinkPage> & {
             serverOnly?: false | undefined;
         };
-        update: ActionDefinition<StandardSchemaV1<UpdateLinkInput, UpdateLinkInput>, ShortLink> & {
+        create: ActionDefinition<StandardSchemaV1<CreateLinkInput<SubjectTypeOf<Options>>, CreateLinkInput<SubjectTypeOf<Options>>>, {
+        link: NewShortLink;
+        }> & {
             serverOnly?: false | undefined;
         };
-        remove: ActionDefinition<StandardSchemaV1<{
-        id: string;
-        }, {
-        id: string;
-        }>, {
-        removed: boolean;
+        get: ActionDefinition<StandardSchemaV1<LinkInput, LinkInput>, {
+        link: ShortLink;
         }> & {
+            serverOnly?: false | undefined;
+        };
+        update: ActionDefinition<StandardSchemaV1<UpdateLinkInput, UpdateLinkInput>, {
+        link: ShortLink;
+        }> & {
+            serverOnly?: false | undefined;
+        };
+        remove: ActionDefinition<StandardSchemaV1<LinkInput, LinkInput>, void> & {
             serverOnly?: false | undefined;
         };
         removeSubject: ActionDefinition<StandardSchemaV1<LinkSubject<SubjectTypeOf<Options>>, LinkSubject<SubjectTypeOf<Options>>>, {
@@ -532,17 +579,7 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
         }> & {
             serverOnly?: true | undefined;
         };
-        removeOwner: ActionDefinition<StandardSchemaV1<{
-        owner: {
-        type: OwnerType;
-        id: string;
-        };
-        }, {
-        owner: {
-        type: OwnerType;
-        id: string;
-        };
-        }>, {
+        removeOwner: ActionDefinition<StandardSchemaV1<RemoveOwnerInput, RemoveOwnerInput>, {
         removed: number;
         }> & {
             serverOnly?: true | undefined;
@@ -552,7 +589,9 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
         }> & {
             serverOnly?: true | undefined;
         };
-        needsSignIn: ActionDefinition<StandardSchemaV1<LinkSubject<SubjectTypeOf<Options>>, LinkSubject<SubjectTypeOf<Options>>>, boolean> & {
+        needsSignIn: ActionDefinition<StandardSchemaV1<LinkSubject<SubjectTypeOf<Options>>, LinkSubject<SubjectTypeOf<Options>>>, {
+        needsSignIn: boolean;
+        }> & {
             serverOnly?: false | undefined;
         };
         clicksByDay: ActionDefinition<StandardSchemaV1<ClicksByDayInput, ClicksByDayInput>, ClicksByDay> & {
@@ -564,7 +603,9 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
         clicksBy: ActionDefinition<StandardSchemaV1<ClicksByInput, ClicksByInput>, ClicksBy> & {
             serverOnly?: false | undefined;
         };
-        recordClicks: ActionDefinition<StandardSchemaV1<RecordClicksInput, RecordClicksInput>, ShortLink> & {
+        recordClicks: ActionDefinition<StandardSchemaV1<RecordClicksInput, RecordClicksInput>, {
+        link: ShortLink;
+        }> & {
             serverOnly?: true | undefined;
         };
     };
@@ -581,7 +622,7 @@ export class ShortLinksError extends BetterAppsError {
 }
 
 // @public
-export type ShortLinksErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT";
+export type ShortLinksErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT" | "TAKEN";
 
 // @public
 export type ShortLinksEventData = {
@@ -592,6 +633,57 @@ export type ShortLinksEventData = {
 
 // @public
 export type ShortLinksFeature<Options extends ShortLinksOptions = ShortLinksOptions> = ReturnType<typeof shortLinks<Options>>;
+
+// @public
+export const shortLinksHttp: {
+    readonly list: {
+        readonly method: "GET";
+        readonly path: "/";
+        readonly query: {
+            readonly limit: "number";
+        };
+    };
+    readonly create: {
+        readonly method: "POST";
+        readonly path: "/";
+        readonly created: "/:link.id";
+    };
+    readonly get: {
+        readonly method: "GET";
+        readonly path: "/:linkId";
+    };
+    readonly update: {
+        readonly method: "PATCH";
+        readonly path: "/:linkId";
+    };
+    readonly remove: {
+        readonly method: "DELETE";
+        readonly path: "/:linkId";
+    };
+    readonly clicksByDay: {
+        readonly method: "GET";
+        readonly path: "/:linkId/daily-clicks";
+    };
+    readonly clickTotals: {
+        readonly method: "GET";
+        readonly path: "/click-totals";
+        readonly query: {
+            readonly linkIds: "list";
+        };
+    };
+    readonly clicksBy: {
+        readonly method: "GET";
+        readonly path: "/click-breakdown";
+        readonly query: {
+            readonly linkIds: "list";
+            readonly limit: "number";
+        };
+    };
+    readonly needsSignIn: {
+        readonly method: "GET";
+        readonly path: "/subjects/:subjectType/:subjectId/access";
+    };
+};
 
 // @public
 export interface ShortLinksOptions {
@@ -631,15 +723,18 @@ export interface SourceUrlArgs {
 export type SubjectTypeOf<Options extends ShortLinksOptions> = Options["subjects"] extends Readonly<Record<string, LinkRules>> ? keyof Options["subjects"] & string : never;
 
 // @public
-export interface UpdateLinkInput {
-    // (undocumented)
+export interface UpdateLinkInput extends LinkInput {
     enabled?: boolean | undefined;
     expiresAt?: Date | string | null | undefined;
     grantsView?: false | undefined;
-    // (undocumented)
-    id: string;
     metadata?: Record<string, unknown> | null | undefined;
-    url?: string | undefined;
+    target?: UrlTarget | undefined;
+}
+
+// @public
+export interface UrlTarget {
+    type?: "url" | undefined;
+    url: string;
 }
 
 // @public

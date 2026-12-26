@@ -1,11 +1,12 @@
 import {
   defineAction,
   defineFeature,
+  lookupProfiles,
   type Actor,
   type BetterAppsEvent,
   type EventHandlers,
-  type IdentityUser,
   type StandardSchemaV1,
+  type UserProfile,
   type Where,
   type WriteOperation,
   type WriteResult
@@ -31,47 +32,72 @@ import {
   type ReactionsEventData,
   type RemovalReason
 } from "./events.js"
+import { reactionsHttp } from "./http.js"
 import type {
   EmojiList,
   ListReactionsInput,
   ListReactorsInput,
-  ReactionFilter,
   ReactionRules,
   ReactionsOptions,
   ReactionSubject,
   ReactionTarget,
+  ReactorTarget,
   ReactorVisibility,
-  TypesOf
+  TypesOf,
+  UserReactionTarget
 } from "./options.js"
 import { moveModel, reactionModel, reactionsSchema, removalModel, type Reaction, type ReactionMove } from "./schema.js"
 
 /** One emoji's reactions on a record. */
 export interface ReactionSummary {
+  /** The emoji, or one of the app's own names, such as `:shipit:`. */
   emoji: string
+  /** How many people reacted with it. */
   count: number
   /** Whether the signed-in user reacted with it. */
   reacted: boolean
 }
 
+/** What `listReactions` returns. */
+export interface ReactionList {
+  /**
+   * Each record's reactions, in the order to show them, by the record's id. It's `null` for a record that doesn't exist
+   * or that the caller can't see.
+   */
+  reactions: Record<string, ReactionSummary[] | null>
+}
+
 /** A page of the people who reacted with one emoji, first reaction first, with their names and avatars. */
 export interface ReactorPage {
+  /** The people who reacted, the first one first. */
   userIds: string[]
   /** The cursor for the next page, or `null` on the last one. */
   cursor: string | null
-  users: Record<string, IdentityUser>
+  /** The names and avatars of the people in `userIds`, by id. Someone the app no longer knows isn't in it. */
+  users: Record<string, UserProfile>
 }
 
-/** What `react` returns. `added` is `false` when the user had already reacted with that emoji. */
+/** One person's reaction on a record, as `react` and `unreact` return it. */
+export interface UserReaction extends Omit<Reaction, "orgId" | "slot"> {
+  /** The organization that owns the record, or `null` when the app has none. */
+  orgId: string | null
+}
+
+/** What `react` returns. */
 export interface ReactResult {
-  reaction: Reaction
+  /** The signed-in user's reaction with that emoji. */
+  reaction: UserReaction
+  /** Whether this call added it. It's `false` when the user had already reacted with that emoji. */
   added: boolean
   /** The reactions this one took the place of, when each person has one reaction; usually one, and none otherwise. */
-  replaced: Reaction[]
+  replaced: UserReaction[]
 }
 
-/** What `unreact` returns. `removed` is `false` when the user hadn't reacted with that emoji. */
+/** What `unreact` returns. */
 export interface UnreactResult {
-  reaction: Reaction | null
+  /** The reaction that was there, or `null` when the user hadn't reacted with that emoji. */
+  reaction: UserReaction | null
+  /** Whether this call removed it. */
   removed: boolean
 }
 
@@ -81,8 +107,14 @@ export interface ReactionSettings {
   emojis: string[] | null
   /** Whether the allowed reactions depend on the record's organization, so records of one type can differ. */
   emojisByOrg: boolean
+  /** How many different emoji one person can react with on the record. */
   maxPerUser: number
+  /** How many different emoji the record can have. */
   maxEmojis: number
+  /**
+   * Who sees who reacted: `viewers`, everyone signed in who can see the record; `public`, also signed-out visitors of
+   * public records; `hidden`, only moderators.
+   */
   reactorVisibility: ReactorVisibility
 }
 
@@ -95,8 +127,8 @@ export interface ClientReactionChange {
   type: "reaction.added" | "reaction.removed"
   subjectType: string
   subjectId: string
-  /** Who reacted, or `""` when the viewer may not see who did. */
-  userId: string
+  /** Who reacted, or `null` when the viewer may not see who did. */
+  userId: string | null
   emoji: string
   /** How many reactions with this emoji the record had just after the change, when the server knew. */
   count?: number | undefined
@@ -324,20 +356,21 @@ const subjectType = z.string().min(1).max(255)
 const subjectId = z.string().min(1).max(255)
 const userId = z.string().min(1).max(255)
 const emoji = z.string().min(1).max(limits.emojiLength)
-const subject = z.object({ subjectType, subjectId })
+const subject = z.strictObject({ subjectType, subjectId })
 const target = subject.extend({ emoji })
 const inputs = {
-  listReactions: z.object({ subjectType, subjectIds: z.array(subjectId).max(limits.subjectsPerList) }),
+  listReactions: z.strictObject({ subjectType, subjectIds: z.array(subjectId).max(limits.subjectsPerList) }),
   subject,
   target,
-  filter: subject.extend({ emoji: emoji.optional(), userId: userId.optional() }),
+  reactor: subject.extend({ userId }),
+  userReaction: target.extend({ userId }),
   listReactors: target.extend({
     cursor: z.string().min(1).max(512).optional(),
     limit: z.number().int().min(1).max(limits.maxReactorsPerPage).optional()
   }),
   moveSubject: subject.extend({ toOrgId: z.string().max(255).nullable() }),
-  removeUser: z.object({ userId, orgId: z.string().max(255).nullable().optional() }),
-  forgetEmojis: z.object({ orgId: z.string().max(255).nullable().optional() })
+  removeUser: z.strictObject({ userId, orgId: z.string().max(255).nullable().optional() }),
+  forgetEmojis: z.strictObject({ orgId: z.string().max(255).nullable().optional() })
 }
 
 /** One record's reactions in one organization. */
@@ -398,9 +431,16 @@ async function retried<Output>(page: () => Promise<Output>): Promise<Output> {
   }
 }
 
-/** One call of a bulk job: whether it's done, or should be called again. */
+/** One call of a bulk job. */
 export interface BulkStep {
+  /** Whether nothing is left to do. Call it again until it's `true`. */
   done: boolean
+}
+
+/** One call of a bulk removal. */
+export interface RemovalStep extends BulkStep {
+  /** How many reactions this call removed. */
+  removed: number
 }
 
 /** The records some reactions are on, once each. */
@@ -419,7 +459,7 @@ async function removePage(
   find: (limit: number) => Promise<Reaction[]>,
   reason: RemovalReason,
   bulk = true
-): Promise<{ removed: number } & BulkStep> {
+): Promise<RemovalStep> {
   return retried(async () => {
     const rows = await find(removalPage)
     if (rows.length > 0) {
@@ -786,16 +826,15 @@ function byOrder(emojis: Emojis) {
 
 type Summary = ReactionSummary & { first: number }
 
-async function listReactions(config: Config, context: Context): Promise<Record<string, ReactionSummary[]>> {
+async function listReactions(config: Config, context: Context): Promise<ReactionList> {
   const input = context.input as ListReactionsInput
   const settings = settingsOf(config, input.subjectType)
   const ids = [...new Set(input.subjectIds)]
   const refs = ids.map((id) => ({ subjectType: input.subjectType, subjectId: id }))
   const visible = await viewable(context, refs, { request: context.request })
   const shown = refs.filter((_, index) => visible[index])
-  const result: Record<string, ReactionSummary[]> = Object.fromEntries(ids.map((id) => [id, []]))
   if (shown.length === 0) {
-    return result
+    return { reactions: Object.fromEntries(ids.map((id) => [id, null])) }
   }
   const { actor, db, subjects } = context
   const found = await orgsOf(subjects, shown, actor)
@@ -843,11 +882,11 @@ async function listReactions(config: Config, context: Context): Promise<Record<s
       { emoji, count, reacted: reacted.has(JSON.stringify([id, emoji])), first }
     ])
   }
-  for (const [id, list] of summaries) {
-    list.sort(byOrder(listOf.get(orgs.get(id) ?? "") ?? null))
-    result[id] = list.map(({ emoji, count, reacted: mineToo }) => ({ emoji, count, reacted: mineToo }))
-  }
-  return result
+  const summaryOf = (id: string): ReactionSummary[] =>
+    (summaries.get(id) ?? [])
+      .sort(byOrder(listOf.get(orgs.get(id) ?? "") ?? null))
+      .map(({ emoji, count, reacted: mineToo }) => ({ emoji, count, reacted: mineToo }))
+  return { reactions: Object.fromEntries(ids.map((id, index) => [id, visible[index] ? summaryOf(id) : null])) }
 }
 
 async function listReactors(config: Config, context: Context): Promise<ReactorPage> {
@@ -883,13 +922,11 @@ async function listReactors(config: Config, context: Context): Promise<ReactorPa
   const page = rows.slice(0, limit)
   const last = page.at(-1)
   const userIds = page.map((row) => row.userId)
-  const { getUsers } = context.identity
-  let users: Record<string, IdentityUser> = {}
-  if (getUsers && userIds.length > 0) {
-    const found = await Promise.all(chunks(userIds).map(async (list) => getUsers.call(context.identity, list)))
-    users = Object.fromEntries(found.flat().map((user) => [user.id, user]))
+  return {
+    userIds,
+    cursor: rows.length > limit && last ? encodeCursor(last.createdAt, last.id) : null,
+    users: await lookupProfiles(context.identity, userIds)
   }
-  return { userIds, cursor: rows.length > limit && last ? encodeCursor(last.createdAt, last.id) : null, users }
 }
 
 async function getSettings(config: Config, context: Context): Promise<ReactionSettings> {
@@ -905,6 +942,12 @@ async function getSettings(config: Config, context: Context): Promise<ReactionSe
     reactorVisibility: settings.reactorVisibility
   }
 }
+
+/** A stored reaction as calls answer it. */
+const toUserReaction = ({ orgId, slot: _slot, ...reaction }: Reaction): UserReaction => ({
+  ...reaction,
+  orgId: orgId === "" ? null : orgId
+})
 
 const idsOf = (rows: readonly Reaction[]) => rows.map((row) => row.id).join(",")
 
@@ -927,7 +970,7 @@ async function react(config: Config, context: Context): Promise<ReactResult> {
     const rows = await db.findMany<Reaction>({ model: reactionModel, where: theirs })
     const existing = rows.find((row) => row.emoji === emoji)
     if (existing) {
-      return { reaction: existing, added: false, replaced: [] }
+      return { reaction: toUserReaction(existing), added: false, replaced: [] }
     }
     // With one reaction each, a new emoji takes the place of the old one, as a single choice does.
     const replacing = settings.maxPerUser === 1 ? rows : []
@@ -957,7 +1000,7 @@ async function react(config: Config, context: Context): Promise<ReactResult> {
       saved = true
       const reaction = results.at(-1) as Reaction
       await stillThere(settings, context, input, reaction)
-      return { reaction, added: true, replaced: replacing }
+      return { reaction: toUserReaction(reaction), added: true, replaced: replacing.map(toUserReaction) }
     } catch (error) {
       // Once saved, the reaction stands, so a failure after that is reported rather than retried as if it hadn't.
       if (saved || error instanceof ReactionsError) {
@@ -1031,18 +1074,15 @@ async function unreact(config: Config, context: Context): Promise<UnreactResult>
     }
     return { reaction: null, removed: false }
   }
-  return { reaction: existing, removed: true }
+  return { reaction: toUserReaction(existing), removed: true }
 }
 
-async function removeReactions(config: Config, context: Context): Promise<{ removed: number } & BulkStep> {
-  const input = context.input as ReactionFilter
-  const settings = settingsOf(config, input.subjectType)
-  await requireModerator(settings.rules, context, input)
-  const where = [
-    ...onRecord(input, await orgOf(context.subjects, input, context.actor)),
-    ...(input.emoji === undefined ? [] : [{ field: "emoji", value: normalizeEmoji(input.emoji) }]),
-    ...(input.userId === undefined ? [] : [{ field: "userId", value: input.userId }])
-  ]
+/** Removes a page of the reactions on a record that `matching` picks out, for a moderator. */
+async function moderate(config: Config, context: Context, matching: readonly Where[] = []): Promise<RemovalStep> {
+  const ref = context.input as ReactionSubject
+  const settings = settingsOf(config, ref.subjectType)
+  await requireModerator(settings.rules, context, ref)
+  const where = [...onRecord(ref, await orgOf(context.subjects, ref, context.actor)), ...matching]
   return removePage(
     context,
     async (limit) => context.db.findMany<Reaction>({ model: reactionModel, where, limit }),
@@ -1050,7 +1090,25 @@ async function removeReactions(config: Config, context: Context): Promise<{ remo
   )
 }
 
-async function removeSubject(config: Config, context: Context): Promise<{ removed: number } & BulkStep> {
+async function removeEmojiReactions(config: Config, context: Context): Promise<RemovalStep> {
+  const { emoji } = context.input as ReactionTarget
+  return moderate(config, context, [{ field: "emoji", value: normalizeEmoji(emoji) }])
+}
+
+async function removeUserReactions(config: Config, context: Context): Promise<RemovalStep> {
+  const { userId } = context.input as ReactorTarget
+  return moderate(config, context, [{ field: "userId", value: userId }])
+}
+
+async function removeReaction(config: Config, context: Context): Promise<RemovalStep> {
+  const { emoji, userId } = context.input as UserReactionTarget
+  return moderate(config, context, [
+    { field: "emoji", value: normalizeEmoji(emoji) },
+    { field: "userId", value: userId }
+  ])
+}
+
+async function removeSubject(config: Config, context: Context): Promise<RemovalStep> {
   const input = context.input as ReactionSubject
   settingsOf(config, input.subjectType)
   const step = await removePage(context, reactionsOn(context.db, input), "subjectRemoved")
@@ -1067,7 +1125,7 @@ async function moveSubject(config: Config, context: Context): Promise<{ moved: n
   return movePage(context, settings, input.subjectType, reactionsOn(context.db, input, toOrgId), toOrgId)
 }
 
-async function removeUser(_config: Config, context: Context): Promise<{ removed: number } & BulkStep> {
+async function removeUser(_config: Config, context: Context): Promise<RemovalStep> {
   const input = context.input as { userId: string; orgId?: string | null }
   const where: Where[] = [
     { field: "userId", value: input.userId },
@@ -1173,7 +1231,7 @@ async function clientEvents(
         id: event.id,
         type: event.type as ClientReactionChange["type"],
         ...ref,
-        userId: named ? data.userId : "",
+        userId: named ? data.userId : null,
         emoji: data.emoji,
         ...(data.count === undefined ? {} : { count: data.count }),
         mine
@@ -1293,25 +1351,102 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
         }
       : undefined,
     options,
+    http: reactionsHttp,
     actions: {
-      listReactions: action<ListReactionsInput<Types["subjectType"]>, Record<string, ReactionSummary[]>>(
+      /**
+       * Lists the reactions on each of several records: every emoji, how many people used it, and whether the caller
+       * did.
+       *
+       * @throws INVALID_INPUT The app has no reactions on this `subjectType`.
+       */
+      listReactions: action<ListReactionsInput<Types["subjectType"]>, ReactionList>(
         inputs.listReactions,
         listReactions
       ),
+      /**
+       * Lists the people who reacted to a record with an emoji, the first one first.
+       * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't see the record or who reacted.
+       * @throws FORBIDDEN The caller can see the record, but not who reacted.
+       * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
+       * @throws INVALID_INPUT The app has no reactions on this `subjectType`, or the `cursor` isn't valid.
+       */
       listReactors: action<ListReactorsInput<Types>, ReactorPage>(inputs.listReactors, listReactors),
+      /**
+       * Reads which emoji a record takes, how many, and who sees who reacted, such as for a picker.
+       * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't see the record.
+       * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
+       * @throws INVALID_INPUT The app has no reactions on this `subjectType`.
+       */
       getSettings: action<ReactionSubject<Types["subjectType"]>, ReactionSettings>(inputs.subject, getSettings),
+      /**
+       * Adds the caller's reaction to a record. Where each person has one reaction, it takes the place of their last
+       * one.
+       *
+       * Reacting again with the same emoji changes nothing.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller can't react to this record.
+       * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
+       * @throws INVALID_INPUT The app has no reactions on this `subjectType`, or the record doesn't take that emoji.
+       * @throws LIMIT_EXCEEDED The caller used as many emoji here as a person can, or the record has as many as it can.
+       * @throws CONFLICT The caller's reactions or the record's organization changed meanwhile. Try again.
+       */
       react: action<ReactionTarget<Types>, ReactResult>(inputs.target, react),
+      /**
+       * Takes back the caller's reaction. Taking back one that isn't there changes nothing.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
+       * @throws INVALID_INPUT The app has no reactions on this `subjectType`.
+       */
       unreact: action<ReactionTarget<Types>, UnreactResult>(inputs.target, unreact),
-      removeReactions: action<ReactionFilter<Types>, { removed: number } & BulkStep>(inputs.filter, removeReactions),
-      removeSubject: serverAction<ReactionSubject<Types["subjectType"]>, { removed: number } & BulkStep>(
-        inputs.subject,
-        removeSubject
+      /**
+       * Removes everyone's reactions from a record, for moderators.
+       *
+       * Each call removes up to 100. Call it again until `done` is `true`.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller doesn't moderate this record's reactions.
+       * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
+       * @throws INVALID_INPUT The app has no reactions on this `subjectType`.
+       */
+      removeReactions: action<ReactionSubject<Types["subjectType"]>, RemovalStep>(inputs.subject, moderate),
+      /**
+       * Removes everyone's reactions with one emoji from a record, for moderators.
+       *
+       * Each call removes up to 100. Call it again until `done` is `true`.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller doesn't moderate this record's reactions.
+       * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
+       * @throws INVALID_INPUT The app has no reactions on this `subjectType`.
+       */
+      removeEmojiReactions: action<ReactionTarget<Types>, RemovalStep>(inputs.target, removeEmojiReactions),
+      /**
+       * Removes all of one person's reactions from a record, for moderators.
+       *
+       * Each call removes up to 100. Call it again until `done` is `true`.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller doesn't moderate this record's reactions.
+       * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
+       * @throws INVALID_INPUT The app has no reactions on this `subjectType`.
+       */
+      removeUserReactions: action<ReactorTarget<Types["subjectType"]>, RemovalStep>(
+        inputs.reactor,
+        removeUserReactions
       ),
+      /**
+       * Removes one person's reaction with one emoji from a record, for moderators.
+       *
+       * `removed` is 0 when they hadn't reacted with it, or it was removed already.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller doesn't moderate this record's reactions.
+       * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
+       * @throws INVALID_INPUT The app has no reactions on this `subjectType`.
+       */
+      removeReaction: action<UserReactionTarget<Types>, RemovalStep>(inputs.userReaction, removeReaction),
+      removeSubject: serverAction<ReactionSubject<Types["subjectType"]>, RemovalStep>(inputs.subject, removeSubject),
       moveSubject: serverAction<
         ReactionSubject<Types["subjectType"]> & { toOrgId: string | null },
         { moved: number } & BulkStep
       >(inputs.moveSubject, moveSubject),
-      removeUser: serverAction<{ userId: string; orgId?: string | null | undefined }, { removed: number } & BulkStep>(
+      removeUser: serverAction<{ userId: string; orgId?: string | null | undefined }, RemovalStep>(
         inputs.removeUser,
         removeUser
       ),

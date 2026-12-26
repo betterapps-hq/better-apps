@@ -25,7 +25,8 @@ export function LinkActions({ link, client, onEdit }: LinkActionsProps) {
   useRefusal(writeError)
   const { id, code, shortUrl, enabled } = link
 
-  const turn = () => run(() => client.update({ id, enabled: !enabled }), enabled ? "The link is off" : "The link is on")
+  const turn = () =>
+    run(() => client.update({ linkId: id, enabled: !enabled }), enabled ? "The link is off" : "The link is on")
 
   async function remove() {
     const confirmed = await modals.confirm({

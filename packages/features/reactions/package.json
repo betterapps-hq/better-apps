@@ -17,6 +17,10 @@
       "types": "./dist/client.d.ts",
       "import": "./dist/client.js"
     },
+    "./http": {
+      "types": "./dist/http.d.ts",
+      "import": "./dist/http.js"
+    },
     "./react": {
       "types": "./dist/react.d.ts",
       "import": "./dist/react.js"

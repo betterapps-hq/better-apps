@@ -15,17 +15,19 @@ describe("reactions a request's grant reaches", () => {
   it("can be read, with the record's settings", async () => {
     const { api, as } = await seeded()
     const bob = { ...as("bob"), request: sharing("inv-globex") }
-    expect(await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-globex"] }, bob)).toEqual({
+    expect((await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-globex"] }, bob)).reactions).toEqual({
       "inv-globex": [{ emoji: "👍", count: 1, reacted: false }]
     })
     expect(await api.getSettings(shared, bob)).toMatchObject({ reactorVisibility: "viewers" })
     const visitor = { actor: null, request: sharing("inv-globex") }
     expect(
-      (await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-globex"] }, visitor))["inv-globex"]
+      (await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-globex"] }, visitor)).reactions["inv-globex"]
     ).toHaveLength(1)
     // Without the grant, nothing changes.
-    expect(await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-globex"] }, as("bob"))).toEqual({
-      "inv-globex": []
+    expect(
+      (await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-globex"] }, as("bob"))).reactions
+    ).toEqual({
+      "inv-globex": null
     })
     await expectCode(api.getSettings(shared, { ...as("bob"), request: sharing("inv-1") }), "NOT_FOUND")
   })
@@ -55,6 +57,7 @@ describe("reactions a request's grant reaches", () => {
     await expectCode(api.react({ ...shared, emoji: "🎉" }, bob), "NOT_FOUND")
     await expectCode(api.unreact({ ...shared, emoji: "👍" }, bob), "NOT_FOUND")
     await expectCode(api.removeReactions({ ...shared }, bob), "NOT_FOUND")
+    await expectCode(api.removeReaction({ ...shared, emoji: "👍", userId: "gus" }, bob), "NOT_FOUND")
     await expectCode(
       api.react({ ...shared, emoji: "🎉" }, { actor: null, request: sharing("inv-globex") }),
       "UNAUTHENTICATED"
@@ -71,7 +74,7 @@ describe("reactions a request's grant reaches", () => {
     expect(await api.toClientEvent({ event, viewer, request: sharing("inv-globex") })).toMatchObject({
       type: "reaction.added",
       emoji: "👍",
-      userId: "",
+      userId: null,
       mine: false
     })
   })
@@ -86,12 +89,12 @@ describe("reactions a request's grant reaches", () => {
     const listed = { ...shared, emoji: "👍" }
     const ada = { actor: identity.actor("ada"), request: sharing("inv-globex") }
     expect(
-      (await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-globex"] }, ada))["inv-globex"]
+      (await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-globex"] }, ada)).reactions["inv-globex"]
     ).toHaveLength(1)
     await expectCode(api.listReactors(listed, ada), "FORBIDDEN")
     expect((await api.listReactors(listed, { actor: identity.actor("gus") })).userIds).toEqual(["gus"])
     const event = events("reaction.added")[0] as BetterAppsEvent
-    expect(await api.toClientEvent({ event, viewer: ada.actor, request: ada.request })).toMatchObject({ userId: "" })
+    expect(await api.toClientEvent({ event, viewer: ada.actor, request: ada.request })).toMatchObject({ userId: null })
   })
 
   it("reach many live viewers at once, each by their own request", async () => {
@@ -110,9 +113,9 @@ describe("reactions a request's grant reaches", () => {
         ]
       })
     ).toEqual([
-      expect.objectContaining({ userId: "" }),
+      expect.objectContaining({ userId: null }),
       null,
-      expect.objectContaining({ userId: "" }),
+      expect.objectContaining({ userId: null }),
       null,
       expect.objectContaining({ userId: "gus", mine: true })
     ])

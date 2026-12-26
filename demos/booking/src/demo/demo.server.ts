@@ -146,7 +146,7 @@ async function addLinks(ids: ReadonlyMap<string, string>, actor: Actor): Promise
   // The newest one is first in the list, so the first of these is made last.
   for (const { code, goesTo, sharedOn, clicks } of sample.links.toReversed()) {
     const isClass = sample.classes.some(({ id }) => id === goesTo)
-    const link = await app.api.shortLinks.create(
+    const { link } = await app.api.shortLinks.create(
       {
         code,
         target: {
@@ -160,7 +160,7 @@ async function addLinks(ids: ReadonlyMap<string, string>, actor: Actor): Promise
     )
     const now = Date.now()
     await app.api.shortLinks.recordClicks({
-      id: link.id,
+      linkId: link.id,
       clicks: Array.from({ length: clicks }, (_, index) => ({ at: new Date(now - month * (index / clicks) ** 1.5) }))
     })
   }

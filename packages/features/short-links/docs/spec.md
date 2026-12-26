@@ -174,10 +174,10 @@ shortLinks({
   the record as good as public.
 - Codes are unique within their scope: the app's, which every link is in without `hosts`, or an organization's, for
   links it makes on its domains, as [Codes on organizations' domains](#codes-on-organizations-domains) describes. A
-  custom code that's taken in the link's scope returns `CONFLICT`, which tells the caller nothing about other scopes'
+  custom code that's taken in the link's scope returns `TAKEN`, which tells the caller nothing about other scopes'
   codes. In an organization's scope, a code its own link has in the app's scope is taken too, since its domains open
   that link for the code. A code with a random part is tried up to three times, with a new one each time it's taken,
-  before `CONFLICT`. A collision is told apart from other failed writes by reading the code back in the same scope.
+  before `TAKEN`. A collision is told apart from other failed writes by reading the code back in the same scope.
 - A link's code never changes. A different code is a different link.
 
 ## URL targets
@@ -226,7 +226,7 @@ Whose access a link stands for depends on where it was made:
   in that check while other links still count, and the error goes to the app's `onError`.
 - An organization's link stands for the organization and outlives the member who made it. A `canShare` check per record,
   such as an invoice's own "shareable" setting, runs when the link is made or changed, not on each request, so unsetting
-  it doesn't end the access existing links give. The app ends it with `update({ id, grantsView: false })` on those
+  it doesn't end the access existing links give. The app ends it with `update({ linkId, grantsView: false })` on those
   links, or `removeSubject`.
 - A link the server made for itself stands for nobody, so it grants access until it's turned off, expires or is removed,
   or its record changes organization.
@@ -282,8 +282,8 @@ hand it to the app's rules with the link's share. They never act on it, and neve
 
 - Server code writes any, on any link. A browser writes it only on a link to a record type with both a `metadata`
   schema, whose output is what's stored, and `canShare`.
-- `update({ id, metadata })` replaces it, after asking `canShare` about the link with the new value. Shares are read for
-  each check, so it counts from the next request on.
+- `update({ linkId, metadata })` replaces it, after asking `canShare` about the link with the new value. Shares are read
+  for each check, so it counts from the next request on.
 - A link without `grantsView` shares nothing, so its metadata reaches only the app's own code, such as a campaign's name
   in `link.clicked`.
 
@@ -338,14 +338,14 @@ those that fall on it: date-fns reads a midnight that happens twice, as in Havan
 23:59 the clocks skip, as in Nuuk each March, as the moment after the jump. Days with a change of offset are shorter or
 longer than 24 hours, and a day a zone skipped, such as 30 December 2011 in Samoa, has no clicks.
 
-- `clicksByDay({ id, from, to, timeZone? })` counts one link's clicks on each day: one `countGroups` query by `slot`,
-  which returns at most one group per 15 minutes, however many clicks there were. It returns `{ days, total }`, with
-  every day of the range in `days` as `{ date, clicks }`, days without clicks included.
-- `clickTotals({ ids, from, to, timeZone? })` counts up to 50 links' clicks over the range, such as a page of `list` or
-  a dashboard's top links: one read for the links and one `countGroups` query by `linkId`, each 90 to a query. It
+- `clicksByDay({ linkId, from, to, timeZone? })` counts one link's clicks on each day: one `countGroups` query by
+  `slot`, which returns at most one group per 15 minutes, however many clicks there were. It returns `{ days, total }`,
+  with every day of the range in `days` as `{ date, clicks }`, days without clicks included.
+- `clickTotals({ linkIds, from, to, timeZone? })` counts up to 50 links' clicks over the range, such as a page of `list`
+  or a dashboard's top links: one read for the links and one `countGroups` query by `linkId`, each 90 to a query. It
   returns `{ links, total }`, with `links` as `{ id, clicks }` in the order asked. Ids of no link and links the caller
   doesn't manage are left out alike, so the answer doesn't tell them apart.
-- `clicksBy({ ids, by, from, to, timeZone?, limit? })` counts up to 50 links' clicks over the range by `host`,
+- `clicksBy({ linkIds, by, from, to, timeZone?, limit? })` counts up to 50 links' clicks over the range by `host`,
   `country`, `referrer` or `outcome`, such as a dashboard's top domains, countries and referring sites: one read for the
   links and one `countGroups` query by that field, each 90 to a query. It returns `{ values, total }`, with `values` as
   `{ value, clicks }`, the most clicked first and ties in alphabetical order, up to `limit`, 10 by default and 50 at
@@ -359,7 +359,7 @@ link's `clicks`, and `list({ sort: "clicks" })` lists the most opened links firs
 
 ### Recorded clicks
 
-`recordClicks({ id, clicks })`, server only, records up to 500 clicks, such as a demo's history. Each click is
+`recordClicks({ linkId, clicks })`, server only, records up to 500 clicks, such as a demo's history. Each click is
 `{ at, host?, country?, referrer? }`: a time, a hostname, two capital letters or digits, and an http or https address
 whose origin is kept. Its outcome is `granted` for a link that grants access and `opened` for any other. It writes their
 rows, adds them to `clicks`, and sets `lastClickedAt` to the latest of them and the link's last click, in one batch, so
@@ -416,8 +416,8 @@ link's host wouldn't, such as when the page is on an organization's domain and t
 ## Expiry and turning a link off
 
 - `expiresAt` must be later than now when set. `update` can change it or clear it with `null`.
-- `update({ id, enabled: false })` turns a link off and `enabled: true` turns it back on. A link that's off keeps its
-  code, owner and counts.
+- `update({ linkId, enabled: false })` turns a link off and `enabled: true` turns it back on. A link that's off keeps
+  its code, owner and counts.
 - An expired or turned-off link opens nothing and grants nothing. Both still show in lists, so their managers can turn
   them on again or extend them.
 - `link.expired` is emitted when `expiresAt` passes, whether or not anyone opens the link, as [Events](#events)
@@ -425,37 +425,49 @@ link's host wouldn't, such as when the page is on an organization's domain and t
 
 ## Actions
 
-- `create({ target, code?, owner?, grantsView?, metadata?, for?, signIn?, expiresAt? })`, where `target` is `{ url }` or
-  `{ subjectType, subjectId }` and `for` is `{ email, name }`, returns the new link. `for` and `signIn` need
-  `grantsView`.
-- `get({ id })` returns one link. The actions that manage a link take its `id`, since a code is only unique within its
-  scope, so one person can manage two links with the same code.
-- `list({ subjectType?, subjectId?, owner?, sort?, cursor?, limit? })` pages through links newest first, 20 by default,
-  up to 50: a record's links, or every link, that the caller manages. Those are the links made in their current
-  organization that they manage, and their own made outside any, such as before they joined one. `owner` narrows it to
-  the caller's own, `user`, or their organization's, `org`. `sort: "clicks"` lists the most opened first, then the
-  newest, such as for top links. Clicks keep coming while someone pages, so a link can move between pages, and a cursor
-  works only with the order it came from. No index covers this order, so the database sorts the caller's links for each
-  page, which suits the hundreds of links an organization has, not millions. [How a list is read](#how-a-list-is-read)
-  has the queries.
-- `update({ id, url?, grantsView?, metadata?, enabled?, expiresAt? })` changes a link and returns it. `grantsView` only
-  takes `false`.
-- `remove({ id })` removes a link and returns `{ removed }`.
-- `needsSignIn({ subjectType, subjectId })` returns whether a link this browser opened is waiting for sign-in, as
+Paths start at `/api/apps/short-links`, so `/` is that address itself. Server code calls the same actions as
+`app.api.shortLinks.<action>`. The [OpenAPI file](../../../../api-reports/better-apps-short-links.openapi.json) has
+every field and answer.
+
+| Action          | Address                                        | Input                                                                          | Returns             |
+| --------------- | ---------------------------------------------- | ------------------------------------------------------------------------------ | ------------------- |
+| `list`          | `GET /`                                        | `{ subjectType?, subjectId?, owner?, sort?, cursor?, limit? }`                 | `{ links, cursor }` |
+| `create`        | `POST /`                                       | `{ target, code?, owner?, grantsView?, metadata?, for?, signIn?, expiresAt? }` | `{ link }`          |
+| `get`           | `GET /:linkId`                                 | `{ linkId }`                                                                   | `{ link }`          |
+| `update`        | `PATCH /:linkId`                               | `{ linkId, target?, grantsView?, metadata?, enabled?, expiresAt? }`            | `{ link }`          |
+| `remove`        | `DELETE /:linkId`                              | `{ linkId }`                                                                   | nothing             |
+| `clicksByDay`   | `GET /:linkId/daily-clicks`                    | `{ linkId, from, to, timeZone? }`                                              | `{ days, total }`   |
+| `clickTotals`   | `GET /click-totals`                            | `{ linkIds, from, to, timeZone? }`                                             | `{ links, total }`  |
+| `clicksBy`      | `GET /click-breakdown`                         | `{ linkIds, by, from, to, timeZone?, limit? }`                                 | `{ values, total }` |
+| `needsSignIn`   | `GET /subjects/:subjectType/:subjectId/access` | `{ subjectType, subjectId }`                                                   | `{ needsSignIn }`   |
+| `recordClicks`  | none, server only                              | `{ linkId, clicks }`                                                           | `{ link }`          |
+| `removeSubject` | none, server only                              | `{ subjectType, subjectId }`                                                   | `{ removed }`       |
+| `removeOwner`   | none, server only                              | `{ owner: { type, id } }`                                                      | `{ removed }`       |
+| `removePerson`  | none, server only                              | `{ id, orgId? }`                                                               | `{ removed }`       |
+
+- `create` takes a `target` of `{ url }` or `{ subjectType, subjectId }`, with or without the `type` a link's own
+  `target` has, and `for` as `{ email, name }`. `for` and `signIn` need `grantsView`.
+- The actions that manage a link take its `id`, since a code is only unique within its scope, so one person can manage
+  two links with the same code.
+- `list` pages through links newest first, 20 by default, up to 50: a record's links, or every link, that the caller
+  manages. Those are the links made in their current organization that they manage, and their own made outside any, such
+  as before they joined one. `owner` narrows it to the caller's own, `user`, or their organization's, `org`.
+- `list` with `sort: "clicks"` lists the most opened first, then the newest, such as for top links. `createdAt` is the
+  default. Clicks keep coming while someone pages, so a link can move between pages, and a cursor works only with the
+  order it came from. No index covers this order, so the database sorts the caller's links for each page, which suits
+  the hundreds of links an organization has, not millions. [How a list is read](#how-a-list-is-read) has the queries.
+- `update` takes a `target` only for a URL link, and only another URL. `grantsView` only takes `false`. An update that
+  asks for what the link already has writes nothing, keeps its `updatedAt` and emits no event.
+- `remove` gives `NOT_FOUND` for a link that isn't there, or is already gone. The browser's client takes that as done.
+- `expiresAt` and the `at` of a recorded click are a `Date`, or ISO text with a time and an offset, such as
+  `2027-01-05T09:00:00Z`.
+- `needsSignIn` says whether a link this browser opened is waiting for sign-in, as
   [Who a link is for](#who-a-link-is-for) describes. Without a request, it's `false`.
-- `removeSubject({ subjectType, subjectId })`, server only, removes a record's links in one statement and returns
-  `{ removed }`.
-- `removeOwner({ owner: { type, id } })`, server only, removes a person's or an organization's links in one statement
-  and returns `{ removed }`.
-- `removePerson({ id, orgId? })`, server only, removes the links made for someone, by their email address, in one
-  statement and returns `{ removed }`. `orgId` keeps it to one organization's links, or with `null` to those made
-  outside any.
-- `clicksByDay({ id, from, to, timeZone? })` returns `{ days, total }`, and `clickTotals({ ids, from, to, timeZone? })`
-  returns `{ links, total }`, as [Clicks over time](#clicks-over-time) describes.
-- `clicksBy({ ids, by, from, to, timeZone?, limit? })` returns `{ values, total }`, as
-  [Clicks over time](#clicks-over-time) describes.
-- `recordClicks({ id, clicks })`, server only, records clicks and returns the link, as
-  [Recorded clicks](#recorded-clicks) describes.
+- `removeSubject`, `removeOwner` and `removePerson` each remove the links in one statement and return how many.
+  `removePerson` takes an email address as the `id`. `orgId` keeps it to one organization's links, or with `null` to
+  those made outside any.
+- `clicksByDay`, `clickTotals` and `clicksBy` count as [Clicks over time](#clicks-over-time) describes, and
+  `recordClicks` adds clicks as [Recorded clicks](#recorded-clicks) does.
 
 Each link comes back as a `ShortLink`: its `id`, `code`, `shortUrl`, its `owner` as `{ type, id }`, `orgId`,
 `createdBy`, its `target`, `grantsView`, `metadata`, `for`, `signIn`, `enabled`, `expiresAt`, `clicks`, `lastClickedAt`,
@@ -465,9 +477,15 @@ neither, it's the path alone. With `hosts`, it's on a host that opens the link, 
 and `null` for a link in an organization's scope while `hosts.origin` returns `null` for the organization, or while the
 cookie wouldn't reach the record the link grants access to from the host `origin` gives.
 
-Errors are `ShortLinksError`s: `UNAUTHENTICATED`, `FORBIDDEN` when a rule refuses, `NOT_FOUND` for links and records the
-caller can't see or manage, `INVALID_INPUT` for a code, URL, target, owner or expiry that isn't allowed, and `CONFLICT`
-for a code that's taken in the link's scope.
+Errors are `ShortLinksError`s:
+
+| Code              | Status | When                                                                                             |
+| ----------------- | ------ | ------------------------------------------------------------------------------------------------ |
+| `UNAUTHENTICATED` | 401    | Nobody is signed in                                                                              |
+| `FORBIDDEN`       | 403    | A rule refuses, or only the app's server can do it                                               |
+| `NOT_FOUND`       | 404    | The link or the record doesn't exist, or the caller can't manage the link or see the record      |
+| `INVALID_INPUT`   | 400    | A code, URL, target, owner, expiry or range that isn't allowed, or a field the call doesn't take |
+| `TAKEN`           | 409    | The code is taken in the link's scope, or no generated code was free                             |
 
 ### How a list is read
 

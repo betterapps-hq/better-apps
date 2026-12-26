@@ -1,7 +1,14 @@
 // The framework-free browser half of short links: lists of links any framework binds to, and the calls that change
 // them. It imports no server code.
 import type { BetterApp } from "better-apps"
-import { createStore, type BetterAppsClient, type CallOptions, type Store } from "better-apps/client"
+import {
+  createStore,
+  untilRemoved,
+  type BetterAppsClient,
+  type CallOptions,
+  type Serialized,
+  type Store
+} from "better-apps/client"
 import type { LinkPage } from "./feature.js"
 import type { NewShortLink, ShortLink } from "./link.js"
 import type {
@@ -23,14 +30,17 @@ export type {
   ClickTotalsInput,
   CreateLinkInput,
   DayRangeInput,
+  LinkInput,
   LinkPerson,
   LinkSort,
   LinkSubject,
   LinkTarget,
   OwnerType,
+  RecordTarget,
   ShortLinksOptions,
   SubjectTypeOf,
-  UpdateLinkInput
+  UpdateLinkInput,
+  UrlTarget
 } from "./options.js"
 
 type ShortLinksFeatureOf<App> =
@@ -95,17 +105,19 @@ export function subjectKey({ subjectType, subjectId }: LinkSubject): string {
   return JSON.stringify([subjectType, subjectId])
 }
 
-const toDate = (value: unknown): Date | null => (typeof value === "string" ? new Date(value) : (value as Date | null))
+/** What a call about one link answers. */
+type Answer = { link: Serialized<ShortLink> }
+
+const date = (value: string | null) => (value === null ? null : new Date(value))
 
 /** A link as JSON carried it, with its dates back as `Date`s. */
-function revive(value: unknown): ShortLink {
-  const link = value as ShortLink
+function fromJson(link: Serialized<ShortLink>): ShortLink {
   return {
     ...link,
-    expiresAt: toDate(link.expiresAt),
-    lastClickedAt: toDate(link.lastClickedAt),
-    createdAt: toDate(link.createdAt) as Date,
-    updatedAt: toDate(link.updatedAt) as Date
+    expiresAt: date(link.expiresAt),
+    lastClickedAt: date(link.lastClickedAt),
+    createdAt: new Date(link.createdAt),
+    updatedAt: new Date(link.updatedAt)
   }
 }
 
@@ -219,11 +231,12 @@ function createShortLinksClientFor<SubjectType extends string>(
     asked.set(key, since)
     const page = (async () => {
       try {
-        const answer = (await run("list", { ...filter, ...(cursor ? { cursor } : {}) })) as LinkPage
+        const { subjectType, subjectId, owner } = filter
+        const answer = (await run("list", { subjectType, subjectId, owner, cursor })) as Serialized<LinkPage>
         if (started !== generation) {
           return
         }
-        const links = answer.links.map(revive)
+        const links = answer.links.map(fromJson)
         setList(key, (list) => ({
           links: caughtUp(
             more ? [...list.links, ...links.filter((link) => !list.links.some((had) => had.id === link.id))] : links,
@@ -265,7 +278,8 @@ function createShortLinksClientFor<SubjectType extends string>(
     const check = (async () => {
       try {
         const { subjectType, subjectId } = subject
-        const needsSignIn = (await run("needsSignIn", { subjectType, subjectId })) as boolean
+        const answer = await run("needsSignIn", { subjectType, subjectId })
+        const { needsSignIn } = answer as { needsSignIn: boolean }
         if (started === generation) {
           set({ needsSignIn, state: "ready", error: null })
         }
@@ -293,7 +307,7 @@ function createShortLinksClientFor<SubjectType extends string>(
     /** Makes a link and puts it first in the loaded lists it belongs in. */
     async create(input: BrowserLinkInput<SubjectType>): Promise<NewShortLink> {
       const started = generation
-      const link = revive(await run("create", input)) as NewShortLink
+      const link = fromJson(((await run("create", input)) as Answer).link) as NewShortLink
       if (started === generation) {
         change((links, filter) =>
           belongs(filter, link) && !links.some((had) => had.id === link.id) ? [link, ...links] : [...links]
@@ -304,7 +318,7 @@ function createShortLinksClientFor<SubjectType extends string>(
     /** Changes a link, such as turning it off, and shows the change in every loaded list. */
     async update(input: UpdateLinkInput): Promise<ShortLink> {
       const started = generation
-      const link = revive(await run("update", input))
+      const link = fromJson(((await run("update", input)) as Answer).link)
       if (started === generation) {
         change((links) =>
           links.map((had) => (had.id === link.id && had.updatedAt.getTime() <= link.updatedAt.getTime() ? link : had))
@@ -312,14 +326,13 @@ function createShortLinksClientFor<SubjectType extends string>(
       }
       return link
     },
-    /** Removes a link and takes it out of every loaded list. */
-    async remove(id: string): Promise<{ removed: boolean }> {
+    /** Removes a link and takes it out of every loaded list. It's also done when the link was gone already. */
+    async remove(linkId: string): Promise<void> {
       const started = generation
-      const result = (await run("remove", { id })) as { removed: boolean }
+      await untilRemoved(run("remove", { linkId }))
       if (started === generation) {
-        change((links) => links.filter((had) => had.id !== id))
+        change((links) => links.filter((had) => had.id !== linkId))
       }
-      return result
     },
     /**
      * Asks whether a link this browser opened to a record is waiting for its visitor to sign in. A check under way for

@@ -50,17 +50,14 @@ export interface ClicksByDay {
 }
 
 // @public
-export interface ClicksByDayInput extends DayRangeInput {
-    // (undocumented)
-    id: string;
+export interface ClicksByDayInput extends LinkInput, DayRangeInput {
 }
 
 // @public
 export interface ClicksByInput extends DayRangeInput {
-    // (undocumented)
     by: ClickDimension;
-    ids: readonly string[];
     limit?: number | undefined;
+    linkIds: readonly string[];
 }
 
 // @public
@@ -74,7 +71,7 @@ export interface ClickTotals {
 
 // @public
 export interface ClickTotalsInput extends DayRangeInput {
-    ids: readonly string[];
+    linkIds: readonly string[];
 }
 
 // @public
@@ -86,7 +83,6 @@ export interface CreateLinkInput<SubjectType extends string = string> {
     metadata?: Record<string, unknown> | null | undefined;
     owner?: OwnerType | undefined;
     signIn?: boolean | undefined;
-    // (undocumented)
     target: LinkTarget<SubjectType>;
 }
 
@@ -108,6 +104,11 @@ export interface LinkFilter<SubjectType extends string = string> {
     subjectId?: string | undefined;
     // (undocumented)
     subjectType?: SubjectType | undefined;
+}
+
+// @public
+export interface LinkInput {
+    linkId: string;
 }
 
 // @public
@@ -133,7 +134,6 @@ export type LinkOwner = {
 // @public
 export interface LinkPage {
     cursor: string | null;
-    // (undocumented)
     links: ShortLink[];
 }
 
@@ -144,7 +144,7 @@ export interface LinkPerson {
 }
 
 // @public
-export type LinkSort = "newest" | "clicks";
+export type LinkSort = "createdAt" | "clicks";
 
 // @public
 export interface LinksResult<SubjectType extends string> extends LinkList {
@@ -154,16 +154,12 @@ export interface LinksResult<SubjectType extends string> extends LinkList {
 
 // @public
 export interface LinkSubject<SubjectType extends string = string> {
-    // (undocumented)
     subjectId: string;
-    // (undocumented)
     subjectType: SubjectType;
 }
 
 // @public
-export type LinkTarget<SubjectType extends string = string> = {
-    url: string;
-} | LinkSubject<SubjectType>;
+export type LinkTarget<SubjectType extends string = string> = UrlTarget | RecordTarget<SubjectType>;
 
 // @public
 export function listKey(filter?: LinkFilter): string;
@@ -180,6 +176,11 @@ export type NewShortLink = ShortLink & {
 export type OwnerType = "user" | "org";
 
 // @public
+export interface RecordTarget<SubjectType extends string = string> extends LinkSubject<SubjectType> {
+    type?: "subject" | undefined;
+}
+
+// @public
 export interface ShortLink {
     clicks: number;
     code: string | null;
@@ -187,21 +188,17 @@ export interface ShortLink {
     createdAt: Date;
     createdBy: string | null;
     enabled: boolean;
-    // (undocumented)
     expiresAt: Date | null;
     for: LinkPerson | null;
     grantsView: boolean;
     // (undocumented)
     id: string;
-    // (undocumented)
     lastClickedAt: Date | null;
     metadata: Record<string, unknown> | null;
     orgId: string | null;
-    // (undocumented)
     owner: LinkOwner;
     shortUrl: string | null;
     signIn: boolean;
-    // (undocumented)
     target: ShortLinkTarget;
     // (undocumented)
     updatedAt: Date;
@@ -269,15 +266,18 @@ export function subjectKey(input: LinkSubject): string;
 export type SubjectTypeOf<Options extends ShortLinksOptions> = Options["subjects"] extends Readonly<Record<string, LinkRules>> ? keyof Options["subjects"] & string : never;
 
 // @public
-export interface UpdateLinkInput {
-    // (undocumented)
+export interface UpdateLinkInput extends LinkInput {
     enabled?: boolean | undefined;
     expiresAt?: Date | string | null | undefined;
     grantsView?: false | undefined;
-    // (undocumented)
-    id: string;
     metadata?: Record<string, unknown> | null | undefined;
-    url?: string | undefined;
+    target?: UrlTarget | undefined;
+}
+
+// @public
+export interface UrlTarget {
+    type?: "url" | undefined;
+    url: string;
 }
 
 // @public
@@ -293,9 +293,7 @@ export function useShortLinks<App = BetterApp>(): {
     loadMore: (filter?: LinkFilter<AppLinkSubjectType<App>>) => Promise<void>;
     create(input: BrowserLinkInput<AppLinkSubjectType<App>>): Promise<NewShortLink>;
     update(input: UpdateLinkInput): Promise<ShortLink>;
-    remove(id: string): Promise<{
-        removed: boolean;
-    }>;
+    remove(linkId: string): Promise<void>;
     checkSignIn: (subject: LinkSubject<AppLinkSubjectType<App>>) => Promise<void>;
     reset(): void;
 };
