@@ -565,26 +565,17 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
   async function removePage(filter: ReactionFilter, signal: AbortSignal): Promise<RemovalStep> {
     const { subjectType, subjectId, emoji, userId } = filter
     const remove = (action: string, input: object) =>
-      call("reactions", action, { subjectType, subjectId, ...input }, { signal })
+      call("reactions", action, { subjectType, subjectId, ...input }, { signal }) as Promise<RemovalStep>
     if (emoji !== undefined && userId !== undefined) {
-      try {
-        await remove("removeReaction", { emoji, userId })
-        return { removed: 1, done: true }
-      } catch (error) {
-        // It was gone already, such as in another tab.
-        if (error instanceof BetterAppsClientError && error.code === "NOT_FOUND") {
-          return { removed: 0, done: true }
-        }
-        throw error
-      }
+      return remove("removeReaction", { emoji, userId })
     }
     if (emoji !== undefined) {
-      return (await remove("removeEmojiReactions", { emoji })) as RemovalStep
+      return remove("removeEmojiReactions", { emoji })
     }
     if (userId !== undefined) {
-      return (await remove("removeUserReactions", { userId })) as RemovalStep
+      return remove("removeUserReactions", { userId })
     }
-    return (await remove("removeReactions", {})) as RemovalStep
+    return remove("removeReactions", {})
   }
 
   return {

@@ -10,6 +10,7 @@ import {
   type Domain,
   type HostnameProvider
 } from "./index.js"
+import { domainModel } from "./schema.js"
 
 const start = new Date(Date.UTC(2026, 10, 9, 9, 0))
 const minutes = (count: number) => new Date(start.getTime() + count * 60_000)
@@ -1121,6 +1122,70 @@ describe("setPrimary", () => {
     await expect(api.getPrimary({ orgId: "acme" })).resolves.toBeNull()
     await expect(addReady(t, "ada", "go.acme.com")).resolves.toMatchObject({ primary: true })
   })
+
+  it("isn't lost when the check that found the domain ready fails to save it", async () => {
+    const t = setup()
+    const { api, as, database } = t
+    const { domain: added } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+    t.prove(added)
+    t.route("links.acme.com")
+    await api.check({ domainId: added.id }, as("ada"))
+    advance()
+    database.sqlite.exec(`
+      CREATE TRIGGER stop BEFORE UPDATE OF primaryOf ON ${domainModel} WHEN NEW.primaryOf IS NOT NULL
+      BEGIN SELECT RAISE(ABORT, 'stopped'); END
+    `)
+    await expect(api.check({ domainId: added.id }, as("ada"))).rejects.toThrow("stopped")
+    await expect(api.get({ domainId: added.id }, as("ada"))).resolves.toMatchObject({ domain: { status: "pending" } })
+    database.sqlite.exec("DROP TRIGGER stop")
+    advance()
+    await expect(api.check({ domainId: added.id }, as("ada"))).resolves.toMatchObject({
+      domain: { status: "active", primary: true }
+    })
+  })
+
+  it.each(["someone asks for", "is scheduled"])(
+    "stays with a domain that takes it during a check that %s, which still has its next one",
+    async (kind) => {
+      const t = setup()
+      const { api, app, as, database, scheduled } = t
+      const { domain: subdomain } = await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
+      await api.setPrimary({ domainId: subdomain.id, primary: false }, as("ada"))
+      vi.setSystemTime(minutes(1))
+      const { domain: added } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+      t.prove(added)
+      t.route("links.acme.com")
+      await api.check({ domainId: added.id }, as("ada"))
+      const changes = t.events("primary.changed").length
+      vi.setSystemTime(minutes(2))
+      // The subdomain becomes primary right after the check read that no domain is.
+      const { sqlite } = database
+      const prepare = sqlite.prepare.bind(sqlite)
+      const takePlace = `UPDATE ${domainModel} SET primaryOf = 'acme' WHERE id = '${subdomain.id}'`
+      vi.spyOn(sqlite, "prepare").mockImplementation((sql) => {
+        const statement = prepare(sql)
+        if (/^select .*"primaryOf" = \?/.test(sql)) {
+          const all = statement.all.bind(statement)
+          vi.spyOn(statement, "all").mockImplementation((...values) => {
+            const rows = all(...(values as string[]))
+            sqlite.exec(takePlace)
+            return rows
+          })
+        }
+        return statement
+      })
+      await (kind === "is scheduled" ? app.deliverEvents() : api.check({ domainId: added.id }, as("ada")))
+      vi.restoreAllMocks()
+      const { domains: listed } = await api.list(undefined, as("ada"))
+      expect(listed.map(({ hostname, status, primary }) => [hostname, status, primary])).toEqual([
+        [subdomain.hostname, "active", true],
+        ["links.acme.com", "active", false]
+      ])
+      const current = scheduled().filter(({ dueAt }) => dueAt.getTime() === minutes(2).getTime() + recheckMs)
+      expect(current).toHaveLength(1)
+      expect(t.events("primary.changed")).toHaveLength(changes)
+    }
+  )
 
   it("refuses another organization's domain", async () => {
     const { api, as } = setup()

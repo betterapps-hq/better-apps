@@ -183,6 +183,11 @@ describe("reactions client", () => {
     expect(await removing({ emoji: "👍" })).toEqual({ removed: 1, call: "removeEmojiReactions" })
     expect(await removing({ userId: "bob" })).toEqual({ removed: 1, call: "removeUserReactions" })
     expect(await removing({})).toEqual({ removed: 1, call: "removeReactions" })
+    // Every filter says so when the record is one the moderator can't see.
+    const hidden = { subjectType: "invoice", subjectId: "inv-globex" } as const
+    for (const filter of [{ emoji: "👍", userId: "gus" }, { emoji: "👍" }, { userId: "gus" }, {}]) {
+      await expect(reactions.removeReactions({ ...hidden, ...filter })).rejects.toMatchObject({ code: "NOT_FOUND" })
+    }
     const other = browser("bob", { subjects: { invoice: {}, page: {} } })
     await expect(other.reactions.removeReactions({ ...inv1, emoji: "👍", userId: "cy" })).rejects.toMatchObject({
       code: "FORBIDDEN"

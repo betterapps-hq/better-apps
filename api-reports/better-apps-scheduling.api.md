@@ -742,6 +742,18 @@ export type PersonScheduleInput = HoursInput & {
 };
 
 // @public
+export function previewDates(input: PreviewDatesInput): Date[];
+
+// @public (undocumented)
+export type PreviewDatesInput = {
+    recurrence: string;
+    startTime: When;
+    timeZone: string;
+    excludedDates?: readonly string[] | undefined;
+    limit?: number | undefined;
+};
+
+// @public
 export type PromoteBookingEventInput = PromoteBookingInput & {
     eventId: string;
 };
