@@ -1,6 +1,7 @@
 // React bindings for anchors, with no UI: apps draw their own pins.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type RefObject } from "react"
 import { onLayoutChange, resolveAnchor, type Anchored, type AnchorResolution } from "./dom.js"
+import type { Anchor } from "./index.js"
 
 function isSame(a: AnchorResolution | null, b: AnchorResolution | null): boolean {
   if (!a || !b || a.status === "detached" || b.status === "detached") {
@@ -43,21 +44,17 @@ export function useAnchorPosition(
   version?: string | null
 ): AnchorResolution | null {
   const [resolution, setResolution] = useState<AnchorResolution | null>(null)
-  const anchorKey = anchored ? JSON.stringify([anchored.anchorKind, anchored.anchor, anchored.anchorVersion]) : ""
-  const current = useMemo(
-    () => (anchorKey === "" ? undefined : (JSON.parse(anchorKey) as [string | null, unknown, string | null])),
-    [anchorKey]
-  )
-  const element = useElement(root, current !== undefined)
+  const anchorKey = JSON.stringify(anchored?.anchor ?? null)
+  const anchor = useMemo(() => JSON.parse(anchorKey) as Anchor | null, [anchorKey])
+  const element = useElement(root, anchor !== null)
   useEffect(() => {
-    if (!current || !element) {
+    if (!anchor || !element) {
       return undefined
     }
-    const [anchorKind, anchor, anchorVersion] = current
     return onLayoutChange(element, () => {
-      const next = resolveAnchor({ anchorKind, anchor, anchorVersion }, element, version)
+      const next = resolveAnchor({ anchor }, element, version)
       setResolution((previous) => (isSame(previous, next) ? previous : next))
     })
-  }, [current, element, version])
-  return current && element ? resolution : null
+  }, [anchor, element, version])
+  return anchor && element ? resolution : null
 }

@@ -23,8 +23,8 @@ interface PageCommentsOptions {
 }
 
 /** The words a thread is about, as they were when it started. */
-export const wordsOf = ({ anchorKind, anchor }: Pick<Thread, "anchorKind" | "anchor">) =>
-  anchorKind === "words" ? (anchor as Words) : null
+export const wordsOf = ({ anchor }: Pick<Thread, "anchor">) =>
+  anchor?.kind === "words" ? (anchor.value as Words) : null
 
 /** A new thread's words are marked before it has an id. */
 const draftId = "draft"
@@ -32,8 +32,8 @@ const draftId = "draft"
 /** The comments on a page: its threads, which one is open, and the words someone is about to comment on. */
 export function usePageComments({ pageId, threadId, others, share }: PageCommentsOptions) {
   const subject = pageSubject(pageId)
-  const open = useThreads<CommentTypes>(subject, { status: "open", order: "created" })
-  const resolved = useThreads<CommentTypes>(subject, { status: "resolved", order: "created" })
+  const open = useThreads<CommentTypes>(subject, { status: "open", sort: "createdAt" })
+  const resolved = useThreads<CommentTypes>(subject, { status: "resolved", sort: "createdAt" })
   const counts = useThreadCounts<CommentTypes>("page", [pageId])[pageId]
   const [isOpen, setOpen] = useState(threadId !== undefined)
   const [activeId, setActiveId] = useState<string | null>(threadId ?? null)

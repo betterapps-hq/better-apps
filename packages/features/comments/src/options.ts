@@ -62,6 +62,7 @@ type Hook<Input> = (args: HookArgs<Input>) => Input | Promise<Input>
 export interface BeforeHooks<Types extends CommentsTypes = CommentsTypes> {
   createThread?: Hook<CreateThreadInput<Types>> | undefined
   reply?: Hook<ReplyInput<Types>> | undefined
+  /** Its `format` is always there: the comment's own when the edit leaves it out. */
   editComment?: Hook<EditCommentInput<Types>> | undefined
   deleteComment?: Hook<CommentTarget> | undefined
   resolveThread?: Hook<ThreadTarget> | undefined
@@ -69,6 +70,7 @@ export interface BeforeHooks<Types extends CommentsTypes = CommentsTypes> {
   reopenThread?: Hook<ThreadTarget> | undefined
   updateThread?: Hook<UpdateThreadInput<Types>> | undefined
   updateAnchor?: Hook<UpdateAnchorInput<Types>> | undefined
+  removeAnchor?: Hook<ThreadTarget> | undefined
   deleteThread?: Hook<ThreadTarget> | undefined
 }
 
@@ -87,11 +89,36 @@ export interface CommentsOptions {
   additionalFields?: AdditionalFields | undefined
 }
 
+/** A spot on a record. */
+export interface AnchorInput<Kind extends string = string, Value = unknown> {
+  /** An anchor kind the app set up. */
+  kind: Kind
+  /** Where it is, as its kind describes it. At most 4 KB. */
+  value: Value
+  /** The version of the content it was made against, such as a deploy, commit or document revision. */
+  version?: string | null | undefined
+}
+
+/** What a comment in plain text says. */
+export interface TextInput {
+  /** The format the body is in: `text`, the default, or one the app set up. */
+  format?: "text" | undefined
+  /** What it says, as its format describes it. `text` mentions someone with a token, `@[user:ID]`. At most 16 KB. */
+  body: string
+}
+
+/** What a comment in one of the app's own formats says. */
+export interface FormattedInput<Format extends string = string, Body = unknown> {
+  format: Format
+  /** What it says, as its format describes it. `text` mentions someone with a token, `@[user:ID]`. At most 16 KB. */
+  body: Body
+}
+
 /** The types an app's options give comments, for typed inputs and records. */
 export interface CommentsTypes {
   subjectType: string
   visibility: string
-  anchor: { kind: string; value: unknown; version?: string | null | undefined }
+  anchor: AnchorInput
   content: { format?: string | undefined; body: unknown }
   threadFields: Record<string, unknown>
   commentFields: Record<string, unknown>
@@ -105,15 +132,15 @@ type VisibilityOf<Subject> = Subject extends { visibility?: infer Visibility }
 
 type AnchorOf<Anchors> = Anchors extends readonly (infer Anchor)[]
   ? Anchor extends AnchorKind<infer Kind, infer Value>
-    ? { kind: Kind; value: Value; version?: string | null | undefined }
+    ? AnchorInput<Kind, Value>
     : never
   : never
 
 type ContentOf<Formats> =
-  | { format?: "text" | undefined; body: string }
+  | TextInput
   | (Formats extends readonly (infer Format)[]
       ? Format extends BodyFormat<infer Name, infer Body>
-        ? { format: Name; body: Body }
+        ? FormattedInput<Name, Body>
         : never
       : never)
 
@@ -133,63 +160,158 @@ export interface TypesOf<Options extends CommentsOptions> {
     : Record<never, never>
 }
 
-/**
- * Who a write says it belongs to: the `author` a read's `viewer` showed, with the name a guest typed. When that's no
- * longer who the caller is, the write is refused, so nobody's words go out as someone else's. A signed-in user can leave
- * it out. Anyone else can't.
- */
+/** The input of a write, which says who it belongs to. */
 export interface ShownAuthor {
+  /**
+   * Who the page showed the caller as: the `author` in a read's `viewer`, as it was read. The call is refused when
+   * they're someone else by now. A signed-in user can leave it out. Anyone else can't. For a guest, put the name they
+   * typed in `name`.
+   */
   author?: Author | null | undefined
 }
 
-/** A thread id, for actions on a thread. */
+/** A thread id, for calls about a thread. */
 export interface ThreadTarget {
+  /** The thread's id. */
   threadId: string
 }
 
-/** A comment id, for actions on a comment. */
+/** A comment id, for calls about a comment. */
 export interface CommentTarget {
+  /** The comment's id. */
   commentId: string
 }
 
+/** The input of `listThreads`. */
+export interface ListThreadsInput<SubjectType extends string = string, AnchorKindName extends string = string> {
+  /** The kind of record, such as `invoice`. */
+  subjectType: SubjectType
+  /** The record's id. */
+  subjectId: string
+  /** Only open or only resolved threads. */
+  status?: "open" | "resolved" | undefined
+  /** Only threads pinned with this kind of anchor. */
+  anchorKind?: AnchorKindName | undefined
+  /** `true` for threads pinned to a spot, `false` for threads on the whole record. */
+  hasAnchor?: boolean | undefined
+  /**
+   * The values the app's own columns must have, each of its column's type, with a moment as ISO text such as
+   * `2027-01-05T09:00:00Z`. Only columns declared with `index: true` can be used.
+   */
+  additionalFields?: Record<string, string | number | boolean | null> | undefined
+  /** `lastActivityAt`, the default, puts the most recently active first. `createdAt` puts the newest first. */
+  sort?: "lastActivityAt" | "createdAt" | undefined
+  /** Where the next page starts, from the previous one, asked for with the same `sort`. */
+  cursor?: string | undefined
+  /** How many threads to list: 20 by default, at most 50. */
+  limit?: number | undefined
+}
+
+/** The input of `listComments`. */
+export interface ListCommentsInput {
+  /** The thread's id. */
+  threadId: string
+  /** Where the next page starts, from the previous one or from `getThread`. */
+  cursor?: string | undefined
+  /** How many comments to list: 50 by default, at most 100. */
+  limit?: number | undefined
+}
+
+/** The input of `countThreads`. */
+export interface CountThreadsInput<SubjectType extends string = string> {
+  /** The kind of record, such as `invoice`. */
+  subjectType: SubjectType
+  /** The records' ids, at most 50. */
+  subjectIds: readonly string[]
+}
+
+/** The input of `suggestMentions`. */
+export interface SuggestMentionsInput {
+  /** The thread the comment is for. */
+  threadId: string
+  /** What's typed of a name or email so far. */
+  query: string
+}
+
+/** The input of `suggestMentionsForNewThread`. */
+export interface SuggestMentionsForNewThreadInput<SubjectType extends string = string> {
+  /** The kind of record the thread will be on, such as `invoice`. */
+  subjectType: SubjectType
+  /** The record's id. */
+  subjectId: string
+  /** What's typed of a name or email so far. */
+  query: string
+}
+
+/** What a thread starts with. */
+export type FirstCommentInput<Types extends CommentsTypes = CommentsTypes> = Types["content"] & {
+  /** The comment's ULID. The server makes one when it's left out. */
+  id?: string | undefined
+  /** Values for the app's own columns on the comment. */
+  additionalFields?: Partial<Types["commentFields"]> | undefined
+}
+
 /** The input of `createThread`. */
-export type CreateThreadInput<Types extends CommentsTypes = CommentsTypes> = Types["content"] & {
+export interface CreateThreadInput<Types extends CommentsTypes = CommentsTypes> {
   /** The thread's ULID, so a retry can't create it twice. The server makes one when it's left out. */
   id?: string | undefined
-  /** The first comment's ULID. */
-  commentId?: string | undefined
+  /** The kind of record it's on, such as `invoice`. */
   subjectType: Types["subjectType"]
+  /** The record's id. */
   subjectId: string
+  /** Who can see it: `default`, for everyone who can see the record, or a visibility the app set up. */
   visibility?: Types["visibility"] | undefined
+  /** The spot it's pinned to. Without one, it's on the whole record. */
   anchor?: Types["anchor"] | null | undefined
+  /** The app's own data, at most 4 KB. Browsers can only send it when the app has a schema for it. */
   metadata?: Record<string, unknown> | null | undefined
-  fields?: Partial<Types["threadFields"]> | undefined
-  commentFields?: Partial<Types["commentFields"]> | undefined
+  /** Values for the app's own columns on the thread. */
+  additionalFields?: Partial<Types["threadFields"]> | undefined
+  /** The comment it starts with. */
+  comment: FirstCommentInput<Types>
 }
 
 /** The input of `reply`. */
 export type ReplyInput<Types extends CommentsTypes = CommentsTypes> = Types["content"] & {
-  /** The comment's ULID, so a retry can't create it twice. */
-  id?: string | undefined
+  /** The thread's id. */
   threadId: string
-  fields?: Partial<Types["commentFields"]> | undefined
+  /** The comment's ULID, so a retry can't create it twice. The server makes one when it's left out. */
+  id?: string | undefined
+  /** Values for the app's own columns on the comment. */
+  additionalFields?: Partial<Types["commentFields"]> | undefined
 }
 
-/** The input of `editComment`. */
-export type EditCommentInput<Types extends CommentsTypes = CommentsTypes> = Types["content"] & { commentId: string }
+type ChangedContent<Content> = Content extends { format?: infer Format; body: infer Body }
+  ? {
+      /** The format the body is in. Without one, it's the format the comment has. */
+      format?: Format | undefined
+      /** What it says now, as its format describes it. At most 16 KB. */
+      body: Body
+    }
+  : never
 
-/** The input of `updateThread`. */
+/** The input of `editComment`. */
+export type EditCommentInput<Types extends CommentsTypes = CommentsTypes> = ChangedContent<Types["content"]> & {
+  /** The comment's id. */
+  commentId: string
+}
+
+/** The input of `updateThread`. What's left out stays as it is. */
 export interface UpdateThreadInput<Types extends CommentsTypes = CommentsTypes> {
+  /** The thread's id. */
   threadId: string
+  /** Takes the place of what it had, and `null` clears it. Browsers can only send it when the app has a schema for it. */
   metadata?: Record<string, unknown> | null | undefined
-  /** Moderators only. */
+  /** Who can see it. Only moderators can change it. */
   visibility?: Types["visibility"] | undefined
-  fields?: Partial<Types["threadFields"]> | undefined
+  /** Values for the app's own columns on the thread. */
+  additionalFields?: Partial<Types["threadFields"]> | undefined
 }
 
 /** The input of `updateAnchor`. */
 export interface UpdateAnchorInput<Types extends CommentsTypes = CommentsTypes> {
+  /** The thread's id. */
   threadId: string
-  /** `null` moves the thread to the whole subject. */
-  anchor: Types["anchor"] | null
+  /** The spot it goes to. */
+  anchor: Types["anchor"]
 }

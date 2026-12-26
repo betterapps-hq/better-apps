@@ -70,8 +70,8 @@ const position = useAnchorPosition(thread, rootRef, deployId)
 ```
 
 It measures after layout and again whenever the page resizes, scrolls or changes, and the component renders again only
-when the position does change. A record is anything with `anchorKind`, `anchor` and `anchorVersion`, such as a comment
-thread. The element `rootRef` holds can mount later, or be replaced.
+when the position does change. A record is anything with an `anchor` of `{ kind, value, version }` or `null`, such as a
+comment thread. The element `rootRef` holds can mount later, or be replaced.
 
 `useElement(ref)` returns the element a ref holds now, for a hook of your own that needs the same. The component renders
 again when that element mounts or another takes its place.

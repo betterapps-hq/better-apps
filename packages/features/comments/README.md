@@ -47,30 +47,57 @@ export const app = createBetterApps({
 })
 
 const { thread } = await app.api.comments.createThread(
-  { subjectType: "invoice", subjectId: "inv_42", body: "Is this total right?" },
+  { subjectType: "invoice", subjectId: "inv_42", comment: { body: "Is this total right?" } },
   { request }
 )
 ```
 
-Browsers call the same actions through `app.handler`, at `POST /api/apps/comments/<action>`. Run `better-apps generate`
-to add the `commentThread` and `comment` tables to your schema.
+Browsers call the same actions through `app.handler`, at [the addresses below](#actions). Run `better-apps generate` to
+add the `commentThread` and `comment` tables to your schema.
 
 ## Actions
 
-- Reads: `listThreads` (by last activity or creation, 20 a page), `getThread` (comments oldest first, 50 a page),
-  `countThreads` (open and total for up to 50 records in one grouped query) and `suggestMentions`.
-- Writes: `createThread`, `reply`, `editComment`, `deleteComment`, `resolveThread`, `reopenThread`, `updateThread`,
-  `updateAnchor` and `deleteThread`.
-- Server only, through `app.api.comments`: `removeSubject`, `moveSubject`, `removeUser`, `removePerson` and
-  `recountThreads` for upkeep, `canViewThread` for other features' recipient checks, and `toClientEvent` and
-  `toClientEvents` for live updates.
+Paths start at `/api/apps/comments`. Server code calls the same actions as `app.api.comments.<action>`. The
+[OpenAPI file](../../../api-reports/better-apps-comments.openapi.json) has every field, answer and error.
 
-Reads return the users they name, from the identity adapter's `getUsers`. Users it can't find are left out, so show them
-as "Former user".
+| Action                        | Address                                                     | Returns                                       |
+| ----------------------------- | ----------------------------------------------------------- | --------------------------------------------- |
+| `listThreads`                 | `GET /threads`                                              | `{ threads, cursor, users, viewer }`          |
+| `createThread`                | `POST /threads`                                             | 201 `{ thread, comment, droppedMentions }`    |
+| `getThread`                   | `GET /threads/:threadId`                                    | `{ thread, comments, cursor, users, viewer }` |
+| `updateThread`                | `PATCH /threads/:threadId`                                  | `{ thread }`                                  |
+| `deleteThread`                | `DELETE /threads/:threadId`                                 | 204, nothing                                  |
+| `updateAnchor`                | `PUT /threads/:threadId/anchor`                             | `{ thread }`                                  |
+| `removeAnchor`                | `DELETE /threads/:threadId/anchor`                          | `{ thread }`                                  |
+| `resolveThread`               | `PUT /threads/:threadId/resolution`                         | `{ thread }`                                  |
+| `reopenThread`                | `DELETE /threads/:threadId/resolution`                      | `{ thread }`                                  |
+| `listComments`                | `GET /threads/:threadId/comments`                           | `{ comments, cursor, users, viewer }`         |
+| `reply`                       | `POST /threads/:threadId/comments`                          | 201 `{ thread, comment, droppedMentions }`    |
+| `getComment`                  | `GET /comments/:commentId`                                  | `{ comment, users, viewer }`                  |
+| `editComment`                 | `PATCH /comments/:commentId`                                | `{ comment, droppedMentions }`                |
+| `deleteComment`               | `DELETE /comments/:commentId`                               | `{ comment, threadDeleted }`                  |
+| `countThreads`                | `GET /thread-counts`                                        | `{ counts }`                                  |
+| `suggestMentions`             | `GET /threads/:threadId/mention-suggestions`                | `{ users }`                                   |
+| `suggestMentionsForNewThread` | `GET /subjects/:subjectType/:subjectId/mention-suggestions` | `{ users }`                                   |
 
-`listThreads` and `getThread` also return a `viewer`: the `author` the caller's comments would have, and whether they
-`canComment` and `canModerate`. Each comment says whether it's `mine`, for whoever asked. So a page shows the right
-buttons without repeating the app's rules.
+- `listThreads({ subjectType, subjectId })` lists a record's threads, 20 a page. `sort` is `lastActivityAt`, the
+  default, or `createdAt`, and either way the latest come first. `status`, `anchorKind` and `additionalFields` narrow it
+  down, and `hasAnchor` picks the threads pinned to a spot, or with `false`, the ones on the whole record.
+- `getThread` returns the first 50 comments, oldest first, and `listComments` the ones after its `cursor`.
+- `countThreads({ subjectType, subjectIds })` counts up to 50 records in one grouped query. Each has `{ open, total }`
+  by its id, or `null` when it doesn't exist or the caller can't see it.
+- `suggestMentions` suggests people for a comment in a thread, and `suggestMentionsForNewThread` for one that starts a
+  thread on a record.
+- `additionalFields` has the values of the columns the app added: the thread's in `createThread` and `updateThread`, and
+  the comment's in `reply` and in `createThread`'s `comment`. Answers have them beside the other fields.
+- Reads of threads and comments return the users they name, from the identity adapter's `getUsers`. Users it can't find
+  are left out, so show them as "Former user".
+- Those reads also return a `viewer`: the `author` the caller's comments would have, and whether they `canComment` and
+  `canModerate`. Each comment says whether it's `mine`, for whoever asked. So a page shows the right buttons without
+  repeating the app's rules.
+- A thread or comment on a record outside organizations has `orgId: null`.
+- Server only: `removeSubject`, `moveSubject`, `removeUser`, `removePerson` and `recountThreads` for upkeep,
+  `canViewThread` for other features' recipient checks, and `toClientEvent` and `toClientEvents` for live updates.
 
 ## Access
 
@@ -84,6 +111,7 @@ buttons without repeating the app's rules.
   nobody can see as records any more.
 - `NOT_FOUND` means the caller can't see it, and `FORBIDDEN` that they can see it but can't do this. Signed-out callers
   get `UNAUTHENTICATED`, except signed-out readers of public subjects, who get text with names and no user ids.
+  `countThreads` refuses nobody, and answers `null` for each record the caller can't see.
 - Every action counts what the request says is [shared](../../core/better-apps/README.md#access-grants) with its
   visitor, such as a link they opened. Someone the app's rules refuse then reads the subject's default threads as a
   signed-out reader does, with names and no user ids. They can write only where the app says so, as
@@ -134,7 +162,9 @@ comments({
   `viewer`, with the name a guest typed. When that's no longer who the visitor is, the write is refused: with
   `UNAUTHENTICATED` when a user's session ended, and `CONFLICT` when it's now someone else. So what a member types in a
   page left open never goes out as a guest's, and what Ann types never as Sam's. The [client](#in-the-browser) does this
-  by itself. A signed-in user can leave the `author` out.
+  by itself, and server code passes `author` in the input. A signed-in user can leave the `author` out.
+- An API client sends the `author` in the `Shown-Author` header, as JSON with every character outside printable ASCII
+  written as `\uXXXX`: `Shown-Author: {"type":"guest","name":"Jos\u00e9","id":"0b7c9f2e"}`.
 - For a person a share was made for, the `id` in `viewer` is a hash, so a forwarded link doesn't show their address.
 - Threads hold `createdByType` and `resolvedByType` beside `createdBy` and `resolvedBy`, so only users are looked up at
   the identity provider.
@@ -164,9 +194,9 @@ while (!(await app.api.comments.removePerson({ id: "sam@client.example", orgId }
 
 Before hooks run after the access check, keyed by action. They get the `actor`, or `null` for a visitor without an
 account; the `author` the write belongs to, with the name a guest typed; the `request`, or `null` for server code
-without one; the `thread`, or `null` for `createThread`; and the `input`. They return the input, changed or not, or
-throw. They can't change the subject or thread. So an app can ask guests for a name, and limit how fast an address
-writes:
+without one; the `thread`, or `null` for `createThread`; and the `input`, without the `author`. They return the input,
+changed or not, or throw. They can't change the subject or thread, or add fields the action doesn't have. So an app can
+ask guests for a name, and limit how fast an address writes:
 
 ```ts
 hooks: {
@@ -184,8 +214,14 @@ hooks: {
 }
 ```
 
-A hook that throws a `CommentsError` returns its code; any other error returns `REJECTED_BY_HOOK`. A link for anyone can
-attract spam, so an app that lets guests comment should limit them here.
+- A hook that throws a `CommentsError` returns its code; any other error returns `REJECTED_BY_HOOK`. A link for anyone
+  can attract spam, so an app that lets guests comment should limit them here.
+- `createThread`'s input has the first comment in `comment`, so a check on what people write reads `input.comment.body`
+  there and `input.body` in `reply` and `editComment`.
+- `editComment`'s input always has a `format`: the comment's own when the edit leaves it out.
+- Moving a thread runs `updateAnchor`, and taking it off its spot runs `removeAnchor`.
+- What's already done runs no hook, so a repeat isn't refused: deleting a deleted comment, resolving a resolved thread,
+  reopening an open one, and taking a thread off its spot when it has none.
 
 ## Writes
 
@@ -193,16 +229,20 @@ attract spam, so an app that lets guests comment should limit them here.
   attempt wrote. Reusing your own id for different content is a `CONFLICT`, and an id someone else's row holds is
   `INVALID_INPUT`.
 - `commentCount` and `lastActivityAt` change in the same batch as the comments they describe, so they're always exact.
-- Deleting a comment clears its text and keeps its place. Deleting a thread's last comment deletes the thread.
+- Deleting a comment clears its text and keeps its place, and editing it then is a `CONFLICT`. Deleting a thread's last
+  comment deletes the thread.
+- `updateThread`, `updateAnchor`, `removeAnchor` and `editComment` write nothing and emit no event when nothing would
+  change.
 - Replying to a resolved thread reopens it, running the `reopenThread` hook too.
-- Bodies are capped at 16 KB, anchors and metadata at 4 KB, and mentions at 20 per comment. Mentioned users who can't
-  view the thread aren't notified; only moderators are told who was dropped.
+- Bodies are capped at 16 KB, anchors and metadata at 4 KB, and mentions at 20 per comment. More is `INVALID_INPUT`.
+  Mentioned users who can't view the thread aren't notified; only moderators are told who was dropped.
 
 ## Formats and anchors
 
 - The built-in `text` format is plain text with mention tokens such as `@[user:u_123]`, from
   [`@better-apps/mentions`](../mentions/README.md) (`mentionToken(id)` builds one). A literal `@[` is written `\@[`. Add
-  others with `defineFormat({ name, schema, sanitize, toText, mentions })`.
+  others with `defineFormat({ name, schema, sanitize, toText, mentions })`. An edit without a `format` keeps the one the
+  comment has.
 - Anchors come from [`@better-apps/anchors`](../anchors/README.md). `elementAnchor()` pins threads to an element, found
   with a selector that may use only ids, data attributes, tag names and structural positions. Add others with
   `defineAnchor({ kind, schema })`.
@@ -230,6 +270,15 @@ mentions along.
 
 ## In the browser
 
+The app's client needs `commentsHttp`, the addresses of the calls:
+
+```ts
+import { commentsHttp } from "@better-apps/comments/http"
+import { createBetterAppsClient } from "better-apps/client"
+
+const client = createBetterAppsClient<App>({ http: { comments: commentsHttp } })
+```
+
 `@better-apps/comments/client` keeps threads, comments, lists and counts in a framework-free store, and
 `@better-apps/comments/react` reads it with hooks. Neither has UI or an editor; apps bring their own composer and pin
 styles.
@@ -241,7 +290,7 @@ function InvoiceComments({ invoiceId }: { invoiceId: string }) {
   const invoice = { subjectType: "invoice", subjectId: invoiceId }
   const { threads, viewer } = useThreads(invoice)
   const createThread = useCreateThread()
-  const post = (body: string, guestName?: string) => createThread.mutate({ ...invoice, body, guestName })
+  const post = (body: string, guestName?: string) => createThread.mutate({ ...invoice, comment: { body }, guestName })
   return (
     <>
       {viewer?.canComment && <Composer askName={viewer.author?.type === "guest"} onPost={post} />}
@@ -257,7 +306,8 @@ Hooks need a `BetterAppsProvider` from [`@better-apps/react`](../../integrations
 
 - Writes are optimistic: the client makes each new thread's and comment's ULID, so a change shows at once under its
   final id, and a retry can't duplicate it. A refused write is rolled back and rethrown with the server's code.
-  `isPending(id)` from `useThread` says which items are still waiting.
+  `isPending(id)` from `useThread` says which items are still waiting. Deleting a thread that's already gone, such as in
+  another tab, counts as done.
 - `applyEvent` takes events from `toClientEvent`, such as from a live updates feature, and ignores ones it has applied
   and comments it already has. A thread that gets a new comment moves to the top of lists by activity.
 - `dehydrate()` and `hydrate(snapshot)` carry a server render's loads to the browser, so the first paint has threads.
@@ -297,16 +347,17 @@ const { threads, viewer, users, state, error, hasMore, loadMore, refresh } = use
 const { thread, comments, viewer, isPending } = useThread(threadId)
 comments.map((comment) => (comment.mine ? <OwnComment comment={comment} /> : <Comment comment={comment} />))
 
-// Open and total threads for a list of records, such as badges in a table. Lists over 50 take several calls.
+// Open and total threads for a list of records, such as badges in a table. Lists over 50 take several calls, and a
+// record the viewer can't see counts as zero.
 const counts = useThreadCounts("invoice", invoiceIds)
 counts["inv_42"]?.open
 
 // People to mention, for a thread or for a record without one yet. There are none for people a share let in.
 const { suggestions, search } = useSuggestMentions({ threadId })
-await search("ada")
+await search("priya")
 
 const createThread = useCreateThread()
-await createThread.mutate({ ...invoice, body: "Is this total right?", guestName: "Kim" })
+await createThread.mutate({ ...invoice, comment: { body: "Is this total right?" }, guestName: "Kim" })
 
 const reply = useReply()
 await reply.mutate({ threadId, body: "Yes, it includes tax." })
@@ -327,7 +378,10 @@ const updateThread = useUpdateThread()
 await updateThread.mutate({ threadId, visibility: "staff" })
 
 const updateAnchor = useUpdateAnchor()
-await updateAnchor.mutate({ threadId, anchor: null })
+await updateAnchor.mutate({ threadId, anchor: { kind: "element", value: { selector: "#total" } } })
+
+const removeAnchor = useRemoveAnchor()
+await removeAnchor.mutate({ threadId })
 
 const deleteThread = useDeleteThread()
 await deleteThread.mutate({ threadId })
@@ -343,9 +397,10 @@ useEffect(() => comments.onReset(() => router.invalidate()), [comments])
 body), `comment.mentioned` (one per mention), `thread.resolved`, `thread.reopened`, `thread.anchorUpdated` (with the
 previous anchor), `thread.deleted`, `thread.moved`, `subject.moved`, `subject.removed`, `user.removed` and
 `person.removed`. They're written to the core's outbox in the same batch as the change and delivered at least once, with
-the `author` whose write it was. They stay on the server; `toClientEvent({ event, viewer, request? })` turns one into
-what a viewer's browser may see, with whether the comment is theirs. With the viewer's request, what's shared with them
-counts as it does for reads. `toClientEvents({ event, viewers })` does the same for many viewers, each
+the `author` whose write it was. One can arrive after a newer one, such as an edit after the comment's deletion, so
+check the comment before acting on its text. They stay on the server; `toClientEvent({ event, viewer, request? })` turns
+one into what a viewer's browser may see, with whether the comment is theirs. With the viewer's request, what's shared
+with them counts as it does for reads. `toClientEvents({ event, viewers })` does the same for many viewers, each
 `{ actor, request? }`, in order, with their access checked together, so each feature that shares records answers for all
 of them in one call. Pass each connection's request, since two guests see the same comment differently.
 

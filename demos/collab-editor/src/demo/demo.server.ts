@@ -171,7 +171,7 @@ async function addSamples(): Promise<void> {
     }
     const [first, ...replies] = comments
     const { thread, comment } = await app.api.comments.createThread(
-      { ...pageSubject(pageId), anchor: { kind: "words", value: words }, ...contentOf(first) },
+      { ...pageSubject(pageId), anchor: { kind: "words", value: words }, comment: contentOf(first) },
       by(first)
     )
     await addExtras(comment.id, first, actorOf)

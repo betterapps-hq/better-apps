@@ -1,4 +1,5 @@
 import { attachmentsHttp } from "@better-apps/attachments/http"
+import { commentsHttp } from "@better-apps/comments/http"
 import { mentionsHttp } from "@better-apps/mentions/http"
 import { presenceHttp } from "@better-apps/presence/http"
 import { BetterAppsProvider } from "@better-apps/react"
@@ -16,6 +17,7 @@ export function getRouter() {
   const client = createBetterAppsClient<App>({
     http: {
       attachments: attachmentsHttp,
+      comments: commentsHttp,
       mentions: mentionsHttp,
       presence: presenceHttp,
       reactions: reactionsHttp,

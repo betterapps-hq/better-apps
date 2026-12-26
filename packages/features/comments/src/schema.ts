@@ -36,28 +36,35 @@ export type CommentThread = {
   id: string
   /** The organization that owns the subject, or `""` when the app has none. */
   orgId: string
+  /** The kind of record it's on, such as `invoice`. */
   subjectType: string
+  /** The record's id. */
   subjectId: string
   /** `default`, or a visibility the subject type declares, such as `staff`. */
   visibility: string
-  /** `null` means the whole subject. */
+  /** The kind of spot it's pinned to. `null` means the whole subject. */
   anchorKind: string | null
+  /** Where it's pinned, as its kind describes it. */
   anchor: unknown
   /** The content version the anchor was made against, such as a deploy, commit or document revision. */
   anchorVersion: string | null
   status: "open" | "resolved"
+  /** When it was resolved, or `null` while it's open. */
   resolvedAt: Date | null
   /** Whoever resolved it, of the type `resolvedByType` says. */
   resolvedBy: string | null
+  /** What kind of author resolved it. */
   resolvedByType: Author["type"] | null
   /** Whoever started it: a user id, or an id of the type `createdByType` says. */
   createdBy: string
+  /** What kind of author started it. */
   createdByType: Author["type"]
   createdAt: Date
   /** When the newest comment was written, deleted or not. */
   lastActivityAt: Date
   /** Comments that aren't deleted. */
   commentCount: number
+  /** The app's own data. */
   metadata: Record<string, unknown> | null
 }
 
@@ -78,14 +85,18 @@ export type Comment = {
    * or someone whose name was erased.
    */
   authorName: string | null
+  /** The format of `body`, such as `text`. */
   format: string
   /** `null` once the comment is deleted, or its author removed. */
   body: unknown
   /** Plain text from the format, with mentions as tokens. Empty once deleted. */
   bodyText: string
   createdAt: Date
+  /** When it was last edited, or `null`. */
   editedAt: Date | null
+  /** When it was deleted, or `null`. A deleted comment stays in its thread without what it said. */
   deletedAt: Date | null
+  /** The app's own data. */
   metadata: Record<string, unknown> | null
 }
 

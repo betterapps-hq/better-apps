@@ -20,13 +20,12 @@ export async function postReason(
     await app.api.comments.createThread(
       {
         id,
-        commentId: id,
         subjectType: "invoice",
         subjectId: run.subjectId,
         visibility: "team",
+        metadata: { decision },
         // What was typed is plain text, so nothing in it counts as a mention.
-        body: note.trim().replaceAll("@[", "\\@["),
-        metadata: { decision }
+        comment: { id, body: note.trim().replaceAll("@[", "\\@[") }
       },
       { author: { type: "user", userId: person.userId }, createdAt }
     )

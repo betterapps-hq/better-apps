@@ -10,6 +10,7 @@
   },
   "devDependencies": {
     "@better-apps/attachments": "workspace:*",
+    "@better-apps/comments": "workspace:*",
     "@better-apps/domains": "workspace:*",
     "@better-apps/mentions": "workspace:*",
     "@better-apps/presence": "workspace:*",

@@ -124,7 +124,7 @@ function findCursor<Types extends RecordTypes>(
   { person, place }: { person: Person<Types["sharedMetadata"]>; place: CursorPlace },
   root: Element
 ): Cursor<Types> | null {
-  const spot = resolveAnchor({ anchorKind: place.kind, anchor: place.value, anchorVersion: null }, root)
+  const spot = resolveAnchor({ anchor: { ...place, version: null } }, root)
   return spot && spot.status !== "detached" ? { person, x: spot.x, y: spot.y, at: place.at, since: place.since } : null
 }
 
