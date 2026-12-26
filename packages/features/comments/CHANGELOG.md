@@ -1,8 +1,17 @@
 # Change Log - @better-apps/comments
 
-<!-- This log was last generated on Sat, 26 Dec 2026 00:31:45 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 26 Dec 2026 08:40:38 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.4.0
+
+Sat, 26 Dec 2026 08:40:38 GMT
+
+### Minor changes
+
+- Exports `ThreadOf` and `CommentOf`, the types of a thread and a comment as the hooks return them
+  (ajcraswell@gmail.com)
 
 ## 0.3.13
 
