@@ -185,7 +185,7 @@ describe("an event that a host makes", () => {
     })
     const { id: eventId } = await openGroupEvent(test, { isPublic: false })
     const book = async (caller: object) => refusal(test.api.book({ eventId, ...visitor }, caller))
-    expect(await book(guest)).toBe("NOT_FOUND")
+    expect(await book(guest)).toBe("UNAUTHENTICATED")
     expect(await book(test.as("sam"))).toBe("NOT_FOUND")
     expect((await test.api.getEvent({ eventId }, test.as("nina"))).viewer).toMatchObject({ role: null, canBook: true })
     expect((await test.api.listEvents({ mine: true }, test.as("theo"))).events.map(({ id }) => id)).toEqual([])
@@ -328,9 +328,9 @@ describe("signing up", () => {
     const { id: eventTypeId } = await openForBooking(test)
     const { events } = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
     const eventId = events[0]!.id
-    expect(await refusal(join(test, eventId, "Ann"))).toBe("NOT_FOUND")
+    expect(await refusal(join(test, eventId, "Ann"))).toBe("UNAUTHENTICATED")
     expect(await refusal(test.api.book({ eventId, person: { name: "Ann" } }, test.as("maya")))).toBe("CONFLICT")
-    expect(await refusal(join(test, "nothing", "Ann"))).toBe("NOT_FOUND")
+    expect(await refusal(join(test, "nothing", "Ann"))).toBe("UNAUTHENTICATED")
   })
 
   it("checks what's asked with it, and lets the app's hook change or refuse it", async () => {

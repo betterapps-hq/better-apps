@@ -1,7 +1,7 @@
 // Who can see and change events and bookings. A list and a page ask the same way, so they never disagree.
 import type { Where } from "better-apps"
 import { byStaff, type Draft } from "./change.js"
-import { findIn, isPresent, listSize, membersAmong, orgOf, unique, type Engine } from "./engine.js"
+import { findIn, isPresent, listSize, membersAmong, orgOf, refuseHidden, unique, type Engine } from "./engine.js"
 import { notFound } from "./errors.js"
 import {
   hostedBy,
@@ -745,13 +745,14 @@ export async function openEvent(
   const { config, actor } = engine
   const readOwn: ReadOwn = async (events) => ownPlacesIn(engine, events[0]?.orgId)(events)
   const loaded =
-    (await loadEvent(engine, eventId, key === undefined ? readOwn : placeWith(engine, key))) ?? notFound("event")
+    (await loadEvent(engine, eventId, key === undefined ? readOwn : placeWith(engine, key))) ??
+    refuseHidden(engine, "event")
   const { orgId } = loaded.event
   const hasKey = key !== undefined && isBooked(loaded) && (await isStillTheirs(engine, loaded.booking, orgId))
   const isSeen = hasKey || engine.trusted || (await seenEvents(engine, [eventId], orgId)).has(eventId)
   const shares = isSeen ? [] : await sharesOf(engine, "event", loaded.event)
   if (!isSeen && shares.length === 0) {
-    notFound("event")
+    refuseHidden(engine, "event")
   }
   const directory = await readDirectory(engine, [...peopleIn([loaded]), actor?.userId ?? null])
   const [found] = await standingsIn(engine, [loaded], directory, { hasKey })

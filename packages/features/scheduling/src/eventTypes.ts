@@ -12,12 +12,13 @@ import {
   listSize,
   membersAmong,
   orgOf,
+  refuseHidden,
   requireActor,
   unique,
   type Context,
   type Engine
 } from "./engine.js"
-import { forbid, notFound, refuseInput } from "./errors.js"
+import { forbid, refuseInput } from "./errors.js"
 import { waysOf } from "./filters.js"
 import { sizeOf, teamOf } from "./hosting.js"
 import type { Parsed } from "./inputs.js"
@@ -203,12 +204,12 @@ export async function openEventTypes(
     await finding
   }
   const [found, withParts] = await Promise.all([finding, readParts(engine, ids)])
-  const rows = ids.map((id) => found.find((row) => row.id === id) ?? notFound("event type"))
+  const rows = ids.map((id) => found.find((row) => row.id === id) ?? refuseHidden(engine, "event type"))
   const [seen, known] = await Promise.all([seenEventTypes(engine, rows), withParts(rows)])
   const standings = await standingsOf(engine, known, seen)
   return known.map((opened, index) => {
     const { sees, ...standing } = standings[index]!
-    return sees ? { ...opened, ...standing } : notFound("event type")
+    return sees ? { ...opened, ...standing } : refuseHidden(engine, "event type")
   })
 }
 
@@ -218,7 +219,7 @@ export async function openEventType(
   options?: { isForChange?: boolean }
 ): Promise<OpenEventType> {
   const [opened] = await openEventTypes(engine, [eventTypeId], options)
-  return opened ?? notFound("event type")
+  return opened ?? refuseHidden(engine, "event type")
 }
 
 /** Takes out what's only for an event type's hosts and managers. */

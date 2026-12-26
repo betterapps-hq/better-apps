@@ -1,8 +1,17 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Sat, 26 Dec 2026 11:09:16 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 26 Dec 2026 14:40:57 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.11.0
+
+Sat, 26 Dec 2026 14:40:57 GMT
+
+### Minor changes
+
+- Routes can say what they take and answer in `docs`, and a `PUT` or `PATCH` can leave out an empty body
+  (ajcraswell@gmail.com)
 
 ## 0.10.3
 
