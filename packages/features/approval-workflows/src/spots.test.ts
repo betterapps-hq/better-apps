@@ -15,7 +15,6 @@ const signOff = {
 } as const satisfies Flow
 const approvers = { client: [sam] }
 const hero = { kind: "element", value: { selector: "[data-frame='hero']" } } as const
-const pin = { anchorKind: "element", anchor: hero.value }
 
 const app = () => setup({ "sign-off": signOff }, { anchors: [elementAnchor()] })
 
@@ -23,17 +22,17 @@ describe("a run's pin", () => {
   it("is read with the run, by everyone who sees the run", async () => {
     const { api, as, from } = app()
     const { run } = await api.start({ ...record, version: "v1", anchor: hero, approvers }, as("dana"))
-    expect(run).toMatchObject({ spot: "frame:hero", ...pin, anchorVersion: "v1" })
-    expect((await api.get(record, from(linkFor("acme-site")))).run).toMatchObject(pin)
+    expect(run).toMatchObject({ spot: "frame:hero", anchor: { ...hero, version: "v1" } })
+    expect((await api.getLatest(record, from(linkFor("acme-site")))).run).toMatchObject({ anchor: hero })
   })
 
   it("can say what it was made on, and is empty without one", async () => {
     const { api, as } = app()
     const made = { ...hero, version: "v0" }
     const first = await api.start({ ...record, version: "v1", anchor: made, approvers }, as("dana"))
-    expect(first.run.anchorVersion).toBe("v0")
+    expect(first.run.anchor).toEqual(made)
     const second = await api.start({ ...record, spot: "frame:footer", version: "v1", approvers }, as("dana"))
-    expect(second.run).toMatchObject({ anchorKind: null, anchor: null, anchorVersion: null })
+    expect(second.run.anchor).toBeNull()
   })
 
   it.each([
@@ -43,7 +42,7 @@ describe("a run's pin", () => {
     const { api, as } = app()
     const start = api.start({ ...record, anchor, approvers } as never, as("dana"))
     expect(await refusal(start)).toMatchObject({ code: "INVALID_INPUT" })
-    expect((await api.get(record, as("dana"))).run).toBeNull()
+    expect((await api.getLatest(record, as("dana"))).run).toBeNull()
   })
 
   it("is at most 4 KB", async () => {
@@ -68,12 +67,12 @@ describe("a run's pin", () => {
   it("comes along when an approval is renewed", async () => {
     const { api, as } = app()
     const started = await api.start({ ...record, version: "v1", anchor: hero, approvers }, as("dana"))
-    const next = await api.approve(
-      { stepId: stepOf(started) },
+    const next = await api.respond(
+      { decision: "approve", stepId: stepOf(started) },
       { author: { type: "external", name: sam.name, id: sam.email } }
     )
-    const { run } = await api.approve({ stepId: stepOf(next) }, as("lea"))
-    expect((await api.renew({ id: run.id }, as("dana"))).run).toMatchObject({ ...pin, anchorVersion: "v1" })
+    const { run } = await api.respond({ decision: "approve", stepId: stepOf(next) }, as("lea"))
+    expect((await api.renew({ runId: run.id }, as("dana"))).run.anchor).toEqual({ ...hero, version: "v1" })
   })
 
   it("must be a kind that's set up once", () => {
@@ -90,24 +89,24 @@ describe("moveSpot", () => {
 
   it("moves a pin and nothing else", async () => {
     const { api, id, run } = await pinned()
-    const before = await api.history({ id })
+    const before = await api.history({ runId: id })
     const header = { kind: "element", value: { selector: "#header" } } as const
-    const moved = await api.moveSpot({ id, anchor: header, anchorVersion: "v2" })
-    expect(moved).toEqual({ ...(await api.get({ id })).run, anchor: header.value, anchorVersion: "v2" })
-    expect({ ...moved, anchor: run.anchor, anchorVersion: run.anchorVersion }).toMatchObject({
+    const moved = await api.moveSpot({ runId: id, anchor: header, anchorVersion: "v2" })
+    expect(moved).toEqual({ ...(await api.get({ runId: id })).run, anchor: { ...header, version: "v2" } })
+    expect(moved).toMatchObject({
       version: "v1",
       state: "running",
       step: { id: run.step?.id }
     })
-    expect(await api.history({ id })).toEqual(before)
+    expect(await api.history({ runId: id })).toEqual(before)
   })
 
   it("says a pin is still right for a new version, or takes it away", async () => {
     const { api, id } = await pinned()
-    expect(await api.moveSpot({ id, anchorVersion: "v2" })).toMatchObject({ ...pin, anchorVersion: "v2" })
-    expect(await api.moveSpot({ id, anchor: null })).toMatchObject({ anchorKind: null, anchorVersion: null })
-    expect(await refusal(api.moveSpot({ id, anchorVersion: "v3" }))).toMatchObject({ code: "INVALID_INPUT" })
-    expect(await refusal(api.moveSpot({ id }))).toMatchObject({ code: "INVALID_INPUT" })
+    expect((await api.moveSpot({ runId: id, anchorVersion: "v2" })).anchor).toEqual({ ...hero, version: "v2" })
+    expect((await api.moveSpot({ runId: id, anchor: null })).anchor).toBeNull()
+    expect(await refusal(api.moveSpot({ runId: id, anchorVersion: "v3" }))).toMatchObject({ code: "INVALID_INPUT" })
+    expect(await refusal(api.moveSpot({ runId: id }))).toMatchObject({ code: "INVALID_INPUT" })
   })
 
   it("isn't undone by a response that was on its way", async () => {
@@ -125,15 +124,17 @@ describe("moveSpot", () => {
       }
     )
     const started = await api.start({ ...record, version: "v1", anchor: hero, approvers }, as("dana"))
-    interrupt = async () => api.moveSpot({ id: started.run.id, anchorVersion: "v2" })
+    interrupt = async () => api.moveSpot({ runId: started.run.id, anchorVersion: "v2" })
     const author = { type: "external", name: sam.name, id: sam.email } as const
-    const { run } = await api.approve({ stepId: stepOf(started) }, { author })
-    expect(run).toMatchObject({ step: { key: "legal" }, anchorVersion: "v2" })
+    const { run } = await api.respond({ decision: "approve", stepId: stepOf(started) }, { author })
+    expect(run).toMatchObject({ step: { key: "legal" }, anchor: { version: "v2" } })
   })
 
   it("is only for the app's server, and for a run that exists", async () => {
-    const { api, id, post, identity } = await pinned()
-    expect((await post("moveSpot", { id, anchor: null }, identity.headers("ada"))).status).toBe(404)
-    expect(await refusal(api.moveSpot({ id: "nope", anchor: null }))).toMatchObject({ code: "NOT_FOUND" })
+    const { api, id, send, identity } = await pinned()
+    expect((await send("POST /moveSpot", { runId: id, anchor: null }, identity.headers("ada"))).status).toBe(404)
+    // The one address that changes a run doesn't take a pin.
+    expect((await send(`PATCH /runs/${id}`, { anchor: null }, identity.headers("ada"))).status).toBe(400)
+    expect(await refusal(api.moveSpot({ runId: "nope", anchor: null }))).toMatchObject({ code: "NOT_FOUND" })
   })
 })

@@ -38,23 +38,32 @@ export async function requireManager(
     : notFound(what)
 }
 
+/** Refuses a caller who names an organization, which only the app's server can. Theirs is the one they're acting in. */
+export function refuseOrgId({ trusted }: Pick<Context, "trusted">, orgId: string | null | undefined): void {
+  if (!trusted && orgId !== undefined) {
+    refuseInput("Leave out `orgId`. It's always your own organization.")
+  }
+}
+
 /**
  * The organization an admin's call is about, which is the one they're acting in. Server code names it, with `null` for
  * an app that has none.
  */
 export async function requireOrgManager(
   config: Config,
-  { actor, trusted }: Pick<Context, "actor" | "trusted">,
+  context: Pick<Context, "actor" | "trusted">,
   orgId: string | null | undefined
 ): Promise<string> {
+  const { actor, trusted } = context
   if (trusted) {
     return orgId === undefined ? refuseInput("Name the organization, as the `orgId`.") : (orgId ?? "")
   }
   if (!actor) {
     throw new WorkflowsError("UNAUTHENTICATED", "Sign in to do this.")
   }
+  refuseOrgId(context, orgId)
   const own = actor.orgId ?? ""
-  if ((orgId !== undefined && (orgId ?? "") !== own) || !(await canManage(config, actor, own))) {
+  if (!(await canManage(config, actor, own))) {
     throw new WorkflowsError("FORBIDDEN", "Only an admin can do this.")
   }
   return own
@@ -120,6 +129,13 @@ export async function requireViewer(context: Context, ref: SubjectRef): Promise<
   }
   throw actor
     ? new WorkflowsError("NOT_FOUND", "That record doesn't exist, or you can't see it.")
+    : new WorkflowsError("UNAUTHENTICATED", "Sign in to see this.")
+}
+
+/** Refuses a run the caller can't see, without saying whether it exists. Signing in could help whoever isn't. */
+export function unseen({ actor, trusted }: Context): never {
+  throw actor || trusted
+    ? new WorkflowsError("NOT_FOUND", "That run doesn't exist, or you can't see it.")
     : new WorkflowsError("UNAUTHENTICATED", "Sign in to see this.")
 }
 

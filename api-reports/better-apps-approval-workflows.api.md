@@ -6,6 +6,7 @@
 
 import { ActionDefinition } from 'better-apps';
 import type { Actor } from 'better-apps';
+import type { Anchor } from '@better-apps/anchors';
 import type { AnchorKind } from '@better-apps/anchors';
 import type { Author } from 'better-apps';
 import { BetterAppsError } from 'better-apps';
@@ -15,8 +16,9 @@ import { EventDefinition } from 'better-apps';
 import { EventHandlers } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
+import { InputIssue } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
-import type { Share } from 'better-apps';
+import type { Share as Share_2 } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
 import type { SubjectArgs } from 'better-apps';
@@ -47,26 +49,18 @@ export type BeforeHooks = {
     reject?: Hook<ResponseInput> | undefined;
     requestChanges?: Hook<ResponseInput> | undefined;
     abstain?: Hook<ResponseInput> | undefined;
-    retract?: Hook<{
-        stepId: string;
-        check?: string | undefined;
-    }> | undefined;
-    respond?: Hook<CheckResponse> | undefined;
-    renew?: Hook<{
-        id: string;
-    }> | undefined;
+    retract?: Hook<StepInput> | undefined;
+    respondForCheck?: Hook<CheckResponse> | undefined;
+    retractForCheck?: Hook<StepCheckInput> | undefined;
+    renew?: Hook<RunInput> | undefined;
     cancel?: Hook<CancelInput> | undefined;
-    extend?: Hook<ExtendInput> | undefined;
+    extend?: Hook<ExtendInput<Date>> | undefined;
     reassign?: Hook<ReassignInput> | undefined;
     override?: Hook<OverrideInput> | undefined;
-    remind?: Hook<{
-        stepId: string;
-    }> | undefined;
+    remind?: Hook<StepInput> | undefined;
     createFlow?: Hook<CreateFlowInput> | undefined;
     updateFlow?: Hook<UpdateFlowInput> | undefined;
-    removeFlow?: Hook<FlowRef & {
-        ifVersion?: number | undefined;
-    }> | undefined;
+    removeFlow?: Hook<RemoveFlowInput> | undefined;
 };
 
 // @public
@@ -85,8 +79,7 @@ export type BlockedBy = {
 };
 
 // @public
-export type CancelInput = {
-    id: string;
+export type CancelInput = RunInput & {
     note?: string | undefined;
 };
 
@@ -150,13 +143,14 @@ export type ConditionArgs = {
     response: RouteResponse | null;
 };
 
+// Warning: (ae-forgotten-export) The symbol "Share" needs to be exported by the entry point index.d.ts
+//
 // @public
-export type Count = number | "all" | "majority" | {
-    share: number;
-};
+export type Count = number | "all" | "majority" | Share;
 
 // @public
-export type CreateFlowInput = FlowRef & {
+export type CreateFlowInput = FlowOrg & {
+    key: string;
     subjectTypes: readonly string[];
     definition: Definition;
     enabled?: boolean | undefined;
@@ -248,9 +242,8 @@ export type EventStep = {
 };
 
 // @public
-export type ExtendInput = {
-    id: string;
-    validUntil: Date;
+export type ExtendInput<Time = When> = RunInput & {
+    validUntil: Time;
 };
 
 // @public
@@ -265,7 +258,17 @@ export type Flow = {
 };
 
 // @public
+export type FlowAnswer = {
+    flow: OrganizationFlow;
+};
+
+// @public
 export type FlowKeyOf<Options extends WorkflowsOptions> = keyof Options["flows"] & string;
+
+// @public
+export type FlowOrg = {
+    orgId?: string | null | undefined;
+};
 
 // @public
 export type FlowPreview = {
@@ -280,9 +283,8 @@ export type FlowProblem = {
 };
 
 // @public
-export type FlowRef = {
-    key: string;
-    orgId?: string | null | undefined;
+export type FlowRef = FlowOrg & {
+    flow: string;
 };
 
 // Warning: (ae-forgotten-export) The symbol "ApproversInput" needs to be exported by the entry point index.d.ts
@@ -313,16 +315,9 @@ export type ForgetData = {
 };
 
 // @public
-export type GetInput = {
-    id: string;
-} | (RecordInput & {
-    flow: string;
-});
-
-// @public
 export type HistoryEntry = {
     id: string;
-    type: string;
+    type: HistoryType;
     step: {
         id: string;
         key: string;
@@ -340,6 +335,9 @@ export type HistoryPage = {
     entries: HistoryEntry[];
     cursor: string | null;
 };
+
+// @public
+export type HistoryType = "run.started" | "run.updated" | "run.moved" | "run.blocked" | "run.unblocked" | "run.approved" | "run.rejected" | "run.cancelled" | "run.lapsing" | "run.lapsed" | "run.extended" | "step.opened" | "step.passedOver" | "step.ended" | "step.overridden" | "step.dueSoon" | "step.overdue" | "response.recorded" | "response.retracted" | "assignment.added" | "assignment.removed" | "assignment.reminded" | "person.removed";
 
 // @public
 export type HookArgs<Input> = {
@@ -362,8 +360,15 @@ export type InboxPage = {
     cursor: string | null;
 };
 
+// Warning: (ae-forgotten-export) The symbol "RunsOrg" needs to be exported by the entry point index.d.ts
+//
 // @public
-export type ListInput<SubjectType extends string = string, FlowKey extends string = string> = {
+export type ListCheckRunsInput<Check extends string = string> = PageInput & RunsOrg & {
+    check: Check;
+};
+
+// @public
+export type ListInput<SubjectType extends string = string, FlowKey extends string = string> = PageInput & RunsOrg & {
     subjectType?: SubjectType | undefined;
     subjectId?: string | undefined;
     spot?: string | undefined;
@@ -371,10 +376,6 @@ export type ListInput<SubjectType extends string = string, FlowKey extends strin
     latest?: boolean | undefined;
     open?: boolean | undefined;
     blocked?: boolean | undefined;
-    check?: string | undefined;
-    orgId?: string | null | undefined;
-    cursor?: string | undefined;
-    limit?: number | undefined;
 };
 
 // @public
@@ -383,7 +384,6 @@ export type LogDetails = {
     state?: StepState;
     to?: string;
     votes?: VoteTotals[];
-    check?: string;
     requirement?: string;
     decision?: Decision;
     version?: string | null;
@@ -397,8 +397,7 @@ export type LogDetails = {
 };
 
 // @public
-export type MoveSpotInput<Anchor extends AnchorInput = AnchorInput> = {
-    id: string;
+export type MoveSpotInput<Anchor extends AnchorInput = AnchorInput> = RunInput & {
     anchor?: Anchor | null | undefined;
     anchorVersion?: string | null | undefined;
 };
@@ -413,10 +412,7 @@ export type OneOfMany<Result> = ({
     ok: true;
 } & Result) | {
     ok: false;
-    error: {
-        code: string;
-        message: string;
-    };
+    error: RefusedCall;
 };
 
 // @public
@@ -440,12 +436,10 @@ export type OrganizationFlowSummary = {
 };
 
 // @public
-export type OrganizationHistoryInput = {
-    from?: Date | undefined;
-    to?: Date | undefined;
+export type OrganizationHistoryInput<Time = When> = PageInput & {
+    from?: Time | undefined;
+    to?: Time | undefined;
     orgId?: string | null | undefined;
-    cursor?: string | undefined;
-    limit?: number | undefined;
 };
 
 // @public (undocumented)
@@ -458,8 +452,7 @@ export type OrganizationHistoryPage = {
 export type Outcome = "approve" | "reject" | "changes" | "overdue";
 
 // @public
-export type OverrideInput = {
-    stepId: string;
+export type OverrideInput = StepInput & {
     decision?: Exclude<Decision, "abstain"> | undefined;
     to?: string | undefined;
     note?: string | undefined;
@@ -530,23 +523,20 @@ export type PreviewResponse<StepKey extends string = string> = {
 export type PreviewStep = {
     key: string;
     name: string;
-    isPassedOver: boolean;
+    passedOver: boolean;
     people: RunPerson[];
     roles: string[];
     checks: string[];
     dueAt: Date | null;
-    isBlocked: boolean;
+    blocked: boolean;
     decision: Outcome | null;
 };
 
 // @public
-export type Quorum = number | "majority" | {
-    share: number;
-};
+export type Quorum = number | "majority" | Share;
 
 // @public
-export type ReassignInput = {
-    stepId: string;
+export type ReassignInput = StepInput & {
     requirement?: string | undefined;
     from?: Person | undefined;
     to: Person;
@@ -560,8 +550,20 @@ export type RecordInput<SubjectType extends string = string> = {
 };
 
 // @public
+export type RefusedCall = {
+    code: string;
+    message: string;
+    issues?: InputIssue[] | undefined;
+};
+
+// @public
 export type RemovalStep = {
     done: boolean;
+};
+
+// @public
+export type RemoveFlowInput = FlowRef & {
+    ifVersion?: number | undefined;
 };
 
 // Warning: (ae-forgotten-export) The symbol "RemoveOptions" needs to be exported by the entry point index.d.ts
@@ -580,7 +582,7 @@ export type RemoveUserInput = RemoveOptions & {
 export type Requirement = CheckRequirement | PeopleRequirement;
 
 // @public
-export type RespondInput = CheckAnswer & ({
+export type RespondForCheckInput = CheckAnswer & ({
     stepId: string;
 } | (RecordInput & {
     flow: string;
@@ -590,12 +592,17 @@ export type RespondInput = CheckAnswer & ({
 // Warning: (ae-forgotten-export) The symbol "CheckKeyOf" needs to be exported by the entry point index.d.ts
 //
 // @public
-export type RespondInputOf<Options extends WorkflowsOptions> = CheckAnswer<CheckKeyOf<Options>> & ({
+export type RespondForCheckInputOf<Options extends WorkflowsOptions> = CheckAnswer<CheckKeyOf<Options>> & ({
     stepId: string;
 } | (RecordInput<SubjectTypeOf<Options>> & {
     flow: RunFlowKeyOf<Options>;
     version?: string | undefined;
 }));
+
+// @public
+export interface RespondInput extends ResponseInput {
+    decision: Decision;
+}
 
 // @public (undocumented)
 export type ResponseEventData = {
@@ -661,6 +668,11 @@ export type RunInfo = {
     starter: Starter | null;
 };
 
+// @public
+export type RunInput = {
+    runId: string;
+};
+
 // @public (undocumented)
 export type RunPage = {
     runs: RunAndViewer[];
@@ -723,7 +735,7 @@ export type RunStep = {
 
 // @public
 export type RunViewer = {
-    author: Author | null;
+    author: ShownAuthor | null;
     canStart: boolean;
     canRespond: boolean;
     canManage: boolean;
@@ -736,6 +748,7 @@ export type ShownAuthor = {
     userId: string;
 } | {
     type: "external";
+    name: string;
     id: string;
 };
 
@@ -789,10 +802,21 @@ export type Step = {
 };
 
 // @public
+export type StepCheckInput<Check extends string = string> = {
+    stepId: string;
+    check: Check;
+};
+
+// @public
 export type StepInfo = {
     id: string;
     key: string;
     name: string;
+};
+
+// @public
+export type StepInput = {
+    stepId: string;
 };
 
 // @public
@@ -815,7 +839,7 @@ export type SubjectRules = {
         flow: string;
     }> | undefined;
     canApproveWhenShared?: Check<{
-        share: Share;
+        share: Share_2;
         run: RunInfo;
         step: StepInfo;
     }> | undefined;
@@ -825,7 +849,8 @@ export type SubjectRules = {
 export type SubjectTypeOf<Options extends WorkflowsOptions> = keyof Options["subjects"] & string;
 
 // @public
-export type UpdateFlowInput = FlowRef & Partial<Pick<CreateFlowInput, "subjectTypes" | "definition" | "enabled">> & {
+export type UpdateFlowInput = FlowRef & Partial<Pick<CreateFlowInput, "subjectTypes" | "definition">> & {
+    enabled?: boolean | undefined;
     ifVersion?: number | undefined;
 };
 
@@ -870,14 +895,15 @@ export type WaitingEventData = {
 };
 
 // @public
+export type When = Date | string;
+
+// @public
 export type WorkflowRun = {
     id: string;
     subjectType: string;
     subjectId: string;
     spot: string | null;
-    anchorKind: string | null;
-    anchor: unknown;
-    anchorVersion: string | null;
+    anchor: Anchor | null;
     flow: string;
     name: string;
     state: RunState;
@@ -899,6 +925,158 @@ export type WorkflowRun = {
 export function workflows<const Options extends WorkflowsOptions>(options: Options): {
     readonly id: "workflows";
     readonly schema: FeatureSchema;
+    readonly http: {
+        readonly list: {
+            readonly method: "GET";
+            readonly path: "/runs";
+            readonly query: {
+                readonly latest: "boolean";
+                readonly open: "boolean";
+                readonly blocked: "boolean";
+                readonly limit: "number";
+            };
+        };
+        readonly listCheckRuns: {
+            readonly method: "GET";
+            readonly path: "/checks/:check/runs";
+            readonly query: {
+                readonly limit: "number";
+            };
+        };
+        readonly start: {
+            readonly method: "POST";
+            readonly path: "/runs";
+            readonly created: "/runs/:run.id";
+        };
+        readonly startMany: {
+            readonly method: "POST";
+            readonly path: "/run-batches";
+        };
+        readonly get: {
+            readonly method: "GET";
+            readonly path: "/runs/:runId";
+        };
+        readonly getLatest: {
+            readonly method: "GET";
+            readonly path: "/subjects/:subjectType/:subjectId/flows/:flow/runs/latest";
+        };
+        readonly status: {
+            readonly method: "GET";
+            readonly path: "/subjects/:subjectType/:subjectId/flows/:flow/status";
+        };
+        readonly statusMany: {
+            readonly method: "POST";
+            readonly path: "/status-queries";
+        };
+        readonly preview: {
+            readonly method: "POST";
+            readonly path: "/previews";
+        };
+        readonly history: {
+            readonly method: "GET";
+            readonly path: "/runs/:runId/history";
+            readonly query: {
+                readonly limit: "number";
+            };
+        };
+        readonly renew: {
+            readonly method: "POST";
+            readonly path: "/runs/:runId/renewals";
+            readonly created: "/runs/:run.id";
+        };
+        readonly cancel: {
+            readonly method: "PUT";
+            readonly path: "/runs/:runId/cancellation";
+        };
+        readonly extend: {
+            readonly method: "PATCH";
+            readonly path: "/runs/:runId";
+        };
+        readonly respond: {
+            readonly method: "PUT";
+            readonly path: "/steps/:stepId/responses/me";
+            readonly headers: {
+                readonly author: {
+                    readonly name: "shown-author";
+                    readonly kind: "json";
+                };
+            };
+        };
+        readonly retract: {
+            readonly method: "DELETE";
+            readonly path: "/steps/:stepId/responses/me";
+            readonly headers: {
+                readonly author: {
+                    readonly name: "shown-author";
+                    readonly kind: "json";
+                };
+            };
+        };
+        readonly approveMany: {
+            readonly method: "POST";
+            readonly path: "/approval-batches";
+            readonly headers: {
+                readonly author: {
+                    readonly name: "shown-author";
+                    readonly kind: "json";
+                };
+            };
+        };
+        readonly reassign: {
+            readonly method: "POST";
+            readonly path: "/steps/:stepId/reassignments";
+        };
+        readonly override: {
+            readonly method: "POST";
+            readonly path: "/steps/:stepId/overrides";
+        };
+        readonly remind: {
+            readonly method: "POST";
+            readonly path: "/steps/:stepId/reminders";
+        };
+        readonly inbox: {
+            readonly method: "GET";
+            readonly path: "/inbox";
+            readonly query: {
+                readonly limit: "number";
+            };
+        };
+        readonly inboxCount: {
+            readonly method: "GET";
+            readonly path: "/inbox-count";
+        };
+        readonly organizationHistory: {
+            readonly method: "GET";
+            readonly path: "/history";
+            readonly query: {
+                readonly limit: "number";
+            };
+        };
+        readonly listFlows: {
+            readonly method: "GET";
+            readonly path: "/flows";
+        };
+        readonly createFlow: {
+            readonly method: "POST";
+            readonly path: "/flows";
+            readonly created: "/flows/:flow.key";
+        };
+        readonly getFlow: {
+            readonly method: "GET";
+            readonly path: "/flows/:flow";
+        };
+        readonly updateFlow: {
+            readonly method: "PATCH";
+            readonly path: "/flows/:flow";
+        };
+        readonly removeFlow: {
+            readonly method: "DELETE";
+            readonly path: "/flows/:flow";
+            readonly query: {
+                readonly ifVersion: "number";
+            };
+        };
+    };
     readonly events: {
         "run.started": EventDefinition<    {
         run: EventRun;
@@ -987,7 +1165,10 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
     readonly grants: SubjectGrants;
     readonly usesSubjects: string[];
     readonly options: Options;
-    readonly routes: Record<"check" | "respond", RouteDefinition>;
+    readonly routes: {
+        respondByCode: RouteDefinition;
+        check: RouteDefinition;
+    };
     readonly on: {
         readonly workflows: {
             "run.check": (event: BetterAppsEvent<    {
@@ -1030,260 +1211,40 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         }> | undefined;
     };
     readonly actions: {
-        start: ActionDefinition<StandardSchemaV1<StartInputOf<Options>, {
-        subjectType: string;
-        subjectId: string;
-        spot?: string | undefined;
-        flow: string;
-        version?: string | undefined;
-        anchor?: {
-        kind: string;
-        value: unknown;
-        version?: string | null | undefined;
-        } | undefined;
-        title?: string | undefined;
-        data?: Record<string, unknown> | undefined;
-        approvers?: Record<string, ({
-        userId: string;
-        } | {
-        name: string;
-        email: string;
-        } | {
-        name: string;
-        id: string;
-        })[]> | undefined;
-        starter?: {
-        userId: string;
-        } | {
-        name: string;
-        email: string;
-        } | {
-        name: string;
-        id: string;
-        } | undefined;
-        validUntil?: Date | undefined;
-        }>, RunAndViewer> & {
+        list: ActionDefinition<StandardSchemaV1<ListInput<SubjectTypeOf<Options>, RunFlowKeyOf<Options>>, ListInput>, RunPage> & {
+            serverOnly?: false | undefined;
+        };
+        listCheckRuns: ActionDefinition<StandardSchemaV1<ListCheckRunsInput<CheckKeyOf<Options>>, ListCheckRunsInput>, RunPage> & {
+            serverOnly?: false | undefined;
+        };
+        start: ActionDefinition<StandardSchemaV1<StartInputOf<Options>, StartInput>, RunAndViewer> & {
             serverOnly?: false | undefined;
         };
         startMany: ActionDefinition<StandardSchemaV1<{
         runs: readonly StartInputOf<Options>[];
         }, {
-        runs: {
-        subjectType: string;
-        subjectId: string;
-        spot?: string | undefined;
-        flow: string;
-        version?: string | undefined;
-        anchor?: {
-        kind: string;
-        value: unknown;
-        version?: string | null | undefined;
-        } | undefined;
-        title?: string | undefined;
-        data?: Record<string, unknown> | undefined;
-        approvers?: Record<string, ({
-        userId: string;
-        } | {
-        name: string;
-        email: string;
-        } | {
-        name: string;
-        id: string;
-        })[]> | undefined;
-        starter?: {
-        userId: string;
-        } | {
-        name: string;
-        email: string;
-        } | {
-        name: string;
-        id: string;
-        } | undefined;
-        validUntil?: Date | undefined;
-        }[];
+        runs: readonly StartInput[];
         }>, {
         batch: string;
         results: OneOfMany<RunAndViewer>[];
         }> & {
             serverOnly?: false | undefined;
         };
-        preview: ActionDefinition<StandardSchemaV1<PreviewInputOf<Options>, {
-        subjectType: string;
-        subjectId: string;
-        spot?: string | undefined;
-        flow: string;
-        version?: string | undefined;
-        title?: string | undefined;
-        data?: Record<string, unknown> | undefined;
-        approvers?: Record<string, ({
-        userId: string;
-        } | {
-        name: string;
-        email: string;
-        } | {
-        name: string;
-        id: string;
-        })[]> | undefined;
-        responses?: {
-        step: string;
-        decision: "approve" | "changes" | "overdue" | "reject";
-        check?: string | undefined;
-        data?: Record<string, unknown> | undefined;
-        }[] | undefined;
-        }>, FlowPreview> & {
+        get: ActionDefinition<StandardSchemaV1<RunInput, RunInput>, RunAndViewer> & {
             serverOnly?: false | undefined;
         };
-        approve: ActionDefinition<StandardSchemaV1<ResponseInput & Shown, {
-        stepId: string;
-        note?: string | undefined;
-        data?: Record<string, unknown> | undefined;
-        author?: {
-        type: "user";
-        userId: string;
-        } | {
-        type: "external";
-        id: string;
-        } | undefined;
-        }>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        reject: ActionDefinition<StandardSchemaV1<ResponseInput & Shown, {
-        stepId: string;
-        note?: string | undefined;
-        data?: Record<string, unknown> | undefined;
-        author?: {
-        type: "user";
-        userId: string;
-        } | {
-        type: "external";
-        id: string;
-        } | undefined;
-        }>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        requestChanges: ActionDefinition<StandardSchemaV1<ResponseInput & Shown, {
-        stepId: string;
-        note?: string | undefined;
-        data?: Record<string, unknown> | undefined;
-        author?: {
-        type: "user";
-        userId: string;
-        } | {
-        type: "external";
-        id: string;
-        } | undefined;
-        }>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        abstain: ActionDefinition<StandardSchemaV1<ResponseInput & Shown, {
-        stepId: string;
-        note?: string | undefined;
-        data?: Record<string, unknown> | undefined;
-        author?: {
-        type: "user";
-        userId: string;
-        } | {
-        type: "external";
-        id: string;
-        } | undefined;
-        }>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        retract: ActionDefinition<StandardSchemaV1<{
-        stepId: string;
-        check?: CheckKeyOf<Options> | undefined;
-        } & Shown, {
-        stepId: string;
-        check?: string | undefined;
-        author?: {
-        type: "user";
-        userId: string;
-        } | {
-        type: "external";
-        id: string;
-        } | undefined;
-        }>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        approveMany: ActionDefinition<StandardSchemaV1<{
-        stepIds: readonly string[];
-        note?: string | undefined;
-        } & Shown, {
-        stepIds: string[];
-        note?: string | undefined;
-        author?: {
-        type: "user";
-        userId: string;
-        } | {
-        type: "external";
-        id: string;
-        } | undefined;
-        }>, {
-        results: ({
-        stepId: string;
-        } & OneOfMany<RunAndViewer>)[];
-        }> & {
-            serverOnly?: false | undefined;
-        };
-        renew: ActionDefinition<StandardSchemaV1<{
-        id: string;
-        }, {
-        id: string;
-        }>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        cancel: ActionDefinition<StandardSchemaV1<CancelInput, {
-        id: string;
-        note?: string | undefined;
-        }>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        extend: ActionDefinition<StandardSchemaV1<ExtendInput, {
-        id: string;
-        validUntil: Date;
-        }>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        get: ActionDefinition<StandardSchemaV1<{
-        id: string;
-        } | (RecordInput<SubjectTypeOf<Options>> & {
+        getLatest: ActionDefinition<StandardSchemaV1<RecordInput<SubjectTypeOf<Options>> & {
         flow: RunFlowKeyOf<Options>;
-        }), {
-        id: string;
-        } | {
-        subjectType: string;
-        subjectId: string;
-        spot?: string | undefined;
+        }, RecordInput & {
         flow: string;
         }>, RunAndViewer<WorkflowRun | null>> & {
-            serverOnly?: false | undefined;
-        };
-        list: ActionDefinition<StandardSchemaV1<ListInput<SubjectTypeOf<Options>, RunFlowKeyOf<Options>>, {
-        subjectType?: string | undefined;
-        subjectId?: string | undefined;
-        spot?: string | undefined;
-        flow?: string | undefined;
-        latest?: boolean | undefined;
-        open?: boolean | undefined;
-        blocked?: boolean | undefined;
-        check?: string | undefined;
-        orgId?: string | null | undefined;
-        cursor?: string | undefined;
-        limit?: number | undefined;
-        }>, RunPage> & {
             serverOnly?: false | undefined;
         };
         status: ActionDefinition<StandardSchemaV1<RecordInput<SubjectTypeOf<Options>> & {
         flow: RunFlowKeyOf<Options>;
         } & {
         version?: string | undefined;
-        }, {
-        subjectType: string;
-        subjectId: string;
-        spot?: string | undefined;
-        flow: string;
-        version?: string | undefined;
-        }>, RunStatus> & {
+        }, StatusInput>, RunStatus> & {
             serverOnly?: false | undefined;
         };
         statusMany: ActionDefinition<StandardSchemaV1<{
@@ -1293,193 +1254,110 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         version?: string | undefined;
         })[];
         }, {
-        records: {
-        subjectType: string;
-        subjectId: string;
-        spot?: string | undefined;
-        flow: string;
-        version?: string | undefined;
-        }[];
+        records: readonly StatusInput[];
         }>, {
         statuses: (RunStatus | null)[];
         }> & {
             serverOnly?: false | undefined;
         };
-        history: ActionDefinition<StandardSchemaV1<PageInput & {
-        id: string;
-        }, {
-        id: string;
-        cursor?: string | undefined;
-        limit?: number | undefined;
-        }>, HistoryPage> & {
+        preview: ActionDefinition<StandardSchemaV1<PreviewInputOf<Options>, PreviewInput>, FlowPreview> & {
             serverOnly?: false | undefined;
         };
-        inbox: ActionDefinition<StandardSchemaV1<(PageInput & InboxOrg) | undefined, {
-        orgId?: string | null | undefined;
-        cursor?: string | undefined;
-        limit?: number | undefined;
-        } | undefined>, InboxPage> & {
+        history: ActionDefinition<StandardSchemaV1<RunInput & PageInput, RunInput & PageInput>, HistoryPage> & {
             serverOnly?: false | undefined;
         };
-        inboxCount: ActionDefinition<StandardSchemaV1<InboxOrg | undefined, {
-        orgId?: string | null | undefined;
-        } | undefined>, {
+        renew: ActionDefinition<StandardSchemaV1<RunInput, RunInput>, RunAndViewer> & {
+            serverOnly?: false | undefined;
+        };
+        cancel: ActionDefinition<StandardSchemaV1<CancelInput, CancelInput>, RunAndViewer> & {
+            serverOnly?: false | undefined;
+        };
+        extend: ActionDefinition<StandardSchemaV1<ExtendInput, ExtendInput<Date>>, RunAndViewer> & {
+            serverOnly?: false | undefined;
+        };
+        respond: ActionDefinition<StandardSchemaV1<RespondInput & Shown, RespondInput & {
+        author?: ShownAuthor | undefined;
+        }>, RunAndViewer> & {
+            serverOnly?: false | undefined;
+        };
+        retract: ActionDefinition<StandardSchemaV1<StepInput & Shown, StepInput & {
+        author?: ShownAuthor | undefined;
+        }>, RunAndViewer> & {
+            serverOnly?: false | undefined;
+        };
+        approveMany: ActionDefinition<StandardSchemaV1<{
+        stepIds: readonly string[];
+        note?: string | undefined;
+        } & Shown, {
+        stepIds: readonly string[];
+        note?: string | undefined;
+        author?: ShownAuthor | undefined;
+        }>, {
+        results: ({
+        stepId: string;
+        } & OneOfMany<RunAndViewer>)[];
+        }> & {
+            serverOnly?: false | undefined;
+        };
+        reassign: ActionDefinition<StandardSchemaV1<ReassignInput, ReassignInput>, RunAndViewer> & {
+            serverOnly?: false | undefined;
+        };
+        override: ActionDefinition<StandardSchemaV1<OverrideInputOf<Options>, OverrideInput>, RunAndViewer> & {
+            serverOnly?: false | undefined;
+        };
+        remind: ActionDefinition<StandardSchemaV1<StepInput, StepInput>, RunAndViewer> & {
+            serverOnly?: false | undefined;
+        };
+        inbox: ActionDefinition<StandardSchemaV1<(PageInput & InboxOrg) | undefined, (PageInput & InboxOrg) | undefined>, InboxPage> & {
+            serverOnly?: false | undefined;
+        };
+        inboxCount: ActionDefinition<StandardSchemaV1<InboxOrg | undefined, InboxOrg | undefined>, {
         count: number;
         }> & {
             serverOnly?: false | undefined;
         };
-        reassign: ActionDefinition<StandardSchemaV1<ReassignInput, {
-        stepId: string;
-        requirement?: string | undefined;
-        from?: {
-        userId: string;
-        } | {
-        name: string;
-        email: string;
-        } | {
-        name: string;
-        id: string;
-        } | undefined;
-        to: {
-        userId: string;
-        } | {
-        name: string;
-        email: string;
-        } | {
-        name: string;
-        id: string;
-        };
-        }>, RunAndViewer> & {
+        organizationHistory: ActionDefinition<StandardSchemaV1<OrganizationHistoryInput | undefined, OrganizationHistoryInput<Date> | undefined>, OrganizationHistoryPage> & {
             serverOnly?: false | undefined;
         };
-        override: ActionDefinition<StandardSchemaV1<OverrideInputOf<Options>, {
-        stepId: string;
-        decision?: "approve" | "changes" | "reject" | undefined;
-        to?: string | undefined;
-        note?: string | undefined;
-        }>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        remind: ActionDefinition<StandardSchemaV1<{
-        stepId: string;
-        }, {
-        stepId: string;
-        }>, RunAndViewer> & {
-            serverOnly?: false | undefined;
-        };
-        organizationHistory: ActionDefinition<StandardSchemaV1<OrganizationHistoryInput | undefined, {
-        from?: Date | undefined;
-        to?: Date | undefined;
-        orgId?: string | null | undefined;
-        cursor?: string | undefined;
-        limit?: number | undefined;
-        } | undefined>, OrganizationHistoryPage> & {
-            serverOnly?: false | undefined;
-        };
-        createFlow: ActionDefinition<StandardSchemaV1<CreateFlowInputOf<Options>, {
-        key: string;
-        subjectTypes: string[];
-        definition: Definition;
-        enabled?: boolean | undefined;
-        orgId?: string | null | undefined;
-        }>, OrganizationFlow> & {
-            serverOnly?: false | undefined;
-        };
-        updateFlow: ActionDefinition<StandardSchemaV1<UpdateFlowInputOf<Options>, {
-        subjectTypes?: string[] | undefined;
-        definition?: Definition | undefined;
-        enabled?: boolean | undefined;
-        orgId?: string | null | undefined;
-        key: string;
-        ifVersion?: number | undefined;
-        }>, OrganizationFlow> & {
-            serverOnly?: false | undefined;
-        };
-        removeFlow: ActionDefinition<StandardSchemaV1<FlowRef & {
-        ifVersion?: number | undefined;
-        }, {
-        key: string;
-        orgId?: string | null | undefined;
-        ifVersion?: number | undefined;
-        }>, OrganizationFlow> & {
-            serverOnly?: false | undefined;
-        };
-        getFlow: ActionDefinition<StandardSchemaV1<FlowRef, {
-        key: string;
-        orgId?: string | null | undefined;
-        }>, OrganizationFlow> & {
-            serverOnly?: false | undefined;
-        };
-        listFlows: ActionDefinition<StandardSchemaV1<Pick<FlowRef, "orgId"> | undefined, {
-        orgId?: string | null | undefined;
-        } | undefined>, {
+        listFlows: ActionDefinition<StandardSchemaV1<FlowOrg | undefined, FlowOrg | undefined>, {
         flows: OrganizationFlowSummary[];
         }> & {
+            serverOnly?: false | undefined;
+        };
+        createFlow: ActionDefinition<StandardSchemaV1<CreateFlowInputOf<Options>, CreateFlowInput>, FlowAnswer> & {
+            serverOnly?: false | undefined;
+        };
+        getFlow: ActionDefinition<StandardSchemaV1<FlowRef, FlowRef>, FlowAnswer> & {
+            serverOnly?: false | undefined;
+        };
+        updateFlow: ActionDefinition<StandardSchemaV1<UpdateFlowInputOf<Options>, UpdateFlowInput>, FlowAnswer> & {
+            serverOnly?: false | undefined;
+        };
+        removeFlow: ActionDefinition<StandardSchemaV1<RemoveFlowInput, RemoveFlowInput>, void> & {
             serverOnly?: false | undefined;
         };
         requireApproval: ActionDefinition<StandardSchemaV1<RecordInput<SubjectTypeOf<Options>> & {
         flow: RunFlowKeyOf<Options>;
         } & {
         version?: string | undefined;
-        }, {
-        subjectType: string;
-        subjectId: string;
-        spot?: string | undefined;
-        flow: string;
-        version?: string | undefined;
-        }>, WorkflowRun> & {
+        }, StatusInput>, WorkflowRun> & {
             serverOnly?: true | undefined;
         };
-        changed: ActionDefinition<StandardSchemaV1<ChangedInputOf<Options>, {
-        subjectType: string;
-        subjectId: string;
-        spot?: string | undefined;
-        flow?: string | undefined;
-        version?: string | undefined;
-        title?: string | undefined;
-        data?: Record<string, unknown> | undefined;
-        }>, {
+        changed: ActionDefinition<StandardSchemaV1<ChangedInputOf<Options>, ChangedInput>, {
         runs: WorkflowRun[];
         }> & {
             serverOnly?: true | undefined;
         };
-        respond: ActionDefinition<StandardSchemaV1<RespondInputOf<Options>, {
-        subjectType: string;
-        subjectId: string;
-        spot?: string | undefined;
-        flow: string;
-        version?: string | undefined;
-        decision: "approve" | "changes" | "reject";
-        note?: string | undefined;
-        data?: Record<string, unknown> | undefined;
-        check: string;
-        } | {
-        decision: "approve" | "changes" | "reject";
-        note?: string | undefined;
-        data?: Record<string, unknown> | undefined;
-        check: string;
-        stepId: string;
-        }>, WorkflowRun | null> & {
+        respondForCheck: ActionDefinition<StandardSchemaV1<RespondForCheckInputOf<Options>, RespondForCheckInput>, WorkflowRun | null> & {
             serverOnly?: true | undefined;
         };
-        respondUrl: ActionDefinition<StandardSchemaV1<{
-        stepId: string;
-        check: CheckKeyOf<Options>;
-        }, {
-        stepId: string;
-        check: string;
-        }>, string> & {
+        retractForCheck: ActionDefinition<StandardSchemaV1<StepCheckInput<CheckKeyOf<Options>>, StepCheckInput>, RunAndViewer> & {
             serverOnly?: true | undefined;
         };
-        moveSpot: ActionDefinition<StandardSchemaV1<MoveSpotInputOf<Options>, {
-        id: string;
-        anchor?: {
-        kind: string;
-        value: unknown;
-        version?: string | null | undefined;
-        } | null | undefined;
-        anchorVersion?: string | null | undefined;
-        }>, WorkflowRun> & {
+        respondUrl: ActionDefinition<StandardSchemaV1<StepCheckInput<CheckKeyOf<Options>>, StepCheckInput>, string> & {
+            serverOnly?: true | undefined;
+        };
+        moveSpot: ActionDefinition<StandardSchemaV1<MoveSpotInputOf<Options>, MoveSpotInput>, WorkflowRun> & {
             serverOnly?: true | undefined;
         };
         removeSubject: ActionDefinition<StandardSchemaV1<{
@@ -1502,18 +1380,10 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
         }>, RemovalStep> & {
             serverOnly?: true | undefined;
         };
-        removeUser: ActionDefinition<StandardSchemaV1<RemoveUserInput, {
-        orgId?: string | null | undefined;
-        erase?: boolean | undefined;
-        userId: string;
-        }>, RemovalStep> & {
+        removeUser: ActionDefinition<StandardSchemaV1<RemoveUserInput, RemoveUserInput>, RemovalStep> & {
             serverOnly?: true | undefined;
         };
-        removePerson: ActionDefinition<StandardSchemaV1<RemovePersonInput, {
-        orgId?: string | null | undefined;
-        erase?: boolean | undefined;
-        id: string;
-        }>, RemovalStep> & {
+        removePerson: ActionDefinition<StandardSchemaV1<RemovePersonInput, RemovePersonInput>, RemovalStep> & {
             serverOnly?: true | undefined;
         };
         removeOrganization: ActionDefinition<StandardSchemaV1<{
@@ -1530,6 +1400,7 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
 export class WorkflowsError extends BetterAppsError {
     constructor(code: WorkflowsErrorCode, message?: string, options?: {
         issues?: readonly StandardSchemaIssue[] | undefined;
+        retryAfter?: number | undefined;
         cause?: unknown;
     });
     // (undocumented)
@@ -1537,7 +1408,7 @@ export class WorkflowsError extends BetterAppsError {
 }
 
 // @public
-export type WorkflowsErrorCode = "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN" | "INVALID_INPUT" | "CONFLICT" | "NOT_APPROVED" | "REJECTED_BY_HOOK";
+export type WorkflowsErrorCode = "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN" | "INVALID_INPUT" | "PAYLOAD_TOO_LARGE" | "CONFLICT" | "CLOSED" | "TAKEN" | "LIMIT_EXCEEDED" | "RATE_LIMITED" | "NOT_APPROVED" | "REJECTED_BY_HOOK";
 
 // @public
 export type WorkflowsEventData = {
@@ -1754,10 +1625,10 @@ export const workflowSubjectTypes: {
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:260:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:80:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:177:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:419:5 - (ae-forgotten-export) The symbol "OrgSubjectTypeOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:547:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:82:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:219:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
+// dist/options.d.ts:480:5 - (ae-forgotten-export) The symbol "OrgSubjectTypeOf" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

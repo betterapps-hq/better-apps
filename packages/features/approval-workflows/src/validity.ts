@@ -66,8 +66,8 @@ export async function lapse(
 }
 
 /** Moves the end of an approval that hasn't run out, with nobody asked. */
-export async function extend(config: Config, context: Context, input: ExtendInput): Promise<RunAndViewer> {
-  const run = (await findRun(context.db, input.id)) ?? notFound("run")
+export async function extend(config: Config, context: Context, input: ExtendInput<Date>): Promise<RunAndViewer> {
+  const run = (await findRun(context.db, input.runId)) ?? notFound("run")
   await requireManager(config, context, run)
   const loaded = await loadAround(context.db, run)
   const { validUntil } = await runHook(
@@ -80,8 +80,12 @@ export async function extend(config: Config, context: Context, input: ExtendInpu
     refuseInput("The new end date must be in the future.")
   }
   await updateRun(engineOf(config, context), run.id, async (draft) => {
-    if (stateNow(draft.run, now) !== "approved") {
-      throw new WorkflowsError("CONFLICT", "Only an approval that hasn't run out can be extended.")
+    const state = stateNow(draft.run, now)
+    if (state === "running") {
+      throw new WorkflowsError("CONFLICT", "This hasn't been approved yet.")
+    }
+    if (state !== "approved") {
+      throw new WorkflowsError("CLOSED", "Only an approval that hasn't run out can be extended.")
     }
     if (draft.run.validUntil?.getTime() === validUntil.getTime()) {
       return

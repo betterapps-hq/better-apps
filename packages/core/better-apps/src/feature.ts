@@ -14,8 +14,9 @@ export interface BetterAppsFeature {
   /** Server functions, keyed by name. Declare each with `defineAction` to keep its types. */
   actions?: Readonly<Record<string, ActionDefinition>> | undefined
   /**
-   * The method and path of each action's call, keyed by action name, such as `GET /events/:eventId`. Keep it in a module
-   * without server code, since the browser's client takes it too. An action it leaves out answers `POST /{action}`.
+   * The method and path of each action's call, keyed by action name, such as `GET /events/:eventId`. Keep it in a
+   * module without server code, since the browser's client takes it too. Every action that isn't `serverOnly` needs
+   * one.
    */
   http?: FeatureHttp | undefined
   /** Events the feature emits, keyed by type, such as `comment.created`. Declare each with `defineEvent`. */

@@ -152,7 +152,7 @@ someone else has `on: { overdue: "senior" }`.
 | `data`      | A schema for the facts a run carries, such as `{ amount: 30000 }`, which conditions and groups can read                                                                                                   |
 | `separate`  | `true` keeps someone who responded at one step of a run from responding at a different one. The same step opening again is fine. It never turns away the starter where a requirement says `starter: true` |
 | `keepPlace` | `true` keeps a run at its step when [the record changes](../README.md#when-the-record-changes), with the approvals from the steps before it                                                               |
-| `valid`     | How long an approval lasts, as `{ for, remindBefore }` in seconds. For ever, by default. `remindBefore` emits `run.lapsing` that long before the end                                                      |
+| `valid`     | How long an approval lasts, as `{ for, remindBefore }` in seconds. Forever, by default. `remindBefore` emits `run.lapsing` that long before the end                                                       |
 
 ## Checking a flow
 

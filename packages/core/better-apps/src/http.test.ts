@@ -37,7 +37,8 @@ const eventsHttp = {
   get: { method: "GET", path: "/events/:eventId" },
   create: { method: "POST", path: "/events", created: "/events/:event.id", headers: { retry: "idempotency-key" } },
   cancel: { method: "PUT", path: "/events/:eventId/cancellation", headers: { key: "booking-key" } },
-  remove: { method: "DELETE", path: "/events/:eventId", query: { quietly: "boolean" } }
+  remove: { method: "DELETE", path: "/events/:eventId", query: { quietly: "boolean" } },
+  count: { method: "GET", path: "/event-count" }
 } as const satisfies FeatureHttp
 
 const events = defineFeature({
@@ -177,6 +178,7 @@ describe("an action with an http", () => {
   it("says how long to wait before trying again", async () => {
     const limited = defineFeature({
       id: "limited",
+      http: { run: { method: "POST", path: "/runs" } },
       actions: {
         run: defineAction({
           handler: () => {
@@ -191,7 +193,7 @@ describe("an action with an http", () => {
       features: [limited]
     })
     const response = await app.handler(
-      new Request("https://app.test/api/apps/limited/run", {
+      new Request("https://app.test/api/apps/limited/runs", {
         method: "POST",
         headers: { "content-type": "application/json" }
       })
@@ -215,13 +217,13 @@ describe("an action with an http", () => {
     const { send } = setup()
     const head = await send("HEAD", "/events/e1")
     expect([head.status, await head.text(), head.headers.get("cache-control")]).toEqual([200, "", "private, no-store"])
-    expect((await send("POST", "/count", {})).headers.get("cache-control")).toBeNull()
   })
 
-  it("keeps POST /{action} for an action the http leaves out, and only for those", async () => {
+  it("answers at its own address only, with 405 for another method there", async () => {
     const { send } = setup()
-    const counted = await send("POST", "/count", {})
+    const counted = await send("GET", "/event-count")
     expect([counted.status, await counted.json()]).toEqual([200, 3])
+    expect((await send("POST", "/count", {})).status).toBe(404)
     expect((await send("POST", "/create", { id: "e1" })).status).toBe(404)
     expect((await send("POST", "/purge", {})).status).toBe(404)
     const wrong = await send("PATCH", "/events/e1", {})
@@ -229,6 +231,7 @@ describe("an action with an http", () => {
   })
 
   it("stops the app from starting when it can't work", () => {
+    const get: ActionHttp = { method: "GET", path: "/notes/:id" }
     const app = (http: Record<string, ActionHttp>) => () =>
       createBetterApps({
         database: memoryDatabase().database,
@@ -236,7 +239,7 @@ describe("an action with an http", () => {
         features: [
           defineFeature({
             id: "notes",
-            http,
+            http: { get, add: { method: "POST", path: "/drafts" }, ...http },
             actions: {
               get: defineAction({ handler: () => null }),
               add: defineAction({ handler: () => null }),
@@ -245,7 +248,6 @@ describe("an action with an http", () => {
           })
         ]
       })
-    const get: ActionHttp = { method: "GET", path: "/notes/:id" }
     expect(app({ get, add: { method: "POST", path: "/notes", created: "/notes/:note.id" } })).not.toThrow()
     expect(app({ missing: get })).toThrow(`"missing" names an action browsers can't call`)
     expect(app({ purge: get })).toThrow(`"purge" names an action browsers can't call`)
@@ -255,12 +257,28 @@ describe("an action with an http", () => {
       'takes "key" from two places'
     )
     expect(app({ add: { method: "POST", path: "/notes", query: { tags: "list" } } })).toThrow("lists a query")
-    expect(app({ add: { method: "POST", path: "/notes", created: "/notes/:id" } })).toThrow(
+    expect(app({ add: { method: "POST", path: "/drafts", created: "/drafts/:id" } })).toThrow(
       "where no GET action answers"
     )
     expect(app({ get: { method: "GET", path: "/add" }, add: { method: "GET", path: "notes" } })).toThrow(
       "must start with /"
     )
+  })
+})
+
+describe("an action without an address", () => {
+  const app = (serverOnly: boolean) => () =>
+    createBetterApps({
+      database: memoryDatabase().database,
+      identity: localIdentity(),
+      features: [defineFeature({ id: "notes", actions: { add: defineAction({ serverOnly, handler: () => null }) } })]
+    })
+
+  it("stops the app from starting, unless only server code can call it", () => {
+    expect(app(false)).toThrow(
+      'The "notes" feature\'s "add" action has no address. Add it to the feature\'s http, or make it serverOnly.'
+    )
+    expect(app(true)).not.toThrow()
   })
 })
 
@@ -345,7 +363,11 @@ describe("a feature named after its one main thing", () => {
   })
 
   it("can't share its address with another feature", () => {
-    const other = defineFeature({ id: "short-links", actions: { count: defineAction({ handler: () => 1 }) } })
+    const other = defineFeature({
+      id: "short-links",
+      http: { count: { method: "GET", path: "/count" } },
+      actions: { count: defineAction({ handler: () => 1 }) }
+    })
     expect(() =>
       createBetterApps({
         database: memoryDatabase().database,
@@ -394,7 +416,7 @@ describe("the client of an action with an http", () => {
     expect(await client.events.create({ id: "e2", retry: "7d1f" })).toEqual({ event: { id: "e2" }, retry: "7d1f" })
     expect(await client.events.remove({ eventId: "e1", quietly: true })).toBeNull()
     expect(await client.events.count()).toBe(3)
-    expect(requests.at(-1)?.url).toBe("https://app.test/api/apps/events/count")
+    expect(requests.at(-1)?.url).toBe("https://app.test/api/apps/events/event-count")
   })
 
   it("sends a query from a browser that can't say how long it is", async () => {
@@ -430,6 +452,21 @@ describe("the client of an action with an http", () => {
     expect(await refused(client.events.list({ key: " secret" }))).toEqual(["INVALID_INPUT", ["key"]])
     expect(await refused(client.events.list({ userIds: [""] }))).toEqual(["INVALID_INPUT", ["userIds"]])
     expect(requests).toHaveLength(0)
+  })
+
+  it("says which addresses are missing, before anything is sent", async () => {
+    const { app } = setup()
+    const fetch = vi.fn<() => Promise<Response>>()
+    const without = createBetterAppsClient<typeof app>({ fetch } as never)
+    await expect(without.events.list({})).rejects.toThrow(
+      'The client doesn\'t have the addresses of "events". Pass them to createBetterAppsClient, such as { http: { events: eventsHttp } }.'
+    )
+    const client = createBetterAppsClient<typeof app>({ fetch, http: { events: eventsHttp } })
+    await expect(client.$call("events", "purge")).rejects.toThrow(
+      '"events" has no "purge" action that browsers can call.'
+    )
+    await expect(client.$call("constructor", "name")).rejects.toThrow('the addresses of "constructor"')
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it("asks for the http in its types once a feature has one", () => {

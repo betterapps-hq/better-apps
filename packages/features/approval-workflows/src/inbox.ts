@@ -5,6 +5,7 @@ import { decodeCursor, encodeCursor } from "./cursor.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
 import { limits } from "./limits.js"
 import { findIn, type Context } from "./loadRun.js"
+import type { PageInput } from "./options.js"
 import { isSomeone, type Party } from "./people.js"
 import { assignmentModel, runModel, type AssignmentRow, type RunRow } from "./schema.js"
 import { isVisible, seeRuns, viewSeenRuns, type RunAndViewer } from "./viewRuns.js"
@@ -95,6 +96,7 @@ async function nextRows(
 }
 
 export type InboxPage = {
+  /** The soonest deadline first. A page can be short or empty while there's still a `cursor`, so follow that. */
   items: RunAndViewer[]
   /** The cursor for the next page, or `null` on the last one. */
   cursor: string | null
@@ -150,7 +152,7 @@ async function readInbox(
 export async function inbox(
   config: Config,
   context: Context,
-  input: (InboxOrg & { cursor?: string | undefined; limit?: number | undefined }) | undefined
+  input: (InboxOrg & PageInput) | undefined
 ): Promise<InboxPage> {
   const after = input?.cursor === undefined ? undefined : decodeCursor(input.cursor)
   return readInbox(config, context, { orgId: input?.orgId, after, limit: input?.limit ?? limits.page })

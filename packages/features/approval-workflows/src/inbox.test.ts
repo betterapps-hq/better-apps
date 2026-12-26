@@ -41,13 +41,13 @@ describe("inbox", () => {
 
   it("leaves out what they've answered, and what a colleague answered for both", async () => {
     const { api, as, ids, read } = await waiting()
-    const { run } = await api.approve({ stepId: ids.quick ?? "" }, as("mia"))
+    const { run } = await api.respond({ decision: "approve", stepId: ids.quick ?? "" }, as("mia"))
     expect(run?.step?.waitingOn).toMatchObject({ people: [{ userId: "lea" }, { userId: "lou" }], roles: [] })
     expect(await read(undefined, as("mia"))).toEqual(["whenever"])
     expect(await read(undefined, as("lea"))).toEqual(["quick", "slow"])
     expect(await read(undefined, as("max"))).toEqual(["whenever"])
     // Max can still object while the step is open.
-    expect((await api.get({ ...record, flow: "quick" }, as("max"))).viewer.canRespond).toBe(true)
+    expect((await api.getLatest({ ...record, flow: "quick" }, as("max"))).viewer.canRespond).toBe(true)
     await api.retract({ stepId: ids.quick ?? "" }, as("mia"))
     expect(await read(undefined, as("max"))).toEqual(["quick", "whenever"])
   })
@@ -108,7 +108,7 @@ describe("inbox", () => {
       const spot = String(number)
       const started = await api.start({ ...record, flow: "quick", spot }, as("dana"))
       if (number < 4) {
-        await api.approve({ stepId: stepOf(started) }, as("mia"))
+        await api.respond({ decision: "approve", stepId: stepOf(started) }, as("mia"))
       }
     }
     const { items } = await api.inbox({ limit: 1 }, as("mia"))
@@ -116,10 +116,11 @@ describe("inbox", () => {
   })
 
   it("is for people who are signed in", async () => {
-    const { api, post } = await waiting()
+    const { api, send } = await waiting()
     expect(await refusal(api.inbox(undefined, { actor: null }))).toMatchObject({ code: "UNAUTHENTICATED" })
     expect(await refusal(api.inbox(undefined))).toMatchObject({ code: "INVALID_INPUT" })
-    expect((await post("inboxCount", {})).status).toBe(401)
+    expect((await send("GET /inbox")).status).toBe(401)
+    expect((await send("GET /inbox-count")).status).toBe(401)
   })
 })
 

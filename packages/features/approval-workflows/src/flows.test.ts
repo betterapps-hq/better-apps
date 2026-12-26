@@ -22,9 +22,9 @@ describe("a homeowners' association's application", () => {
   async function toCommittee() {
     const app = setup(flows)
     const started = await app.api.start(record, app.as("amy"))
-    const view = await app.api.approve({ stepId: stepOf(started) }, app.as("stan"))
-    const vote = async (stepId: string, userId: UserId, action: "approve" | "reject" | "abstain") =>
-      app.api[action]({ stepId }, app.as(userId))
+    const view = await app.api.respond({ decision: "approve", stepId: stepOf(started) }, app.as("stan"))
+    const vote = async (stepId: string, userId: UserId, decision: "approve" | "reject" | "abstain") =>
+      app.api.respond({ decision, stepId }, app.as(userId))
     return { ...app, stepId: stepOf(view), vote }
   }
 
@@ -35,8 +35,8 @@ describe("a homeowners' association's application", () => {
     }
     const board = await vote(stepId, "chi", "approve")
     expect(pathOf(board)).toBe("staff approved > committee approved > board open > running")
-    await api.approve({ stepId: stepOf(board) }, as("bea"))
-    const done = await api.approve({ stepId: stepOf(board) }, as("bo"))
+    await api.respond({ decision: "approve", stepId: stepOf(board) }, as("bea"))
+    const done = await api.respond({ decision: "approve", stepId: stepOf(board) }, as("bo"))
     expect(pathOf(done)).toBe("staff approved > committee approved > board approved > approved")
     expect(await api.requireApproval(record)).toMatchObject({ state: "approved", name: "Structure application" })
   })
@@ -58,12 +58,15 @@ describe("a homeowners' association's application", () => {
       await vote(stepId, userId, "reject")
     }
     await vote(stepId, "chi", "reject")
-    const appeal = await api.get(record, as("amy"))
+    const appeal = await api.getLatest(record, as("amy"))
     expect(appeal.run?.step?.key).toBe("appeal")
     expect(appeal.viewer.canRespond).toBe(true)
-    const hearing = await api.approve({ stepId: stepOf(appeal), note: "The fence is lower now." }, as("amy"))
-    await api.approve({ stepId: stepOf(hearing) }, as("bea"))
-    const done = await api.approve({ stepId: stepOf(hearing) }, as("ben"))
+    const hearing = await api.respond(
+      { decision: "approve", stepId: stepOf(appeal), note: "The fence is lower now." },
+      as("amy")
+    )
+    await api.respond({ decision: "approve", stepId: stepOf(hearing) }, as("bea"))
+    const done = await api.respond({ decision: "approve", stepId: stepOf(hearing) }, as("ben"))
     expect(done.run).toMatchObject({ state: "approved", decidedAt: expect.any(Date) })
     expect(done.run?.steps.map(({ key, ledTo }) => [key, ledTo])).toEqual([
       ["staff", "committee"],
@@ -81,11 +84,11 @@ describe("a homeowners' association's deadlines", () => {
     const app = setup(flows)
     const { api, as } = app
     const started = await api.start(record, as("amy"))
-    const stepId = stepOf(await api.approve({ stepId: stepOf(started) }, as("stan")))
-    for (const [userId, action] of Object.entries(votes)) {
-      await api[action]({ stepId }, as(userId as UserId))
+    const stepId = stepOf(await api.respond({ decision: "approve", stepId: stepOf(started) }, as("stan")))
+    for (const [userId, decision] of Object.entries(votes)) {
+      await api.respond({ decision, stepId }, as(userId as UserId))
     }
-    return { ...app, path: async () => pathOf(await api.get(record, as("stan"))) }
+    return { ...app, path: async () => pathOf(await api.getLatest(record, as("stan"))) }
   }
 
   it("votes again without a quorum, and asks the board when that falls short too", async () => {
@@ -96,9 +99,9 @@ describe("a homeowners' association's deadlines", () => {
     expect(await path()).toBe("staff approved > committee overdue > committee open > running")
     await after(14 * day)
     expect(await path()).toBe("staff approved > committee overdue > committee overdue > hearing open > running")
-    const stepId = stepOf(await api.get(record, as("stan")))
-    await api.approve({ stepId }, as("bea"))
-    expect((await api.approve({ stepId }, as("bo"))).run?.state).toBe("approved")
+    const stepId = stepOf(await api.getLatest(record, as("stan")))
+    await api.respond({ decision: "approve", stepId }, as("bea"))
+    expect((await api.respond({ decision: "approve", stepId }, as("bo"))).run?.state).toBe("approved")
   })
 
   it("counts more for than against once enough of those left have voted", async () => {
@@ -137,16 +140,22 @@ describe("a booking", () => {
     const { api, as, from } = setup(flows)
     const started = await api.start({ ...record, starter: sam })
     expect(started.run?.starter).toMatchObject({ userId: null, name: "Sam Client", email: "sam@client.test" })
-    const back = await api.requestChanges({ stepId: stepOf(started), note: "Could you come at four?" }, as("hal"))
+    const back = await api.respond(
+      { decision: "changes", stepId: stepOf(started), note: "Could you come at four?" },
+      as("hal")
+    )
     expect(back.run?.step).toMatchObject({ key: "starter", name: "Waiting for the guest" })
 
     const guest = from(linkFor("solo-1", { subjectType: "booking" }))
-    const seen = await api.get(record, guest)
+    const seen = await api.getLatest(record, guest)
     expect(seen.viewer.canRespond).toBe(true)
-    const again = await api.approve({ stepId: stepOf(seen), author: shown(seen) }, guest)
+    const again = await api.respond(
+      { decision: "approve", stepId: stepOf(seen), author: seen.viewer.author ?? undefined },
+      guest
+    )
     expect(again.run?.steps.map(({ key }) => key)).toEqual(["starter"])
-    const host = await api.get(record, as("hal"))
-    const done = await api.approve({ stepId: stepOf(host) }, as("hal"))
+    const host = await api.getLatest(record, as("hal"))
+    const done = await api.respond({ decision: "approve", stepId: stepOf(host) }, as("hal"))
     expect(pathOf(done)).toBe("host changesRequested > starter approved > host approved > approved")
   })
 
@@ -165,11 +174,11 @@ describe("a booking", () => {
   it("is rejected when the guest doesn't change it within two days", async () => {
     const { api, as, after } = setup(flows)
     const started = await api.start({ ...record, starter: sam })
-    await api.requestChanges({ stepId: stepOf(started) }, as("hal"))
+    await api.respond({ decision: "changes", stepId: stepOf(started) }, as("hal"))
     await after(day)
-    expect((await api.get(record, as("hal"))).run?.state).toBe("running")
+    expect((await api.getLatest(record, as("hal"))).run?.state).toBe("running")
     await after(day)
-    expect(pathOf(await api.get(record, as("hal")))).toBe("host changesRequested > starter overdue > rejected")
+    expect(pathOf(await api.getLatest(record, as("hal")))).toBe("host changesRequested > starter overdue > rejected")
   })
 
   it("is blocked, and never accepted by silence, when a place has no host", async () => {
@@ -194,8 +203,8 @@ describe("an agency's design", () => {
     const app = setup(flows)
     const { api, as } = app
     const signOff = async (stepId: string) => {
-      const { run } = await api.approve({ stepId }, as("dana"))
-      return api.respond({ stepId: stepOf({ run }), check: "brand", decision: "approve" })
+      const { run } = await api.respond({ decision: "approve", stepId }, as("dana"))
+      return api.respondForCheck({ stepId: stepOf({ run }), check: "brand", decision: "approve" })
     }
     return { ...app, signOff }
   }
@@ -204,9 +213,9 @@ describe("an agency's design", () => {
     const { api, as, signOff } = agency()
     const started = await api.start({ ...frame(1), version: "rev_8", approvers: { client: [sam] } }, as("dana"))
     const stepId = stepOf({ run: await signOff(stepOf(started)) })
-    await api.approve({ stepId }, as("lea"))
-    const { run } = await api.approve({ stepId }, client)
-    expect((await api.approve({ stepId: stepOf({ run }) }, as("mia"))).run.state).toBe("approved")
+    await api.respond({ decision: "approve", stepId }, as("lea"))
+    const { run } = await api.respond({ decision: "approve", stepId }, client)
+    expect((await api.respond({ decision: "approve", stepId: stepOf({ run }) }, as("mia"))).run.state).toBe("approved")
     expect(await api.requireApproval({ ...frame(1), version: "rev_8" })).toMatchObject({ version: "rev_8" })
     expect(await refusalCode(api.requireApproval({ ...frame(1), version: "rev_9" }))).toBe("NOT_APPROVED")
   })
@@ -214,8 +223,8 @@ describe("an agency's design", () => {
   it("is rejected when its brand check fails a fourth time, counting from the last review", async () => {
     const { api, as } = agency()
     const fail = async (stepId: string) => {
-      const { run } = await api.approve({ stepId }, as("dana"))
-      return api.respond({ stepId: stepOf({ run }), check: "brand", decision: "reject" })
+      const { run } = await api.respond({ decision: "approve", stepId }, as("dana"))
+      return api.respondForCheck({ stepId: stepOf({ run }), check: "brand", decision: "reject" })
     }
     let { run } = await api.start({ ...frame(1), approvers: { client: [sam] } }, as("dana"))
     const states: (string | undefined)[] = []
@@ -244,7 +253,7 @@ describe("an agency's design", () => {
     }
     expect((await api.approveMany({ stepIds: ready }, as("lea"))).results.every(({ ok }) => ok)).toBe(true)
     const [, second = "", ...others] = ready
-    await api.requestChanges({ stepId: second, note: "The logo is too small." }, client)
+    await api.respond({ decision: "changes", stepId: second, note: "The logo is too small." }, client)
     await api.approveMany({ stepIds: [ready[0] ?? "", ...others] }, client)
     const latest = await api.list({ ...frame(1), spot: undefined, latest: true, limit: 50 }, as("dana"))
     const places = latest.runs.map(({ run }) => [run.spot, run.step?.key])
@@ -260,25 +269,25 @@ describe("an invoice", () => {
     const app = setup(flows)
     const { api, as } = app
     const started = await api.start(record, as("dana"))
-    const managed = await api.approve({ stepId: stepOf(started) }, as("meg"))
-    const { run } = await api.approve({ stepId: stepOf(managed) }, as("mia"))
-    return { ...app, stepId: stepOf({ run }), path: async () => pathOf(await api.get(record, as("ada"))) }
+    const managed = await api.respond({ decision: "approve", stepId: stepOf(started) }, as("meg"))
+    const { run } = await api.respond({ decision: "approve", stepId: stepOf(managed) }, as("mia"))
+    return { ...app, stepId: stepOf({ run }), path: async () => pathOf(await api.getLatest(record, as("ada"))) }
   }
 
   it("is paid as part of its approval", async () => {
     const { api, stepId, path, events } = await toPayment()
     expect(events("step.opened").at(-1)).toMatchObject({ data: { step: { id: stepId, checks: ["payment"] } } })
-    await api.respond({ stepId, check: "payment", decision: "approve", data: { charge: "ch_1" } })
+    await api.respondForCheck({ stepId, check: "payment", decision: "approve", data: { charge: "ch_1" } })
     expect(await path()).toBe("manager approved > finance approved > payment approved > approved")
   })
 
   it("asks finance about a declined card, who approve another try or reject it", async () => {
     const { api, as, stepId, path } = await toPayment()
-    const declined = await api.respond({ stepId, check: "payment", decision: "reject", note: "Card declined." })
-    const again = await api.approve({ stepId: stepOf({ run: declined }) }, as("max"))
+    const declined = await api.respondForCheck({ stepId, check: "payment", decision: "reject", note: "Card declined." })
+    const again = await api.respond({ decision: "approve", stepId: stepOf({ run: declined }) }, as("max"))
     expect(again.run.step).toMatchObject({ key: "payment", waitingOn: { checks: ["payment"] } })
-    const second = await api.respond({ stepId: stepOf(again), check: "payment", decision: "reject" })
-    await api.reject({ stepId: stepOf({ run: second }) }, as("max"))
+    const second = await api.respondForCheck({ stepId: stepOf(again), check: "payment", decision: "reject" })
+    await api.respond({ decision: "reject", stepId: stepOf({ run: second }) }, as("max"))
     expect(await path()).toBe(
       "manager approved > finance approved > payment rejected > declined approved > payment rejected > " +
         "declined rejected > rejected"
@@ -290,27 +299,25 @@ describe("an invoice", () => {
     await after(60 * 60)
     expect(events("step.overdue")).toMatchObject([{ data: { step: { id: stepId, checks: ["payment"] } } }])
     expect(await path()).toBe("manager approved > finance approved > payment open > running")
-    expect(await api.respond({ stepId, check: "payment", decision: "approve" })).toMatchObject({ state: "approved" })
+    expect(await api.respondForCheck({ stepId, check: "payment", decision: "approve" })).toMatchObject({
+      state: "approved"
+    })
   })
 
   it("is never paid without finance while the limit can't be read", async () => {
     const { api, as, given, after, events } = setup(flows)
     given.conditions.overLimit = new Error("The ledger is down.")
     const started = await api.start(record, as("dana"))
-    await api.approve({ stepId: stepOf(started) }, as("meg"))
+    await api.respond({ decision: "approve", stepId: stepOf(started) }, as("meg"))
     await after(60 * 60)
-    expect(pathOf(await api.get(record, as("ada")))).toBe("manager approved > running")
+    expect(pathOf(await api.getLatest(record, as("ada")))).toBe("manager approved > running")
     expect(events("run.blocked")).toMatchObject([{ data: { blockedBy: { condition: "overLimit" } } }])
     given.conditions.overLimit = true
     await after(60 * 60)
-    expect(pathOf(await api.get(record, as("ada")))).toBe("manager approved > finance open > running")
+    expect(pathOf(await api.getLatest(record, as("ada")))).toBe("manager approved > finance open > running")
   })
 })
 
 async function refusalCode(call: Promise<unknown>): Promise<unknown> {
   return (await refusal(call)).code
-}
-
-function shown({ viewer: { author } }: { viewer: { author: { type: string; id?: string | undefined } | null } }) {
-  return { type: "external" as const, id: author?.id ?? "" }
 }

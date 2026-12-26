@@ -19,8 +19,22 @@ import {
 import type { AssignmentRow, StepRow } from "./schema.js"
 import { partyOfAuthor } from "./updateRun.js"
 
-/** Who a page would say it's responding as, which every write from a page sends back. */
-export type ShownAuthor = { type: "user"; userId: string } | { type: "external"; id: string }
+/** Who a page would say it's responding as, as its read's `viewer.author` had it. */
+export type ShownAuthor =
+  | {
+      /** `user`: a signed-in user. */
+      type: "user"
+      /** Their id. */
+      userId: string
+    }
+  | {
+      /** `external`: someone without an account whom a link was made for. */
+      type: "external"
+      /** What the app calls them. */
+      name: string
+      /** Tells them apart from others on the same record. It never shows the address the app knows them by. */
+      id: string
+    }
 
 /** Who makes a call about one record: a user, someone a link was made for, or whoever server code names. */
 export type Caller = {
@@ -76,8 +90,16 @@ export async function identifyCaller(context: Context, ref: SubjectRef): Promise
 }
 
 /** An id that stands for a person's own, which can be their address, so a page never holds it. */
-export async function shownIdOf(ref: SubjectRef, personId: string): Promise<string> {
+async function shownIdOf(ref: SubjectRef, personId: string): Promise<string> {
   return hashOf(["workflows", ref.subjectType, ref.subjectId, personId])
+}
+
+/** Who a page is told the caller would respond as, or `null` for someone a step can't ask. */
+export async function shownAuthorOf({ author, party }: Caller, ref: SubjectRef): Promise<ShownAuthor | null> {
+  if (author?.type === "external" && party.personId !== null) {
+    return { type: author.type, name: author.name, id: await shownIdOf(ref, party.personId) }
+  }
+  return author?.type === "user" ? author : null
 }
 
 /** Refuses a write from a page that showed someone else, or that nobody known makes. */

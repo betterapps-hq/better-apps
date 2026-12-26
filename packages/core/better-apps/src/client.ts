@@ -194,12 +194,7 @@ interface Sent {
   body: string | null
 }
 
-function describeCall(action: string, input: unknown, http: ActionHttp | undefined): Sent {
-  const json = { "content-type": "application/json" }
-  if (!http) {
-    const body = input === undefined ? "" : JSON.stringify(input)
-    return { method: "POST", path: `/${encodeURIComponent(action)}`, headers: json, body }
-  }
+function describeCall(input: unknown, http: ActionHttp): Sent {
   const fields = new Map(Object.entries(input ?? {}).filter(([, value]) => value !== undefined))
   const take = (field: string) => {
     const value: unknown = fields.get(field)
@@ -230,7 +225,7 @@ function describeCall(action: string, input: unknown, http: ActionHttp | undefin
   }
   if (http.method !== "GET" && http.method !== "DELETE") {
     const body = JSON.stringify(Object.fromEntries(fields))
-    return { method: http.method, path, headers: { ...json, ...headers }, body }
+    return { method: http.method, path, headers: { "content-type": "application/json", ...headers }, body }
   }
   const query = new URLSearchParams()
   for (const [field, value] of fields) {
@@ -241,6 +236,21 @@ function describeCall(action: string, input: unknown, http: ActionHttp | undefin
   // Older browsers have no `query.size`, and would send the call without its query.
   const search = query.toString()
   return { method: http.method, path: search ? `${path}?${search}` : path, headers, body: null }
+}
+
+/** Where a call is. An app that doesn't check its types can leave a feature's addresses out, so this says so. */
+function addressOf(http: ClientOptions["http"], feature: string, action: string): ActionHttp {
+  const own = http && Object.hasOwn(http, feature) ? http[feature] : undefined
+  if (!own) {
+    throw new Error(
+      `The client doesn't have the addresses of "${feature}". Pass them to createBetterAppsClient, such as { http: { ${feature}: ${feature}Http } }.`
+    )
+  }
+  const found = Object.hasOwn(own, action) ? own[action] : undefined
+  if (!found) {
+    throw new Error(`"${feature}" has no "${action}" action that browsers can call.`)
+  }
+  return found
 }
 
 /**
@@ -254,8 +264,7 @@ export function createBetterAppsClient<App = BetterApp>(
   const baseURL = (options.baseURL ?? "").replace(/\/+$/, "")
   const basePath = `/${(options.basePath ?? "/api/apps").replace(/^\/+|\/+$/g, "")}`.replace(/^\/$/, "")
   const call = async (feature: string, action: string, input?: unknown, { signal }: CallOptions = {}) => {
-    const own = options.http && Object.hasOwn(options.http, feature) ? options.http[feature] : undefined
-    const sent = describeCall(action, input, own && Object.hasOwn(own, action) ? own[action] : undefined)
+    const sent = describeCall(input, addressOf(options.http, feature, action))
     const aborted = () =>
       new BetterAppsClientError("ABORTED", "The call was cancelled.", { status: 0, cause: signal?.reason })
     let headers: Headers

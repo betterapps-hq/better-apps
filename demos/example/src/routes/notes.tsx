@@ -38,7 +38,7 @@ interface ErrorBody {
 
 /** Adds a note through the feature's HTTP route, and returns the reason when it fails. */
 async function addNote(text: string): Promise<string | null> {
-  const response = await fetch("/api/apps/notes/add", {
+  const response = await fetch("/api/apps/notes", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text })

@@ -5,10 +5,10 @@ import { WorkflowsError, refuseInput } from "./errors.js"
 import type { EventFlow } from "./events.js"
 import { definitionOfRow, findProblems, problemsOf } from "./findFlow.js"
 import { inputs } from "./inputs.js"
-import { jsonBytes } from "./json.js"
+import { jsonBytes, sortedJson } from "./json.js"
 import { limits } from "./limits.js"
 import type { Context, Engine } from "./loadRun.js"
-import type { CreateFlowInput, FlowRef, UpdateFlowInput } from "./options.js"
+import type { CreateFlowInput, FlowOrg, FlowRef, RemoveFlowInput, UpdateFlowInput } from "./options.js"
 import { requireOrgManager, runHook } from "./rules.js"
 import { flowModel, type Definition, type FlowRow } from "./schema.js"
 
@@ -17,6 +17,7 @@ const maxAttempts = 10
 
 /** A flow an organization made, without its steps. */
 export type OrganizationFlowSummary = {
+  /** What other calls take as the `flow`. */
   key: string
   name: string
   /** The kinds of records that can use it. */
@@ -88,14 +89,17 @@ function columnsOf({ name, ...definition }: Definition): Pick<FlowRow, "name" | 
   return { name, definition }
 }
 
-export async function createFlow(config: Config, context: Context, input: CreateFlowInput): Promise<OrganizationFlow> {
+/** What reading or saving one flow answers. */
+export type FlowAnswer = { flow: OrganizationFlow }
+
+export async function createFlow(config: Config, context: Context, input: CreateFlowInput): Promise<FlowAnswer> {
   const orgId = await requireOrgManager(config, context, input.orgId)
   const { key } = input
   if (!isFlowKey(key)) {
     refuseInput("A flow's key must be lowercase words joined by hyphens, each starting with a letter.")
   }
   if (config.flows.has(key)) {
-    throw new WorkflowsError("CONFLICT", `The app already has a "${key}" flow. Choose another key.`)
+    throw new WorkflowsError("TAKEN", `The app already has a "${key}" flow. Choose another key.`)
   }
   const changed = await runHook(
     config.options.hooks?.before?.createFlow,
@@ -106,7 +110,7 @@ export async function createFlow(config: Config, context: Context, input: Create
   requireSound(config, context, subjectTypes, definition)
   if ((await context.db.count({ model: flowModel, where: [{ field: "orgId", value: orgId }] })) >= limits.orgFlows) {
     throw new WorkflowsError(
-      "CONFLICT",
+      "LIMIT_EXCEEDED",
       `An organization can have up to ${limits.orgFlows} flows. Remove one to make another.`
     )
   }
@@ -124,11 +128,11 @@ export async function createFlow(config: Config, context: Context, input: Create
     await context.db.batch([{ type: "create", model: flowModel, data: row }])
   } catch (error) {
     if (await context.db.findOne({ model: flowModel, where: byKey(orgId, key) })) {
-      throw new WorkflowsError("CONFLICT", `You already have a "${key}" flow. Choose another key.`, { cause: error })
+      throw new WorkflowsError("TAKEN", `You already have a "${key}" flow. Choose another key.`, { cause: error })
     }
     throw error
   }
-  return describe(config, context, row)
+  return { flow: describe(config, context, row) }
 }
 
 /**
@@ -163,9 +167,15 @@ export async function changeFlow(
   throw new WorkflowsError("CONFLICT", "Too many people changed this at once. Try again.")
 }
 
-export async function updateFlow(config: Config, context: Context, input: UpdateFlowInput): Promise<OrganizationFlow> {
+/** Whether changes leave a flow as it is, whatever order its fields come in. */
+function isUnchanged(row: FlowRow, changes: Partial<FlowRow>): boolean {
+  return sortedJson({ ...row, ...changes }) === sortedJson(row)
+}
+
+/** Changes what the input names about a flow. What's the same already is neither saved nor told to anyone. */
+export async function updateFlow(config: Config, context: Context, input: UpdateFlowInput): Promise<FlowAnswer> {
   const orgId = await requireOrgManager(config, context, input.orgId)
-  const { key, ifVersion } = input
+  const { flow: key, ifVersion } = input
   const requireVersion = ({ version }: FlowRow) => {
     if (ifVersion !== undefined && ifVersion !== version) {
       throw changedSince()
@@ -177,9 +187,6 @@ export async function updateFlow(config: Config, context: Context, input: Update
     { input, author: context.author, context },
     inputs.updateFlow
   )
-  if (subjectTypes === undefined && definition === undefined && enabled === undefined) {
-    refuseInput("Say what to change: the `definition`, `subjectTypes` or `enabled`.")
-  }
   const changed = await changeFlow(
     context,
     async () => requireFlow(context, orgId, key),
@@ -189,27 +196,24 @@ export async function updateFlow(config: Config, context: Context, input: Update
       if (subjectTypes !== undefined || definition !== undefined) {
         requireSound(config, context, subjectTypes ?? row.subjectTypes, definition ?? definitionOfRow(row))
       }
-      return {
+      const changes = {
         ...(definition === undefined ? {} : columnsOf(definition)),
         ...(subjectTypes === undefined ? {} : { subjectTypes: [...new Set(subjectTypes)] }),
         ...(enabled === undefined ? {} : { enabled })
       }
+      return isUnchanged(row, changes) ? null : changes
     }
   )
   if (!changed) {
     throw new WorkflowsError("NOT_FOUND", "That flow doesn't exist.")
   }
-  return describe(config, context, changed)
+  return { flow: describe(config, context, changed) }
 }
 
-/** Removes a flow, and returns it as it was. Its runs keep going, and their approvals stand. */
-export async function removeFlow(
-  config: Config,
-  context: Context,
-  input: FlowRef & { ifVersion?: number | undefined }
-): Promise<OrganizationFlow> {
+/** Removes a flow. Its runs keep going, and their approvals stand. */
+export async function removeFlow(config: Config, context: Context, input: RemoveFlowInput): Promise<void> {
   const orgId = await requireOrgManager(config, context, input.orgId)
-  const row = await requireFlow(context, orgId, input.key)
+  const row = await requireFlow(context, orgId, input.flow)
   if (input.ifVersion !== undefined && input.ifVersion !== row.version) {
     throw changedSince()
   }
@@ -222,21 +226,22 @@ export async function removeFlow(
     ]
   })
   if (removed === 0) {
+    // Someone else has removed it in the meantime, or has changed it.
+    await requireFlow(context, orgId, row.key)
     throw changedSince()
   }
   context.emit("flow.removed", { flow: eventFlow(row) })
-  return describe(config, context, row)
 }
 
-export async function getFlow(config: Config, context: Context, input: FlowRef): Promise<OrganizationFlow> {
+export async function getFlow(config: Config, context: Context, input: FlowRef): Promise<FlowAnswer> {
   const orgId = await requireOrgManager(config, context, input.orgId)
-  return describe(config, context, await requireFlow(context, orgId, input.key))
+  return { flow: describe(config, context, await requireFlow(context, orgId, input.flow)) }
 }
 
 export async function listFlows(
   config: Config,
   context: Context,
-  input: { orgId?: string | null | undefined } | undefined
+  input: FlowOrg | undefined
 ): Promise<{ flows: OrganizationFlowSummary[] }> {
   const orgId = await requireOrgManager(config, context, input?.orgId)
   const rows = await context.db.findMany<FlowRow>({

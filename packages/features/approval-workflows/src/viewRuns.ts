@@ -1,6 +1,15 @@
-import type { Author, IdentityUser, SubjectRef } from "better-apps"
+import type { Anchor } from "@better-apps/anchors"
+import type { IdentityUser } from "better-apps"
 import { runInfo, stepInfo } from "./appCode.js"
-import { canRespondHere, identifyCallers, rolesIn, rowsAsking, shownIdOf, type Caller } from "./caller.js"
+import {
+  canRespondHere,
+  identifyCallers,
+  rolesIn,
+  rowsAsking,
+  shownAuthorOf,
+  type Caller,
+  type ShownAuthor
+} from "./caller.js"
 import type { Config } from "./config.js"
 import { metRequirements } from "./countStep.js"
 import { isEndedByDeadline } from "./deadlines.js"
@@ -49,22 +58,31 @@ export type RunResponse = {
   id: string
   /** `null` for a check. */
   person: RunPerson | null
+  /** The check that responded, or `null` for a person. */
   check: string | null
+  /** `changes` asked for changes, and `abstain` counted neither for nor against. */
   decision: Decision
+  /** Why, in their own words. */
   note: string | null
+  /** The facts they gave for a condition on a route to read. */
   data: Record<string, unknown> | null
   createdAt: Date
 }
 
 /** One time a step opened, or was passed over. */
 export type RunStep = {
-  /** What `approve` and the others take as the `stepId`. */
+  /** What `respond` and the others take as the `stepId`. */
   id: string
+  /** The step's key in the flow, which a run can come to more than once. */
   key: string
+  /** What people see. */
   name: string
+  /** `passedOver` when there was nobody to ask, and `cancelled` when it closed before it was decided. */
   state: StepState
   openedAt: Date
+  /** `null` while it's open. */
   endedAt: Date | null
+  /** Its deadline, or `null` without one. */
   dueAt: Date | null
   /** The step it led to, or how it ended the run. */
   ledTo: string | null
@@ -83,18 +101,23 @@ export type WorkflowRun = {
   subjectId: string
   /** The part of the record it's for, or `null` for the whole record. */
   spot: string | null
-  /** Where to draw its pin, as `useAnchorPosition` takes it. All `null` without one. */
-  anchorKind: string | null
-  anchor: unknown
-  anchorVersion: string | null
+  /** The spot it's pinned to, as `start` takes it, or `null` for the whole record. */
+  anchor: Anchor | null
+  /** The flow's key. */
   flow: string
   /** The flow's name. */
   name: string
+  /** `lapsed` once an approval has run out. */
   state: RunState
+  /** The app's name for what's being approved, such as a revision's id. */
   version: string | null
+  /** What people see the run called. */
   title: string | null
+  /** What the runs started together have in common, or `null` for one started on its own. */
   batch: string | null
+  /** The facts it carries. `null` when it has none, or the caller can't see the whole run. */
   data: Record<string, unknown> | null
+  /** `null` when the app started it for nobody, or the caller can't see who did. */
   starter: RunPerson | null
   /** The step it's at, when the caller can see it. */
   step: RunStep | null
@@ -105,18 +128,21 @@ export type WorkflowRun = {
   /** Why it needs one, for admins. */
   blockedBy: BlockedBy | null
   startedAt: Date
+  /** When it was approved or rejected. `null` while it's running, and for one that was cancelled. */
   decidedAt: Date | null
+  /** When its approval runs out, or `null` when it doesn't. */
   validUntil: Date | null
 }
 
 /** What the caller can do with a record's run. */
 export type RunViewer = {
-  /** Who they'd respond as, or `null` when they can't. The hooks send it back with every write. */
-  author: Author | null
+  /** Who they'd respond as, or `null` when they can't. Send it back as `Shown-Author` with each response. */
+  author: ShownAuthor | null
   /** Whether they can start a run now. Never while one is open. */
   canStart: boolean
   /** Whether the open step waits on them. */
   canRespond: boolean
+  /** Whether they're an admin, who can put the run right. */
   canManage: boolean
   /** What they've said at the open step. */
   response: RunResponse | null
@@ -429,9 +455,7 @@ async function describeRun(
     subjectType: run.subjectType,
     subjectId: run.subjectId,
     spot: run.spot || null,
-    anchorKind: run.anchorKind,
-    anchor: run.anchor,
-    anchorVersion: run.anchorVersion,
+    anchor: run.anchorKind === null ? null : { kind: run.anchorKind, value: run.anchor, version: run.anchorVersion },
     flow: run.flow,
     name: run.definition.name,
     state: stateNow(run, context.now),
@@ -456,12 +480,6 @@ export function stateNow({ state, validUntil }: Pick<RunRow, "state" | "validUnt
 }
 
 /** The author a page shows, whose id stands for a person's own. */
-async function shownAuthor({ author, party }: Caller, ref: SubjectRef): Promise<Author | null> {
-  return author?.type === "external" && party.personId !== null
-    ? { type: "external", name: author.name, id: await shownIdOf(ref, party.personId) }
-    : author
-}
-
 async function viewerOf(
   config: Config,
   context: Context,
@@ -478,7 +496,7 @@ async function viewerOf(
     (await canRespondHere(config, seen, open.step, caller)) &&
     !(await isEndedByDeadline(context.identity, open, context.now))
   return {
-    author: context.trusted ? null : await shownAuthor(caller, run),
+    author: context.trusted ? null : await shownAuthorOf(caller, run),
     canStart: isStartable && (await canStart(config, context, run)),
     canRespond: isWaiting,
     canManage: level === "manage",

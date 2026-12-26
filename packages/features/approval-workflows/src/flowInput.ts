@@ -55,7 +55,7 @@ const step = z.strictObject({
 })
 
 /** A flow an organization writes. It's the shape of one in code, without a `data` schema. */
-export const definitionInput: z.ZodType<Definition> = z.strictObject({
+export const definitionInput: z.ZodType<Definition, Definition> = z.strictObject({
   name,
   steps: z.array(step),
   detours: z.array(step.extend({ on: on.extend({ approve: routes }) })).optional(),

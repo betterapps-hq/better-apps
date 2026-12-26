@@ -5,6 +5,7 @@ import { refuseInput } from "./errors.js"
 import { describeRows, findVisible, type HistoryEntry } from "./history.js"
 import { limits } from "./limits.js"
 import { findIn, type Context } from "./loadRun.js"
+import type { PageInput, When } from "./options.js"
 import { requireOrgManager } from "./rules.js"
 import { logModel, runModel, type LogRow, type RunRow } from "./schema.js"
 import { seeRuns, type SeenRun, type WorkflowRun } from "./viewRuns.js"
@@ -21,17 +22,14 @@ export type OrganizationHistoryPage = {
   cursor: string | null
 }
 
-/** The input of `organizationHistory`. Dates arrive from a browser as ISO strings. */
-export type OrganizationHistoryInput = {
+/** The input of `organizationHistory`. */
+export type OrganizationHistoryInput<Time = When> = PageInput & {
   /** The first moment to include. */
-  from?: Date | undefined
+  from?: Time | undefined
   /** The first moment after it to leave out. */
-  to?: Date | undefined
+  to?: Time | undefined
   /** The organization, for server code. */
   orgId?: string | null | undefined
-  cursor?: string | undefined
-  /** 20 by default, at most 50. */
-  limit?: number | undefined
 }
 
 /** What the rows sort by. Those of one change share a time, so the run and its own number put them in order. */
@@ -57,7 +55,7 @@ function describeSubject({ id, subjectType, subjectId, spot, flow, definition, v
 export async function organizationHistory(
   config: Config,
   context: Context,
-  input: OrganizationHistoryInput = {}
+  input: OrganizationHistoryInput<Date> = {}
 ): Promise<OrganizationHistoryPage> {
   const { from, to, cursor, limit = limits.page } = input
   const orgId = await requireOrgManager(config, context, input.orgId)

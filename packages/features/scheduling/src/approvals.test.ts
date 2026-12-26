@@ -21,9 +21,9 @@ function clinic() {
     const { booking } = await app.api.scheduling.getBooking({ bookingId })
     const record = { subjectType: "scheduling.booking", subjectId: bookingId, flow: "appointment" } as const
     if (booking.requestId === null) {
-      const { run } = await app.api.workflows.get(record)
+      const { run } = await app.api.workflows.getLatest(record)
       if (run?.state === "running") {
-        await app.api.workflows.cancel({ id: run.id })
+        await app.api.workflows.cancel({ runId: run.id })
       }
       return
     }
@@ -79,7 +79,11 @@ function clinic() {
     ]
   })
   const openRun = async (subjectId: string) => {
-    const { run } = await app.api.workflows.get({ subjectType: "scheduling.booking", subjectId, flow: "appointment" })
+    const { run } = await app.api.workflows.getLatest({
+      subjectType: "scheduling.booking",
+      subjectId,
+      flow: "appointment"
+    })
     return run?.state === "running" ? run : null
   }
   return { app, api: app.api.scheduling, as: (id: string) => ({ actor: identity.actor(id) }), errors, openRun }
@@ -96,7 +100,7 @@ async function asked() {
   /** What Priya says to the step that's open. */
   const say = async (word: "approve" | "reject") => {
     const run = await test.openRun(bookingId)
-    await test.app.api.workflows[word]({ stepId: run!.step!.id }, test.as("priya"))
+    await test.app.api.workflows.respond({ stepId: run!.step!.id, decision: word }, test.as("priya"))
     await test.app.deliverEvents()
   }
   const current = async () => (await test.api.getBooking(ref, guest)).booking
@@ -124,7 +128,9 @@ describe.skipIf(!isSqlite)("an appointment that needs an approval", () => {
     const { requestId } = await current()
     expect(requestId).not.toBe(booking.requestId)
     expect(await openRun(ref.bookingId)).toMatchObject({ id: before!.id, version: requestId })
-    expect(await refusal(app.api.workflows.approve({ stepId: before!.step!.id }, as("priya")))).toBe("CONFLICT")
+    expect(
+      await refusal(app.api.workflows.respond({ stepId: before!.step!.id, decision: "approve" }, as("priya")))
+    ).toBe("CLOSED")
     await say("approve")
     expect((await current()).status).toBe("confirmed")
     expect(errors).toEqual([])

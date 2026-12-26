@@ -1,10 +1,16 @@
 import type { StandardSchemaV1 } from "better-apps"
 
 /** How many must approve: a number, everyone, more than half, or a share such as two thirds. */
-export type Count = number | "all" | "majority" | { share: number }
+export type Count = number | "all" | "majority" | Share
 
 /** The fewest who must vote before a vote is won or lost. */
-export type Quorum = number | "majority" | { share: number }
+export type Quorum = number | "majority" | Share
+
+/** A part of the people asked. */
+type Share = {
+  /** A fraction, such as `0.5` for half. */
+  share: number
+}
 
 /** How a vote is counted. */
 export type VoteOptions = {
@@ -17,7 +23,23 @@ export type VoteOptions = {
 }
 
 /** Someone to ask: a user, or a person without an account. */
-export type Person = { userId: string } | { name: string; email: string } | { name: string; id: string }
+export type Person =
+  | {
+      /** A user's id. */
+      userId: string
+    }
+  | {
+      /** What people see. */
+      name: string
+      /** The address they're known by, for a person without an account. */
+      email: string
+    }
+  | {
+      /** What people see. */
+      name: string
+      /** What the app knows them by, for a person without an account or an email address. */
+      id: string
+    }
 
 type RequirementBase = {
   /** Names the requirement. The word it already has, such as `legal`, by default. */
@@ -27,7 +49,10 @@ type RequirementBase = {
 }
 
 /** A requirement that a program meets. */
-export type CheckRequirement = RequirementBase & { check: string }
+export type CheckRequirement = RequirementBase & {
+  /** The check, as the app names it, such as `brand`. */
+  check: string
+}
 
 /** A requirement that people meet. */
 export type PeopleRequirement = RequirementBase & {
@@ -35,7 +60,28 @@ export type PeopleRequirement = RequirementBase & {
   count?: Count | undefined
   /** Makes a rejection a vote against, instead of ending the step. */
   vote?: true | VoteOptions | undefined
-} & ({ chosen: string } | { group: string } | { role: string } | { people: readonly Person[] } | { starter: true })
+} & (
+    | {
+        /** Whoever starts the run chooses them, in `approvers` under this name. */
+        chosen: string
+      }
+    | {
+        /** A group the app names. */
+        group: string
+      }
+    | {
+        /** Everyone in the organization with this role. */
+        role: string
+      }
+    | {
+        /** These people. */
+        people: readonly Person[]
+      }
+    | {
+        /** Whoever started the run. */
+        starter: true
+      }
+  )
 
 /** Something a step needs before it's approved. */
 export type Requirement = CheckRequirement | PeopleRequirement
@@ -45,6 +91,7 @@ export type Outcome = "approve" | "reject" | "changes" | "overdue"
 
 /** Where an outcome leads: another step's key, `approved` or `rejected`. */
 export type Route = {
+  /** The key of a step, or `approved` or `rejected` to end the run. */
   to: string
   /** A condition. The route is only taken when it says `true`. */
   when?: string | undefined
@@ -57,19 +104,25 @@ export type Routes = string | Route | readonly (string | Route)[]
 
 /** When a step is overdue, in seconds. */
 export type Deadline = {
+  /** Seconds from when the step opens until it's due, such as `432000` for 5 days. */
   dueAfter: number
+  /** Seconds before the deadline to remind people. */
   remindBefore?: number | undefined
+  /** Seconds between reminders after the deadline. */
   remindEvery?: number | undefined
 }
 
 /** One step of a flow. */
 export type Step = {
+  /** Names the step in the flow, such as `legal`. */
   key: string
   /** What people see. The key, by default. */
   name?: string | undefined
+  /** What it needs before it's approved: all of these. */
   requires: readonly Requirement[]
   /** Where each outcome leads, when it isn't the usual place. */
   on?: { readonly [O in Outcome]?: Routes | undefined } | undefined
+  /** When it's due, with every length in seconds. Never, by default. */
   deadline?: Deadline | undefined
   /** Whether the people here make the changes, so a new version doesn't interrupt them. Such a step can't have a check. */
   revises?: boolean | undefined
@@ -82,13 +135,15 @@ export type Detour = Step & { on: { approve: Routes } }
 
 /** How long an approval lasts, in seconds. */
 export type Validity = {
+  /** Seconds an approval lasts from when it's given. */
   for: number
-  /** How long before it runs out to say so, with `run.lapsing`. */
+  /** Seconds before it runs out to say so, with `run.lapsing`. */
   remindBefore?: number | undefined
 }
 
 /** The steps a record goes through before it's approved. */
 export type Flow = {
+  /** What people see. */
   name: string
   /** What happens when everyone approves, in order. */
   steps: readonly Step[]
@@ -100,7 +155,7 @@ export type Flow = {
   separate?: boolean | undefined
   /** Keeps a run at its step when the record changes, instead of sending it back to the first. */
   keepPlace?: boolean | undefined
-  /** How long an approval lasts. For ever, by default. */
+  /** How long an approval lasts, in seconds. Forever, by default. */
   valid?: Validity | undefined
 }
 

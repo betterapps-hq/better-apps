@@ -5,6 +5,7 @@ import { z } from "zod"
 // With its extension, because generating the schema loads this file in Node without a bundler.
 import { pageSubject } from "../subjects.ts"
 import type { PageRooms } from "./rooms"
+import { textsHttp } from "./textsHttp.ts"
 
 /** Where this app takes the WebSockets of rooms that run in it. */
 export const roomPath = "/api/apps/texts/rooms"
@@ -48,6 +49,7 @@ export function pageTexts(options: TextOptions) {
   return defineFeature({
     id: "texts",
     usesSubjects: ["page"],
+    http: textsHttp,
     actions: {
       /** Checks what the caller may do with a page, and returns how to connect to its text. */
       open: defineAction({
