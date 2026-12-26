@@ -2,6 +2,7 @@
 /** Questions that open to their answers. Phones start with all but the ones marked `open` closed. */
 import Minus from "@lucide/astro/icons/minus"
 import Plus from "@lucide/astro/icons/plus"
+import foldAnswers from "../../scripts/inline/fold-answers.js?raw"
 
 interface Props {
   title: string
@@ -26,14 +27,7 @@ const { title, questions } = Astro.props
     ))}
   </div>
 </section>
-<script is:inline>
-  // Runs as soon as the list exists, so nothing moves after it has been drawn.
-  if (matchMedia("(width < 720px)").matches) {
-    for (const answer of document.querySelectorAll("[data-answers] details:not([data-stays-open])")) {
-      answer.open = false
-    }
-  }
-</script>
+<script is:inline set:html={foldAnswers} />
 
 <style>
   section {

@@ -4,6 +4,7 @@ import Footer from "../components/site/Footer.astro"
 import Header from "../components/site/Header.astro"
 import Later from "../components/site/Later.astro"
 import { type StructuredData, toScript } from "../lib/structured-data.ts"
+import pausedMotion from "../scripts/inline/paused-motion.js?raw"
 import "../styles/global.css"
 
 interface Props {
@@ -52,16 +53,7 @@ const picture = new URL("/share.jpg", Astro.site)
     <Font cssVariable="--font-text" preload />
     <Font cssVariable="--font-code" />
     <Font cssVariable="--font-flowers" />
-    <script is:inline>
-      // Runs before anything is drawn, so nothing moves for someone who paused it on another page.
-      try {
-        if (localStorage.getItem("motion") === "paused") {
-          document.documentElement.dataset.motion = "paused"
-        }
-      } catch {
-        // The browser blocks storage, so there's no choice to remember.
-      }
-    </script>
+    <script is:inline set:html={pausedMotion} />
   </head>
   <body>
     <a href="#content" class="skip-link">

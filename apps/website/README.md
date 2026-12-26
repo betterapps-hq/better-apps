@@ -64,6 +64,15 @@ and desktops. A score can drop a point or two by chance, so repeat a low one bef
 Measure the output of `build`, not `dev`. Give a new page a title of about 60 characters and a description under 160.
 Pass `facts` to `Page` to tell search engines where it belongs, or `unlisted` to keep it out of results.
 
+## What a page may load
+
+`security.csp` in `astro.config.ts` is the site's content security policy. A script only runs when the build has put its
+hash on the page's list. That happens by itself for scripts in `<script>` tags, and for the ones in
+`src/scripts/inline`, which run before a page is drawn. To load something from another site, or send something to it,
+add its address to the policy.
+
+The policy is only in built pages, so check a change to it with `build` and `preview`.
+
 ## Add a feature page
 
 1. Add the feature to `src/data/features.ts`. The menus, footer and install picker read it from there.

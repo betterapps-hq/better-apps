@@ -1,9 +1,18 @@
+import { createHash } from "node:crypto"
+import { readdirSync, readFileSync } from "node:fs"
 import cloudflare from "@astrojs/cloudflare"
 import sitemap from "@astrojs/sitemap"
 import { defineConfig, fontProviders } from "astro/config"
 
 const oneFile = (src: string, weight: string): { variants: [{ src: [string]; weight: string; style: "normal" }] } => ({
   variants: [{ src: [src], weight, style: "normal" }]
+})
+
+/** The scripts that pages carry as they are. Astro only knows the hashes of the ones it bundles. */
+const inlineScripts = new URL("./src/scripts/inline/", import.meta.url)
+const inlineHashes = readdirSync(inlineScripts).map((name) => {
+  const hash = createHash("sha256").update(readFileSync(new URL(name, inlineScripts)))
+  return `sha256-${hash.digest("base64")}` as const
 })
 
 export default defineConfig({
@@ -14,6 +23,23 @@ export default defineConfig({
   devToolbar: { enabled: false },
   // Each page carries its own styles, so it can be drawn without waiting for more files.
   build: { inlineStylesheets: "always" },
+  // What a page may load. A script only runs when its hash is on the list, so one that's slipped into a page doesn't.
+  security: {
+    csp: {
+      directives: [
+        "default-src 'self'",
+        "img-src 'self' data:",
+        "connect-src 'self' https://cloudflareinsights.com",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'"
+      ],
+      // Cloudflare adds the script that counts visits.
+      scriptDirective: { resources: ["'self'", "https://static.cloudflareinsights.com"], hashes: inlineHashes },
+      // The drawings are placed with style attributes, which can't be on a list of hashes.
+      styleDirective: { resources: ["'self'", "'unsafe-inline'"] }
+    }
+  },
   integrations: [sitemap()],
   // Lets the build turn drawings it made itself, such as the clouds, into pictures.
   image: { remotePatterns: [{ protocol: "data" }], dangerouslyProcessSVG: true },
