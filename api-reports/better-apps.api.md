@@ -492,9 +492,7 @@ export interface IdentityUser {
     emailVerified?: boolean | undefined;
     // (undocumented)
     id: string;
-    // (undocumented)
     image?: string | null | undefined;
-    // (undocumented)
     name: string | null;
 }
 
