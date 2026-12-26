@@ -327,6 +327,8 @@ describe("splitForAddress", () => {
     const pages = splitForAddress(long, "ids", 100)
     expect(pages.map((page) => page.length)).toEqual([3, 2])
     expect(pages.flat()).toEqual(long)
+    // An apostrophe takes three characters in a query.
+    expect(splitForAddress(["'".repeat(1500), "'".repeat(1500)], "ids", 100).map((page) => page.length)).toEqual([1, 1])
     expect(splitForAddress(["x".repeat(9000), "y"], "ids", 100).map((page) => page.length)).toEqual([1, 1])
   })
 })
