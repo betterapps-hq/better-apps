@@ -22,7 +22,7 @@ import {
   type LoadedEvent,
   type Placed
 } from "./load.js"
-import { minute, readLocalTime } from "./localTime.js"
+import { minute } from "./localTime.js"
 import { makeChange } from "./makeChange.js"
 import { aboutConfirmed, aboutEvent, statusBefore } from "./messages.js"
 import { isStillOpen, isWaitingForTime, refuse, refuseSeriesSettings } from "./notice.js"
@@ -46,6 +46,7 @@ import {
 import type { Overlap, ScheduledEvent, Viewer } from "./records.js"
 import { canManage, requireMembers, runHook } from "./rules.js"
 import { attendeeModel, type AttendeeRow, type EventRow, type EventSettings } from "./schema.js"
+import { readStart } from "./seriesStart.js"
 import { overlapsOfResources } from "./settleResources.js"
 import { setTimer } from "./timers.js"
 import { toEndedBy, toEvent, toHost } from "./views.js"
@@ -110,13 +111,6 @@ async function changeOpened<Input extends { eventId: string }>(
 const hasStarted = ({ startTime }: EventRow, now: Date) => startTime <= now
 
 /** The start someone typed, as a moment. Local time is read in the event's own zone. */
-export function readStart(startTime: Date | string, timeZone: string): Date {
-  return startTime instanceof Date
-    ? startTime
-    : (readLocalTime(startTime, timeZone) ??
-        refuseInput("That time doesn't exist on that day, since the clocks change.", ["startTime"]))
-}
-
 /** Everyone to tell about an event: who's in it, who was asked to come, and whoever a host asks for another time. */
 async function readEveryone(engine: Engine, loaded: LoadedEvent, isEnding = false): Promise<Placed[]> {
   const people = await loadPeople(engine, loaded, undefined, { isEnding })

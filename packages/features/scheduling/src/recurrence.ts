@@ -59,6 +59,9 @@ export type Repeat = {
 /** A day the rule gives, and the moment it starts. */
 export type Planned = { date: string; startTime: Date }
 
+/** Which of its days: after one and up to another, and never more than `most`. */
+export type DateRange = { after?: string; to?: string | null | undefined; most: number }
+
 const isPart = (name: string): name is PartName => (partNames as readonly string[]).includes(name)
 
 /** The last day a rule can give, or `null` when it doesn't say. */
@@ -143,7 +146,7 @@ const minutesIn = (startTime: string) => minutesOf(startTime.slice(11)) ?? 0
  */
 export function plannedDates(
   { recurrence, startTime, timeZone, excludedDates }: Repeat,
-  { after = "", to = null, most }: { after?: string; to?: string | null; most: number }
+  { after = "", to = null, most }: DateRange
 ): Planned[] {
   const rule = ruleOf(recurrence)
   const until = untilOf(rule)
