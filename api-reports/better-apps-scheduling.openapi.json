@@ -2756,17 +2756,29 @@
             "in": "query",
             "description": "Only who gave one of these answers, for hosts and managers. `none`, on its own, finds whoever hasn't answered an invitation, or the offer of a place from the waitlist. With a `status` of `invited`, it's only the invitations.",
             "schema": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "none",
-                  "yes",
-                  "no",
-                  "maybe"
-                ]
-              },
-              "maxItems": 100
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "const": "none"
+                  },
+                  "minItems": 1,
+                  "maxItems": 1
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "yes",
+                      "no",
+                      "maybe"
+                    ]
+                  },
+                  "maxItems": 100
+                }
+              ]
             }
           },
           {
@@ -4012,17 +4024,29 @@
             "in": "query",
             "description": "Only who gave one of these answers about its next date. `none`, on its own, finds whoever hasn't answered an invitation, or the offer of a place from the waitlist. With a `status` of `invited`, it's only the invitations.",
             "schema": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "none",
-                  "yes",
-                  "no",
-                  "maybe"
-                ]
-              },
-              "maxItems": 100
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "const": "none"
+                  },
+                  "minItems": 1,
+                  "maxItems": 1
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "yes",
+                      "no",
+                      "maybe"
+                    ]
+                  },
+                  "maxItems": 100
+                }
+              ]
             }
           },
           {
@@ -4512,17 +4536,29 @@
             "in": "query",
             "description": "Only bookings with one of these answers. `none`, on its own, finds the ones without an answer: invitations, and places offered from the waitlist, also when those were cancelled since. With a `status` of `invited`, it's only the invitations that still wait for an answer.",
             "schema": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "none",
-                  "yes",
-                  "no",
-                  "maybe"
-                ]
-              },
-              "maxItems": 100
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "const": "none"
+                  },
+                  "minItems": 1,
+                  "maxItems": 1
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "yes",
+                      "no",
+                      "maybe"
+                    ]
+                  },
+                  "maxItems": 100
+                }
+              ]
             }
           },
           {

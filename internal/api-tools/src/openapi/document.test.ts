@@ -87,6 +87,17 @@ describe("a feature's document", () => {
       { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 50 } },
       { name: "color", in: "query", schema: { type: "array", items: color, maxItems: 2 } },
       {
+        name: "place",
+        in: "query",
+        description: "Only the ones for one of these places. `none`, on its own, finds the ones without.",
+        schema: {
+          anyOf: [
+            { type: "array", items: { type: "string", const: "none" }, minItems: 1, maxItems: 1 },
+            { type: "array", items: { type: "string", enum: ["home", "work"] }, maxItems: 5 }
+          ]
+        }
+      },
+      {
         name: "data",
         in: "query",
         content: json({ type: "object", propertyNames: { type: "string" }, additionalProperties: { type: "string" } })

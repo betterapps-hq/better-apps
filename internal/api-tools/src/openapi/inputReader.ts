@@ -1,7 +1,7 @@
 // Reads what a call takes from its schema, with what the doc comments on its TypeScript type say about each field.
 import type { StandardSchemaV1 } from "better-apps"
 import type { Checker, Type } from "typescript/sync"
-import { anyOf, tidy, type JsonSchema } from "./jsonSchema.ts"
+import { anyOf, textIn, textsOf, tidy, type JsonSchema } from "./jsonSchema.ts"
 import { describe, isOptional, itemsOf, optionsOf } from "./typeReader.ts"
 
 /** The part of a Standard Schema that says what it is as JSON Schema: https://standardschema.dev/json-schema. */
@@ -151,21 +151,41 @@ export function withoutFields(input: JsonSchema, placed: ReadonlySet<string>): J
   return shapes.some(({ properties }) => Object.keys(properties).length > 0) ? anyOf(shapes) : null
 }
 
-/** A field that an address repeats for each item, as the list it is. The call may also take one item by itself. */
+/** Whether one item, sent by itself, is a list that this allows already. */
+function covers({ items, minItems = 0 }: JsonSchema, item: JsonSchema): boolean {
+  if (typeof items !== "object" || minItems > 1) {
+    return false
+  }
+  const texts = textsOf(item)
+  const allowed = textsOf(items)
+  return texts && allowed
+    ? texts.every((text) => allowed.includes(text))
+    : JSON.stringify(items) === JSON.stringify(item)
+}
+
+/**
+ * A field that an address repeats for each item, as the list it is. The call may also take one item by itself, which
+ * arrives as a list of one. What only comes alone, such as a `none` next to a list of answers, stays apart.
+ */
 export function asList(schema: JsonSchema): JsonSchema {
   const { description, ...rest } = schema
   const choices = rest.anyOf ?? [rest]
-  const items = choices.flatMap((choice) =>
-    choice.type === "array"
-      ? (choice.prefixItems ?? (typeof choice.items === "object" ? [choice.items] : []))
-      : [choice]
-  )
-  const { minItems, maxItems } = choices.find((choice) => choice.type === "array" && !choice.prefixItems) ?? {}
+  const lists = choices
+    .filter(({ type }) => type === "array")
+    .map(({ type, items, prefixItems, ...limits }) =>
+      prefixItems
+        ? { type, items: anyOf(prefixItems), minItems: prefixItems.length, maxItems: prefixItems.length }
+        : { type, items, ...limits }
+    )
+  const alone = choices
+    .filter(({ type }) => type !== "array")
+    .flatMap((choice) => textsOf(choice)?.map((text) => textIn([text])) ?? [choice])
+    .filter((item) => !lists.some((list) => covers(list, item)))
   return {
     ...(description !== undefined && { description }),
-    type: "array",
-    items: anyOf(items),
-    ...(minItems !== undefined && { minItems }),
-    ...(maxItems !== undefined && { maxItems })
+    ...anyOf([
+      ...(alone.length > 0 ? [{ type: "array", items: anyOf(alone), minItems: 1, maxItems: 1 }] : []),
+      ...lists
+    ])
   }
 }

@@ -26,7 +26,7 @@ export interface JsonSchema {
 const isNull = (schema: JsonSchema) => schema.type === "null"
 
 /** The texts a schema allows when it only lists them, or `null`. */
-function textsOf({ type, const: only, enum: some, ...rest }: JsonSchema): unknown[] | null {
+export function textsOf({ type, const: only, enum: some, ...rest }: JsonSchema): unknown[] | null {
   if (type !== "string" || Object.keys(rest).length > 0) {
     return null
   }

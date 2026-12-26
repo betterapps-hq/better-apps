@@ -59,6 +59,8 @@ export type ListInput = {
   search?: string | undefined
   limit?: number | undefined
   color?: "red" | "blue" | ("red" | "blue")[] | undefined
+  /** Only the ones for one of these places. `none`, on its own, finds the ones without. */
+  place?: "home" | "work" | ("home" | "work")[] | "none" | undefined
   data?: Record<string, string> | undefined
 }
 
@@ -66,7 +68,7 @@ const none = async () => Promise.reject(new NotesError("NOT_FOUND"))
 const text = z.string().min(1).max(100)
 
 const http = {
-  listNotes: { method: "GET", path: "/notes", query: { limit: "number", color: "list", data: "json" } },
+  listNotes: { method: "GET", path: "/notes", query: { limit: "number", color: "list", place: "list", data: "json" } },
   createNote: {
     method: "POST",
     path: "/notes",
@@ -82,6 +84,7 @@ const http = {
 
 const noteId = z.object({ noteId: text })
 const color = z.enum(["red", "blue"])
+const place = z.enum(["home", "work"])
 
 export const notes = defineFeature({
   id: "notes",
@@ -99,6 +102,7 @@ export const notes = defineFeature({
           search: text.optional(),
           limit: z.number().int().min(1).max(50).optional(),
           color: z.union([color, z.array(color).max(2)]).optional(),
+          place: z.union([z.literal("none"), z.tuple([z.literal("none")]), place, z.array(place).max(5)]).optional(),
           data: z.record(z.string(), z.string()).optional()
         })
         .optional() as unknown as z.ZodType<ListInput | undefined, ListInput | undefined>,
