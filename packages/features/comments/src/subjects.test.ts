@@ -8,8 +8,8 @@ const onPage = { subjectType: "page", subjectId: "home" } as const
 describe("comment subject types", () => {
   it("lets whoever can see a thread see it and its comments", async () => {
     const { app, api, as, identity } = setup()
-    const open = await api.createThread({ ...onInvoice, body: "Open" }, as("bob"))
-    const staff = await api.createThread({ ...onInvoice, visibility: "staff", body: "Staff" }, as("ada"))
+    const open = await api.createThread({ ...onInvoice, comment: { body: "Open" } }, as("bob"))
+    const staff = await api.createThread({ ...onInvoice, visibility: "staff", comment: { body: "Staff" } }, as("ada"))
     const thread = (id: string) => ({ subjectType: commentSubjectTypes.thread, subjectId: id })
     const comment = (id: string) => ({ subjectType: commentSubjectTypes.comment, subjectId: id })
     const [bob, sam, gus] = [identity.actor("bob"), identity.actor("sam"), identity.actor("gus")]
@@ -34,7 +34,7 @@ describe("comment subject types", () => {
 
   it("stops treating a deleted comment as a record", async () => {
     const { app, api, as, identity } = setup()
-    const { thread, comment } = await api.createThread({ ...onInvoice, body: "First" }, as("bob"))
+    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "First" } }, as("bob"))
     await api.reply({ threadId: thread.id, body: "Second" }, as("bob"))
     await api.deleteComment({ commentId: comment.id }, as("bob"))
     const ref = { subjectType: commentSubjectTypes.comment, subjectId: comment.id }
@@ -49,8 +49,11 @@ describe("comment subject types", () => {
         page: { canComment: () => true, visibility: { staff: () => true } }
       }
     })
-    const open = await api.createThread({ ...onPage, body: "Hello" }, as("bob"))
-    const staff = await api.createThread({ ...onPage, visibility: "staff", body: "Hello staff" }, as("bob"))
+    const open = await api.createThread({ ...onPage, comment: { body: "Hello" } }, as("bob"))
+    const staff = await api.createThread(
+      { ...onPage, visibility: "staff", comment: { body: "Hello staff" } },
+      as("bob")
+    )
     const comment = (id: string) => ({ subjectType: commentSubjectTypes.comment, subjectId: id })
     expect(await app.subjects.isPublic(comment(open.comment.id))).toBe(true)
     expect(await app.subjects.canView(null, comment(open.comment.id))).toBe(true)
@@ -64,7 +67,10 @@ describe("comment subject types", () => {
 
   it("hides threads left behind when their subject moves to another organization", async () => {
     const { app, api, as, identity } = setup()
-    const { thread } = await api.createThread({ subjectType: "invoice", subjectId: "inv-2", body: "Acme's" }, as("bob"))
+    const { thread } = await api.createThread(
+      { subjectType: "invoice", subjectId: "inv-2", comment: { body: "Acme's" } },
+      as("bob")
+    )
     const ref = { subjectType: commentSubjectTypes.thread, subjectId: thread.id }
     invoices.set("inv-2", { orgId: "globex" })
     try {

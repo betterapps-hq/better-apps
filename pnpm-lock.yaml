@@ -717,6 +717,9 @@ importers:
       '@better-apps/attachments':
         specifier: workspace:*
         version: link:../../packages/features/attachments
+      '@better-apps/comments':
+        specifier: workspace:*
+        version: link:../../packages/features/comments
       '@better-apps/domains':
         specifier: workspace:*
         version: link:../../packages/features/domains

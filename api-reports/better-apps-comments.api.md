@@ -6,6 +6,7 @@
 
 import { ActionDefinition } from 'better-apps';
 import { Actor } from 'better-apps';
+import type { Anchor } from '@better-apps/anchors';
 import type { AnchorKind } from '@better-apps/anchors';
 import type { Author } from 'better-apps';
 import { BetterAppsError } from 'better-apps';
@@ -13,7 +14,6 @@ import { BetterAppsEvent } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import type { FieldAttribute } from 'better-apps';
-import { IdentityUser } from 'better-apps';
 import { MentionSource } from '@better-apps/mentions';
 import type { Share } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
@@ -22,6 +22,7 @@ import type { SubjectArgs } from 'better-apps';
 import { SubjectDefinition } from 'better-apps';
 import { SubjectGrants } from 'better-apps';
 import type { SubjectRef } from 'better-apps';
+import { UserProfile } from 'better-apps';
 
 // @public
 export interface AdditionalFields {
@@ -29,6 +30,13 @@ export interface AdditionalFields {
     comment?: Readonly<Record<string, FieldAttribute>> | undefined;
     // (undocumented)
     thread?: Readonly<Record<string, FieldAttribute>> | undefined;
+}
+
+// @public
+export interface AnchorInput<Kind extends string = string, Value = unknown> {
+    kind: Kind;
+    value: Value;
+    version?: string | null | undefined;
 }
 
 // @public
@@ -41,8 +49,9 @@ export interface BeforeHooks<Types extends CommentsTypes = CommentsTypes> {
     deleteComment?: Hook<CommentTarget> | undefined;
     // (undocumented)
     deleteThread?: Hook<ThreadTarget> | undefined;
-    // (undocumented)
     editComment?: Hook<EditCommentInput<Types>> | undefined;
+    // (undocumented)
+    removeAnchor?: Hook<ThreadTarget> | undefined;
     reopenThread?: Hook<ThreadTarget> | undefined;
     // (undocumented)
     reply?: Hook<ReplyInput<Types>> | undefined;
@@ -68,12 +77,12 @@ export interface BodyFormat<Name extends string = string, Body = unknown> {
 export type ClientEvent = {
     id: string;
     type: "thread.created" | "comment.created" | "comment.edited" | "comment.deleted" | "comment.mentioned";
-    thread: CommentThread;
+    thread: ShownThread;
     comment: ShownComment;
 } | {
     id: string;
     type: "thread.updated" | "thread.resolved" | "thread.reopened" | "thread.anchorUpdated" | "thread.deleted";
-    thread: CommentThread;
+    thread: ShownThread;
 };
 
 // @public
@@ -147,6 +156,15 @@ export const commentMentions: MentionSource;
 export const commentModel = "comment";
 
 // @public
+export interface CommentPage<Message = ShownComment> {
+    // (undocumented)
+    comments: Message[];
+    cursor: string | null;
+    users: Record<string, UserProfile>;
+    viewer: Viewer;
+}
+
+// @public
 export interface CommentRules {
     // Warning: (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
     canComment: Check<SubjectArgs>;
@@ -206,86 +224,247 @@ export function comments<const Options extends CommentsOptions>(options: Options
     readonly grants: SubjectGrants;
     readonly usesSubjects: string[];
     readonly options: Options;
+    readonly http: {
+        readonly listThreads: {
+            readonly method: "GET";
+            readonly path: "/threads";
+            readonly query: {
+                readonly hasAnchor: "boolean";
+                readonly additionalFields: "json";
+                readonly limit: "number";
+            };
+        };
+        readonly createThread: {
+            readonly method: "POST";
+            readonly path: "/threads";
+            readonly headers: {
+                readonly author: {
+                    readonly name: "shown-author";
+                    readonly kind: "json";
+                };
+            };
+            readonly created: "/threads/:thread.id";
+        };
+        readonly getThread: {
+            readonly method: "GET";
+            readonly path: "/threads/:threadId";
+        };
+        readonly updateThread: {
+            readonly method: "PATCH";
+            readonly path: "/threads/:threadId";
+            readonly headers: {
+                readonly author: {
+                    readonly name: "shown-author";
+                    readonly kind: "json";
+                };
+            };
+        };
+        readonly deleteThread: {
+            readonly method: "DELETE";
+            readonly path: "/threads/:threadId";
+            readonly headers: {
+                readonly author: {
+                    readonly name: "shown-author";
+                    readonly kind: "json";
+                };
+            };
+        };
+        readonly updateAnchor: {
+            readonly method: "PUT";
+            readonly path: "/threads/:threadId/anchor";
+            readonly headers: {
+                readonly author: {
+                    readonly name: "shown-author";
+                    readonly kind: "json";
+                };
+            };
+        };
+        readonly removeAnchor: {
+            readonly method: "DELETE";
+            readonly path: "/threads/:threadId/anchor";
+            readonly headers: {
+                readonly author: {
+                    readonly name: "shown-author";
+                    readonly kind: "json";
+                };
+            };
+        };
+        readonly resolveThread: {
+            readonly method: "PUT";
+            readonly path: "/threads/:threadId/resolution";
+            readonly headers: {
+                readonly author: {
+                    readonly name: "shown-author";
+                    readonly kind: "json";
+                };
+            };
+        };
+        readonly reopenThread: {
+            readonly method: "DELETE";
+            readonly path: "/threads/:threadId/resolution";
+            readonly headers: {
+                readonly author: {
+                    readonly name: "shown-author";
+                    readonly kind: "json";
+                };
+            };
+        };
+        readonly listComments: {
+            readonly method: "GET";
+            readonly path: "/threads/:threadId/comments";
+            readonly query: {
+                readonly limit: "number";
+            };
+        };
+        readonly reply: {
+            readonly method: "POST";
+            readonly path: "/threads/:threadId/comments";
+            readonly headers: {
+                readonly author: {
+                    readonly name: "shown-author";
+                    readonly kind: "json";
+                };
+            };
+            readonly created: "/comments/:comment.id";
+        };
+        readonly getComment: {
+            readonly method: "GET";
+            readonly path: "/comments/:commentId";
+        };
+        readonly editComment: {
+            readonly method: "PATCH";
+            readonly path: "/comments/:commentId";
+            readonly headers: {
+                readonly author: {
+                    readonly name: "shown-author";
+                    readonly kind: "json";
+                };
+            };
+        };
+        readonly deleteComment: {
+            readonly method: "DELETE";
+            readonly path: "/comments/:commentId";
+            readonly headers: {
+                readonly author: {
+                    readonly name: "shown-author";
+                    readonly kind: "json";
+                };
+            };
+        };
+        readonly countThreads: {
+            readonly method: "GET";
+            readonly path: "/thread-counts";
+            readonly query: {
+                readonly subjectIds: "list";
+            };
+        };
+        readonly suggestMentions: {
+            readonly method: "GET";
+            readonly path: "/threads/:threadId/mention-suggestions";
+        };
+        readonly suggestMentionsForNewThread: {
+            readonly method: "GET";
+            readonly path: "/subjects/:subjectType/:subjectId/mention-suggestions";
+        };
+    };
     readonly actions: {
-        listThreads: ActionDefinition<StandardSchemaV1<ListThreadsInput<keyof Options["subjects"] & string, (Options["anchors"] extends infer T ? T extends Options["anchors"] ? T extends readonly (infer Anchor)[] ? Anchor extends AnchorKind<infer Kind extends string, infer Value> ? {
-        kind: Kind;
-        value: Value;
-        version?: string | null | undefined;
-        } : never : never : never : never)["kind"]>, ListThreadsInput<keyof Options["subjects"] & string, (Options["anchors"] extends infer T ? T extends Options["anchors"] ? T extends readonly (infer Anchor)[] ? Anchor extends AnchorKind<infer Kind extends string, infer Value> ? {
-        kind: Kind;
-        value: Value;
-        version?: string | null | undefined;
-        } : never : never : never : never)["kind"]>>, ThreadPage<CommentThread & (Options["additionalFields"] extends {
+        listThreads: ActionDefinition<StandardSchemaV1<ListThreadsInput<keyof Options["subjects"] & string, (Options["anchors"] extends infer T ? T extends Options["anchors"] ? T extends readonly (infer Anchor)[] ? Anchor extends AnchorKind<infer Kind extends string, infer Value> ? AnchorInput<Kind, Value> : never : never : never : never)["kind"]>, ListThreadsInput<keyof Options["subjects"] & string, (Options["anchors"] extends infer T ? T extends Options["anchors"] ? T extends readonly (infer Anchor)[] ? Anchor extends AnchorKind<infer Kind extends string, infer Value> ? AnchorInput<Kind, Value> : never : never : never : never)["kind"]>>, ThreadPage<ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
-        } ? InferFields<Fields> : Record<never, never>)>> & {
+        } ? InferFields<Fields> : Record<never, never>>>> & {
             serverOnly?: false | undefined;
         };
-        getThread: ActionDefinition<StandardSchemaV1<GetThreadInput, GetThreadInput>, ThreadWithComments<CommentThread & (Options["additionalFields"] extends {
+        createThread: ActionDefinition<StandardSchemaV1<CreateThreadInput<TypesOf<Options>> & ShownAuthor, CreateThreadInput<TypesOf<Options>> & ShownAuthor>, WriteResult<ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
-        } ? InferFields<Fields> : Record<never, never>), Comment_2 & (Options["additionalFields"] extends {
+        } ? InferFields<Fields> : Record<never, never>>, ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>)>> & {
+        } ? InferFields<Fields_1> : Record<never, never>>>> & {
             serverOnly?: false | undefined;
         };
-        countThreads: ActionDefinition<StandardSchemaV1<CountThreadsInput<keyof Options["subjects"] & string>, CountThreadsInput<keyof Options["subjects"] & string>>, Record<string, ThreadCounts>> & {
-            serverOnly?: false | undefined;
-        };
-        createThread: ActionDefinition<StandardSchemaV1<CreateThreadInput<TypesOf<Options>> & ShownAuthor, CreateThreadInput<TypesOf<Options>> & ShownAuthor>, WriteResult<CommentThread & (Options["additionalFields"] extends {
+        getThread: ActionDefinition<StandardSchemaV1<ThreadTarget, ThreadTarget>, ThreadWithComments<ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
-        } ? InferFields<Fields> : Record<never, never>), Comment_2 & (Options["additionalFields"] extends {
+        } ? InferFields<Fields> : Record<never, never>>, ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>)>> & {
+        } ? InferFields<Fields_1> : Record<never, never>>>> & {
             serverOnly?: false | undefined;
         };
-        reply: ActionDefinition<StandardSchemaV1<ReplyInput<TypesOf<Options>> & ShownAuthor, ReplyInput<TypesOf<Options>> & ShownAuthor>, WriteResult<CommentThread & (Options["additionalFields"] extends {
+        updateThread: ActionDefinition<StandardSchemaV1<UpdateThreadInput<TypesOf<Options>> & ShownAuthor, UpdateThreadInput<TypesOf<Options>> & ShownAuthor>, {
+        thread: ShownThread<Options["additionalFields"] extends {
         thread: infer Fields;
-        } ? InferFields<Fields> : Record<never, never>), Comment_2 & (Options["additionalFields"] extends {
-        comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>)>> & {
-            serverOnly?: false | undefined;
-        };
-        editComment: ActionDefinition<StandardSchemaV1<EditCommentInput<TypesOf<Options>> & ShownAuthor, EditCommentInput<TypesOf<Options>> & ShownAuthor>, {
-        comment: ShownComment<Comment_2 & (Options["additionalFields"] extends {
-        comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>)>;
-        droppedMentions: string[];
+        } ? InferFields<Fields> : Record<never, never>>;
         }> & {
             serverOnly?: false | undefined;
         };
-        deleteComment: ActionDefinition<StandardSchemaV1<CommentTarget & ShownAuthor, CommentTarget & ShownAuthor>, {
-        comment: ShownComment<Comment_2 & (Options["additionalFields"] extends {
+        deleteThread: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, void> & {
+            serverOnly?: false | undefined;
+        };
+        updateAnchor: ActionDefinition<StandardSchemaV1<UpdateAnchorInput<TypesOf<Options>> & ShownAuthor, UpdateAnchorInput<TypesOf<Options>> & ShownAuthor>, {
+        thread: ShownThread<Options["additionalFields"] extends {
+        thread: infer Fields;
+        } ? InferFields<Fields> : Record<never, never>>;
+        }> & {
+            serverOnly?: false | undefined;
+        };
+        removeAnchor: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, {
+        thread: ShownThread<Options["additionalFields"] extends {
+        thread: infer Fields;
+        } ? InferFields<Fields> : Record<never, never>>;
+        }> & {
+            serverOnly?: false | undefined;
+        };
+        resolveThread: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, {
+        thread: ShownThread<Options["additionalFields"] extends {
+        thread: infer Fields;
+        } ? InferFields<Fields> : Record<never, never>>;
+        }> & {
+            serverOnly?: false | undefined;
+        };
+        reopenThread: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, {
+        thread: ShownThread<Options["additionalFields"] extends {
+        thread: infer Fields;
+        } ? InferFields<Fields> : Record<never, never>>;
+        }> & {
+            serverOnly?: false | undefined;
+        };
+        listComments: ActionDefinition<StandardSchemaV1<ListCommentsInput, ListCommentsInput>, CommentPage<ShownComment<Options["additionalFields"] extends {
         comment: infer Fields_1;
-        } ? InferFields<Fields_1> : Record<never, never>)>;
-        threadDeleted: boolean;
+        } ? InferFields<Fields_1> : Record<never, never>>>> & {
+            serverOnly?: false | undefined;
+        };
+        reply: ActionDefinition<StandardSchemaV1<ReplyInput<TypesOf<Options>> & ShownAuthor, ReplyInput<TypesOf<Options>> & ShownAuthor>, WriteResult<ShownThread<Options["additionalFields"] extends {
+        thread: infer Fields;
+        } ? InferFields<Fields> : Record<never, never>>, ShownComment<Options["additionalFields"] extends {
+        comment: infer Fields_1;
+        } ? InferFields<Fields_1> : Record<never, never>>>> & {
+            serverOnly?: false | undefined;
+        };
+        getComment: ActionDefinition<StandardSchemaV1<CommentTarget, CommentTarget>, CommentWithUsers<ShownComment<Options["additionalFields"] extends {
+        comment: infer Fields_1;
+        } ? InferFields<Fields_1> : Record<never, never>>>> & {
+            serverOnly?: false | undefined;
+        };
+        editComment: ActionDefinition<StandardSchemaV1<EditCommentInput<TypesOf<Options>> & ShownAuthor, EditCommentInput<TypesOf<Options>> & ShownAuthor>, EditResult<ShownComment<Options["additionalFields"] extends {
+        comment: infer Fields_1;
+        } ? InferFields<Fields_1> : Record<never, never>>>> & {
+            serverOnly?: false | undefined;
+        };
+        deleteComment: ActionDefinition<StandardSchemaV1<CommentTarget & ShownAuthor, CommentTarget & ShownAuthor>, DeleteResult<ShownComment<Options["additionalFields"] extends {
+        comment: infer Fields_1;
+        } ? InferFields<Fields_1> : Record<never, never>>>> & {
+            serverOnly?: false | undefined;
+        };
+        countThreads: ActionDefinition<StandardSchemaV1<CountThreadsInput<keyof Options["subjects"] & string>, CountThreadsInput<keyof Options["subjects"] & string>>, {
+        counts: Record<string, ThreadCounts | null>;
         }> & {
             serverOnly?: false | undefined;
         };
-        resolveThread: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, CommentThread & (Options["additionalFields"] extends {
-        thread: infer Fields;
-        } ? InferFields<Fields> : Record<never, never>)> & {
-            serverOnly?: false | undefined;
-        };
-        reopenThread: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, CommentThread & (Options["additionalFields"] extends {
-        thread: infer Fields;
-        } ? InferFields<Fields> : Record<never, never>)> & {
-            serverOnly?: false | undefined;
-        };
-        updateThread: ActionDefinition<StandardSchemaV1<UpdateThreadInput<TypesOf<Options>> & ShownAuthor, UpdateThreadInput<TypesOf<Options>> & ShownAuthor>, CommentThread & (Options["additionalFields"] extends {
-        thread: infer Fields;
-        } ? InferFields<Fields> : Record<never, never>)> & {
-            serverOnly?: false | undefined;
-        };
-        updateAnchor: ActionDefinition<StandardSchemaV1<UpdateAnchorInput<TypesOf<Options>> & ShownAuthor, UpdateAnchorInput<TypesOf<Options>> & ShownAuthor>, CommentThread & (Options["additionalFields"] extends {
-        thread: infer Fields;
-        } ? InferFields<Fields> : Record<never, never>)> & {
-            serverOnly?: false | undefined;
-        };
-        deleteThread: ActionDefinition<StandardSchemaV1<ThreadTarget & ShownAuthor, ThreadTarget & ShownAuthor>, {
-        threadId: string;
+        suggestMentions: ActionDefinition<StandardSchemaV1<SuggestMentionsInput, SuggestMentionsInput>, {
+        users: UserProfile[];
         }> & {
             serverOnly?: false | undefined;
         };
-        suggestMentions: ActionDefinition<StandardSchemaV1<SuggestMentionsInput<keyof Options["subjects"] & string>, SuggestMentionsInput<keyof Options["subjects"] & string>>, IdentityUser[]> & {
+        suggestMentionsForNewThread: ActionDefinition<StandardSchemaV1<SuggestMentionsForNewThreadInput<keyof Options["subjects"] & string>, SuggestMentionsForNewThreadInput<keyof Options["subjects"] & string>>, {
+        users: UserProfile[];
+        }> & {
             serverOnly?: false | undefined;
         };
         removeSubject: ActionDefinition<StandardSchemaV1<{
@@ -346,13 +525,13 @@ export function comments<const Options extends CommentsOptions>(options: Options
         threadId: string;
         } | {
         actor: Actor | null;
-        thread: CommentThread;
+        thread: ShownThread;
         }, {
         actor: Actor | null;
         threadId: string;
         } | {
         actor: Actor | null;
-        thread: CommentThread;
+        thread: ShownThread;
         }>, boolean> & {
             serverOnly?: true | undefined;
         };
@@ -383,6 +562,7 @@ export function comments<const Options extends CommentsOptions>(options: Options
 export class CommentsError extends BetterAppsError {
     constructor(code: CommentsErrorCode, message?: string, options?: {
         issues?: readonly StandardSchemaIssue[] | undefined;
+        retryAfter?: number | undefined;
         cause?: unknown;
     });
     // (undocumented)
@@ -390,7 +570,7 @@ export class CommentsError extends BetterAppsError {
 }
 
 // @public
-export type CommentsErrorCode = "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN" | "INVALID_INPUT" | "LIMIT_EXCEEDED" | "RATE_LIMITED" | "CONFLICT" | "REJECTED_BY_HOOK";
+export type CommentsErrorCode = "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN" | "INVALID_INPUT" | "RATE_LIMITED" | "CONFLICT" | "REJECTED_BY_HOOK";
 
 // @public
 export type CommentsEventData = {
@@ -421,11 +601,7 @@ export function commentsSchema(additional?: AdditionalFields): FeatureSchema;
 // @public
 export interface CommentsTypes {
     // (undocumented)
-    anchor: {
-        kind: string;
-        value: unknown;
-        version?: string | null | undefined;
-    };
+    anchor: AnchorInput;
     // (undocumented)
     commentFields: Record<string, unknown>;
     // (undocumented)
@@ -449,7 +625,6 @@ export const commentSubjectTypes: {
 
 // @public
 export interface CommentTarget {
-    // (undocumented)
     commentId: string;
 }
 
@@ -476,42 +651,65 @@ export type CommentThread = {
 };
 
 // @public
+export interface CommentWithUsers<Message = ShownComment> {
+    // (undocumented)
+    comment: Message;
+    users: Record<string, UserProfile>;
+    viewer: Viewer;
+}
+
+// @public
 export interface CountThreadsInput<SubjectType extends string = string> {
-    // (undocumented)
-    status?: "open" | "resolved" | undefined;
     subjectIds: readonly string[];
-    // (undocumented)
     subjectType: SubjectType;
 }
 
 // @public
-export type CreateThreadInput<Types extends CommentsTypes = CommentsTypes> = Types["content"] & {
-    id?: string | undefined;
-    commentId?: string | undefined;
-    subjectType: Types["subjectType"];
-    subjectId: string;
-    visibility?: Types["visibility"] | undefined;
+export interface CreateThreadInput<Types extends CommentsTypes = CommentsTypes> {
+    additionalFields?: Partial<Types["threadFields"]> | undefined;
     anchor?: Types["anchor"] | null | undefined;
+    comment: FirstCommentInput<Types>;
+    id?: string | undefined;
     metadata?: Record<string, unknown> | null | undefined;
-    fields?: Partial<Types["threadFields"]> | undefined;
-    commentFields?: Partial<Types["commentFields"]> | undefined;
-};
+    subjectId: string;
+    subjectType: Types["subjectType"];
+    visibility?: Types["visibility"] | undefined;
+}
 
 // @public
 export function defineFormat<const Name extends string, Body>(format: BodyFormat<Name, Body>): BodyFormat<Name, Body>;
 
 // @public
-export type EditCommentInput<Types extends CommentsTypes = CommentsTypes> = Types["content"] & {
+export interface DeleteResult<Message = ShownComment> {
+    comment: Message;
+    threadDeleted: boolean;
+}
+
+// Warning: (ae-forgotten-export) The symbol "ChangedContent" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type EditCommentInput<Types extends CommentsTypes = CommentsTypes> = ChangedContent<Types["content"]> & {
     commentId: string;
 };
 
 // @public
-export interface GetThreadInput {
+export interface EditResult<Message = ShownComment> {
     // (undocumented)
-    cursor?: string | undefined;
-    limit?: number | undefined;
+    comment: Message;
+    droppedMentions: string[];
+}
+
+// @public
+export type FirstCommentInput<Types extends CommentsTypes = CommentsTypes> = Types["content"] & {
+    id?: string | undefined;
+    additionalFields?: Partial<Types["commentFields"]> | undefined;
+};
+
+// @public
+export interface FormattedInput<Format extends string = string, Body = unknown> {
+    body: Body;
     // (undocumented)
-    threadId: string;
+    format: Format;
 }
 
 // @public
@@ -550,19 +748,23 @@ export const limits: {
 };
 
 // @public
-export interface ListThreadsInput<SubjectType extends string = string, AnchorKindName extends string = string> {
-    anchorKind?: AnchorKindName | null | undefined;
-    // (undocumented)
+export interface ListCommentsInput {
     cursor?: string | undefined;
     limit?: number | undefined;
-    order?: "activity" | "created" | undefined;
-    // (undocumented)
+    threadId: string;
+}
+
+// @public
+export interface ListThreadsInput<SubjectType extends string = string, AnchorKindName extends string = string> {
+    additionalFields?: Record<string, string | number | boolean | null> | undefined;
+    anchorKind?: AnchorKindName | undefined;
+    cursor?: string | undefined;
+    hasAnchor?: boolean | undefined;
+    limit?: number | undefined;
+    sort?: "lastActivityAt" | "createdAt" | undefined;
     status?: "open" | "resolved" | undefined;
-    // (undocumented)
     subjectId: string;
-    // (undocumented)
     subjectType: SubjectType;
-    where?: Record<string, string | number | boolean | null> | undefined;
 }
 
 // @public
@@ -581,9 +783,9 @@ export interface PersonRemovedData {
 
 // @public
 export type ReplyInput<Types extends CommentsTypes = CommentsTypes> = Types["content"] & {
-    id?: string | undefined;
     threadId: string;
-    fields?: Partial<Types["commentFields"]> | undefined;
+    id?: string | undefined;
+    additionalFields?: Partial<Types["commentFields"]> | undefined;
 };
 
 // @public
@@ -594,14 +796,22 @@ export interface SharedArgs extends SubjectRef {
 
 // @public
 export interface ShownAuthor {
-    // (undocumented)
     author?: Author | null | undefined;
 }
 
 // @public
-export type ShownComment<Message = Comment_2> = Message & {
+export type ShownComment<Fields = unknown> = Omit<Comment_2, "orgId" | "authorId"> & {
+    orgId: string | null;
+    authorId: string | null;
     mine: boolean;
-};
+} & Fields;
+
+// @public
+export type ShownThread<Fields = unknown> = Omit<CommentThread, "orgId" | "anchorKind" | "anchor" | "anchorVersion" | "createdBy"> & {
+    orgId: string | null;
+    anchor: Anchor | null;
+    createdBy: string | null;
+} & Fields;
 
 // @public
 export interface StoredAnchor {
@@ -614,23 +824,30 @@ export interface StoredAnchor {
 }
 
 // @public
-export type SuggestMentionsInput<SubjectType extends string = string> = {
-    threadId: string;
+export interface SuggestMentionsForNewThreadInput<SubjectType extends string = string> {
     query: string;
-} | {
-    subjectType: SubjectType;
     subjectId: string;
+    subjectType: SubjectType;
+}
+
+// @public
+export interface SuggestMentionsInput {
     query: string;
-};
+    threadId: string;
+}
 
 // @public
 export const textFormat: BodyFormat<"text", string>;
 
 // @public
+export interface TextInput {
+    body: string;
+    format?: "text" | undefined;
+}
+
+// @public
 export interface ThreadCounts {
-    // (undocumented)
     open: number;
-    // (undocumented)
     total: number;
 }
 
@@ -661,31 +878,23 @@ export interface ThreadMovedData extends ThreadDeletedData {
 }
 
 // @public
-export interface ThreadPage<Thread = CommentThread> {
+export interface ThreadPage<Thread = ShownThread> {
     cursor: string | null;
     // (undocumented)
     threads: Thread[];
-    users: Record<string, IdentityUser>;
+    users: Record<string, UserProfile>;
     viewer: Viewer;
 }
 
 // @public
 export interface ThreadTarget {
-    // (undocumented)
     threadId: string;
 }
 
 // @public
-export interface ThreadWithComments<Thread = CommentThread, Message = Comment_2> {
-    // (undocumented)
-    comments: ShownComment<Message>[];
-    // (undocumented)
-    cursor: string | null;
+export interface ThreadWithComments<Thread = ShownThread, Message = ShownComment> extends CommentPage<Message> {
     // (undocumented)
     thread: Thread;
-    // (undocumented)
-    users: Record<string, IdentityUser>;
-    viewer: Viewer;
 }
 
 // @public
@@ -721,18 +930,14 @@ export function ulid(time?: number): string;
 
 // @public
 export interface UpdateAnchorInput<Types extends CommentsTypes = CommentsTypes> {
-    anchor: Types["anchor"] | null;
-    // (undocumented)
+    anchor: Types["anchor"];
     threadId: string;
 }
 
 // @public
 export interface UpdateThreadInput<Types extends CommentsTypes = CommentsTypes> {
-    // (undocumented)
-    fields?: Partial<Types["threadFields"]> | undefined;
-    // (undocumented)
+    additionalFields?: Partial<Types["threadFields"]> | undefined;
     metadata?: Record<string, unknown> | null | undefined;
-    // (undocumented)
     threadId: string;
     visibility?: Types["visibility"] | undefined;
 }
@@ -747,14 +952,12 @@ export interface UpkeepStep {
 export interface Viewer {
     author: Author | null;
     canComment: boolean;
-    // (undocumented)
     canModerate: boolean;
 }
 
 // @public
-export interface WriteResult<Thread, Message> {
-    // (undocumented)
-    comment: ShownComment<Message>;
+export interface WriteResult<Thread = ShownThread, Message = ShownComment> {
+    comment: Message;
     droppedMentions: string[];
     // (undocumented)
     thread: Thread;

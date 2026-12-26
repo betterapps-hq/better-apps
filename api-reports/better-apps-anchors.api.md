@@ -7,6 +7,13 @@
 import type { StandardSchemaV1 } from 'better-apps';
 
 // @public
+export interface Anchor {
+    kind: string;
+    value: unknown;
+    version: string | null;
+}
+
+// @public
 export interface AnchorKind<Kind extends string = string, Value = unknown> {
     // (undocumented)
     kind: Kind;

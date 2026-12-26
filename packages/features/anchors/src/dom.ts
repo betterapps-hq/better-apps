@@ -1,6 +1,6 @@
 // Where an anchored record sits on the page in front of a viewer. Each browser works this out for itself and reports
 // nothing back, because viewers of different deploys or layouts would disagree.
-import { isSafeSelector, rootSelector, type ElementAnchor, type TextAnchor } from "./index.js"
+import { isSafeSelector, rootSelector, type Anchor, type ElementAnchor, type TextAnchor } from "./index.js"
 import { hashText, linesOf, readRange, readableText, shownParts, textRange, type TextRect } from "./text.js"
 
 export type { TextRect } from "./text.js"
@@ -19,13 +19,10 @@ export type AnchorResolution =
   /** The spot isn't on this page, so the UI lists the record separately rather than losing it. */
   | { status: "detached" }
 
-/** A record pinned to a spot, such as a comment thread, with the anchor as it's stored. */
+/** A record that can be pinned to a spot, such as a comment thread. */
 export interface Anchored {
   /** `null` for a record on the whole subject. */
-  anchorKind: string | null
-  anchor: unknown
-  /** The content version the anchor was made against, such as a deploy. */
-  anchorVersion: string | null
+  anchor: Anchor | null
 }
 
 /**
@@ -45,16 +42,16 @@ function fromRoot(root: Element): (point: { left: number; top: number }) => { x:
   return ({ left, top }) => ({ x: left - frame.left + root.scrollLeft, y: top - frame.top + root.scrollTop })
 }
 
-function findSpot({ anchorKind, anchor }: Anchored, root: Element): { element: Element; x: number; y: number } | null {
-  if (anchorKind === "text") {
-    const found = resolveText(anchor, root)
+function findSpot({ kind, value }: Anchor, root: Element): { element: Element; x: number; y: number } | null {
+  if (kind === "text") {
+    const found = resolveText(value, root)
     const [first] = found?.rects ?? []
     return found && first ? { element: found.element, x: first.x, y: first.y } : null
   }
-  if (anchorKind !== "element") {
+  if (kind !== "element") {
     return null
   }
-  const { selector, offset } = (anchor ?? {}) as Partial<ElementAnchor>
+  const { selector, offset } = (value ?? {}) as Partial<ElementAnchor>
   const element = findElement(selector, root)
   if (!element) {
     return null
@@ -68,15 +65,15 @@ function findSpot({ anchorKind, anchor }: Anchored, root: Element): { element: E
  * Finds an anchored record's spot inside `root`, the element that holds the subject's content. Returns `null` for a
  * record on the whole subject. `version` is the content version on screen, such as the deploy being viewed.
  */
-export function resolveAnchor(anchored: Anchored, root: Element, version?: string | null): AnchorResolution | null {
-  if (anchored.anchorKind === null) {
+export function resolveAnchor({ anchor }: Anchored, root: Element, version?: string | null): AnchorResolution | null {
+  if (!anchor) {
     return null
   }
-  const spot = findSpot(anchored, root)
+  const spot = findSpot(anchor, root)
   if (!spot) {
     return { status: "detached" }
   }
-  const outdated = Boolean(version && anchored.anchorVersion && version !== anchored.anchorVersion)
+  const outdated = Boolean(version && anchor.version && version !== anchor.version)
   return { status: outdated ? "outdated" : "attached", ...spot }
 }
 

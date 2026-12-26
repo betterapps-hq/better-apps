@@ -17,7 +17,11 @@ export function NewThread({ words, comments }: NewThreadProps) {
   const card = useRef<HTMLElement>(null)
 
   async function post(body: string) {
-    const { thread, comment } = await create({ ...subject, anchor: { kind: "words", value: words }, body })
+    const { thread, comment } = await create({
+      ...subject,
+      anchor: { kind: "words", value: words },
+      comment: { body }
+    })
     if (card.current) {
       // Its thread takes its place, unless the viewer went on to something else meanwhile.
       comments.openThread(thread.id)

@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "`resolveAnchor` and `useAnchorPosition` take a record with one `anchor` of `{ kind, value, version }`, or `null` without one, as comments answer it. Its type is `Anchor`",
+  "packageName": "@better-apps/anchors",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

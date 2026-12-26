@@ -18,6 +18,16 @@ export function defineAnchor<const Kind extends string, Value>(
   return anchor
 }
 
+/** Where a record is pinned, such as a comment thread. */
+export interface Anchor {
+  /** A kind of spot the app set up, such as `element`. */
+  kind: string
+  /** The spot, as its kind describes it. */
+  value: unknown
+  /** The content version it was made against, such as a deploy, commit or document revision. `null` without one. */
+  version: string | null
+}
+
 /** The selector of the root element itself, the one that holds the subject's content. */
 export const rootSelector = ":scope"
 

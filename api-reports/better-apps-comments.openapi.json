@@ -1,0 +1,3784 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Comments API",
+    "description": "Comment threads on any record an app owns, optionally pinned to a spot inside it.\n\nA call acts for whoever the app finds in the request, such as by its session cookie. Without anyone, it acts for a visitor who isn't signed in.\n\nDates are ISO 8601 text, such as `2027-01-05T09:00:00Z`. In a query, repeat a field to send a list.\n\nEvery error has the same body, with a `code` for programs and a `message` for people. An address that doesn't take a method answers 405 `METHOD_NOT_ALLOWED`, with the ones it does take in `Allow`.\n\nThe id of an operation is its name in code, such as `client.comments` in a browser and `app.api.comments` on the server.",
+    "version": "latest"
+  },
+  "servers": [
+    {
+      "url": "https://{app}",
+      "description": "An app that uses the feature. Its calls are under `/api/apps`, unless the app sets another `basePath`.",
+      "variables": {
+        "app": {
+          "default": "app.example.com",
+          "description": "The app's own host."
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "Threads"
+    },
+    {
+      "name": "Comments"
+    },
+    {
+      "name": "Thread counts"
+    },
+    {
+      "name": "Mention suggestions"
+    }
+  ],
+  "paths": {
+    "/api/apps/comments/threads": {
+      "get": {
+        "operationId": "listThreads",
+        "tags": [
+          "Threads"
+        ],
+        "summary": "Lists the comment threads on a record, the ones with the latest activity first.",
+        "description": "They come without their comments, which `getThread` and `listComments` read.",
+        "parameters": [
+          {
+            "name": "subjectType",
+            "in": "query",
+            "description": "The kind of record, such as `invoice`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "query",
+            "description": "The record's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only open or only resolved threads.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "resolved"
+              ]
+            }
+          },
+          {
+            "name": "anchorKind",
+            "in": "query",
+            "description": "Only threads pinned with this kind of anchor.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "hasAnchor",
+            "in": "query",
+            "description": "`true` for threads pinned to a spot, `false` for threads on the whole record.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "additionalFields",
+            "in": "query",
+            "description": "The values the app's own columns must have, each of its column's type, with a moment as ISO text such as `2027-01-05T09:00:00Z`. Only columns declared with `index: true` can be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`lastActivityAt`, the default, puts the most recently active first. `createdAt` puts the newest first.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "lastActivityAt",
+                "createdAt"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Where the next page starts, from the previous one, asked for with the same `sort`.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many threads to list: 20 by default, at most 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "threads": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ShownThread"
+                      }
+                    },
+                    "cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Where the next page starts, or `null` on the last one."
+                    },
+                    "users": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/UserProfile"
+                      },
+                      "description": "Names and avatars by user id. Users the identity adapter can't find are missing; show them as \"Former user\"."
+                    },
+                    "viewer": {
+                      "$ref": "#/components/schemas/Viewer",
+                      "description": "Who's reading, and what they may do with the record's default threads."
+                    }
+                  },
+                  "required": [
+                    "threads",
+                    "cursor",
+                    "users",
+                    "viewer"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app has no comments on this `subjectType`, a column in `additionalFields` can't be filtered by, a value doesn't fit its column, or the `cursor` isn't valid or is from another `sort`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't see the record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The record doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createThread",
+        "tags": [
+          "Threads"
+        ],
+        "summary": "Starts a thread on a record with its first comment.",
+        "description": "To try again safely, send an `id` for the thread and one for its comment. The same ones, with the same body, answer with the thread that was already made.",
+        "parameters": [
+          {
+            "name": "Shown-Author",
+            "in": "header",
+            "description": "Who the page showed the caller as: the `author` in a read's `viewer`, as it was read. The call is refused when they're someone else by now. A signed-in user can leave it out. Anyone else can't. For a guest, put the name they typed in `name`.\n\nSent as JSON, with every character outside printable ASCII written as `\\uXXXX`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`user`: a signed-in user.",
+                          "type": "string",
+                          "const": "user"
+                        },
+                        "userId": {
+                          "description": "Their id.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "userId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`external`: someone outside the identity provider whom the app or a share vouches for, such as an email sender, or the person a link was made for.",
+                          "type": "string",
+                          "const": "external"
+                        },
+                        "name": {
+                          "description": "What the app or the share calls them.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`guest`: someone a share for anyone let in.",
+                          "type": "string",
+                          "const": "guest"
+                        },
+                        "name": {
+                          "description": "The one they typed, or `\"\"` without one. Nobody checked it.",
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "id": {
+                          "description": "Tells them apart from other guests on the same record.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`system`: the app itself, such as a sync job.",
+                          "type": "string",
+                          "const": "system"
+                        },
+                        "name": {
+                          "description": "What the app calls it.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "description": "The thread's ULID, so a retry can't create it twice. The server makes one when it's left out.",
+                    "type": "string"
+                  },
+                  "subjectType": {
+                    "description": "The kind of record it's on, such as `invoice`.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "subjectId": {
+                    "description": "The record's id.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "visibility": {
+                    "description": "Who can see it: `default`, for everyone who can see the record, or a visibility the app set up.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "anchor": {
+                    "description": "The spot it's pinned to. Without one, it's on the whole record.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "description": "An anchor kind the app set up.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "value": {
+                        "description": "Where it is, as its kind describes it. At most 4 KB."
+                      },
+                      "version": {
+                        "description": "The version of the content it was made against, such as a deploy, commit or document revision.",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 255
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "metadata": {
+                    "description": "The app's own data, at most 4 KB. Browsers can only send it when the app has a schema for it.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "additionalFields": {
+                    "description": "Values for the app's own columns on the thread.",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "comment": {
+                    "description": "The comment it starts with.",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "description": "The comment's ULID. The server makes one when it's left out.",
+                        "type": "string"
+                      },
+                      "additionalFields": {
+                        "description": "Values for the app's own columns on the comment.",
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      "format": {
+                        "description": "The format the body is in: `text`, the default, or one the app set up.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "body": {
+                        "description": "What it says, as its format describes it. `text` mentions someone with a token, `@[user:ID]`. At most 16 KB."
+                      }
+                    },
+                    "required": [
+                      "body"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "subjectType",
+                  "subjectId",
+                  "comment"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "It's made. `Location` has its address.",
+            "headers": {
+              "Location": {
+                "description": "Where to read what was made.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "thread": {
+                      "$ref": "#/components/schemas/ShownThread"
+                    },
+                    "comment": {
+                      "$ref": "#/components/schemas/ShownComment",
+                      "description": "The comment that was written."
+                    },
+                    "droppedMentions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The ids of users it mentions who aren't told, because they can't see the thread. Empty for all but moderators."
+                    }
+                  },
+                  "required": [
+                    "thread",
+                    "comment",
+                    "droppedMentions"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app has no such `subjectType`, `visibility`, `format` or kind of anchor, something doesn't fit what the app set up, or an `id` can't be used. Or the comment is over 16 KB, it mentions more than 20 people, or the anchor, the `metadata` or a column's value is over 4 KB.\n\n`REJECTED_BY_HOOK`: The app refused it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't comment here or didn't say who they are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't comment here, can't mention people, or can't send `metadata`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The record doesn't exist, or the caller can't see it, or can't see threads with this `visibility`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The caller already used the `id` for another thread, or is no longer the author their page showed, which `Shown-Author` says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: The app limits how often people write, and this is over it.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, when the app knows.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/comments/threads/{threadId}": {
+      "get": {
+        "operationId": "getThread",
+        "tags": [
+          "Threads"
+        ],
+        "summary": "Reads a thread with the first page of its comments, the oldest first.",
+        "description": "`listComments` reads the next page from the `cursor`.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "description": "The thread's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "thread": {
+                      "$ref": "#/components/schemas/ShownThread"
+                    },
+                    "comments": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ShownComment"
+                      }
+                    },
+                    "cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Where the next page starts, or `null` on the last one. `listComments` takes it."
+                    },
+                    "users": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/UserProfile"
+                      },
+                      "description": "Names and avatars by user id. Users the identity adapter can't find are missing; show them as \"Former user\"."
+                    },
+                    "viewer": {
+                      "$ref": "#/components/schemas/Viewer",
+                      "description": "Who's reading, and what they may do with the thread."
+                    }
+                  },
+                  "required": [
+                    "thread",
+                    "comments",
+                    "cursor",
+                    "users",
+                    "viewer"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't see the record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The thread doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateThread",
+        "tags": [
+          "Threads"
+        ],
+        "summary": "Changes a thread's `metadata`, who can see it, or the columns the app added.",
+        "description": "What's left out stays as it is, and values it already has change nothing.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "description": "The thread's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "Shown-Author",
+            "in": "header",
+            "description": "Who the page showed the caller as: the `author` in a read's `viewer`, as it was read. The call is refused when they're someone else by now. A signed-in user can leave it out. Anyone else can't. For a guest, put the name they typed in `name`.\n\nSent as JSON, with every character outside printable ASCII written as `\\uXXXX`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`user`: a signed-in user.",
+                          "type": "string",
+                          "const": "user"
+                        },
+                        "userId": {
+                          "description": "Their id.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "userId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`external`: someone outside the identity provider whom the app or a share vouches for, such as an email sender, or the person a link was made for.",
+                          "type": "string",
+                          "const": "external"
+                        },
+                        "name": {
+                          "description": "What the app or the share calls them.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`guest`: someone a share for anyone let in.",
+                          "type": "string",
+                          "const": "guest"
+                        },
+                        "name": {
+                          "description": "The one they typed, or `\"\"` without one. Nobody checked it.",
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "id": {
+                          "description": "Tells them apart from other guests on the same record.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`system`: the app itself, such as a sync job.",
+                          "type": "string",
+                          "const": "system"
+                        },
+                        "name": {
+                          "description": "What the app calls it.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "metadata": {
+                    "description": "Takes the place of what it had, and `null` clears it. Browsers can only send it when the app has a schema for it.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "visibility": {
+                    "description": "Who can see it. Only moderators can change it.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "additionalFields": {
+                    "description": "Values for the app's own columns on the thread.",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "thread": {
+                      "$ref": "#/components/schemas/ShownThread"
+                    }
+                  },
+                  "required": [
+                    "thread"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app has no such `visibility`, something doesn't fit what the app set up, or the `metadata` or a column's value is over 4 KB.\n\n`REJECTED_BY_HOOK`: The app refused it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't comment here or didn't say who they are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: Only whoever started the thread and moderators can change it, only moderators can change who sees it, and the caller may not be able to send `metadata`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The thread doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The caller is no longer the author their page showed, which `Shown-Author` says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteThread",
+        "tags": [
+          "Threads"
+        ],
+        "summary": "Deletes a thread with all its comments.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "description": "The thread's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "Shown-Author",
+            "in": "header",
+            "description": "Who the page showed the caller as: the `author` in a read's `viewer`, as it was read. The call is refused when they're someone else by now. A signed-in user can leave it out. Anyone else can't. For a guest, put the name they typed in `name`.\n\nSent as JSON, with every character outside printable ASCII written as `\\uXXXX`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`user`: a signed-in user.",
+                          "type": "string",
+                          "const": "user"
+                        },
+                        "userId": {
+                          "description": "Their id.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "userId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`external`: someone outside the identity provider whom the app or a share vouches for, such as an email sender, or the person a link was made for.",
+                          "type": "string",
+                          "const": "external"
+                        },
+                        "name": {
+                          "description": "What the app or the share calls them.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`guest`: someone a share for anyone let in.",
+                          "type": "string",
+                          "const": "guest"
+                        },
+                        "name": {
+                          "description": "The one they typed, or `\"\"` without one. Nobody checked it.",
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "id": {
+                          "description": "Tells them apart from other guests on the same record.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`system`: the app itself, such as a sync job.",
+                          "type": "string",
+                          "const": "system"
+                        },
+                        "name": {
+                          "description": "What the app calls it.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done, and there's nothing to return."
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`REJECTED_BY_HOOK`: The app refused it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't comment here or didn't say who they are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: Only moderators can delete a thread.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The thread doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The caller is no longer the author their page showed, which `Shown-Author` says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/comments/threads/{threadId}/anchor": {
+      "put": {
+        "operationId": "updateAnchor",
+        "tags": [
+          "Threads"
+        ],
+        "summary": "Pins a thread to a spot on its record.",
+        "description": "It takes the place of the spot the thread had. The same one again changes nothing.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "description": "The thread's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "Shown-Author",
+            "in": "header",
+            "description": "Who the page showed the caller as: the `author` in a read's `viewer`, as it was read. The call is refused when they're someone else by now. A signed-in user can leave it out. Anyone else can't. For a guest, put the name they typed in `name`.\n\nSent as JSON, with every character outside printable ASCII written as `\\uXXXX`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`user`: a signed-in user.",
+                          "type": "string",
+                          "const": "user"
+                        },
+                        "userId": {
+                          "description": "Their id.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "userId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`external`: someone outside the identity provider whom the app or a share vouches for, such as an email sender, or the person a link was made for.",
+                          "type": "string",
+                          "const": "external"
+                        },
+                        "name": {
+                          "description": "What the app or the share calls them.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`guest`: someone a share for anyone let in.",
+                          "type": "string",
+                          "const": "guest"
+                        },
+                        "name": {
+                          "description": "The one they typed, or `\"\"` without one. Nobody checked it.",
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "id": {
+                          "description": "Tells them apart from other guests on the same record.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`system`: the app itself, such as a sync job.",
+                          "type": "string",
+                          "const": "system"
+                        },
+                        "name": {
+                          "description": "What the app calls it.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "anchor": {
+                    "description": "The spot it goes to.",
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "description": "An anchor kind the app set up.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "value": {
+                        "description": "Where it is, as its kind describes it. At most 4 KB."
+                      },
+                      "version": {
+                        "description": "The version of the content it was made against, such as a deploy, commit or document revision.",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 255
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "anchor"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "thread": {
+                      "$ref": "#/components/schemas/ShownThread"
+                    }
+                  },
+                  "required": [
+                    "thread"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app has no such kind of anchor, its `value` doesn't fit the kind, or it's over 4 KB.\n\n`REJECTED_BY_HOOK`: The app refused it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't comment here or didn't say who they are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: Only whoever started the thread and moderators can move it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The thread doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The caller is no longer the author their page showed, which `Shown-Author` says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeAnchor",
+        "tags": [
+          "Threads"
+        ],
+        "summary": "Takes a thread off its spot, so it's on the whole record. One without a spot stays as it is.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "description": "The thread's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "Shown-Author",
+            "in": "header",
+            "description": "Who the page showed the caller as: the `author` in a read's `viewer`, as it was read. The call is refused when they're someone else by now. A signed-in user can leave it out. Anyone else can't. For a guest, put the name they typed in `name`.\n\nSent as JSON, with every character outside printable ASCII written as `\\uXXXX`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`user`: a signed-in user.",
+                          "type": "string",
+                          "const": "user"
+                        },
+                        "userId": {
+                          "description": "Their id.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "userId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`external`: someone outside the identity provider whom the app or a share vouches for, such as an email sender, or the person a link was made for.",
+                          "type": "string",
+                          "const": "external"
+                        },
+                        "name": {
+                          "description": "What the app or the share calls them.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`guest`: someone a share for anyone let in.",
+                          "type": "string",
+                          "const": "guest"
+                        },
+                        "name": {
+                          "description": "The one they typed, or `\"\"` without one. Nobody checked it.",
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "id": {
+                          "description": "Tells them apart from other guests on the same record.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`system`: the app itself, such as a sync job.",
+                          "type": "string",
+                          "const": "system"
+                        },
+                        "name": {
+                          "description": "What the app calls it.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "thread": {
+                      "$ref": "#/components/schemas/ShownThread"
+                    }
+                  },
+                  "required": [
+                    "thread"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`REJECTED_BY_HOOK`: The app refused it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't comment here or didn't say who they are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: Only whoever started the thread and moderators can move it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The thread doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The caller is no longer the author their page showed, which `Shown-Author` says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/comments/threads/{threadId}/resolution": {
+      "put": {
+        "operationId": "resolveThread",
+        "tags": [
+          "Threads"
+        ],
+        "summary": "Resolves a thread. One that's already resolved stays as it is.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "description": "The thread's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "Shown-Author",
+            "in": "header",
+            "description": "Who the page showed the caller as: the `author` in a read's `viewer`, as it was read. The call is refused when they're someone else by now. A signed-in user can leave it out. Anyone else can't. For a guest, put the name they typed in `name`.\n\nSent as JSON, with every character outside printable ASCII written as `\\uXXXX`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`user`: a signed-in user.",
+                          "type": "string",
+                          "const": "user"
+                        },
+                        "userId": {
+                          "description": "Their id.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "userId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`external`: someone outside the identity provider whom the app or a share vouches for, such as an email sender, or the person a link was made for.",
+                          "type": "string",
+                          "const": "external"
+                        },
+                        "name": {
+                          "description": "What the app or the share calls them.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`guest`: someone a share for anyone let in.",
+                          "type": "string",
+                          "const": "guest"
+                        },
+                        "name": {
+                          "description": "The one they typed, or `\"\"` without one. Nobody checked it.",
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "id": {
+                          "description": "Tells them apart from other guests on the same record.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`system`: the app itself, such as a sync job.",
+                          "type": "string",
+                          "const": "system"
+                        },
+                        "name": {
+                          "description": "What the app calls it.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "thread": {
+                      "$ref": "#/components/schemas/ShownThread"
+                    }
+                  },
+                  "required": [
+                    "thread"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`REJECTED_BY_HOOK`: The app refused it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't comment here or didn't say who they are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't comment here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The thread doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The caller is no longer the author their page showed, which `Shown-Author` says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "reopenThread",
+        "tags": [
+          "Threads"
+        ],
+        "summary": "Opens a resolved thread again. One that's open stays as it is.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "description": "The thread's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "Shown-Author",
+            "in": "header",
+            "description": "Who the page showed the caller as: the `author` in a read's `viewer`, as it was read. The call is refused when they're someone else by now. A signed-in user can leave it out. Anyone else can't. For a guest, put the name they typed in `name`.\n\nSent as JSON, with every character outside printable ASCII written as `\\uXXXX`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`user`: a signed-in user.",
+                          "type": "string",
+                          "const": "user"
+                        },
+                        "userId": {
+                          "description": "Their id.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "userId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`external`: someone outside the identity provider whom the app or a share vouches for, such as an email sender, or the person a link was made for.",
+                          "type": "string",
+                          "const": "external"
+                        },
+                        "name": {
+                          "description": "What the app or the share calls them.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`guest`: someone a share for anyone let in.",
+                          "type": "string",
+                          "const": "guest"
+                        },
+                        "name": {
+                          "description": "The one they typed, or `\"\"` without one. Nobody checked it.",
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "id": {
+                          "description": "Tells them apart from other guests on the same record.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`system`: the app itself, such as a sync job.",
+                          "type": "string",
+                          "const": "system"
+                        },
+                        "name": {
+                          "description": "What the app calls it.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "thread": {
+                      "$ref": "#/components/schemas/ShownThread"
+                    }
+                  },
+                  "required": [
+                    "thread"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`REJECTED_BY_HOOK`: The app refused it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't comment here or didn't say who they are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't comment here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The thread doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The caller is no longer the author their page showed, which `Shown-Author` says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/comments/threads/{threadId}/comments": {
+      "get": {
+        "operationId": "listComments",
+        "tags": [
+          "Threads"
+        ],
+        "summary": "Lists a thread's comments, the oldest first.",
+        "description": "Deleted ones are in it, without what they said.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "description": "The thread's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Where the next page starts, from the previous one or from `getThread`.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many comments to list: 50 by default, at most 100.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ShownComment"
+                      }
+                    },
+                    "cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Where the next page starts, or `null` on the last one. `listComments` takes it."
+                    },
+                    "users": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/UserProfile"
+                      },
+                      "description": "Names and avatars by user id. Users the identity adapter can't find are missing; show them as \"Former user\"."
+                    },
+                    "viewer": {
+                      "$ref": "#/components/schemas/Viewer",
+                      "description": "Who's reading, and what they may do with the thread."
+                    }
+                  },
+                  "required": [
+                    "comments",
+                    "cursor",
+                    "users",
+                    "viewer"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The `cursor` isn't valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't see the record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The thread doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "reply",
+        "tags": [
+          "Threads"
+        ],
+        "summary": "Adds a comment to a thread. A reply to a resolved thread opens it again.",
+        "description": "To try again safely, send an `id`. The same one, with the same body, answers with the comment that was already made.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "description": "The thread's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "Shown-Author",
+            "in": "header",
+            "description": "Who the page showed the caller as: the `author` in a read's `viewer`, as it was read. The call is refused when they're someone else by now. A signed-in user can leave it out. Anyone else can't. For a guest, put the name they typed in `name`.\n\nSent as JSON, with every character outside printable ASCII written as `\\uXXXX`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`user`: a signed-in user.",
+                          "type": "string",
+                          "const": "user"
+                        },
+                        "userId": {
+                          "description": "Their id.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "userId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`external`: someone outside the identity provider whom the app or a share vouches for, such as an email sender, or the person a link was made for.",
+                          "type": "string",
+                          "const": "external"
+                        },
+                        "name": {
+                          "description": "What the app or the share calls them.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`guest`: someone a share for anyone let in.",
+                          "type": "string",
+                          "const": "guest"
+                        },
+                        "name": {
+                          "description": "The one they typed, or `\"\"` without one. Nobody checked it.",
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "id": {
+                          "description": "Tells them apart from other guests on the same record.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`system`: the app itself, such as a sync job.",
+                          "type": "string",
+                          "const": "system"
+                        },
+                        "name": {
+                          "description": "What the app calls it.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "description": "The comment's ULID, so a retry can't create it twice. The server makes one when it's left out.",
+                    "type": "string"
+                  },
+                  "additionalFields": {
+                    "description": "Values for the app's own columns on the comment.",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "format": {
+                    "description": "The format the body is in: `text`, the default, or one the app set up.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "body": {
+                    "description": "What it says, as its format describes it. `text` mentions someone with a token, `@[user:ID]`. At most 16 KB."
+                  }
+                },
+                "required": [
+                  "body"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "It's made. `Location` has its address.",
+            "headers": {
+              "Location": {
+                "description": "Where to read what was made.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "thread": {
+                      "$ref": "#/components/schemas/ShownThread"
+                    },
+                    "comment": {
+                      "$ref": "#/components/schemas/ShownComment",
+                      "description": "The comment that was written."
+                    },
+                    "droppedMentions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The ids of users it mentions who aren't told, because they can't see the thread. Empty for all but moderators."
+                    }
+                  },
+                  "required": [
+                    "thread",
+                    "comment",
+                    "droppedMentions"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app has no such `format`, something doesn't fit what the app set up, or the `id` can't be used. Or the comment is over 16 KB, it mentions more than 20 people, or a column's value is over 4 KB.\n\n`REJECTED_BY_HOOK`: The app refused it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't comment here or didn't say who they are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't comment here, or can't mention people.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The thread doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The caller already used the `id` for another comment, or is no longer the author their page showed, which `Shown-Author` says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: The app limits how often people write, and this is over it.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, when the app knows.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/comments/comments/{commentId}": {
+      "get": {
+        "operationId": "getComment",
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Reads one comment.",
+        "parameters": [
+          {
+            "name": "commentId",
+            "in": "path",
+            "description": "The comment's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comment": {
+                      "$ref": "#/components/schemas/ShownComment"
+                    },
+                    "users": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/UserProfile"
+                      },
+                      "description": "Names and avatars by user id. Users the identity adapter can't find are missing; show them as \"Former user\"."
+                    },
+                    "viewer": {
+                      "$ref": "#/components/schemas/Viewer",
+                      "description": "Who's reading, and what they may do with the comment's thread."
+                    }
+                  },
+                  "required": [
+                    "comment",
+                    "users",
+                    "viewer"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't see the record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The comment doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "editComment",
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Changes what a comment says.",
+        "description": "Without a `format`, the comment keeps the one it has. Only people it didn't mention before are told.",
+        "parameters": [
+          {
+            "name": "commentId",
+            "in": "path",
+            "description": "The comment's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "Shown-Author",
+            "in": "header",
+            "description": "Who the page showed the caller as: the `author` in a read's `viewer`, as it was read. The call is refused when they're someone else by now. A signed-in user can leave it out. Anyone else can't. For a guest, put the name they typed in `name`.\n\nSent as JSON, with every character outside printable ASCII written as `\\uXXXX`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`user`: a signed-in user.",
+                          "type": "string",
+                          "const": "user"
+                        },
+                        "userId": {
+                          "description": "Their id.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "userId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`external`: someone outside the identity provider whom the app or a share vouches for, such as an email sender, or the person a link was made for.",
+                          "type": "string",
+                          "const": "external"
+                        },
+                        "name": {
+                          "description": "What the app or the share calls them.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`guest`: someone a share for anyone let in.",
+                          "type": "string",
+                          "const": "guest"
+                        },
+                        "name": {
+                          "description": "The one they typed, or `\"\"` without one. Nobody checked it.",
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "id": {
+                          "description": "Tells them apart from other guests on the same record.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`system`: the app itself, such as a sync job.",
+                          "type": "string",
+                          "const": "system"
+                        },
+                        "name": {
+                          "description": "What the app calls it.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "format": {
+                    "description": "The format the body is in. Without one, it's the format the comment has.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "body": {
+                    "description": "What it says now, as its format describes it. At most 16 KB."
+                  }
+                },
+                "required": [
+                  "body"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comment": {
+                      "$ref": "#/components/schemas/ShownComment"
+                    },
+                    "droppedMentions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The ids of users it now mentions who aren't told, because they can't see the thread. Empty for all but moderators."
+                    }
+                  },
+                  "required": [
+                    "comment",
+                    "droppedMentions"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app has no such `format`, or the `body` doesn't fit it, is over 16 KB, or mentions more than 20 people.\n\n`REJECTED_BY_HOOK`: The app refused it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't comment here or didn't say who they are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: Only the comment's author can edit it, while they can comment here. Or the caller can't mention people.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The comment doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The comment was deleted, or the caller is no longer the author their page showed, which `Shown-Author` says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: The app limits how often people write, and this is over it.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, when the app knows.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteComment",
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Deletes a comment.",
+        "description": "It stays in its thread without what it said, and the thread goes with its last comment. One that's already deleted stays as it is.",
+        "parameters": [
+          {
+            "name": "commentId",
+            "in": "path",
+            "description": "The comment's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "Shown-Author",
+            "in": "header",
+            "description": "Who the page showed the caller as: the `author` in a read's `viewer`, as it was read. The call is refused when they're someone else by now. A signed-in user can leave it out. Anyone else can't. For a guest, put the name they typed in `name`.\n\nSent as JSON, with every character outside printable ASCII written as `\\uXXXX`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`user`: a signed-in user.",
+                          "type": "string",
+                          "const": "user"
+                        },
+                        "userId": {
+                          "description": "Their id.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "userId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`external`: someone outside the identity provider whom the app or a share vouches for, such as an email sender, or the person a link was made for.",
+                          "type": "string",
+                          "const": "external"
+                        },
+                        "name": {
+                          "description": "What the app or the share calls them.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns, such as an email address, so features can tell that author's writes apart.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`guest`: someone a share for anyone let in.",
+                          "type": "string",
+                          "const": "guest"
+                        },
+                        "name": {
+                          "description": "The one they typed, or `\"\"` without one. Nobody checked it.",
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "id": {
+                          "description": "Tells them apart from other guests on the same record.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "description": "`system`: the app itself, such as a sync job.",
+                          "type": "string",
+                          "const": "system"
+                        },
+                        "name": {
+                          "description": "What the app calls it.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "One the app assigns.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comment": {
+                      "$ref": "#/components/schemas/ShownComment",
+                      "description": "The comment, without what it said."
+                    },
+                    "threadDeleted": {
+                      "type": "boolean",
+                      "description": "Whether it was the thread's last comment, so the thread is gone too."
+                    }
+                  },
+                  "required": [
+                    "comment",
+                    "threadDeleted"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`REJECTED_BY_HOOK`: The app refused it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't comment here or didn't say who they are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: Only the comment's author and moderators can delete it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The comment doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The caller is no longer the author their page showed, which `Shown-Author` says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/comments/thread-counts": {
+      "get": {
+        "operationId": "countThreads",
+        "tags": [
+          "Thread counts"
+        ],
+        "summary": "Counts the threads on each of several records.",
+        "description": "Only threads the caller can see count. Signed-out callers get an answer too, with `null` for each record they can't see.",
+        "parameters": [
+          {
+            "name": "subjectType",
+            "in": "query",
+            "description": "The kind of record, such as `invoice`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "subjectIds",
+            "in": "query",
+            "description": "The records' ids, at most 50.",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "minItems": 1,
+              "maxItems": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "counts": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/ThreadCounts"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "description": "The counts by the record's id. `null` for a record that doesn't exist, or that the caller can't see."
+                    }
+                  },
+                  "required": [
+                    "counts"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app has no comments on this `subjectType`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/comments/threads/{threadId}/mention-suggestions": {
+      "get": {
+        "operationId": "suggestMentions",
+        "tags": [
+          "Threads"
+        ],
+        "summary": "Lists up to 10 people to mention in a thread, whose name or email matches what's typed so far.",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "description": "The thread the comment is for.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "What's typed of a name or email so far.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/UserProfile"
+                      }
+                    }
+                  },
+                  "required": [
+                    "users"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't see the record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't comment here, or can't mention people.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The thread doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/comments/subjects/{subjectType}/{subjectId}/mention-suggestions": {
+      "get": {
+        "operationId": "suggestMentionsForNewThread",
+        "tags": [
+          "Mention suggestions"
+        ],
+        "summary": "Lists up to 10 people to mention in a new thread on a record, whose name or email matches what's typed so far.",
+        "parameters": [
+          {
+            "name": "subjectType",
+            "in": "path",
+            "description": "The kind of record the thread will be on, such as `invoice`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "path",
+            "description": "The record's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "What's typed of a name or email so far.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/UserProfile"
+                      }
+                    }
+                  },
+                  "required": [
+                    "users"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app has no comments on this `subjectType`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't see the record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't comment here, or can't mention people.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The record doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Anchor": {
+        "description": "Where a record is pinned, such as a comment thread.",
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "A kind of spot the app set up, such as `element`."
+          },
+          "value": {
+            "description": "The spot, as its kind describes it."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The content version it was made against, such as a deploy, commit or document revision. `null` without one."
+          }
+        },
+        "required": [
+          "kind",
+          "value",
+          "version"
+        ]
+      },
+      "Error": {
+        "description": "What every error answers with.",
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Says what went wrong, for code to act on, such as `NOT_FOUND`."
+              },
+              "message": {
+                "type": "string",
+                "description": "Says what went wrong, for a person to read."
+              },
+              "issues": {
+                "type": "array",
+                "description": "What's wrong, one for each problem, such as a field of the input.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "array",
+                      "description": "Where the problem is, such as `[\"hosts\", 0, \"userId\"]`.",
+                      "items": {
+                        "type": [
+                          "string",
+                          "integer"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "ShownComment": {
+        "description": "A comment as reads, writes and live events return it, with the columns the app added. Visitors, and people only a share lets in, get no user ids and no metadata: `authorId` is `null`, `authorName` is also there for users, and `body` is `null` in comments that aren't their own, whose `bodyText` has names in place of mentions.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string"
+          },
+          "authorType": {
+            "type": "string",
+            "enum": [
+              "external",
+              "guest",
+              "system",
+              "user"
+            ],
+            "description": "`user`, `external` for someone the app or a share names, `guest` for someone nobody has, or `system` for bots. Nobody checked a guest's name, so say they're a guest beside it."
+          },
+          "authorName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of anyone but a user, whom the identity adapter looks up. `\"\"` is a guest who gave none, and `null` a user, or someone whose name was erased."
+          },
+          "format": {
+            "type": "string",
+            "description": "The format of `body`, such as `text`."
+          },
+          "body": {
+            "description": "`null` once the comment is deleted, or its author removed."
+          },
+          "bodyText": {
+            "type": "string",
+            "description": "Plain text from the format, with mentions as tokens. Empty once deleted."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "editedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was last edited, or `null`."
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was deleted, or `null`. A deleted comment stays in its thread without what it said."
+          },
+          "metadata": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {},
+            "description": "The app's own data."
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organization that owns the record, or `null` when the app has none."
+          },
+          "authorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A user id, a guest's id, or the id of an external or system author. `null` without one, and for visitors."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether it belongs to whoever asked, so they can edit and delete it while they can comment."
+          }
+        },
+        "required": [
+          "id",
+          "threadId",
+          "authorType",
+          "authorName",
+          "format",
+          "body",
+          "bodyText",
+          "createdAt",
+          "editedAt",
+          "deletedAt",
+          "metadata",
+          "orgId",
+          "authorId",
+          "mine"
+        ]
+      },
+      "ShownThread": {
+        "description": "A thread as reads, writes and live events return it, with the columns the app added. Visitors, and people only a share lets in, get no user ids and no metadata: `createdBy`, `resolvedBy` and `metadata` are `null`.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "subjectType": {
+            "type": "string",
+            "description": "The kind of record it's on, such as `invoice`."
+          },
+          "subjectId": {
+            "type": "string",
+            "description": "The record's id."
+          },
+          "visibility": {
+            "type": "string",
+            "description": "`default`, or a visibility the subject type declares, such as `staff`."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "resolved"
+            ]
+          },
+          "resolvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was resolved, or `null` while it's open."
+          },
+          "resolvedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whoever resolved it, of the type `resolvedByType` says."
+          },
+          "resolvedByType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "external",
+              "guest",
+              "system",
+              "user",
+              null
+            ],
+            "description": "What kind of author resolved it."
+          },
+          "createdByType": {
+            "type": "string",
+            "enum": [
+              "external",
+              "guest",
+              "system",
+              "user"
+            ],
+            "description": "What kind of author started it."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastActivityAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the newest comment was written, deleted or not."
+          },
+          "commentCount": {
+            "type": "number",
+            "description": "Comments that aren't deleted."
+          },
+          "metadata": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {},
+            "description": "The app's own data."
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organization that owns the record, or `null` when the app has none."
+          },
+          "anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Anchor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The spot it's pinned to, as `updateAnchor` takes it, or `null` for the whole record."
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whoever started it, of the type `createdByType` says. `null` without an id, and for visitors."
+          }
+        },
+        "required": [
+          "id",
+          "subjectType",
+          "subjectId",
+          "visibility",
+          "status",
+          "resolvedAt",
+          "resolvedBy",
+          "resolvedByType",
+          "createdByType",
+          "createdAt",
+          "lastActivityAt",
+          "commentCount",
+          "metadata",
+          "orgId",
+          "anchor",
+          "createdBy"
+        ]
+      },
+      "ThreadCounts": {
+        "description": "How many threads a record has, counting only visibilities the caller can see.",
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "number",
+            "description": "The threads that aren't resolved."
+          },
+          "total": {
+            "type": "number",
+            "description": "Open and resolved threads together."
+          }
+        },
+        "required": [
+          "open",
+          "total"
+        ]
+      },
+      "UserProfile": {
+        "description": "A user's name and picture, as features show them to other people. Their email address isn't in it.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What people know them by. `null` when the identity provider has no name for them."
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address of their picture."
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "Viewer": {
+        "description": "Who's reading a record's comments, and what they may do there, so a page shows the right buttons.",
+        "type": "object",
+        "properties": {
+          "author": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "user",
+                    "description": "`user`: a signed-in user."
+                  },
+                  "userId": {
+                    "type": "string",
+                    "description": "Their id."
+                  }
+                },
+                "required": [
+                  "type",
+                  "userId"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "external",
+                    "description": "`external`: someone outside the identity provider whom the app or a share vouches for, such as an email sender, or the person a link was made for."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "What the app or the share calls them."
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "One the app assigns, such as an email address, so features can tell that author's writes apart."
+                  }
+                },
+                "required": [
+                  "type",
+                  "name"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "guest",
+                    "description": "`guest`: someone a share for anyone let in."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "The one they typed, or `\"\"` without one. Nobody checked it."
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "Tells them apart from other guests on the same record."
+                  }
+                },
+                "required": [
+                  "type",
+                  "name",
+                  "id"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "system",
+                    "description": "`system`: the app itself, such as a sync job."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "What the app calls it."
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "One the app assigns."
+                  }
+                },
+                "required": [
+                  "type",
+                  "name"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who their comments would belong to, or `null` for someone unknown. Send it back with each write. The `id` of a person a share was made for is a hash of theirs, so a forwarded link doesn't show whose address it holds."
+          },
+          "canComment": {
+            "type": "boolean",
+            "description": "Whether they can create threads, reply, resolve and reopen threads, and change their own."
+          },
+          "canModerate": {
+            "type": "boolean",
+            "description": "Whether they can delete any comment or thread, move any anchor and change who sees a thread."
+          }
+        },
+        "required": [
+          "author",
+          "canComment",
+          "canModerate"
+        ]
+      }
+    },
+    "responses": {
+      "InvalidInput": {
+        "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "`PAYLOAD_TOO_LARGE`: The body is larger than the app allows, which is 1 MiB unless it says otherwise.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "`UNSUPPORTED_MEDIA_TYPE`: The body isn't sent as `application/json`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnexpectedError": {
+        "description": "Any other error, such as `INTERNAL_ERROR` with status 500, or `REJECTED_BY_HOOK` or a code of its own when the app's own rules refuse the call.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

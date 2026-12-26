@@ -461,8 +461,7 @@ export function Composer() {
         post={async (body, guestName) => {
           const { comment } = await create.mutate({
             ...subject,
-            format: "rich",
-            body,
+            comment: { format: "rich", body },
             guestName,
             // Nobody signed out can choose, and saying so would be refused.
             ...(viewer ? { visibility: audience } : {})
@@ -548,7 +547,7 @@ function useNames(threadId: string) {
         return viewer?.name ?? "You"
       }
       // A visitor with a share link gets the author's name on the comment, without their user id.
-      return users[comment.authorId]?.name ?? comment.authorName ?? "Former user"
+      return (comment.authorId && users[comment.authorId]?.name) ?? comment.authorName ?? "Former user"
     }
   }
 }

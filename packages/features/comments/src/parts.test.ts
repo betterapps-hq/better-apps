@@ -37,6 +37,14 @@ describe("cursors", () => {
       expect(() => decodeCursor(cursor)).toThrow("That page cursor isn't valid.")
     }
   })
+
+  it("only work in the order they're from", () => {
+    const time = new Date("2026-05-06T07:08:09.123Z")
+    expect(decodeCursor(encodeCursor(time, "x", "createdAt"), "createdAt")).toEqual({ time, id: "x" })
+    for (const [from, to] of [["createdAt", "lastActivityAt"], ["createdAt"], [undefined, "createdAt"]]) {
+      expect(() => decodeCursor(encodeCursor(time, "x", from), to)).toThrow("That page cursor isn't valid.")
+    }
+  })
 })
 
 describe("textFormat", () => {
@@ -107,6 +115,9 @@ describe("additional field checks", () => {
       { size: Number.NaN },
       { done: "yes" },
       { dueAt: "never" },
+      { dueAt: "March 5" },
+      { dueAt: "2026-01-02" },
+      { dueAt: new Date(Number.NaN) },
       { dueAt: 5 },
       { tags: [1] },
       { scores: "1" },
