@@ -32,9 +32,9 @@ export function refuseInput(message: string, path?: readonly PropertyKey[]): nev
   throw new SchedulingError("INVALID_INPUT", message, path && { issues: [{ message, path }] })
 }
 
-type Thing = "booking" | "event" | "event type" | "resource" | "schedule" | "series"
+export type Thing = "booking" | "event" | "event type" | "resource" | "schedule" | "series"
 
-/** Refuses something that isn't there, or that the caller can't know is there. */
+/** Refuses something that isn't there, or that the caller can't know is there. What someone opens goes by `refuseHidden`. */
 export function notFound(what: Thing): never {
   throw new SchedulingError("NOT_FOUND", `That ${what} doesn't exist, or you can't see it.`)
 }
