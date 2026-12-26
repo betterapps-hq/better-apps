@@ -20,5 +20,7 @@ for the next run.
 - **Random tests compare what the feature says with a second calculation**, that's written to be simple instead of fast.
   They run a tenth as many rounds on the other databases. `SEEDS=200 FIRST=1000` runs 200 others.
 - **Tests of what people do at the same moment** mix up their reads and writes at random. `ROUNDS=50` repeats them.
+- **`hostRaces.test.ts` puts one call right before a read or a write of another**, at one in four of them. `STEP=1`
+  tries them all, in two minutes.
 - **`checkEverything(test)` reads all the tables after a test** and looks for anything that can't be, such as a host in
   two places or a series with too many people. It's a promise, so it needs an `await`.

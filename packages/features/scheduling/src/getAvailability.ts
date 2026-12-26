@@ -8,7 +8,7 @@ import {
   type Asking,
   type Bookable,
   type Host,
-  type OwnTime,
+  type Reading,
   type Places,
   type Whereabouts
 } from "./availability.js"
@@ -47,13 +47,13 @@ export async function readHostDays<Ref extends HostRef>(
   engine: Engine,
   { orgId, hosts }: { orgId: string; hosts: readonly Ref[] },
   time: Range,
-  leaveOut?: readonly OwnTime[]
+  reading?: Reading
 ): Promise<(Ref & Host)[]> {
   const userIds = hosts.map(({ userId }) => userId)
   const [members, schedulesOf, daysOf] = await Promise.all([
     membersAmong(engine, userIds, orgId),
     readSchedules(engine, hosts),
-    readDays(engine, userIds, time, leaveOut)
+    readDays(engine, userIds, time, reading)
   ])
   return hosts.map((host) => ({
     ...host,
@@ -186,7 +186,7 @@ async function slotsToMove(
   // It keeps its hosts and its resources, so all of them have to be free. While others keep the old time, that's still on.
   const [hosts, places, shared] = await Promise.all([
     hostsOf(engine, loaded).then(async (refs) =>
-      readHostDays(engine, { orgId: event.orgId, hosts: refs }, whole, isAlone ? [event] : [])
+      readHostDays(engine, { orgId: event.orgId, hosts: refs }, whole, { leaveOut: isAlone ? [event] : [] })
     ),
     readPlacesOf(engine, loaded, whole, { isAlone }),
     findShared(engine, hasSeats ? [eventTypeId] : [], time, { hostIds: hostIds(loaded) })

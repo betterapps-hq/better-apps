@@ -1,13 +1,24 @@
 // Bookings that wait for a host to say yes. One holds everyone's time until its `answerBy`, and is over at that moment.
 // Its timer only saves that, unless a change that needs the time gets there first.
-import { rowsInTheWay, type HostDays } from "./availability.js"
-import { byRule, changeEvent, changePlace, logBooking, logEvent, send, type Draft } from "./change.js"
-import { findIn, isPresent } from "./engine.js"
+import { busyRange } from "./availability.js"
+import {
+  byRule,
+  changeEvent,
+  changePlace,
+  logBooking,
+  logEvent,
+  rowsIn,
+  send,
+  type Draft,
+  type RanOut
+} from "./change.js"
+import { findIn, groupsOf, isPresent, unique } from "./engine.js"
+import { longestBreak, longestEvent } from "./limits.js"
 import { loadHosts, type BookedEvent, type HostedEvent, type LoadedBooking } from "./load.js"
 import { minute } from "./localTime.js"
 import { freeHosts, holdHosts, setPlace, type Hold } from "./places.js"
-import type { Range } from "./ranges.js"
-import { eventModel, type EventRow } from "./schema.js"
+import { isClear, isWithin, merge, type Range } from "./ranges.js"
+import { attendeeModel, eventModel, type AttendeeRow, type EventRow } from "./schema.js"
 import { setTimer } from "./timers.js"
 
 /** When a request ends by itself: at the start, or sooner when a host has less time to answer. */
@@ -62,6 +73,18 @@ export function confirmPlace(draft: Draft, loaded: BookedEvent): void {
   holdHosts(draft, loaded, "forGood")
 }
 
+/** From the first of some times to the last, which are in order. */
+function around(times: readonly Range[]): Range | null {
+  const [first, last] = [times[0], times.at(-1)]
+  return first && last ? { start: first.start, end: last.end } : null
+}
+
+/** A time with the longest break that can be around an event. */
+const withBreak = ({ start, end }: Range): Range => ({
+  start: start - longestBreak * minute,
+  end: end + longestBreak * minute
+})
+
 /** Ends events that nobody answered in time, in a change that needs what they hold. */
 function endOver(draft: Draft, over: readonly HostedEvent[]): void {
   for (const { event } of over) {
@@ -88,44 +111,66 @@ export async function endUnanswered(draft: Draft, eventIds: readonly string[]): 
   return findIn<EventRow>(engine.db, eventModel, "id", others, [{ field: "status", value: "scheduled" }])
 }
 
+/** What nobody answered in time around the times of some people. Only those whose days this change didn't read are read. */
+async function readRanOut(
+  { engine, ranOut }: Draft,
+  timesOf: ReadonlyMap<string, readonly Range[]>
+): Promise<RanOut[]> {
+  const known: RanOut[] = []
+  const others: { userId: string; time: Range }[] = []
+  for (const [userId, times] of timesOf) {
+    const time = around(times)
+    const read = ranOut.get(userId)
+    if (time && read && isWithin([withBreak(read.time)], time)) {
+      known.push(...read.rows)
+    } else if (time) {
+      others.push({ userId, time })
+    }
+  }
+  const time = around(merge(others.map((one) => one.time)))
+  if (!time) {
+    return known
+  }
+  const { start, end } = withBreak(time)
+  const found = await findIn<RanOut>(
+    engine.db,
+    attendeeModel,
+    "userId",
+    others.map(({ userId }) => userId),
+    [
+      { field: "startTime", operator: "gte", value: new Date(start - longestEvent * minute) },
+      { field: "startTime", operator: "lt", value: new Date(end) },
+      { field: "busyTo", operator: "gt", value: new Date(time.start) },
+      { field: "answerBy", operator: "lte", value: engine.now }
+    ],
+    ["userId", "eventId", "busyFrom", "busyTo"]
+  )
+  return [...known, ...found]
+}
+
 /**
- * Ends the events that nobody answered in time and that still have some hosts at times that are taken now, in the same
- * change. Whoever asked for one hears it from their own timer, which is due already. A yes that's on its way wants that
- * event's next number too, so only one of the two gets through. Returns whether that's enough: when a yes was saved
- * after the hosts' days were read, the time is taken after all, and nothing ends here.
+ * Ends the events that nobody answered in time and that still have the time of someone whom this change puts somewhere.
+ * Whoever asked for one hears it from their own timer, which is due already. `makeChange` does this for every change.
+ *
+ * A yes can be on its way, from just before the time was up. When it's saved after this looks, it wants that event's next
+ * number too. When it's saved before, but after this change read when they're busy, it took their number. So only one of
+ * the two gets through, and the other looks again.
  */
-export async function endInTheWay(
-  draft: Draft,
-  hosts: readonly (HostDays & { userId: string })[],
-  times: readonly Range[]
-): Promise<boolean> {
-  const { engine } = draft
-  const inTheWay = hosts.flatMap(({ ranOut }) =>
-    times.flatMap((time) => rowsInTheWay(ranOut, time).map(({ eventId }) => eventId))
+export async function endInTheWay(draft: Draft): Promise<void> {
+  const { numbered } = draft
+  const placed = rowsIn<AttendeeRow>(draft, attendeeModel).filter(({ userId }) => numbered.has(userId ?? ""))
+  const busyOf = new Map(
+    Array.from(
+      groupsOf(placed, ({ userId }) => userId ?? ""),
+      ([userId, rows]): [string, Range[]] => [userId, merge(rows.map(busyRange).filter(isPresent))]
+    )
   )
-  if (inTheWay.length === 0) {
-    return true
-  }
-  const rows = await findIn<EventRow>(engine.db, eventModel, "id", inTheWay.filter(isPresent))
-  const events = await loadHosts(engine, rows)
-  const userIds = new Set<string | null>(hosts.map(({ userId }) => userId))
-  const isTaken = events.some(
-    (loaded) =>
-      !loaded.hasEnded &&
-      times.some(
-        (time) =>
-          rowsInTheWay(
-            loaded.hosts.filter(({ userId }) => userIds.has(userId)),
-            time
-          ).length > 0
-      )
-  )
-  if (isTaken) {
-    return false
-  }
-  endOver(
-    draft,
-    events.filter(({ hasEnded }) => hasEnded)
-  )
-  return true
+  const rows = await readRanOut(draft, busyOf)
+  // What this change does to an event itself comes first.
+  const changed = new Set<string | null>(rowsIn<EventRow>(draft, eventModel).map(({ id }) => id))
+  const inTheWay = rows.filter((row) => {
+    const busy = busyRange(row)
+    return busy !== null && !changed.has(row.eventId) && !isClear(busyOf.get(row.userId ?? "") ?? [], busy)
+  })
+  await endUnanswered(draft, unique(inTheWay.map(({ eventId }) => eventId).filter(isPresent)))
 }

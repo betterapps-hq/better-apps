@@ -1,5 +1,5 @@
 // Booking a time: an open slot, or a seat in an event that someone else booked at that time.
-import { anywhere, readOverlaps, readPlaces, teamAt, withBreaks, type Host } from "./availability.js"
+import { anywhere, readOverlaps, readPlaces, teamAt, type Host } from "./availability.js"
 import { bookDates } from "./bookDates.js"
 import {
   answerWith,
@@ -30,7 +30,6 @@ import { readNumbers } from "./numbers.js"
 import { giveTurns, hostIds } from "./places.js"
 import { isWithin } from "./ranges.js"
 import type { Overlap } from "./records.js"
-import { endInTheWay } from "./requests.js"
 import { findShared, isInWindow, loadShared, roomIn, type Shared, type Wanted } from "./seats.js"
 import { overlapsOfResources, refuseTaken } from "./settleResources.js"
 import {
@@ -88,7 +87,9 @@ async function readPicked(draft: Draft, eventType: OpenEventType, picking: Picki
     const known = new Set(draft.numbers.keys())
     picking.looks += 1
     const rush = Math.max(0, picking.looks - patientLooks)
-    const hosts = await readHostDays(engine, { orgId: row.orgId, hosts: await readHosts(engine, [row.id]) }, time)
+    const hosts = await readHostDays(engine, { orgId: row.orgId, hosts: await readHosts(engine, [row.id]) }, time, {
+      draft
+    })
     const bookable = bookableAs(row, places)
     const everyone = teamOf(row.settings.availabilityMethod, hosts)
     const team = hostId === undefined ? everyone : withHost(everyone, hostId)
@@ -105,7 +106,7 @@ async function readPicked(draft: Draft, eventType: OpenEventType, picking: Picki
       return refuseTime({ code: "TAKEN", message: "That time isn't open. Pick another one." })
     }
     const others = picked.map(({ userId }) => userId).filter((userId) => !known.has(userId))
-    if (others.length === 0 && (await endInTheWay(draft, picked, [withBreaks(time.start, time.end, row.settings)]))) {
+    if (others.length === 0) {
       return picked
     }
     before = new Set(picked.map(({ userId }) => userId))
@@ -243,7 +244,7 @@ async function bookSlot(
       // A host can have made the event longer than its event type says.
       const taken = joined ? { start: joined.event.startTime.getTime(), end: joined.event.endTime.getTime() } : time
       const requireFree = async (userIds: readonly string[]) => {
-        if (userIds.length > 0 && !isWithin(await freeRanges(engine, userIds, taken), taken)) {
+        if (userIds.length > 0 && !isWithin(await freeRanges(engine, userIds, taken, draft), taken)) {
           refuse({ code: "TAKEN", message: "Someone who comes along isn't free then. Pick another time." })
         }
       }

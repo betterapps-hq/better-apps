@@ -423,6 +423,8 @@ Two people can pick the same time at the same moment. D1 has no transactions to 
   starts over.
 - **A host who's [booked over a conflict](spec.md#booking-over-a-conflict) takes a number too.** Only the check is left
   out, so anyone who books an open slot at that moment still sees it.
+- **Time that was only held, and is kept for longer, takes one too**, such as when a host says yes to a request. From
+  its `answerBy` on, others count on that time being free, so they have to notice when it isn't.
 - **Other people's times change in one write, without a number**: attendees when a host moves an event or brings one
   back, and whoever gets a place from the waitlist. That can overlap something else of theirs, as signing up can. So
   moving an event of 1,000 doesn't need 1,000 reads.
@@ -466,7 +468,8 @@ Five details make it work:
   their id.
 - **What ran out is over at its `answerBy`.** Reading someone's day or a room's, or counting places, leaves it out. A
   change that needs that time or place ends it first, in the same change and with its message, when the timer hasn't
-  yet. The hosts' rows of a request have its `answerBy` too, so reading their day doesn't take another query.
+  yet. No call has to think of that: `makeChange` does it for the time of everyone who takes a number, and for every
+  room. The hosts' rows of a request have its `answerBy` too, so reading their day doesn't take another query.
 - **A number that was taken stays taken.** When someone's time changes, such as a call that moves or a second yes, their
   row keeps the number it has, and the next one goes on a row without an event. A row without times keeps its number
   too, as for a host who was swapped out. If a number came free again, a booking that was held up could take it, without
@@ -578,6 +581,7 @@ with real bookings. The reads and writes of different people are mixed up at ran
 | Two events trade rooms once one of them has moved                                                                           | Neither has both, and no room has two events                                                                                                                                    |
 | A series with no end gets its next dates while someone books its room for one of them                                       | One of the two has the room. If it's not the series, that date is there without it, and the message says so                                                                     |
 | A room is deleted while an event type, a series and an event start to use it                                                | It's deleted and they're refused, or it stays                                                                                                                                   |
+| A host says yes to a request at the last moment, while they get something else then, in any of 12 ways                      | The yes is refused, or that's refused, or whoever did it is told that both are on                                                                                               |
 | A request's time runs out while someone says yes to it and someone else wants its room                                      | One of the two has the room, and nobody is told it's taken when it isn't                                                                                                        |
 | An event gets another host or room at each moment while someone books it or moves to it, by the host or room they asked for | They're never in an event with another one, and get their time with the one they asked for                                                                                      |
 | 60 random teams, 40 random sets of group events and 30 random series, in rooms                                              | The same open times, dates and refusals as a second calculation                                                                                                                 |

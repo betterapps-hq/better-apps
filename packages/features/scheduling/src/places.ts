@@ -4,6 +4,7 @@ import { withBreaks } from "./availability.js"
 import {
   change,
   changeForEveryone,
+  changeHeld,
   changePlace,
   create,
   type Draft,
@@ -93,7 +94,7 @@ function changeRow(
   update: Partial<Omit<AttendeeRow, "busyFrom" | "busyTo">>
 ): void {
   const busy = busyTimes(loaded, { ...row, ...update })
-  change(draft, attendeeModel, row, { ...update, ...busy, updatedAt: draft.engine.now })
+  changeHeld(draft, row, { ...update, ...busy })
 }
 
 type Joining = {
