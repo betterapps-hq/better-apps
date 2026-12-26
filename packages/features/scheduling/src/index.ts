@@ -97,4 +97,5 @@ export type {
   WeeklyHours
 } from "./records.js"
 export type { RemovalStep } from "./removePeople.js"
+export type { ChangedBy } from "./schema.js"
 export { schedulingSubjectTypes } from "./subjectTypes.js"

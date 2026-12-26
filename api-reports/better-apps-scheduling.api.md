@@ -264,6 +264,9 @@ export type CancelSeriesInput = {
 export type CannotBookReason = "cancelled" | "alreadyBooked" | "bookedAsWhole" | "notAllowed" | "archived" | "paused" | "notOpenYet" | "closed" | "started" | "ended" | "full";
 
 // @public
+export type ChangedBy = "attendee" | "user" | "app" | EndingRule;
+
+// @public
 export type CheckedData<Schema extends MaybeSchema, Key extends string> = {
     [Name in Key]?: (undefined extends Schema ? Record<string, unknown> : DataOf<Schema>) | undefined;
 };
