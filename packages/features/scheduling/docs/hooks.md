@@ -26,9 +26,9 @@ export const { useAvailability, useBooking, useBookings, useEvent, useEvents } =
 | `useSeries(seriesId)`                                                                                                                     | `series`, `viewer`                                                                        | `book`, `update`, `cancel`, `invite`, `addAttendees`                                             |
 | `useSeriesList({ from?, to?, search?, data?, … })`                                                                                        | `series`, each with its `viewer`, a page at a time                                        | `update`, `cancel`                                                                               |
 | `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })`                                                               | `attendees`, a page at a time, and `counts`                                               | `mark`, `promote`                                                                                |
-| `useAttendees({ seriesId }, { status?, answer?, search? })`                                                                               | The same, for a class [booked as a whole](spec.md#a-class-booked-as-a-whole)              | `promote`                                                                                        |
+| `useAttendees({ seriesId }, { status?, answer?, search? })`                                                                               | The same, for a series [booked as a whole](spec.md#a-series-booked-as-a-whole)            | `promote`                                                                                        |
 | `useEventType(eventTypeId)`                                                                                                               | `eventType`, `viewer`                                                                     | `update`                                                                                         |
-| `useEventTypes({ orgId?, isArchived? })`                                                                                                  | `eventTypes`, a page at a time, and `canCreate`                                           | `create`                                                                                         |
+| `useEventTypes({ orgId?, isArchived? })`                                                                                                  | `eventTypes`, each with its `viewer`, a page at a time, and `canCreate`                   | `create`, `update`                                                                               |
 | `useSchedules(userId?)`                                                                                                                   | `schedules` and `canManage`                                                               | `create`, `update`, `remove`                                                                     |
 | `useSchedule(scheduleId)`                                                                                                                 | `schedule` and `canManage`, such as for [a location's hours](spec.md#hours-of-a-location) | `update`, `remove`                                                                               |
 
@@ -38,7 +38,7 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | `useAvailability` | An open slot, with the `hostId`, `resourceIds` and `attendeeIds` the hook was given. Without an `eventTypeId` there's nothing to book | `startTime`, `eventTypeId`, `recurrenceCount`, `skipTaken`, `allowConflicts` |
 | `useEvent`        | A place on that date                                                                                                                  | `waitlist`, `allowConflicts`                                                 |
-| `useSeries`       | Every date that's left, or the class when it's [booked as a whole](spec.md#a-class-booked-as-a-whole)                                 | `waitlist`, `skipTaken`, `allowConflicts`                                    |
+| `useSeries`       | Every date that's left, or the series when it's [booked as a whole](spec.md#a-series-booked-as-a-whole)                               | `waitlist`, `skipTaken`, `allowConflicts`                                    |
 
 - **Reading** gives `state` (`idle`, `loading`, `ready` or `error`), `error` and `refresh`. Lists add `hasMore` and
   `loadMore`. Passing `null` waits, such as until someone picks a week.
@@ -61,9 +61,9 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
 - **With `from` and `to`, `useEvents` has everything in that time before it's `ready`.** Lists come 50 at a time, and a
   week with 70 events would otherwise show an empty Friday. Without a `to`, it's a page at a time, as in other lists.
 - **In `useEvents`, `update` and `cancel` take an event from the list**, such as `update(event, { startTime })` when a
-  host drags a class to 19:00, or `cancel(event, { reason })`. It keeps its length unless `durationMinutes` says
+  host drags a series to 19:00, or `cancel(event, { reason })`. It keeps its length unless `durationMinutes` says
   otherwise. In `useSeriesList` they take a series from the list, and change every date that's ahead.
-- **Hooks that ask for the same thing share one call and its answer**, such as a class's card and its button.
+- **Hooks that ask for the same thing share one call and its answer**, such as a series' card and its button.
 - **With `refreshOnFocus: true`, `useAvailability` loads its times again when someone comes back to the page**, such as
   after lunch. The app decides, so without it nothing loads by itself. For anything else, such as every five minutes,
   the page calls `refresh`.
@@ -73,30 +73,30 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
   [`TAKEN`, `FULL` or `CONFLICT`](api.md#errors), and the hooks load again what it's about, so the page shows what's
   left. That goes for a booking and a move alike, and across hooks: a refused `reschedule` in `useBooking` loads the
   slots of `useAvailability` again. Something that worked does the same.
-- **`book` in `useEvent` sends the `startTime` it showed**, and so does moving to another date of a class. When a host
+- **`book` in `useEvent` sends the `startTime` it showed**, and so does moving to another date of a series. When a host
   has moved it since, it's a `CONFLICT`, and the page shows the new time to choose again.
 - **A double click books once.** The hooks make an id for each thing that's being booked and keep it until an answer
   arrives, so a second click or a retry gets the first booking back. For everything else, a second click does nothing
   while the first is still on its way.
 - **`viewer` says what the caller can do**, so a page only shows buttons that work, such as "Join the waitlist" on a
-  full class. In `useBookings` and `useEvents`, each one in the list has its own, so "Confirm" is only on the requests
-  they can answer, and only a class they host can be dragged. `canCreate` is for a "New event" button, and `canManage`
+  full series. In `useBookings` and `useEvents`, each one in the list has its own, so "Confirm" is only on the requests
+  they can answer, and only a series they host can be dragged. `canCreate` is for a "New event" button, and `canManage`
   in `useSchedules` and `useSchedule` for "Change hours".
 - **`answer({ answer, comment, proposedTime })`** says yes, no or maybe to an invitation, or yes or no to a place from
-  the waitlist. With an `eventId`, it's about one date of a class booked as a whole. The `comment` is optional, and so
+  the waitlist. With an `eventId`, it's about one date of a series booked as a whole. The `comment` is optional, and so
   is the `proposedTime` for a maybe or a no.
 - **`confirm` and `decline`** answer the request that's on screen, for the dates the caller hosts, and are refused when
   it has changed since.
 - **In `useBookings`, `confirm`, `decline` and `cancel` take a booking from the list**, such as `confirm(booking)` or
   `decline(booking, { reason })`. So a host answers a page of open requests without opening each one.
 - **`invite({ people, comment })` takes a list of any length.** It sends a long one in
-  [groups that fit](spec.md#big-changes), and returns everyone who was `alreadyIn`. When a group is too long for a class
-  with many dates, or for the app's own limit, the hook makes the groups smaller. If one is refused, the people before
-  it are in, and sending the whole list again only adds the rest.
+  [groups that fit](spec.md#big-changes), and returns everyone who was `alreadyIn`. When a group is too long for a
+  series with many dates, or for the app's own limit, the hook makes the groups smaller. If one is refused, the people
+  before it are in, and sending the whole list again only adds the rest.
 - **`mark(attendees, attended)` takes one person from the list or many**, such as `mark(person, true)`, or
   `mark(attendees, true)` for everyone on the page. `null` takes a mark back.
-- **`addAttendees({ people })`** gives everyone in a list [a place at once](spec.md#adding-people-to-a-class), such as
-  last month's class. It sends a long one in groups too, and returns everyone who was `alreadyIn` or had `noRoom`.
+- **`addAttendees({ people })`** gives everyone in a list [a place at once](spec.md#adding-people-to-a-series), such as
+  last month's series. It sends a long one in groups too, and returns everyone who was `alreadyIn` or had `noRoom`.
 - **`promote`** is for hosts and managers, and gives someone on the waitlist a place. In `useBooking`, an `eventId`
   makes it about that date only. In `useAttendees`, it takes someone from the list, as in `promote(person)`.
 - **`requestReschedule({ answer, comment, proposedTime })`** is for hosts and managers. Whoever booked finds it in
@@ -105,7 +105,7 @@ What each `book` takes, besides `name`, `email`, `timeZone`, `person` and `addit
   everyone [their own time](spec.md#time-zones).
 - **`hostId` and `resourceIds` with an `eventTypeId` are for hosts and managers**, such as at a front desk. So is
   `allowConflicts`, in every `book` and in `reschedule`, to
-  [book over something else, or in a full class](spec.md#booking-over-a-conflict).
+  [book over something else, or in a full series](spec.md#booking-over-a-conflict).
 - **`create` in `useEvents`, and `update` of an event or a series, take `resourceIds`.** When a room is taken or closed,
   `writeError` lists the dates, and [`allowConflicts`](spec.md#resources) goes ahead. Making a room has no hook, since
   the app's own server does it.
