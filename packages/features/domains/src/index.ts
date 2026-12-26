@@ -7,10 +7,13 @@ export { defaultReservedSubdomains, normalizeHostname } from "./hostname.js"
 export { domainHosts, type DomainHosts, type DomainHostsApi, type DomainHostsOptions, type HostOwner } from "./hosts.js"
 export { localHostnames, type LocalHostnames, type LocalHostnamesOptions } from "./local.js"
 export type {
+  AddCustomDomainInput,
   AddDomainInput,
+  AddSubdomainInput,
   CustomDomainOptions,
   DomainInput,
   DomainsOptions,
+  ListDomainsInput,
   ManageArgs,
   SetPrimaryInput,
   SubdomainOptions

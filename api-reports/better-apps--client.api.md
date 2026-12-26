@@ -98,12 +98,18 @@ export type Serialized<Value> = unknown extends Value ? JsonValue : Value extend
 } : Value;
 
 // @public
+export function splitForAddress(items: readonly string[], field: string, max: number): string[][];
+
+// @public
 export interface Store<State> {
     // (undocumented)
     getSnapshot(): State;
     setState(update: State | ((state: State) => State)): void;
     subscribe(listener: () => void): () => void;
 }
+
+// @public
+export function untilRemoved(call: Promise<unknown>): Promise<void>;
 
 // Warnings were encountered during analysis:
 //

@@ -1,9 +1,10 @@
 // The framework-free browser half of reactions: a store of each record's reactions that any framework binds to, with
 // optimistic toggles and live updates through `applyEvent`. It imports no server code.
-import type { BetterApp, IdentityUser } from "better-apps"
+import type { BetterApp, UserProfile } from "better-apps"
 import {
   BetterAppsClientError,
   createStore,
+  splitForAddress,
   type BetterAppsClient,
   type CallOptions,
   type Serialized,
@@ -12,10 +13,12 @@ import {
 import { normalizeEmoji } from "./emoji.js"
 import type {
   ClientReactionEvent,
+  ReactionList,
   ReactionSettings,
   ReactionSummary,
   ReactorPage,
   ReactResult,
+  RemovalStep,
   UnreactResult
 } from "./feature.js"
 import type { ReactionFilter, ReactionsOptions, ReactionsTypes, ReactionTarget, TypesOf } from "./options.js"
@@ -29,7 +32,8 @@ export type {
   ReactionSummary,
   ReactorPage,
   ReactResult,
-  UnreactResult
+  UnreactResult,
+  UserReaction
 } from "./feature.js"
 export type {
   ReactionFilter,
@@ -85,7 +89,7 @@ export interface ReactionsState {
   subjects: Readonly<Record<string, SubjectReactions>>
   reactors: Readonly<Record<string, Reactors>>
   /** Names and avatars by user id, from `loadReactors`. */
-  users: Readonly<Record<string, IdentityUser>>
+  users: Readonly<Record<string, UserProfile>>
   /** How reactions work on each record loaded with `loadSettings`, keyed by `subjectKey`. */
   settings: Readonly<Record<string, ReactionSettings>>
 }
@@ -396,20 +400,13 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
 
   async function loadNow(subjectType: string, subjectIds: readonly string[]): Promise<void> {
     const apply = scoped()
-    const pages: string[][] = []
-    for (let start = 0; start < subjectIds.length; start += pageSize) {
-      pages.push(subjectIds.slice(start, start + pageSize))
-    }
     try {
       await Promise.all(
-        pages.map(async (page) => {
+        splitForAddress(subjectIds, "subjectIds", pageSize).map(async (page) => {
           const asked = new Map(
             page.map((subjectId) => [subjectId, versions.get(subjectKey(subjectType, subjectId)) ?? 0])
           )
-          const found = (await run("listReactions", { subjectType, subjectIds: page })) as Record<
-            string,
-            ReactionSummary[]
-          >
+          const { reactions: found } = (await run("listReactions", { subjectType, subjectIds: page })) as ReactionList
           const stale: string[] = []
           apply((state) =>
             page.reduce((next, subjectId) => {
@@ -564,6 +561,23 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
     }
   }
 
+  /** Asks the server to remove a page of the reactions a filter picks out, with the call for just those. */
+  async function removePage(filter: ReactionFilter, signal: AbortSignal): Promise<RemovalStep> {
+    const { subjectType, subjectId, emoji, userId } = filter
+    const remove = (action: string, input: object) =>
+      call("reactions", action, { subjectType, subjectId, ...input }, { signal }) as Promise<RemovalStep>
+    if (emoji !== undefined && userId !== undefined) {
+      return remove("removeReaction", { emoji, userId })
+    }
+    if (emoji !== undefined) {
+      return remove("removeEmojiReactions", { emoji })
+    }
+    if (userId !== undefined) {
+      return remove("removeUserReactions", { userId })
+    }
+    return remove("removeReactions", {})
+  }
+
   return {
     store,
 
@@ -619,10 +633,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
       const output = { removed: 0 }
       try {
         for (let done = false; !done;) {
-          const step = (await call("reactions", "removeReactions", filter, { signal })) as {
-            removed: number
-            done: boolean
-          }
+          const step = await removePage(filter, signal)
           if (started !== generation) {
             throw new BetterAppsClientError("ABORTED", "The call was cancelled.", { status: 0 })
           }
@@ -725,7 +736,7 @@ function createReactionsClientFor<Types extends ReactionsTypes>(
         Object.keys(subjects).reduce((next, key) => show(next, key), {
           subjects: { ...state.subjects, ...subjects },
           reactors: { ...state.reactors, ...(snapshot.reactors as Record<string, Reactors>) },
-          users: { ...state.users, ...(snapshot.users as Record<string, IdentityUser>) },
+          users: { ...state.users, ...(snapshot.users as Record<string, UserProfile>) },
           settings: { ...state.settings, ...settings }
         })
       )

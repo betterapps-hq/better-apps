@@ -1,7 +1,7 @@
 /** What storage knows about a stored object. */
 export interface StoredObject {
   key: string
-  /** Bytes. */
+  /** How many bytes it has. */
   size: number
   /** The media type it was stored with, or `null` when storage has none. */
   contentType: string | null

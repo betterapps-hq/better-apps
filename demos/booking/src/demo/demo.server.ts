@@ -123,7 +123,7 @@ async function addSampleStudio(): Promise<void> {
 async function addDomains(orgId: string): Promise<void> {
   const { domains } = app.api
   for (const { hostname, label, isPrimary } of sample.domains) {
-    const added = await domains.add(
+    const { domain: added } = await domains.add(
       label ? { kind: "subdomain", label, orgId } : { kind: "custom", hostname: hostname!, orgId }
     )
     if (added.kind === "custom") {
@@ -135,7 +135,7 @@ async function addDomains(orgId: string): Promise<void> {
       await domains.check({ domainId: added.id, orgId })
     }
     if (isPrimary) {
-      await domains.setPrimary({ domainId: added.id, orgId })
+      await domains.setPrimary({ domainId: added.id, primary: true, orgId })
     }
   }
 }
@@ -146,7 +146,7 @@ async function addLinks(ids: ReadonlyMap<string, string>, actor: Actor): Promise
   // The newest one is first in the list, so the first of these is made last.
   for (const { code, goesTo, sharedOn, clicks } of sample.links.toReversed()) {
     const isClass = sample.classes.some(({ id }) => id === goesTo)
-    const link = await app.api.shortLinks.create(
+    const { link } = await app.api.shortLinks.create(
       {
         code,
         target: {
@@ -160,7 +160,7 @@ async function addLinks(ids: ReadonlyMap<string, string>, actor: Actor): Promise
     )
     const now = Date.now()
     await app.api.shortLinks.recordClicks({
-      id: link.id,
+      linkId: link.id,
       clicks: Array.from({ length: clicks }, (_, index) => ({ at: new Date(now - month * (index / clicks) ** 1.5) }))
     })
   }

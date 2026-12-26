@@ -1,6 +1,6 @@
 // React hooks over the reactions store, with no UI: apps bring their own chips, picker and tooltips.
 import { useBetterApps, useStore } from "@better-apps/react"
-import type { BetterApp, IdentityUser } from "better-apps"
+import type { BetterApp, UserProfile } from "better-apps"
 import { BetterAppsClientError, type BetterAppsClient } from "better-apps/client"
 import { useCallback, useEffect, useState } from "react"
 import {
@@ -140,7 +140,7 @@ export function useReactors<Types extends ReactionsTypes = ReactionsTypes>(
   )
   return {
     userIds: loaded?.userIds ?? [],
-    users: users as Readonly<Record<string, IdentityUser>>,
+    users: users as Readonly<Record<string, UserProfile>>,
     state: loaded?.state ?? "loading",
     error: loaded?.error ?? null,
     /** Whether the record's reactions changed since the list loaded; it loads again, and shows meanwhile. */

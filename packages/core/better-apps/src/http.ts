@@ -8,6 +8,9 @@ import { compileEndpoints, type Endpoint, type RouteMethod } from "./route.js"
 /** What a field of a query carries when it isn't text. A `list` holds text, and is sent by repeating the field. */
 export type QueryKind = "boolean" | "number" | "list" | "json"
 
+/** The header a field of the input travels in: its name when the field is text, or its name and `json` when it isn't. */
+export type HeaderField = string | { name: string; kind: "json" }
+
 /** The method and path of one action's call. */
 export interface ActionHttp {
   /**
@@ -16,8 +19,8 @@ export interface ActionHttp {
    */
   method: RouteMethod
   /**
-   * The path below the feature's address, `{basePath}/{feature}`, such as `/events/:eventId`. A segment that starts with
-   * `:` is a field of the input.
+   * The path below the feature's address, such as `/events/:eventId`, or `/` for that address itself. A segment that
+   * starts with `:` is a field of the input. The feature's address is `{basePath}/{feature}`, with its id in kebab-case.
    */
   path: string
   /**
@@ -27,9 +30,10 @@ export interface ActionHttp {
   query?: Readonly<Record<string, QueryKind>> | undefined
   /**
    * Fields of the input that travel in a header, as the header's name by field. Use it for secrets, such as
-   * `{ key: "booking-key" }`, since an address ends up in logs and browser history.
+   * `{ key: "booking-key" }`, since an address ends up in logs and browser history. A field that isn't text travels as
+   * JSON, such as `{ author: { name: "shown-author", kind: "json" } }`.
    */
-  headers?: Readonly<Record<string, string>> | undefined
+  headers?: Readonly<Record<string, HeaderField>> | undefined
   /**
    * Where to read what a call made, filled in from its output, such as `/bookings/:booking.id`. The call then answers
    * 201 with that address in `Location`, or 200 when the output doesn't name it. A `GET` action has to answer there.
@@ -87,7 +91,8 @@ export function compileActions(feature: BetterAppsFeature): Endpoint<ActionTarge
         target: { feature, name, action, http: own },
         label: `"${feature.id}" action "${name}"`,
         method: own?.method ?? "POST",
-        path: own?.path ?? `/${name}`
+        path: own?.path ?? `/${name}`,
+        mayBeRoot: true
       }
     })
   )
@@ -154,6 +159,14 @@ async function readJson(request: Request, limit: number): Promise<unknown> {
 const wrongField = (field: string, message: string) =>
   new BetterAppsError("INVALID_INPUT", message, { issues: [{ message, path: [field] }] })
 
+function parseField(field: string, text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw wrongField(field, `"${field}" isn't valid JSON.`)
+  }
+}
+
 /** Reads the text an address carries for a field as the kind of value the call takes there. */
 function readField(field: string, texts: readonly string[], kind: QueryKind | undefined): unknown {
   const [text = ""] = texts
@@ -171,11 +184,7 @@ function readField(field: string, texts: readonly string[], kind: QueryKind | un
     case "boolean":
       return text === "true" || text === "false" ? text === "true" : text
     case "json":
-      try {
-        return JSON.parse(text)
-      } catch {
-        throw wrongField(field, `"${field}" isn't valid JSON.`)
-      }
+      return parseField(field, text)
     default:
       return text
   }
@@ -192,9 +201,13 @@ export async function readInput(
   if (!http) {
     return readJson(request, maxBodySize)
   }
+  // Input in a place the call doesn't read is refused, so nobody takes a filter or a version check for one that counted.
   let sent: unknown
+  const { searchParams } = url
   if (readsAddress(method)) {
-    const { searchParams } = url
+    if ((await readBody(request, maxBodySize)).trim() !== "") {
+      throw new BetterAppsError("INVALID_INPUT", "Send the input in the address, not in a body.")
+    }
     const { query = {} } = http
     const kindOf = (field: string) => (Object.hasOwn(query, field) ? query[field] : undefined)
     sent = Object.fromEntries(
@@ -204,26 +217,31 @@ export async function readInput(
       ])
     )
   } else {
+    const [field] = searchParams.keys()
+    if (field !== undefined) {
+      throw wrongField(field, "Send the input in the body, not in the address.")
+    }
     sent = (await readJson(request, maxBodySize)) ?? {}
     if (typeof sent !== "object" || Array.isArray(sent)) {
       throw new BetterAppsError("INVALID_INPUT", "Send the input as a JSON object.")
     }
   }
   const input = { ...(sent as Record<string, unknown>) }
-  const placeField = (field: string, value: unknown, place: string) => {
+  const placeField = (field: string, text: string | null, place: string, isJson = false) => {
     // One place for each field, so a request can't name two, and a secret sent in an address is noticed.
     if (Object.hasOwn(input, field)) {
       throw wrongField(field, `Send "${field}" in ${place} only.`)
     }
-    if (value !== null) {
-      input[field] = value
+    if (text !== null) {
+      input[field] = isJson ? parseField(field, text) : text
     }
   }
   for (const [field, text] of Object.entries(params)) {
     placeField(field, text, "the path")
   }
   for (const [field, header] of Object.entries(http.headers ?? {})) {
-    placeField(field, request.headers.get(header), `the ${header} header`)
+    const { name, kind } = typeof header === "string" ? { name: header, kind: "text" } : header
+    placeField(field, request.headers.get(name), `the ${name} header`, kind === "json")
   }
   return input
 }

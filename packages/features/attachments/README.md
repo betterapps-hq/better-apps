@@ -88,8 +88,8 @@ export default {
   have uploading, waiting as drafts, or deleted while their upload address is open, 50 by default. `previews` makes
   image previews with the app's transform, such as Cloudflare's Images binding.
 
-The routes, `PUT {path}/uploads/:fileId` and `GET {path}/files/:fileId/:name`, are core routes, so `app.handler` serves
-them besides actions, and an app's catch-all route for its base path reaches them.
+The routes, `PUT {path}/files/:fileId/content` and `GET {path}/files/:fileId/content`, are core routes, so `app.handler`
+serves them besides actions, and an app's catch-all route for its base path reaches them.
 
 ## Uploads
 
@@ -98,7 +98,8 @@ them besides actions, and an app's catch-all route for its base path reaches the
    record. With `subjectType` alone, it's a draft for a record that doesn't exist yet, such as a comment being written.
    With neither, it's a file on its own.
 2. The browser sends the bytes: `PUT` to `upload.url` with `upload.headers`.
-3. `completeUpload({ fileId })` checks what storage holds and marks the file ready, attaching it to its record.
+3. `completeUpload({ fileId })` checks what storage holds and marks the file ready, attaching it to its record. It
+   returns `{ file, attachment }`, with where the file is on its record, and the same again when it's called again.
 
 Attach drafts with `attach({ subjectType, subjectId, fileIds })` once the record exists. Drafts that aren't attached
 expire after `draftTtl`, a day by default. A draft is in no organization until it's attached, then joins its record's,
@@ -114,15 +115,21 @@ declared size.
 
 ## Actions
 
-- Reads: `listFiles({ subjectType, subjectIds })` for up to 20 records, in each record's order; `getFile({ fileId })`;
-  `listOwnFiles({ owner: "user" | "org", cursor?, limit? })`; and `getSettings({ subjectType? })`.
+Each action answers at [an address of its own](docs/spec.md#actions), such as `GET /api/apps/attachments/files/:fileId`.
+
+- Reads: `listFiles({ subjectType, subjectIds })` for up to 20 records, which returns `{ files }`, each record's files
+  in order by its id, or `null` for a record the caller can't see; `getFile({ fileId })`;
+  `listOwnFiles({ owner: "user" | "org", cursor?, limit? })`; and `getSettings({ subjectType? })`. Signed-out visitors,
+  and people whom only a share lets in, see files without the ids of users: `createdBy` and `attachedBy` are `null`, and
+  so is an `owner` who is a user.
 - Writes: `createUpload`, `completeUpload`, `attach`, `detach({ subjectType, subjectId, fileId })`,
   `reorder({ subjectType, subjectId, fileIds })` and `deleteFile({ fileId })`.
 - Server only, through `app.api.attachments`: `sweep`, `removeSubject`, `moveSubject` and `removeUser`, which each do
   one page and return `done`, `moveUser`, and `toClientEvent` and `toClientEvents` for live updates.
-- Errors are `AttachmentsError`s: `UNAUTHENTICATED`, `NOT_FOUND` for files and records the caller can't see,
-  `FORBIDDEN`, `INVALID_INPUT`, `PAYLOAD_TOO_LARGE` (413) past `maxSize`, `LIMIT_EXCEEDED` past `maxFiles` or
-  `maxDrafts`, and `CONFLICT` for an upload that expired or hasn't arrived, or a draft another record took first.
+- Errors are `AttachmentsError`s: `UNAUTHENTICATED`, `NOT_FOUND` for files and records the caller can't see and uploads
+  that expired, `FORBIDDEN`, `INVALID_INPUT`, `PAYLOAD_TOO_LARGE` (413) past `maxSize`, `LIMIT_EXCEEDED` past `maxFiles`
+  or `maxDrafts`, and `CONFLICT` for an upload whose bytes haven't arrived, a draft another record took first, or
+  deleting a file a record keeps.
 
 With files on comments' threads or comments, attachments follow comments' events: a deleted comment or thread loses its
 files, and a moved thread takes them along. A move goes on only while the thread is still where it took it, so an older
@@ -131,18 +138,29 @@ move never undoes a newer one, and a deleted thread stops a move still running. 
 
 ## Downloads
 
-`GET {path}/files/:fileId/:name` checks the file's records on every request, or a signed URL's token, and streams the
+`GET {path}/files/:fileId/content` checks the file's records on every request, or a signed URL's token, and streams the
 file with `ETag`, `Range` and `HEAD` support. It serves only the bytes confirmed when the upload finished, and answers
 409 when storage holds others, such as bytes sent again through a signed upload address. Access the request carries,
 such as a share link's grant, counts for downloads, `listFiles` and `getFile`, but never for changes. Files that could
 run script, such as SVG and HTML, always download rather than open, and every response but a PDF's carries
-`Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`. `?download=1` asks for a download; `?w=` asks
-for a preview when `previews` is set.
+`Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`. `download=true` asks for a download, and
+`width`, in pixels, for a preview when `previews` is set. In the browser, `fileUrl(file.url, { download: true })` adds
+them to a file's `url`.
 
 ## In the browser
 
-`@better-apps/attachments/client` keeps records' files and uploads in a store. `@better-apps/attachments/react` has
-hooks over it, with no UI:
+`@better-apps/attachments/client` keeps records' files and uploads in a store:
+
+```ts
+import { createAttachmentsClient } from "@better-apps/attachments/client"
+import { attachmentsHttp } from "@better-apps/attachments/http"
+import { createBetterAppsClient } from "better-apps/client"
+
+const client = createBetterAppsClient<App>({ http: { attachments: attachmentsHttp } })
+const attachments = createAttachmentsClient(client)
+```
+
+`@better-apps/attachments/react` has hooks over it, with no UI:
 
 ```tsx
 import { useAttachments, useDraftAttachments, useUpload } from "@better-apps/attachments/react"
@@ -160,8 +178,9 @@ const drafts = useDraftAttachments("comments.comment")
   [UploadCN](https://uploadcn.dev)'s engine and blocks.
 - `useAttachmentSettings(subjectType)` loads the limits, for a file input's `accept`. Once loaded, files they refuse
   fail at once, without a call.
-- `detach` and `reorder` show at once and roll back when the server refuses. `applyEvent` loads a record again for an
-  event from `toClientEvent`. `dehydrate`, `hydrate` and `reset` work as in the other features.
+- `detach` and `reorder` show at once and roll back when the server refuses. Removing a file that's already gone, such
+  as in another tab, counts as done. `applyEvent` loads a record again for an event from `toClientEvent`. `dehydrate`,
+  `hydrate` and `reset` work as in the other features.
 
 ## Tables
 

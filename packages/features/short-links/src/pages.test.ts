@@ -6,7 +6,7 @@ import type { LinkSort, OwnerType } from "./index.js"
 type App = ReturnType<typeof setup>
 type Seed = { id: string; owner: string; orgId: string; createdBy: string; clicks?: number; minute?: number }
 
-const sorts = ["newest", "clicks"] as const satisfies readonly LinkSort[]
+const sorts = ["createdAt", "clicks"] as const satisfies readonly LinkSort[]
 
 /** Adds links to a URL to the table. */
 function insert({ database }: App, links: readonly Seed[]): void {
@@ -129,6 +129,13 @@ describe("a list of links", () => {
     }
   })
 
+  it("refuses a type of record that links can't point to", async () => {
+    const { api, as } = setup()
+    await expect(api.list({ subjectType: "invioce", subjectId: "inv-1" } as never, as("bob"))).rejects.toMatchObject({
+      code: "INVALID_INPUT"
+    })
+  })
+
   it("follows the database's order of ids, which can differ from JavaScript's", async () => {
     const app = setup()
     const { sqlite } = app.database
@@ -167,7 +174,7 @@ describe("a list of links", () => {
     }))
     insert(app, made)
     const watched = watchQueries(app)
-    const found = await pages(app, "member", { sort: "newest", limit: 50 })
+    const found = await pages(app, "member", { sort: "createdAt", limit: 50 })
     watched.stop()
     expect(found.map((page) => page.length)).toEqual([50, 50, 50, 30])
     expect(found.flat()).toEqual(
@@ -192,7 +199,7 @@ describe("a list of links", () => {
       }
       return prepare(sql)
     })
-    const found = await pages(app, "manager", { sort: "newest", limit: 1 })
+    const found = await pages(app, "manager", { sort: "createdAt", limit: 1 })
     spy.mockRestore()
     expect(found).toEqual([["d"], ["b"], ["a"]])
   })

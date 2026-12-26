@@ -1,0 +1,331 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Presence API",
+    "description": "Who else has a record open and what they're doing there: status, live cursors, selected text, typing and the app's own values.\n\nA call acts for whoever the app finds in the request, such as by its session cookie. Without anyone, it acts for a visitor who isn't signed in.\n\nDates are ISO 8601 text, such as `2027-01-05T09:00:00Z`. In a query, repeat a field to send a list.\n\nEvery error has the same body, with a `code` for programs and a `message` for people. An address that doesn't take a method answers 405 `METHOD_NOT_ALLOWED`, with the ones it does take in `Allow`.\n\nThe id of an operation is its name in code, such as `client.presence` in a browser and `app.api.presence` on the server.",
+    "version": "latest"
+  },
+  "servers": [
+    {
+      "url": "https://{app}",
+      "description": "An app that uses the feature. Its calls are under `/api/apps`, unless the app sets another `basePath`.",
+      "variables": {
+        "app": {
+          "default": "app.example.com",
+          "description": "The app's own host."
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "Tickets"
+    },
+    {
+      "name": "Rooms"
+    }
+  ],
+  "paths": {
+    "/api/apps/presence/subjects/{subjectType}/{subjectId}/tickets": {
+      "post": {
+        "operationId": "connect",
+        "tags": [
+          "Tickets"
+        ],
+        "summary": "Makes a ticket for a record's room, which shows who has the record open. Open a WebSocket at `url` with it.",
+        "description": "A ticket works once, within a minute.",
+        "parameters": [
+          {
+            "name": "subjectType",
+            "in": "path",
+            "description": "What kind of record it is, such as `invoice`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "path",
+            "description": "The record's id in the app.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "tab": {
+                    "description": "Names the browser tab, so joining again takes the place of its earlier connection.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`LIMIT_EXCEEDED`: Too many people have the record open.\n\n`INVALID_INPUT`: The app has no presence on this `subjectType`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't see who's here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can see the record, but not who's here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The record doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: This page asked too often.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, when the app knows.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/presence/rooms/{room}": {
+      "get": {
+        "operationId": "room",
+        "tags": [
+          "Rooms"
+        ],
+        "summary": "Opens the WebSocket of a room, at the `url` and with the `ticket` that `connect` answers.",
+        "description": "It asks for two subprotocols: `better-apps-presence`, and `ticket.` followed by the ticket.",
+        "parameters": [
+          {
+            "name": "room",
+            "in": "path",
+            "description": "The room's name, as in the `url` that `connect` answers.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Upgrade",
+            "in": "header",
+            "description": "`websocket`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Sec-WebSocket-Protocol",
+            "in": "header",
+            "description": "Such as `better-apps-presence, ticket.k3f9`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "The connection is open."
+          },
+          "403": {
+            "description": "The ticket ran out, or was used before."
+          },
+          "404": {
+            "description": "There's no such room."
+          },
+          "426": {
+            "description": "`INVALID_INPUT`: The request doesn't ask for a WebSocket."
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ConnectResult": {
+        "description": "How a page opens its connection to a room.",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The WebSocket's address."
+          },
+          "ticket": {
+            "type": "string",
+            "description": "Works once, within a minute, as the `ticket.<ticket>` subprotocol beside `better-apps-presence`."
+          }
+        },
+        "required": [
+          "url",
+          "ticket"
+        ]
+      },
+      "Error": {
+        "description": "What every error answers with.",
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Says what went wrong, for code to act on, such as `NOT_FOUND`."
+              },
+              "message": {
+                "type": "string",
+                "description": "Says what went wrong, for a person to read."
+              },
+              "issues": {
+                "type": "array",
+                "description": "What's wrong, one for each problem, such as a field of the input.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "array",
+                      "description": "Where the problem is, such as `[\"hosts\", 0, \"userId\"]`.",
+                      "items": {
+                        "type": [
+                          "string",
+                          "integer"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "responses": {
+      "InvalidInput": {
+        "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "`PAYLOAD_TOO_LARGE`: The body is larger than the app allows, which is 1 MiB unless it says otherwise.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "`UNSUPPORTED_MEDIA_TYPE`: The body isn't sent as `application/json`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnexpectedError": {
+        "description": "Any other error, such as `INTERNAL_ERROR` with status 500, or `REJECTED_BY_HOOK` or a code of its own when the app's own rules refuse the call.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

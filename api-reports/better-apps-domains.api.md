@@ -14,15 +14,23 @@ import { FeatureSchema } from 'better-apps';
 import { z } from 'zod';
 
 // @public
-export type AddDomainInput = {
+export interface AddCustomDomainInput {
+    hostname: string;
+    kind: "custom";
+    // (undocumented)
+    orgId?: string | null | undefined;
+}
+
+// @public
+export type AddDomainInput = AddSubdomainInput | AddCustomDomainInput;
+
+// @public
+export interface AddSubdomainInput {
     kind: "subdomain";
     label: string;
+    // (undocumented)
     orgId?: string | null | undefined;
-} | {
-    kind: "custom";
-    hostname: string;
-    orgId?: string | null | undefined;
-};
+}
 
 // @public
 export type CertificateStatus = "pending" | "active" | "stalled" | "failed";
@@ -32,7 +40,6 @@ export const checkCooldownMs = 10000;
 
 // @public
 export interface CheckedRecord extends DnsRecord {
-    // (undocumented)
     found: boolean | null;
 }
 
@@ -86,20 +93,17 @@ export interface Domain {
     // (undocumented)
     createdAt: Date;
     error: string | null;
-    // (undocumented)
     hostname: string;
     // (undocumented)
     id: string;
     // (undocumented)
     kind: DomainKind;
-    // (undocumented)
     lastCheckedAt: Date | null;
     nextCheckAt: Date | null;
     primary: boolean;
     records: CheckedRecord[];
     // (undocumented)
     status: DomainStatus;
-    // (undocumented)
     verifiedAt: Date | null;
 }
 
@@ -168,7 +172,6 @@ export interface DomainHostsOptions {
 
 // @public
 export interface DomainInput {
-    // (undocumented)
     domainId: string;
     // (undocumented)
     orgId?: string | null | undefined;
@@ -252,58 +255,91 @@ export function domains<const Options extends DomainsOptions>(options: Options):
         };
     };
     readonly options: Options;
+    readonly http: {
+        readonly list: {
+            readonly method: "GET";
+            readonly path: "/";
+        };
+        readonly add: {
+            readonly method: "POST";
+            readonly path: "/";
+            readonly created: "/:domain.id";
+        };
+        readonly get: {
+            readonly method: "GET";
+            readonly path: "/:domainId";
+        };
+        readonly setPrimary: {
+            readonly method: "PATCH";
+            readonly path: "/:domainId";
+        };
+        readonly remove: {
+            readonly method: "DELETE";
+            readonly path: "/:domainId";
+        };
+        readonly check: {
+            readonly method: "POST";
+            readonly path: "/:domainId/checks";
+        };
+    };
     readonly actions: {
-        list: ActionDefinition<z.ZodOptional<z.ZodObject<{
-        orgId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-        }, z.core.$strip>>, DomainList> & {
+        list: ActionDefinition<z.ZodType<ListDomainsInput | undefined, ListDomainsInput | undefined, z.core.$ZodTypeInternals<ListDomainsInput | undefined, ListDomainsInput | undefined>>, DomainList> & {
             serverOnly?: boolean | undefined;
         };
-        add: ActionDefinition<z.ZodDiscriminatedUnion<[z.ZodObject<{
-        kind: z.ZodLiteral<"subdomain">;
-        label: z.ZodString;
-        orgId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-        }, z.core.$strip>, z.ZodObject<{
-        kind: z.ZodLiteral<"custom">;
-        hostname: z.ZodString;
-        orgId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-        }, z.core.$strip>], "kind">, Domain> & {
-            serverOnly?: boolean | undefined;
-        };
-        check: ActionDefinition<z.ZodObject<{
-        domainId: z.ZodString;
-        orgId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-        }, z.core.$strip>, Domain> & {
-            serverOnly?: boolean | undefined;
-        };
-        remove: ActionDefinition<z.ZodObject<{
-        domainId: z.ZodString;
-        orgId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-        }, z.core.$strip>, {
-        removed: boolean;
+        add: ActionDefinition<z.ZodType<AddDomainInput, AddDomainInput, z.core.$ZodTypeInternals<AddDomainInput, AddDomainInput>>, {
+        domain: Domain;
         }> & {
             serverOnly?: boolean | undefined;
         };
-        setPrimary: ActionDefinition<z.ZodObject<{
-        domainId: z.ZodNullable<z.ZodString>;
-        orgId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-        }, z.core.$strip>, {
-        primary: Domain | null;
+        get: ActionDefinition<z.ZodType<DomainInput, DomainInput, z.core.$ZodTypeInternals<DomainInput, DomainInput>>, {
+        domain: Domain;
         }> & {
             serverOnly?: boolean | undefined;
         };
-        lookup: ActionDefinition<z.ZodObject<{
-        hostname: z.ZodString;
-        }, z.core.$strip>, HostnameMatch | null> & {
+        setPrimary: ActionDefinition<z.ZodType<SetPrimaryInput, SetPrimaryInput, z.core.$ZodTypeInternals<SetPrimaryInput, SetPrimaryInput>>, {
+        domain: Domain;
+        }> & {
+            serverOnly?: boolean | undefined;
+        };
+        remove: ActionDefinition<z.ZodType<DomainInput, DomainInput, z.core.$ZodTypeInternals<DomainInput, DomainInput>>, void> & {
+            serverOnly?: boolean | undefined;
+        };
+        check: ActionDefinition<z.ZodType<DomainInput, DomainInput, z.core.$ZodTypeInternals<DomainInput, DomainInput>>, {
+        domain: Domain;
+        }> & {
+            serverOnly?: boolean | undefined;
+        };
+        lookup: ActionDefinition<z.ZodType<{
+        hostname: string;
+        }, {
+        hostname: string;
+        }, z.core.$ZodTypeInternals<{
+        hostname: string;
+        }, {
+        hostname: string;
+        }>>, HostnameMatch | null> & {
             serverOnly?: true | undefined;
         };
-        getPrimary: ActionDefinition<z.ZodObject<{
-        orgId: z.ZodNullable<z.ZodString>;
-        }, z.core.$strip>, Domain | null> & {
+        getPrimary: ActionDefinition<z.ZodType<{
+        orgId: string | null;
+        }, {
+        orgId: string | null;
+        }, z.core.$ZodTypeInternals<{
+        orgId: string | null;
+        }, {
+        orgId: string | null;
+        }>>, Domain | null> & {
             serverOnly?: true | undefined;
         };
-        removeAll: ActionDefinition<z.ZodObject<{
-        orgId: z.ZodNullable<z.ZodString>;
-        }, z.core.$strip>, {
+        removeAll: ActionDefinition<z.ZodType<{
+        orgId: string | null;
+        }, {
+        orgId: string | null;
+        }, z.core.$ZodTypeInternals<{
+        orgId: string | null;
+        }, {
+        orgId: string | null;
+        }>>, {
         removed: number;
         }> & {
             serverOnly?: true | undefined;
@@ -315,13 +351,14 @@ export function domains<const Options extends DomainsOptions>(options: Options):
 export class DomainsError extends BetterAppsError {
     constructor(code: DomainsErrorCode, message?: string, options?: {
         cause?: unknown;
+        retryAfter?: number;
     });
     // (undocumented)
     readonly code: DomainsErrorCode;
 }
 
 // @public
-export type DomainsErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "LIMIT_EXCEEDED" | "RATE_LIMITED" | "PROVIDER_ERROR";
+export type DomainsErrorCode = "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "INVALID_INPUT" | "CONFLICT" | "TAKEN" | "LIMIT_EXCEEDED" | "RATE_LIMITED" | "PROVIDER_ERROR";
 
 // @public
 export type DomainsEventData = {
@@ -417,6 +454,12 @@ export const limits: {
 };
 
 // @public
+export interface ListDomainsInput {
+    // (undocumented)
+    orgId?: string | null | undefined;
+}
+
+// @public
 export interface LocalHostnames extends HostnameProvider {
     block(hostname: string): void;
     dns: DnsResolver & {
@@ -472,10 +515,10 @@ export type RecordPurpose = "routing" | "ownership" | "prevalidation" | "certifi
 
 // @public
 export interface SetPrimaryInput {
-    // (undocumented)
-    domainId: string | null;
+    domainId: string;
     // (undocumented)
     orgId?: string | null | undefined;
+    primary: boolean;
 }
 
 // @public

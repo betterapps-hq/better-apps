@@ -1,0 +1,318 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Mentions API",
+    "description": "Who was mentioned where: shared mention tokens, checks and suggestions, and a feature that lists each user's mentions.\n\nA call acts for whoever the app finds in the request, such as by its session cookie. Without anyone, it acts for a visitor who isn't signed in.\n\nDates are ISO 8601 text, such as `2027-01-05T09:00:00Z`. In a query, repeat a field to send a list.\n\nEvery error has the same body, with a `code` for programs and a `message` for people. An address that doesn't take a method answers 405 `METHOD_NOT_ALLOWED`, with the ones it does take in `Allow`.\n\nThe id of an operation is its name in code, such as `client.mentions` in a browser and `app.api.mentions` on the server.",
+    "version": "latest"
+  },
+  "servers": [
+    {
+      "url": "https://{app}",
+      "description": "An app that uses the feature. Its calls are under `/api/apps`, unless the app sets another `basePath`.",
+      "variables": {
+        "app": {
+          "default": "app.example.com",
+          "description": "The app's own host."
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "Mentions"
+    }
+  ],
+  "paths": {
+    "/api/apps/mentions": {
+      "get": {
+        "operationId": "listMentions",
+        "tags": [
+          "Mentions"
+        ],
+        "summary": "Lists where the caller was mentioned in the organization they're in now, the newest first.",
+        "description": "Someone who isn't in an organization gets the ones outside any. Mentions in records they can no longer see are left out, so a page can hold fewer than `limit` and still have a next one.",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Where the page starts, from the page before it.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many to read at once, 20 by default and at most 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MentionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The `cursor` isn't valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "description": "What every error answers with.",
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Says what went wrong, for code to act on, such as `NOT_FOUND`."
+              },
+              "message": {
+                "type": "string",
+                "description": "Says what went wrong, for a person to read."
+              },
+              "issues": {
+                "type": "array",
+                "description": "What's wrong, one for each problem, such as a field of the input.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "array",
+                      "description": "Where the problem is, such as `[\"hosts\", 0, \"userId\"]`.",
+                      "items": {
+                        "type": [
+                          "string",
+                          "integer"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "ListedMention": {
+        "description": "A mention as `listMentions` answers it.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string",
+            "description": "The user mentioned."
+          },
+          "authorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The user who wrote the mention, or `null` for an external or system author."
+          },
+          "feature": {
+            "type": "string",
+            "description": "The feature the record belongs to, such as `comments`."
+          },
+          "subjectType": {
+            "type": "string",
+            "description": "The kind of record the mention is in, such as `comments.comment`."
+          },
+          "subjectId": {
+            "type": "string"
+          },
+          "groupId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the record belongs to, such as its thread, for opening it and for removing a group at once."
+          },
+          "excerpt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The start of the record's text when it was written or last edited, up to 280 characters. `@[user:ID]` in it mentions the user with that id, who is in `users` unless they no longer exist, and `\\@[` stands for a plain `@[`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organization the record is in now, or `null` for none."
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "authorId",
+          "feature",
+          "subjectType",
+          "subjectId",
+          "groupId",
+          "excerpt",
+          "createdAt",
+          "orgId"
+        ]
+      },
+      "MentionPage": {
+        "description": "A page of the signed-in user's mentions, newest first, with the users they name.",
+        "type": "object",
+        "properties": {
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListedMention"
+            },
+            "description": "Only mentions in records the user can still see. A page may hold fewer than the limit."
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The cursor for the next page, or `null` on the last one."
+          },
+          "users": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/UserProfile"
+            },
+            "description": "Names and avatars by user id, for authors and everyone the excerpts mention."
+          }
+        },
+        "required": [
+          "mentions",
+          "cursor",
+          "users"
+        ]
+      },
+      "UserProfile": {
+        "description": "A user's name and picture, as features show them to other people. Their email address isn't in it.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What people know them by. `null` when the identity provider has no name for them."
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address of their picture."
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      }
+    },
+    "responses": {
+      "InvalidInput": {
+        "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "`PAYLOAD_TOO_LARGE`: The body is larger than the app allows, which is 1 MiB unless it says otherwise.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "`UNSUPPORTED_MEDIA_TYPE`: The body isn't sent as `application/json`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnexpectedError": {
+        "description": "Any other error, such as `INTERNAL_ERROR` with status 500, or `REJECTED_BY_HOOK` or a code of its own when the app's own rules refuse the call.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test"
 import { cookieOf, documents, expectCode, invoices, options, setup } from "../test/app.js"
-import { generateCode, isValidCode, linkModel, shortLinks, type LinkRules } from "./index.js"
+import { generateCode, isValidCode, linkModel, shortLinks, type LinkRules, type ShortLink } from "./index.js"
 
 const inv1 = { subjectType: "invoice", subjectId: "inv-1" } as const
 const docs = { url: "https://docs.test/start" }
@@ -58,8 +58,8 @@ describe("short links options", () => {
 
 describe("create", () => {
   it("makes a link to a URL, owned by the actor's organization, with a short URL from the request", async () => {
-    const { api, as, post, events } = setup()
-    const link = await api.create({ target: docs }, as("ada"))
+    const { api, as, send, events } = setup()
+    const { link } = await api.create({ target: docs }, as("ada"))
     expect(link).toMatchObject({
       owner: { type: "org", id: "acme" },
       orgId: "acme",
@@ -75,42 +75,47 @@ describe("create", () => {
     expect(link.code).toMatch(/^[a-z0-9]{8}$/)
     expect(events("link.created")[0]?.data).toMatchObject({ link: { code: link.code } })
 
-    const response = await post("create", { target: docs, owner: "user" }, "bob")
-    const mine = (await response.json()) as { shortUrl: string; owner: unknown; code: string }
+    const response = await send("POST", "", { target: docs, owner: "user" }, "bob")
+    expect(response.status).toBe(201)
+    const { link: mine } = (await response.json()) as { link: ShortLink }
+    expect(response.headers.get("location")).toBe(`/api/apps/short-links/${mine.id}`)
     expect(mine.owner).toEqual({ type: "user", id: "bob" })
     expect(mine.shortUrl).toBe(`https://app.test/s/${mine.code}`)
   })
 
   it("belongs to its maker outside any organization, and uses baseUrl and path for short URLs", async () => {
     const { api, as } = setup({ baseUrl: "https://go.test/", path: "/l" })
-    const link = await api.create({ target: docs }, as("solo"))
+    const { link } = await api.create({ target: docs }, as("solo"))
     expect(link).toMatchObject({ owner: { type: "user", id: "solo" }, orgId: null })
     expect(link.shortUrl).toBe(`https://go.test/l/${link.code}`)
     await expectCode(api.create({ target: docs, owner: "org" }, as("solo")), "INVALID_INPUT")
   })
 
   it("needs someone signed in, unless trusted server code makes the link for itself", async () => {
-    const { api, post } = setup()
+    const { api, send } = setup()
     await expectCode(api.create({ target: docs }, { actor: null }), "UNAUTHENTICATED")
-    expect((await post("create", { target: docs })).status).toBe(401)
-    expect(await api.create({ target: docs })).toMatchObject({ owner: { type: "app", id: null }, createdBy: null })
+    expect((await send("POST", "", { target: docs })).status).toBe(401)
+    expect((await api.create({ target: docs })).link).toMatchObject({
+      owner: { type: "app", id: null },
+      createdBy: null
+    })
   })
 
   it("lets only managers make an organization's URL links, and members who may share make its record links", async () => {
     const invoice: LinkRules = { ...options.subjects.invoice, canShare: () => true }
     const { api, as, identity } = setup({ subjects: { ...options.subjects, invoice } })
     // Cy doesn't manage Acme's links, so a link is Cy's own by default, and a URL link can't be Acme's.
-    expect((await api.create({ target: docs }, as("cy"))).owner).toEqual({ type: "user", id: "cy" })
-    expect((await api.create({ target: inv1 }, as("cy"))).owner).toEqual({ type: "user", id: "cy" })
+    expect((await api.create({ target: docs }, as("cy"))).link.owner).toEqual({ type: "user", id: "cy" })
+    expect((await api.create({ target: inv1 }, as("cy"))).link.owner).toEqual({ type: "user", id: "cy" })
     await expectCode(api.create({ target: docs, owner: "org" }, as("cy")), "FORBIDDEN")
     // A link that grants access is Acme's, and Cy, who made it, manages it while a member.
-    const shared = await api.create({ target: inv1, grantsView: true }, as("cy"))
+    const { link: shared } = await api.create({ target: inv1, grantsView: true }, as("cy"))
     expect(shared.owner).toEqual({ type: "org", id: "acme" })
-    expect((await api.update({ id: shared.id, enabled: false }, as("cy"))).enabled).toBe(false)
+    expect((await api.update({ linkId: shared.id, enabled: false }, as("cy"))).link.enabled).toBe(false)
     expect((await api.list({ owner: "org" }, as("cy"))).links.map((link) => link.code)).toEqual([shared.code])
     const departed = { actor: { ...identity.actor("cy"), orgId: "globex" } }
-    await expectCode(api.update({ id: shared.id, enabled: true }, departed), "NOT_FOUND")
-    expect((await api.update({ id: shared.id, enabled: true }, as("ada"))).enabled).toBe(true)
+    await expectCode(api.update({ linkId: shared.id, enabled: true }, departed), "NOT_FOUND")
+    expect((await api.update({ linkId: shared.id, enabled: true }, as("ada"))).link.enabled).toBe(true)
   })
 
   it("checks URLs: full ones only, no unsafe schemes, and what validateUrl says", async () => {
@@ -127,14 +132,14 @@ describe("create", () => {
     await expect(api.create({ target: { url: "https://evil.test/" } }, as("ada"))).rejects.toThrow(
       "That URL isn't allowed here."
     )
-    const link = await api.create({ target: { url: "HTTPS://Docs.Test/a b" } }, as("ada"))
+    const { link } = await api.create({ target: { url: "HTTPS://Docs.Test/a b" } }, as("ada"))
     expect(link.target).toEqual({ type: "url", url: "https://docs.test/a%20b" })
   })
 
   it("allows any URL but unsafe schemes without validateUrl", async () => {
     const { api, as } = setup()
     for (const url of ["mailto:ada@acme.test", "myapp://open/inv-1", "ftp://files.test/a"]) {
-      expect((await api.create({ target: { url } }, as("ada"))).target).toEqual({ type: "url", url })
+      expect((await api.create({ target: { url } }, as("ada"))).link.target).toEqual({ type: "url", url })
     }
     await expectCode(api.create({ target: { url: "vbscript:x" } }, as("ada")), "INVALID_INPUT")
     await expectCode(api.create({ target: { url: "file:///etc/passwd" } }, as("ada")), "INVALID_INPUT")
@@ -146,7 +151,7 @@ describe("create", () => {
 
   it("links to records the actor can see and may share", async () => {
     const { api, as } = setup()
-    const link = await api.create({ target: inv1 }, as("bob"))
+    const { link } = await api.create({ target: inv1 }, as("bob"))
     expect(link.target).toEqual({ type: "subject", ...inv1 })
     await expectCode(api.create({ target: inv1 }, as("gus")), "NOT_FOUND")
     await expectCode(
@@ -158,30 +163,32 @@ describe("create", () => {
       "INVALID_INPUT"
     )
     // A page belongs to no organization, so anyone's organization may link to it.
-    const page = await api.create({ target: { subjectType: "page", subjectId: "intro" } }, as("gus"))
+    const { link: page } = await api.create({ target: { subjectType: "page", subjectId: "intro" } }, as("gus"))
     expect(page.owner).toEqual({ type: "org", id: "globex" })
   })
 
   it("takes a custom code, refusing malformed ones and ones that are taken", async () => {
     const { api, as } = setup()
-    expect((await api.create({ target: docs, code: "spring-sale" }, as("ada"))).code).toBe("spring-sale")
-    await expectCode(api.create({ target: docs, code: "spring-sale" }, as("bob")), "CONFLICT")
+    expect((await api.create({ target: docs, code: "spring-sale" }, as("ada"))).link.code).toBe("spring-sale")
+    await expectCode(api.create({ target: docs, code: "spring-sale" }, as("bob")), "TAKEN")
     await expectCode(api.create({ target: docs, code: "Spring sale" }, as("ada")), "INVALID_INPUT")
     // Codes aren't case-sensitive: they're stored in lowercase, so every database compares them alike.
-    await expectCode(api.create({ target: docs, code: "Spring-Sale" }, as("bob")), "CONFLICT")
-    expect((await api.create({ target: docs, code: "Q4-Report" }, as("ada"))).code).toBe("q4-report")
+    await expectCode(api.create({ target: docs, code: "Spring-Sale" }, as("bob")), "TAKEN")
+    expect((await api.create({ target: docs, code: "Q4-Report" }, as("ada"))).link.code).toBe("q4-report")
   })
 
   it("refuses an expiry that has passed", async () => {
     const { api, as } = setup()
     await expectCode(api.create({ target: docs, expiresAt: new Date(Date.now() - 1000) }, as("ada")), "INVALID_INPUT")
     const later = tomorrow()
-    expect((await api.create({ target: docs, expiresAt: later.toISOString() }, as("ada"))).expiresAt).toEqual(later)
+    expect((await api.create({ target: docs, expiresAt: later.toISOString() }, as("ada"))).link.expiresAt).toEqual(
+      later
+    )
   })
 
   it("lets links grant access only to records, where the rules allow it, owned by the record's organization", async () => {
     const { api, as } = setup()
-    const link = await api.create({ target: inv1, grantsView: true }, as("bob"))
+    const { link } = await api.create({ target: inv1, grantsView: true }, as("bob"))
     expect([link.grantsView, link.owner]).toEqual([true, { type: "org", id: "acme" }])
     await expectCode(api.create({ target: docs, grantsView: true }, as("ada")), "INVALID_INPUT")
     await expectCode(api.create({ target: inv1, grantsView: true, owner: "user" }, as("cy")), "FORBIDDEN")
@@ -195,23 +202,23 @@ describe("create", () => {
 
   it("gives the codes of links that grant access a random part too long to guess", async () => {
     const { api, as } = setup({ codeLength: 6 })
-    expect((await api.create({ target: docs }, as("ada"))).code).toHaveLength(6)
-    expect((await api.create({ target: inv1, grantsView: true }, as("ada"))).code).toMatch(/^[a-z0-9]{12}$/)
+    expect((await api.create({ target: docs }, as("ada"))).link.code).toHaveLength(6)
+    expect((await api.create({ target: inv1, grantsView: true }, as("ada"))).link.code).toMatch(/^[a-z0-9]{12}$/)
     // A chosen code keeps its words, and the random part follows them.
-    const chosen = await api.create({ target: inv1, grantsView: true, code: "Invoice-1042" }, as("ada"))
+    const { link: chosen } = await api.create({ target: inv1, grantsView: true, code: "Invoice-1042" }, as("ada"))
     expect(chosen.code).toMatch(/^invoice-1042-[a-z0-9]{12}$/)
-    const longest = await api.create({ target: inv1, grantsView: true, code: "x".repeat(51) }, as("ada"))
+    const { link: longest } = await api.create({ target: inv1, grantsView: true, code: "x".repeat(51) }, as("ada"))
     expect(longest.code).toHaveLength(64)
     await expectCode(api.create({ target: inv1, grantsView: true, code: "x".repeat(52) }, as("ada")), "INVALID_INPUT")
     const long = setup({ codeLength: 16 })
-    expect((await long.api.create({ target: inv1, grantsView: true }, long.as("ada"))).code).toHaveLength(16)
+    expect((await long.api.create({ target: inv1, grantsView: true }, long.as("ada"))).link.code).toHaveLength(16)
   })
 })
 
 describe("opening a link", () => {
   it("redirects to a URL, temporarily and uncached, and counts the click after the response", async () => {
     const { api, as, open } = setup()
-    const link = await api.create({ target: docs }, as("ada"))
+    const { link } = await api.create({ target: docs }, as("ada"))
     const { response, kept } = open(link.code)
     const answer = await response
     expect(answer.status).toBe(302)
@@ -227,14 +234,14 @@ describe("opening a link", () => {
     const upper = open(link.code.toUpperCase())
     expect((await upper.response).status).toBe(302)
     await Promise.all(upper.kept)
-    const clicked = await api.get({ id: link.id }, as("ada"))
+    const { link: clicked } = await api.get({ linkId: link.id }, as("ada"))
     expect(clicked.clicks).toBe(3)
     expect(clicked.lastClickedAt).toBeInstanceOf(Date)
   })
 
   it("counts every click at the same moment, but not HEAD requests", async () => {
     const { api, as, open } = setup()
-    const link = await api.create({ target: docs }, as("ada"))
+    const { link } = await api.create({ target: docs }, as("ada"))
     const opened = Array.from({ length: 5 }, () => open(link.code))
     await Promise.all(
       opened.map(async ({ response, kept }) => {
@@ -245,22 +252,22 @@ describe("opening a link", () => {
     const head = open(link.code, { method: "HEAD" })
     expect((await head.response).status).toBe(302)
     expect(head.kept).toHaveLength(0)
-    expect((await api.get({ id: link.id }, as("ada"))).clicks).toBe(5)
+    expect((await api.get({ linkId: link.id }, as("ada"))).link.clicks).toBe(5)
   })
 
   it("sends a record link to the record's page, resolved against the link's address", async () => {
     const { api, as, open } = setup()
-    const invoice = await api.create({ target: inv1 }, as("ada"))
+    const { link: invoice } = await api.create({ target: inv1 }, as("ada"))
     expect((await open(invoice.code).response).headers.get("location")).toBe("https://app.test/invoices/inv-1")
-    const page = await api.create({ target: { subjectType: "page", subjectId: "intro" } }, as("ada"))
+    const { link: page } = await api.create({ target: { subjectType: "page", subjectId: "intro" } }, as("ada"))
     expect((await open(page.code).response).headers.get("location")).toBe("https://docs.test/pages/intro")
   })
 
   it("answers 404 for links that don't exist, are off or have expired, without saying which", async () => {
     const { api, as, open, database } = setup()
-    const off = await api.create({ target: docs }, as("ada"))
-    await api.update({ id: off.id, enabled: false }, as("ada"))
-    const expired = await api.create({ target: docs, expiresAt: tomorrow() }, as("ada"))
+    const { link: off } = await api.create({ target: docs }, as("ada"))
+    await api.update({ linkId: off.id, enabled: false }, as("ada"))
+    const { link: expired } = await api.create({ target: docs, expiresAt: tomorrow() }, as("ada"))
     database.sqlite.prepare("UPDATE shortLink SET expiresAt = ? WHERE code = ?").run(Date.now() - 1000, expired.code)
     const bodies = new Set<string>()
     for (const code of ["missing1", off.code, expired.code, "bad%20code"]) {
@@ -271,7 +278,9 @@ describe("opening a link", () => {
       bodies.add(await answer.text())
     }
     expect(bodies.size).toBe(1)
-    const counts = await Promise.all([off, expired].map(async ({ id }) => (await api.get({ id }, as("ada"))).clicks))
+    const counts = await Promise.all(
+      [off, expired].map(async ({ id }) => (await api.get({ linkId: id }, as("ada"))).link.clicks)
+    )
     expect(counts).toEqual([0, 0])
   })
 
@@ -289,7 +298,7 @@ describe("access through a link", () => {
 
   it("lets anyone who opened the link see its record, until it's off, expired or removed", async () => {
     const { app, api, as, open } = setup()
-    const link = await api.create({ target: inv1, grantsView: true }, as("ada"))
+    const { link } = await api.create({ target: inv1, grantsView: true }, as("ada"))
     const answer = await open(link.code).response
     const setCookie = answer.headers.get("set-cookie") ?? ""
     expect(setCookie).toContain("HttpOnly")
@@ -309,23 +318,23 @@ describe("access through a link", () => {
     // Only the linked record.
     expect(await app.subjects.canView(null, { ...inv1, subjectId: "inv-2" }, { request: request(cookie) })).toBe(false)
 
-    await api.update({ id: link.id, enabled: false }, as("ada"))
+    await api.update({ linkId: link.id, enabled: false }, as("ada"))
     expect(await app.subjects.canView(null, inv1, { request: request(cookie) })).toBe(false)
-    await api.update({ id: link.id, enabled: true }, as("ada"))
+    await api.update({ linkId: link.id, enabled: true }, as("ada"))
     expect(await app.subjects.canView(null, inv1, { request: request(cookie) })).toBe(true)
-    await api.remove({ id: link.id }, as("ada"))
+    await api.remove({ linkId: link.id }, as("ada"))
     expect(await app.subjects.canView(null, inv1, { request: request(cookie) })).toBe(false)
   })
 
   it("grants nothing through links that don't grant access, have expired, or whose record moved", async () => {
     const { app, api, as, database } = setup()
-    const plain = await api.create({ target: inv1 }, as("ada"))
-    const expired = await api.create({ target: inv1, grantsView: true, expiresAt: tomorrow() }, as("ada"))
+    const { link: plain } = await api.create({ target: inv1 }, as("ada"))
+    const { link: expired } = await api.create({ target: inv1, grantsView: true, expiresAt: tomorrow() }, as("ada"))
     database.sqlite.prepare("UPDATE shortLink SET expiresAt = ? WHERE code = ?").run(Date.now() - 1000, expired.code)
     const cookie = `better-apps-links=${plain.code}.${expired.code}`
     expect(await app.subjects.canView(null, inv1, { request: request(cookie) })).toBe(false)
 
-    const moving = await api.create({ target: { ...inv1, subjectId: "inv-2" }, grantsView: true }, as("ada"))
+    const { link: moving } = await api.create({ target: { ...inv1, subjectId: "inv-2" }, grantsView: true }, as("ada"))
     const movingRef = { subjectType: "invoice", subjectId: "inv-2" }
     const holder = request(`better-apps-links=${moving.code}`)
     expect(await app.subjects.canView(null, movingRef, { request: holder })).toBe(true)
@@ -341,7 +350,7 @@ describe("access through a link", () => {
 
   it("keeps the last 20 links opened in the cookie, without repeats, and isn't Secure over http", async () => {
     const { app, api, as } = setup()
-    const link = await api.create({ target: inv1, grantsView: true }, as("ada"))
+    const { link } = await api.create({ target: inv1, grantsView: true }, as("ada"))
     const held = Array.from({ length: 25 }, (_, index) => `code${String(index).padStart(4, "0")}`)
     const answer = await app.handler(
       new Request(`http://app.test/s/${link.code}`, {
@@ -358,7 +367,7 @@ describe("access through a link", () => {
   it("shares a record once for each working link to it, with anyone who has one", async () => {
     const { app, api, as } = setup()
     const create = async (subjectId: string) =>
-      api.create({ target: { subjectType: "invoice", subjectId }, grantsView: true }, as("ada"))
+      (await api.create({ target: { subjectType: "invoice", subjectId }, grantsView: true }, as("ada"))).link
     const [first, second, elsewhere] = [await create("inv-1"), await create("inv-1"), await create("inv-2")]
     const holder = request(`better-apps-links=${[first.code, elsewhere.code, second.code].join(".")}`)
     const share = { metadata: null, person: null }
@@ -367,17 +376,17 @@ describe("access through a link", () => {
       shares: [share, share],
       author: null
     })
-    await api.update({ id: first.id, enabled: false }, as("ada"))
+    await api.update({ linkId: first.id, enabled: false }, as("ada"))
     expect((await app.subjects.getVisitor(inv1, { actor: null, request: holder })).shares).toEqual([share])
-    await api.update({ id: second.id, enabled: false }, as("ada"))
+    await api.update({ linkId: second.id, enabled: false }, as("ada"))
     expect(await app.subjects.getVisitor(inv1, { actor: null, request: holder })).toEqual({ shares: [], author: null })
     expect(await app.subjects.canView(null, inv1, { request: holder })).toBe(false)
   })
 
   it("reads every request's links in one query, and none for requests without the cookie", async () => {
     const { app, api, as } = setup()
-    const first = await api.create({ target: inv1, grantsView: true }, as("ada"))
-    const second = await api.create(
+    const { link: first } = await api.create({ target: inv1, grantsView: true }, as("ada"))
+    const { link: second } = await api.create(
       { target: { subjectType: "invoice", subjectId: "inv-2" }, grantsView: true },
       as("ada")
     )
@@ -398,7 +407,7 @@ describe("access through a link", () => {
 
   it("reads many viewers' links by record when that takes fewer queries, and by code past 90 codes otherwise", async () => {
     const { app, api, as } = setup()
-    const link = await api.create({ target: inv1, grantsView: true }, as("ada"))
+    const { link } = await api.create({ target: inv1, grantsView: true }, as("ada"))
     const reads = vi.spyOn(app.db, "findMany")
     const linkReads = () => reads.mock.calls.filter(([query]) => query.model === "shortLink").length
     // Five viewers of one record, with 20 codes each: 100 codes, but one record.
@@ -433,17 +442,17 @@ describe("access through a link", () => {
 
   it("reads the links again for each check, so a request reused by a live connection sees changes at once", async () => {
     const { app, api, as } = setup()
-    const link = await api.create({ target: inv1, grantsView: true }, as("ada"))
+    const { link } = await api.create({ target: inv1, grantsView: true }, as("ada"))
     const holder = request(`better-apps-links=${link.code}`)
     expect(await app.subjects.canView(null, inv1, { request: holder })).toBe(true)
-    await api.update({ id: link.id, enabled: false })
+    await api.update({ linkId: link.id, enabled: false })
     expect(await app.subjects.canView(null, inv1, { request: holder })).toBe(false)
   })
 
   it("grants through a link outside any organization only while its maker could still make it", async () => {
     const { app, api, as, database } = setup()
     const document = { subjectType: "document", subjectId: "doc-1" } as const
-    const link = await api.create({ target: document, grantsView: true }, as("solo"))
+    const { link } = await api.create({ target: document, grantsView: true }, as("solo"))
     expect(link.owner).toEqual({ type: "user", id: "solo" })
     const held = async () =>
       app.subjects.canView(null, document, { request: request(`better-apps-links=${link.code}`) })
@@ -470,8 +479,8 @@ describe("access through a link", () => {
   it("checks each maker once per check, and lets other links grant when the identity lookup fails", async () => {
     const { app, api, as, identity, errors } = setup()
     const document = { subjectType: "document", subjectId: "doc-1" } as const
-    const loose = await api.create({ target: document, grantsView: true }, as("solo"))
-    const org = await api.create({ target: inv1, grantsView: true }, as("ada"))
+    const { link: loose } = await api.create({ target: document, grantsView: true }, as("solo"))
+    const { link: org } = await api.create({ target: inv1, grantsView: true }, as("ada"))
     const cookie = `better-apps-links=${loose.code}.${org.code}`
     const lookups = vi.spyOn(identity, "getActorsFor")
     const holder = request(cookie)
@@ -497,7 +506,7 @@ describe("access through a link", () => {
   it("ends at once for a subject type that no longer says who can share", async () => {
     const invoice: LinkRules = { ...options.subjects.invoice }
     const { app, api, as, open } = setup({ subjects: { invoice } })
-    const link = await api.create({ target: inv1, grantsView: true }, as("ada"))
+    const { link } = await api.create({ target: inv1, grantsView: true }, as("ada"))
     const cookie = cookieOf(await open(link.code).response)
     expect(await app.subjects.canView(null, inv1, { request: request(cookie) })).toBe(true)
     delete invoice.canShare
@@ -505,33 +514,33 @@ describe("access through a link", () => {
   })
 
   it("checks a link that grants access again when it's turned back on or given longer", async () => {
-    const { app, api, as, post } = setup()
+    const { app, api, as, send } = setup()
     const inv2 = { ...inv1, subjectId: "inv-2" }
     const soon = tomorrow()
-    const link = await api.create({ target: inv2, grantsView: true, expiresAt: soon }, as("ada"))
+    const { link } = await api.create({ target: inv2, grantsView: true, expiresAt: soon }, as("ada"))
     invoices.set("inv-2", { orgId: "acme", locked: true })
     try {
       // The record can't be shared any more, so the link's expiry can't be pushed back, nor the link turned back on.
       const later = new Date(soon.getTime() + 60_000)
-      await expectCode(api.update({ id: link.id, expiresAt: later }, as("ada")), "FORBIDDEN")
-      await expectCode(api.update({ id: link.id, expiresAt: null }, as("ada")), "FORBIDDEN")
+      await expectCode(api.update({ linkId: link.id, expiresAt: later }, as("ada")), "FORBIDDEN")
+      await expectCode(api.update({ linkId: link.id, expiresAt: null }, as("ada")), "FORBIDDEN")
       const sooner = new Date(soon.getTime() - 60_000)
-      expect((await api.update({ id: link.id, expiresAt: sooner }, as("ada"))).expiresAt).toEqual(sooner)
-      await api.update({ id: link.id, enabled: false }, as("ada"))
-      await expectCode(api.update({ id: link.id, enabled: true }, as("ada")), "FORBIDDEN")
+      expect((await api.update({ linkId: link.id, expiresAt: sooner }, as("ada"))).link.expiresAt).toEqual(sooner)
+      await api.update({ linkId: link.id, enabled: false }, as("ada"))
+      await expectCode(api.update({ linkId: link.id, enabled: true }, as("ada")), "FORBIDDEN")
       // Giving up its access is never refused.
-      expect((await api.update({ id: link.id, grantsView: false }, as("ada"))).grantsView).toBe(false)
-      expect((await api.update({ id: link.id, enabled: true }, as("ada"))).enabled).toBe(true)
+      expect((await api.update({ linkId: link.id, grantsView: false }, as("ada"))).link.grantsView).toBe(false)
+      expect((await api.update({ linkId: link.id, enabled: true }, as("ada"))).link.enabled).toBe(true)
     } finally {
       invoices.set("inv-2", { orgId: "acme" })
     }
     // Trusted server code may turn a link back on.
-    const other = await api.create({ target: inv1, grantsView: true }, as("ada"))
-    await api.update({ id: other.id, enabled: false }, as("ada"))
-    expect((await api.update({ id: other.id, enabled: true })).enabled).toBe(true)
+    const { link: other } = await api.create({ target: inv1, grantsView: true }, as("ada"))
+    await api.update({ linkId: other.id, enabled: false }, as("ada"))
+    expect((await api.update({ linkId: other.id, enabled: true })).link.enabled).toBe(true)
     expect(await app.subjects.canView(null, inv1, { request: request(`better-apps-links=${other.code}`) })).toBe(true)
     // Access can't be turned on for an existing link: a link that grants it is made that way.
-    expect((await post("update", { id: link.id, grantsView: true }, "ada")).status).toBe(400)
+    expect((await send("PATCH", `/${link.id}`, { grantsView: true }, "ada")).status).toBe(400)
   })
 
   it("sets the cookie for the configured domain, and refuses links whose record is on a host the cookie misses", async () => {
@@ -542,14 +551,14 @@ describe("access through a link", () => {
     const split = setup({ subjects: { invoice: elsewhere }, baseUrl: "https://go.example.test" })
     await expectCode(split.api.create({ target: inv1, grantsView: true }, split.as("ada")), "INVALID_INPUT")
     // A link that doesn't grant access has no cookie to deliver.
-    expect((await split.api.create({ target: inv1 }, split.as("ada"))).grantsView).toBe(false)
+    expect((await split.api.create({ target: inv1 }, split.as("ada"))).link.grantsView).toBe(false)
 
     const shared = setup({
       subjects: { invoice: elsewhere },
       baseUrl: "https://go.example.test",
       cookie: { domain: "example.test" }
     })
-    const link = await shared.api.create({ target: inv1, grantsView: true }, shared.as("ada"))
+    const { link } = await shared.api.create({ target: inv1, grantsView: true }, shared.as("ada"))
     const answer = await shared.app.handler(new Request(`https://go.example.test/s/${link.code}`))
     expect(answer.headers.get("location")).toBe("https://app.example.test/invoices/inv-1")
     expect(answer.headers.get("set-cookie")).toContain("; Domain=example.test;")
@@ -560,12 +569,12 @@ describe("managing links", () => {
   it("lists the caller's own links, and every link made in an organization they manage, newest first", async () => {
     const { api, as } = setup()
     const at = (minute: number) => new Date(Date.UTC(2026, 10, 9, 9, minute))
-    const mine = await api.create({ target: docs, owner: "user" }, { ...as("cy"), createdAt: at(1) })
+    const { link: mine } = await api.create({ target: docs, owner: "user" }, { ...as("cy"), createdAt: at(1) })
     const orgs = []
     for (let minute = 2; minute < 7; minute += 1) {
-      orgs.push(await api.create({ target: inv1 }, { ...as("bob"), createdAt: at(minute) }))
+      orgs.push((await api.create({ target: inv1 }, { ...as("bob"), createdAt: at(minute) })).link)
     }
-    const bobs = await api.create({ target: docs, owner: "user" }, { ...as("bob"), createdAt: at(7) })
+    const { link: bobs } = await api.create({ target: docs, owner: "user" }, { ...as("bob"), createdAt: at(7) })
     await api.create({ target: docs }, { ...as("gus"), createdAt: at(8) })
 
     // Ada manages Acme's links, so sees members' own links made there too.
@@ -587,9 +596,15 @@ describe("managing links", () => {
 
   it("keeps listing someone's own links made outside any organization after they join one", async () => {
     const { api, as, identity } = setup()
-    const before = await api.create({ target: docs }, { ...as("solo"), createdAt: new Date(Date.UTC(2026, 10, 9, 9)) })
+    const { link: before } = await api.create(
+      { target: docs },
+      { ...as("solo"), createdAt: new Date(Date.UTC(2026, 10, 9, 9)) }
+    )
     const joined = { actor: { ...identity.actor("solo"), orgId: "acme" } }
-    const inside = await api.create({ target: docs }, { ...joined, createdAt: new Date(Date.UTC(2026, 10, 9, 10)) })
+    const { link: inside } = await api.create(
+      { target: docs },
+      { ...joined, createdAt: new Date(Date.UTC(2026, 10, 9, 10)) }
+    )
     expect(inside.owner).toEqual({ type: "user", id: "solo" })
     const codes = (owner?: "user" | "org") =>
       api.list({ owner }, joined).then((page) => page.links.map((link) => link.code))
@@ -601,97 +616,115 @@ describe("managing links", () => {
   })
 
   it("lets trusted server code list a record's links, and refuses incomplete filters and cursors", async () => {
-    const { api, as, post } = setup()
+    const { api, as, send } = setup()
     await api.create({ target: inv1 }, as("ada"))
     expect((await api.list({ ...inv1 })).links).toHaveLength(1)
     await expectCode(api.list({}), "INVALID_INPUT")
     await expectCode(api.list({ subjectType: "invoice" }, as("ada")), "INVALID_INPUT")
     await expectCode(api.list({ cursor: "nonsense" }, as("ada")), "INVALID_INPUT")
-    expect((await post("list", {})).status).toBe(401)
+    expect((await send("GET", "")).status).toBe(401)
   })
 
   it("refuses `actor: null` like a signed-out visitor, and trusts a call that names no one", async () => {
     const { api, as } = setup()
-    const { id, code } = await api.create({ target: inv1 }, as("ada"))
+    const {
+      link: { id, code }
+    } = await api.create({ target: inv1 }, as("ada"))
     const signedOut = { actor: null }
     const days = { from: "2026-11-01", to: "2026-11-02" }
-    await expectCode(api.get({ id }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.get({ linkId: id }, signedOut), "UNAUTHENTICATED")
     await expectCode(api.list({ ...inv1 }, signedOut), "UNAUTHENTICATED")
-    await expectCode(api.update({ id, enabled: false }, signedOut), "UNAUTHENTICATED")
-    await expectCode(api.remove({ id }, signedOut), "UNAUTHENTICATED")
-    await expectCode(api.clicksByDay({ id, ...days }, signedOut), "UNAUTHENTICATED")
-    await expectCode(api.clickTotals({ ids: [id], ...days }, signedOut), "UNAUTHENTICATED")
-    await expectCode(api.clicksBy({ ids: [id], by: "host", ...days }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.update({ linkId: id, enabled: false }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.remove({ linkId: id }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.clicksByDay({ linkId: id, ...days }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.clickTotals({ linkIds: [id], ...days }, signedOut), "UNAUTHENTICATED")
+    await expectCode(api.clicksBy({ linkIds: [id], by: "host", ...days }, signedOut), "UNAUTHENTICATED")
 
-    expect(await api.get({ id })).toMatchObject({ code, enabled: true })
-    expect((await api.update({ id, enabled: false })).enabled).toBe(false)
-    expect((await api.clickTotals({ ids: [id], ...days })).links).toEqual([{ id, clicks: 0 }])
-    expect(await api.remove({ id })).toEqual({ removed: true })
+    expect((await api.get({ linkId: id })).link).toMatchObject({ code, enabled: true })
+    expect((await api.update({ linkId: id, enabled: false })).link.enabled).toBe(false)
+    expect((await api.clickTotals({ linkIds: [id], ...days })).links).toEqual([{ id, clicks: 0 }])
+    await api.remove({ linkId: id })
+    await expectCode(api.get({ linkId: id }), "NOT_FOUND")
   })
 
   it("lets only a link's managers read, change and remove it", async () => {
-    const { api, as, post, identity } = setup()
-    const org = await api.create({ target: docs }, as("ada"))
-    const own = await api.create({ target: docs, owner: "user" }, as("cy"))
-    const solos = await api.create({ target: docs }, as("solo"))
-    expect((await api.get({ id: org.id }, as("bob"))).code).toBe(org.code)
-    await expectCode(api.get({ id: org.id }, as("cy")), "NOT_FOUND")
-    await expectCode(api.get({ id: org.id }, as("gus")), "NOT_FOUND")
-    expect((await api.get({ id: own.id }, as("cy"))).code).toBe(own.code)
-    expect((await api.get({ id: own.id })).code).toBe(own.code)
-    await expectCode(api.update({ id: org.id, enabled: false }, as("gus")), "NOT_FOUND")
-    await expectCode(api.get({ id: solos.id }, as("ada")), "NOT_FOUND")
-    expect((await post("get", { id: org.id })).status).toBe(401)
+    const { api, as, send, identity } = setup()
+    const { link: org } = await api.create({ target: docs }, as("ada"))
+    const { link: own } = await api.create({ target: docs, owner: "user" }, as("cy"))
+    const { link: solos } = await api.create({ target: docs }, as("solo"))
+    expect((await api.get({ linkId: org.id }, as("bob"))).link.code).toBe(org.code)
+    await expectCode(api.get({ linkId: org.id }, as("cy")), "NOT_FOUND")
+    await expectCode(api.get({ linkId: org.id }, as("gus")), "NOT_FOUND")
+    expect((await api.get({ linkId: own.id }, as("cy"))).link.code).toBe(own.code)
+    expect((await api.get({ linkId: own.id })).link.code).toBe(own.code)
+    await expectCode(api.update({ linkId: org.id, enabled: false }, as("gus")), "NOT_FOUND")
+    await expectCode(api.get({ linkId: solos.id }, as("ada")), "NOT_FOUND")
+    expect((await send("GET", `/${org.id}`)).status).toBe(401)
 
     // The organization's managers manage links its members made in it, such as after a member leaves.
-    expect((await api.update({ id: own.id, enabled: false }, as("ada"))).enabled).toBe(false)
-    await expectCode(api.remove({ id: own.id }, as("gus")), "NOT_FOUND")
+    expect((await api.update({ linkId: own.id, enabled: false }, as("ada"))).link.enabled).toBe(false)
+    await expectCode(api.remove({ linkId: own.id }, as("gus")), "NOT_FOUND")
     // Someone who left the organization no longer manages its links.
     const departed = { actor: { ...identity.actor("ada"), orgId: "globex" } }
-    await expectCode(api.update({ id: org.id, enabled: false }, departed), "NOT_FOUND")
+    await expectCode(api.update({ linkId: org.id, enabled: false }, departed), "NOT_FOUND")
     // Nor do links they made for themselves there, so the organization's decisions stand.
     const cyLeft = { actor: { ...identity.actor("cy"), orgId: null } }
-    await expectCode(api.update({ id: own.id, enabled: true }, cyLeft), "NOT_FOUND")
-    await expectCode(api.remove({ id: own.id }, cyLeft), "NOT_FOUND")
-    expect(await api.remove({ id: own.id }, as("bob"))).toEqual({ removed: true })
+    await expectCode(api.update({ linkId: own.id, enabled: true }, cyLeft), "NOT_FOUND")
+    await expectCode(api.remove({ linkId: own.id }, cyLeft), "NOT_FOUND")
+    await api.remove({ linkId: own.id }, as("bob"))
+    await expectCode(api.get({ linkId: own.id }, as("bob")), "NOT_FOUND")
   })
 
   it("changes a link's URL, state and expiry, and turns access off, checking each like create", async () => {
     const { api, as, events } = setup({ validateUrl: ({ url }) => url.hostname === "docs.test" })
-    const link = await api.create({ target: docs }, as("ada"))
-    const moved = await api.update({ id: link.id, url: "https://docs.test/next" }, as("bob"))
+    const { link } = await api.create({ target: docs }, as("ada"))
+    const { link: moved } = await api.update({ linkId: link.id, target: { url: "https://docs.test/next" } }, as("bob"))
     expect(moved.target).toEqual({ type: "url", url: "https://docs.test/next" })
-    await expectCode(api.update({ id: link.id, url: "https://evil.test/" }, as("ada")), "INVALID_INPUT")
+    await expectCode(api.update({ linkId: link.id, target: { url: "https://evil.test/" } }, as("ada")), "INVALID_INPUT")
     const later = tomorrow()
-    expect((await api.update({ id: link.id, expiresAt: later }, as("ada"))).expiresAt).toEqual(later)
-    expect((await api.update({ id: link.id, expiresAt: null }, as("ada"))).expiresAt).toBeNull()
-    await expectCode(api.update({ id: link.id, expiresAt: new Date(0) }, as("ada")), "INVALID_INPUT")
-    expect((await api.update({ id: link.id, enabled: false }, as("ada"))).enabled).toBe(false)
+    expect((await api.update({ linkId: link.id, expiresAt: later }, as("ada"))).link.expiresAt).toEqual(later)
+    expect((await api.update({ linkId: link.id, expiresAt: null }, as("ada"))).link.expiresAt).toBeNull()
+    await expectCode(api.update({ linkId: link.id, expiresAt: new Date(0) }, as("ada")), "INVALID_INPUT")
+    expect((await api.update({ linkId: link.id, enabled: false }, as("ada"))).link.enabled).toBe(false)
     expect(events("link.updated")).toHaveLength(4)
 
-    const record = await api.create({ target: inv1, grantsView: true }, as("ada"))
-    await expectCode(api.update({ id: record.id, url: "https://docs.test/" }, as("ada")), "INVALID_INPUT")
-    expect((await api.update({ id: record.id, grantsView: false }, as("ada"))).grantsView).toBe(false)
+    const { link: record } = await api.create({ target: inv1, grantsView: true }, as("ada"))
+    await expectCode(
+      api.update({ linkId: record.id, target: { url: "https://docs.test/" } }, as("ada")),
+      "INVALID_INPUT"
+    )
+    expect((await api.update({ linkId: record.id, grantsView: false }, as("ada"))).link.grantsView).toBe(false)
   })
 
   it("removes a link once, and its code is free again", async () => {
     const { api, as, events } = setup()
-    const link = await api.create({ target: docs, code: "reuse-me" }, as("ada"))
-    expect(await api.remove({ id: link.id }, as("ada"))).toEqual({ removed: true })
-    await expectCode(api.remove({ id: link.id }, as("ada")), "NOT_FOUND")
+    const { link } = await api.create({ target: docs, code: "reuse-me" }, as("ada"))
+    await api.remove({ linkId: link.id }, as("ada"))
+    await expectCode(api.remove({ linkId: link.id }, as("ada")), "NOT_FOUND")
     expect(events("link.removed")[0]?.data).toMatchObject({ link: { code: "reuse-me" } })
-    expect((await api.create({ target: docs, code: "reuse-me" }, as("bob"))).code).toBe("reuse-me")
+    expect((await api.create({ target: docs, code: "reuse-me" }, as("bob"))).link.code).toBe("reuse-me")
+  })
+
+  it("answers NOT_FOUND for a link that someone else removed meanwhile", async () => {
+    const { app, api, as } = setup()
+    const { link } = await api.create({ target: docs }, as("ada"))
+    const batch = app.db.batch.bind(app.db)
+    vi.spyOn(app.db, "batch").mockImplementationOnce(async (operations) => {
+      await api.remove({ linkId: link.id }, as("bob"))
+      return batch(operations)
+    })
+    await expect(api.remove({ linkId: link.id }, as("ada"))).rejects.toMatchObject({ code: "NOT_FOUND" })
   })
 })
 
 describe("cleanup", () => {
   it("removes a record's links, and a person's or an organization's, from server code only", async () => {
-    const { api, as, post, events, database } = setup()
+    const { api, as, send, events, database } = setup()
     await api.create({ target: inv1 }, as("ada"))
     await api.create({ target: inv1, owner: "user" }, as("cy"))
     await api.create({ target: docs, owner: "user" }, as("cy"))
     await api.create({ target: docs }, as("gus"))
-    expect((await post("removeSubject", inv1, "ada")).status).toBe(404)
+    expect((await send("POST", "/removeSubject", inv1, "ada")).status).toBe(405)
     expect(await api.removeSubject(inv1)).toEqual({ removed: 2 })
     expect(events("subject.removed")[0]?.data).toEqual(inv1)
     expect(await api.removeOwner({ owner: { type: "user", id: "cy" } })).toEqual({ removed: 1 })

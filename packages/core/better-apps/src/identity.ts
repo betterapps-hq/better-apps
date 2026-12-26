@@ -48,7 +48,7 @@ export type Author =
       id?: string | undefined
     }
 
-/** What features show for a user, such as a comment's author. */
+/** A user as the identity provider knows them. Features show other people a `UserProfile`. */
 export interface IdentityUser {
   id: string
   /** What people know them by. `null` when the identity provider has no name for them. */
@@ -59,6 +59,9 @@ export interface IdentityUser {
   /** The address of their picture. */
   image?: string | null | undefined
 }
+
+/** A user's name and picture, as features show them to other people. Their email address isn't in it. */
+export type UserProfile = Pick<IdentityUser, "id" | "name" | "image">
 
 /** The members of an organization who have a role, as `listMembers` returns them. */
 export interface RoleMembers {
@@ -87,6 +90,25 @@ export interface Identity {
   listMembers?(options: { orgId: string | null; role: string; limit: number }): Promise<RoleMembers>
   /** The model of a local user table, such as Better Auth's `user`, so feature tables can reference it. */
   userTable?: string | undefined
+}
+
+/** How many users are looked up at once, under the 100 bound parameters that D1 takes. */
+const lookupSize = 90
+
+/**
+ * Looks up users' names and pictures by id, for an answer that names them. Users that can't be found are left out, and
+ * so is everything else the identity provider knows about them.
+ */
+export async function lookupProfiles(
+  identity: Identity,
+  userIds: Iterable<string>
+): Promise<Record<string, UserProfile>> {
+  const ids = [...new Set(userIds)].filter((id) => id !== "")
+  const lists = Array.from({ length: Math.ceil(ids.length / lookupSize) }, (_, index) =>
+    ids.slice(index * lookupSize, (index + 1) * lookupSize)
+  )
+  const found = await Promise.all(lists.map(async (list) => identity.getUsers?.(list) ?? []))
+  return Object.fromEntries(found.flat().map(({ id, name, image }) => [id, { id, name, image }]))
 }
 
 /** The one user of an app without sign-in. */

@@ -37,9 +37,8 @@ Uploads and downloads stream bytes, which JSON actions can't do. They're feature
 `defineRoute`: a `path`, a `method` and a `handler` that receives the raw `request`, its parsed `url`, `params`, `db`,
 `subjects`, `now`, `getActor()` and `waitUntil`.
 
-- Attachments' routes live under the app's base path, three segments below it, where no action URL can match:
-  `PUT /api/apps/attachments/uploads/:fileId` and `GET /api/apps/attachments/files/:fileId/:name`. An app's existing
-  catch-all for the base path serves them.
+- Attachments' routes live under the app's base path, beside the actions: `PUT` and `GET` of
+  `/api/apps/attachments/files/:fileId/content`. An app's existing catch-all for the base path serves them.
 - The upload route reads the request body itself, so `maxBodySize` doesn't apply.
 - Responses pass through untouched, including streamed bodies, `206` and `304`.
 - Reads pass the request to subject checks, so access a request carries, such as a share link's grant, reaches the
@@ -190,6 +189,8 @@ All of them go through subject types, so a file follows its record's access.
   - a record it's on that the person can see, by `subjects.canViewMany`, in one call per subject type;
   - for a file kept on its own, being its owner, or a member of its owning organization;
   - for an unfinished upload or a draft, having uploaded it. Signed-out visitors see files on public records.
+- **Seeing whose a file is** needs being signed in, and seeing the file without the request's own access. For visitors,
+  and for people whom only a share lets in, `createdBy` and `attachedBy` are `null`, and so is an `owner` who is a user.
 - **Uploading onto a record** needs someone who can see it and whom `canUpload` allows, when the upload starts and again
   when it finishes.
 - **Uploading a draft** needs someone signed in. The draft is checked against its subject type's limits, but its record
@@ -207,7 +208,7 @@ All of them go through subject types, so a file follows its record's access.
   see yet, such as a booking it just created. Pass the person as `author: { type: "user", userId }` and it acts for
   them: only their drafts and the files they keep on their own, credited to them. Always do that when the file ids came
   from a browser, or anyone's draft id would do. Without an `author`, it attaches anyone's drafts, and files kept on
-  their own only in their organization, credited to no one (`attachedBy: ""`), so only `canModerate` takes them off.
+  their own only in their organization, credited to no one (`attachedBy: null`), so only `canModerate` takes them off.
   Attach when the person submits, not from a later job such as a payment webhook: a draft expires after `draftTtl`.
 - **Taking a file off a record** needs the person who attached it, while `canUpload` allows them, or someone
   `canModerate` allows. So one rule says when a record's files can change: a locked record, such as a confirmed booking,
@@ -233,9 +234,10 @@ An upload takes three steps, the same for both ways of sending the bytes:
 3. `completeUpload({ fileId })` reads the stored object's size, type and etag from storage, checks them against the row
    and the limits, and marks the file `ready` with that etag. A file uploaded onto a record is attached in the same
    batch, after checking again that the person can see the record and `canUpload` allows them; if not, the upload is
-   deleted. A mismatch deletes the bytes and answers `INVALID_INPUT`. When two calls finish one file at once, one marks
-   it ready and attaches it, and both return it, the other without its attachment. Finishing a ready file again returns
-   it only to someone who can still see it, without its attachment, so the browser client loads the record again.
+   deleted. A mismatch deletes the bytes and answers `INVALID_INPUT`. Bytes that haven't arrived answer `CONFLICT`, and
+   an upload that expired answers `NOT_FOUND`. It returns `{ file, attachment }`, `attachment` being where the file is
+   on its record, or `null` for a draft or a file on its own. When two calls finish one file at once, one marks it ready
+   and attaches it, and both return the same. So does finishing a ready file again, for someone who can still see it.
 
 Where the upload is aimed:
 
@@ -253,25 +255,29 @@ Worker. The bucket needs a CORS rule that allows `PUT` from the app's origin wit
 only on the `r2.cloudflarestorage.com` endpoint, not on a bucket's custom domain.
 
 **Through the Worker.** Without signing, as with Void's plain R2 binding, `upload.url` is the feature's own route,
-`PUT {path}/uploads/{fileId}?token=...`. The token is random, and only its SHA-256 is stored, so the database never
-holds a working upload URL. The route checks the token, that the file is still `pending` and its URL hasn't expired, and
-that `content-type` and any `content-length` match the row, then streams the body straight to storage. A body without a
-length, such as a chunked one or one over HTTP/2, is counted as it arrives: past the declared size, the upload stops
-with `PAYLOAD_TOO_LARGE`, and one that ends short answers `INVALID_INPUT`. Storage takes exactly the declared size too:
-the R2 adapter streams the body through a `FixedLengthStream`, which also gives the binding the known length it needs.
-It works up to the Worker's request size limit: 100 MB on the Free and Pro plans.
+`PUT {path}/files/{fileId}/content`, and `upload.headers` has an `Upload-Token`, which stays out of logs that keep
+addresses. The token is random, and only its SHA-256 is stored, so the database never holds a working one. The route
+checks the token, that the file is still `pending` and its URL hasn't expired, and that `content-type` and any
+`content-length` match the row, then streams the body straight to storage. More bytes than the declared size answer
+`PAYLOAD_TOO_LARGE`, and fewer answer `INVALID_INPUT`. A body without a length, such as a chunked one or one over
+HTTP/2, is counted as it arrives, and stops at the declared size. Storage takes exactly the declared size too: the R2
+adapter streams the body through a `FixedLengthStream`, which also gives the binding the known length it needs. It works
+up to the Worker's request size limit: 100 MB on the Free and Pro plans.
 
 Both ways send the same `PUT` with the same headers, so the browser client handles both alike and reports progress for
 either. A file over those limits can't be uploaded.
 
 ## Downloads
 
-`GET {path}/files/{fileId}/{name}` serves a file, and `HEAD` its headers.
+`GET {path}/files/{fileId}/content` serves a file, and `HEAD` its headers. Its query takes `token` and `expires`, which
+a signed URL has, `download` and `width`. A `download` that isn't `true` or `false`, or a `width` that isn't a number
+above 0, answers `INVALID_INPUT`. Other fields are ignored, since what passes a link on may add its own. In the browser,
+`fileUrl(url, { download, width })` adds them to a file's `url`, signed or not.
 
 - **Who:** a `token` and `expires` in the query, signed with `secret` over the file's id and expiry, lets anyone with
   the URL download that one file until it expires. Without a valid token, or once it expired, the request's own sign-in
   is checked as for seeing a file, so a page left open past its URLs' expiry still works for someone signed in. A file
-  someone can't see answers 404. A file that isn't `ready` answers 404.
+  that isn't `ready` answers 404, and so does one that someone can't see, or 401 when they aren't signed in.
 - **Signed URLs:** `listFiles`, `getFile` and `completeUpload` return each file's `url`, signed when there's a `secret`,
   and `urlExpiresAt`, when it stops working without sign-in. Expiry is rounded up to the next `downloadTtl` boundary, so
   a page that loads twice gets the same URL, and the browser can cache it.
@@ -282,7 +288,7 @@ either. A file over those limits can't be uploaded.
   are served as the whole file.
 - **Safety:** `Content-Type` is the stored type, with `X-Content-Type-Options: nosniff`. Raster images, audio, video,
   PDF and plain text are served `inline`; everything else, including SVG and HTML, as `attachment`, so a file can't run
-  script on the app's origin. `?download=1` asks for `attachment` for any file. Every response but PDF's carries
+  script on the app's origin. `download=true` asks for `attachment` for any file. Every response but PDF's carries
   `Content-Security-Policy: sandbox`, so even an inline file has no access to the origin. The file name is sent in
   `Content-Disposition` as `filename*`, encoded per RFC 5987, with an ASCII `filename` fallback.
 - **Caching:** `Cache-Control: private`, so shared caches never keep a file. A signed URL is kept until it expires.
@@ -291,9 +297,9 @@ either. A file over those limits can't be uploaded.
 
 ### Image previews
 
-`?w=` asks for an image at a width. With a `previews` option, the route snaps the width up to one of `widths`, by
-default 96, 256, 640, 1280 and 1920, and calls `transform({ file, object, width, request })` with the stored object. The
-app returns a `Response`, such as from Cloudflare's Images binding:
+`width` asks for an image at a width in pixels. With a `previews` option, the route snaps the width up to one of
+`widths`, by default 96, 256, 640, 1280 and 1920, and calls `transform({ file, object, width, request })` with the
+stored object. The app returns a `Response`, such as from Cloudflare's Images binding:
 
 ```ts
 previews: {
@@ -305,8 +311,8 @@ previews: {
 Only `image/png`, `image/jpeg`, `image/gif`, `image/webp` and `image/avif` get previews. Snapping keeps the number of
 distinct transformations small, which matters for Images' pricing, billed by unique transformations. A preview's etag is
 the file's etag and the width, so an `If-None-Match` answers 304 before storage is read or a preview made. `HEAD` checks
-storage but makes no preview, so it leaves out `Content-Type` and `Content-Length`. Without `previews`, `?w=` is ignored
-and the original is served.
+storage but makes no preview, so it leaves out `Content-Type` and `Content-Length`. Without `previews`, `width` changes
+nothing and the original is served.
 
 ## Files that are never attached
 
@@ -402,33 +408,74 @@ enough.
 
 ## Actions
 
-- Reads: `listFiles({ subjectType, subjectIds })` returns each record's files in order, up to 20 records a call;
-  `getFile({ fileId })`; `listOwnFiles({ owner, cursor?, limit? })` pages a person's or an organization's own files,
-  newest first; `getSettings({ subjectType })` returns the limits, for a picker's `accept` and checks before sending.
-- Writes: `createUpload`, `completeUpload`, `attach`, `detach`, `reorder({ subjectType, subjectId, fileIds })` and
-  `deleteFile`, which also cancels an upload or a draft of the caller's, answering `{ deleted: false }` for one an
-  attach put on a record meanwhile, which stays there. It takes an unfinished upload only while it's still pending, so a
-  finish can't put it on its record meanwhile; one that finished onto its record first answers `INVALID_INPUT`, as any
-  file on a record does, to be detached instead. `reorder` writes every file's position in one batch, so when two people
-  reorder a record at once, it ends in the order of whichever saves last.
-- Server only: `sweep`, `removeSubject`, `moveSubject`, `removeUser`, `moveUser`, `toClientEvent` and `toClientEvents`.
+A file is one thing from the moment its upload starts, `pending` and then `ready`, so there's one collection, `/files`.
+The feature's own address reads the files on many records at once, and each of those also says where it is on the record
+and who put it there: `attachmentId`, `position`, `attachedBy` and `attachedAt`.
 
-Errors are `AttachmentsError`s: `UNAUTHENTICATED`, `NOT_FOUND`, `FORBIDDEN`, `INVALID_INPUT` for a type, name or file
-that doesn't fit, `PAYLOAD_TOO_LARGE` past `maxSize`, `LIMIT_EXCEEDED` past `maxFiles` or `maxDrafts`, and `CONFLICT`
-for a file that changed meanwhile, such as an expired draft, one another record took first, or bytes replaced after they
-were confirmed.
+Paths start at `/api/apps/attachments`, so `/` is that address itself. Server code calls the same actions as
+`app.api.attachments.<action>`. The [OpenAPI file](../../../../api-reports/better-apps-attachments.openapi.json) has
+every field and answer.
+
+| Action           | Address                                                  | Input                                                           | Returns                               |
+| ---------------- | -------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------- |
+| `listFiles`      | `GET /`                                                  | `{ subjectType, subjectIds }`, up to 20 ids                     | `{ files }`                           |
+| `listOwnFiles`   | `GET /files`                                             | `{ owner: "user" \| "org", cursor?, limit? }`                   | `{ files, cursor }`                   |
+| `createUpload`   | `POST /files`                                            | `{ name, contentType, size, subjectType?, subjectId?, owner? }` | `{ file, upload }`                    |
+| `upload`         | `PUT /files/:fileId/content`                             | the bytes, with an `Upload-Token` header                        | nothing                               |
+| `completeUpload` | `PUT /files/:fileId/completion`                          | `{ fileId }`                                                    | `{ file, attachment }`                |
+| `getFile`        | `GET /files/:fileId`                                     | `{ fileId }`                                                    | `{ file }`                            |
+| `download`       | `GET /files/:fileId/content`                             | `token`, `expires`, `download` and `width`                      | the bytes                             |
+| `deleteFile`     | `DELETE /files/:fileId`                                  | `{ fileId }`                                                    | nothing                               |
+| `attach`         | `POST /subjects/:subjectType/:subjectId/files`           | `{ subjectType, subjectId, fileIds }`                           | `{ files }`                           |
+| `detach`         | `DELETE /subjects/:subjectType/:subjectId/files/:fileId` | `{ subjectType, subjectId, fileId }`                            | nothing                               |
+| `reorder`        | `PUT /subjects/:subjectType/:subjectId/file-order`       | `{ subjectType, subjectId, fileIds }`                           | nothing                               |
+| `getSettings`    | `GET /settings`                                          | `{ subjectType? }`                                              | `{ contentTypes, maxSize, maxFiles }` |
+
+`upload` and `download` are the routes, at the `path` option. `sweep`, `removeSubject`, `moveSubject`, `removeUser`,
+`moveUser`, `toClientEvent` and `toClientEvents` are server only.
+
+- `listFiles` returns each record's files in order, by the record's id: a list, or `null` when the record doesn't exist
+  or the caller can't see it.
+- `listOwnFiles` pages a person's or an organization's own files, newest first. Pass a page's `cursor` for the next one;
+  it's `null` on the last.
+- `getSettings` returns the limits, for a picker's `accept` and checks before sending.
+- A file's `owner` is `{ type: "user" | "org", id }`, or `null` for one a record keeps, and its `orgId` is `null` when
+  it's in no organization.
+- `attach` returns every file in `fileIds`, in that order. One that's on the record already stays where it is.
+- `deleteFile` also cancels an upload or a draft of the caller's. It answers `CONFLICT` for a file a record keeps, to be
+  detached instead, also when an attach or a finish put it there meanwhile: it takes an unfinished upload only while
+  it's still pending.
+- `reorder` writes every file's position in one batch, so when two people reorder a record at once, it ends in the order
+  of whichever saves last.
+- `detach` and `deleteFile` answer `NOT_FOUND` for a file that isn't there, such as the second time.
+
+### Errors
+
+Errors are `AttachmentsError`s:
+
+| Code                | Status | When                                                                                                                                                                                                   |
+| ------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `UNAUTHENTICATED`   | 401    | Nobody is signed in                                                                                                                                                                                    |
+| `FORBIDDEN`         | 403    | `canUpload`, `canModerate` or `canManage` refuses, or `deleteFile` is about someone else's file                                                                                                        |
+| `NOT_FOUND`         | 404    | The file or record doesn't exist, or the caller can't see it. The upload expired, or its token is wrong                                                                                                |
+| `INVALID_INPUT`     | 400    | A type, name or file that doesn't fit, or a field the call doesn't take                                                                                                                                |
+| `PAYLOAD_TOO_LARGE` | 413    | Past `maxSize`, or more bytes than `createUpload` was told                                                                                                                                             |
+| `LIMIT_EXCEEDED`    | 400    | Past `maxFiles` or `maxDrafts`                                                                                                                                                                         |
+| `CONFLICT`          | 409    | Bytes that haven't arrived, a draft that expired or another record took first, deleting a file a record keeps, `reorder` without every file on the record, or bytes replaced after they were confirmed |
 
 ## In the browser
 
 `@better-apps/attachments/client` keeps each record's files and the uploads under way in a store, with no server code:
 
 ```ts
+const client = createBetterAppsClient<App>({ http: { attachments: attachmentsHttp } })
 const attachments = createAttachmentsClient(client)
 await attachments.load("invoice", ["inv-1"])
 const file = await attachments.upload(input.files[0], { subjectType: "invoice", subjectId: "inv-1" })
 ```
 
-- `load(subjectType, subjectIds)` batches loads of the same tick, 20 records a call.
+- `load(subjectType, subjectIds)` batches loads of the same tick, up to 20 records a call, or fewer when their ids are
+  too long for one address.
 - `prepareUpload(file, target)` checks the file against the loaded limits and calls `createUpload`, and
   `finishUpload(prepared)` calls `completeUpload` and adds the file to its record's list. They're the two steps around
   the bytes, for an engine that sends them itself, such as [UploadCN](https://uploadcn.dev)'s through
@@ -445,7 +492,8 @@ const file = await attachments.upload(input.files[0], { subjectType: "invoice", 
   `detach` or `deleteFile` takes the file out, and a saved `reorder` puts the list in that order. `attach` loads the
   record again once it's done.
 - `detach` and `reorder` show at once, on top of the server's list, and a refused one leaves the server's list showing.
-  A record's reorders go to the server one after another, so it keeps the last order asked for.
+  A `detach` or `deleteFile` of a file that's already gone counts as done. A record's reorders go to the server one
+  after another, so it keeps the last order asked for.
 - Every write and event moves the record's version on, when it starts and when it settles, so an answer from a load that
   went out before is dropped and the record loads again.
 - `applyEvent` takes events from `toClientEvent` and loads the record again. `dehydrate`, `hydrate` and `reset` work as

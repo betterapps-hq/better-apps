@@ -89,7 +89,9 @@ export interface TypesOf<Options extends ReactionsOptions> {
 
 /** A record reactions are on. */
 export interface ReactionSubject<SubjectType extends string = string> {
+  /** The record's type, such as `invoice`. */
   subjectType: SubjectType
+  /** The record's id. */
   subjectId: string
 }
 
@@ -97,10 +99,23 @@ export interface ReactionSubject<SubjectType extends string = string> {
 export interface ReactionTarget<Types extends ReactionsTypes = ReactionsTypes> extends ReactionSubject<
   Types["subjectType"]
 > {
+  /** One emoji, such as `👍`, or one of the app's own names, such as `:shipit:`. */
   emoji: Types["emoji"]
 }
 
-/** Which reactions on a record `removeReactions` removes: all of them, or only one emoji's, one person's, or both. */
+/** One person's reactions on one record, for `removeUserReactions`. */
+export interface ReactorTarget<SubjectType extends string = string> extends ReactionSubject<SubjectType> {
+  /** The person who reacted. */
+  userId: string
+}
+
+/** One person's reaction on one record, for `removeReaction`. */
+export interface UserReactionTarget<Types extends ReactionsTypes = ReactionsTypes> extends ReactionTarget<Types> {
+  /** The person who reacted. */
+  userId: string
+}
+
+/** Which reactions on a record the client removes: all of them, or only one emoji's, one person's, or both. */
 export interface ReactionFilter<Types extends ReactionsTypes = ReactionsTypes> extends ReactionSubject<
   Types["subjectType"]
 > {
@@ -110,14 +125,16 @@ export interface ReactionFilter<Types extends ReactionsTypes = ReactionsTypes> e
 
 /** The input of `listReactions`. */
 export interface ListReactionsInput<SubjectType extends string = string> {
+  /** The records' type, such as `invoice`. */
   subjectType: SubjectType
-  /** Up to 50. */
+  /** The records' ids, up to 50. */
   subjectIds: readonly string[]
 }
 
 /** The input of `listReactors`. */
 export interface ListReactorsInput<Types extends ReactionsTypes = ReactionsTypes> extends ReactionTarget<Types> {
+  /** The `cursor` of the page before. */
   cursor?: string | undefined
-  /** 20 by default, at most 50. */
+  /** How many people to list: 20 by default, at most 50. */
   limit?: number | undefined
 }

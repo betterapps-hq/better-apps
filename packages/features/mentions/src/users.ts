@@ -1,4 +1,4 @@
-import type { Actor, Identity, IdentityUser } from "better-apps"
+import type { Actor, Identity, UserProfile } from "better-apps"
 
 /** Which of several users may be mentioned somewhere, such as whoever can see a thread. */
 export type MentionCheck = (actors: readonly Actor[]) => readonly Actor[] | Promise<readonly Actor[]>
@@ -31,9 +31,10 @@ export async function checkMentions(
 
 /**
  * Suggests users to mention as someone types: the identity adapter's search among the organization's members, keeping
- * only users who may be mentioned. Without `searchUsers`, there are no suggestions.
+ * only users who may be mentioned. It answers their names and pictures, never their email addresses, which a search can
+ * still match. Without `searchUsers`, there are no suggestions.
  */
-export async function suggestMentions(scope: MentionScope, query: string, limit = 10): Promise<IdentityUser[]> {
+export async function suggestMentions(scope: MentionScope, query: string, limit = 10): Promise<UserProfile[]> {
   const { identity, orgId } = scope
   if (!identity.searchUsers) {
     return []
@@ -45,5 +46,8 @@ export async function suggestMentions(scope: MentionScope, query: string, limit 
     orgId
   )
   const allowed = new Set((await scope.allowed(actors)).map((actor) => actor.userId))
-  return found.filter((user) => allowed.has(user.id)).slice(0, limit)
+  return found
+    .filter((user) => allowed.has(user.id))
+    .slice(0, limit)
+    .map(({ id, name, image }) => ({ id, name, image }))
 }

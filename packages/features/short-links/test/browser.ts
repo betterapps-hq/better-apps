@@ -2,6 +2,7 @@
 // the test users, holding the cookies a test gives it, and the short links client on top of it.
 import { createBetterAppsClient } from "better-apps/client"
 import { createShortLinksClient } from "../src/client.js"
+import { shortLinksHttp } from "../src/http.js"
 import { setup, type UserId } from "./app.js"
 
 export function browser(userId: UserId | null = "ada") {
@@ -9,15 +10,16 @@ export function browser(userId: UserId | null = "ada") {
   const { app, identity } = server
   const requests: string[] = []
   const cookies: string[] = []
-  // Calls to a held action wait until it's let go, so a test can make the server answer late: before it reads
+  // Calls with a held method wait until it's let go, so a test can make the server answer late: before it reads
   // anything, or, for an answer held, after it answered.
   const held = new Map<string, { gate: Promise<void>; answer: boolean }>()
   const client = createBetterAppsClient<typeof app>({
     baseURL: "https://app.test",
+    http: { shortLinks: shortLinksHttp },
     fetch: async (url, init) => {
-      const action = url.slice(url.lastIndexOf("/") + 1)
-      requests.push(action)
-      const waiting = held.get(action)
+      const method = init.method ?? "GET"
+      requests.push(`${method} ${new URL(url).pathname}`)
+      const waiting = held.get(method)
       if (waiting && !waiting.answer) {
         await waiting.gate
       }
@@ -35,16 +37,16 @@ export function browser(userId: UserId | null = "ada") {
       return response
     }
   })
-  const hold = (action: string, { answer = false }: { answer?: boolean } = {}) => {
+  const hold = (method: string, { answer = false }: { answer?: boolean } = {}) => {
     let release: () => void = () => undefined
-    held.set(action, {
+    held.set(method, {
       gate: new Promise<void>((resolve) => {
         release = resolve
       }),
       answer
     })
     return () => {
-      held.delete(action)
+      held.delete(method)
       release()
     }
   }

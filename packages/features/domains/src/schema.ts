@@ -13,8 +13,9 @@ export type DomainKind = "subdomain" | "custom"
  */
 export type DomainStatus = "pending" | "active" | "failed"
 
-/** A record the customer adds, with what the last check found: `null` before one, or when the lookup failed. */
+/** A record the customer adds, with what the last check found. */
 export interface CheckedRecord extends DnsRecord {
+  /** Whether the last check found it, or `null` before one, or when the lookup failed. */
   found: boolean | null
 }
 

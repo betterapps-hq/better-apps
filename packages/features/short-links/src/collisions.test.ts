@@ -31,18 +31,18 @@ const hosts: LinkHosts = {
 }
 
 describe("generated codes that collide", () => {
-  it("are replaced with another, up to three times, then the call fails with CONFLICT", async () => {
+  it("are replaced with another, up to three times, then the call fails with TAKEN", async () => {
     const { api, as, events } = setup()
     await api.create({ target: docs, code: "taken-01" }, as("ada"))
     next.push("taken-01", "taken-01", "fresh-01")
-    expect((await api.create({ target: docs }, as("ada"))).code).toBe("fresh-01")
+    expect((await api.create({ target: docs }, as("ada"))).link.code).toBe("fresh-01")
     // Each failed attempt's event went with its batch.
     expect(events("link.created").map((event) => (event.data as { link: { code: string } }).link.code)).toEqual([
       "taken-01",
       "fresh-01"
     ])
     next.push("taken-01", "taken-01", "taken-01", "fresh-02")
-    await expectCode(api.create({ target: docs }, as("ada")), "CONFLICT")
+    await expectCode(api.create({ target: docs }, as("ada")), "TAKEN")
     expect(next).toEqual(["fresh-02"])
   })
 
@@ -60,7 +60,7 @@ describe("generated codes that collide", () => {
     await api.create({ target: docs, code: "taken-01" }, as("ada"))
     next.push("taken-01", "fresh-01")
     // Acme has the code on its domain, so Globex's link takes it on its own at once.
-    expect((await api.create({ target: docs }, as("gus"))).code).toBe("taken-01")
+    expect((await api.create({ target: docs }, as("gus"))).link.code).toBe("taken-01")
     expect(next).toEqual(["fresh-01"])
   })
 
@@ -69,12 +69,12 @@ describe("generated codes that collide", () => {
     delete domains.acme
     try {
       next.push("older-01")
-      expect((await api.create({ target: docs }, as("ada"))).shortUrl).toBe("https://app.test/s/older-01")
+      expect((await api.create({ target: docs }, as("ada"))).link.shortUrl).toBe("https://app.test/s/older-01")
     } finally {
       domains.acme = "links.acme.test"
     }
     next.push("older-01", "fresh-01")
-    expect((await api.create({ target: docs }, as("ada"))).shortUrl).toBe("https://links.acme.test/s/fresh-01")
+    expect((await api.create({ target: docs }, as("ada"))).link.shortUrl).toBe("https://links.acme.test/s/fresh-01")
     // No event went out for the code that was never written.
     expect(events("link.created")).toHaveLength(2)
   })
@@ -84,11 +84,11 @@ describe("grant cookies", () => {
   it("never grant a link in one scope with the same code as a link in another", async () => {
     const { app, api, as } = setup({ baseUrl: "https://app.test", hosts })
     next.push("samecode1234", "samecode1234")
-    const acmes = await api.create(
+    const { link: acmes } = await api.create(
       { target: { subjectType: "invoice", subjectId: "inv-1" }, grantsView: true },
       as("ada")
     )
-    const globexs = await api.create(
+    const { link: globexs } = await api.create(
       { target: { subjectType: "invoice", subjectId: "inv-globex" }, grantsView: true },
       as("gus")
     )

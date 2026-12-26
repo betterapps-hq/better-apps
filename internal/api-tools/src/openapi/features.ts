@@ -1,23 +1,52 @@
-// Every feature with calls or routes, made with the least it needs, so its spec can be read from it. Its type leaves the
-// app's choices open, such as `SchedulingFeature`, so the spec shows what any app can have.
+import { attachments, AttachmentsError, type AttachmentsFeature, type StorageAdapter } from "@better-apps/attachments"
+import { domains, DomainsError, type DomainsFeature } from "@better-apps/domains"
+import { mentions, type MentionsFeature } from "@better-apps/mentions"
+import { presence, PresenceError, type PresenceAdapter, type PresenceFeature } from "@better-apps/presence"
+import { reactions, ReactionsError, type ReactionsOptions } from "@better-apps/reactions"
 import { scheduling, SchedulingError, type SchedulingFeature } from "@better-apps/scheduling"
+import { shortLinks, ShortLinksError, type LinkRules, type ShortLinksFeature } from "@better-apps/short-links"
+import { BetterAppsError } from "better-apps"
 
-/** The features with a spec, by package, each with the error it throws, which knows its codes and their statuses. */
+/** What a feature needs from the app, which writing its spec never calls. */
+const unused = async (): Promise<never> => {
+  throw new Error("Only the feature's types and addresses are read.")
+}
+const rooms: PresenceAdapter = {
+  createRooms: () => ({ join: unused, list: unused, disconnect: unused, open: unused })
+}
+
+/**
+ * The features with a spec, by package, each with the error it throws, which knows its codes and their statuses. Each is
+ * made with the least it needs. Its type leaves the app's choices open, such as `SchedulingFeature`, so the spec shows
+ * what any app can have.
+ */
 export const features = {
-  "@better-apps/scheduling": { feature: scheduling() as SchedulingFeature, error: SchedulingError }
+  "@better-apps/attachments": {
+    feature: attachments({ storage: {} as StorageAdapter, subjects: { record: {} } }) as AttachmentsFeature,
+    error: AttachmentsError
+  },
+  "@better-apps/domains": {
+    feature: domains({ subdomains: { zone: "example.com" } }) as DomainsFeature,
+    error: DomainsError
+  },
+  "@better-apps/mentions": { feature: mentions({ sources: [] }) as MentionsFeature, error: BetterAppsError },
+  "@better-apps/presence": {
+    feature: presence({ adapter: rooms, subjects: { record: {} } }) as PresenceFeature,
+    error: PresenceError
+  },
+  "@better-apps/reactions": {
+    feature: reactions<ReactionsOptions>({ subjects: { record: {} } }),
+    error: ReactionsError
+  },
+  "@better-apps/scheduling": { feature: scheduling() as SchedulingFeature, error: SchedulingError },
+  "@better-apps/short-links": {
+    feature: shortLinks({}) as ShortLinksFeature<{ subjects: Record<string, LinkRules> }>,
+    error: ShortLinksError
+  }
 }
 
 /** The features whose calls have no addresses of their own yet, so they have no spec. */
-export const waiting = [
-  "@better-apps/approval-workflows",
-  "@better-apps/attachments",
-  "@better-apps/comments",
-  "@better-apps/domains",
-  "@better-apps/mentions",
-  "@better-apps/presence",
-  "@better-apps/reactions",
-  "@better-apps/short-links"
-]
+export const waiting = ["@better-apps/approval-workflows", "@better-apps/comments"]
 
 /** Packages next to the features that answer no requests. */
 export const withoutCalls = ["@better-apps/anchors"]

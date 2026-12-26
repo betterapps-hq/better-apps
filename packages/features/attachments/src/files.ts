@@ -99,8 +99,3 @@ export function contentDisposition(name: string, inline: boolean): string {
   )
   return `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${encoded}`
 }
-
-/** A file name as a URL path segment. */
-export function nameSegment(name: string): string {
-  return encodeURIComponent(name)
-}

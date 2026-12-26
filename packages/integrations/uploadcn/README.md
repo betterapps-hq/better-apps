@@ -96,8 +96,8 @@ It only takes the subject types of the client's app.
   again. Headers a browser refuses to set, such as a signed `content-length`, aren't sent. An upload that starts over
   shows its progress from nothing again.
 - A finish the server refuses deletes the pending file, so trying again by hand starts over, and one that finds the
-  upload gone, such as after the sweep, starts over at once. A finish whose first answer was lost loads the record
-  again, so the file shows.
+  upload expired or gone starts over at once. One that says the bytes haven't arrived sends them again to the same
+  address. A finish whose first answer was lost gets the same answer again, so the file shows.
 - Cancelling or removing an unfinished upload deletes its file, before a finish still under way can put it on its
   record. A file that got there first comes off its record. A file the server prepared just as its upload stopped is
   deleted too.

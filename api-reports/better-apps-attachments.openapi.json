@@ -1,0 +1,1704 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Attachments API",
+    "description": "Files on any record an app owns, or on their own: uploads straight to storage or through the server, checked downloads, order and cleanup.\n\nA call acts for whoever the app finds in the request, such as by its session cookie. Without anyone, it acts for a visitor who isn't signed in.\n\nDates are ISO 8601 text, such as `2027-01-05T09:00:00Z`. In a query, repeat a field to send a list.\n\nEvery error has the same body, with a `code` for programs and a `message` for people. An address that doesn't take a method answers 405 `METHOD_NOT_ALLOWED`, with the ones it does take in `Allow`.\n\nThe id of an operation is its name in code, such as `client.attachments` in a browser and `app.api.attachments` on the server.",
+    "version": "latest"
+  },
+  "servers": [
+    {
+      "url": "https://{app}",
+      "description": "An app that uses the feature. Its calls are under `/api/apps`, unless the app sets another `basePath`.",
+      "variables": {
+        "app": {
+          "default": "app.example.com",
+          "description": "The app's own host."
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "Attachments"
+    },
+    {
+      "name": "Files"
+    },
+    {
+      "name": "File order"
+    },
+    {
+      "name": "Settings"
+    }
+  ],
+  "paths": {
+    "/api/apps/attachments": {
+      "get": {
+        "operationId": "listFiles",
+        "tags": [
+          "Attachments"
+        ],
+        "summary": "Lists the files on several records of one kind at once, each record's in order.",
+        "parameters": [
+          {
+            "name": "subjectType",
+            "in": "query",
+            "description": "The kind of record, such as `invoice`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "subjectIds",
+            "in": "query",
+            "description": "The records' ids, up to 20.",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "maxItems": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListFilesResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app takes no files on that kind of record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/attachments/files": {
+      "get": {
+        "operationId": "listOwnFiles",
+        "tags": [
+          "Files"
+        ],
+        "summary": "Lists files that are on their own, the caller's or their organization's, the newest first.",
+        "description": "They may be on records too. Files uploaded onto a record aren't in it.",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "`user` for the signed-in person's own files, `org` for their organization's. `org` lists none for someone who isn't in an organization.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "user",
+                "org"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The last page's `cursor`, for the page after it.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "20 by default, at most 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOwnFilesResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The `cursor` isn't one this call answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createUpload",
+        "tags": [
+          "Files"
+        ],
+        "summary": "Starts an upload: makes a `pending` file, and says where to send its bytes, how, and until when.",
+        "description": "With a `subjectId`, the file goes on that record once the upload is finished. With only a `subjectType`, it's a draft, which `attach` puts on a record later. With neither, it's a file on its own. After sending the bytes, call `completeUpload`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "The file's name. Only the last part of a path is kept.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  },
+                  "contentType": {
+                    "description": "Its media type, such as `image/png`.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "size": {
+                    "description": "How many bytes it has.",
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "subjectType": {
+                    "description": "The kind of record, such as `invoice`.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "subjectId": {
+                    "description": "The record's id in the app. It needs a `subjectType`. Without one, the file is a draft or on its own.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "owner": {
+                    "description": "Who keeps a file that's on its own: the caller, or their organization. The organization by default, for a caller who has one. It can't be sent with a `subjectType`.",
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "org"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "contentType",
+                  "size"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "It's made. `Location` has its address.",
+            "headers": {
+              "Location": {
+                "description": "Where to read what was made.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateUploadResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app doesn't take that type of file there, or files there at all, or the caller asks for an organization's file and has none.\n\n`LIMIT_EXCEEDED`: The caller has too many files uploading or waiting to be put on a record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't add files there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The record doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`PAYLOAD_TOO_LARGE`: The body is larger than the app allows, which is 1 MiB unless it says otherwise.\n\n`PAYLOAD_TOO_LARGE`: The file is larger than files there can be. `getSettings` says how large, in `maxSize`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/attachments/files/{fileId}/completion": {
+      "put": {
+        "operationId": "completeUpload",
+        "tags": [
+          "Files"
+        ],
+        "summary": "Finishes an upload once its bytes have arrived: checks them, makes the file `ready`, and puts it on the record it was started for.",
+        "description": "Finishing it again answers the same. An upload its record no longer takes is deleted.",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "description": "The file's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompleteUploadResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The bytes that arrived don't have the size or content type the upload said. Send them again.\n\n`LIMIT_EXCEEDED`: The record has as many files as it can.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can no longer add files to the record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: There's no such upload, it isn't the caller's, or it expired. Or its record is gone, or the caller can no longer see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The bytes haven't arrived. Send them, then finish it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/attachments/files/{fileId}": {
+      "get": {
+        "operationId": "getFile",
+        "tags": [
+          "Files"
+        ],
+        "summary": "Reads a file, with the address to download it from.",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "description": "The file's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetFileResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't see the file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The file doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteFile",
+        "tags": [
+          "Files"
+        ],
+        "summary": "Deletes a draft, an unfinished upload or a file on its own, which comes off every record it's on.",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "description": "The file's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done, and there's nothing to return."
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The file is someone else's, or the caller can't delete their organization's files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The file doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: A record keeps the file. Remove it from the record with `detach` instead.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/attachments/subjects/{subjectType}/{subjectId}/files": {
+      "post": {
+        "operationId": "attach",
+        "tags": [
+          "Files"
+        ],
+        "summary": "Puts drafts, and files on their own, on a record after its files.",
+        "description": "Files that are on it already stay where they are.",
+        "parameters": [
+          {
+            "name": "subjectType",
+            "in": "path",
+            "description": "The kind of record, such as `invoice`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "path",
+            "description": "The record's id in the app.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "fileIds": {
+                    "description": "Up to `maxFiles`, added after the record's files in this order.",
+                    "minItems": 1,
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    }
+                  }
+                },
+                "required": [
+                  "fileIds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app takes no files on that kind of record, the record doesn't take that type of file, or a file is on another record or can't go on records in this organization.\n\n`LIMIT_EXCEEDED`: The record can't hold that many files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't add files to the record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The record or a file doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: A draft expired, or was put on another record meanwhile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`PAYLOAD_TOO_LARGE`: The body is larger than the app allows, which is 1 MiB unless it says otherwise.\n\n`PAYLOAD_TOO_LARGE`: A file is larger than files there can be. `getSettings` says how large, in `maxSize`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/attachments/subjects/{subjectType}/{subjectId}/files/{fileId}": {
+      "delete": {
+        "operationId": "detach",
+        "tags": [
+          "Files"
+        ],
+        "summary": "Takes a file off a record. The file is deleted too, unless it's one kept on its own.",
+        "parameters": [
+          {
+            "name": "subjectType",
+            "in": "path",
+            "description": "The kind of record, such as `invoice`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "path",
+            "description": "The record's id in the app.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "description": "The file's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done, and there's nothing to return."
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app takes no files on that kind of record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't remove files from the record, or can't remove other people's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The file isn't on the record, or the record doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/attachments/subjects/{subjectType}/{subjectId}/file-order": {
+      "put": {
+        "operationId": "reorder",
+        "tags": [
+          "File order"
+        ],
+        "summary": "Puts a record's files in another order.",
+        "parameters": [
+          {
+            "name": "subjectType",
+            "in": "path",
+            "description": "The kind of record, such as `invoice`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "path",
+            "description": "The record's id in the app.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "fileIds": {
+                    "description": "Every file on the record, in their new order.",
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    }
+                  }
+                },
+                "required": [
+                  "fileIds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "It's done, and there's nothing to return."
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app takes no files on that kind of record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't add files to the record, so can't reorder them either.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The record doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: `fileIds` doesn't name every file on the record, such as after one was added. List them again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/attachments/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Reads which types of files a record of one kind takes, how large they can be, and how many it holds.",
+        "description": "Without a `subjectType`, it answers for files on their own.",
+        "parameters": [
+          {
+            "name": "subjectType",
+            "in": "query",
+            "description": "The kind of record. Leave it out for files on their own.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app takes no files on that kind of record, or none on their own.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/attachments/files/{fileId}/content": {
+      "put": {
+        "operationId": "upload",
+        "tags": [
+          "Files"
+        ],
+        "summary": "Takes a file's bytes, in an app whose storage doesn't sign uploads.",
+        "description": "Send them as `createUpload`'s `upload` says, then call `completeUpload`. Sending them again before that replaces them.",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "description": "The file's id, from `createUpload`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Upload-Token",
+            "in": "header",
+            "description": "The token in `upload.headers`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The file, with the content type `createUpload` was told.",
+          "required": true,
+          "content": {
+            "*/*": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The bytes are stored."
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: The content type isn't what `createUpload` was told, or fewer bytes arrived.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: There's no such upload, its token is wrong, or it expired or is finished.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`PAYLOAD_TOO_LARGE`: The body has more bytes than `createUpload` was told.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "get": {
+        "operationId": "download",
+        "tags": [
+          "Files"
+        ],
+        "summary": "Downloads a file, or shows it in the browser when its type is safe to show.",
+        "description": "Use a file's `url`, which has `token` and `expires` when the app signs downloads. A signed address works for anyone until it expires. Without a signature, the caller has to be able to see the file.",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "description": "The file's id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The signature of a signed address.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expires",
+            "in": "query",
+            "description": "When a signed address stops working, in seconds since 1970.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "description": "Whether to save the file rather than show it. `false` by default.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "description": "The width to show an image at, in pixels, rounded up to the next one the app makes previews at. Without previews, and for a file that isn't an image, the original comes back.",
+            "schema": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "One range of bytes, such as `bytes=0-1023`. Previews ignore it.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "The `ETag` of the copy the browser has.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, or an image's preview.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "Whether to show or save it, with the file's name.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "ETag": {
+                "description": "The version of the bytes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {}
+              }
+            }
+          },
+          "206": {
+            "description": "The range of bytes that was asked for.",
+            "headers": {
+              "Content-Range": {
+                "description": "Which bytes these are, and how many there are, such as `bytes 0-1023/4096`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {}
+              }
+            }
+          },
+          "304": {
+            "description": "The browser's copy is up to date."
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: `download` or `width` isn't what it takes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't see the file. Or a signed address stopped working.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The file doesn't exist, isn't uploaded yet, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The stored bytes changed after the upload was checked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The range starts past the end of the file.",
+            "headers": {
+              "Content-Range": {
+                "description": "How many bytes there are, such as `bytes */4096`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AttachedFile": {
+        "description": "A file on a record, in the record's order.",
+        "type": "object",
+        "properties": {
+          "attachmentId": {
+            "type": "string",
+            "description": "The id of its place on the record."
+          },
+          "position": {
+            "type": "number",
+            "description": "Where it is in the record's order."
+          },
+          "attachedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The user who put it on the record, or `null` when the app did for no one. Always `null` for visitors, and for people whom only a share lets in."
+          },
+          "attachedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was put on the record."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number",
+            "description": "How many bytes it has."
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organization it's in, or `null` for none, such as a draft's."
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileOwner"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who keeps a file that's on its own. `null` for a draft and for one a record keeps. Visitors, and people whom only a share lets in, get `null` for a user too."
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The user who uploaded it. `null` for visitors, and for people whom only a share lets in."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready"
+            ],
+            "description": "`pending` from the start of its upload until its bytes are checked, then `ready`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uploadedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When its upload finished, or `null` before then."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a draft or an unfinished upload is removed, or `null` once something keeps it."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to download it, signed when the app has a `secret`; `null` until its bytes are confirmed. Without a host, it's a path on the host that answered."
+          },
+          "urlExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a signed `url` stops working without the request's own sign-in, so it can be loaded again before then; `null` for an unsigned one."
+          }
+        },
+        "required": [
+          "attachmentId",
+          "position",
+          "attachedBy",
+          "attachedAt",
+          "id",
+          "name",
+          "contentType",
+          "size",
+          "orgId",
+          "owner",
+          "createdBy",
+          "status",
+          "createdAt",
+          "uploadedAt",
+          "expiresAt",
+          "url",
+          "urlExpiresAt"
+        ]
+      },
+      "AttachmentSettings": {
+        "description": "What files a record of a subject type takes, or a file on its own without one.",
+        "type": "object",
+        "properties": {
+          "contentTypes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The media types allowed, such as `application/pdf` or `image/*`, or `null` for any."
+          },
+          "maxSize": {
+            "type": "number",
+            "description": "The largest file, in bytes."
+          },
+          "maxFiles": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "How many files one record holds, or `null` for files on their own."
+          }
+        },
+        "required": [
+          "contentTypes",
+          "maxSize",
+          "maxFiles"
+        ]
+      },
+      "AttachResult": {
+        "description": "What `attach` returns.",
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachedFile"
+            },
+            "description": "Every file named, in the order named, with its place on the record."
+          }
+        },
+        "required": [
+          "files"
+        ]
+      },
+      "CompleteUploadResult": {
+        "description": "What `completeUpload` returns.",
+        "type": "object",
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/FileInfo",
+            "description": "The ready file."
+          },
+          "attachment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachedFile"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The file with its place on its record, or `null` for a draft and for a file on its own."
+          }
+        },
+        "required": [
+          "file",
+          "attachment"
+        ]
+      },
+      "CreateUploadResult": {
+        "description": "What `createUpload` returns.",
+        "type": "object",
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/FileInfo",
+            "description": "The pending file."
+          },
+          "upload": {
+            "$ref": "#/components/schemas/UploadRequest",
+            "description": "Where to send its bytes."
+          }
+        },
+        "required": [
+          "file",
+          "upload"
+        ]
+      },
+      "Error": {
+        "description": "What every error answers with.",
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Says what went wrong, for code to act on, such as `NOT_FOUND`."
+              },
+              "message": {
+                "type": "string",
+                "description": "Says what went wrong, for a person to read."
+              },
+              "issues": {
+                "type": "array",
+                "description": "What's wrong, one for each problem, such as a field of the input.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "array",
+                      "description": "Where the problem is, such as `[\"hosts\", 0, \"userId\"]`.",
+                      "items": {
+                        "type": [
+                          "string",
+                          "integer"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "FileInfo": {
+        "description": "A file as actions return it.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number",
+            "description": "How many bytes it has."
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organization it's in, or `null` for none, such as a draft's."
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileOwner"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who keeps a file that's on its own. `null` for a draft and for one a record keeps. Visitors, and people whom only a share lets in, get `null` for a user too."
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The user who uploaded it. `null` for visitors, and for people whom only a share lets in."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready"
+            ],
+            "description": "`pending` from the start of its upload until its bytes are checked, then `ready`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uploadedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When its upload finished, or `null` before then."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a draft or an unfinished upload is removed, or `null` once something keeps it."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to download it, signed when the app has a `secret`; `null` until its bytes are confirmed. Without a host, it's a path on the host that answered."
+          },
+          "urlExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a signed `url` stops working without the request's own sign-in, so it can be loaded again before then; `null` for an unsigned one."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "contentType",
+          "size",
+          "orgId",
+          "owner",
+          "createdBy",
+          "status",
+          "createdAt",
+          "uploadedAt",
+          "expiresAt",
+          "url",
+          "urlExpiresAt"
+        ]
+      },
+      "FileOwner": {
+        "description": "Who keeps a file that's on its own: a user or an organization, by id.",
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "org",
+              "user"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ]
+      },
+      "GetFileResult": {
+        "description": "What `getFile` returns.",
+        "type": "object",
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/FileInfo"
+          }
+        },
+        "required": [
+          "file"
+        ]
+      },
+      "ListFilesResult": {
+        "description": "What `listFiles` returns.",
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/components/schemas/AttachedFile"
+              }
+            },
+            "description": "Each record's files in order, by subject id. A record that doesn't exist, or the caller can't see, has `null`."
+          }
+        },
+        "required": [
+          "files"
+        ]
+      },
+      "ListOwnFilesResult": {
+        "description": "What `listOwnFiles` returns.",
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileInfo"
+            }
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Send it back for the next page. `null` on the last one."
+          }
+        },
+        "required": [
+          "files",
+          "cursor"
+        ]
+      },
+      "UploadRequest": {
+        "description": "Where and how to send an upload's bytes.",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The storage's own address when it signs uploads, or the `upload` route's. Without a host, it's a path on the host that answered."
+          },
+          "method": {
+            "type": "string",
+            "const": "PUT"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Headers to send, with what lets the upload in. Browsers set `content-length` from the body themselves, so clients skip it when the platform refuses to set it."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the address stops taking the bytes."
+          }
+        },
+        "required": [
+          "url",
+          "method",
+          "headers",
+          "expiresAt"
+        ]
+      }
+    },
+    "responses": {
+      "InvalidInput": {
+        "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "`PAYLOAD_TOO_LARGE`: The body is larger than the app allows, which is 1 MiB unless it says otherwise.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "`UNSUPPORTED_MEDIA_TYPE`: The body isn't sent as `application/json`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnexpectedError": {
+        "description": "Any other error, such as `INTERNAL_ERROR` with status 500, or `REJECTED_BY_HOOK` or a code of its own when the app's own rules refuse the call.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

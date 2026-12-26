@@ -31,6 +31,7 @@ function withComments() {
     events: { "comment.deleted": defineEvent(), "thread.deleted": defineEvent(), "thread.moved": defineEvent() },
     actions: {
       emit: defineAction({
+        serverOnly: true,
         handler: async ({ input, emit }) => {
           const { type, data } = input as { type: string; data: unknown }
           emit(type, data)
@@ -202,7 +203,7 @@ describe("with comments", () => {
       data: { thread: { id: "t-1", orgId: "globex" }, commentIds: ["c-1", "c-2"], fromOrgId: "acme" }
     })
     expect(events("subject.moved")).toHaveLength(1)
-    const listed = await api.listFiles({ subjectType: "comments.comment", subjectIds: ["c-1"] })
+    const { files: listed } = await api.listFiles({ subjectType: "comments.comment", subjectIds: ["c-1"] })
     expect(listed["c-1"]?.map((file) => file.orgId)).toEqual(["globex"])
   })
 
@@ -216,7 +217,7 @@ describe("with comments", () => {
       type: "thread.moved",
       data: { thread: { id: "t-1", orgId: "globex" }, commentIds: ["c-1", "c-2"], fromOrgId: "acme" }
     })
-    const listed = await api.listFiles({ subjectType: "comments.comment", subjectIds: ["c-2"] })
+    const { files: listed } = await api.listFiles({ subjectType: "comments.comment", subjectIds: ["c-2"] })
     expect(listed["c-2"]?.map((file) => file.orgId)).toEqual(["globex"])
   })
 
@@ -243,7 +244,7 @@ describe("with comments", () => {
       await deliver()
     }
     expect(events("cleanup.continued")).toHaveLength(4)
-    const listed = await api.listFiles({ subjectType: "comments.comment", subjectIds: ["c-1", "c-2"] })
+    const { files: listed } = await api.listFiles({ subjectType: "comments.comment", subjectIds: ["c-1", "c-2"] })
     expect([listed["c-1"]?.[0]?.orgId, listed["c-2"]?.[0]?.orgId]).toEqual(["globex", "globex"])
   })
 

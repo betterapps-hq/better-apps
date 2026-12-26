@@ -19,18 +19,20 @@ export type {
   AttachmentsTypes,
   CreateUploadInput,
   DetachInput,
+  FileInput,
   FileLimits,
   ListFilesInput,
   ListOwnFilesInput,
   PreviewArgs,
   PreviewOptions,
   ReorderInput,
+  SettingsInput,
   StandaloneRules,
   TypesOf,
   UploadTarget
 } from "./options.js"
-export type { AttachedFile, FileInfo } from "./present.js"
-export type { AttachmentSettings } from "./records.js"
+export type { AttachedFile, FileInfo, FileOwner } from "./present.js"
+export type { AttachmentSettings, AttachResult, GetFileResult, ListFilesResult, ListOwnFilesResult } from "./records.js"
 export type { BulkStep } from "./removals.js"
 export {
   attachmentModel,

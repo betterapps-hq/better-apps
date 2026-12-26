@@ -276,15 +276,17 @@ describe("domainHosts with the domains feature", () => {
   it("answers for real domains on the local provider", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     const t = setupApp({ subdomains: { zone: "yourapp.localhost" } })
-    const subdomain = await t.api.add({ kind: "subdomain", label: "acme" }, t.as("ada"))
+    const { domain: subdomain } = await t.api.add({ kind: "subdomain", label: "acme" }, t.as("ada"))
     // Added later, so the subdomain is the first of Acme's domains.
     vi.setSystemTime(new Date(Date.now() + 1000))
-    const custom = await t.api.add({ kind: "custom", hostname: "go.acme.org" }, t.as("ada"))
+    const { domain: custom } = await t.api.add({ kind: "custom", hostname: "go.acme.org" }, t.as("ada"))
     t.prove(custom)
     t.route("go.acme.org")
     await t.api.check({ domainId: custom.id }, t.as("ada"))
     vi.setSystemTime(new Date(Date.now() + 10_000))
-    await expect(t.api.check({ domainId: custom.id }, t.as("ada"))).resolves.toMatchObject({ status: "active" })
+    await expect(t.api.check({ domainId: custom.id }, t.as("ada"))).resolves.toMatchObject({
+      domain: { status: "active" }
+    })
     await t.api.add({ kind: "custom", hostname: "links.globex.org" }, t.as("gus"))
 
     const { hosts, connect } = domainHosts({ url: "http://127.0.0.1:4190", localSuffix: "yourapp.localhost" })
@@ -295,11 +297,11 @@ describe("domainHosts with the domains feature", () => {
     await expect(hosts.resolve({ hostname: "links.globex.org.yourapp.localhost" })).resolves.toBeNull()
     await expect(hosts.origin({ orgId: "acme" })).resolves.toBe("http://acme.yourapp.localhost:4190")
 
-    await t.api.setPrimary({ domainId: custom.id }, t.as("ada"))
+    await t.api.setPrimary({ domainId: custom.id, primary: true }, t.as("ada"))
     await expect(hosts.origin({ orgId: "acme" })).resolves.toBe("http://go.acme.org.yourapp.localhost:4190")
-    await t.api.setPrimary({ domainId: null }, t.as("ada"))
+    await t.api.setPrimary({ domainId: custom.id, primary: false }, t.as("ada"))
     await expect(hosts.origin({ orgId: "acme" })).resolves.toBe("http://acme.yourapp.localhost:4190")
-    await t.api.setPrimary({ domainId: subdomain.id }, t.as("ada"))
+    await t.api.setPrimary({ domainId: subdomain.id, primary: true }, t.as("ada"))
     await expect(hosts.origin({ orgId: "globex" })).resolves.toBeNull()
   })
 })

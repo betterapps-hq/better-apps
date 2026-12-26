@@ -33,7 +33,7 @@ export interface ActionDefinition<Schema extends StandardSchemaV1 | undefined = 
 // @public
 export interface ActionHttp {
     created?: string | undefined;
-    headers?: Readonly<Record<string, string>> | undefined;
+    headers?: Readonly<Record<string, HeaderField>> | undefined;
     method: RouteMethod;
     path: string;
     query?: Readonly<Record<string, QueryKind>> | undefined;
@@ -121,11 +121,13 @@ export class BetterAppsError extends Error {
     constructor(code: ErrorCode, message?: string, options?: {
         status?: number | undefined;
         issues?: readonly StandardSchemaIssue[] | undefined;
+        retryAfter?: number | undefined;
         cause?: unknown;
     });
     // (undocumented)
     readonly code: ErrorCode;
     readonly issues: InputIssue[] | undefined;
+    readonly retryAfter: number | undefined;
     readonly status: number;
 }
 
@@ -390,6 +392,9 @@ export type FeatureSchema = {
 };
 
 // @public
+export const featureSegment: (id: string) => string;
+
+// @public
 export interface FieldAttribute {
     bigint?: boolean | undefined;
     defaultValue?: FieldValue | (() => FieldValue) | undefined;
@@ -469,6 +474,12 @@ export interface HandlerContext {
 }
 
 // @public
+export type HeaderField = string | {
+    name: string;
+    kind: "json";
+};
+
+// @public
 export interface Identity {
     getActor(request: Request): Promise<Actor | null>;
     getActorsFor(userIds: readonly string[], orgId: string | null): Promise<Actor[]>;
@@ -543,6 +554,9 @@ export interface LocalUser {
     // (undocumented)
     roles?: readonly string[] | undefined;
 }
+
+// @public
+export function lookupProfiles(identity: Identity, userIds: Iterable<string>): Promise<Record<string, UserProfile>>;
 
 // @public
 export type QueryKind = "boolean" | "number" | "list" | "json";
@@ -774,6 +788,9 @@ export interface TableSchema {
     // (undocumented)
     modelName: string;
 }
+
+// @public
+export type UserProfile = Pick<IdentityUser, "id" | "name" | "image">;
 
 // @public
 export interface ViewOptions {

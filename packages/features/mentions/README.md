@@ -46,9 +46,11 @@ createBetterApps({
 - Each mention has the user mentioned, the author, the record holding it as a subject, such as `comments.comment`, an
   optional group, such as the thread, and an excerpt of up to 280 characters with mentions as tokens.
 - `listMentions({ cursor, limit })` lists the signed-in user's mentions in the organization they're acting in, newest
-  first, 20 a page by default and at most 50, with the users they name. Access is checked when listing, through the
-  app's subject types, so mentions in records the user can no longer see stay hidden. Access grants the request carries,
-  such as a share link the user opened, count too.
+  first, 20 a page by default and at most 50, with the users they name. Over HTTP it's `GET /api/apps/mentions`. To call
+  it from a page, pass `mentionsHttp` from `@better-apps/mentions/http` to the app's client, as in
+  `createBetterAppsClient<App>({ http: { mentions: mentionsHttp } })`. Access is checked when listing, through the app's
+  subject types, so mentions in records the user can no longer see stay hidden. Access grants the request carries, such
+  as a share link the user opened, count too.
 - Mentions follow a record that moves to another organization: they're listed in the one it's in now, and no longer in
   the one it left. A source reports a move with `move: [{ subjectType, subjectId }]` for a record, or
   `moveGroups: [groupId]` for a group whose records all moved, such as a thread. It never says which organization, since

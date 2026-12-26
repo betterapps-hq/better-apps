@@ -7,10 +7,10 @@
 import type { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { CallOptions } from 'better-apps/client';
-import { IdentityUser } from 'better-apps';
 import { Serialized } from 'better-apps/client';
 import { Store } from 'better-apps/client';
 import type { SubjectArgs } from 'better-apps';
+import { UserProfile } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "ReactionsFeatureOf" needs to be exported by the entry point react.d.ts
 //
@@ -33,7 +33,7 @@ export interface ClientReactionChange {
     subjectType: string;
     // (undocumented)
     type: "reaction.added" | "reaction.removed";
-    userId: string;
+    userId: string | null;
 }
 
 // @public
@@ -85,11 +85,8 @@ export type ReactionsClient<Types extends ReactionsTypes = ReactionsTypes> = Ret
 export interface ReactionSettings {
     emojis: string[] | null;
     emojisByOrg: boolean;
-    // (undocumented)
     maxEmojis: number;
-    // (undocumented)
     maxPerUser: number;
-    // (undocumented)
     reactorVisibility: ReactorVisibility;
 }
 
@@ -111,7 +108,7 @@ export interface ReactionsState {
     settings: Readonly<Record<string, ReactionSettings>>;
     // (undocumented)
     subjects: Readonly<Record<string, SubjectReactions>>;
-    users: Readonly<Record<string, IdentityUser>>;
+    users: Readonly<Record<string, UserProfile>>;
 }
 
 // @public
@@ -124,26 +121,21 @@ export interface ReactionsTypes {
 
 // @public
 export interface ReactionSummary {
-    // (undocumented)
     count: number;
-    // (undocumented)
     emoji: string;
     reacted: boolean;
 }
 
 // @public
 export interface ReactionTarget<Types extends ReactionsTypes = ReactionsTypes> extends ReactionSubject<Types["subjectType"]> {
-    // (undocumented)
     emoji: Types["emoji"];
 }
 
 // @public
 export interface ReactorPage {
     cursor: string | null;
-    // (undocumented)
     userIds: string[];
-    // (undocumented)
-    users: Record<string, IdentityUser>;
+    users: Record<string, UserProfile>;
 }
 
 // @public
@@ -164,13 +156,9 @@ export type ReactorVisibility = "viewers" | "public" | "hidden";
 
 // @public
 export interface ReactResult {
-    // (undocumented)
     added: boolean;
-    // Warning: (ae-forgotten-export) The symbol "Reaction" needs to be exported by the entry point react.d.ts
-    //
-    // (undocumented)
-    reaction: Reaction;
-    replaced: Reaction[];
+    reaction: UserReaction;
+    replaced: UserReaction[];
 }
 
 // @public
@@ -223,9 +211,7 @@ export interface TypesOf<Options extends ReactionsOptions> {
 
 // @public
 export interface UnreactResult {
-    // (undocumented)
-    reaction: Reaction | null;
-    // (undocumented)
+    reaction: UserReaction | null;
     removed: boolean;
 }
 
@@ -258,13 +244,20 @@ export function useReactionSettings<Types extends ReactionsTypes = ReactionsType
 // @public
 export function useReactors<Types extends ReactionsTypes = ReactionsTypes>(subject: Subject<Types["subjectType"]>, emoji: Types["emoji"]): {
     userIds: string[];
-    users: Readonly<Record<string, IdentityUser>>;
+    users: Readonly<Record<string, UserProfile>>;
     state: LoadState;
     error: Error | null;
     stale: boolean;
     hasMore: boolean;
     loadMore: () => Promise<void>;
 };
+
+// Warning: (ae-forgotten-export) The symbol "Reaction" needs to be exported by the entry point react.d.ts
+//
+// @public
+export interface UserReaction extends Omit<Reaction, "orgId" | "slot"> {
+    orgId: string | null;
+}
 
 // @public
 export function useSubjectReactions<Types extends ReactionsTypes = ReactionsTypes>(subject: Subject<Types["subjectType"]>): SubjectReactionsResult<Types["emoji"]>;

@@ -86,7 +86,7 @@ export interface RouteDefinition {
   /**
    * The path it answers, from the site's root, such as `/s/:code`. A segment that starts with `:` matches any one
    * segment and reaches the handler in `params`. It may sit under the app's `basePath`, such as
-   * `/api/apps/attachments/files/:fileId/:name`, when it can't match an action's address.
+   * `/api/apps/attachments/files/:fileId/content`, when it can't match an action's address.
    */
   path: string
   method: RouteMethod
@@ -112,6 +112,8 @@ export interface EndpointSource<Target> {
   label: string
   method: RouteMethod
   path: string
+  /** Whether the path can be `/`, for the address its segments follow. Without it, `/` would be the site's own root. */
+  mayBeRoot?: boolean | undefined
 }
 
 /** A path's segment: literal, or a parameter's name. */
@@ -121,7 +123,10 @@ const paramName = /^[A-Za-z_]\w*$/
 const literalSegment = /^[\w\-.~!$&'()*+,;=@]+$/
 
 /** Splits a path into segments, or throws when the path can't be matched. */
-function compile(path: string, where: string): Segment[] {
+function compile(path: string, where: string, mayBeRoot: boolean): Segment[] {
+  if (path === "/" && mayBeRoot) {
+    return []
+  }
   if (!path.startsWith("/") || path === "/") {
     throw new Error(`${where} has the path "${path}", which must start with / and name at least one segment.`)
   }
@@ -163,8 +168,8 @@ export const overlap = (a: readonly Segment[], b: readonly Segment[]): boolean =
  */
 export function compileEndpoints<Target>(sources: readonly EndpointSource<Target>[]): Endpoint<Target>[] {
   const shapes = new Map<string, string>()
-  const compiled = sources.map(({ target, label, method, path }) => {
-    const segments = compile(path, `The ${label}`)
+  const compiled = sources.map(({ target, label, method, path, mayBeRoot = false }) => {
+    const segments = compile(path, `The ${label}`, mayBeRoot)
     const shape = shapeOf(method, segments)
     const taken = shapes.get(shape)
     if (taken) {

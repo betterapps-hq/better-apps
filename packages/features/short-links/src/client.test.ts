@@ -14,7 +14,7 @@ describe("short links client", () => {
     const second = links.load(inv1)
     expect(links.store.getSnapshot().lists[listKey(inv1)]?.state).toBe("loading")
     await Promise.all([first, second])
-    expect(requests).toEqual(["list"])
+    expect(requests).toEqual(["GET /api/apps/short-links"])
     const list = links.store.getSnapshot().lists[listKey(inv1)]
     expect(list?.state).toBe("ready")
     expect(list?.links).toHaveLength(1)
@@ -49,19 +49,28 @@ describe("short links client", () => {
     expect(lists()[listKey()]?.links.map((shown) => shown.code)).toEqual([url.code, link.code])
     expect(lists()[listKey({ owner: "user" })]?.links.map((shown) => shown.code)).toEqual([url.code])
 
-    const off = await links.update({ id: link.id, enabled: false })
+    const off = await links.update({ linkId: link.id, enabled: false })
     expect(off.enabled).toBe(false)
     expect(lists()[listKey(inv1)]?.links[0]?.enabled).toBe(false)
     expect(lists()[listKey()]?.links[1]?.enabled).toBe(false)
 
-    expect(await links.remove(link.id)).toEqual({ removed: true })
+    await links.remove(link.id)
     expect(lists()[listKey(inv1)]?.links).toEqual([])
     expect(lists()[listKey()]?.links.map((shown) => shown.code)).toEqual([url.code])
   })
 
+  it("takes a link out of the lists when someone else removed it first", async () => {
+    const { api, links } = browser()
+    const link = await links.create({ target: docs })
+    await links.load()
+    await api.remove({ linkId: link.id })
+    await links.remove(link.id)
+    expect(links.store.getSnapshot().lists[listKey()]?.links).toEqual([])
+  })
+
   it("keeps a link made while the first page was on its way, though the page was read before it", async () => {
     const { links, hold } = browser()
-    const release = hold("list", { answer: true })
+    const release = hold("GET", { answer: true })
     const loading = links.load(inv1)
     const link = await links.create({ target: inv1, grantsView: true })
     release()
@@ -73,13 +82,13 @@ describe("short links client", () => {
 
   it("keeps a removed link out, and a change in, when a reload read before them answers after", async () => {
     const { api, as, links, hold } = browser()
-    const gone = await api.create({ target: inv1 }, as("ada"))
-    const kept = await api.create({ target: inv1 }, as("ada"))
+    const { link: gone } = await api.create({ target: inv1 }, as("ada"))
+    const { link: kept } = await api.create({ target: inv1 }, as("ada"))
     await links.load(inv1)
-    const release = hold("list", { answer: true })
+    const release = hold("GET", { answer: true })
     const reloading = links.load(inv1)
     await links.remove(gone.id)
-    await links.update({ id: kept.id, enabled: false })
+    await links.update({ linkId: kept.id, enabled: false })
     release()
     await reloading
     const list = links.store.getSnapshot().lists[listKey(inv1)]
@@ -99,7 +108,7 @@ describe("short links client", () => {
 
   it("drops what reset() cancelled, so nothing loaded for one person shows for the next", async () => {
     const { links, hold } = browser()
-    const release = hold("list")
+    const release = hold("GET")
     const loading = links.load(inv1)
     links.reset()
     release()
@@ -109,15 +118,15 @@ describe("short links client", () => {
 
   it("asks once whether a link is waiting for sign-in, and again after a reset", async () => {
     const { api, as, links, open, requests, cookies, hold } = browser(null)
-    const link = await api.create({ target: inv1, grantsView: true, signIn: true }, as("ada"))
+    const { link } = await api.create({ target: inv1, grantsView: true, signIn: true }, as("ada"))
     cookies.push(cookieOf(await open(link.code).response))
     const check = () => links.store.getSnapshot().signInChecks[subjectKey(inv1)]
     await Promise.all([links.checkSignIn(inv1), links.checkSignIn(inv1)])
     expect(check()).toEqual({ needsSignIn: true, state: "ready", error: null })
-    expect(requests).toEqual(["needsSignIn"])
+    expect(requests).toEqual(["GET /api/apps/short-links/subjects/invoice/inv-1/access"])
 
     // An answer for the person signed in before doesn't count after a reset.
-    const release = hold("needsSignIn")
+    const release = hold("GET")
     const late = links.checkSignIn(inv1).catch(() => undefined)
     links.reset()
     release()

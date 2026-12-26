@@ -16,7 +16,7 @@ export class PresenceError extends BetterAppsError {
   constructor(
     code: PresenceErrorCode,
     message: string = code,
-    options: { issues?: readonly StandardSchemaIssue[] | undefined; cause?: unknown } = {}
+    options: { issues?: readonly StandardSchemaIssue[] | undefined; retryAfter?: number; cause?: unknown } = {}
   ) {
     super(code, message, options)
     this.name = "PresenceError"

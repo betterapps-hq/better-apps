@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url"
 import { API } from "typescript/sync"
 import { afterAll, describe, expect, it } from "vite-plus/test"
-import { notes, NotesError, unfinished } from "../../test/notes.ts"
+import { notes, NotesError, pinBoards, unfinished } from "../../test/notes.ts"
 import { createDocument } from "./document.ts"
 import { readExport, statusesOf } from "./specs.ts"
 
@@ -10,13 +10,13 @@ const tsconfig = fileURLToPath(new URL("../../tsconfig.json", import.meta.url))
 const api = new API()
 afterAll(() => api.close())
 
-function documentOf(name: "notes" | "unfinished") {
+function documentOf(name: "notes" | "pinBoards" | "unfinished") {
   const { type, checker } = readExport(api, tsconfig, file, name)
   const errors = readExport(api, tsconfig, file, "NotesError")
   return createDocument({
     title: "Notes",
     description: "Keeps notes.",
-    feature: { notes, unfinished }[name],
+    feature: { notes, pinBoards, unfinished }[name],
     type,
     statuses: statusesOf(errors.type, NotesError, errors.checker),
     checker
@@ -170,7 +170,7 @@ describe("a feature's document", () => {
       )
     })
     expect(remove!.requestBody).toBeUndefined()
-    expect(Object.keys(remove!.responses)).toEqual(["204", "400", "404", "default"])
+    expect(Object.keys(remove!.responses)).toEqual(["204", "400", "404", "429", "default"])
     expect(paths["/api/apps/notes/notes/{noteId}/pin"]!["put"]!.requestBody).toBeUndefined()
     expect(paths["/api/apps/notes/notes/{noteId}/copies"]!["post"]!.requestBody).toEqual({
       required: true,
@@ -236,7 +236,8 @@ describe("a feature's document", () => {
     expect(paths["/inbox"]!["post"]).toMatchObject({
       tags: ["Notes"],
       security: [{ bearer: [] }],
-      requestBody: { required: true, content: json({ type: "object", required: ["text"] }) }
+      requestBody: { required: true, content: json({ type: "object", required: ["text"] }) },
+      responses: { 401: { headers: { "WWW-Authenticate": { schema: { type: "string" } } } } }
     })
     expect(components.securitySchemes).toEqual({
       bearer: { type: "http", scheme: "bearer", description: "The inbox's token." }
@@ -244,6 +245,9 @@ describe("a feature's document", () => {
   })
 
   it("names what's missing from the code", () => {
+    expect(documentOf("pinBoards").problems).toEqual([
+      'pinBoards has an action and a route called "get". Rename one of them.'
+    ])
     expect(documentOf("unfinished").problems).toEqual([
       "unfinished.silent has no description. Say what it's for in a doc comment on it.",
       "unfinished.wrong has a @throws with \"MISSPELLED\", which isn't one of the feature's error codes.",
@@ -252,6 +256,33 @@ describe("a feature's document", () => {
       'The unfinished route "bare" has no docs. Say what it takes and answers in its `docs`.'
     ])
   })
+
+  it("writes the address of a feature named after its one main thing", () => {
+    const { paths: boards, tags } = documentOf("pinBoards").document
+    expect(Object.keys(boards)).toEqual([
+      "/api/apps/pin-boards",
+      "/api/apps/pin-boards/{boardId}",
+      "/api/apps/pin-boards/subjects/{subjectType}/{subjectId}/top-pins",
+      "/boards/{boardId}"
+    ])
+    expect(tags).toEqual([{ name: "Notes" }, { name: "Top pins" }])
+  })
+
+  it("says how a header carries JSON, and that a limit has a header of its own", () => {
+    const { parameters, responses } = paths["/api/apps/notes/notes/{noteId}"]!["delete"]!
+    expect(parameters?.find(({ in: place }) => place === "header")).toEqual({
+      name: "Shown-Author",
+      in: "header",
+      description: "Sent as JSON, with every character outside printable ASCII written as `\\uXXXX`.",
+      content: json({
+        type: "object",
+        properties: { name: { type: "string", minLength: 1, maxLength: 100 } },
+        required: ["name"]
+      })
+    })
+    expect(responses[429]).toMatchObject({ headers: { "Retry-After": { schema: { type: "integer" } } } })
+  })
+
   it("leaves out what only server code can send", () => {
     const { requestBody } = paths["/api/apps/notes/notes"]!["post"]!
     const { schema } = requestBody!.content["application/json"]!

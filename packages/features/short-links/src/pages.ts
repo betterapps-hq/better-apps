@@ -9,7 +9,7 @@ type Position = Partial<Pick<LinkRow, "clicks" | "createdAt" | "id">>
 
 /** The sort keys of each order, the first ones first. */
 const sortKeys: Record<LinkSort, readonly ("clicks" | "createdAt" | "id")[]> = {
-  newest: ["createdAt", "id"],
+  createdAt: ["createdAt", "id"],
   clicks: ["clicks", "createdAt", "id"]
 }
 
