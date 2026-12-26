@@ -57,7 +57,8 @@ const adapter = createDatabaseAdapter({
   SQLite, a query that's longer than D1 takes, which is 100 KB, is split into several. One with more values than D1's
   100 has the shortest of them written into it.
 - `distinct` keeps the first row for each value of a field, in the order of `sortBy`, such as the newest comment of each
-  thread. It leaves out a row when one before it has the same value and matches too, so give that field an index.
+  thread. It leaves out a row when one before it has the same value and matches too, so give that field an index. On
+  MySQL, a hint keeps it from starting with the conditions on other rows, which can match far more.
 - `countGroups` counts rows for each combination of the `groupBy` fields in one query, with the smallest value of each
   field in `min`, such as when each group began.
 - `batch` runs its writes atomically. D1, libSQL, Neon's HTTP driver and `sqlite-proxy` with a batch callback send them

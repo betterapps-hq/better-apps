@@ -1393,6 +1393,22 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
 })
 
 describe("drizzleAdapter", () => {
+  it("asks MySQL to find the rows with the same value before anything about their other rows", async () => {
+    const database = await databases.find(({ name }) => name === "MySQL dialect on SQLite")!.connect()
+    const adapter = createDatabaseAdapter({
+      database: drizzleAdapter(database.db, { provider: "mysql", schema: database.schema }),
+      features: [comments]
+    })
+    const isOnPost: Where = { field: "commentId", matches: [{ field: "subjectId", value: "post" }] }
+    const prepare = vi.spyOn(DatabaseSync.prototype, "prepare")
+    await adapter.findMany({ model: "reaction", where: [isOnPost], distinct: "emoji" })
+    const [query = ""] = prepare.mock.calls[0]!
+    prepare.mockRestore()
+    const [ofRow = "", ofFirst = ""] = query.split("not exists")
+    expect(ofRow).not.toContain("NO_SEMIJOIN")
+    expect(ofFirst.match(/\(select \/\*\+ NO_SEMIJOIN\(\) \*\/ /g)).toHaveLength(1)
+  })
+
   it("starts from the few rows that a condition on another row is about on SQLite", async () => {
     const node = { id: text("id").primaryKey(), parentId: text("parent_id") }
     const fields = (model: string) => ({

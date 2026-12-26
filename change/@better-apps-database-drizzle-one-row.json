@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "On MySQL, findMany with distinct finds the rows with the same value first, so conditions on other rows no longer make it read far more than it needs",
+  "packageName": "@better-apps/database-drizzle",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
