@@ -91,6 +91,7 @@ export type {
   Seen,
   SharedDefaults
 } from "./options.js"
+export { previewDates, type PreviewDatesInput } from "./previewDates.js"
 export type {
   Answer,
   Attendee,

@@ -1100,15 +1100,12 @@ async function removeUserReactions(config: Config, context: Context): Promise<Re
   return moderate(config, context, [{ field: "userId", value: userId }])
 }
 
-async function removeReaction(config: Config, context: Context): Promise<void> {
+async function removeReaction(config: Config, context: Context): Promise<RemovalStep> {
   const { emoji, userId } = context.input as UserReactionTarget
-  const { removed } = await moderate(config, context, [
+  return moderate(config, context, [
     { field: "emoji", value: normalizeEmoji(emoji) },
     { field: "userId", value: userId }
   ])
-  if (removed === 0) {
-    throw new ReactionsError("NOT_FOUND", "That person hasn't reacted with that emoji here.")
-  }
 }
 
 async function removeSubject(config: Config, context: Context): Promise<RemovalStep> {
@@ -1436,12 +1433,14 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
       ),
       /**
        * Removes one person's reaction with one emoji from a record, for moderators.
+       *
+       * `removed` is 0 when they hadn't reacted with it, or it was removed already.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN The caller doesn't moderate this record's reactions.
-       * @throws NOT_FOUND The person hasn't reacted with that emoji, or the caller can't see the record.
+       * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
        * @throws INVALID_INPUT The app has no reactions on this `subjectType`.
        */
-      removeReaction: action<UserReactionTarget<Types>, void>(inputs.userReaction, removeReaction),
+      removeReaction: action<UserReactionTarget<Types>, RemovalStep>(inputs.userReaction, removeReaction),
       removeSubject: serverAction<ReactionSubject<Types["subjectType"]>, RemovalStep>(inputs.subject, removeSubject),
       moveSubject: serverAction<
         ReactionSubject<Types["subjectType"]> & { toOrgId: string | null },

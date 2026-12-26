@@ -259,8 +259,9 @@ A check of a custom domain:
    one of the target's.
 5. Saves the status, certificate, records, error, `lastCheckedAt` and the next check, only while the domain still holds
    or lacks its hostname as the check found, and, for a scheduled check, while its schedule is still the current one. A
-   domain that became `active` gets `verifiedAt`, `domain.verified`, and becomes primary when the organization has none.
-   A change of status emits `domain.status.changed`. Events are emitted only once the save has changed the domain.
+   domain that became `active` gets `verifiedAt`, `domain.verified`, and becomes primary when the organization has none,
+   which is saved with the status. A later check never makes it primary, so an organization can choose to have none. A
+   change of status emits `domain.status.changed`. Events are emitted only once the save has changed the domain.
 
 The provider reporting the hostname and its certificate active makes the domain `active`. A domain that's already
 `active` stays so while the provider serves the hostname and renews its certificate: a certificate being renewed reports

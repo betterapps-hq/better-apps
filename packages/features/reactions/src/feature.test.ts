@@ -352,12 +352,12 @@ describe("react and unreact", () => {
       "UNAUTHENTICATED"
     )
     await expectCode(api.removeReaction({ ...target, subjectType: "page", subjectId: "home" }, as("ada")), "FORBIDDEN")
-    await api.removeReaction(target, as("ada"))
+    expect(await api.removeReaction(target, as("ada"))).toEqual({ removed: 1, done: true })
     expect(events("reaction.removed").map((event) => event.data)).toEqual([
       expect.objectContaining({ emoji: "👍", userId: "bob", reason: "moderated" })
     ])
-    await expectCode(api.removeReaction(target, as("ada")), "NOT_FOUND")
-    await expectCode(api.removeReaction(target), "NOT_FOUND")
+    expect(await api.removeReaction(target, as("ada"))).toEqual({ removed: 0, done: true })
+    expect(await api.removeReaction(target)).toEqual({ removed: 0, done: true })
     expect(await api.removeEmojiReactions({ ...inv1, emoji: "🎉" }, as("ada"))).toEqual({ removed: 2, done: true })
     await api.react({ ...inv1, emoji: "👍" }, as("bob"))
     await api.react({ ...inv1, emoji: "🎉" }, as("bob"))
@@ -501,10 +501,10 @@ describe("over HTTP", () => {
       await api.react({ ...inv1, emoji: "🚀" }, as(userId))
     }
     const bobs = `${onInvoice}/reactors/bob/reactions/${encodeURIComponent("👍")}`
-    const removed = await send("DELETE", bobs, "ada")
-    expect(removed.status).toBe(204)
-    expect(await removed.text()).toBe("")
-    expect((await send("DELETE", bobs, "ada")).status).toBe(404)
+    expect(await (await send("DELETE", bobs, "ada")).json()).toEqual({ removed: 1, done: true })
+    expect(await (await send("DELETE", bobs, "ada")).json()).toEqual({ removed: 0, done: true })
+    const hidden = bobs.replace("inv-1", "inv-globex")
+    expect((await send("DELETE", hidden, "ada")).status).toBe(404)
     expect(await (await send("DELETE", thumbsUp, "ada")).json()).toEqual({ removed: 1, done: true })
     expect(await (await send("DELETE", `${onInvoice}/reactors/bob`, "ada")).json()).toEqual({ removed: 2, done: true })
     expect(await (await send("DELETE", `${onInvoice}/reactions`, "ada")).json()).toEqual({ removed: 2, done: true })
@@ -515,7 +515,7 @@ describe("over HTTP", () => {
     await api.react({ ...inv1, emoji: "👍" }, { actor: { userId: "me", orgId: "acme", roles: [] } })
     await api.react({ ...inv1, emoji: "👍" }, as("ada"))
     const theirs = `${onInvoice}/reactors/me/reactions/${encodeURIComponent("👍")}`
-    expect((await send("DELETE", theirs, "ada")).status).toBe(204)
+    expect(await (await send("DELETE", theirs, "ada")).json()).toEqual({ removed: 1, done: true })
     expect((await api.listReactors({ ...inv1, emoji: "👍" })).userIds).toEqual(["ada"])
   })
 
