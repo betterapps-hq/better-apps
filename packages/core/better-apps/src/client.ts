@@ -365,7 +365,8 @@ export function splitForAddress(items: readonly string[], field: string, max: nu
   const pages: string[][] = []
   let length = 0
   for (const item of items) {
-    const added = `&${field}=${encodeURIComponent(item)}`.length
+    // Counted the way the query is written, which encodes more characters than `encodeURIComponent` does.
+    const added = `&${new URLSearchParams([[field, item]])}`.length
     const page = pages.at(-1)
     if (!page || page.length >= max || length + added > maxListLength) {
       pages.push([item])
