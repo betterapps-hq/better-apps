@@ -51,7 +51,7 @@ export type WebhooksOptions = {
 
   /** What sends webhooks to the app, by a name that's part of its address. None, by default. */
   sources?: Readonly<Record<string, SourceDefinition>>
-  /** Who reads the log of the app's own sources, and handles again. Nobody but server code, by default. */
+  /** Who reads what came in for all sources and connections, and handles it again. Only server code, by default. */
   canManageSources?: (args: { actor: Actor }) => boolean | Promise<boolean>
 
   /** The waits after each failed try, in seconds. Thirty seconds up to 36 hours, by default. */
@@ -98,7 +98,12 @@ export type SourceOptions<Payload = unknown> = {
   /** The types to take. Others are answered 200 and not kept. All of them, by default. */
   events?: readonly [string, ...string[]]
   /** What the app does with one. It's tried again when it throws. */
-  handle?: (args: { event: IncomingEvent<Payload>; db: DatabaseAdapter }) => unknown
+  handle?: (args: {
+    event: ReceivedEvent & { payload: Payload }
+    db: DatabaseAdapter
+    /** Says when its 5 minutes are over, such as for `fetch`. */
+    signal: AbortSignal
+  }) => unknown
   /** Lets destinations choose these events, as `<source>.<type>`. It needs `events`. */
   forward?: boolean
   /** The most a request can hold, in bytes. 1 MB, by default. */
@@ -110,32 +115,23 @@ export type SourceOptions<Payload = unknown> = {
       connections?: undefined
       /** Whose destinations can get an event. `forward` needs it. */
       getOrgId?: (args: {
-        event: IncomingEvent<Payload>
+        event: ReceivedEvent & { payload: Payload }
         db: DatabaseAdapter
       }) => string | null | Promise<string | null>
+      maxPerHour?: undefined
     }
   | {
       /** Lets organizations connect one of their own, each with a secret of its own. */
       connections: true
+      /** The most that one connection can send in an hour. 10,000, by default. */
+      maxPerHour?: number
       secret?: undefined
       getOrgId?: undefined
     }
 )
-
-/** One that came in, as `handle` gets it. */
-export type IncomingEvent<Payload = unknown> = {
-  id: string
-  source: string
-  connectionId: string | null
-  orgId: string | null
-  /** The sender's own id and name for it. */
-  externalId: string
-  type: string
-  payload: Payload
-  headers: Record<string, string>
-  createdAt: Date
-}
 ```
+
+`ReceivedEvent` is on [the API page](api.md#what-comes-back), as the log shows it.
 
 ## More about some of them
 
@@ -202,7 +198,8 @@ says who, such as its own team:
 canManageSources: ({ actor }) => actor.roles.includes("staff")
 ```
 
-The log of a customer's connection isn't about this: `canManage` decides that one.
+They also see what came in for every customer's connection, since they're who can fix the code that handles it. A
+customer's own admins see their own connections with `canManage`, and need nothing from this one.
 
 ### `retryDelays` and `pauseAfterDays`
 
@@ -237,10 +234,17 @@ It throws when there's no answer.
 An app on Node or Workers can pass one too, such as to send everything through a proxy with a fixed address. The proxy
 then has to refuse private addresses itself, as [Smokescreen](https://github.com/stripe/smokescreen) does.
 
+### `path`
+
+Core doesn't tell a feature where the app put its API. So an app that sets `basePath` in `createBetterApps` sets `path`
+to that with `/webhooks` after it, or the addresses it shows are wrong. Attachments has the same option.
+
 ## What isn't an option
 
 - **Whether a restricted event is sent.** It never is.
 - **The signature and the headers.** Every Standard Webhooks library checks them as they are.
 - **The longest answer that's kept**, which is 1 KB.
 - **How old a signed request can be**, which is 5 minutes. Stripe and Standard Webhooks both advise that.
+- **How long and how often `handle` runs again**, which is after up to an hour each time, for 3 days, with 5 minutes for
+  each try.
 - **How long two secrets work together.** Whoever rotates one says so with `keepPreviousHours`.

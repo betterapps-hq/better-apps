@@ -8,7 +8,8 @@ queue instead.
 It also takes in what other systems send: it checks who sent it, saves it, and runs the app's code until that works.
 
 **Status (2026-12-26):** a draft that waits for approval. Nothing of it is built, in core either. Five reviewers and a
-judge went through the sending half, somebody new read all of it after that, and what they found is fixed here.
+judge went through the sending half, and somebody new read it after that. Three others went through receiving, for
+security, for the tables and for how it is to use. What they found is fixed here.
 
 | Page                      | Has                                                                   |
 | ------------------------- | --------------------------------------------------------------------- |
@@ -504,11 +505,17 @@ could reach what only the server can, such as the cloud's metadata address, and 
 - **A connection's organization comes from its address and its secret**, never from the payload. One customer's ids
   can't get in the way of another's either.
 - **Its secret is encrypted like the others**, and no answer has it again.
-- **Whoever isn't signed gets little done.** Reading stops at 1 MB, nothing is saved, and a connection notes a refusal
-  once a minute at most.
+- **Whoever isn't signed gets little done.** Reading stops at 1 MB, the body is hashed once for each secret however many
+  signatures there are, nothing is saved, and a connection notes a refusal once a minute at most.
+- **One customer can't stop the others.** Each connection has [limits](receiving.md#limits): on what it sends in an
+  hour, and on how much of a run its failures take.
+- **What a customer sends can't pose as the app's own.** The app doesn't start when a source hands on an event under the
+  name of a feature's. A source that becomes the app's own no longer takes what customers send.
+- **Events can't be sent round in circles.** A destination can't be the address of one of the app's connections.
 - **The app's own log is for the app's own people.** Nobody reads it until the app says who, with `canManageSources`,
   since it has every customer's payments.
-- **An error from the app's code stays inside.** A customer reads only what the app wrote for them.
+- **An error from the app's code stays inside.** A customer reads only what the app wrote for them. An error that
+  webhooks reports never has what was sent in it.
 
 ### What isn't covered
 
@@ -539,10 +546,11 @@ could reach what only the server can, such as the cloud's metadata address, and 
 | `connection.created`   | Someone connected a system                                            | `connection`              |
 | `connection.updated`   | Someone changed its description, or added or removed a secret         | `connection`, `changed`   |
 | `connection.removed`   | Someone removed it                                                    | `connection`              |
+| `connection.limited`   | It sent more in an hour than it may. Once, until it stops doing so    | `connection`              |
 | `receivedEvent.failed` | The app's code didn't work for 3 days, or refused it                  | `receivedEvent`           |
 
-`changed` has the names of the fields. No event holds a secret or a token. `receivedEvent.failed` has the payload, so an
-app that writes events to its error reports leaves that out.
+`changed` has the names of the fields. No event holds a secret or a token. `receivedEvent.failed` doesn't have the
+payload, since it can be 1 MB of a customer's payments. `getReceivedEvent` has it.
 
 **Webhooks never sends its own events, so they can't loop.** They don't say which organization they're about, so they
 stay inside the app and no destination can choose them. A `delivery.failed` that's sent to a destination that fails
@@ -580,8 +588,9 @@ would otherwise make the next one.
 - **Something goes wrong in one destination's turn**, such as somebody removing it meanwhile. That goes to `onError`,
   and the job goes on with the others.
 - **Many webhooks at once from one sender.** Each costs one write before its answer and one after it, and the app's own
-  code. When that fails, the job makes the later tries, 5 at a time for each source, so one source never holds up
-  another. Two customers' connections of the same source do share those 5. Their first tries don't.
+  code. At most 50 of those run at once in one process. The rest are answered too, and wait for the job.
+- **The app's code fails for what comes in.** The job makes the later tries, 5 at a time for each source, so one source
+  never holds up another. One customer's connection gets at most 2 of those 5, so it doesn't hold up another customer.
 
 | Platform           | Limit                                                | So                                                                                                                   |
 | ------------------ | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -766,7 +775,12 @@ Small choices, made in this draft:
   page couldn't add one.
 - **What comes in keeps trying for longer and more often than what's sent**, every hour for 3 days. It only bothers the
   app itself, and a fix should be picked up soon.
-- **The payload is kept as it was read**, without zero characters, which PostgreSQL can't store in JSON.
+- **The payload is kept as it was read**, without what a database can't store in JSON: zero characters, and half an
+  emoji.
+- **A connection that sends too much is slowed down, not switched off.** It works again by itself, and nobody has to
+  find out why it's off.
+- **The app's own people see what came in for every connection.** It's their code that fails, and one mistake fails for
+  many customers at once.
 
 By the user, on 2026-12-26:
 
@@ -832,15 +846,21 @@ A prototype ran in a copy of the repository and was thrown away.
   was back, everything went out and was stored again with the new key.
 - **Receiving.** The signatures that GitHub and Standard Webhooks publish as examples are accepted. 15 kinds of request
   that weren't signed, were too old or were made up were refused, and nothing was saved. An endless body was cut off.
+- **What the reviews of receiving found**, each with a test now. Two requests with 3,000 signatures each took 19 ms. A
+  connection that may send 5 an hour was stopped after 7, and the app heard it once. Next to 2,000 failing events of one
+  customer, all 10 of another were handled in one run. Of 500 that came in at once, all were saved, 50 were handled
+  right away and the rest by the next runs. An event that stopped the server each time became `failed` after 79 tries in
+  3 days.
 - **Repeats and people in a hurry.** The same event 20 times at once was handled once. 10 people who pressed "Handle
   again" at once made one more try, and none while it was being handled.
 - **The app's code that fails.** It was tried 6 times in the first half hour and 79 times in 3 days. A server that
-  stopped halfway was taken over after 5 minutes, by one of three jobs. 20 events of a source that works were all
-  handled in one run, next to 2,000 of one that fails.
+  stopped halfway was taken over by one of three jobs. 20 events of a source that works were all handled in one run,
+  next to 2,000 of one that fails.
 - **Connections.** Two organizations with the same event id didn't get in each other's way, and neither could see or
   reach the other's. Both secrets counted for a day, and then only the new one. The database had them only encrypted.
 - **Handing on.** An event of a source went once to a destination of the right organization, although `handle` failed
   after it.
+- **A long job in parts.** Core had the events of each part handled before it asked for the next.
 - **Tests with an example** arrived with `isTest`, without what never leaves, and in the shape that `transform` gives.
 - **Workers can see their own compatibility flags**, so refusing to start without the flag works.
 - **Types**: the examples on these pages compile against the features and an app's own events, and

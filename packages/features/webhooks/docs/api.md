@@ -1,6 +1,6 @@
 # Webhooks API
 
-30 calls a browser can make, as a RESTful API, and two addresses for other systems to send to. Pages use the
+31 calls a browser can make, as a RESTful API, and two addresses for other systems to send to. Pages use the
 [hooks](hooks.md) or `client.webhooks`, and server code uses `app.api.webhooks`. All of them reach the same calls.
 
 ## The calls
@@ -44,12 +44,14 @@ Paths start at `/api/apps/webhooks`. Unless it says otherwise, they're for whoev
 | `POST /connections/:connectionId/secrets`             | `addConnectionSecret`    | Adds one, and lets the earlier ones run out                     | 201, `secret` with its `value` |
 | `GET /connections/:connectionId/secrets/:secretId`    | `getConnectionSecret`    | When it was added and when it runs out                          | `secret`                       |
 | `DELETE /connections/:connectionId/secrets/:secretId` | `removeConnectionSecret` | Stops accepting it now                                          | 204                            |
-| `GET /received-events`                                | `listReceivedEvents`     | The log of a source or a connection                             | `receivedEvents`, `cursor`     |
+| `GET /sources/:source/received-events`                | `listSourceEvents`       | What came in from a source, with its connections                | `receivedEvents`, `cursor`     |
+| `GET /connections/:connectionId/received-events`      | `listConnectionEvents`   | What came in from one connection                                | `receivedEvents`, `cursor`     |
 | `GET /received-events/:receivedEventId`               | `getReceivedEvent`       | One of them, with what was sent                                 | `receivedEvent`                |
-| `PATCH /received-events/:receivedEventId`             | `updateReceivedEvent`    | Handles it again now, and waits for how it goes                 | `receivedEvent`                |
+| `POST /received-events/:receivedEventId/attempts`     | `handleAgain`            | Handles it once more now, and waits for how it goes             | 200, `receivedEvent`           |
 
-- **The log of a source of the app's own** is for whoever [`canManageSources`](options.md#canmanagesources) allows, and
-  so is that source in `listSources`. The log of a connection is for whoever manages that organization's destinations.
+- **The log of a source** is for whoever [`canManageSources`](options.md#canmanagesources) allows. They see what came in
+  for every customer's connection too, since it's the app's code that handles it. The log of one connection is also for
+  whoever manages that organization's destinations.
 - **`listSources` shows everybody else only what they can connect.** For someone who can manage neither, it's a 403.
 
 Two more addresses are for the systems that send. They take what [each kind of source](receiving.md#the-kinds-of-source)
@@ -63,14 +65,14 @@ signs, and nobody has to be signed in. [Receiving](receiving.md#what-happens-to-
 ### Good to know
 
 - **Each thing has one address, and the method says what happens to it.** Turning a destination off is a `PATCH` of its
-  `status`, and sending again adds an attempt. Handling a received event again is a `PATCH` of its `status` to
-  `pending`. There's no `/resend` or `/pause`.
-- **A `POST` answers 201 with a `Location`**, which is where a `GET` finds what it made.
+  `status`, and sending or handling something again adds an attempt. There's no `/resend` or `/pause`.
+- **A `POST` that makes something answers 201 with a `Location`**, which is where a `GET` finds it. Only the last
+  attempt to handle an event is kept, and it's part of the event. So `handleAgain` answers 200 with that.
 - **201 says the attempt was made, not that the receiver accepted it.** `attempt.status` says that.
 - **A delivery's address doesn't repeat its destination**, since its own id is enough to find it.
 - **Repeating a call:** a second `DELETE` answers 404 and changes nothing. A `PATCH` with what's already there emits
   nothing and starts nothing again. A second `POST` makes another. A received event that's being handled at that moment
-  isn't handled twice: the second `PATCH` answers with it as it is.
+  isn't handled twice: the second `handleAgain` answers with it as it is.
 - Any other method answers 405, as in every feature.
 
 These are for server code only:
@@ -83,22 +85,22 @@ These are for server code only:
 
 ## What each call takes
 
-| Call                  | Input                                                                                                                         |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `list`                | `{ status?, direction?, cursor?, limit? }`                                                                                    |
-| `create`              | `{ url, events, description? }` or `{ queue, events, description? }`                                                          |
-| `update`              | `{ destinationId, url?, queue?, events?, description?, status? }`, with at least one to change. `events` replaces all of them |
-| `rotateSecret`        | `{ destinationId, keepPreviousHours? }`, from 0 to 168. It's 24 unless it says otherwise                                      |
-| `listDeliveries`      | `{ destinationId, status?, from?, to?, direction?, cursor?, limit? }`                                                         |
-| `listAttempts`        | `{ deliveryId, direction?, cursor?, limit? }`                                                                                 |
-| `sendTest`            | `{ destinationId, type? }`. It's `webhook.test` without one                                                                   |
-| `listConnections`     | `{ direction?, cursor?, limit? }`                                                                                             |
-| `createConnection`    | `{ source, description?, secret? }`                                                                                           |
-| `updateConnection`    | `{ connectionId, description }`                                                                                               |
-| `addConnectionSecret` | `{ connectionId, value?, keepPreviousHours? }`                                                                                |
-| `listReceivedEvents`  | `{ source }` or `{ connectionId }`, with `{ status?, from?, to?, direction?, cursor?, limit? }`                               |
-| `updateReceivedEvent` | `{ receivedEventId, status: "pending" }`                                                                                      |
-| The others            | The ids in the path                                                                                                           |
+| Call                   | Input                                                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `list`                 | `{ status?, direction?, cursor?, limit? }`                                                                                    |
+| `create`               | `{ url, events, description? }` or `{ queue, events, description? }`                                                          |
+| `update`               | `{ destinationId, url?, queue?, events?, description?, status? }`, with at least one to change. `events` replaces all of them |
+| `rotateSecret`         | `{ destinationId, keepPreviousHours? }`, from 0 to 168. It's 24 unless it says otherwise                                      |
+| `listDeliveries`       | `{ destinationId, status?, from?, to?, direction?, cursor?, limit? }`                                                         |
+| `listAttempts`         | `{ deliveryId, direction?, cursor?, limit? }`                                                                                 |
+| `sendTest`             | `{ destinationId, type? }`. It's `webhook.test` without one                                                                   |
+| `listConnections`      | `{ direction?, cursor?, limit? }`                                                                                             |
+| `createConnection`     | `{ source, description?, secret? }`                                                                                           |
+| `updateConnection`     | `{ connectionId, description }`                                                                                               |
+| `addConnectionSecret`  | `{ connectionId, secret?, keepPreviousHours? }`                                                                               |
+| `listSourceEvents`     | `{ source, status?, from?, to?, direction?, cursor?, limit? }`                                                                |
+| `listConnectionEvents` | `{ connectionId, status?, from?, to?, direction?, cursor?, limit? }`                                                          |
+| The others             | The ids in the path                                                                                                           |
 
 - **`url`** is up to 2,048 characters, and one that [requests can go to](spec.md#where-requests-can-go).
 - **`queue`** has the `type` of the queue and what that type asks for, such as
@@ -118,9 +120,11 @@ These are for server code only:
 - **`type` in `sendTest`** is an event that has an example. It doesn't have to be one the destination chose, since a
   customer may want to try it first.
 - **`source` in `createConnection`** is the name of one that customers can connect, such as `shops`.
-- **`secret` and `value`** are what the sender showed, up to 1,000 characters. Without a `secret`, a connection refuses
-  everything until it has one. When the sender [asks for a secret](#what-comes-back) instead, it can be left out, and
-  webhooks makes one.
+- **`secret`** is what the sender showed, up to 1,000 characters. One that this kind of sender can't have shown is
+  refused. Without a `secret`, a connection refuses everything until it has one. When the sender
+  [asks for a secret](#what-comes-back) instead, it can be left out, and webhooks makes one.
+- **`receive`** checks no signature, and skips a type that isn't in the source's `events`. `receivedEvent` is `null`
+  then. `isRepeat` says that it was there already.
 
 Server code can pass more. From a browser, these are `INVALID_INPUT`:
 
@@ -137,9 +141,9 @@ isn't checked by `canManage`, as in every feature.
 
 - Lists come 50 at a time, or as many as `limit` says, up to 100. `cursor` is what the next call takes, and `null` on
   the last page. One that doesn't belong to the list is `INVALID_INPUT`.
-- `list` and `listConnections` start with the oldest. `listDeliveries`, `listAttempts` and `listReceivedEvents` start
-  with the newest. `direction` as `asc` or `desc` changes that. Each is sorted by when it was made, then by `id`, and
-  nothing else.
+- `list` and `listConnections` start with the oldest. `listDeliveries`, `listAttempts` and both lists of received events
+  start with the newest. `direction` as `asc` or `desc` changes that. Each is sorted by when it was made, then by `id`,
+  and nothing else.
 - `listEventTypes`, `listSources` and both lists of secrets always return everything. A destination or a connection has
   at most 5 secrets, and a queue none.
 - A delivery that arrives while someone pages through the log doesn't move the others.
@@ -234,7 +238,7 @@ type WebhookConnection = {
   lastReceivedAt: Date | null
   lastRefusedAt: Date | null
   /** Why the last one that was refused was. */
-  lastRefusal: "MISSING_HEADERS" | "WRONG_SIGNATURE" | "TOO_OLD" | "INVALID_BODY" | "NO_SECRET" | null
+  lastRefusal: "MISSING_HEADERS" | "WRONG_SIGNATURE" | "TOO_OLD" | "INVALID_BODY" | "NO_SECRET" | "RATE_LIMITED" | null
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
@@ -267,10 +271,11 @@ type ReceivedEvent = {
   `null` for it when nobody gave one and the sender has to show it.
 - **`getReceivedEvent` adds `payload`**, as the sender sent it.
 - **`getDelivery` adds `payload`**, the [body](spec.md#whats-sent) that's sent, after the app's `transform`.
-- `eventTypes` is a list of `{ feature, type }`, such as `{ feature: "scheduling", type: "booking.confirmed" }`, in the
-  order of the app's features. `getEventType` adds an `example`, which is what its `data` looks like, or `null` for an
-  event of the app's own without one. A page can group them by `feature`, with a label of its own for each, since that's
-  an id such as `workflows`.
+- `eventTypes` is a list of `{ feature, type, hasExample }`, such as
+  `{ feature: "scheduling", type: "booking.confirmed", hasExample: true }`, in the order of the app's features. A page
+  offers a test of those that have an example. `getEventType` has the `example` itself, which is what its `data` looks
+  like, or `null` for an event of the app's own without one. A page can group them by `feature`, with a label of its own
+  for each, since that's an id such as `workflows`.
 - **`error` on Cloudflare Workers** is never `BLOCKED_ADDRESS`. Cloudflare answers for a private address itself, so that
   shows as a `statusCode` such as 403 or 530.
 - A successful attempt has a `responseBody` too, since some receivers answer 200 with an error in it.
@@ -329,13 +334,14 @@ Location: /api/apps/webhooks/destinations/wd_41
 A `CONFLICT` is one of these, and its message says what to do:
 
 - `removeSecret` for the newest secret. `rotateSecret` replaces it.
+- `removeConnectionSecret` for the newest secret. `addConnectionSecret` replaces it.
 - `rotateSecret` for a queue, which has none.
 - `sendTest` or `resend` when the secret or the token [can't be read](spec.md#secrets) any more, so nothing can be sent.
 
 Two more things:
 
 - **A receiver that refuses isn't an error of the call.** `sendTest` and `resend` answer 201 with what it said. When the
-  app's code fails again, `updateReceivedEvent` answers 200 with the `error`.
+  app's code fails again, `handleAgain` answers 200 with the `error`.
 - **`resend` for something that's being sent at that moment sends it twice**, which every receiver has to be ready for.
 
 Messages are short and say what to do, such as "Use an address that starts with https://."

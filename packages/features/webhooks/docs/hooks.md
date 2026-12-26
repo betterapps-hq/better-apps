@@ -221,9 +221,12 @@ export function ConnectShop({ onConnected }: { onConnected: (connectionId: strin
 export function ShopConnection({ connectionId }: { connectionId: string }) {
   const { connection, addSecret, isPending, writeError } = useWebhookConnection(connectionId)
   if (!connection) return null
+  const { lastReceivedAt, lastRefusedAt, lastRefusal } = connection
+  // A refusal stays there after things work again.
+  const isRefused = lastRefusedAt !== null && (lastReceivedAt === null || lastRefusedAt > lastReceivedAt)
 
   async function save(form: FormData) {
-    await addSecret({ value: String(form.get("secret")) })
+    await addSecret({ secret: String(form.get("secret")) })
   }
 
   return (
@@ -238,10 +241,11 @@ export function ShopConnection({ connectionId }: { connectionId: string }) {
         {writeError && <p role="alert">{writeError.message}</p>}
         <button disabled={isPending()}>Save</button>
       </form>
-      {connection.lastRefusal === "WRONG_SIGNATURE" && <p>The last one didn't match this secret.</p>}
-      {connection.lastReceivedAt && (
+      {isRefused && lastRefusal === "WRONG_SIGNATURE" && <p>The last one didn't match this secret.</p>}
+      {isRefused && lastRefusal === "RATE_LIMITED" && <p>Your shop sent too much in an hour. It works again soon.</p>}
+      {lastReceivedAt && (
         <p>
-          Last received <Time value={connection.lastReceivedAt} />
+          Last received <Time value={lastReceivedAt} />
         </p>
       )}
     </section>
@@ -249,15 +253,56 @@ export function ShopConnection({ connectionId }: { connectionId: string }) {
 }
 ```
 
-A refusal stays there after things work again, so a page compares `lastRefusedAt` with `lastReceivedAt`.
+Both times are up to a minute behind.
+
+**A sender such as GitHub asks for a secret**, so webhooks makes one, and `create` returns it this one time. A page that
+offers both kinds looks at `secretFrom`:
+
+```tsx
+import { useState } from "react"
+import { useWebhookConnections, useWebhookSources } from "./webhook-hooks"
+
+export function ConnectSystem() {
+  const { sources } = useWebhookSources()
+  const { create, isPending } = useWebhookConnections()
+  const [made, setMade] = useState<{ path: string; secret: string | null }>()
+
+  async function connect(source: string) {
+    const result = await create({ source })
+    if (result) setMade({ path: result.connection.path, secret: result.secret?.value ?? null })
+  }
+
+  return (
+    <>
+      {sources
+        .filter((source) => source.hasConnections)
+        .map((source) => (
+          <button key={source.name} disabled={isPending()} onClick={() => connect(source.name)}>
+            Connect {source.type}
+            {source.secretFrom === "sender" && ", which shows you a secret"}
+          </button>
+        ))}
+      {made && <Copy text={new URL(made.path, window.location.origin).href} />}
+      {made?.secret && (
+        <p>
+          Enter this secret there too. You can only see it now: <Copy text={made.secret} />
+        </p>
+      )}
+    </>
+  )
+}
+```
 
 ### What came in
 
 ```tsx
 import { useReceivedEvents } from "./webhook-hooks"
 
-export function FailedPayments() {
-  const { receivedEvents, handleAgain, isPending } = useReceivedEvents({ source: "stripe", status: ["failed"] })
+export function PaymentsToHandle() {
+  const { receivedEvents, handleAgain, isPending } = useReceivedEvents({
+    source: "stripe",
+    status: ["pending", "failed"]
+  })
   return (
     <ul>
       {receivedEvents.map((event) => (
@@ -272,6 +317,8 @@ export function FailedPayments() {
   )
 }
 ```
+
+One that didn't work is `pending` for 3 days, with its last `error`, and only then `failed`. So the list has both.
 
 ## Where the types come from
 
