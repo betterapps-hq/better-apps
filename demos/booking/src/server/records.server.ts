@@ -1,4 +1,4 @@
-import { SchedulingError, schedulingSubjectTypes } from "@better-apps/scheduling"
+import { schedulingSubjectTypes } from "@better-apps/scheduling"
 import { organization } from "@schema"
 import type { ApiCallOptions, SubjectRef } from "better-apps"
 import { deburr, kebabCase } from "es-toolkit"
@@ -6,6 +6,7 @@ import { db, eq } from "void/db"
 import { handoutsType } from "../files/handoutsType"
 import { everyPage } from "./everyPage"
 import type { RecordRules } from "./features"
+import { isHidden } from "./orNotFound"
 
 /** The app, once it's made: it takes the rules below to make it. */
 const readApp = async () => (await import("./app.server")).app
@@ -25,7 +26,7 @@ async function readRecord({ subjectType, subjectId }: SubjectRef, options?: ApiC
     const { booking, viewer } = await scheduling.getBooking({ bookingId: subjectId }, options)
     return { orgId: booking.orgId, path: `/bookings/${subjectId}`, viewer, guestId: booking.userId }
   } catch (error) {
-    if (error instanceof SchedulingError && error.code === "NOT_FOUND") {
+    if (isHidden(error)) {
       return null
     }
     throw error

@@ -140,7 +140,7 @@ describe("inviting people to a series", () => {
     )
     const people = [typed("Ann")]
     expect(await refusal(invite({ people }, test.as("theo")))).toBe("FORBIDDEN")
-    expect(await refusal(invite({ people }, guest))).toBe("NOT_FOUND")
+    expect(await refusal(invite({ people }, guest))).toBe("UNAUTHENTICATED")
     expect(await refusal(invite({ people: [{ userId: "gus" }] }))).toBe("INVALID_INPUT")
     expect((await invite({ people }, test.as("ada"))).bookings[0]?.invitationComment).toBe("Epee for beginners")
   })
