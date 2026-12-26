@@ -195,6 +195,16 @@ describe("one date of a class", () => {
     expect(back.map(({ subject }) => subject)).toEqual(["Moved: Beginner guitar", "Moved: Beginner guitar"])
   })
 
+  it("tells everyone once when it’s back on and shorter", async () => {
+    const { studio, eventId } = await withPeople()
+    await studio.scheduling.cancelEvent({ eventId }, studio.as("grace"))
+    await studio.readEmails()
+    await studio.scheduling.updateEvent({ eventId, status: "scheduled", durationMinutes: 60 }, studio.as("grace"))
+    const back = await studio.readEmails()
+    expect(back.map(({ subject }) => subject)).toEqual(["Moved: Beginner guitar", "Moved: Beginner guitar"])
+    expect(back[0]?.lines[0]).toContain("To Tuesday, January 12, 6:00 to 7:00 PM")
+  })
+
   it("says nothing to anyone when its details change", async () => {
     const { studio, seriesId } = await withPeople()
     await studio.scheduling.updateSeries({ seriesId, description: "Bring a pick." }, studio.as("grace"))

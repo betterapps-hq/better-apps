@@ -130,10 +130,11 @@ export function guestEmails(send: SendGuestEmail) {
               : "It starts soon, and no seat came free."
           ]
         })),
-        // A cancelled date is on again. When it's at another time, the message about that says so.
+        // A cancelled date is on again. When its time changed too, the message about that says so.
         "event.updated": async (event) => {
           const { event: back, people, changed } = event.data
-          if (!changed.includes("status") || changed.includes("startTime")) {
+          const isMoved = changed.includes("startTime") || changed.includes("endTime")
+          if (!changed.includes("status") || isMoved) {
             return
           }
           for (const person of people) {
