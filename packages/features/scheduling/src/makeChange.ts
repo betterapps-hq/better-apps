@@ -2,6 +2,7 @@ import type { Draft } from "./change.js"
 import { newDraft, save } from "./change.js"
 import { findIn, type Engine } from "./engine.js"
 import { SchedulingError } from "./errors.js"
+import { patience } from "./patience.js"
 import { logModel, type LogRow } from "./schema.js"
 import { settleResources } from "./settleResources.js"
 import { settleSeries } from "./settleSeries.js"
@@ -38,8 +39,6 @@ async function wasBeaten({ engine: { db }, claims, needs }: Draft): Promise<bool
   return taken.length > 0 || found.includes(true) || kept.includes(false)
 }
 
-/** How long a change keeps trying when others get there first, in milliseconds. */
-const patience = 10_000
 /** After this many times that another server was first, the waits don't get longer. */
 const mostLosses = 20
 

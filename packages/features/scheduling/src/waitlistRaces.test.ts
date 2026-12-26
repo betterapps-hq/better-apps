@@ -144,7 +144,7 @@ async function open(kind: Kind, settings: Partial<NewEvent> = {}, limits: { rows
 
 describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
   it("a crowd joins and leaves, and the seats go to those who came first", { timeout: 60_000 }, async () => {
-    // A change gives up after ten seconds, which a crowd can take on a database that isn't in memory.
+    // Fewer on a database that isn't in memory, which takes longer for each.
     const [leaving, joining] = isSqlite ? [25, 40] : [13, 15]
     const { settle, join, leave, dates, namesWith, check, heard } = await open(kind, { capacity: 12 })
     const early: Joined[] = []
