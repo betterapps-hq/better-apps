@@ -39,6 +39,7 @@ import {
 } from "./factory.js"
 import { fromDriverJson, toDriverJson } from "./json-columns.js"
 import {
+  everyOf,
   escapedLike,
   escapeLikePattern,
   insensitiveEq,
@@ -50,6 +51,7 @@ import {
   maxSqliteParameters,
   sqliteTextMatch,
   unionOf,
+  someOf,
   withinSqlite,
   written,
   type Dialect
@@ -387,7 +389,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   function condition(table: Table, name: string, where: ColumnWhere, nesting: Nesting): SQL {
     if (where.type === "anyOf") {
       const lists = where.lists.map((list) => whereClause(table, name, list, nesting) ?? sql`true`)
-      return or(...lists) ?? sql`false`
+      return someOf(lists) ?? sql`false`
     }
     const column = getColumn(table, name, where.column)
     if (where.type === "related") {
@@ -449,6 +451,11 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     }
   }
 
+  // The conditions of a whole statement, which has some `others` of the parameters that D1 takes. Every statement's go
+  // through this, so none of them has more. On other databases they stay as they are.
+  const fitted = (clause: SQL | undefined, others?: number) =>
+    clause && provider === "sqlite" ? withinSqlite(root.dialect, clause, others).query : clause
+
   // Conditions joined with AND must all match, and when there are OR conditions, at least one of them must too.
   function whereClause(
     table: Table,
@@ -459,7 +466,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     const nesting = { ...around, foundBy: around.foundBy ?? (findRows(where) ? "condition" : undefined) }
     const all = where.filter((item) => item.connector === "AND").map((item) => condition(table, name, item, nesting))
     const any = where.filter((item) => item.connector === "OR").map((item) => condition(table, name, item, nesting))
-    return and(...all, any.length ? or(...any) : undefined)
+    return everyOf([...all, someOf(any)])
   }
 
   // MySQL can't change a table that a condition of the same write reads, which one on another row can lead back to. The
@@ -562,7 +569,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
             eq(getColumn(earlier, name, column), getColumn(table, name, column)),
             comesBefore(earlier, table, name, { keys, where }),
             matches(where),
-            matchesAll ? undefined : or(...matchAny.map(matches))
+            matchesAll ? undefined : someOf(matchAny.map(matches))
           )
         ) as unknown as SQL
     )
@@ -624,10 +631,10 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   // Pins a write to the first matching row. The guard is repeated on the write itself: under READ COMMITTED,
   // PostgreSQL re-checks an UPDATE's own WHERE after waiting on a concurrent writer, but not an uncorrelated
   // subquery's, so without it every waiting compare-and-swap would succeed once the first committed.
-  function firstRow(database: Database, table: Table, name: string, clause: SQL | undefined): SQL | undefined {
+  function firstRow(database: Database, table: Table, name: string, clause: SQL | undefined): SQL {
     const id = getColumn(table, name, "id")
     const first = database.select({ id }).from(table).where(clause).limit(1)
-    return and(clause, inArray(id, first as unknown as SQL))
+    return and(clause, inArray(id, first as unknown as SQL)) as SQL
   }
 
   function assignments(table: Table, name: string, increment: Record<string, number>, set: Row): Row {
@@ -652,18 +659,24 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         return database
           .update(table)
           .set(write.update)
-          .where(firstRow(database, table, write.table, clause))
+          .where(fitted(firstRow(database, table, write.table, clause), Object.keys(write.update).length))
           .returning()
-      case "incrementOne":
+      case "incrementOne": {
+        const assigned = assignments(table, write.table, write.increment, write.set)
         return database
           .update(table)
-          .set(assignments(table, write.table, write.increment, write.set))
-          .where(firstRow(database, table, write.table, clause))
+          .set(assigned)
+          .where(fitted(firstRow(database, table, write.table, clause), Object.keys(assigned).length))
           .returning()
+      }
       case "updateMany":
-        return database.update(table).set(write.update).where(clause).returning({ id })
+        return database
+          .update(table)
+          .set(write.update)
+          .where(fitted(clause, Object.keys(write.update).length))
+          .returning({ id })
       case "deleteMany":
-        return database.delete(table).where(clause).returning({ id })
+        return database.delete(table).where(fitted(clause)).returning({ id })
     }
   }
 
@@ -808,7 +821,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         )
       )
       .from(sql`json_each(${text}) as ${set}, json_each(${set}.value, '$[0]') as ${row}`)
-      .where(and(sql`${id} = ${row}.value`, whereClause(table, name, where)))
+      .where(fitted(and(sql`${id} = ${row}.value`, whereClause(table, name, where))))
       .returning({ id })
   }
 
@@ -906,7 +919,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
           database
             .select(selection(table, name, select))
             .from(table)
-            .where(whereClause(table, name, where))
+            .where(fitted(whereClause(table, name, where)))
             .limit(1)
         )
       },
@@ -921,7 +934,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         const isFirst =
           distinct === undefined ? undefined : firstOfEach(table, name, distinct, { where, matchAny, sortBy })
         const listed = (matchAny ?? []).map((list) => whereClause(table, name, list, foundBy(findRows(where))))
-        let found = and(clause, listed[0], isFirst)
+        let found: SQL | undefined
         if (matchAny && matchAny.length > 1) {
           // Each of the queries has these.
           const [matches, first] = [clause, isFirst].map((part) =>
@@ -946,6 +959,8 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
             const ids = unique(pages.flatMap((rows) => rows.map((row) => row.id)))
             found = inArray(id, asValues(id, ids) as SQL)
           }
+        } else {
+          found = fitted(and(clause, listed[0], isFirst))
         }
         let query = database
           .select(selection(table, name, select))
@@ -969,7 +984,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
           database
             .select({ count: count() })
             .from(table)
-            .where(whereClause(table, name, where))
+            .where(fitted(whereClause(table, name, where)))
         )
         return Number(row?.count ?? 0)
       },
@@ -984,7 +999,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         const rows = (await database
           .select({ ...fields, ...least, count: count() })
           .from(table)
-          .where(whereClause(table, name, where))
+          .where(fitted(whereClause(table, name, where)))
           .groupBy(...columns)) as Row[]
         return rows.map((row) => ({
           group: Object.fromEntries(groupBy.map((key, index) => [key, row[`group${index}`]])),

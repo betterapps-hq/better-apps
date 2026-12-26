@@ -303,7 +303,7 @@ export const eventAttendee = sqliteTable(
     ),
     index("eventAttendee_userId_startTime_idx").on(table.userId, table.startTime),
     index("eventAttendee_email_startTime_idx").on(table.email, table.startTime),
-    index("eventAttendee_orgId_startTime_bookingId_idx").on(table.orgId, table.startTime, table.bookingId),
+    index("eventAttendee_orgId_startTime_idx").on(table.orgId, table.startTime),
     index("eventAttendee_orgId_status_startTime_idx").on(table.orgId, table.status, table.startTime),
     index("eventAttendee_bookingId_startTime_idx").on(table.bookingId, table.startTime),
     index("eventAttendee_eventTypeId_startTime_idx").on(table.eventTypeId, table.startTime),

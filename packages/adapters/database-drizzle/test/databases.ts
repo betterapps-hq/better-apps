@@ -166,8 +166,22 @@ const mysqlTables = `
 
 type Method = "run" | "all" | "values" | "get" | "execute"
 
-function open() {
-  const sqlite = new DatabaseSync(":memory:")
+/**
+ * What Cloudflare D1 takes in a statement, so one that's too much for it fails in these tests too.
+ * @see https://developers.cloudflare.com/d1/platform/limits/
+ */
+const d1Limits = {
+  sqlLength: 100_000,
+  variableNumber: 100,
+  exprDepth: 100,
+  compoundSelect: 5,
+  column: 100,
+  functionArg: 32,
+  likePatternLength: 50
+}
+
+function open(limits: Partial<typeof d1Limits> = d1Limits) {
+  const sqlite = new DatabaseSync(":memory:", { limits })
   sqlite.exec(["PRAGMA foreign_keys = ON", ...sqliteTables].join(";\n"))
   const query = (sql: string, params: unknown[], method: Method) => {
     const statement = sqlite.prepare(sql)
@@ -302,7 +316,7 @@ export const databases: DatabaseTarget[] = [
     // type and no boolean parameters. It covers the adapter's MySQL query flow where no MySQL server is running.
     name: "MySQL dialect on SQLite",
     async connect() {
-      const { sqlite, query, atomic } = open()
+      const { sqlite, query, atomic } = open({})
       const db = drizzleMysqlProxy(
         async (sql, params, method) =>
           query(

@@ -37,9 +37,8 @@ export type ColumnWhere = { connector: "AND" | "OR" } & (
   | { type: "json"; column: string; path: string; values: readonly JsonScalar[] }
   /**
    * On a row of another table, whose `relatedColumn` has the same value as `column`. With `isPointedTo`, that's a row
-   * that references this one, and otherwise the one that this row references. `isMany` says whether very many can match, when
-   * that's known.
-   * `isIndexed` says whether an index starts with the `relatedColumn`.
+   * that references this one, and otherwise the one that this row references. `isMany` says whether very many can match,
+   * when that's known. `isIndexed` says whether an index starts with the `relatedColumn`.
    */
   | {
       type: "related"

@@ -1,6 +1,6 @@
 // Forked from Better Auth's drizzle-adapter/src/query-builders.ts. Pattern operators now escape `%`, `_` and `\` in the
 // value, so `contains`, `starts_with` and `ends_with` match it literally.
-import { sql, type Column, type SQL } from "drizzle-orm"
+import { and, or, sql, type Column, type SQL } from "drizzle-orm"
 
 export type Provider = "pg" | "mysql" | "sqlite"
 
@@ -19,11 +19,31 @@ export interface Dialect {
 /** How long a statement can be on D1, with room for the query around the one that's measured. */
 const maxSqliteText = 95_000
 
-/** How many values it can have, with room for the limit and the offset of the query around it. */
-const maxSqliteValues = maxSqliteParameters - 2
-
 /** Cloudflare D1 takes at most 5 queries in a UNION. */
 const maxSqliteUnion = 5
+
+/** How many conditions are written one after the other. */
+const maxInRow = 8
+
+type Conditions = readonly (SQL | undefined)[]
+
+/**
+ * Joins conditions, many of them in halves, and halves of those. SQLite nests a list once for each condition in it, and
+ * Cloudflare D1 takes at most 100 levels in a statement.
+ */
+function inHalves(join: typeof and, conditions: Conditions): SQL | undefined {
+  if (conditions.length <= maxInRow) {
+    return join(...conditions)
+  }
+  const half = Math.ceil(conditions.length / 2)
+  return join(inHalves(join, conditions.slice(0, half)), inHalves(join, conditions.slice(half)))
+}
+
+/** Matches when every condition does, however many there are. */
+export const everyOf = (conditions: Conditions): SQL | undefined => inHalves(and, conditions)
+
+/** Matches when at least one condition does, however many there are. */
+export const someOf = (conditions: Conditions): SQL | undefined => inHalves(or, conditions)
 
 /**
  * A number with a fraction as it's written in a SQLite query: a whole number, halved as often as it takes. Older
@@ -82,11 +102,12 @@ export function written(dialect: Dialect, query: SQL): SQL {
 
 /**
  * Writes the shortest values into a SQLite query when it has more than one statement takes, which leaves as many as it
- * does. A query with several alternatives has the same conditions in each of them. Says whether it `fits` after that.
+ * does. The rest of the statement has some `others`, such as a limit and an offset. A query with several alternatives has
+ * the same conditions in each of them. Says whether it `fits` after that.
  */
-export function withinSqlite(dialect: Dialect, query: SQL): { query: SQL; fits: boolean } {
+export function withinSqlite(dialect: Dialect, query: SQL, others = 2): { query: SQL; fits: boolean } {
   const { texts, values } = textOf(dialect, query)
-  const tooMany = Math.max(values.length - maxSqliteValues, 0)
+  const tooMany = Math.max(values.length + others - maxSqliteParameters, 0)
   const literals = values
     .flatMap((value, index): [number, string][] => {
       const literal = tooMany > 0 ? literalOf(value) : null

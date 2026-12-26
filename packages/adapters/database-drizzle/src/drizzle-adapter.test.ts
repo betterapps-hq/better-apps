@@ -750,6 +750,18 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
       expect(await find({ anyOf: [] })).toEqual([])
     })
 
+    it("takes far more lists and conditions than D1 has levels for", async () => {
+      const many = (where: Where) => Array.from({ length: 250 }, () => where)
+      const isNothing: Where = { field: "id", value: null }
+      const isAnything: Where = { field: "id", operator: "ne", value: null }
+      expect(await find({ anyOf: [...many(isNothing).map((one) => [one]), mine] })).toEqual(["a", "d"])
+      expect(await find(...many(isAnything), ...mine)).toEqual(["a", "d"])
+      expect(await find(...many({ ...isNothing, connector: "OR" }), { ...mine[0]!, connector: "OR" })).toEqual([
+        "a",
+        "d"
+      ])
+    })
+
     it("works on other rows, with matchAny and with distinct", async () => {
       const withEyes: Where = { from: "reaction", field: "commentId", matches: [{ field: "emoji", value: "eyes" }] }
       expect(await find({ anyOf: [[withEyes], pinned] })).toEqual(["b", "c", "d"])
@@ -1005,6 +1017,30 @@ describe.each(databases)("drizzleAdapter on $name", ({ name, connect, dispose, u
         const found = await adapter.findMany({ ...page, where: other, matchAny: either, distinct: "subjectId" })
         expect(ids(found)).toEqual(["a1", "b1"])
       }
+    })
+
+    it("takes more conditions than D1 has values for, to read and to write", async () => {
+      await add("a1", "a", 1)
+      await add("a2", "a", 2)
+      await add("b1", "b", 3)
+      const where = Array.from({ length: 101 }, (_, index): Where => ({
+        field: "body",
+        operator: "ne",
+        value: `it's ${index}`
+      }))
+      const [first, inB]: Where[] = [
+        { field: "id", value: "a1" },
+        { field: "subjectId", value: "b" }
+      ]
+      const found = await adapter.findMany({ model: "comment", where, distinct: "subjectId", sortBy: byScore })
+      expect(ids(found)).toEqual(["a1", "b1"])
+      expect(ids(await adapter.findMany({ model: "comment", where, matchAny: [[inB!]] }))).toEqual(["b1"])
+      expect(await adapter.findOne({ model: "comment", where: [...where, first!] })).toMatchObject({ score: 1 })
+      expect(await adapter.count({ model: "comment", where })).toBe(3)
+      const changed = await adapter.update({ model: "comment", where: [...where, first!], update: { score: 5 } })
+      expect(changed).toMatchObject({ id: "a1", score: 5 })
+      expect(await adapter.updateMany({ model: "comment", where, update: { score: 7 } })).toBe(3)
+      expect(await adapter.deleteMany({ model: "comment", where: [...where, inB!] })).toBe(1)
     })
 
     it("takes a long list of long texts in any case", async () => {

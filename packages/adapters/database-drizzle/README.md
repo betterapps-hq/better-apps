@@ -58,7 +58,8 @@ const adapter = createDatabaseAdapter({
 - `matchAny` finds rows that match `where` and any of several lists, such as what someone made or was asked to do. Each
   list is a query of its own in a `UNION`, so it can use its own index. A sort and a `limit` let each stop early. On
   SQLite, a query that's longer than D1 takes, which is 100 KB, is split into several. One with more values than D1's
-  100 has the shortest of them written into it.
+  100 has the shortest of them written into it. Lists of conditions can be of any length, though D1 only takes 100
+  levels of them.
 - `distinct` keeps the first row for each value of a field, in the order of `sortBy`, such as the newest comment of each
   thread. It leaves out a row when one before it has the same value and matches too, so give that field an index. On
   MySQL, a hint keeps it from starting with the conditions on other rows, which can match far more.
