@@ -6,11 +6,13 @@ import {
   aliasedTable,
   and,
   asc,
+  Column,
   count,
   desc,
   eq,
   exists,
   getTableColumns,
+  getTableName,
   gt,
   gte,
   inArray,
@@ -26,9 +28,9 @@ import {
   or,
   sql,
   Table,
-  type Column,
   type SQL
 } from "drizzle-orm"
+import { getTableConfig, type MySqlTable } from "drizzle-orm/mysql-core"
 import { fromDriverDate, toDriverDate } from "./date-columns.js"
 import {
   createAdapterFactory,
@@ -338,6 +340,22 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     return column
   }
 
+  // Has MySQL read a table by the index of what a condition on another row finds first, when nothing else finds its rows.
+  // It can start with every row of the table otherwise. MySQL only warns when a database doesn't have the index.
+  function indexHint(table: Table, name: string, alias: string, where: readonly ColumnWhere[]): SQL {
+    const all = where.filter((item) => item.connector === "AND")
+    if (provider !== "mysql" || all.some((item) => item.type === "field" && usesIndex(item))) {
+      return sql``
+    }
+    const columns = all.flatMap((item) =>
+      item.type === "related" && isAboutFew(item) ? [getColumn(table, name, item.column).name] : []
+    )
+    const names = getTableConfig(table as MySqlTable).indexes.flatMap(({ config: { name: index, columns: keys } }) =>
+      is(keys[0], Column) && columns.includes(keys[0].name) ? [sql.identifier(index)] : []
+    )
+    return names.length > 0 ? sql`/*+ INDEX(${sql.identifier(alias)} ${sql.join(names, sql`, `)}) */ ` : sql``
+  }
+
   // A condition on another row. The other table gets an alias, since it can be the same one. The row this one points to
   // is looked up by its id, as an EXISTS. Rows that point here are found first, by their own conditions, as an IN: there
   // can be many of this row's kind and few of theirs, such as the projects someone commented on. A row this one points
@@ -345,8 +363,10 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   // belongs to, such as the comments on the tasks of one project. When a condition says that very many rows can match, each
   // of this row's kind is checked for one.
   //
-  // When one row is all that's looked at, `isOneRow`, MySQL gets a hint for each of these. It would turn them into joins
-  // otherwise, and can then start from the other table: from everyone on each date of a class, to find one booking.
+  // MySQL turns these into joins, and can then start from the wrong table. A hint keeps it from doing that when one row
+  // is all that's looked at, `isOneRow`, or it would go through everyone on each date of a class to find one booking. The
+  // row this one points to gets it too, since there's one for each. Rows that point here don't: when few of them match,
+  // such as the dates in one room, starting from them is better, and MySQL can tell.
   function relatedCondition(
     column: Column,
     where: Extract<ColumnWhere, { type: "related" }>,
@@ -357,10 +377,12 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     const isFirst = isAboutFew(where) && !(isOneRow && where.isIndexed)
     const foundBy = !isFirst && where.isIndexed ? "row" : undefined
     const matches = whereClause(other, where.table, where.where, { depth: depth + 1, isOneRow, foundBy })
-    const hint = isOneRow && provider === "mysql" ? sql`/*+ NO_SEMIJOIN() */ ` : sql``
+    const isChecked = provider === "mysql" && (isOneRow || !(isFirst || where.isPointedTo))
+    const hint = isChecked ? sql`/*+ NO_SEMIJOIN() */ ` : sql``
     if (isFirst) {
+      const index = isOneRow ? hint : indexHint(other, where.table, `related${depth}`, where.where)
       const found = root
-        .select({ found: sql`${hint}${related}` })
+        .select({ found: sql`${index}${related}` })
         .from(other)
         .where(matches) as unknown as SQL
       return sql`${column} in ${found}`
@@ -581,24 +603,24 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
 
   const order = (key: ColumnSort, column: Column | SQL) => (key.direction === "desc" ? desc : asc)(column)
 
-  // Finds the ids of the rows that match any of several clauses, as a UNION of a query for each. Written as one query
+  // Finds the ids of the rows that match any of several lists, as a UNION of a query for each. Written as one query
   // with OR, databases tend to read far more rows than match. Each query stops at the page's last row, and so does the
   // union. SQLite gets more than one of them when they don't fit in a statement.
   function idsOfAny(
     table: Table,
     name: string,
-    clauses: readonly (SQL | undefined)[],
+    lists: readonly { clause: SQL | undefined; hint: SQL }[],
     { sortBy, last }: { sortBy: readonly ColumnSort[]; last: number | undefined }
   ): SQL[] {
     const id = getColumn(table, name, "id")
     // Sort keys are selected under positional names, which the union can sort by.
     const keys = sortBy.map((key, index) => [`key${index}`, getColumn(table, name, key.column)] as const)
-    const fields = {
-      id: sql`${id}`.as("id"),
-      ...Object.fromEntries(keys.map(([alias, column]) => [alias, sql`${column}`.as(alias)]))
-    }
-    const parts = clauses.map((clause, index) => {
-      let query = root.select(fields).from(table).where(clause)
+    const keyed = Object.fromEntries(keys.map(([alias, column]) => [alias, sql`${column}`.as(alias)]))
+    const parts = lists.map(({ clause, hint }, index) => {
+      let query = root
+        .select({ id: sql`${hint}${id}`.as("id"), ...keyed })
+        .from(table)
+        .where(clause)
       if (last !== undefined) {
         query = sortBy.length ? query.orderBy(...sortBy.map((key, j) => order(key, keys[j]![1]))) : query
         query = query.limit(last)
@@ -615,13 +637,11 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     const union = sql`${unionOf(parts)}${sorted}${last === undefined ? undefined : sql` limit ${last}`}`
     const found = sql`select ${sql.identifier("id")} from (${union}) as ${sql.identifier("found")}`
     const { query, fits } = provider === "sqlite" ? withinSqlite(root.dialect, found) : { query: found, fits: true }
-    if (fits || clauses.length === 1) {
+    if (fits || lists.length === 1) {
       return [query]
     }
-    const half = Math.ceil(clauses.length / 2)
-    return [clauses.slice(0, half), clauses.slice(half)].flatMap((some) =>
-      idsOfAny(table, name, some, { sortBy, last })
-    )
+    const half = Math.ceil(lists.length / 2)
+    return [lists.slice(0, half), lists.slice(half)].flatMap((some) => idsOfAny(table, name, some, { sortBy, last }))
   }
 
   function selection(table: Table, name: string, select: readonly string[] | undefined) {
@@ -940,10 +960,13 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
           const [matches, first] = [clause, isFirst].map((part) =>
             part && provider === "sqlite" ? written(root.dialect, part) : part
           )
-          const clauses = listed.map((one) => and(matches, one, first))
+          const lists = listed.map((one, index) => ({
+            clause: and(matches, one, first),
+            hint: indexHint(table, name, getTableName(table), [...where, ...matchAny[index]!])
+          }))
           const last = limit === undefined ? undefined : limit + (offset ?? 0)
           const id = getColumn(table, name, "id")
-          const queries = idsOfAny(table, name, clauses, { sortBy, last })
+          const queries = idsOfAny(table, name, lists, { sortBy, last })
           if (queries.length === 1) {
             found = sql`${id} in (${queries[0]})`
           } else {

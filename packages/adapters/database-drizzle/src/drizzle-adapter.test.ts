@@ -8,6 +8,8 @@ import {
   type WriteOperation
 } from "better-apps"
 import { sql, type SQL } from "drizzle-orm"
+import { index, mysqlTable, varchar } from "drizzle-orm/mysql-core"
+import { drizzle as drizzleMysql } from "drizzle-orm/mysql-proxy"
 import { customType, integer, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { comments, databases, type TestDatabase } from "../test/databases.js"
@@ -1435,7 +1437,7 @@ describe("drizzleAdapter", () => {
       database: drizzleAdapter(database.db, { provider: "mysql", schema: database.schema }),
       features: [comments]
     })
-    const isOnPost: Where = { field: "commentId", matches: [{ field: "subjectId", value: "post" }] }
+    const isOnPost: Where = { field: "commentId", isMany: false, matches: [{ field: "subjectId", value: "post" }] }
     const prepare = vi.spyOn(DatabaseSync.prototype, "prepare")
     await adapter.findMany({ model: "reaction", where: [isOnPost], distinct: "emoji" })
     const [query = ""] = prepare.mock.calls[0]!
@@ -1443,6 +1445,62 @@ describe("drizzleAdapter", () => {
     const [ofRow = "", ofFirst = ""] = query.split("not exists")
     expect(ofRow).not.toContain("NO_SEMIJOIN")
     expect(ofFirst.match(/\(select \/\*\+ NO_SEMIJOIN\(\) \*\/ /g)).toHaveLength(1)
+  })
+
+  it("tells MySQL which index finds the rows, and to look up the row that each points to", async () => {
+    const id = () => varchar("id", { length: 36 }).primaryKey()
+    const key = (name: string) => varchar(name, { length: 36 })
+    const schema = {
+      team: mysqlTable("team", { id: id(), name: key("name") }),
+      project: mysqlTable("project", { id: id(), teamId: key("team_id") }, (table) => [
+        index("projects_of_team").on(table.teamId)
+      ]),
+      task: mysqlTable("task", { id: id(), projectId: key("project_id"), title: key("title") }, (table) => [
+        index("tasks_of_project").on(table.projectId, table.title),
+        index("tasks_by_title").on(table.title, table.projectId)
+      ]),
+      note: mysqlTable("note", { id: id(), taskId: key("task_id"), by: key("by") }, (table) => [
+        index("notes_of_task").on(table.taskId)
+      ])
+    }
+    const text = { type: "string" as const, required: false }
+    const of = (model: string) => ({ ...text, index: true, references: { model, field: "id" } })
+    const queries: string[] = []
+    const db = drizzleMysql(
+      async (query) => {
+        queries.push(query)
+        return { rows: [] }
+      },
+      { schema }
+    )
+    const adapter = createDatabaseAdapter({
+      database: drizzleAdapter(db, { provider: "mysql" }),
+      features: [
+        {
+          id: "tasks",
+          schema: {
+            team: { fields: { name: text } },
+            project: { fields: { teamId: of("team") } },
+            task: { fields: { projectId: of("project"), title: { ...text, index: true } } },
+            note: { fields: { taskId: of("task"), by: text } }
+          }
+        }
+      ]
+    })
+    const ofTeam: Where = { field: "projectId", matches: [{ field: "teamId", value: "a" }] }
+    const isNamed: Where = { field: "projectId", isMany: true, matches: [{ field: "id", operator: "ne", value: "b" }] }
+    const hasNotes: Where = { from: "note", field: "taskId", isMany: true, matches: [{ field: "by", value: "c" }] }
+    const findTasks = async (list: Where[]) => {
+      queries.length = 0
+      await adapter.findMany({ model: "task", matchAny: [list, [{ field: "title", value: "d" }]] })
+      return queries[0]!.split(" union ")[0]!
+    }
+    const found = await findTasks([ofTeam, isNamed, hasNotes])
+    expect(found).toContain("(select /*+ INDEX(`task` `tasks_of_project`) */ `id` as `id` from `task`")
+    expect(found).toContain("`task`.`project_id` in (select `id` from `project`")
+    expect(found).toContain("exists (select /*+ NO_SEMIJOIN() */ 1 from `project`")
+    expect(found).toContain("exists (select 1 from `note`")
+    expect(await findTasks([ofTeam, { field: "title", value: "e" }])).not.toContain("INDEX(")
   })
 
   it("starts from the few rows that a condition on another row is about on SQLite", async () => {

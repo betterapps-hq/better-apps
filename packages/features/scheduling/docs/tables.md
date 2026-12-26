@@ -299,21 +299,21 @@ An event that a booking made has a copy of its event type's settings, breaks inc
 
 Besides the primary keys and the unique columns in the diagram:
 
-| Table                 | Indexes                                                                                                                                                                                                                          |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schedule`            | `userId` and `orgId`                                                                                                                                                                                                             |
-| `eventType`           | `orgId, createdAt` and `scheduleId`                                                                                                                                                                                              |
-| `eventTypeHost`       | `eventTypeId, userId`, which is unique, `userId` and `scheduleId`                                                                                                                                                                |
-| `eventSeries`         | `orgId, lastStartTime` and `eventTypeId`                                                                                                                                                                                         |
-| `eventSeriesHost`     | `seriesId, userId`, which is unique, and `userId`                                                                                                                                                                                |
-| `scheduledEvent`      | `seriesId, position`, which is unique, `orgId, startTime`, `eventTypeId, startTime` and `seriesId, startTime`                                                                                                                    |
-| `booking`             | `userId`, `email` and `seriesId, status, answerBy`                                                                                                                                                                               |
-| `eventAttendee`       | `eventId`, `userId, startTime`, `email, startTime`, `orgId, startTime`, `orgId, status, startTime`, `bookingId, startTime`, `eventTypeId, startTime`, `eventTypeId, userId, createdAt` and `userId, busyNumber`, which is unique |
-| `resource`            | `orgId` and `scheduleId`                                                                                                                                                                                                         |
-| `eventTypeResource`   | `eventTypeId, resourceId`, which is unique, and `resourceId`                                                                                                                                                                     |
-| `eventSeriesResource` | `seriesId, resourceId`, which is unique, and `resourceId`                                                                                                                                                                        |
-| `eventResource`       | `eventId, resourceId`, which is unique, and `resourceId`                                                                                                                                                                         |
-| `eventLog`            | `eventTypeId`, `eventId`, `seriesId`, `bookingId` and `userId`, so removing someone finds what the log says about them                                                                                                           |
+| Table                 | Indexes                                                                                                                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schedule`            | `userId` and `orgId`                                                                                                                                                                                                                        |
+| `eventType`           | `orgId, createdAt` and `scheduleId`                                                                                                                                                                                                         |
+| `eventTypeHost`       | `eventTypeId, userId`, which is unique, `userId` and `scheduleId`                                                                                                                                                                           |
+| `eventSeries`         | `orgId, lastStartTime` and `eventTypeId`                                                                                                                                                                                                    |
+| `eventSeriesHost`     | `seriesId, userId`, which is unique, and `userId`                                                                                                                                                                                           |
+| `scheduledEvent`      | `seriesId, position`, which is unique, `orgId, startTime`, `eventTypeId, startTime` and `seriesId, startTime`                                                                                                                               |
+| `booking`             | `userId`, `email` and `seriesId, status, answerBy`                                                                                                                                                                                          |
+| `eventAttendee`       | `eventId`, `userId, startTime`, `email, startTime`, `orgId, startTime, bookingId`, `orgId, status, startTime`, `bookingId, startTime`, `eventTypeId, startTime`, `eventTypeId, userId, createdAt` and `userId, busyNumber`, which is unique |
+| `resource`            | `orgId` and `scheduleId`                                                                                                                                                                                                                    |
+| `eventTypeResource`   | `eventTypeId, resourceId`, which is unique, and `resourceId`                                                                                                                                                                                |
+| `eventSeriesResource` | `seriesId, resourceId`, which is unique, and `resourceId`                                                                                                                                                                                   |
+| `eventResource`       | `eventId, resourceId`, which is unique, and `resourceId`                                                                                                                                                                                    |
+| `eventLog`            | `eventTypeId`, `eventId`, `seriesId`, `bookingId` and `userId`, so removing someone finds what the log says about them                                                                                                                      |
 
 - **Busy times are found by when they start**, as in Cal.com, so asking about one day doesn't read everything after it.
   An event lasts 14 days at most, and a break one, so the search starts that long before `from` and compares `busyFrom`
@@ -689,46 +689,51 @@ With five years of these events, 260,600 of them, it all takes just as long.
 The numbers above are from SQLite on one computer. These are from the others, each on one of GitHub's machines for CI,
 with five years of a large organization: 2,500 series of 52 dates, the calls of 50 hosts, 20 rooms, and one series of
 365 dates with 500 people. That's 238,500 events and 1.8 million rows of people. The databases run next to the app, so a
-real one adds the way there and back for each query. D1 was the local one, which takes about 1 ms more for each.
+real one adds the way there and back for each query. D1 was the local one, which takes about 1 ms more for each. The
+machines aren't all as fast: the same run can take half as long again on another, as D1's did here.
 
 | Open times of                             | D1    | PostgreSQL | MySQL |
 | ----------------------------------------- | ----- | ---------- | ----- |
-| 1 host, for a day                         | 9 ms  | 2 ms       | 3 ms  |
-| 1 host, for a month                       | 9 ms  | 3 ms       | 4 ms  |
-| 10 hosts who take turns, for a month      | 17 ms | 9 ms       | 18 ms |
-| The same in one busy room                 | 27 ms | 11 ms      | 38 ms |
-| 50 hosts who take turns, for a day        | 19 ms | 10 ms      | 23 ms |
-| 50 hosts who take turns, for a month      | 58 ms | 34 ms      | 80 ms |
-| 20 people, when all are free, for a month | 21 ms | 13 ms      | 28 ms |
-| Ten busy rooms, when free, for a month    | 27 ms | 25 ms      | 71 ms |
+| 1 host, for a day                         | 11 ms | 2 ms       | 2 ms  |
+| 1 host, for a month                       | 13 ms | 3 ms       | 5 ms  |
+| 10 hosts who take turns, for a month      | 28 ms | 10 ms      | 12 ms |
+| The same in one busy room                 | 44 ms | 12 ms      | 28 ms |
+| 50 hosts who take turns, for a day        | 29 ms | 10 ms      | 17 ms |
+| 50 hosts who take turns, for a month      | 92 ms | 42 ms      | 50 ms |
+| 20 people, when all are free, for a month | 37 ms | 15 ms      | 19 ms |
+| Ten busy rooms, when free, for a month    | 42 ms | 27 ms      | 50 ms |
 
 | What                                                 | D1     | PostgreSQL | MySQL  |
 | ---------------------------------------------------- | ------ | ---------- | ------ |
-| A week of everyone's calendar, 50 on a page          | 25 ms  | 33 ms      | 26 ms  |
-| A week of one host's                                 | 19 ms  | 8 ms       | 11 ms  |
-| All 52 dates of a series                             | 17 ms  | 7 ms       | 9 ms   |
-| Someone's own bookings                               | 21 ms  | 12 ms      | 13 ms  |
-| The bookings of a host with 100 people a week        | 58 ms  | 46 ms      | 101 ms |
-| Everyone's bookings, for an admin                    | 30 ms  | 54 ms      | 67 ms  |
-| Those that wait for a yes, when there are none       | 27 ms  | 258 ms     | 165 ms |
-| Those that were cancelled                            | 120 ms | 516 ms     | 294 ms |
-| Those of someone by name, in everything that's ahead | 536 ms | 35 ms      | 2.7 s  |
-| Booking one of 50 hosts                              | 51 ms  | 22 ms      | 59 ms  |
-| Moving it                                            | 36 ms  | 11 ms      | 21 ms  |
-| Cancelling it                                        | 27 ms  | 9 ms       | 12 ms  |
-| Signing up for 52 dates, as a whole                  | 42 ms  | 19 ms      | 31 ms  |
-| Making a series of 52 dates in a room                | 113 ms | 32 ms      | 52 ms  |
-| Moving 52 dates with 10 people in each               | 173 ms | 249 ms     | 282 ms |
-| Cancelling them                                      | 59 ms  | 49 ms      | 61 ms  |
-| Removing someone who has been in classes for years   | 0.9 s  | 0.1 s      | 0.1 s  |
-| Removing a host of 2,600 dates, in 60 parts          | 7 s    | 0.6 s      | 1.2 s  |
-| The bookings of the series of 365 dates              | 235 ms | 154 ms     | 850 ms |
-| The cancelled ones in it, among 182,000 places       | 0.7 s  | 1.3 s      | 2.2 s  |
+| A week of everyone's calendar, 50 on a page          | 38 ms  | 33 ms      | 18 ms  |
+| A week of one host's                                 | 27 ms  | 9 ms       | 8 ms   |
+| All 52 dates of a series                             | 22 ms  | 6 ms       | 6 ms   |
+| Someone's own bookings                               | 30 ms  | 13 ms      | 9 ms   |
+| The bookings of a host with 100 people a week        | 90 ms  | 41 ms      | 71 ms  |
+| Everyone's bookings, for an admin                    | 46 ms  | 38 ms      | 115 ms |
+| Those that wait for a yes, when there are none       | 18 ms  | 21 ms      | 15 ms  |
+| Those that were cancelled                            | 111 ms | 91 ms      | 104 ms |
+| Those of someone by name, in everything that's ahead | 168 ms | 51 ms      | 75 ms  |
+| Booking one of 50 hosts                              | 75 ms  | 23 ms      | 37 ms  |
+| Moving it                                            | 43 ms  | 11 ms      | 13 ms  |
+| Cancelling it                                        | 30 ms  | 8 ms       | 8 ms   |
+| Signing up for 52 dates, as a whole                  | 54 ms  | 20 ms      | 22 ms  |
+| Making a series of 52 dates in a room                | 168 ms | 33 ms      | 34 ms  |
+| Moving 52 dates with 10 people in each               | 252 ms | 218 ms     | 181 ms |
+| Cancelling them                                      | 76 ms  | 49 ms      | 43 ms  |
+| Removing someone who has been in classes for years   | 244 ms | 86 ms      | 91 ms  |
+| Removing a host of 2,600 dates, in 60 parts          | 1.1 s  | 388 ms     | 1.0 s  |
+| The bookings of the series of 365 dates              | 362 ms | 163 ms     | 591 ms |
+| The cancelled ones in it, among 182,000 places       | 104 ms | 153 ms     | 100 ms |
 
 - **A name is looked for among everyone who's coming in that time**, since a text in the middle of a name has no index.
-  With a `to`, or for one host or series, there are far fewer.
-- **PostgreSQL's numbers are with `jit` off.** With it on, the bookings that wait for a yes take 3.7 seconds: it
-  compiles the query first, which takes far longer than running it.
+  The index on `orgId, startTime, bookingId` gives those bookings without reading a row of theirs. With a `to`, or for
+  one host or series, there are far fewer.
+- **PostgreSQL's numbers are with `jit` off.** With it on, the cancelled bookings of a busy host take 380 ms and not 140
+  ms: it compiles the query first, which takes longer than running it.
+- **MySQL gets hints**, which name the index that finds the rows. Without them it starts with a whole table for some of
+  these lists, and takes seconds. `better-apps generate` writes the indexes into your Drizzle tables, where the adapter
+  reads their names.
 - **Every index is used** by a query that the tests run, so none of them only slows down writes.
 
 `rrule-temporal` was tried with every rule the spec shows, over a clock change, and gave the right days. It accepts some

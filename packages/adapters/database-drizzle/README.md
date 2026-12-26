@@ -50,7 +50,8 @@ const adapter = createDatabaseAdapter({
   conditions. So is the row that this one points to when it's asked for by what it belongs to, such as the tasks of a
   project. Otherwise each row that the other conditions find is checked. Say so when you know better. With
   `isMany: true` each row is checked, for when very many match, such as every task a busy person ever had. With
-  `isMany: false` they're found first, for when there are only a few.
+  `isMany: false` they're found first, for when there are only a few. MySQL gets hints to keep to this, which name the
+  indexes of your Drizzle tables, so keep those in the tables that you pass.
 
 - `anyOf` is a condition with several lists, of which at least one has to match, such as
   `{ anyOf: [[isOpen], [isClosed, isMine]] }`. It works in every `where`, also in a write or on another row. Use
