@@ -2,7 +2,9 @@ import type { Draft } from "./change.js"
 import { newDraft, save } from "./change.js"
 import { findIn, type Engine } from "./engine.js"
 import { SchedulingError } from "./errors.js"
+import { numberKept } from "./numbers.js"
 import { patience } from "./patience.js"
+import { endInTheWay } from "./requests.js"
 import { logModel, type LogRow } from "./schema.js"
 import { settleResources } from "./settleResources.js"
 import { settleSeries } from "./settleSeries.js"
@@ -81,8 +83,10 @@ async function saveInTurn<Result>(
       const draft = newDraft(engine, by)
       const result = await work(draft)
       await settleResources(draft)
+      await endInTheWay(draft)
       await settleSeries(draft)
       await passOn(draft)
+      await numberKept(draft)
       if (isEmpty(draft)) {
         return { draft, result }
       }

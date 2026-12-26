@@ -45,7 +45,7 @@ import {
 import { isSameProposal, proposedIn, readProposal, toProposed } from "./proposal.js"
 import type { Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
-import { askHosts, confirmPlace, endInTheWay, othersIn } from "./requests.js"
+import { askHosts, confirmPlace, othersIn } from "./requests.js"
 import { requireStaff } from "./rules.js"
 import { attendeeModel, eventModel, logModel, type EventRow, type LogRow } from "./schema.js"
 import {
@@ -280,11 +280,7 @@ async function move(
         const busy = withBreaks(start, end, event.settings)
         const refs = { orgId: event.orgId, hosts: await hostsOf(engine, loaded) }
         // While others keep the old event, its hosts still have that on.
-        const readCurrent = async () => readHostDays(engine, refs, time, isAlone ? [event] : [])
-        current = await readCurrent()
-        while (!(await endInTheWay(draft, current, [busy]))) {
-          current = await readCurrent()
-        }
+        current = await readHostDays(engine, refs, time, { leaveOut: isAlone ? [event] : [], draft })
         const team = { fixed: current, groups: [] }
         const places = allowConflicts
           ? anywhere
@@ -428,7 +424,7 @@ export async function requestReschedule(
       }
       if (proposed) {
         const refs = { orgId: event.orgId, hosts: await hostsOf(engine, loaded) }
-        const current = await readHostDays(engine, refs, proposed, [event])
+        const current = await readHostDays(engine, refs, proposed, { leaveOut: [event], draft })
         if (!areFree(current, withBreaks(proposed.start, proposed.end, event.settings))) {
           refuse({ code: "TAKEN", message: "That time isn't free. Propose another one." })
         }

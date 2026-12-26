@@ -340,9 +340,8 @@ export async function updateEvent(
     const placed = current.filter(({ userId }) => isSetAgain || added.includes(userId))
     // The calendar of whoever hosted it can still have it at its old time, which isn't in the way.
     const { previousStartTime, previousEndTime } = times
-    const days = await readHostDays(engine, { orgId: event.orgId, hosts: placed }, time, [
-      { id: event.id, startTime: previousStartTime, endTime: previousEndTime, newHostIds: added }
-    ])
+    const own = { id: event.id, startTime: previousStartTime, endTime: previousEndTime, newHostIds: added }
+    const days = await readHostDays(engine, { orgId: event.orgId, hosts: placed }, time, { leaveOut: [own], draft })
     return [...(await readOverlaps(engine, [{ event, time }], days)), ...taken]
   }
   const check = async (input: typeof asked) => {

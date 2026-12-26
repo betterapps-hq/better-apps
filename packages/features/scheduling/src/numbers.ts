@@ -22,6 +22,7 @@ export async function readNumbers(draft: Draft, userIds: readonly string[]): Pro
         select: ["busyNumber"]
       })
       draft.numbers.set(userId, last?.busyNumber ?? 0)
+      draft.ranOut.delete(userId)
     })
   )
 }
@@ -43,6 +44,20 @@ export function takeNumber(draft: Draft, userId: string): number {
     ])
   }
   return busyNumber
+}
+
+/**
+ * Takes the next number of everyone whose time was only held, and is theirs for longer now, such as after a yes. Someone
+ * who saw that nobody had answered in time, and counts on the time being free, looks again then. The number can be read
+ * last here, since what this was decided by is the event, which has a number of its own.
+ */
+export async function numberKept(draft: Draft): Promise<void> {
+  const left = [...draft.kept].filter((userId) => !draft.numbered.has(userId))
+  await readNumbers(
+    draft,
+    left.filter((userId) => !draft.numbers.has(userId))
+  )
+  takeNextNumbers(draft, left)
 }
 
 /** When a row that only keeps a number is. It isn't at any time, and an index finds them all by it. */
