@@ -1,8 +1,18 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Sat, 26 Dec 2026 06:00:20 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 26 Dec 2026 11:09:16 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.10.3
+
+Sat, 26 Dec 2026 11:09:16 GMT
+
+### Patches
+
+- Conditions on other rows are found first only when an index finds them, and SQLite and D1 keep to the better index
+  without statistics (ajcraswell@gmail.com)
+- Bump better-apps to v0.10.3
 
 ## 0.10.2
 

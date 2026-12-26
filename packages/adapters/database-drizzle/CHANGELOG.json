@@ -2,6 +2,27 @@
   "name": "@better-apps/database-drizzle",
   "entries": [
     {
+      "date": "Sat, 26 Dec 2026 11:09:16 GMT",
+      "version": "0.10.3",
+      "tag": "@better-apps/database-drizzle_v0.10.3",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "5ed15ab43397b4a55194def0dae7a1be199971f0",
+            "comment": "Conditions on other rows are found first only when an index finds them, and SQLite and D1 keep to the better index without statistics"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump better-apps to v0.10.3",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 26 Dec 2026 06:00:20 GMT",
       "version": "0.10.2",
       "tag": "@better-apps/database-drizzle_v0.10.2",

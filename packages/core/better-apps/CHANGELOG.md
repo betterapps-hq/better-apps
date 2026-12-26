@@ -1,8 +1,17 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Sat, 26 Dec 2026 00:31:45 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 26 Dec 2026 11:09:16 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.10.3
+
+Sat, 26 Dec 2026 11:09:16 GMT
+
+### Patches
+
+- A `where` on another row takes `isMany: false` for when few of them match, so they're found first
+  (ajcraswell@gmail.com)
 
 ## 0.10.0
 

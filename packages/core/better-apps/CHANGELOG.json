@@ -2,6 +2,21 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Sat, 26 Dec 2026 11:09:16 GMT",
+      "version": "0.10.3",
+      "tag": "better-apps_v0.10.3",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "5ed15ab43397b4a55194def0dae7a1be199971f0",
+            "comment": "A `where` on another row takes `isMany: false` for when few of them match, so they're found first"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 26 Dec 2026 00:31:45 GMT",
       "version": "0.10.0",
       "tag": "better-apps_v0.10.0",
