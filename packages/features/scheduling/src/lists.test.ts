@@ -404,3 +404,120 @@ describe("listEvents", () => {
     expect(fifty.queries).toBe(one.queries)
   })
 })
+
+const mondays = { startTime: dayAt(11, "18:00"), recurrence: "FREQ=WEEKLY;COUNT=3", timeZone: "UTC", isPublic: true }
+
+describe("a list about something that's named", () => {
+  /** A series at the studio and one of Hal, who works alone. */
+  async function open() {
+    const test = setup({ canView: ({ actor }) => actor?.orgId === "acme" })
+    const repeat = async (title: string, userId: string, more: object = {}) =>
+      (await test.api.createEvent({ title, ...mondays, ...more }, test.as(userId))).seriesId!
+    const own = await repeat("Epee", "maya")
+    const alone = await repeat("Foil", "hal")
+    const hidden = await repeat("Staff only", "maya", { isPublic: false })
+    /** How many dates and how many series someone finds. */
+    const count = async (seriesId: string | string[], as?: object) => {
+      const { events } = await test.api.listEvents({ seriesId }, as)
+      const { series } = await test.api.listSeries({ seriesId }, as)
+      return [events.length, series.length]
+    }
+    return { test, own, alone, hidden, count }
+  }
+
+  it("finds it in whichever organization it is, also for visitors and the app's own server", async () => {
+    const { test, own, alone, count } = await open()
+    for (const as of [guest, undefined, test.as("maya"), test.as("gus"), test.as("sam"), test.as("hal")]) {
+      expect([await count(own, as), await count(alone, as)]).toEqual([
+        [3, 1],
+        [3, 1]
+      ])
+    }
+  })
+
+  it("gives a visitor as little about a hidden one as about one that doesn't exist", async () => {
+    const { test, own, hidden, count } = await open()
+    const nowhere = crypto.randomUUID()
+    for (const as of [guest, test.as("gus"), test.as("sam")]) {
+      expect([await count(hidden, as), await count(nowhere, as)]).toEqual([
+        [0, 0],
+        [0, 0]
+      ])
+      expect(await count([own, hidden, nowhere], as)).toEqual([3, 1])
+    }
+    expect(await count(hidden, test.as("theo"))).toEqual([3, 1])
+    expect(await count([], guest)).toEqual([0, 0])
+    expect(await refusal(test.api.listEvents({}, guest))).toBe("UNAUTHENTICATED")
+    expect(await refusal(test.api.listSeries({ hostId: "maya" }, guest))).toBe("UNAUTHENTICATED")
+    expect(await refusal(test.api.listBookings({ seriesId: own }, guest))).toBe("UNAUTHENTICATED")
+  })
+
+  it("stays in the caller's own organization when it's about things of several, or they say which", async () => {
+    const { test, own, alone, count } = await open()
+    expect(await count([own, alone], test.as("maya"))).toEqual([3, 1])
+    expect(await count([own, alone], test.as("hal"))).toEqual([3, 1])
+    expect(await count([own, alone], test.as("gus"))).toEqual([0, 0])
+    expect((await test.api.listEvents({ seriesId: own, orgId: "globex" }, test.as("maya"))).events).toEqual([])
+    expect((await test.api.listEvents({ seriesId: own, orgId: "acme" }, guest)).events).toHaveLength(3)
+  })
+
+  it("says whether someone can make events in the organization that it shows", async () => {
+    const { test, own, alone } = await open()
+    const canCreate = async (as: object, input: object = {}) => (await test.api.listEvents(input, as)).canCreate
+    expect([await canCreate(test.as("gus")), await canCreate(test.as("gus"), { seriesId: own })]).toEqual([true, false])
+    expect([await canCreate(test.as("maya")), await canCreate(test.as("maya"), { seriesId: own })]).toEqual([
+      true,
+      true
+    ])
+    expect(await canCreate(test.as("maya"), { seriesId: alone })).toBe(false)
+    expect(await canCreate(test.as("hal"), { seriesId: alone })).toBe(true)
+  })
+
+  it("does so for bookings, by their event, series, event type or room", async () => {
+    const { test, alone } = await open()
+    const hal = test.as("hal")
+    const { resource } = await test.api.createResource({}, hal)
+    const { id: eventTypeId } = await openForBooking(test, { resourceIds: [resource.id] }, { hostId: "hal" })
+    await test.api.book({ eventTypeId, startTime: dayAt(5) }, test.as("sam"))
+    await test.api.book({ seriesId: alone }, test.as("sam"))
+    const [first] = (await test.api.listEvents({ seriesId: alone }, hal)).events
+    const count = async (input: object, as?: object) => (await test.api.listBookings(input, as)).bookings.length
+    for (const as of [hal, undefined, test.as("sam")]) {
+      expect(await count({ seriesId: alone }, as)).toBe(1)
+      expect(await count({ eventId: first!.id }, as)).toBe(1)
+      expect(await count({ eventTypeId }, as)).toBe(1)
+      expect(await count({ resourceId: resource.id }, as)).toBe(1)
+    }
+    expect(await count({ eventTypeId }, test.as("maya"))).toBe(0)
+  })
+})
+
+describe("appointments and what hosts made", () => {
+  it("are found apart, in every list and by the app's own rule", async () => {
+    const test = setup({ canViewBooking: ({ actor }) => actor.roles.includes("desk") && [{ hasEventType: false }] })
+    const maya = test.as("maya")
+    const { id: eventTypeId } = await openForBooking(test, { recurrence: "FREQ=WEEKLY", maxOccurrences: 4 })
+    await test.api.book({ eventTypeId, startTime: dayAt(11), recurrenceCount: 2, ...visitor }, guest)
+    const seriesId = (await test.api.createEvent({ title: "Epee", ...mondays }, maya)).seriesId!
+    const { event } = await test.api.createEvent({ title: "Open mat", startTime: dayAt(12), isPublic: true }, maya)
+    await test.api.book({ seriesId, name: "Bo", email: "bo@client.test" }, guest)
+    await test.api.book({ eventId: event.id, name: "Lee", email: "lee@client.test" }, guest)
+    const count = async (input: object, as = maya) => [
+      (await test.api.listEvents(input, as)).events.length,
+      (await test.api.listSeries(input, as)).series.length,
+      (await test.api.listBookings(input, as)).bookings.length
+    ]
+    const [all, booked, made] = [
+      await count({}),
+      await count({ hasEventType: true }),
+      await count({ hasEventType: false })
+    ]
+    expect(booked[0]).toBe(2)
+    expect([made[0], made[2]]).toEqual([4, 2])
+    expect(all).toEqual(booked.map((own, index) => own + made[index]!))
+    expect(await count({ hasEventType: true, seriesId })).toEqual([0, 0, 0])
+    expect(await count({ hasEventType: false, eventTypeId })).toEqual([0, 0, 0])
+    // Someone at the desk sees who's in what the hosts made, and none of the appointments.
+    expect((await test.api.listBookings({}, test.as("priya"))).bookings).toHaveLength(2)
+  })
+})

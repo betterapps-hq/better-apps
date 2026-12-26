@@ -1,7 +1,7 @@
 # Scheduling spec
 
-`@better-apps/scheduling` puts people and times together: a call someone books, an appointment, or a class people sign
-up for.
+`@better-apps/scheduling` puts people and times together: a call someone books, an appointment, or a group event people
+sign up for, such as a class.
 
 **Status (2026-12-25):** approved and built, [a part at a time](#build-order), then timed on each database with
 [five years of data](tables.md#on-each-kind-of-database). The [README](../README.md) says how to use it.
@@ -12,12 +12,12 @@ the type of everything an app can set. [Decided](#decided) has the choices that 
 
 **Everything on the calendar is an event, with hosts and attendees.** It gets there in one of two ways:
 
-|                | A call or appointment                                           | A class                                                                |
-| -------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| **Set up**     | A host sets their hours, and an event type such as "Intro call" | A teacher puts the dates on the calendar, once or repeating            |
-| **People see** | The slots that are open                                         | The dates, and how many places are left                                |
-| **Booking**    | Makes the event, and picks who hosts it                         | Takes a place, on one date, on all of them, or in the class as a whole |
-| **Limits**     | Hours, notice, breaks between calls, how many a day             | The most people, and a waitlist                                        |
+|                | A call or appointment                                           | A group event                                                           |
+| -------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| **Set up**     | A host sets their hours, and an event type such as "Intro call" | A teacher puts the dates on the calendar, once or repeating             |
+| **People see** | The slots that are open                                         | The dates, and how many places are left                                 |
+| **Booking**    | Makes the event, and picks who hosts it                         | Takes a place, on one date, on all of them, or in the series as a whole |
+| **Limits**     | Hours, notice, breaks between calls, how many a day             | The most people, and a waitlist                                         |
 
 After that they work the same. People can move or cancel, hosts can move, cancel, invite and mark who came, and every
 change sends the app a message.
@@ -25,16 +25,17 @@ change sends the app a message.
 **Scheduling decides** which times are open, who hosts, who gets the last place, and what happens when something moves.
 **The app decides** who may do what, sends the emails, keeps its own reports, and draws the screens.
 
-| Word           | Means                                                                                              |
-| -------------- | -------------------------------------------------------------------------------------------------- |
-| **Schedule**   | The hours a person can be booked, or a location is open, such as Monday to Friday, 9 to 5          |
-| **Event type** | Something people can book again and again, such as "Intro call", with its hosts and rules          |
-| **Resource**   | Something only one event can use at a time, such as a room                                         |
-| **Slot**       | A time that's open to book, or when the people someone asks about are free                         |
-| **Event**      | One thing at one time, with its hosts and attendees: a call, an appointment or one date of a class |
-| **Series**     | Events that repeat, such as all the dates of a class                                               |
-| **Booking**    | What someone booked: a place in one event, or in several                                           |
-| **Attendee**   | One person in one event, with their answer and whether they came                                   |
+| Word            | Means                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| **Schedule**    | The hours a person can be booked, or a location is open, such as Monday to Friday, 9 to 5     |
+| **Event type**  | Something people can book again and again, such as "Intro call", with its hosts and rules     |
+| **Resource**    | Something only one event can use at a time, such as a room                                    |
+| **Slot**        | A time that's open to book, or when the people someone asks about are free                    |
+| **Event**       | One thing at one time, with its hosts and attendees: a call, an appointment, or a group event |
+| **Group event** | An event that hosts put on the calendar for people to sign up for, such as a class or a tour  |
+| **Series**      | Events that repeat: one for each date                                                         |
+| **Booking**     | What someone booked: a place in one event, or in several                                      |
+| **Attendee**    | One person in one event, with their answer and whether they came                              |
 
 Core's own [events](../../../core/better-apps/README.md#events), which tell the rest of the app that something happened,
 are called **messages** on this page.
@@ -101,7 +102,7 @@ function BookCall({ eventTypeId, week, visitor }: BookCallProps) {
 `visitor` is `{ name, email, additionalFields: { topic } }`. Whoever's turn it is gets the call, and the other stays
 free.
 
-### A class that repeats
+### A group event that repeats
 
 A teacher puts 16 classes on the calendar, on Tuesdays and Thursdays:
 
@@ -117,12 +118,12 @@ const { seriesId } = await client.scheduling.createEvent({
   isPublic: true
 })
 
-// Someone signs up for one class, or for all that are left.
+// Someone signs up for one date, or for all that are left.
 await client.scheduling.book({ eventId, name: "Sam Reyes", email: "sam@client.example" })
 await client.scheduling.book({ seriesId, name: "Sam Reyes", email: "sam@client.example" })
 ```
 
-With `bookedAsWhole: true`, people can only sign up for [all of it](#a-class-booked-as-a-whole).
+With `bookedAsWhole: true`, people can only sign up for [all of it](#a-series-booked-as-a-whole).
 
 ## Schedules
 
@@ -194,15 +195,15 @@ await client.scheduling.updateEventType({ eventTypeId: demoCall, maxPerDay: 5 })
 await client.scheduling.updateSchedule({ scheduleId, maxPerDay: 8 })
 ```
 
-| `maxPerDay` on             | Counts                                                                                     |
-| -------------------------- | ------------------------------------------------------------------------------------------ |
-| An event type              | The events of that type, for each of its hosts                                             |
-| Someone's default schedule | Everything they host, whichever event type it's from, and the classes and events they made |
+| `maxPerDay` on             | Counts                                                                                    |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| An event type              | The events of that type, for each of its hosts                                            |
+| Someone's default schedule | Everything they host, whichever event type it's from, and the events and series they made |
 
 - **Whichever is reached first closes the day.** After 5 demo calls, Maya has no slots left for those, and 3 others can
   still be booked. After 8 of anything, she has none until the next day.
-- **It counts events, not people**, so a class of 12 is one. Joining an event that's already on the calendar adds none,
-  so it stays open.
+- **It counts events, not people**, so a group event of 12 is one. Joining an event that's already on the calendar adds
+  none, so it stays open.
 - **The one in the default schedule counts for every event type**, also those that use another schedule, as a day off
   does. In a schedule that isn't the default, it does nothing.
 - A day is midnight to midnight in that schedule's time zone. In a round robin, a host who has reached a limit shows no
@@ -487,7 +488,7 @@ await saveRoom({ name: "Hall A", locationId: northClub.id, resourceId: resource.
 | Set on        | Who uses it                           | Such as                                |
 | ------------- | ------------------------------------- | -------------------------------------- |
 | An event type | Every event that's booked from it     | Private lessons in Hall A              |
-| A class       | Every date, also the ones added later | February's epee class in Hall B        |
+| A series      | Every date, also the ones added later | February's epee class in Hall B        |
 | One event     | That event                            | The 12 February class, moved to Hall A |
 
 ```ts
@@ -505,12 +506,12 @@ const { events } = await client.scheduling.listEvents({ seriesId })
 await client.scheduling.updateEvent({ eventId: events[1].id, resourceIds: [hallA] })
 ```
 
-- **An event starts with the resources of its class or event type, and has its own from then on.** Only those count for
-  what's taken. So on 12 February Hall A is taken and Hall B is free, whatever the class says.
+- **An event starts with the resources of its series or event type, and has its own from then on.** Only those count for
+  what's taken. So on 12 February Hall A is taken and Hall B is free, whatever the series says.
 - **It can have several, or none.** A tournament takes both halls. An app that never sets `resourceIds` doesn't have to
   know they exist.
 - **It's free when it's open and no other event has it.** Without a schedule, it's always open. Breaks are for hosts, so
-  one class can end at 18:00 and the next start in the same hall at 18:00.
+  one event can end at 18:00 and the next start in the same hall at 18:00.
 - **Hosts and managers can name others when they book an open slot**, with `resourceIds` in `getAvailability` and
   `book`, and so can the app's own code. From anyone else that's `FORBIDDEN`, so a visitor can't take any hall they
   like.
@@ -525,8 +526,8 @@ await client.scheduling.updateEvent({ eventId: events[1].id, resourceIds: [hallA
 and save nothing. The refusal lists each date and resource, so the app can try another hall, or ask the host.
 
 - **With `allowConflicts: true`, it's saved anyway**, and the answer lists the `overlaps`, each with the `forEventId` of
-  the date it's in the way of. So an app can make the class, and then give those dates another hall.
-- **Nobody can be asked about a date that's added later**, in a class with no end. When its resource is taken or closed
+  the date it's in the way of. So an app can make the series, and then give those dates another hall.
+- **Nobody can be asked about a date that's added later**, in a series with no end. When its resource is taken or closed
   then, the date is added without it, as Nylas does with a room. `series.extended` lists it in `missingResources`.
 - An event that a host brings back needs its resources again, so it can be `TAKEN` too.
 
@@ -534,7 +535,7 @@ and save nothing. The refusal lists each date and resource, so the app can try a
 it: `createResource`, `updateResource` and `deleteResource`.
 
 - `updateResource({ resourceId, scheduleId })` gives it other hours, or none with `null`. What's booked stays.
-- **One that's in use can't be deleted.** While an event type, or a class or event that isn't over, has it, that's a
+- **One that's in use can't be deleted.** While an event type, or a series or event that isn't over, has it, that's a
   `CONFLICT`. An event that's over loses its link. To close a hall for good and still see what was in it, the app gives
   it a schedule without hours.
 - A resource, and a location's schedule, belong to one organization. Naming another's is `INVALID_INPUT`.
@@ -547,7 +548,7 @@ it: `createResource`, `updateResource` and `deleteResource`.
 | --------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `{ eventTypeId, startTime }`                  | An open slot, with `hostId` or `attendeeIds` when the page used them                      |
 | `{ eventId, startTime? }`                     | A place in an event that's already on the calendar, at the time the page showed           |
-| `{ seriesId }`                                | A place in every date that's left, or in the class as a whole                             |
+| `{ seriesId }`                                | A place in every date that's left, or in the series as a whole                            |
 | `{ eventTypeId, startTime, recurrenceCount }` | An appointment that many times over, when the event type has a [`recurrence`](#repeating) |
 
 - **`name` and `email`**: what someone types is used. For a signed-in person who types nothing, their provider fills it
@@ -566,15 +567,15 @@ it: `createResource`, `updateResource` and `deleteResource`.
 - **`allowConflicts: true`** lets a host or manager [book over something else](#booking-over-a-conflict), or after
   hours.
 - **`timeZone`** is where they are, so the app can show [their own time](#time-zones). The hooks fill in the browser's.
-- **Booking a place in a class sends the `startTime` that was on screen**, which the hooks do. When a host has moved the
-  class since, it's a `CONFLICT`, so nobody is booked for a time they haven't seen. Nylas and Cal.com ask for the start
-  too. Moving to another date of a class does the same.
+- **Booking a place in an event or a series sends the `startTime` that was on screen**, which the hooks do. When a host
+  has moved it since, it's a `CONFLICT`, so nobody is booked for a time they haven't seen. Nylas and Cal.com ask for the
+  start too. Moving to another date of a series does the same.
 - **It's all or nothing.** When one date of several is taken, full or closed for signing up, nothing is booked, and the
   refusal lists those dates. `skipTaken: true` books the rest. Dates that someone signed in already has a place in stay
-  as they are, and dates of a class that they can't see aren't part of it.
+  as they are, and dates of a series that they can't see aren't part of it.
 - **For an appointment that repeats, the first date has to be an open slot.** The later ones only need a host who's open
   and free then, so they can be past `availableDaysInFuture`.
-- **Some dates of a class can need a host's yes while others don't.** The booking then sends both messages:
+- **Some dates of a series can need a host's yes while others don't.** The booking then sends both messages:
   `booking.requested` with the first kind, and `booking.confirmed` with the second.
 - **Sending it twice books once.** A page that loses its connection can't tell whether the booking was made, so it sends
   it again. The hooks add a random `idempotencyKey` to each booking, and the same one again answers with the first
@@ -585,7 +586,7 @@ it: `createResource`, `updateResource` and `deleteResource`.
 
 | Call                           | For                                | Does                                                                                                                                                                                         |
 | ------------------------------ | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rescheduleBooking`            | Whoever booked, hosts and managers | Moves one date: an appointment to another open slot, or a place to another date of the same class                                                                                            |
+| `rescheduleBooking`            | Whoever booked, hosts and managers | Moves one date: an appointment to another open slot, or a place to another date of the same series                                                                                           |
 | `updateBooking`                | Whoever booked, hosts and managers | Corrects its `name`, `email`, `timeZone` or `additionalFields`                                                                                                                               |
 | `cancelBooking`                | Whoever booked, hosts and managers | Gives up its place on every date that can still be cancelled, or [from one date on](#cancelling-the-rest). It's refused when it's too late for all of them. Cancelling again changes nothing |
 | `cancelBookingEvent`           | Whoever booked, hosts and managers | Gives up its place on one date                                                                                                                                                               |
@@ -599,22 +600,22 @@ it: `createResource`, `updateResource` and `deleteResource`.
 - **People a host invited, or who came through `attendeeIds`, go with the event.** When only one person booked it,
   moving their booking moves the event with everyone in it, and cancelling it cancels the event. If its hosts already
   have an event of that type at the new time, they all join that one while there are seats for them, and the old event
-  is cancelled. A class stays on the calendar.
+  is cancelled. A group event stays on the calendar.
 - `minimumRescheduleNotice` and `minimumCancellationNotice` set how long before the start whoever booked can still
   change it. With `disableRescheduling` or `disableCancelling`, they can't at all. Hosts and managers aren't held to any
-  of these. After a host moves an event, or the class it's in, anyone in it can cancel until they say yes to the new
-  time. In a class booked as a whole, that's when `updateSeries` moved it. When only one date moved, they say no to that
-  date instead.
-- `rescheduleBooking` only goes to a free time, unless a host or manager sends `allowConflicts`. A place in a class only
-  moves to another date of the same series that the booking doesn't have yet, or it's a `CONFLICT`. The same move sent
-  again changes nothing. The new date has to be one whoever booked could book now, so `canBook`, `opensAt`, `closesAt`
-  and the seats count as they do for `book`. Someone who wants another class cancels and books that one. A class booked
-  as a whole has no single dates to move.
+  of these. After a host moves an event, or the series it's in, anyone in it can cancel until they say yes to the new
+  time. In a series booked as a whole, that's when `updateSeries` moved it. When only one date moved, they say no to
+  that date instead.
+- `rescheduleBooking` only goes to a free time, unless a host or manager sends `allowConflicts`. A place in a series
+  only moves to another date of the same series that the booking doesn't have yet, or it's a `CONFLICT`. The same move
+  sent again changes nothing. The new date has to be one whoever booked could book now, so `canBook`, `opensAt`,
+  `closesAt` and the seats count as they do for `book`. Someone who wants another event cancels and books that one. A
+  series booked as a whole has no single dates to move.
 - When all of a booking's dates are cancelled at once, the ones it's too late for stay, and the answer shows which.
 - **Hosts and managers aren't held to `minimumBookingNotice`, `availableDaysInFuture`, `opensAt` or `closesAt`**, in
   `getAvailability`, `book` or `rescheduleBooking`, so a front desk can book someone who walks in. The host still has to
-  be free, and a class still needs room, unless they [book over it](#booking-over-a-conflict). An app that wants staff
-  held to them refuses it in `hooks.before`.
+  be free, and a group event still needs room, unless they [book over it](#booking-over-a-conflict). An app that wants
+  staff held to them refuses it in `hooks.before`.
 - **A host can put something on top of their own events.** `createEvent`, `updateEvent` and `updateSeries` save it, and
   the answer lists the `overlaps`. Only [a resource that's taken or closed](#resources) is refused, unless they add
   `allowConflicts`.
@@ -622,8 +623,8 @@ it: `createResource`, `updateResource` and `deleteResource`.
   they host. The others stay as they are, and keep waiting under the same `requestId`. Correcting a booking needs the
   right to each of its dates.
 - **A series' hosts are the ones its new dates get**, named when it was made. Only they and managers can change the
-  series. They count as hosts of all its dates. In a class booked as a whole, only they and managers change what's about
-  the class, let people in or take them off. A stand-in for one day doesn't.
+  series. They count as hosts of all its dates. In a series booked as a whole, only they and managers change what's
+  about the series, let people in or take them off. A stand-in for one day doesn't.
 - **A `reason` or a `comment` is always optional.** Moving, cancelling and declining take a `reason`, such as "Ada is
   ill", and so do `updateEvent` and `updateSeries` for any other change. Saying yes, no or maybe, proposing a time and
   asking for another one take a `comment`. Both are in the message, so the app's email can say it, and in
@@ -664,14 +665,14 @@ for it.
 - Its [resources](#resources) have to be free and open again, as for a new event.
 - Without the `status`, a new `startTime` on a cancelled event is a `CONFLICT`, so a page left open can't bring it back.
   Without a `startTime`, it comes back at the time it had, if that's still ahead. It's one date at a time.
-- Whoever had a place or an invitation when it was cancelled has it again, on the same booking. For a class booked as a
+- Whoever had a place or an invitation when it was cancelled has it again, on the same booking. For a series booked as a
   whole, it's whoever has joined or been invited and hasn't left, also when every date was cancelled.
 - People who left by themselves, before it was cancelled or since, or were still waiting for a place or an answer,
   don't. Neither does someone who has been [removed](#removing-someone), or whom a host added by user id and who has
   left the organization. Giving up a whole booking also gives up the dates a host cancelled, and `cancelBookingEvent`
   gives up one of them. Neither is ever too late, whatever `minimumCancellationNotice` says.
 - The app hears `event.updated`, and `event.rescheduled` as well when it's back at another time, with everyone to tell.
-  Someone who can't make the new time can cancel, or say no to that date in a class booked as a whole.
+  Someone who can't make the new time can cancel, or say no to that date in a series booked as a whole.
 
 ### Booking over a conflict
 
@@ -689,13 +690,13 @@ const { booking, overlaps } = await client.scheduling.book({
 - **It goes past everything that would close that time**: the host's hours and the event type's own, breaks, either
   [`maxPerDay`](#how-many-a-day), events they already have, times from `getBusyTimes`, and a [resource](#resources) or a
   location that's taken or closed. The answer lists the `overlaps`.
-- **It goes past the seats too.** `book({ eventId, person, allowConflicts: true })` adds someone to a class that's full,
-  up to `peoplePerEvent`. They get a place whoever is waiting, and nobody else gets in until there's room again. Someone
-  who's on the waitlist already is [promoted](#promoting-someone) instead.
+- **It goes past the seats too.** `book({ eventId, person, allowConflicts: true })` adds someone to an event that's
+  full, up to `peoplePerEvent`. They get a place whoever is waiting, and nobody else gets in until there's room again.
+  Someone who's on the waitlist already is [promoted](#promoting-someone) instead.
 - **A host can do this in their own calendar, and a manager in anyone's.** `hostId` says whose, or it's the caller's
   own. When a host books it, the others who attend still have to be free, and so do the people in `attendeeIds`. For a
-  class, it's for its hosts and managers.
-- **Without it, the same time is `TAKEN`, and a full class `FULL`.** So a page can ask "This class is full. Add them
+  group event, it's for its hosts and managers.
+- **Without it, the same time is `TAKEN`, and a full event `FULL`.** So a page can ask "This class is full. Add them
   anyway?" and send it again. From anyone else, `allowConflicts` is `FORBIDDEN`.
 - `rescheduleBooking` takes it as well. The name is Cal.com's.
 
@@ -730,9 +731,9 @@ await client.scheduling.cancelBooking({ bookingId: booking.id, key, fromEventId:
 - **The dates before it stay**, with who came to them. "Later" goes by the calendar, as it does for
   [a series](#changing-a-series).
 - **A session that only they booked is cancelled**, so the trainer is free again at that time.
-- **A class goes on without them.** Each date stays on the calendar, and their place goes to whoever is waiting.
+- **A group event goes on without them.** Each date stays on the calendar, and their place goes to whoever is waiting.
 - The trainer hears it once: one `booking.cancelled`, with all seven `events`.
-- Nobody can give up part of a class booked as a whole, so there a `fromEventId` is a `CONFLICT`.
+- Nobody can give up part of a series booked as a whole, so there a `fromEventId` is a `CONFLICT`.
 
 ### When a host needs another time
 
@@ -766,8 +767,8 @@ await client.scheduling.requestReschedule({
   a different time. The host calls the whole thing off with `cancelBookingEvent`.
 - When several hosts attend, a `no` from one of them is enough. In a round robin, [swapping the host](#who-hosts) may
   mean nobody has to move.
-- **It's for a time that one person booked.** For a class, or anything else with a `capacity`, it's a `CONFLICT`. The
-  host moves or cancels that date, and everyone hears about it.
+- **It's for a time that one person booked.** For a group event, or anything else with a `capacity`, it's a `CONFLICT`.
+  The host moves or cancels that date, and everyone hears about it.
 
 ### People without an account
 
@@ -775,8 +776,8 @@ Each booking has a random `key`, which stands in for a sign-in. The app puts it 
 which browsers don't send to a server or keep in its logs.
 
 - `book` returns the `key` to the page that booked, except when a host or manager booked for someone else. After that,
-  only `getBookingKeys({ bookingIds })` gives it, to server code. It takes up to 100, so the links for a class of 40 are
-  one call.
+  only `getBookingKeys({ bookingIds })` gives it, to server code. It takes up to 100, so the links for a group event of
+  40 are one call.
 - Anyone with the key can act for that person, as with any link that manages a booking.
 - Changing a booking's `email` gives it a new key, so a link sent to a wrong address stops working. The answer has the
   new one when the caller used the old one.
@@ -879,8 +880,8 @@ meanwhile. One that a host or manager makes with `person` is confirmed at once, 
   in `hooks.before.rescheduleBooking` and `hooks.before.updateEvent`, since those are confirmed at once. The app's own
   server code has no `actor` in any of them.
 
-  An app with classes also follows `event.cancelled`, `series.cancelled` and `series.updated`, for each booking they're
-  about. `booking.requested` is sent again each time a move needs confirming.
+  An app with group events also follows `event.cancelled`, `series.cancelled` and `series.updated`, for each booking
+  they're about. `booking.requested` is sent again each time a move needs confirming.
 
 ## Repeating
 
@@ -904,26 +905,52 @@ meanwhile. One that a host or manager makes with `person` is confirmed at once, 
 - **Each date is an event of its own**, with its own attendees and hosts.
 - **Without `COUNT` or `UNTIL`, it goes on.** A year of dates is on the calendar at any time, or what the app sets as
   `daysPlannedAhead`, and the rest are added as time passes. One that starts later than that has only its first date
-  until then. The next date is always there, however far ahead it is, so a class that goes on never looks like it's
+  until then. The next date is always there, however far ahead it is, so a series that goes on never looks like it's
   over.
 - **It keeps its local time.** A class at 18:00 in London stays at 18:00 when the clocks change. An appointment that
   repeats keeps the local time of its host's schedule, or the first host's when there are several.
 - **A date that doesn't exist is skipped**, as the standard says, such as the 31st in April, or 1:30 on the night the
   clocks jump from 1:00 to 2:00.
 
+### Days to leave out
+
+`excludedDates` has the days nothing is held, such as holidays:
+
+```ts
+await client.scheduling.createEvent({
+  title: "Beginner epee",
+  startTime: "2027-11-02T18:00",
+  timeZone: "Europe/London",
+  durationMinutes: 60,
+  recurrence: "FREQ=WEEKLY;COUNT=10",
+  excludedDates: ["2027-12-21", "2027-12-28"]
+})
+```
+
+- **It never gets those dates**, so nobody books them, and nobody hears that one was cancelled. With no end, they stay
+  out as later dates are added.
+- **They still count towards a `COUNT`**, as `EXDATE` does in the standard, so this one has 8 dates. With an `UNTIL`,
+  the end stays where it is.
+- **A day it wouldn't have been on changes nothing.** An app can send the club's whole list of holidays each time.
+- **The first date can't be left out**, since the series starts there.
+- **They're set when it's made.** To take out a date later, a host cancels it, and everyone in it hears of that.
+- **When the series moves to another day, each gap moves with the dates around it.** A day after its last date so far
+  stays as it is, so next Christmas is still left out.
+- The app keeps its own list of holidays. Scheduling has none, since they differ for each country and club.
+
 ### Changing a series
 
-**One date changes at the event, and the class at the series.** `updateEvent`, `cancelEvent` and `invite` only ever
+**One date changes at the event, and all of them at the series.** `updateEvent`, `cancelEvent` and `invite` only ever
 reach one date. `updateSeries`, `cancelSeries` and `inviteToSeries` take a `seriesId`, and reach every date that's still
 ahead. With a `fromEventId`, they reach that date and every later one, like "This and following events" in Google
 Calendar.
 
 - **Later means later on the calendar**, wherever a date was first planned.
 - **A date that has started isn't reached.** With none ahead, or with a `fromEventId` that has started, it's `CLOSED`.
-- **A new `startTime` moves the class.** It's the new start of the first date it reaches. The others move by as many
+- **A new `startTime` moves the series.** It's the new start of the first date it reaches. The others move by as many
   days, and get the same time of day. So a class on Tuesdays and Thursdays can go to Mondays and Wednesdays, with
   everyone in it, and its `recurrence` follows. A rule that goes by the month or the year keeps its days, so there only
-  the time can change. The dates that move take the class's `timeZone` too. A class that moves to 1:30 is at 2:30 on the
+  the time can change. The dates that move take the series' `timeZone` too. One that moves to 1:30 is at 2:30 on the
   night the clocks jump from 1:00 to 2:00, so nobody loses their place.
 - **A `recurrence` changes when it ends**, with another `COUNT` or `UNTIL`, or with neither, for the whole series.
   `COUNT` counts from the series' `startTime`, as in the standard. Dates that are past the new end are cancelled, and
@@ -932,15 +959,15 @@ Calendar.
   for it.
 - **Any other pattern is a new series**, as in Nylas, such as from Tuesdays and Thursdays to Mondays and Fridays. In
   `updateSeries`, other days or another interval are `INVALID_INPUT`. The host ends this one with `cancelSeries` and a
-  `fromEventId`, makes the new one, and [adds everyone to it](#adding-people-to-a-class).
+  `fromEventId`, makes the new one, and [adds everyone to it](#adding-people-to-a-series).
 - **A date that was changed or cancelled on its own is left alone** where they differ. One that someone moved stays
   where it is, and one that was cancelled for snow stays cancelled. If someone moved the 4 March class to a bigger room,
   a new title still reaches it, and new `resourceIds` don't.
 - **`cancelSeries` reaches those dates as well**, also when someone moved them or is still picking another time.
 - **The answer's `overlaps` has what this change put on top of something else**: other events of its hosts, and two
-  dates of the class itself. An overlap that was there before isn't in it.
+  dates of the series itself. An overlap that was there before isn't in it.
 - **Each date keeps its `originalStartTime`**, the start that the rule gave it, as in Nylas. When only that date moves,
-  it stays, so a page can show "moved from Tuesday". When the class moves, it moves with it.
+  it stays, so a page can show "moved from Tuesday". When the series moves, it moves with it.
 - **`cancelSeries` ends the rule** on the day before the first date it reaches, with an `UNTIL` in its `recurrence` in
   place of any `COUNT`, so no more dates are added. A series is `cancelled` once every one of its dates is, and
   `scheduled` again when one comes back or is added.
@@ -949,8 +976,8 @@ Calendar.
 
 ### Dates that follow no rule
 
-Some classes have dates no rule describes, such as 5, 12 and 20 March and 2 April. A host makes it with the closest
-rule, and then moves or cancels the dates that differ:
+Some series have dates no rule describes, such as 5, 12 and 20 March and 2 April. A host makes it with the closest rule,
+and then moves or cancels the dates that differ:
 
 ```ts
 // The rule gives four Fridays: 5, 12, 19 and 26 March.
@@ -968,10 +995,10 @@ await client.scheduling.updateEvent({ eventId: events[2].id, startTime: "2027-03
 await client.scheduling.updateEvent({ eventId: events[3].id, startTime: "2027-04-02T18:00" })
 ```
 
-It's still one class, so people can sign up for all of it at once, and it has one list of attendees. Nobody is told
+It's still one series, so people can sign up for all of it at once, and it has one list of attendees. Nobody is told
 about a date that moves before anyone has signed up.
 
-### Adding people to a class
+### Adding people to a series
 
 `addSeriesAttendees({ seriesId, people })` gives everyone in a list a place. Who's in the list is up to the app: last
 month's class, everyone who paid, or a spreadsheet. A studio that makes a new class each month brings January's along:
@@ -1002,10 +1029,10 @@ const { bookings, alreadyIn, noRoom } = await client.scheduling.addSeriesAttende
 - **Hosts can do this before sign-up opens**, since `opensAt` doesn't hold for them. So nobody new gets there first.
 - **With fewer seats than people, places go in the order of the list.** `noRoom` has the others, as they were sent, and
   nothing is booked for them, so the host decides.
-- **It can be sent again**, and adds only those who aren't in the class. `alreadyIn` has the others, who aren't told
+- **It can be sent again**, and adds only those who aren't in the series. `alreadyIn` has the others, who aren't told
   twice. That includes whoever was invited and hasn't said yes, or waits for a host's yes, and they stay as they are. To
   give one of them a place, a host sends `book({ seriesId, person })`.
-- **It works for both kinds of class.** By the date, each person gets a place on every date that's ahead, and `noRoom`
+- **It works for both kinds of series.** By the date, each person gets a place on every date that's ahead, and `noRoom`
   has whoever doesn't fit on all of them.
 - A longer list than [fits in one change](#big-changes) is `INVALID_INPUT`. The hooks send it in groups.
 
@@ -1023,7 +1050,7 @@ const { bookings, alreadyIn, noRoom } = await client.scheduling.addSeriesAttende
   manager can go over it, by [promoting someone](#promoting-someone) from the waitlist or
   [adding them anyway](#booking-over-a-conflict).
 
-**There's no setting for the fewest people.** What happens to a class that's too small differs in every app, and a
+**There's no setting for the fewest people.** What happens to an event that's too small differs in every app, and a
 [reminder](#settings) is all it needs to decide. This one is a day before, for the hosts, and the app keeps the number
 in the event's own `data`:
 
@@ -1043,38 +1070,38 @@ export const smallClasses = defineFeature({
 })
 ```
 
-Everyone in it hears of it from `event.cancelled`, with that reason. For a class booked as a whole, the app calls
+Everyone in it hears of it from `event.cancelled`, with that reason. For a series booked as a whole, the app calls
 `cancelSeries` when the first date's reminder comes.
 
-## A class booked as a whole
+## A series booked as a whole
 
-Some classes are a course: people sign up for all of it, and nobody can take a single date. `bookedAsWhole: true` on an
-event that repeats does that. It's chosen when the class is made, and can't be changed after.
+Some series are a course: people sign up for all of it, and nobody can take a single date. `bookedAsWhole: true` on an
+event that repeats does that. It's chosen when the series is made, and can't be changed after.
 
-|                       | By the date (the default)                                   | As a whole                                                          |
-| --------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------- |
-| **Sign up for**       | One date, or all that are left                              | The class. Booking a single date is refused                         |
-| **Seats**             | Each date has its own                                       | One set for the class                                               |
-| **Waitlist**          | One for each date that's full                               | One for the class. A place that opens covers every date that's left |
-| **Cancelling**        | One date, or all of them                                    | The class                                                           |
-| **Dates added later** | Don't have them. `series.extended` lets the app invite them | Have everyone in the class                                          |
+|                       | By the date (the default)                                   | As a whole                                                           |
+| --------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------- |
+| **Sign up for**       | One date, or all that are left                              | The series. Booking a single date is refused                         |
+| **Seats**             | Each date has its own                                       | One set for the series                                               |
+| **Waitlist**          | One for each date that's full                               | One for the series. A place that opens covers every date that's left |
+| **Cancelling**        | One date, or all of them                                    | The series                                                           |
+| **Dates added later** | Don't have them. `series.extended` lets the app invite them | Have everyone in the series                                          |
 
-- Booking ends when the first date starts. A later `closesAt` lets people join a class that's under way, for the dates
+- Booking ends when the first date starts. A later `closesAt` lets people join a series that's under way, for the dates
   that are left. Hosts and managers can add someone until the last date starts.
 - Once it's under way, the start means its next date, for leaving, answering and confirming. Leaving gives up the dates
   that are left.
 - Someone who can't make one date says so with `answerBookingEvent({ bookingId, eventId, answer: "no" })`, also when
-  they booked, until that date starts and whatever `minimumCancellationNotice` says. They keep their place in the class,
-  and the host sees it.
-- **A request to join is for the class**, so a host answers it once. Moving the class, or one date of it, answers no
-  requests. When the class has no date left ahead, whoever still waits is told it's cancelled.
+  they booked, until that date starts and whatever `minimumCancellationNotice` says. They keep their place in the
+  series, and the host sees it.
+- **A request to join is for the series**, so a host answers it once. Moving the series, or one date of it, answers no
+  requests. When the series has no date left ahead, whoever still waits is told it's cancelled.
 - **Someone who's in it already keeps their booking** when they sign up again.
-- **Some settings belong to the class**, so only `updateSeries` changes them, for all of it: `capacity`, `waitlist`,
+- **Some settings belong to the series**, so only `updateSeries` changes them, for all of it: `capacity`, `waitlist`,
   `isPublic`, `opensAt`, `closesAt`, `minimumBookingNotice`, `requiresConfirmation`, `confirmWithin`,
   `minimumCancellationNotice` and `disableCancelling`. In `updateEvent`, or with a `fromEventId`, they're
   `INVALID_INPUT`.
 - **A class that runs again each month is a series a month**, so each month has its own seats and its own waitlist. One
-  call [adds everyone to the next](#adding-people-to-a-class).
+  call [adds everyone to the next](#adding-people-to-a-series).
 - A weekly meeting with the same people works the same way: make it `bookedAsWhole`, and invite them once.
 
 ### Only people a host lets in
@@ -1119,7 +1146,7 @@ since it has no days of its own.
 
 An event a host makes can have a waitlist: `waitlist: { size, mustConfirm, confirmWithin, closeBefore }`. There's none
 until it's set, since the app has to tell people when they get a place. On a
-[class booked as a whole](#a-class-booked-as-a-whole), it's one waitlist for the class.
+[series booked as a whole](#a-series-booked-as-a-whole), it's one waitlist for the series.
 
 | Field           | Sets                                                                                       | By default |
 | --------------- | ------------------------------------------------------------------------------------------ | ---------- |
@@ -1129,7 +1156,7 @@ until it's set, since the app has to tell people when they get a place. On a
 | `closeBefore`   | How long before the start the waitlist closes                                              | `60`       |
 
 **Joining.** `book({ eventId, waitlist: true })` takes a place if there is one, and joins the waitlist if not. Without
-it, a full event is `FULL`, so nobody waits without asking to. With the `seriesId` of a class booked by the date,
+it, a full event is `FULL`, so nobody waits without asking to. With the `seriesId` of a series booked by the date,
 someone gets the dates that have room and waits for the ones that are full.
 
 **Who's next.** When places open, because someone leaves, or a host raises `capacity`:
@@ -1139,7 +1166,7 @@ someone gets the dates that have room and waits for the ones that are full.
   while someone is waiting.
 - When a host has to confirm bookings, the next person's place becomes a request.
 
-**With `mustConfirm`, they're asked first**, so nobody ends up in a class they had forgotten. The place is held for
+**With `mustConfirm`, they're asked first**, so nobody ends up in an event they had forgotten. The place is held for
 `confirmWithin`, which is 10 minutes unless the event sets another, and nobody else can book it meanwhile. They confirm
 by answering `yes` with `answerInvitation`, or `answerBookingEvent` for one date. If they answer `no`, or don't in time,
 they leave the waitlist and the next person is asked. When a host has to confirm bookings as well, that `yes` makes it a
@@ -1147,11 +1174,11 @@ request.
 
 - The app asks them from `waitlist.offered`, which has the `answerBy`, and tells someone who missed it from
   `waitlist.expired`.
-- Ten minutes is short for someone who's asleep. A class that's days away can give people longer, such as
+- Ten minutes is short for someone who's asleep. An event that's days away can give people longer, such as
   `confirmWithin: 720`.
 
-**The waitlist closes `closeBefore` the start**, so nobody is put in a class that's about to begin. With `mustConfirm`,
-`closeBefore: 0` keeps it open until the start. For a class booked as a whole, the start is its first date, or
+**The waitlist closes `closeBefore` the start**, so nobody is put in an event that's about to begin. With `mustConfirm`,
+`closeBefore: 0` keeps it open until the start. For a series booked as a whole, the start is its first date, or
 `closesAt` when that's later. Places that are held end then too. Whoever is still waiting is told, and any place left
 goes to whoever books it.
 
@@ -1162,7 +1189,7 @@ goes to whoever books it.
   gives the place back and leaves them invited.
 - Someone who was invited needs no host's yes when it's their turn, since a host already asked them to come. While they
   wait, another `yes` only saves their comment.
-- Someone can get a place in a class booked as a whole after some of its dates have started. They have the dates that
+- Someone can get a place in a series booked as a whole after some of its dates have started. They have the dates that
   are left, and the earlier ones show as `cancelled` for them.
 - `waitlist: null` ends it, and everyone still on it is told. If a host opens it again before that has gone out, whoever
   hasn't been told stays on it.
@@ -1177,10 +1204,10 @@ goes to whoever books it.
 
 A host or manager can give someone a place by hand, as in Cal.com, whoever is ahead of them and also when it's full:
 
-| Call                                          | Gives them a place on                                                    |
-| --------------------------------------------- | ------------------------------------------------------------------------ |
-| `promoteBookingEvent({ bookingId, eventId })` | One date                                                                 |
-| `promoteBooking({ bookingId })`               | Every date they're waiting for, or the class when it's booked as a whole |
+| Call                                          | Gives them a place on                                                     |
+| --------------------------------------------- | ------------------------------------------------------------------------- |
+| `promoteBookingEvent({ bookingId, eventId })` | One date                                                                  |
+| `promoteBooking({ bookingId })`               | Every date they're waiting for, or the series when it's booked as a whole |
 
 - **They have it at once.** Nobody has to confirm anything, and the app hears `booking.confirmed` with
   `fromWaitlist: true`.
@@ -1202,8 +1229,8 @@ or `maybe`.
   so the app's email can say it, and in their booking as its `invitationComment`.
 - **The answer has who was `alreadyIn`**, so a host who pastes 40 addresses sees that 3 of them had a place or an
   invitation before. Those three aren't told again.
-- For a class booked as a whole, an invitation is always for the class. So `invite` on one of its dates is a `CONFLICT`,
-  and `inviteToSeries` takes no `fromEventId`.
+- For a series booked as a whole, an invitation is always for the series. So `invite` on one of its dates is a
+  `CONFLICT`, and `inviteToSeries` takes no `fromEventId`.
 - **An invitation doesn't make an event private to the people invited.** Without `isPublic`, everyone in the
   organization can still see it and join it. For meetings only the invited should know about,
   [the app says so in `canView`](#the-apps-rules). Whoever is in an event sees it, whatever `canView` says, and someone
@@ -1269,14 +1296,14 @@ These four rules are the only ones that end something nobody cancelled:
   `status: "cancelled"` waits for that too: until then the call is in neither of its lists, and `listBookings` has it as
   `declined`.
 - **When a call loses its only booking, the call is cancelled too**, with the same `endedBy` and no message of its own.
-  A class stays on the calendar.
+  A group event stays on the calendar.
 
 **Some things end because of what someone did to something else.** They have that person's `endedBy`:
 
 | Someone                                                             | Also ends                                            | Everyone hears it from        |
 | ------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------- |
-| Cancels an event or a class                                         | The places, requests, invitations and waitlist in it | That one message              |
-| Gives a class [an earlier end](#changing-a-series)                  | The dates past it                                    | `series.cancelled`            |
+| Cancels an event or a series                                        | The places, requests, invitations and waitlist in it | That one message              |
+| Gives a series [an earlier end](#changing-a-series)                 | The dates past it                                    | `series.cancelled`            |
 | Cancels the only booking of a call                                  | The call                                             | `booking.cancelled`           |
 | Moves the only booking of a call to one with seats                  | The old call, once everyone in it has moved          | `booking.rescheduled`         |
 | Says no with [`requestReschedule`](#when-a-host-needs-another-time) | That date, until it's moved                          | `booking.rescheduleRequested` |
@@ -1288,21 +1315,22 @@ removed, or a setting, a default or a limit changes.
 ## Attendance
 
 - **`listAttendees({ eventId })`** has the people in one event, a page at a time: their name, whether they booked or
-  were invited, their answer with its `comment` and proposed time, and whether they came. It can find only those with
-  one `status`, one `answer`, one `attended`, or a name or address with some text in it. `answer: "none"` finds whoever
-  was invited and hasn't said anything, so a host can remind only them.
+  were invited, what they answered in `additionalFields`, such as their level, their answer with its `comment` and
+  proposed time, and whether they came. It can find only those with one `status`, one `answer`, one `attended`, or a
+  name or address with some text in it. `answer: "none"` finds whoever was invited and hasn't said anything, so a host
+  can remind only them.
 - **Its first page has `counts`**, for hosts and managers: how many people have each `status`, gave each `answer`, and
   came or didn't. They're for everyone in the event, whatever was asked for, so a page with tabs such as "Requests 3"
   and "Maybe 5" needs one call. `listSeriesAttendees` has the first two.
 - **`markAttendance({ eventId, attendees: [{ bookingId, attended }] })`** says who came and who didn't. Someone can be
   marked as there before the start, such as at the door, and as missed once it has started. Moving the event takes its
   marks off. It changes only the people it names, so two hosts can mark at once. `attended: null` takes a mark back.
-- **`listSeriesAttendees({ seriesId })`** has each person in a [class booked as a whole](#a-class-booked-as-a-whole)
-  once, for its hosts and managers. Whether they came is about one date, so `attended` is `null` there. In a class
+- **`listSeriesAttendees({ seriesId })`** has each person in a [series booked as a whole](#a-series-booked-as-a-whole)
+  once, for its hosts and managers. Whether they came is about one date, so `attended` is `null` there. In a series
   booked by the date, everyone can be in other dates, so it's a `CONFLICT`: `listAttendees` has who's in one date, and
   `listBookings({ seriesId })` everyone's bookings with their dates.
 - `listAttendees` and `listSeriesAttendees` leave out people who are waitlisted, declined or cancelled, unless `status`
-  asks for them. For a class booked as a whole, the waitlist is in `listSeriesAttendees`, and so is whoever left.
+  asks for them. For a series booked as a whole, the waitlist is in `listSeriesAttendees`, and so is whoever left.
 
 Marking sends `attendance.marked`, with who did it, so the app can charge for a missed appointment or give a
 certificate. Someone sees their own mark in their booking. **Reports are the app's**, such as 11 classes out of 12 or
@@ -1325,27 +1353,28 @@ await client.scheduling.markAttendance({ eventId, attendees: [{ bookingId: booki
 - **`allowConflicts: true` adds someone when it's full.**
 - **Adding someone sends `booking.confirmed`, as always.** Whether to email someone who's at the desk is up to the app.
   The `startTime` of each of its `events` says whether it had started.
-- In a class booked as a whole, `listAttendees` has everyone's `bookingId`, and nobody can be added to a single date.
+- In a series booked as a whole, `listAttendees` has everyone's `bookingId`, and nobody can be added to a single date.
 
 ## Finding events
 
-`listEvents` has every event on its own, so a class of 16 dates is 16 events. `listSeries` has each class once, with its
-rule, its first and last date, and its seats when it's booked as a whole. Both take these, together or alone:
+`listEvents` has every event on its own, so a series of 16 dates is 16 events. `listSeries` has each series once, with
+its rule, its first and last date, and its seats when it's booked as a whole. Both take these, together or alone:
 
-| Filter                                            | Finds                                                                                            |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `from`, `to`                                      | What's on in that time. `from` is now unless it's given                                          |
-| `search`                                          | Text anywhere in the title or description, in capitals or not                                    |
-| `data`                                            | The app's own data, such as `{ level: "beginner" }`                                              |
-| `hostId`, `eventTypeId`, `seriesId`, `resourceId` | One host's, one event type's, the dates of one class, or what's on in one [resource](#resources) |
-| `status`                                          | `scheduled`, which is what it finds unless it's given, `cancelled`, or both as a list            |
-| `mine`                                            | What the caller hosts or attends                                                                 |
-| `updatedAfter`                                    | What changed since that moment                                                                   |
-| `orgId`                                           | Which organization's. It's the caller's own, and a signed-out visitor has to name one            |
+| Filter                                            | Finds                                                                                                                                    |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `from`, `to`                                      | What's on in that time. `from` is now unless it's given                                                                                  |
+| `search`                                          | Text anywhere in the title or description, in capitals or not                                                                            |
+| `data`                                            | The app's own data, such as `{ level: "beginner" }`                                                                                      |
+| `hostId`, `eventTypeId`, `seriesId`, `resourceId` | One host's, one event type's, the dates of one series, or what's on in one [resource](#resources)                                        |
+| `hasEventType`                                    | With `true` only what's booked from an event type, and with `false` only what hosts made                                                 |
+| `status`                                          | `scheduled`, which is what it finds unless it's given, `cancelled`, or both as a list                                                    |
+| `mine`                                            | What the caller hosts or attends                                                                                                         |
+| `updatedAfter`                                    | What changed since that moment                                                                                                           |
+| `orgId`                                           | Which organization's. It's the caller's own, or that of what's named, such as a `seriesId`. A signed-out visitor has to name one of them |
 
-- **A class is in `listSeries` until its last date starts.** Since `from` is now unless it's given, one that's over
+- **A series is in `listSeries` until its last date starts.** Since `from` is now unless it's given, one that's over
   needs an earlier `from`. `hostId` and `mine` find it for whoever hosts one of its dates, so a stand-in sees it too.
-  They don't become a host of the class, and their `role` in it is `null`.
+  They don't become a host of the series, and their `role` in it is `null`.
 - **They come soonest first**, a page at a time, and only what the caller can see is found. A page has 50, or as many as
   `limit` says, up to 100. It's only shorter when there's nothing more to find, since
   [what someone can see](#what-someone-can-see) is part of what the database is asked.
@@ -1369,7 +1398,7 @@ rule, its first and last date, and its seats when it's booked as a whole. Both t
   is that of the booking's events. A booking with several dates is in the list once, at the first one that's found. It
   also takes an `answer`. Its `status` is one of [a booking's statuses](api.md#what-comes-back), and finds a booking
   when any of its dates has it, such as `pending` for everything a host still has to answer. Without one, it finds every
-  booking, so people still see what was cancelled. For a class booked as a whole, it's the booking's own status. Its
+  booking, so people still see what was cancelled. For a series booked as a whole, it's the booking's own status. Its
   `search` looks in names and addresses, such as for a front desk. It finds the caller's own bookings, those they host,
   and those `canViewBooking` allows. `mine` keeps it to their own.
 
@@ -1393,10 +1422,12 @@ Lengths are in minutes, except `availableDaysInFuture`. `createEvent` takes the 
 | `minimumBookingNotice`                                 | How long before each start someone can still book                                                                                   | See below             | Both        |
 | `opensAt`, `closesAt`                                  | The moments booking starts and stops, such as a sign-up week                                                                        | Always open           | Both        |
 | `reminders`                                            | `{ minutesBeforeEvent, recipient }` or `{ minutesAfterEvent, recipient }`, where `recipient` is `"hosts"` or `"attendees"`, up to 5 | None                  | Both        |
+| `isLocationPublic`                                     | Whether [everyone who can see it](#the-apps-rules) gets the `location` before they book                                             | `false`               | Both        |
 | `isPublic`                                             | Whether anyone can see and book it                                                                                                  | `false`               | Both        |
 | `data`                                                 | The app's own, checked by its schema                                                                                                | None                  | Both        |
 | `recurrence`                                           | [When it repeats](#repeating). On an event type, how someone's own appointments do                                                  | Once                  | Both        |
-| `bookedAsWhole`                                        | [Whether people sign up for the class](#a-class-booked-as-a-whole), not its dates                                                   | `false`               | Events      |
+| `excludedDates`                                        | [The days it leaves out](#days-to-leave-out)                                                                                        | None                  | Events      |
+| `bookedAsWhole`                                        | [Whether people sign up for the series](#a-series-booked-as-a-whole), not its dates                                                 | `false`               | Events      |
 | `waitlist`                                             | [Whether people can wait for a place](#waitlist)                                                                                    | None                  | Events      |
 | `hours`                                                | [The hours it can be booked](#hours-for-one-event-type), inside each host's own                                                     | All of the host's     | Event types |
 | `intervalMinutes`                                      | The gap between start times                                                                                                         | The `durationMinutes` | Event types |
@@ -1408,7 +1439,7 @@ Lengths are in minutes, except `availableDaysInFuture`. `createEvent` takes the 
 | `isPaused`, `isArchived`                               | No new bookings, and for archived, not listed either                                                                                | `false`               | Event types |
 
 - `minimumBookingNotice` is `60` for an event type and `0` for an event a host makes. `closesAt` is one moment for a
-  whole series, so a class that stops taking people 2 hours before each date uses `minimumBookingNotice: 120`.
+  whole series, so a series that stops taking people 2 hours before each date uses `minimumBookingNotice: 120`.
 - **A reminder with `minutesAfterEvent` counts from the end**, such as
   `{ minutesAfterEvent: 60, recipient: "attendees" }` to ask how it went. It follows the event when it moves, and isn't
   sent when it's cancelled.
@@ -1485,8 +1516,8 @@ canView: ({ actor, orgId, type }) =>
   `hooks.before.updateEventType` keeps it from changing it. An app that doesn't want hosts to cancel refuses it in
   `hooks.before.cancelEvent` and `hooks.before.cancelSeries`.
 - **`canManage` and `canBook` get exactly one of `eventType`, `event` and `series`.** It's the `series` for `getSeries`,
-  `listSeries` and a class booked as a whole. Booking all the dates that are left asks about the `series` and then about
-  each `event`, so a date with its own rules keeps them.
+  `listSeries` and a series booked as a whole. Booking all the dates that are left asks about the `series` and then
+  about each `event`, so a date with its own rules keeps them.
 - **`showAttendees` shows names and nothing else.** Anyone with a place or an invitation then gets the `id` and `name`
   of those who said yes, and `search` looks only in names. Addresses, user ids, bookings, other answers, who's waiting
   and attendance are for hosts and managers. Someone who's only looking at an event sees no names, also when it's
@@ -1495,8 +1526,8 @@ canView: ({ actor, orgId, type }) =>
   `isPublic` and `canView` are for event types and the events hosts make, so nobody can read a host's calendar from the
   calls people booked.
 - **`location` is for people with a place, people who were invited, hosts and managers.** Someone who's still waiting
-  for a yes doesn't get it, and neither does someone who cancelled. A public event type leaves it out, so an address
-  that anyone may see goes in the `description`.
+  for a yes doesn't get it, and neither does someone who cancelled. With `isLocationPublic: true`, everyone who can see
+  it gets it before they book, such as for a club at one address.
 - **Someone whose place in a private event was cancelled or declined sees only its title and time in their booking**,
   without its `description` or `data`. When the whole event is cancelled, the people in it still see all of it.
 - **`data` on an event type or event is for whoever can see it.** Notes for hosts go in
@@ -1528,9 +1559,9 @@ canViewBooking: async ({ actor }) => {
 
 - **`true` is everything in that organization, and `false` nothing more than what's theirs anyway**: what they booked,
   host or are in, and for `canView` what's public.
-- **A filter has what [lists](#finding-events) filter by**: `hostId`, `eventTypeId`, `seriesId`, `resourceId` and
-  `data`, and for bookings `additionalFields`. All of it has to match. In a list of filters, one of them does, such as
-  `[{ hostId: team }, { data: { studio: "downtown" } }]`.
+- **A filter has what [lists](#finding-events) filter by**: `hostId`, `eventTypeId`, `hasEventType`, `seriesId`,
+  `resourceId` and `data`, and for bookings `additionalFields`. All of it has to match. In a list of filters, one of
+  them does, such as `[{ hostId: team }, { data: { studio: "downtown" } }]`.
 - **It goes by what scheduling has.** Which studios Priya works at is in the app's own table, so the app looks that up
   first, once.
 - **The same answer counts when someone opens one**, so a list and a page never disagree. What someone can't see is a
@@ -1584,7 +1615,7 @@ canViewBooking: async ({ actor }) => {
   an invitation or a spot on the waitlist. When a place goes to someone who was waiting, that's a message of its own.
 - **Every change sends `updated`, and a move sends `rescheduled` as well**, so the app can send a different email for a
   new time. One booking that moves sends `booking.updated` and `booking.rescheduled`. A host who moves an event for
-  everyone sends `event.updated` and `event.rescheduled`, and one who moves a class sends `series.updated` and
+  everyone sends `event.updated` and `event.rescheduled`, and one who moves a series sends `series.updated` and
   `series.rescheduled`.
 - **A new end for a series sends `series.updated`**, and `series.extended` as well with the dates it added, or
   `series.cancelled` with the ones that are gone.
@@ -1600,9 +1631,9 @@ canViewBooking: async ({ actor }) => {
   trust a file with a higher number than the last one. The event's `id` is the file's own id. Both services have this
   number too.
 - **An event has its `previousStartTime` in the message about a move**, the time just before it. That differs from its
-  `originalStartTime`, the one that a class's rule gave it.
+  `originalStartTime`, the one that a series' rule gave it.
 - **What was there before starts with `previous`**, as in Cal.com.
-  - `previousEventId` is the event a booking left. When it moves to another date of a class, or away from a time that
+  - `previousEventId` is the event a booking left. When it moves to another date of a series, or away from a time that
     others booked too, it's in another event from then on, and the app needs the old one's id to take it off someone's
     calendar. When the event itself moved, it's the same as its `id`.
   - `previousStatus` is [what they had](api.md#what-comes-back), or `null` for something new. So the app can write
@@ -1624,7 +1655,7 @@ canViewBooking: async ({ actor }) => {
 - **The app can write an email from the message alone.** [The API page](api.md#in-a-message) has every field. `people`
   is everyone to tell besides the hosts. Each has what they answered in `additionalFields`, such as a number to text,
   and `canReschedule` and `canCancel`, so the app knows which links to show. A message never carries a `key`. The app's
-  server gets those with `getBookingKeys` when it writes the links, for a whole class at once.
+  server gets those with `getBookingKeys` when it writes the links, for a whole series at once.
 - **An event in a message has all of its `hosts`**, such as one from each group, with their name, address and time zone.
   The app writes to hosts as well, so their addresses are there with `hideHostEmail` too. The app then leaves them out
   of what it sends to everyone else.
@@ -1663,14 +1694,14 @@ Scheduling sends itself seven more messages, each due at its own time. An app do
 | Timer               | Due                               | Does                                                                                                      |
 | ------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `event.due`         | Whatever comes first for an event | Sends the reminders that are due, or closes its waitlist. Then it sets the next one                       |
-| `series.due`        | Whatever comes first for a class  | Closes the waitlist of a class booked as a whole, and adds the next dates to one with no end              |
+| `series.due`        | Whatever comes first for a series | Closes the waitlist of a series booked as a whole, and adds the next dates to one with no end             |
 | `request.expire`    | A request's `answerBy`            | Declines what nobody has answered                                                                         |
 | `offer.expire`      | An offered place's `answerBy`     | Gives the place to whoever is next                                                                        |
 | `waitlist.continue` | The next run                      | Gives away the rest when more places open, or more people are told that it closed, than fit in one change |
-| `change.continue`   | The next run                      | Goes on with a [big change](#big-changes) to a class, a part at a time                                    |
+| `change.continue`   | The next run                      | Goes on with a [big change](#big-changes) to a series, a part at a time                                   |
 | `removal.continue`  | The next run                      | Goes on removing a person or an organization, a part at a time                                            |
 
-**An event has one timer, for whatever comes first.** A class with a reminder a day before and another an hour before
+**An event has one timer, for whatever comes first.** An event with a reminder a day before and another an hour before
 has one that's due a day before. When that one runs, it sends the reminder and sets the next, for an hour before. So a
 year of daily classes with five reminders and a waitlist sets 365 timers when it's made, not 2,190. An event with
 nothing due has none. [Tables](tables.md) says how each reminder goes out once.
@@ -1714,7 +1745,7 @@ while (!(await app.api.scheduling.removeUser({ userId })).done);
   are cleared. Reminders leave them out.
 - The log knows what someone made, so [nothing has to be read from end to end](tables.md#indexes).
 - The emptied rows stay, so counts and other people's bookings are right.
-- `removeUser` also takes them off event types and classes, so new dates don't get them, and deletes their schedules.
+- `removeUser` also takes them off event types and series, so new dates don't get them, and deletes their schedules.
   With an `orgId`, it's only that organization's, and their schedules stay. Events they host stay, so swap the host or
   cancel those first.
 - `removeOrganization` deletes everything it has, its resources and its locations' schedules included. Each event type,
@@ -1722,10 +1753,10 @@ while (!(await app.api.scheduling.removeUser({ userId })).done);
 
 ## Getting it right
 
-- **Booking an open slot never books a host or a resource twice, and a class never goes over its capacity unless a host
+- **Booking an open slot never books a host or a resource twice, and an event never goes over its capacity unless a host
   lets someone in**, even when people pick the same thing at the same moment. A host is only in two places, and a
   resource only in use twice, when a host or manager [asked for it](#booking-over-a-conflict).
-  [Tables](tables.md#never-booked-twice) says how. Signing up for a class or saying yes doesn't check what else that
+  [Tables](tables.md#never-booked-twice) says how. Signing up for an event or saying yes doesn't check what else that
   person has on.
 - **Times are stored in UTC, with the time zone they were set in.** Repeating and daily limits are worked out in that
   zone. It uses `date-fns` and `@date-fns/tz`, as short links do, and
@@ -1733,26 +1764,26 @@ while (!(await app.api.scheduling.removeUser({ userId })).done);
 
 ## Limits
 
-**Everything has a limit, and an app can change each one**, such as 50 hosts for an event type or 1,000 people in a
-class. [The options page](options.md#limits) lists all 17, with what each is by default.
+**Everything has a limit, and an app can change each one**, such as 50 hosts for an event type or 1,000 people in an
+event. [The options page](options.md#limits) lists all 17, with what each is by default.
 
 ### Big changes
 
-A change writes a row for each person on each date, so 100 people in a class of 52 dates are 5,200 rows.
+A change writes a row for each person on each date, so 100 people in a series of 52 dates are 5,200 rows.
 
 - **Inviting or adding more people than fits in one change is `INVALID_INPUT`**, and the message says how many fit. The
   hooks send a long list in groups, so a host can add everyone at once. If a group fails, those before it are in.
   Sending the whole list again only adds the rest.
 - **Moving or cancelling an event takes everyone in it along at once.** It's a few statements for 1,000 people as for
   one, so it's never refused for its size.
-- **Moving, cancelling or making room in a series isn't either.** The class, its hosts and its resources change at once,
-  so nobody can book what's gone and none of them is booked twice. The people in it follow, a part at a time.
+- **Moving, cancelling or making room in a series isn't either.** The series, its hosts and its resources change at
+  once, so nobody can book what's gone and none of them is booked twice. The people in it follow, a part at a time.
 - **A message with very many people goes out in parts.** Each has the same `event` or `series` and some of the `people`,
   so an email still reaches everyone once. That's how it goes for each part of a change to a series, and for a message
   that would be over 1 MB, such as when 1,000 people each filled in a long form.
-- **On D1's free plan, the people in a big class take a while.** A run of `app.deliverEvents()` gets to about two parts
+- **On D1's free plan, the people in a big series take a while.** A run of `app.deliverEvents()` gets to about two parts
   there, before the 50 queries of a request are used. The paid plan allows 1,000.
-- **Booking is never split.** One person takes every date of a class, or none.
+- **Booking is never split.** One person takes every date of a series, or none.
 
 ## Compared with Nylas and Cal.com
 
@@ -1765,9 +1796,9 @@ have one, in the style of TypeScript: availability, slots, `startTime`, `endTime
 | [One-on-one, collective and round robin](https://developer.nylas.com/docs/v3/scheduler/meeting-types/) meetings, with max-availability and max-fairness                                                                                                                         | [The same](#who-hosts)                                                                                                       |
 | [Fixed hosts and round-robin groups](https://cal.com/help/event-types/round-robin), from Cal.com                                                                                                                                                                                | [The same](#who-hosts)                                                                                                       |
 | [Repeating by `RRULE`](https://developer.nylas.com/docs/v3/calendar/recurring-events/), from Nylas                                                                                                                                                                              | [The same](#repeating). One call moves every later date, and another pattern is a new series                                 |
-| [Rooms and equipment](https://developer.nylas.com/docs/cookbook/calendar/book-room-resources/), in an event's `resources`, from Nylas                                                                                                                                           | [The same](#resources), with hours of their own, and also on event types and classes. The app says what each one is          |
+| [Rooms and equipment](https://developer.nylas.com/docs/cookbook/calendar/book-room-resources/), in an event's `resources`, from Nylas                                                                                                                                           | [The same](#resources), with hours of their own, and also on event types and series. The app says what each one is           |
 | A Scheduler configuration for each location, from Nylas                                                                                                                                                                                                                         | An event type for each, with the location's [`scheduleId`](#hours-of-a-location)                                             |
-| [Group events](https://developer.nylas.com/docs/v3/calendar/group-booking/) with seats                                                                                                                                                                                          | [Seats](#seats), with a waitlist and classes booked as a whole                                                               |
+| [Group events](https://developer.nylas.com/docs/v3/calendar/group-booking/) with seats                                                                                                                                                                                          | [Seats](#seats), with a waitlist and series booked as a whole                                                                |
 | [Bookings the organizer confirms](https://developer.nylas.com/docs/v3/scheduler/customize-booking-flows/)                                                                                                                                                                       | [Confirming](#when-a-host-has-to-confirm), or approvals                                                                      |
 | Hiding the organizer's email address, from Cal.com                                                                                                                                                                                                                              | `hideHostEmail`                                                                                                              |
 | Proposing another time, from Cal.com, Google Calendar and Outlook                                                                                                                                                                                                               | [With an answer](#invitations-and-answers)                                                                                   |
@@ -1790,7 +1821,7 @@ have one, in the style of TypeScript: availability, slots, `startTime`, `endTime
 | Cancelling the rest of a booking that repeats, a note with an invitation, and a retry key that only fits one request, from Cal.com                                                                                                                                              | [`fromEventId`](#cancelling-the-rest), [`comment`](#invitations-and-answers) and [the same](#moving-changing-and-cancelling) |
 | Something sent once a meeting is over, from Cal.com                                                                                                                                                                                                                             | A [reminder](#settings) with `minutesAfterEvent`                                                                             |
 | The event type sets how a call repeats, and whoever books how many times, with `recurrenceCount` in Cal.com                                                                                                                                                                     | [The same](#repeating)                                                                                                       |
-| The start of a class someone books, to notice that it moved, in both                                                                                                                                                                                                            | [The same](#booking), and the hooks send it                                                                                  |
+| The start of an event someone books, to notice that it moved, in both                                                                                                                                                                                                           | [The same](#booking), and the hooks send it                                                                                  |
 | `sequence` in Nylas and `iCalSequence` in Cal.com, for calendar files                                                                                                                                                                                                           | [`sequence`](#messages)                                                                                                      |
 | [`original_start_time`](https://developer.nylas.com/docs/reference/api/events/) on a date that was moved, from Nylas                                                                                                                                                            | [`originalStartTime`](#changing-a-series)                                                                                    |
 | Counts for a list of attendees, and finding who hasn't answered, from Cal.com                                                                                                                                                                                                   | [`counts`, and `answer: "none"`](#attendance)                                                                                |
@@ -1798,7 +1829,7 @@ have one, in the style of TypeScript: availability, slots, `startTime`, `endTime
 | Saying with each new schedule whether it's the default, from Cal.com                                                                                                                                                                                                            | [The same](#schedules), and nobody has hours until they set them                                                             |
 | [Time off](https://cal.com/help/availabilities/out-of-office) as one stretch that closes every schedule, from Cal.com                                                                                                                                                           | [The same](#time-off), as an override in the default schedule                                                                |
 | `updated_after` on lists, from Nylas                                                                                                                                                                                                                                            | [`updatedAfter`](#finding-events)                                                                                            |
-| [Booking over a conflict](https://cal.com/docs/api-reference/v2/bookings/create-a-booking), with `allowConflicts`, from Cal.com                                                                                                                                                 | [The same](#booking-over-a-conflict), for hosts and managers. It covers after hours and a full class too                     |
+| [Booking over a conflict](https://cal.com/docs/api-reference/v2/bookings/create-a-booking), with `allowConflicts`, from Cal.com                                                                                                                                                 | [The same](#booking-over-a-conflict), for hosts and managers. It covers after hours and a full series too                    |
 | [A limit over everything one person hosts](https://cal.com/docs/features/user-booking-limits), from Cal.com                                                                                                                                                                     | [`maxPerDay`](#how-many-a-day) on their default schedule, next to the one on an event type                                   |
 | One place for each booking when there are seats, from Cal.com                                                                                                                                                                                                                   | [The same](#people-who-come-along), and who someone brings goes in `additionalFields`                                        |
 | What someone may see as part of the query, from Cal.com                                                                                                                                                                                                                         | [The same](#what-someone-can-see), with a filter that the app's rule answers                                                 |
@@ -1818,7 +1849,7 @@ meetings, where someone talks to whoever can join right now.
 
 **Not scheduling:** taking payments, sending emails, making video links, tickets to scan at the door, building forms,
 who someone brings along, which room to use and what's in it, how long it takes to get from one location to another, a
-history to read, attendance reports, calling off a class that's too small, and someone's own settings, such as their
+history to read, attendance reports, calling off an event that's too small, and someone's own settings, such as their
 language. Those are the app's, or another feature's.
 
 **When Nylas and Cal.com differ in how much they do, Nylas is the example.** Both schedule, but Cal.com is a whole app
@@ -1831,16 +1862,16 @@ The user settled these on 2026-12-23 and 2026-12-24, and approved the spec as a 
 
 - **The API is RESTful**, and core learns it first.
 - **No calendar adapters in the first version.** The app passes in busy times.
-- **Calling off a class that's too small is the app's**, from a reminder that says how many are coming.
-- **A waitlist is in the first version**, for a date or for a class as a whole. When a place opens, the next person gets
-  it at once. A class can ask them to confirm it first, within 10 minutes or a time it sets. Its other rules are
-  proposed here.
+- **Calling off an event that's too small is the app's**, from a reminder that says how many are coming.
+- **A waitlist is in the first version**, for a date or for a series as a whole. When a place opens, the next person
+  gets it at once. An event or a series can ask them to confirm it first, within 10 minutes or a time it sets. Its other
+  rules are proposed here.
 - **A host can promote someone from the waitlist by hand**, also when it's full. The app has no rule of its own for
   who's next.
 - **Whether attendees see each other's names is a setting**, off unless it's turned on.
 - **Repeating uses `RRULE`**, worked out with `rrule-temporal`. A series can move or end at another time, and another
   pattern is a new series.
-- **Some classes can only be booked as a whole.**
+- **Some series can only be booked as a whole.**
 - **One date of anything that repeats can be moved or cancelled by itself**: a day of a workshop, a class on a snow day,
   which can be held again later, or one of several appointments.
 - **Events carry the app's own data**, and can be searched.
@@ -1874,9 +1905,9 @@ The user settled these on 2026-12-23 and 2026-12-24, and approved the spec as a 
 - **Attendance is one mark for each person**: came or didn't. Reports are the app's.
 - **A request waits until the start**, unless the app sets how long a host has.
 - **Whoever booked can cancel from one date on.** The dates before it stay.
-- **One call gives everyone in a list a place in a class**, at once. Who's in the list is the app's.
+- **One call gives everyone in a list a place in a series**, at once. Who's in the list is the app's.
 - **The event type sets how a call repeats**, and whoever books only how many times.
-- **Booking a class sends the time that was on screen**, so nobody gets another one without knowing.
+- **Booking an event or a series sends the time that was on screen**, so nobody gets another one without knowing.
 - **An event says when it was first planned**, as `originalStartTime`, and a message only has the `previousStartTime`.
 - **Time off is entered once**, as a stretch of days in someone's default schedule, and closes their other schedules
   too.
@@ -1887,7 +1918,7 @@ The user settled these on 2026-12-23 and 2026-12-24, and approved the spec as a 
 - **Tickets and checking them at the door are the app's.**
 - **Someone's language is the app's, and so is the time zone they like.** A call takes a `timeZone` where it needs one.
 - **Scheduling stays an API for building with**, closer to Nylas than to Cal.com, which is a whole app.
-- **A host can book over a conflict**, also in their own calendar, after hours and in a class that's full.
+- **A host can book over a conflict**, also in their own calendar, after hours and in an event that's full.
 - **Who someone brings is the app's**, answered in `additionalFields`. One booking is one person and one seat.
 - **There are two limits for a day**: one for each event type, and one for everything someone hosts.
 - **The app's rule for what someone sees can answer with a filter**, so the database does it and a page is full while
@@ -1897,16 +1928,16 @@ The user settled these on 2026-12-23 and 2026-12-24, and approved the spec as a 
 - **A calendar has its whole week before it shows anything**, and can move or cancel an event from the list.
 - **A person's part in an event is one `role`**: `host` or `attendee`. The hooks add `isHost`.
 - **How many are coming is counted each time**, as in Cal.com, and not kept on the event.
-- **A class whose dates follow no rule** is made by rule, and its dates are then moved or cancelled.
+- **A series whose dates follow no rule** is made by rule, and its dates are then moved or cancelled.
 - **Ready-made components come later.** The first version has hooks.
 - **A reminder can come before the start or after the end.**
 - **Lists sort with `sort` and `direction`**, as in GitHub's API.
-- **Only `book` can be sent twice safely, with one key**, which only fits that booking. A class that's made twice
+- **Only `book` can be sent twice safely, with one key**, which only fits that booking. An event that's made twice
   because a connection dropped shows up twice, and a host cancels one.
-- **An address stands for one thing.** One date of a booking has its own, and a class changes at the series.
+- **An address stands for one thing.** One date of a booking has its own, and a whole series changes at the series.
 - **A resource is whatever the app says it is**, such as a room. Scheduling keeps its hours and which events have it,
   and the app keeps everything else.
-- **Event types, classes and events each have their own resources.** An event starts with those of its class or event
+- **Event types, series and events each have their own resources.** An event starts with those of its series or event
   type, and can change alone.
 - **Weekly hours are a schedule**, for a person and for a location.
 - **An app without rooms or locations can ignore both.**
@@ -1923,10 +1954,10 @@ Better Booking gets a page for each part, so a real app uses it before the next 
 3. **Confirming requests**, which is built as well. Tried with approvals.
 4. **Events that hosts make**, which is built too: seats, signing up, invitations, `attendeeIds`, answers and
    attendance. Tried with a class list and its sign-up and attendance pages, as are the two after it.
-5. **Repeating**, which is built as well: series, changing one date, the whole class or from a date on, appointments
-   that repeat, and classes booked as a whole.
-6. **Waitlist**, which is built too: for a date and for a class, confirming a place, promoting someone and closing it.
-7. **Resources**, which is built as well: the hours of a location, and rooms on event types, classes and events. Tried
+5. **Repeating**, which is built as well: series, changing one date, the whole series or from a date on, appointments
+   that repeat, and series booked as a whole.
+6. **Waitlist**, which is built too: for a date and for a series, confirming a place, promoting someone and closing it.
+7. **Resources**, which is built as well: the hours of a location, and rooms on event types, series and events. Tried
    with a club that has two buildings.
 
 **Then the calls apps make most were timed** with

@@ -10,26 +10,26 @@ import { engineOf, type Context } from "./engine.js"
 import { SchedulingError } from "./errors.js"
 import { randomKey } from "./ids.js"
 import type { Parsed } from "./inputs.js"
-import { classOf, isPartOfIt, isWhole, type LoadedSeries } from "./load.js"
+import { wholeSeriesOf, isPartOfIt, isWhole, type LoadedSeries } from "./load.js"
 import { aboutBooking } from "./messages.js"
 import { isStillOpen, refuse, whyNotCancel, whyNotLeave } from "./notice.js"
-import { endMember } from "./wholeClass.js"
+import { endMember } from "./wholeSeries.js"
 
-/** Gives up a place in a class as a whole: every date that's left, and those a host had cancelled. */
-function leaveClass(
+/** Gives up a place in a series as a whole: every date that's left, and those a host had cancelled. */
+function leaveSeries(
   draft: Draft,
   opened: OpenBooking,
   { series }: LoadedSeries,
   { fromEventId, reason }: { fromEventId: string | undefined; reason: string | null }
 ): void {
-  const { booking, events, inClass } = opened
+  const { booking, events, inSeries } = opened
   if (fromEventId !== undefined) {
-    throw new SchedulingError("CONFLICT", "This class is booked as a whole, so nobody can give up a part of it.")
+    throw new SchedulingError("CONFLICT", "This series is booked as a whole, so nobody can give up a part of it.")
   }
   if (!isPartOfIt(booking)) {
     return
   }
-  const asking = { now: draft.engine.now, isStaff: inClass !== null && isStaff(inClass) }
+  const asking = { now: draft.engine.now, isStaff: inSeries !== null && isStaff(inSeries) }
   const refusal = whyNotLeave({ booking, series, events }, asking)
   if (refusal) {
     refuse(refusal)
@@ -48,9 +48,9 @@ export async function cancelBooking(
     allow: (opened) => requireTheirs(engine, standingsFor(opened).some(isTheirs)),
     by: (opened) => whoActs(engine, opened.booking, standingsFor(opened).find(isTheirs)!),
     work: async (draft, opened, { fromEventId, reason = null }) => {
-      const loaded = classOf(opened)
+      const loaded = wholeSeriesOf(opened)
       if (loaded) {
-        leaveClass(draft, opened, loaded, { fromEventId, reason })
+        leaveSeries(draft, opened, loaded, { fromEventId, reason })
         return
       }
       const from = fromEventId === undefined ? null : dateIn(opened, fromEventId).loaded.event.startTime
@@ -88,7 +88,7 @@ export async function cancelBookingEvent(
       if (isWhole(opened.booking)) {
         throw new SchedulingError(
           "CONFLICT",
-          "This class is booked as a whole. Say no to one date with `answerBookingEvent`, or cancel the booking."
+          "This series is booked as a whole. Say no to one date with `answerBookingEvent`, or cancel the booking."
         )
       }
       if (!isStillOpen(loaded)) {

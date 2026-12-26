@@ -7,7 +7,7 @@ export type SchedulingLimits = {
   resourcesPerEvent: number
   /** The people in one event, and the most seats it can have. */
   peoplePerEvent: number
-  /** The people who can wait for one event, or for a class booked as a whole. */
+  /** The people who can wait for one event, or for a series booked as a whole. */
   peoplePerWaitlist: number
   /** The event types in one `getAvailability` call. */
   eventTypesPerSearch: number
@@ -34,6 +34,7 @@ export type SchedulingLimits = {
   additionalFieldsSize: number
 }
 
+/** What they are unless an app changes them. */
 export const defaultLimits: SchedulingLimits = {
   hostsPerEventType: 50,
   hostsPerEvent: 10,

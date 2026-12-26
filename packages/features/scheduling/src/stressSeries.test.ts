@@ -1,4 +1,4 @@
-// Random series: classes that are moved, changed, ended sooner or later and cancelled, all of them or one date alone,
+// Random series that are moved, changed, ended sooner or later and cancelled, all of them or one date alone,
 // while people sign up and leave. Everything is checked against a second calculation that shares no code with this one.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { colleagues, everyDay, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
@@ -90,6 +90,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   // Of its own, so what people and hosts do for a seed stays the same.
   const looking = chance(seed + 500_000)
   const inRooms = chance(seed + 700_000)
+  const onHolidays = chance(seed + 900_000)
   const { near, timeZones } = random.pick(places)
   const began = Date.parse(`${near}:00.000Z`)
   vi.setSystemTime(began)
@@ -167,8 +168,17 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   while (!isOnDay(first) || !exists(timeZone, first, time)) {
     first += 1
   }
+  // Some are days it would have, now and then the first one, and the others only once it moves.
+  const itsDays = Array.from({ length: 120 }, (_, index) => first + index).filter(isOnDay)
+  const holidays = onHolidays.isLikely(0.4)
+    ? []
+    : [
+        ...onHolidays.some(itsDays.slice(onHolidays.isLikely(0.05) ? 0 : 1, 14), 4),
+        ...Array.from({ length: onHolidays.below(8) }, () => first - 5 + onHolidays.below(100))
+      ].filter((date) => date !== first || itsDays.length < 2 || onHolidays.isLikely(0.1))
+  const isOut = (date: number) => holidays.includes(date)
   const model = expected(() =>
-    seriesModel(shared, { isOnDay, first, time, timeZone, end: wantedEnd }, limits, () => Date.now(), isClosed)
+    seriesModel(shared, { isOnDay, isOut, first, time, timeZone, end: wantedEnd }, limits, () => Date.now(), isClosed)
   ).result
   const made = await outcome(
     api.createEvent(
@@ -180,6 +190,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         startTime: localText(first, time),
         timeZone,
         recurrence: `${rule}${endText(wantedEnd)}`,
+        excludedDates: holidays.map(textOf),
         isPublic: true,
         resourceIds: shared.rooms,
         allowConflicts: true
@@ -189,6 +200,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   )
   compare(`seed ${seed}: whether it can be made`, [made.code], [model ? "ok" : "INVALID_INPUT"])
   count(`make ${made.code}`)
+  count(itsDays.some((date) => isOut(date)) ? "days left out" : "no days left out")
   if (!model || !made.result?.seriesId) {
     return
   }

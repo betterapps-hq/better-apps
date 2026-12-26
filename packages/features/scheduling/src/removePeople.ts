@@ -6,7 +6,7 @@ import { endPlaces } from "./endPlaces.js"
 import { engineOf, isPresent, unique, type Context, type Engine } from "./engine.js"
 import type { Parsed } from "./inputs.js"
 import {
-  classOf,
+  wholeSeriesOf,
   isPartOfIt,
   loadBooking,
   partOfIt,
@@ -33,7 +33,7 @@ import {
   type BookingRow,
   type LogRow
 } from "./schema.js"
-import { endMember } from "./wholeClass.js"
+import { endMember } from "./wholeSeries.js"
 
 /** Whose data goes: an account's, or an address's, in one organization or in all of them. */
 export type Removal = { userId: string | null; email: string | null; orgId: string | null }
@@ -112,8 +112,8 @@ const waysToBeIn = (now: Date): Where[][] => {
   ]
 }
 
-/** Takes them out of a class that's booked as a whole, also of one that's over, which can still get more dates. */
-async function leaveClass(draft: Draft, loaded: LoadedBooking, { hostIds }: LoadedSeries): Promise<void> {
+/** Takes them out of a series that's booked as a whole, also of one that's over, which can still get more dates. */
+async function leaveSeries(draft: Draft, loaded: LoadedBooking, { hostIds }: LoadedSeries): Promise<void> {
   const { engine } = draft
   const { booking, events } = loaded
   if (isPartOfIt(booking) || events.some(({ ranOut }) => ranOut)) {
@@ -163,7 +163,7 @@ async function leaveDates(draft: Draft, loaded: LoadedBooking, { orgId }: Remova
 async function cancelPlaces(engine: Engine, who: Removal): Promise<boolean> {
   const { db, now } = engine
   const isIn: Where = { field: "status", operator: "in", value: partOfIt }
-  const [places, classes] = await Promise.all([
+  const [places, bookings] = await Promise.all([
     db.findMany<Pick<AttendeeRow, "bookingId">>({
       model: attendeeModel,
       where: [...whereThey(who), ...inOrg(who), { field: "role", value: "attendee" }],
@@ -185,7 +185,7 @@ async function cancelPlaces(engine: Engine, who: Removal): Promise<boolean> {
     })
   ])
   const bookingIds = unique([
-    ...classes.map(({ id }) => id),
+    ...bookings.map(({ id }) => id),
     ...places.map(({ bookingId }) => bookingId).filter(isPresent)
   ])
   await Promise.all(
@@ -194,9 +194,9 @@ async function cancelPlaces(engine: Engine, who: Removal): Promise<boolean> {
         engine,
         async (draft) => {
           const loaded = await loadBooking(engine, bookingId)
-          const inClass = loaded && classOf(loaded)
-          if (inClass) {
-            await leaveClass(draft, loaded, inClass)
+          const inSeries = loaded && wholeSeriesOf(loaded)
+          if (inSeries) {
+            await leaveSeries(draft, loaded, inSeries)
           } else if (loaded) {
             await leaveDates(draft, loaded, who)
           }
@@ -205,7 +205,7 @@ async function cancelPlaces(engine: Engine, who: Removal): Promise<boolean> {
       )
     )
   )
-  return places.length < cancelledAtOnce && classes.length < cancelledAtOnce
+  return places.length < cancelledAtOnce && bookings.length < cancelledAtOnce
 }
 
 /** Empties a part of what they booked and hosted. */
@@ -250,7 +250,9 @@ async function emptyRows(engine: Engine, who: Removal): Promise<boolean> {
   return rows.length < emptiedAtOnce
 }
 
-/** An address that someone with an account typed for a booking. Only that goes, since the booking isn't the address's. */
+/**
+ * An address that someone with an account typed for a booking. Only that goes, since the booking isn't the address's.
+ */
 async function clearTypedAddress({ db, now }: Engine, { email, orgId }: Removal): Promise<boolean> {
   const bookings = await db.findMany<BookingRow>({
     model: bookingModel,
@@ -387,7 +389,7 @@ export async function continueRemoval(
             where: [idIn(series, "seriesId"), isMadeByThem],
             update: { createdBy: null }
           },
-          // Bookings of a class as a whole, whose places are found by them, so those go first.
+          // Bookings of a series as a whole, whose places are found by them, so those go first.
           {
             type: "updateMany",
             model: attendeeModel,

@@ -30,7 +30,9 @@ function toPerson({ now }: Engine, loaded: BookedEvent): Person {
   }
 }
 
-/** The same for what's about someone's booking of a class as a whole, or about the class. They can give up all of it. */
+/**
+ * The same for what's about someone's booking of a series as a whole, or about the series. They can give up all of it.
+ */
 function toMember(engine: Engine, first: BookedEvent, events: readonly BookedEvent[]): Person {
   const { booking } = first
   const person = toPerson(engine, first)

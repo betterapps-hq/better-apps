@@ -15,7 +15,7 @@ import { placeBooker, refuseDates, sendNew, whoBooks } from "./booker.js"
 import { logSeries, type Draft } from "./change.js"
 import { findIn, isPresent, once, unique, type Engine } from "./engine.js"
 import { refuseInput, SchedulingError } from "./errors.js"
-import { isOpenNow, readHosts } from "./eventTypes.js"
+import { readHosts, requireOpen } from "./eventTypes.js"
 import { readFree } from "./freeTimes.js"
 import { bookableAs, readHostDays, whereaboutsOf } from "./getAvailability.js"
 import { byTurn, everyoneIn, teamOf, withHost, type Team } from "./hosting.js"
@@ -98,7 +98,7 @@ function datesByZone(slot: WantedSlot): (timeZone: string) => number[] {
     if (before) {
       return before
     }
-    const repeat = { recurrence, startTime: localTimeAt(startTime, timeZone), timeZone }
+    const repeat = { recurrence, startTime: localTimeAt(startTime, timeZone), timeZone, excludedDates: null }
     const planned = plannedDates(repeat, { most: slot.input.recurrenceCount ?? 1 }).map((date) =>
       asPicked(date.startTime, startTime, timeZone).getTime()
     )
@@ -476,8 +476,8 @@ async function settle(
   let isCertain = settings.capacity === null
   for (let looks = 1; looks <= mostLooks; looks += 1) {
     const { plan: found, whyNot } = await looking.look()
-    // When a host changes a class between two of these reads, its time looks taken, with nothing there to join. So that's
-    // only an answer when it's so the next time as well.
+    // When a host changes an event between two of these reads, its time looks taken, with nothing there to join. So
+    // that's only an answer when it's so the next time as well.
     if (!isCertain && !found?.dates.every(({ refusal }) => refusal === null || refusal === isFull)) {
       isCertain = true
       startOver()
@@ -519,6 +519,7 @@ async function makeDates(draft: Draft, slot: WantedSlot, { hosts, timeZone, date
     data: null,
     createdBy: null,
     recurrence: ruleOf(slot),
+    excludedDates: null,
     startTime: slot.startTime
   })
   const made = await addSeries(
@@ -556,9 +557,7 @@ export async function bookDates(
       if (again) {
         return { loaded: again, overlaps: [] }
       }
-      if (!isOpenNow(opened, engine.now) || slot.startTime <= engine.now) {
-        refuse({ code: "CLOSED", message: "That time can't be booked now." })
-      }
+      requireOpen(opened, slot.startTime, engine.now)
       const hosting = opened.hosts.map(({ userId }) => userId)
       await readNumbers(
         draft,

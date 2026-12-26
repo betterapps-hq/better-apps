@@ -12,7 +12,7 @@ import { clearRequest } from "./places.js"
 import { confirmPlace } from "./requests.js"
 import { setTimer } from "./timers.js"
 import { toPlaceStatus } from "./views.js"
-import { endMember, letIn } from "./wholeClass.js"
+import { endMember, letIn } from "./wholeSeries.js"
 
 export async function answerRequest(
   config: Config,
@@ -29,8 +29,8 @@ export async function answerRequest(
     },
     by: () => byStaff(engine),
     work: async (draft, opened, { requestId, status, reason = null }) => {
-      const { booking, standings, inClass, directory } = opened
-      if (inClass && booking.requestId === requestId && booking.status === "pending") {
+      const { booking, standings, inSeries, directory } = opened
+      if (inSeries && booking.requestId === requestId && booking.status === "pending") {
         if (status === "declined") {
           endMember(draft, opened, { status, reason })
         } else {
@@ -39,7 +39,7 @@ export async function answerRequest(
         return
       }
       const asking = opened.events.filter(
-        ({ place }, index) => place.requestId === requestId && isStaff(inClass ?? standings[index]!)
+        ({ place }, index) => place.requestId === requestId && isStaff(inSeries ?? standings[index]!)
       )
       if (asking.length === 0) {
         throw new SchedulingError(

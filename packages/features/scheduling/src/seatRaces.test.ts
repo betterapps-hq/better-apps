@@ -1,4 +1,4 @@
-// What people do at the same moment to a class, with the reads and writes of each mixed up at random.
+// What people do at the same moment to a group event, with the reads and writes of each mixed up at random.
 import { describe, expect, it, vi } from "vite-plus/test"
 import {
   at,
@@ -34,7 +34,7 @@ const typed = (name: string | number) => ({ name: `P${name}`, email: `p${name}@c
 
 const listOf = <Item>(count: number, make: (index: number) => Item) => Array.from({ length: count }, (_, i) => make(i))
 
-async function openClass(settings: Partial<NewEvent> = {}) {
+async function openGroupEvent(settings: Partial<NewEvent> = {}) {
   const test = setup({}, { isShuffled: true })
   const maya = test.as("maya")
   const { event } = await test.api.createEvent(
@@ -60,9 +60,9 @@ const repeated = (scene: () => Promise<void>) => async () => {
   }
 }
 
-describe("at the same moment, in a class", () => {
+describe("at the same moment, in a group event", () => {
   it("80 people sign up for 12 places", async () => {
-    const { test, join, see } = await openClass({ capacity: 12 })
+    const { test, join, see } = await openGroupEvent({ capacity: 12 })
     const results = await atOnce(listOf(80, (i) => async () => join(i)))
     expect(results.filter((code) => code === "ok")).toHaveLength(12)
     expect(new Set(results)).toEqual(new Set(["ok", "FULL"]))
@@ -73,7 +73,7 @@ describe("at the same moment, in a class", () => {
   // A change gives up after ten seconds, which a crowd can take when other tests keep the computer busy.
   it("everyone signs up for as many places, and nobody hears that it's full", { timeout: 30_000 }, async () => {
     const people = Number(process.env.PEOPLE ?? (isSqlite ? 100 : 40))
-    const { test, join, see } = await openClass({ capacity: people })
+    const { test, join, see } = await openGroupEvent({ capacity: people })
     const results = await atOnce(listOf(people, (i) => async () => join(i)))
     expect(new Set(results)).toEqual(new Set(["ok"]))
     expect(await see()).toMatchObject({ coming: people, seatsLeft: 0 })
@@ -83,7 +83,7 @@ describe("at the same moment, in a class", () => {
   it(
     "two people without an account say yes to the last seat",
     repeated(async () => {
-      const { test, see, invite } = await openClass()
+      const { test, see, invite } = await openGroupEvent()
       const refs = await invite(2)
       const results = await atOnce(
         refs.map((ref) => async () => test.api.answerInvitation({ ...ref, answer: "yes" }, guest))
@@ -97,7 +97,7 @@ describe("at the same moment, in a class", () => {
   it(
     "someone signed up, someone said yes and a host added someone, for the last seat",
     repeated(async () => {
-      const { test, maya, eventId, join, invite } = await openClass()
+      const { test, maya, eventId, join, invite } = await openGroupEvent()
       const [ref] = await invite(1)
       const results = await atOnce([
         async () => join("a"),
@@ -112,7 +112,7 @@ describe("at the same moment, in a class", () => {
   it(
     "someone leaves while two want their seat",
     repeated(async () => {
-      const { test, join, see } = await openClass()
+      const { test, join, see } = await openGroupEvent()
       const { booking, key } = await join("first")
       const results = await atOnce([
         async () => test.api.cancelBooking({ bookingId: booking.id, key: key! }, guest),
@@ -130,7 +130,7 @@ describe("at the same moment, in a class", () => {
   it(
     "people sign up while it's cancelled, and all of them are told",
     repeated(async () => {
-      const { test, maya, eventId, join } = await openClass({ capacity: 10 })
+      const { test, maya, eventId, join } = await openGroupEvent({ capacity: 10 })
       const results = await atOnce([
         async () => join("a"),
         async () => join("b"),
@@ -151,7 +151,7 @@ describe("at the same moment, in a class", () => {
   it(
     "the capacity drops while people sign up",
     repeated(async () => {
-      const { test, maya, eventId, join, see } = await openClass({ capacity: 6 })
+      const { test, maya, eventId, join, see } = await openGroupEvent({ capacity: 6 })
       const results = await atOnce([
         ...listOf(3, (i) => async () => join(i)),
         async () => test.api.updateEvent({ eventId, capacity: 2 }, maya),
@@ -170,7 +170,7 @@ describe("at the same moment, in a class", () => {
   it(
     "someone signed in signs up five times",
     repeated(async () => {
-      const { test, eventId, see } = await openClass({ capacity: 5 })
+      const { test, eventId, see } = await openGroupEvent({ capacity: 5 })
       const book = async () => test.api.book({ eventId }, test.as("sam"))
       const answers = await Promise.all([book(), book(), book(), book(), book()])
       expect(new Set(answers.map(({ booking }) => booking.id)).size).toBe(1)
@@ -182,7 +182,7 @@ describe("at the same moment, in a class", () => {
   it(
     "a request is confirmed while whoever asked takes it back",
     repeated(async () => {
-      const { test, maya, join, see } = await openClass({ requiresConfirmation: true })
+      const { test, maya, join, see } = await openGroupEvent({ requiresConfirmation: true })
       const { booking, key } = await join("a")
       const { id: bookingId, requestId } = booking
       const results = await atOnce([
@@ -197,9 +197,9 @@ describe("at the same moment, in a class", () => {
   )
 
   it(
-    "someone says yes and no at once, while the class comes back with another host",
+    "someone says yes and no at once, while the event comes back with another host",
     repeated(async () => {
-      const { test, maya, eventId, invite } = await openClass({ capacity: 2 })
+      const { test, maya, eventId, invite } = await openGroupEvent({ capacity: 2 })
       const [one, two] = await invite(2)
       const answer = async (ref: typeof one, said: "yes" | "no") =>
         test.api.answerInvitation({ ...ref!, answer: said }, guest)
@@ -218,7 +218,7 @@ describe("at the same moment, in a class", () => {
   )
 
   it("groups of people are invited twice at once, and each is asked once", async () => {
-    const { test, maya, eventId } = await openClass({ capacity: null })
+    const { test, maya, eventId } = await openGroupEvent({ capacity: null })
     const people = listOf(30, typed)
     const answers = await Promise.all(listOf(3, async () => test.api.invite({ eventId, people }, maya)))
     expect(answers.map(({ bookings, alreadyIn }) => bookings.length + alreadyIn.length)).toEqual([30, 30, 30])
@@ -230,7 +230,7 @@ describe("at the same moment, in a class", () => {
   it(
     "everyone is moved while someone signs up and someone leaves",
     repeated(async () => {
-      const { test, maya, eventId, join, see } = await openClass({ capacity: 10 })
+      const { test, maya, eventId, join, see } = await openGroupEvent({ capacity: 10 })
       const [first] = await Promise.all([join("a"), join("b"), join("c")])
       const results = await atOnce([
         async () => test.api.updateEvent({ eventId, startTime: eleven }, maya),
@@ -304,7 +304,7 @@ describe("at the same moment, at a time with seats", () => {
   )
 
   it(
-    "a class comes back while someone books its host's time",
+    "an event comes back while someone books its host's time",
     repeated(async () => {
       const test = setup({}, { isShuffled: true })
       const maya = test.as("maya")

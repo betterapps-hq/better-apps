@@ -35,8 +35,8 @@ export const hostIds = ({ hosts }: Pick<LoadedEvent, "hosts">): string[] =>
 type InEvent = Pick<LoadedEvent, "event" | "series">
 
 /**
- * When a place keeps someone busy: while the event is on, and they have the place or asked for it. A host is also busy in
- * the breaks around it. In a class that's booked as a whole, someone can say no to one date.
+ * When a place keeps someone busy: while the event is on, and they have the place or asked for it. A host is also busy
+ * in the breaks around it. In a series that's booked as a whole, someone can say no to one date.
  */
 function busyTimes(
   { event, series }: InEvent,
@@ -137,7 +137,7 @@ export function takeOffHosts(draft: Draft, loaded: HostedEvent, userIds: readonl
 /** Someone's status as it changes, for how many people the event has. */
 type Status = AttendeeRow["status"] | null
 
-/** Counts someone who joins an event or a class, leaves it, or gets their yes. */
+/** Counts someone who joins an event or a series, leaves it, or gets their yes. */
 export function countIn(crowd: Crowd, before: Status, after: Status): void {
   const change = (counts: (status: Status) => boolean) => Number(counts(after)) - Number(counts(before))
   crowd.coming += change((status) => status === "confirmed")
@@ -146,16 +146,19 @@ export function countIn(crowd: Crowd, before: Status, after: Status): void {
   crowd.waiting += change((status) => status === "waitlisted")
 }
 
-/** Looks at who's waiting for an event, once the rest of a change is worked out. For a class as a whole, it's the class. */
+/**
+ * Looks at who's waiting for an event, once the rest of a change is worked out. For a series as a whole, it's the
+ * series.
+ */
 export function watch(draft: Draft, loaded: LoadedEvent): void {
   if (!isInWhole(loaded)) {
     draft.waitedFor.events.set(loaded.event.id, loaded)
   } else if (loaded.series) {
-    draft.waitedFor.classes.set(loaded.series.series.id, loaded.series)
+    draft.waitedFor.series.set(loaded.series.series.id, loaded.series)
   }
 }
 
-/** A class as a whole counts its own people. Its dates have the same ones. */
+/** A series as a whole counts its own people. Its dates have the same ones. */
 function count(draft: Draft, loaded: LoadedEvent, before: Status, after: Status): void {
   if (!isInWhole(loaded)) {
     countIn(loaded.crowd, before, after)
@@ -220,9 +223,9 @@ export function occupyHosts(draft: Draft, { event, hosts }: HostedEvent): void {
 
 /**
  * Takes everyone in an event along to its own times. Those who wait for a host get their place, since a host agreed to
- * the time by picking it. None of them takes a number, so a class of 1,000 people moves in as many statements as a call.
- * In a class that's booked as a whole, one date says nothing about who's in the class. So requests stay open there, and
- * someone who said no to this date stays free.
+ * the time by picking it. None of them takes a number, so an event of 1,000 people moves in as many statements as a
+ * call. In a series that's booked as a whole, one date says nothing about who's in the series. So requests stay open
+ * there, and someone who said no to this date stays free.
  */
 export function bringEveryone(
   draft: Draft,
@@ -265,8 +268,8 @@ export function bringEveryone(
 }
 
 /**
- * Frees everyone in an event that ends. Their rows say they were in it, so it can come back with them. For a class that's
- * booked as a whole they're still in the class, also while they wait for a yes.
+ * Frees everyone in an event that ends. Their rows say they were in it, so it can come back with them. For a series
+ * that's booked as a whole they're still in the series, also while they wait for a yes.
  */
 export function freeEveryone(
   draft: Draft,
@@ -486,8 +489,8 @@ export async function giveTurnsFor(
 }
 
 /**
- * Takes back the turns that some hosts had with these events, because they were cancelled or went to someone else. That's
- * worked out once it's saved, so two events that end at the same moment both count as gone.
+ * Takes back the turns that some hosts had with these events, because they were cancelled or went to someone else.
+ * That's worked out once it's saved, so two events that end at the same moment both count as gone.
  */
 export function takeTurnsBack(
   draft: Draft,

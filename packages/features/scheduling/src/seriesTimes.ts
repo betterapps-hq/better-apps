@@ -17,7 +17,7 @@ import {
 import type { SeriesRow } from "./schema.js"
 
 /** What a series has its dates by. */
-export type Plan = Pick<SeriesRow, "recurrence" | "startTime" | "timeZone" | "plannedUntil">
+export type Plan = Pick<SeriesRow, "recurrence" | "startTime" | "timeZone" | "excludedDates" | "plannedUntil">
 
 const firstDay = ({ startTime }: Plan) => startTime.slice(0, 10)
 
@@ -37,6 +37,19 @@ type Move = {
   /** The local time they start at, such as `18:00`. */
   time: string
   timeZone: string
+}
+
+/**
+ * The days that a series leaves out once its dates move. What's on the calendar moves as it is, so a gap in it moves
+ * too. Later dates aren't there yet, so for those a holiday stays the day it was.
+ */
+function moveExcluded({ excludedDates, recurrence, plannedUntil }: Plan, days: number): string[] | null {
+  if (excludedDates === null || days === 0) {
+    return excludedDates
+  }
+  const last = untilOf(ruleOf(recurrence)) ?? plannedUntil
+  const gaps = excludedDates.filter((date) => date <= last).map((date) => addDays(date, days))
+  return [...gaps, ...excludedDates.filter((date) => date > addDays(last, days))].sort()
 }
 
 /**
@@ -60,6 +73,7 @@ export function movePlan(plan: Plan, { from, days, time, timeZone }: Move): Plan
     recurrence: shifted,
     startTime: `${addDays(first.date, days)}T${time}`,
     timeZone,
+    excludedDates: moveExcluded(plan, days),
     plannedUntil: addDays(plan.plannedUntil, days)
   }
   if (until !== null) {
@@ -68,9 +82,9 @@ export function movePlan(plan: Plan, { from, days, time, timeZone }: Move): Plan
   if (countOf(rule) === null) {
     return moved
   }
-  // How many of them are left, counted at the new time, since a day can be without it.
+  // How many of them are left, counted at the new time, since a day can be without it. The days that are left out count.
   const left = plannedDates(
-    { ...moved, recurrence: withEnd(shifted, { until: moved.plannedUntil }) },
+    { ...moved, recurrence: withEnd(shifted, { until: moved.plannedUntil }), excludedDates: null },
     { most: Infinity }
   )
   return { ...moved, recurrence: withEnd(shifted, { count: Math.max(1, left.length) }) }

@@ -1,4 +1,4 @@
-// A class of a whole year with many people in it, on what Cloudflare D1's free plan allows per request.
+// A series of a whole year with many people in it, on what Cloudflare D1's free plan allows per request.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, guest, limitQueries, setup, stopTheClock } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
@@ -10,7 +10,7 @@ type Told = { bookingId: string; eventIds: string[] }
 
 const count = 45
 
-/** A class every week of a year, with 45 people in all of its dates. Two of them fit in a part. */
+/** A series every week of a year, with 45 people in all of its dates. Two of them fit in a part. */
 async function open() {
   const test = setup({ limits: { rowsPerChange: 104 } })
   const maya = test.as("maya")
@@ -38,7 +38,7 @@ async function open() {
   const counted = limitQueries(test.database, 50)
   const calls: Promise<unknown>[] = []
   const actor = { ...maya, waitUntil: (promise: Promise<unknown>) => void calls.push(promise) }
-  /** Changes the class, and leaves what doesn't fit in the request to a timer that fires each minute. */
+  /** Changes the series, and leaves what doesn't fit in the request to a timer that fires each minute. */
   const change = async (call: () => Promise<unknown>, type: string, meanwhile: () => Promise<unknown>) => {
     await counted(async () => {
       await call()
@@ -62,7 +62,7 @@ async function open() {
   return { test, ref, booked, actor, change }
 }
 
-describe("a class of a whole year", () => {
+describe("a series of a whole year", () => {
   it("moves, a part at a time, while people sign up and leave", async () => {
     const { test, ref, booked, actor, change } = await open()
     const leaving = booked.slice(-2)

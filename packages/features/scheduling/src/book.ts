@@ -15,7 +15,7 @@ import { type Draft } from "./change.js"
 import type { Config } from "./config.js"
 import { engineOf, isPresent, type Context, type Engine } from "./engine.js"
 import { SchedulingError } from "./errors.js"
-import { isOpenNow, readHosts, type OpenEventType } from "./eventTypes.js"
+import { readHosts, requireOpen, type OpenEventType } from "./eventTypes.js"
 import { freeRanges } from "./freeTimes.js"
 import { bookableAs, readHostDays, whereaboutsOf } from "./getAvailability.js"
 import { alwaysIn, sizeOf, teamOf, withHost } from "./hosting.js"
@@ -235,9 +235,7 @@ async function bookSlot(
       if (again) {
         return { loaded: again, overlaps: [] }
       }
-      if (!isOpenNow(opened, engine.now) || start <= engine.now.getTime()) {
-        refuse({ code: "CLOSED", message: "That time can't be booked now." })
-      }
+      requireOpen(opened, startTime, engine.now)
       await readNumbers(draft, [booker.userId, ...others].filter(isPresent))
       const place = await findPlace(draft)
       const joined = "joined" in place ? place.joined : null

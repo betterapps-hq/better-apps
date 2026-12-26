@@ -103,7 +103,7 @@ export type Draft = {
   /** What events, series and event types don't use any more. */
   unlinked: Unlinked[]
   /** Where people join, leave or wait, so a place can be free there for whoever is next. By their ids. */
-  waitedFor: { events: Map<string, LoadedEvent>; classes: Map<string, LoadedSeries> }
+  waitedFor: { events: Map<string, LoadedEvent>; series: Map<string, LoadedSeries> }
   /** Whether nobody did this, or core would credit it to whoever makes the change. */
   isNobodys: boolean
 }
@@ -139,7 +139,7 @@ export function newDraft(engine: Engine, by: Draft["by"] = { changedBy: "app", u
     taking: new Map(),
     resources: { rows: new Map(), days: new Map() },
     unlinked: [],
-    waitedFor: { events: new Map(), classes: new Map() },
+    waitedFor: { events: new Map(), series: new Map() },
     isNobodys: false
   }
 }
@@ -172,7 +172,9 @@ export function takeResources(draft: Draft, loaded: UsesResources, resourceIds: 
   draft.taking.set(loaded.event.id, { loaded, resourceIds: taking })
 }
 
-/** What a change can say of an event, apart from when it is and that it's on. Its resources have to be free for that. */
+/**
+ * What a change can say of an event, apart from when it is and that it's on. Its resources have to be free for that.
+ */
 type EventUpdate = Partial<Omit<EventRow, "status" | "startTime" | "endTime">> &
   Never<"startTime" | "endTime"> & { status?: "cancelled" }
 
@@ -225,7 +227,7 @@ export function changeBooking(draft: Draft, booking: BookingRow, update: Partial
 
 /**
  * Changes the rows of everyone in an event that some conditions find. Events that change in the same way share a
- * statement, so a class with a date each week is cancelled in as many as a call.
+ * statement, so a series with a date each week is cancelled in as many as a call.
  */
 export function changeForEveryone(
   draft: Draft,
@@ -289,7 +291,9 @@ export function claim(draft: Draft, model: string, where: Where[]): void {
   draft.claims.push({ model, where })
 }
 
-/** Takes some resources off an event, or what else has them. A year of dates that lose the same ones take one statement. */
+/**
+ * Takes some resources off an event, or what else has them. A year of dates that lose the same ones take one statement.
+ */
 export function unlink(
   { unlinked }: Draft,
   { model, field, id, resourceIds }: Omit<Unlinked, "ids"> & { id: string }

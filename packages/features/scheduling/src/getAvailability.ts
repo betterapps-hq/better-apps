@@ -16,12 +16,13 @@ import type { EventTypeTimesInput } from "./callInputs.js"
 import type { Config } from "./config.js"
 import { engineOf, findIn, membersAmong, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { forbid, notFound, refuseInput } from "./errors.js"
-import { isOpenNow, isStaffOf, openEventTypes, readHosts, type OpenEventType } from "./eventTypes.js"
+import { isStaffOf, openEventTypes, readHosts, whyNotOpenNow, type OpenEventType } from "./eventTypes.js"
 import { freeTimes, readFree, requireColleagues } from "./freeTimes.js"
 import { alwaysIn, longestAgo, sizeOf, teamOf, withHost } from "./hosting.js"
 import type { Parsed } from "./inputs.js"
 import { loadPeople, readDirectory, type BookedEvent } from "./load.js"
 import { minute } from "./localTime.js"
+import { notAllowed, refuse } from "./notice.js"
 import { holdWithout, hostIds } from "./places.js"
 import { intersect, isWithin, type Range } from "./ranges.js"
 import type { Slot } from "./records.js"
@@ -66,7 +67,7 @@ export async function readHostDays<Ref extends HostRef>(
 export function requireBooking(engine: Engine, { canBook }: Pick<OpenEventType, "canBook">): void {
   if (!canBook) {
     requireActor(engine)
-    forbid("You can't book this.")
+    refuse(notAllowed)
   }
 }
 
@@ -218,7 +219,7 @@ async function slotsToBook(
   { from, to, hostId, resourceIds, attendeeIds = [] }: Asked
 ): Promise<Slot[]> {
   const time = { start: from.getTime(), end: to.getTime() }
-  const open = opened.filter((eventType) => isOpenNow(eventType, engine.now))
+  const open = opened.filter((eventType) => whyNotOpenNow(eventType, engine.now) === null)
   // Each person's days are read once, also when they host several of these.
   const userIds = open.flatMap(({ hosts }) => hosts.map(({ userId }) => userId))
   const longest = Math.max(0, ...open.map(({ row }) => row.settings.durationMinutes))

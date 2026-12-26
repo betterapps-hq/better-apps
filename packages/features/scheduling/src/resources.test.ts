@@ -171,7 +171,7 @@ describe("a resource", () => {
     await test.goTo(at("2027-01-06T10:30"))
     expect(await refusal(remove())).toBe("CONFLICT")
     await test.goTo(at("2027-01-06T12:00"))
-    // Only the class itself has it now, for the dates that are still to come.
+    // Only the series itself has it now, for the dates that are still to come.
     expect(await whyNot(remove())).toMatchObject({ code: "CONFLICT", message: expect.stringContaining("series") })
     await test.goTo(at("2027-01-14T12:00"))
     await remove()
@@ -183,7 +183,7 @@ describe("a resource", () => {
     await checkEverything(test)
   })
 
-  it("can't be deleted between two dates of a class with no end", async () => {
+  it("can't be deleted between two dates of a series with no end", async () => {
     const app = setup({ limits: { daysPlannedAhead: 7 } }) as TestApp
     const { test, api, maya, ada, hallA, make } = await openClub(app)
     const recurrence = "FREQ=WEEKLY;INTERVAL=3"
@@ -242,7 +242,7 @@ describe("an event's resources", () => {
         paths: [[at(time).toISOString(), hallA]]
       })
     }
-    // One class can end when the next one starts.
+    // One event can end when the next one starts.
     await make("2027-01-05T09:00", [hallA])
     await make("2027-01-05T11:00", [hallA], {}, test.as("theo"))
     await make("2027-01-05T10:00", [], {}, test.as("theo"))
@@ -392,9 +392,9 @@ describe("an event's resources", () => {
   })
 })
 
-describe("a class with a hall", () => {
+describe("a series with a hall", () => {
   /** Epee on Tuesdays and Thursdays at ten, in Hall A. */
-  async function openClass(more: object = {}) {
+  async function openSeries(more: object = {}) {
     const club = await openClub()
     const { seriesId, ...made } = await club.make("2027-01-05T10:00", [club.hallA], {
       recurrence: "FREQ=WEEKLY;BYDAY=TU,TH;COUNT=6",
@@ -413,7 +413,7 @@ describe("a class with a hall", () => {
   }
 
   it("has it on every date, except one that's moved to another", async () => {
-    const { test, api, maya, seriesId, ids, hallA, hallB, halls, free, update } = await openClass()
+    const { test, api, maya, seriesId, ids, hallA, hallB, halls, free, update } = await openSeries()
     expect((await api.getSeries({ seriesId }, maya)).series.resourceIds).toEqual([hallA])
     expect(await halls()).toEqual(ids.map(() => hallA))
     await api.updateEvent({ eventId: ids[2]!, resourceIds: [hallB] }, maya)
@@ -421,7 +421,7 @@ describe("a class with a hall", () => {
     expect(await free([hallB], "2027-01-12")).toEqual(["08:00-10:00", "11:00-22:00"])
     expect(await free([hallA], "2027-01-14")).toEqual(["08:00-10:00", "11:00-22:00"])
     await test.forget()
-    // The class moves to no hall at all, and the date that was moved alone stays where it is.
+    // The series moves to no hall at all, and the date that was moved alone stays where it is.
     const { series, overlaps } = await update({ resourceIds: [], title: "Beginners" })
     expect([series.resourceIds, overlaps]).toEqual([[], []])
     expect(await halls()).toEqual(["", "", hallB, "", "", ""])
@@ -440,7 +440,7 @@ describe("a class with a hall", () => {
   })
 
   it("is refused with each date and hall that's taken, or goes ahead and says which", async () => {
-    const { test, api, theo, hallA, hallB, make, ids, dates, update } = await openClass()
+    const { test, api, theo, hallA, hallB, make, ids, dates, update } = await openSeries()
     const { event: a } = await make("2027-02-09T10:30", [hallA], {}, theo)
     const { event: b } = await make("2027-02-16T09:30", [hallB], {}, theo)
     const weekly = { recurrence: "FREQ=WEEKLY;COUNT=4", title: "Foil" }
@@ -460,7 +460,7 @@ describe("a class with a hall", () => {
       { resourceId: hallA, eventId: a.id, forEventId: foil[1]!.id },
       { resourceId: hallB, eventId: b.id, forEventId: foil[2]!.id }
     ])
-    // Moving the first class there is refused as well, by its own dates.
+    // Moving the first series there is refused as well, by its own dates.
     const { event: inTheWay } = await make("2027-01-14T12:30", [hallA], {}, theo)
     const twelve = { startTime: at("2027-01-05T12:00") }
     expect(await whyNot(update(twelve))).toMatchObject({ code: "TAKEN", paths: [[ids[3], hallA]] })
@@ -536,7 +536,7 @@ describe("a class with a hall", () => {
       ({ data }) => (data as { missingResources: unknown[] }).missingResources
     )
     expect(told).toEqual([{ eventId: added[0]!.id, resourceId: hallA }])
-    // The class still has both, so a host can give it back once it's free.
+    // The series still has both, so a host can give it back once it's free.
     await api.cancelEvent({ eventId: other.id }, theo)
     await api.updateEvent({ eventId: added[0]!.id, resourceIds: [hallA, hallB] }, maya)
     expect(await free([hallA], next!.toISOString().slice(0, 10))).toEqual(["08:00-10:00", "11:00-22:00"])
@@ -544,7 +544,7 @@ describe("a class with a hall", () => {
   })
 
   it("gives more dates its halls, and says when one of those is taken", async () => {
-    const { test, theo, hallA, make, dates, update } = await openClass()
+    const { test, theo, hallA, make, dates, update } = await openSeries()
     await make("2027-01-28T10:00", [hallA], {}, theo)
     const more = { recurrence: "FREQ=WEEKLY;BYDAY=TU,TH;COUNT=8" }
     expect(await whyNot(update(more))).toMatchObject({ code: "TAKEN", paths: [["2027-01-28T10:00:00.000Z", hallA]] })
@@ -556,7 +556,7 @@ describe("a class with a hall", () => {
   })
 
   it("frees its halls when it's cancelled, and only from there on", async () => {
-    const { api, maya, theo, seriesId, ids, hallA, make, free } = await openClass()
+    const { api, maya, theo, seriesId, ids, hallA, make, free } = await openSeries()
     await api.cancelSeries({ seriesId, fromEventId: ids[2]! }, maya)
     expect(await free([hallA], "2027-01-07")).toEqual(["08:00-10:00", "11:00-22:00"])
     expect(await free([hallA], "2027-01-12")).toEqual(["08:00-22:00"])
@@ -704,7 +704,7 @@ describe("booking a time with a room", () => {
     await checkEverything(test, { all: ids, over: ids })
   })
 
-  it("has one class at a time in it, and seats in what's there", async () => {
+  it("has one event at a time in it, and seats in what's there", async () => {
     const { test, maya, hallA, hallB, open, book, uses } = await openLessons({
       capacity: 2,
       hosts: hostedBy("maya", "theo"),
@@ -717,7 +717,7 @@ describe("booking a time with a room", () => {
     expect((await book("2027-01-05T10:00", as("Ben"))).events[0]!.id).toBe(first.events[0]!.id)
     expect(await open()).not.toContain(10)
     expect(await refusal(book("2027-01-05T10:00", as("Cat")))).toBe("FULL")
-    // A host who names the other hall gets a class of its own there, and then the seats in it.
+    // A host who names the other hall gets an event of its own there, and then the seats in it.
     const inB = { resourceIds: [hallB] }
     const forCat = { person: as("Cat"), name: undefined, email: undefined, ...inB }
     expect(await open(inB, test.as("ada"))).toContain(10)
@@ -754,7 +754,7 @@ describe("booking a time with a room", () => {
     await checkEverything(test, { all: new Set([about.eventId]), over: new Set([about.eventId]) })
   })
 
-  it("gives someone who moves out of a class an event with the same rooms", async () => {
+  it("gives someone who moves out of an event another one with the same rooms", async () => {
     const { api, hallA, open, book, uses, eventTypeId, theo, make } = await openLessons({ capacity: 3 })
     const ann = await book("2027-01-05T10:00", { name: "Ann", email: "ann@client.test" })
     await book("2027-01-05T10:00", { name: "Ben", email: "ben@client.test" })
@@ -767,7 +767,7 @@ describe("booking a time with a room", () => {
     const { events } = await api.rescheduleBooking({ ...about, startTime: at("2027-01-05T11:00") }, guest)
     expect(events[0]!.id).not.toBe(about.eventId)
     expect(await uses(events[0]!.id)).toEqual([hallA])
-    // Back to the class that still has the hall.
+    // Back to the event that still has the hall.
     const back = { ...about, eventId: events[0]!.id, startTime: at("2027-01-05T10:00") }
     expect((await api.rescheduleBooking(back, guest)).events[0]!.id).toBe(about.eventId)
     expect(eventTypeId).toBe(events[0]!.eventTypeId)
@@ -897,7 +897,7 @@ describe("asking when a room is free", () => {
     await make("2027-01-05T12:00", [hallB], {}, theo)
     expect(await free([hallA])).toEqual(["08:00-10:00", "11:00-22:00"])
     expect(await free([hallA, hallB])).toEqual(["08:00-10:00", "11:00-12:00", "13:00-22:00"])
-    // Maya works from nine to five, and Theo is where his classes are.
+    // Maya works from nine to five, and Theo is where his events are.
     expect(await free([hallA], undefined, { userIds: ["maya"] })).toEqual(["09:00-10:00", "11:00-17:00"])
     expect(await free([hallA], undefined, { userIds: ["maya", "theo"], durationMinutes: 120 })).toEqual([
       "13:00-15:00",

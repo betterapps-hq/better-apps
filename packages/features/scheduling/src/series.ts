@@ -28,21 +28,25 @@ import { setTimer } from "./timers.js"
 type NewSeries = Pick<
   SeriesRow,
   "orgId" | "eventTypeId" | "title" | "description" | "timeZone" | "bookedAsWhole" | "settings" | "data" | "createdBy"
-> & { recurrence: string; startTime: Date }
+> & { recurrence: string; startTime: Date; excludedDates: string[] | null }
 
 /** The last day that a series with no end has on the calendar now. */
 export const horizonOf = ({ config, now }: Engine, timeZone: string) =>
   addDays(dateAt(now.getTime(), timeZone), config.limits.daysPlannedAhead)
 
 /** Works out a series and its first dates from what someone typed, or refuses a rule that doesn't fit. */
-export function planSeries(engine: Engine, { recurrence, startTime, ...fields }: NewSeries) {
+export function planSeries(engine: Engine, { recurrence, startTime, excludedDates, ...fields }: NewSeries) {
   const read = readRule(recurrence)
   if ("problem" in read) {
     return refuseInput(read.problem, ["recurrence"])
   }
   const { timeZone } = fields
   const { datesPerSeries, daysPlannedAhead } = engine.config.limits
-  const repeat = { recurrence: writeRule(read.rule), startTime: localTimeAt(startTime, timeZone), timeZone }
+  const localStart = localTimeAt(startTime, timeZone)
+  if (excludedDates?.includes(localStart.slice(0, 10))) {
+    return refuseInput("The first date can't be left out. Start on a later one.", ["excludedDates"])
+  }
+  const repeat = { recurrence: writeRule(read.rule), startTime: localStart, timeZone, excludedDates }
   const [first] = plannedDates(repeat, { most: 1 })
   if (!first || first.date !== repeat.startTime.slice(0, 10)) {
     return refuseInput("The `recurrence` has to include the day of the `startTime`.", ["recurrence"])

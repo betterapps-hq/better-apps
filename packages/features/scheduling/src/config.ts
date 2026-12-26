@@ -38,6 +38,7 @@ const sharedSettings: Omit<Config["eventSettings"], "waitlist"> = {
   isPublic: false,
   hideHostEmail: false,
   showAttendees: false,
+  isLocationPublic: false,
   opensAt: null,
   closesAt: null
 }

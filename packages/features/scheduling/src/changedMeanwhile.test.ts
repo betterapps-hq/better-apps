@@ -1,5 +1,6 @@
-// A host changes a class while someone is joining it, or while another host changes it. The change is made before each read of the call in turn, up to the
-// moment it's saved, so there's no moment left where it could slip through.
+// A host changes an event or a series while someone is joining it, or while another host changes it. The change is made
+// before each read of the call in turn, up to the moment it's saved, so there's no moment left where it could slip
+// through.
 import { describe, expect, it } from "vite-plus/test"
 import {
   adminSeesAll,
@@ -23,13 +24,15 @@ const hostsOf = ({ hosts }: { hosts: readonly { userId: string }[] }) => hosts.m
 /** Someone who's booked at the front desk. */
 const forPerson = (name: string) => ({ person: { name, email: `${name.toLowerCase()}@client.test` } })
 
-/** Someone's class at ten that Ann hosts in hall A, with seats left, and a change that lands before one of the reads. */
-async function openClass(moment: number, settings: object = {}) {
+/**
+ * Someone's booking at ten that Ann hosts in hall A, with seats left, and a change that lands before one of the reads.
+ */
+async function openEvent(moment: number, settings: object = {}) {
   let read = 0
   let change: (() => Promise<unknown>) | null = null
   const onQuery = async (method: string) => {
     if (method === "batch") {
-      // Once it's saved, they were in the class before it changed, and go along with it.
+      // Once it's saved, they were in the event before it changed, and go along with it.
       change = null
     }
     read += Number(change !== null)
@@ -61,7 +64,7 @@ async function openClass(moment: number, settings: object = {}) {
     eventId,
     /** The first date of a booking, as it is now. */
     dateOf: async (bookingId: string) => (await api.getBooking({ bookingId }, ada)).events[0]!,
-    /** Does something while the class changes. `isMade` says whether the change was made before it was done. */
+    /** Does something while the event changes. `isMade` says whether the change was made before it was done. */
     during: async <Result>(changed: () => Promise<unknown>, call: () => Promise<Result>) => {
       let isMade = false
       change = async () => {
@@ -75,13 +78,13 @@ async function openClass(moment: number, settings: object = {}) {
   }
 }
 
-type Club = Awaited<ReturnType<typeof openClass>>
+type Club = Awaited<ReturnType<typeof openEvent>>
 
 /** Tries something with the change at each moment, until there are none left before it's saved. */
 async function atEachMoment(scene: (club: Club) => Promise<{ isMade: boolean }>, settings: object = {}) {
   let moment = 1
   for (let isMade = true; isMade; moment += 1) {
-    const club = await openClass(moment, settings)
+    const club = await openEvent(moment, settings)
     ;({ isMade } = await scene(club))
     expect(club.test.errors).toEqual([])
     await checkEverything(club.test)
@@ -90,7 +93,7 @@ async function atEachMoment(scene: (club: Club) => Promise<{ isMade: boolean }>,
   expect(moment).toBeGreaterThan(8)
 }
 
-describe("a class that repeats", () => {
+describe("a series", () => {
   it("has the hosts and the hall of the last of two changes, and nothing of the one before", async () => {
     await atEachMoment(async ({ test, api, ada, hallB, during }) => {
       const hallC = (await api.createResource({ orgId: "acme" })).resource.id
@@ -123,7 +126,7 @@ describe("a class that repeats", () => {
   })
 })
 
-describe("a class that changes while someone joins it", () => {
+describe("an event that changes while someone joins it", () => {
   const toHallB = ({ api, ada, eventId, hallB }: Club) => api.updateEvent({ eventId, resourceIds: [hallB] }, ada)
   const toCat = ({ api, ada, eventId }: Club) => api.updateEvent({ eventId, hosts: hostedBy("cat") }, ada)
 
@@ -155,7 +158,7 @@ describe("a class that changes while someone joins it", () => {
     }, weekly)
   })
 
-  it("never moves a booking to another host's class", async () => {
+  it("never moves a booking to another host's event", async () => {
     await atEachMoment(async (club) => {
       const { api, ada, eventTypeId, during, dateOf } = club
       const nine = at("2027-01-05T09:00")

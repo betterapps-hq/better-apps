@@ -89,6 +89,7 @@ type Seen<Filter> = boolean | Filter | readonly Filter[]
 export type EventFilter = {
   hostId?: OneOrMore<string>
   eventTypeId?: OneOrMore<string>
+  hasEventType?: boolean // what's booked from an event type, or with `false` what hosts made
   seriesId?: OneOrMore<string>
   resourceId?: OneOrMore<string>
   data?: Record<string, OneOrMore<string | number | boolean>>
@@ -127,6 +128,7 @@ type SharedDefaults = {
   disableCancelling?: boolean // false
   reminders?: readonly Reminder[] // none
   isPublic?: boolean // false
+  isLocationPublic?: boolean // false
   showAttendees?: boolean // false
   hideHostEmail?: boolean // false
 }
@@ -166,7 +168,7 @@ export type WeeklyHours = Partial<
 - **What someone sets wins over a default**, and `null` says "none" where the app has one, such as `maxPerDay: null`.
 - **A default is filled in when something is made.** Changing one leaves what's there as it was.
 - The other settings have no default: `title`, `description`, `hosts`, `resourceIds`, `scheduleId`, `data`, `opensAt`,
-  `closesAt`, `recurrence`, `bookedAsWhole`, `isPaused` and `isArchived`.
+  `closesAt`, `recurrence`, `excludedDates`, `bookedAsWhole`, `isPaused` and `isArchived`.
 
 ### Before hooks
 
@@ -256,7 +258,7 @@ export type SchedulingLimits = {
   needs no such limit, since [everyone in it moves at once](spec.md#big-changes).
 - **Inviting 100 people sends 100 messages**, and each takes two queries to send. They go out after the answer. On D1's
   free plan, which allows 50 queries a request, the rest wait for the next `app.deliverEvents()`. An app with bigger
-  classes runs it every minute, or uses D1's paid plan.
+  series runs it every minute, or uses D1's paid plan.
 
 Six numbers are fixed. Finding busy times quickly depends on the first two, and no app gains from changing the others:
 

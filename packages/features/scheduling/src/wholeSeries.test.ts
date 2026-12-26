@@ -1,4 +1,5 @@
-// A class that people sign up for as a whole: they get a place on all of its dates, and the class has one set of seats.
+// A series that people sign up for as a whole: they get a place on all of its dates, and the series has one set of
+// seats.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, guest, refusal, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
@@ -68,7 +69,7 @@ type Booked = Awaited<ReturnType<Awaited<ReturnType<typeof open>>["join"]>>
 const refOf = ({ booking, key }: Booked) => ({ bookingId: booking.id, key: key! })
 const idsOf = (events: readonly { id: string }[]) => events.map(({ id }) => id)
 
-describe("signing up for a whole class", () => {
+describe("signing up for a whole series", () => {
   it("gives a place on every date, with one booking and one message", async () => {
     const { test, seriesId, ids, join, seats, told } = await open()
     const booked = await join("Bo")
@@ -82,7 +83,7 @@ describe("signing up for a whole class", () => {
     await checkEverything(test)
   })
 
-  it("has one set of seats, and shows the class as full", async () => {
+  it("has one set of seats, and shows the series as full", async () => {
     const { test, maya, seriesId, ids, join, joinAs, seats } = await open()
     await Promise.all(["Ann", "Bo"].map(async (name) => join(name)))
     await joinAs("theo")
@@ -193,7 +194,7 @@ describe("signing up for a whole class", () => {
     await checkEverything(test)
   })
 
-  it("asks the app's rule about the class", async () => {
+  it("asks the app's rule about the series", async () => {
     const { test, seriesId, join } = await open({}, { canBook: ({ series }) => series?.title !== course.title })
     expect(await refusal(join("Bo"))).toBe("UNAUTHENTICATED")
     expect(await refusal(test.api.book({ seriesId }, test.as("theo")))).toBe("FORBIDDEN")
@@ -201,7 +202,7 @@ describe("signing up for a whole class", () => {
   })
 })
 
-describe("leaving a whole class", () => {
+describe("leaving a whole series", () => {
   it("gives up every date that's left, and the seat", async () => {
     const { test, join, has, seats, told } = await open()
     const booked = await join("Bo")
@@ -256,7 +257,7 @@ describe("leaving a whole class", () => {
   })
 })
 
-describe("inviting people to a whole class", () => {
+describe("inviting people to a whole series", () => {
   const people = [{ userId: "theo" }, { email: "ann@client.test" }]
 
   it("is for all of it, and a yes takes a seat", async () => {
@@ -328,7 +329,7 @@ describe("inviting people to a whole class", () => {
   })
 })
 
-describe("one date of a whole class", () => {
+describe("one date of a whole series", () => {
   it("can be said no to until it starts, and the place stays", async () => {
     const { test, maya, ids, joinAs, seats } = await open({ minimumCancellationNotice: 7 * 24 * 60 })
     const theo = test.as("theo")
@@ -363,7 +364,7 @@ describe("one date of a whole class", () => {
     await checkEverything(test)
   })
 
-  it("moves with everyone in the class, and whoever said no stays free", async () => {
+  it("moves with everyone in the series, and whoever said no stays free", async () => {
     const { test, maya, ids, join, joinAs, update } = await open()
     const theo = test.as("theo")
     const { booking } = await joinAs("theo")
@@ -383,7 +384,7 @@ describe("one date of a whole class", () => {
     await checkEverything(test)
   })
 
-  it("comes back with whoever is in the class then", async () => {
+  it("comes back with whoever is in the series then", async () => {
     const { test, maya, ids, join, joinAs, has, dates } = await open()
     const bo = await join("Bo")
     await joinAs("theo")
@@ -400,7 +401,7 @@ describe("one date of a whole class", () => {
     await checkEverything(test)
   })
 
-  it("keeps the settings that are about the class", async () => {
+  it("keeps the settings that are about the series", async () => {
     const { test, maya, ids, update } = await open()
     const wrong = async (input: object) => refusal(test.api.updateEvent({ eventId: ids[1]!, ...input }, maya))
     expect(await wrong({ capacity: 5 })).toBe("INVALID_INPUT")
@@ -455,7 +456,7 @@ describe("a list of bookings", () => {
     await checkEverything(asked.test)
   })
 
-  it("has everyone in the class, also on a date that's cancelled or over", async () => {
+  it("has everyone in the series, also on a date that's cancelled or over", async () => {
     const { test, maya, seriesId, ids, join } = await open()
     const bo = await join("Bo")
     await join("Ann")
@@ -470,7 +471,7 @@ describe("a list of bookings", () => {
       expect(await list("confirmed", about)).toEqual(["Ann", "Bo"])
       expect(await list("cancelled", about)).toEqual([])
     }
-    // Whoever leaves later keeps what they had on a date that's over, and isn't in the class.
+    // Whoever leaves later keeps what they had on a date that's over, and isn't in the series.
     vi.setSystemTime(at("2027-01-26T12:00"))
     await test.api.cancelBooking(refOf(bo), guest)
     for (const about of [
@@ -482,7 +483,7 @@ describe("a list of bookings", () => {
     }
   })
 
-  it("has everyone under cancelled when the class is", async () => {
+  it("has everyone under cancelled when the series is", async () => {
     const { test, maya, seriesId, join } = await open()
     await join("Bo")
     await test.api.cancelSeries({ seriesId }, maya)
@@ -492,7 +493,7 @@ describe("a list of bookings", () => {
   })
 })
 
-describe("changing a whole class", () => {
+describe("changing a whole series", () => {
   it("lets everyone leave until they say yes to the new time", async () => {
     const { test, ids, joinAs, update } = await open({ disableCancelling: true })
     const theo = test.as("theo")
@@ -567,7 +568,7 @@ describe("changing a whole class", () => {
     await checkEverything(test)
   })
 
-  it("does the same as time passes, in a class with no end", async () => {
+  it("does the same as time passes, in a series with no end", async () => {
     const { test, maya, ids, joinAs, dates } = await open(
       { recurrence: "FREQ=WEEKLY", closesAt: at("2027-06-01T00:00") },
       { limits: { daysPlannedAhead: 30, rowsPerChange: 4 } }
@@ -587,7 +588,7 @@ describe("changing a whole class", () => {
     }
   })
 
-  it("brings a class back that was cancelled, with everyone who was in it", async () => {
+  it("brings a series back that was cancelled, with everyone who was in it", async () => {
     const { test, maya, seriesId, ids, joinAs, seats } = await open()
     const { booking } = await joinAs("theo")
     await test.api.cancelSeries({ seriesId, reason: "Not enough people" }, maya)
@@ -622,7 +623,7 @@ describe("changing a whole class", () => {
   })
 })
 
-describe("asking to join a whole class", () => {
+describe("asking to join a whole series", () => {
   const asking = { requiresConfirmation: true, confirmWithin: 24 * 60 }
 
   it("takes one yes for all of it", async () => {
@@ -678,7 +679,7 @@ describe("asking to join a whole class", () => {
     expect((await join("Bo")).booking.answerBy).toEqual(course.startTime)
   })
 
-  it("stays open when a date moves or is cancelled, and ends with the class", async () => {
+  it("stays open when a date moves or is cancelled, and ends with the series", async () => {
     const { test, maya, ids, join, update, has, toldAll } = await open({ ...asking, confirmWithin: 6 * 24 * 60 })
     const booked = await join("Bo")
     await test.api.updateEvent({ eventId: ids[1]!, startTime: at("2027-01-19T18:00") }, maya)

@@ -45,7 +45,7 @@ import {
   type EventRow
 } from "./schema.js"
 import { firstStatus, toPlaceStatus } from "./views.js"
-import { hopeful, isHopeful, noLonger } from "./wholeClass.js"
+import { hopeful, isHopeful, noLonger } from "./wholeSeries.js"
 
 /** What a change to a series still has to do for the people in its dates. It's kept as JSON between two parts. */
 export type Reach = {
@@ -54,9 +54,9 @@ export type Reach = {
   seriesId: string
   by: Draft["by"]
   reason: string | null
-  /** Whether the class is booked as a whole, so a change to its dates says nothing about who's in it. */
+  /** Whether the series is booked as a whole, so a change to its dates says nothing about who's in it. */
   isWhole: boolean
-  /** The dates it got, which everyone in a class that's booked as a whole gets too. */
+  /** The dates it got, which everyone in a series that's booked as a whole gets too. */
   added: string[]
   /** The dates that have another time now, also the cancelled ones. */
   moved: string[]
@@ -82,7 +82,7 @@ const partsAhead = 20
 type Part = { part: AttendeeRow[]; next: Pick<Reach, "after" | "ahead"> | null }
 
 /**
- * Reads the next bookings of a class that's booked as a whole, with their places in some dates. Its bookings say who's
+ * Reads the next bookings of a series that's booked as a whole, with their places in some dates. Its bookings say who's
  * in it, and they're far fewer than their places.
  */
 async function readMembers(
@@ -230,7 +230,9 @@ function bringPeople(draft: Draft, places: readonly OnDate[], { isWhole, reason,
   }
 }
 
-/** Lets the requests in dates that moved wait for their part. A host has agreed to all of them, so none runs out now. */
+/**
+ * Lets the requests in dates that moved wait for their part. A host has agreed to all of them, so none runs out now.
+ */
 function keepRequests(draft: Draft, eventIds: readonly string[]): void {
   for (const eventId of eventIds) {
     changeForEveryone(draft, eventId, {
@@ -242,7 +244,7 @@ function keepRequests(draft: Draft, eventIds: readonly string[]): void {
 }
 
 /**
- * Frees people when dates of a class that's booked as a whole were cancelled. They're still in the class, and whoever
+ * Frees people when dates of a series that's booked as a whole were cancelled. They're still in the series, and whoever
  * asked to join still waits, unless nothing is left to join.
  */
 function freeMembers(draft: Draft, places: readonly OnDate[], { reason, by, isOver }: Reach): void {
@@ -347,10 +349,10 @@ function tell(draft: Draft, { after }: Reach, { type, data }: Reach["messages"][
   }
 }
 
-/** What someone starts with on a date that's added, unless they have a place in the class. */
+/** What someone starts with on a date that's added, unless they have a place in the series. */
 const statusOnNew = { invited: "invited", offered: "waitlisted", waitlisted: "waitlisted" } as const
 
-/** Gives the next people in a class that's booked as a whole a place on the dates it got. */
+/** Gives the next people in a series that's booked as a whole a place on the dates it got. */
 async function addPeople(
   draft: Draft,
   reach: Reach,

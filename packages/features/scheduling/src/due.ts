@@ -11,8 +11,8 @@ import { watch } from "./places.js"
 import type { Reminder } from "./records.js"
 import { eventModel, type EventRow } from "./schema.js"
 import { momentOfReminder, nextDue, sendWhenDue } from "./timers.js"
-import { closeClass, closeDates, endWaiting, tellWhoWaited } from "./waitlist.js"
-import { endMember } from "./wholeClass.js"
+import { closeSeries, closeDates, endWaiting, tellWhoWaited } from "./waitlist.js"
+import { endMember } from "./wholeSeries.js"
 
 /** Sends an event's reminders that are due, closes its waitlist when that's due, and sets the timer for what's next. */
 export async function runTimer(engine: Engine, { eventId, dueAt }: SchedulingEventData["event.due"]): Promise<void> {
@@ -86,9 +86,9 @@ export async function continueWaitlist(engine: Engine, on: SchedulingEventData["
       if (loaded?.series.status !== "scheduled" || !loaded.crowd) {
         return
       }
-      draft.waitedFor.classes.set(on.seriesId, loaded)
+      draft.waitedFor.series.set(on.seriesId, loaded)
       if (loaded.crowd.late > 0) {
-        await closeClass(draft, loaded)
+        await closeSeries(draft, loaded)
       }
       return
     }
