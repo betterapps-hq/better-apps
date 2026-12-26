@@ -1,8 +1,17 @@
 # Change Log - @better-apps/anchors
 
-<!-- This log was last generated on Sat, 26 Dec 2026 19:46:20 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 26 Dec 2026 22:47:00 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.4.0
+
+Sat, 26 Dec 2026 22:47:00 GMT
+
+### Minor changes
+
+- `resolveAnchor` and `useAnchorPosition` take a record with one `anchor` of `{ kind, value, version }`, or `null`
+  without one, as comments answer it. Its type is `Anchor` (ajcraswell@gmail.com)
 
 ## 0.3.12
 
