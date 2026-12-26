@@ -461,6 +461,18 @@ describe("a list about something that's named", () => {
     expect((await test.api.listEvents({ seriesId: own, orgId: "acme" }, guest)).events).toHaveLength(3)
   })
 
+  it("says whether someone can make events in the organization that it shows", async () => {
+    const { test, own, alone } = await open()
+    const canCreate = async (as: object, input: object = {}) => (await test.api.listEvents(input, as)).canCreate
+    expect([await canCreate(test.as("gus")), await canCreate(test.as("gus"), { seriesId: own })]).toEqual([true, false])
+    expect([await canCreate(test.as("maya")), await canCreate(test.as("maya"), { seriesId: own })]).toEqual([
+      true,
+      true
+    ])
+    expect(await canCreate(test.as("maya"), { seriesId: alone })).toBe(false)
+    expect(await canCreate(test.as("hal"), { seriesId: alone })).toBe(true)
+  })
+
   it("does so for bookings, by their event, series, event type or room", async () => {
     const { test, alone } = await open()
     const hal = test.as("hal")

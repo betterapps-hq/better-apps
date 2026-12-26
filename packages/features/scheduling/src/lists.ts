@@ -164,11 +164,15 @@ async function withOrgOfNamed<Input extends ListInput>({ db }: Engine, input: In
   return orgId === undefined || another !== undefined ? input : { ...input, orgId }
 }
 
-/** A visitor can look at what an organization has for everyone, and has nothing of their own. */
-function requireSomewhere(engine: Engine, asked: Searched): void {
-  if (!engine.trusted && asked.orgId === undefined && !namedIn(asked)) {
+/**
+ * The same for events and series. A visitor can look at what an organization has for everyone, and has nothing of their
+ * own.
+ */
+async function withOrg<Input extends Searched>(engine: Engine, input: Input): Promise<Input> {
+  if (!engine.trusted && input.orgId === undefined && !namedIn(input)) {
     requireActor(engine)
   }
+  return withOrgOfNamed(engine, input)
 }
 
 export type EventPage = {
@@ -180,12 +184,9 @@ export type EventPage = {
 
 export async function listEvents(config: Config, context: Context, asked: Parsed<"listEvents">): Promise<EventPage> {
   const engine = engineOf(config, context)
-  requireSomewhere(engine, asked)
-  const [input, canCreate] = await Promise.all([
-    withOrgOfNamed(engine, asked),
-    canCreateEvent(engine, asked.orgId ?? orgOf(engine.actor))
-  ])
+  const input = await withOrg(engine, asked)
   const { status = ["scheduled"], orgId } = input
+  const canCreate = await canCreateEvent(engine, orgId ?? orgOf(engine.actor))
   const filters = whereOf(filterOf(input), "event")
   if (!filters || status.length === 0) {
     return { events: [], canCreate, cursor: null }
@@ -218,8 +219,7 @@ export type SeriesPage = { series: (EventSeries & { viewer: Viewer })[]; cursor:
  */
 export async function listSeries(config: Config, context: Context, asked: Parsed<"listSeries">): Promise<SeriesPage> {
   const engine = engineOf(config, context)
-  requireSomewhere(engine, asked)
-  const input = await withOrgOfNamed(engine, asked)
+  const input = await withOrg(engine, asked)
   const { status = ["scheduled"], orgId, to } = input
   const filters = whereOf(filterOf(input), "series")
   if (!filters || status.length === 0) {
