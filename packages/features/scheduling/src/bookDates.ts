@@ -30,7 +30,6 @@ import { giveTurns, hostIds } from "./places.js"
 import { isWithin, overlaps, type Range } from "./ranges.js"
 import type { Overlap } from "./records.js"
 import { plannedDates, withEnd } from "./recurrence.js"
-import { endInTheWay } from "./requests.js"
 import { issuesOf, type InTheWay } from "./resourceDays.js"
 import { eventModel, type EventRow } from "./schema.js"
 import { findShared, hasSame, isInWindow, isStillWanted, roomIn, type Shared } from "./seats.js"
@@ -155,16 +154,19 @@ type Outlook = {
 }
 
 async function readOutlook(
-  { engine, resources: known }: Draft,
+  draft: Draft,
   slot: WantedSlot,
   datesIn: (timeZone: string) => number[]
 ): Promise<{ team: Team<PickedHost>; outlook: Outlook; whole: Range }> {
+  const { engine, resources: known } = draft
   const { opened, wanted, hostId, resourceIds, isByStaff, isOver, attendeeIds } = slot
   const { row } = opened
   const first = slot.startTime.getTime()
   const length = row.settings.durationMinutes * minute
   const time = { start: first, end: first + length }
-  const hosts = await readHostDays(engine, { orgId: row.orgId, hosts: await readHosts(engine, [row.id]) }, time)
+  const hosts = await readHostDays(engine, { orgId: row.orgId, hosts: await readHosts(engine, [row.id]) }, time, {
+    draft
+  })
   const everyone = teamOf(row.settings.availabilityMethod, hosts)
   const team = hostId === undefined ? everyone : withHost(everyone, hostId)
   const zoneOf = ({ schedule }: PickedHost) => schedule?.timeZone ?? wanted.booker.timeZone ?? "UTC"
@@ -179,7 +181,7 @@ async function readOutlook(
   const whole = { start: first, end: Math.max(first, ...zones.map((timeZone) => datesIn(timeZone).at(-1)!)) + length }
   const whereabouts = whereaboutsOf(opened, resourceIds)
   const [freeOf, placesOf] = await Promise.all([
-    readFree(engine, attendeeIds, whole),
+    readFree(engine, attendeeIds, whole, draft),
     isOver ? () => anywhere : readPlaces(engine, [whereabouts], whole, known)
   ])
   const bookable = bookableAs(row, placesOf(whereabouts))
@@ -387,7 +389,7 @@ function lookFor(draft: Draft, slot: WantedSlot, datesIn: (timeZone: string) => 
     }
     const known = new Set(draft.numbers.keys())
     const userIds = unread.map(({ userId }) => userId)
-    const daysOf = await readDays(engine, userIds, whole)
+    const daysOf = await readDays(engine, userIds, whole, { draft })
     for (const host of unread) {
       Object.assign(host, daysOf(host.userId))
       isCurrent.set(host, known.has(host.userId))
@@ -485,10 +487,9 @@ async function settle(
     }
     const plan = whyNot ? refuse(whyNot) : requireDates(draft.engine, slot, found)
     const toMake = plan.dates.filter(({ refusal, shared }) => refusal === null && !shared)
-    const busy = toMake.map(({ start, end }) => withBreaks(start, end, settings))
     rush.before = new Set(plan.hosts.map(({ userId }) => userId))
     if (toMake.length === 0 || plan.hosts.every(looking.isCurrent)) {
-      const joined = (await endInTheWay(draft, plan.hosts, busy)) ? await loadJoined(draft.engine, plan, slot) : null
+      const joined = await loadJoined(draft.engine, plan, slot)
       if (joined) {
         return { plan, joined }
       }

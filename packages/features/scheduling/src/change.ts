@@ -3,6 +3,7 @@ import { toJson } from "./config.js"
 import type { Engine } from "./engine.js"
 import type { LoadedEvent, LoadedSeries } from "./load.js"
 import { pagesOf } from "./pagesOf.js"
+import type { Range } from "./ranges.js"
 import type { EndingRule } from "./records.js"
 import type { KnownResources } from "./resourceDays.js"
 import {
@@ -63,6 +64,20 @@ export type UsesResources = Pick<LoadedEvent, "event" | "resourceIds">
 /** Some resources that several events don't use any more, or several of what else has them. */
 type Unlinked = { model: string; field: string; ids: Set<string>; resourceIds: readonly string[] }
 
+/** A row whose time to answer is up, and that still says it keeps someone busy. */
+export type RanOut = Pick<AttendeeRow, "userId" | "eventId" | "busyFrom" | "busyTo">
+
+/**
+ * What a change read of when people are busy. It's only kept for those whose number was read before, so nothing that
+ * changes later is missed.
+ */
+export type KnownDays = {
+  /** The last number each person has, counting the ones this change takes. */
+  numbers: Map<string, number>
+  /** The requests that nobody answered in time, around a stretch of time, for each person. */
+  ranOut: Map<string, { time: Range; rows: readonly RanOut[] }>
+}
+
 /** Something nobody else may have, such as a number. When someone took it first, a change is worked out again. */
 type Claim = { model: string; where: Where[] }
 
@@ -70,7 +85,7 @@ type Claim = { model: string; where: Where[] }
  * A change, put together in memory and saved in one batch: its rows, its log and its messages. It changes the rows it's
  * given, so what's read from them afterwards is what will be saved.
  */
-export type Draft = {
+export type Draft = KnownDays & {
   engine: Engine
   by: { changedBy: ChangedBy; userId: string | null }
   created: Map<string, Set<AnyRow>>
@@ -85,10 +100,10 @@ export type Draft = {
   claims: Claim[]
   /** The rows that what this change saves points to, and that someone could delete meanwhile. */
   needs: { model: string; id: string }[]
-  /** The last number each person has, counting the ones this change takes. */
-  numbers: Map<string, number>
   /** The people whose number this change took. */
   numbered: Set<string>
+  /** The people whose time was only held, and is theirs for longer now. `numberKept` takes a number for them. */
+  kept: Set<string>
   /** The events, series and resources that this change took a number of. */
   counted: Set<string>
   /** The dates of a series that move, end or come back, also when only their end moves. */
@@ -133,7 +148,9 @@ export function newDraft(engine: Engine, by: Draft["by"] = { changedBy: "app", u
     claims: [],
     needs: [],
     numbers: new Map(),
+    ranOut: new Map(),
     numbered: new Set(),
+    kept: new Set(),
     counted: new Set(),
     redated: new Set(),
     taking: new Map(),
@@ -217,8 +234,22 @@ export function changeSeries(draft: Draft, series: SeriesRow, update: Partial<Se
   change(draft, seriesModel, series, { ...update, updatedAt: draft.engine.now })
 }
 
-export function changePlace(draft: Draft, row: AttendeeRow, update: PlaceUpdate): void {
+/**
+ * Changes a row of someone in an event. When their time was only held until a moment, and is theirs for longer now, that
+ * takes a number, like a time that's new to them. Someone else can count on it being free from that moment on.
+ */
+export function changeHeld(draft: Draft, row: AttendeeRow, update: Partial<AttendeeRow>): void {
+  const { userId, busyFrom, answerBy } = { ...row, ...update }
+  const isNew = draft.created.get(attendeeModel)?.has(row) === true
+  const wasHeld = !isNew && row.busyFrom !== null && row.answerBy !== null
+  if (wasHeld && userId !== null && busyFrom !== null && (answerBy === null || answerBy > row.answerBy!)) {
+    draft.kept.add(userId)
+  }
   change(draft, attendeeModel, row, { ...update, updatedAt: draft.engine.now })
+}
+
+export function changePlace(draft: Draft, row: AttendeeRow, update: PlaceUpdate): void {
+  changeHeld(draft, row, update)
 }
 
 export function changeBooking(draft: Draft, booking: BookingRow, update: Partial<BookingRow>): void {

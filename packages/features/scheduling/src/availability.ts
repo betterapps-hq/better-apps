@@ -1,4 +1,4 @@
-import type { UsesResources } from "./change.js"
+import type { KnownDays, UsesResources } from "./change.js"
 import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
 import { byTurn, everyoneIn, type Team } from "./hosting.js"
 import { openRanges, originOf, slotStarts } from "./hours.js"
@@ -37,8 +37,6 @@ type BusyRow = Pick<AttendeeRow, (typeof busyFields)[number]>
 export type HostDays = {
   /** Events they host or said yes to. */
   rows: BusyRow[]
-  /** Requests that nobody answered in time, whose timer hasn't run yet. They don't keep anyone busy. */
-  ranOut: BusyRow[]
   /** What the app says they're busy with. */
   outside: Range[]
   /** All of it, in as few ranges as possible. */
@@ -220,14 +218,21 @@ export type OwnTime = Pick<EventRow, "id" | "startTime" | "endTime"> & {
   newHostIds?: readonly string[]
 }
 
-/** What some people have on around a stretch of time, in as many queries for one of them as for fifty. */
+/** What reading someone's days leaves out, and the change that reads them. */
+export type Reading = { leaveOut?: readonly OwnTime[] | undefined; draft?: KnownDays | undefined }
+
+/**
+ * What some people have on around a stretch of time, in as many queries for one of them as for fifty. A change passes
+ * itself, so it doesn't have to look for the requests that ran out again.
+ */
 export async function readDays(
   engine: Engine,
   userIds: readonly string[],
   asked: Range,
-  leaveOut: readonly OwnTime[] = []
+  { leaveOut = [], draft }: Reading = {}
 ): Promise<(userId: string) => HostDays> {
   const ids = unique(userIds)
+  const numbered = ids.filter((userId) => draft?.numbers.has(userId))
   const window = { start: asked.start - margin, end: asked.end + margin }
   const [rows, outside] = await Promise.all([
     findIn<BusyRow>(
@@ -256,13 +261,16 @@ export async function readDays(
       .map(({ startTime, endTime }) => ({ start: startTime.getTime(), end: endTime.getTime() }))
   const ownIds = new Set<string | null>(leaveOut.map(({ id }) => id))
   const [rowsOf, outsideOf] = [byUser(rows), byUser(outside)]
+  for (const userId of numbered) {
+    const ranOut = (rowsOf.get(userId) ?? []).filter((row) => hasRunOut(row, engine.now))
+    draft?.ranOut.set(userId, { time: asked, rows: ranOut })
+  }
   return (userId) => {
-    const found = (rowsOf.get(userId) ?? []).filter(({ eventId }) => !ownIds.has(eventId))
-    const theirs = found.filter((row) => !hasRunOut(row, engine.now))
-    const ranOut = found.filter((row) => hasRunOut(row, engine.now))
+    // A request that nobody answered in time doesn't keep anyone busy, also before its timer has run.
+    const theirs = (rowsOf.get(userId) ?? []).filter((row) => !ownIds.has(row.eventId) && !hasRunOut(row, engine.now))
     const others = (outsideOf.get(userId) ?? []).flatMap((one) => subtract([one], ownOf(userId)))
     const busy = merge([...theirs.map(busyRange).filter(isPresent), ...others])
-    return { rows: theirs, ranOut, outside: others, busy }
+    return { rows: theirs, outside: others, busy }
   }
 }
 
@@ -275,7 +283,7 @@ export const busyRange = ({ busyFrom, busyTo }: Busy): Range | null =>
   busyFrom && busyTo ? { start: busyFrom.getTime(), end: busyTo.getTime() } : null
 
 /** The rows that keep someone busy in a stretch of time. */
-export const rowsInTheWay = <Row extends Busy>(rows: readonly Row[], time: Range): Row[] =>
+const rowsInTheWay = <Row extends Busy>(rows: readonly Row[], time: Range): Row[] =>
   rows.filter((row) => {
     const busy = busyRange(row)
     return busy !== null && overlaps(busy, time)
