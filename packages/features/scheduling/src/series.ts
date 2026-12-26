@@ -28,7 +28,15 @@ import { setTimer } from "./timers.js"
 /** What a series is made from. Its first date starts at `startTime`. */
 type NewSeries = Pick<
   SeriesRow,
-  "orgId" | "eventTypeId" | "title" | "description" | "timeZone" | "bookedAsWhole" | "settings" | "data" | "createdBy"
+  | "orgId"
+  | "eventTypeId"
+  | "title"
+  | "description"
+  | "timeZone"
+  | "bookedAsWhole"
+  | "settings"
+  | "metadata"
+  | "createdBy"
 > & { recurrence: string; startTime: Date; excludedDates: string[] | null }
 
 /** The last day that a series with no end has on the calendar now. */
@@ -82,7 +90,7 @@ export function addDates(
 ): LoadedEvent[] {
   const { id: seriesId, settings, ...series } = loaded.series
   const { durationMinutes, ...own } = settings
-  const { orgId, eventTypeId, title, description, timeZone, data, createdBy } = series
+  const { orgId, eventTypeId, title, description, timeZone, metadata, createdBy } = series
   return planned.map(({ startTime }, index) => {
     const date = addEvent(
       draft,
@@ -92,7 +100,7 @@ export function addDates(
         title,
         description,
         timeZone,
-        data,
+        metadata,
         createdBy,
         settings: own,
         startTime,

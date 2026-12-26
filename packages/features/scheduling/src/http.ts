@@ -8,7 +8,7 @@ const list = {
   limit: "number",
   mine: "boolean",
   hasEventType: "boolean",
-  data: "json",
+  metadata: "json",
   hostId: "list",
   eventTypeId: "list",
   seriesId: "list",

@@ -5,11 +5,11 @@ only see what [the rules](spec.md#the-apps-rules) allow by default.
 
 ## An example
 
-A studio with its own data, rules, defaults and limits:
+A studio with its own metadata, rules, defaults and limits:
 
 ```ts
 export const appScheduling = scheduling({
-  data: { event: z.object({ level: z.string() }) },
+  metadata: { event: z.object({ level: z.string() }) },
   additionalFields: z.object({ phone: z.string().optional() }),
   canManage: ({ actor }) => actor.roles.includes("manager"),
   canViewBooking: ({ actor }) => actor.roles.includes("manager"),
@@ -36,7 +36,7 @@ import type { Actor, Share, StandardSchemaV1 } from "better-apps"
 /** How scheduling is set up in an app. */
 export type SchedulingOptions = {
   /** What the app keeps with each of these, checked by its own schemas. A series uses the `event` one. */
-  data?: { eventType?: DataSchema; event?: DataSchema }
+  metadata?: { eventType?: DataSchema; event?: DataSchema }
   /** The questions someone answers when they book. */
   additionalFields?: DataSchema
 
@@ -72,7 +72,7 @@ export type SchedulingOptions = {
 ```
 
 - **The records**, such as `Booking` and `EventType`, are those in [what comes back](api.md#what-comes-back), with the
-  app's own `data` and `additionalFields` typed from its schemas. So are those in a filter.
+  app's own `metadata` and `additionalFields` typed from its schemas. So are those in a filter.
 - Every optional field also takes `undefined`, which is left out here.
 
 ### What the rules get
@@ -92,7 +92,7 @@ export type EventFilter = {
   hasEventType?: boolean // what's booked from an event type, or with `false` what hosts made
   seriesId?: OneOrMore<string>
   resourceId?: OneOrMore<string>
-  data?: Record<string, OneOrMore<string | number | boolean>>
+  metadata?: Record<string, OneOrMore<string | number | boolean>>
 }
 export type BookingFilter = EventFilter & {
   additionalFields?: Record<string, OneOrMore<string | number | boolean>>
@@ -167,8 +167,8 @@ export type WeeklyHours = Partial<
 
 - **What someone sets wins over a default**, and `null` says "none" where the app has one, such as `maxPerDay: null`.
 - **A default is filled in when something is made.** Changing one leaves what's there as it was.
-- The other settings have no default: `title`, `description`, `hosts`, `resourceIds`, `scheduleId`, `data`, `opensAt`,
-  `closesAt`, `recurrence`, `excludedDates`, `bookedAsWhole`, `isPaused` and `isArchived`.
+- The other settings have no default: `title`, `description`, `hosts`, `resourceIds`, `scheduleId`, `metadata`,
+  `opensAt`, `closesAt`, `recurrence`, `excludedDates`, `bookedAsWhole`, `isPaused` and `isArchived`.
 
 ### Before hooks
 

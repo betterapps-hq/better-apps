@@ -119,12 +119,15 @@ async function readEveryone(engine: Engine, loaded: LoadedEvent, isEnding = fals
   return isLeftOut && isStillOpen(as(loaded, maker)) ? [maker, ...people] : people
 }
 
-type EventFields = Pick<EventRow, "title" | "description" | "timeZone" | "data" | "startTime" | "endTime" | "status"> &
+type EventFields = Pick<
+  EventRow,
+  "title" | "description" | "timeZone" | "metadata" | "startTime" | "endTime" | "status"
+> &
   EventSettings
 
 const fieldsOf = (event: EventRow): EventFields => {
-  const { title, description, timeZone, data, startTime, endTime, status, settings } = event
-  return { ...settings, title, description, timeZone, data, startTime, endTime, status }
+  const { title, description, timeZone, metadata, startTime, endTime, status, settings } = event
+  return { ...settings, title, description, timeZone, metadata, startTime, endTime, status }
 }
 
 /** Who's added to an event and who's taken off, by their user ids. */
@@ -179,7 +182,7 @@ export async function updateEvent(
   const work = async (draft: Draft, opened: OpenEvent, input: Parsed<"updateEvent">) => {
     const { loaded } = opened
     const { event } = loaded
-    const { eventId: _, reason = null, status, startTime, durationMinutes, hosts, data, ...rest } = input
+    const { eventId: _, reason = null, status, startTime, durationMinutes, hosts, metadata, ...rest } = input
     const { resourceIds = loaded.resourceIds, allowConflicts, ...others } = rest
     const isWhole = isInWhole(loaded)
     if (isWhole) {
@@ -208,7 +211,7 @@ export async function updateEvent(
       timeZone,
       startTime: start,
       endTime: new Date(start.getTime() + length),
-      data: data === undefined ? undefined : keptData(config.options.data?.event, data, "data")
+      metadata: metadata === undefined ? undefined : keptData(config.options.metadata?.event, metadata, "metadata")
     })
     const { previousLocation, ...times } = {
       previousStartTime: event.startTime,
@@ -343,8 +346,9 @@ export async function updateEvent(
     return [...(await readOverlaps(engine, [{ event, time }], days)), ...taken]
   }
   const check = async (input: typeof asked) => {
-    const data = input.data === undefined ? null : await checkData(config.options.data?.event, input.data, "data")
-    return { ...input, data: data ?? undefined }
+    const metadata =
+      input.metadata === undefined ? null : await checkData(config.options.metadata?.event, input.metadata, "metadata")
+    return { ...input, metadata: metadata ?? undefined }
   }
   return changeOpened(engine, "updateEvent", asked, config.inputs.updateEvent, work, check)
 }

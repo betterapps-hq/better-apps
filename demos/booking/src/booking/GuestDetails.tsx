@@ -31,7 +31,7 @@ const route = getRouteApi("/book/$org/$slug")
 
 /** Who a time is for, the last step of booking it. */
 export function GuestDetails({ eventType, times, startTime, occurrences }: GuestDetailsProps) {
-  const { title, hosts, availabilityMethod, requiresConfirmation, data } = eventType
+  const { title, hosts, availabilityMethod, requiresConfirmation, metadata } = eventType
   const { timeZone, book, writeError } = times
   const { org } = route.useParams()
   const { via } = route.useSearch()
@@ -127,7 +127,7 @@ export function GuestDetails({ eventType, times, startTime, occurrences }: Guest
                   />
                 )}
               </form.AppField>
-              {data.canAddFiles && (
+              {metadata.canAddFiles && (
                 <section className="stack gap-3" aria-label="Files">
                   <div className="row">
                     <div className="grow">

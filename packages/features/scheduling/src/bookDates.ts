@@ -516,7 +516,7 @@ async function makeDates(draft: Draft, slot: WantedSlot, { hosts, timeZone, date
     timeZone,
     bookedAsWhole: false,
     settings: { ...settingsOf(row.settings), durationMinutes },
-    data: null,
+    metadata: null,
     createdBy: null,
     recurrence: ruleOf(slot),
     excludedDates: null,

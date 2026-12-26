@@ -146,7 +146,7 @@ type EventTypeInput<Time> = {
   hideHostEmail?: boolean | undefined
 }
 
-export type CreateEventTypeInput<Data = { data?: Record<string, unknown> }, Time = When> = EventTypeInput<Time> &
+export type CreateEventTypeInput<Data = { metadata?: Record<string, unknown> }, Time = When> = EventTypeInput<Time> &
   Data & {
     /** Which organization it's for. Only for the app's own server code. */
     orgId?: string | null | undefined
@@ -158,7 +158,7 @@ export type EventTypeRef = {
   eventTypeId: string
 }
 
-export type UpdateEventTypeInput<Data = { data?: Record<string, unknown> }, Time = When> = EventTypeRef & {
+export type UpdateEventTypeInput<Data = { metadata?: Record<string, unknown> }, Time = When> = EventTypeRef & {
   /** Whether it takes no new bookings and is out of the list. What's booked stays. */
   isArchived?: boolean | undefined
 } & Partial<EventTypeInput<Time> & Data>
@@ -521,7 +521,7 @@ export type SeriesRef = {
 }
 
 /** An event for people to sign up for. Whoever makes it hosts it, unless `hosts` names others. */
-export type CreateEventInput<Data = { data?: Record<string, unknown> }, Time = When> = EventInput<Time> &
+export type CreateEventInput<Data = { metadata?: Record<string, unknown> }, Time = When> = EventInput<Time> &
   Data & {
     /** Repeats it by an `RRULE`, such as `FREQ=WEEKLY;BYDAY=TU,TH;COUNT=16`. Each date is an event of its own. */
     recurrence?: string | undefined
@@ -536,14 +536,14 @@ export type CreateEventInput<Data = { data?: Record<string, unknown> }, Time = W
     orgId?: string | null | undefined
   }
 
-export type UpdateEventInput<Data = { data?: Record<string, unknown> }, Time = When> = EventRef & {
+export type UpdateEventInput<Data = { metadata?: Record<string, unknown> }, Time = When> = EventRef & {
   /** Brings back a cancelled event. */
   status?: "scheduled" | undefined
   /** Why, for the people in it to read. */
   reason?: string | undefined
 } & Partial<EventInput<Time> & Data>
 
-export type UpdateSeriesInput<Data = { data?: Record<string, unknown> }, Time = When> = SeriesRef & {
+export type UpdateSeriesInput<Data = { metadata?: Record<string, unknown> }, Time = When> = SeriesRef & {
   /** The id of the first date to change, with the later ones. Every date that's ahead, unless it's given. */
   fromEventId?: string | undefined
   /**
@@ -695,8 +695,8 @@ type ListInput<Data extends MaybeSchema> = PageInput & {
   to?: When | undefined
   /** Text in the title or description. For bookings, it's text in a name or an email address. */
   search?: string | undefined
-  /** Only what has these values in the app's own `data`, such as `{ "level": "beginner" }`. */
-  data?: DataFilter<Data> | undefined
+  /** Only what has these values in the app's own `metadata`, such as `{ "level": "beginner" }`. */
+  metadata?: DataFilter<Data> | undefined
   /** Only what one of these people hosts. */
   hostId?: OneOrMore<string> | undefined
   /** Only what's booked from one of these event types. */
@@ -743,7 +743,7 @@ export type ListBookingsInput<
    * invitations that still wait for an answer.
    */
   answer?: OneOrMore<Answer> | "none" | undefined
-  /** Only bookings with these values in their `additionalFields`, as with `data`. */
+  /** Only bookings with these values in their `additionalFields`, as with `metadata`. */
   additionalFields?: DataFilter<Fields> | undefined
 }
 
