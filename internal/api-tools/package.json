@@ -4,12 +4,20 @@
   "type": "module",
   "scripts": {
     "api:check": "node src/reports.ts",
-    "api:update": "node src/reports.ts --update"
+    "api:update": "node src/reports.ts --update",
+    "test": "vp test run",
+    "test:coverage": "vp test run --coverage"
   },
   "devDependencies": {
+    "@better-apps/scheduling": "workspace:*",
     "@microsoft/api-extractor": "^7.61.1",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "24.19.5",
-    "typescript": "catalog:"
+    "@vitest/coverage-v8": "catalog:",
+    "better-apps": "workspace:*",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:",
+    "zod": "^4.6.7"
   }
 }

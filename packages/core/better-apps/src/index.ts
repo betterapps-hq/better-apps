@@ -60,7 +60,16 @@ export type { ActionHttp, FeatureHttp, QueryKind } from "./http.js"
 export type { BetterAppsOptions } from "./options.js"
 export type { DeliverOptions, DeliveryReport, ErrorContext } from "./outbox.js"
 export { guestCookie, type GuestCookieOptions } from "./guest.js"
-export { defineRoute, type RouteContext, type RouteDefinition, type RouteMethod } from "./route.js"
+export {
+  defineRoute,
+  type RouteAnswer,
+  type RouteBody,
+  type RouteContext,
+  type RouteDefinition,
+  type RouteDocs,
+  type RouteField,
+  type RouteMethod
+} from "./route.js"
 export type {
   DatabaseSchema,
   FeatureSchema,

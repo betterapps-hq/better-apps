@@ -2,6 +2,7 @@ import { globSync, readFileSync, mkdirSync, readdirSync, writeFileSync } from "n
 import { dirname, resolve, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 import { Extractor, ExtractorConfig, ExtractorLogLevel } from "@microsoft/api-extractor"
+import { writeSpecs } from "./openapi/specs.ts"
 
 const root = fileURLToPath(new URL("../../../", import.meta.url))
 const isUpdate = process.argv.includes("--update")
@@ -157,6 +158,10 @@ for (const file of readdirSync(reportFolder).filter((file) => file.endsWith(".ap
 writeFileSync(resolve(modelFolder, "index.json"), JSON.stringify(models, null, 2) + "\n")
 if (models.length === 0) {
   throw new Error("No public typed entry points discovered")
+}
+for (const problem of writeSpecs({ root, folder: reportFolder, isUpdate })) {
+  process.stderr.write(`${problem}\n`)
+  hasErrors = true
 }
 if (hasErrors) {
   process.stderr.write(

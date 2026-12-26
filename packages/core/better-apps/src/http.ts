@@ -126,14 +126,26 @@ async function readBody(request: Request, limit: number): Promise<string> {
   return new TextDecoder().decode(body)
 }
 
+const notJson = () =>
+  new BetterAppsError("UNSUPPORTED_MEDIA_TYPE", "Send the input as application/json.", { status: 415 })
+
 async function readJson(request: Request, limit: number): Promise<unknown> {
-  // Requiring JSON keeps cross-site forms from calling actions, since browsers preflight JSON requests.
-  if (!/^application\/json\b/i.test(request.headers.get("content-type") ?? "")) {
-    throw new BetterAppsError("UNSUPPORTED_MEDIA_TYPE", "Send the input as application/json.", { status: 415 })
+  // Requiring JSON keeps cross-site forms from calling actions, since browsers preflight JSON requests. They preflight
+  // every method here but `POST`, so another one may leave out a body it has nothing to say in, and its type.
+  const type = request.headers.get("content-type")
+  const mayBeEmpty = type === null && request.method !== "POST"
+  if (!mayBeEmpty && !/^application\/json\b/i.test(type ?? "")) {
+    throw notJson()
   }
   const body = await readBody(request, limit)
+  if (body.trim() === "") {
+    return undefined
+  }
+  if (mayBeEmpty) {
+    throw notJson()
+  }
   try {
-    return body.trim() === "" ? undefined : JSON.parse(body)
+    return JSON.parse(body)
   } catch (error) {
     throw new BetterAppsError("INVALID_INPUT", "The request body isn't valid JSON.", { cause: error })
   }

@@ -145,6 +145,19 @@ describe("an action with an http", () => {
     expect((await app.handler(form)).status).toBe(415)
   })
 
+  it("takes a write without a body, except a POST that another site could send", async () => {
+    const { app, send } = setup()
+    const cancelled = await send("PUT", "/events/e1/cancellation")
+    expect([cancelled.status, await cancelled.json()]).toEqual([200, { input: { eventId: "e1" } }])
+    expect((await send("POST", "/events")).status).toBe(415)
+    const untyped = new Request("https://app.test/api/apps/events/events/e1/cancellation", {
+      method: "PUT",
+      body: new TextEncoder().encode('{"reason":"Snow"}')
+    })
+    expect(untyped.headers.get("content-type")).toBeNull()
+    expect((await app.handler(untyped)).status).toBe(415)
+  })
+
   it("answers 201 with where to find what it made, and 204 for nothing", async () => {
     const { send } = setup()
     const made = await send("POST", "/events", { id: "a/1" }, { "idempotency-key": "7d1f" })

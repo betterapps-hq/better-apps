@@ -263,7 +263,7 @@ export const events = defineFeature({ id: "events", http: eventsHttp, actions: {
   starts with `:` is a field of the input.
 - **`GET` and `DELETE` take the rest of their input from the query, and the others from a JSON body.** An address only
   carries text, so `query` names the fields that aren't: `number`, `boolean`, `list`, sent by repeating the field, and
-  `json`. Dates travel as ISO text.
+  `json`. Dates travel as ISO text. A `PUT` or `PATCH` with nothing for its body can leave it out.
 - **`headers` are fields that travel in a header**, as the header's name by field. Use them for secrets, since an
   address ends up in logs and in the browser's history. A request that sends one anywhere else gets 400.
 - **`created` is where to read what a call made**, filled in from its output. The call then answers 201 with that
@@ -274,6 +274,35 @@ export const events = defineFeature({ id: "events", http: eventsHttp, actions: {
 - `app.api` and the client call the action by its name, whatever its address.
 - Creating the app fails for two actions with the same method and path, a list that names an action browsers can't call,
   a field in two places, and a `created` where no `GET` answers.
+
+### Describing calls
+
+The doc comment on a call says what it's for and which errors it answers with. Editors show it on `app.api` and on the
+client, and it's what a call's OpenAPI spec is made from:
+
+```ts
+export const events = defineFeature({
+  id: "events",
+  http: eventsHttp,
+  actions: {
+    /**
+     * Cancels an event for everyone in it.
+     *
+     * It can still be read, with the reason.
+     * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
+     * @throws CLOSED It has started.
+     */
+    cancel: defineAction({ input: cancelInput, handler: cancelEvent })
+  }
+})
+```
+
+- The first paragraph is one sentence about what the call does. Details go in the next ones.
+- A `@throws` names one of the feature's error codes, and says when it comes. Its status comes from the feature's error
+  class. What core answers for any call, such as `INVALID_INPUT` for input that doesn't fit, needs no line.
+- What a call takes comes from its `input` schema, with the doc comments of its type's fields, and what it answers comes
+  from the type its handler returns. A field that only the app's server can send, such as an `orgId`, is left out when
+  its schema has `.meta({ serverOnly: true })`. The handler still has to refuse it.
 
 ## Routes
 
@@ -325,6 +354,9 @@ const links = defineFeature({
   they're delivered, in the same `waitUntil`. Route events have no actor or author, since reading the visitor costs a
   lookup. Events not yet written when the handler throws are dropped.
 - A `BetterAppsError` answers as actions' errors do. Any other error answers 500 and goes to `onError`.
+- A route's doc comment says what it's for and what it throws, [as on an action](#describing-calls). Its `docs` say what
+  it takes and answers, since the handler reads the request by itself: its `params` in the path, `query`, `headers`,
+  `bearer` token, `body` and `answers` by status. They describe the route and check nothing.
 - Creating the app fails for a malformed path, one that could match an action's address, or two routes with the same
   method and path.
 - Frameworks route paths outside the base path to `app.handler` the way they route the base path, such as with a

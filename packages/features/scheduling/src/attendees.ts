@@ -224,6 +224,7 @@ export type AttendeePage<AdditionalFields = unknown> = {
   attendees: Attendee<AdditionalFields>[]
   /** For hosts and managers, on the first page. */
   counts: AttendeeCounts | null
+  /** Asks for the next page. `null` on the last one. */
   cursor: string | null
 }
 
@@ -234,6 +235,7 @@ export type SeriesAttendeePage<AdditionalFields = unknown> = {
   attendees: Attendee<AdditionalFields>[]
   /** On the first page. Whether people came is about one date. */
   counts: SeriesAttendeeCounts | null
+  /** Asks for the next page. `null` on the last one. */
   cursor: string | null
 }
 

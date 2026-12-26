@@ -492,9 +492,7 @@ export interface IdentityUser {
     emailVerified?: boolean | undefined;
     // (undocumented)
     id: string;
-    // (undocumented)
     image?: string | null | undefined;
-    // (undocumented)
     name: string | null;
 }
 
@@ -571,6 +569,23 @@ export interface RoleMembers {
 }
 
 // @public
+export interface RouteAnswer {
+    // (undocumented)
+    body?: RouteBody | undefined;
+    // (undocumented)
+    description: string;
+    headers?: Readonly<Record<string, string>> | undefined;
+}
+
+// @public
+export interface RouteBody {
+    // (undocumented)
+    description?: string | undefined;
+    schema?: StandardSchemaV1 | undefined;
+    type: string;
+}
+
+// @public
 export interface RouteContext {
     db: DatabaseAdapter;
     emit(type: string, data: unknown, options?: EmitOptions): void;
@@ -590,10 +605,33 @@ export interface RouteContext {
 // @public
 export interface RouteDefinition {
     // (undocumented)
+    docs?: RouteDocs | undefined;
+    // (undocumented)
     handler(context: RouteContext): Response | Promise<Response>;
     // (undocumented)
     method: RouteMethod;
     path: string;
+}
+
+// @public
+export interface RouteDocs {
+    answers: Readonly<Record<number, RouteAnswer>>;
+    bearer?: string | undefined;
+    // (undocumented)
+    body?: RouteBody | undefined;
+    // (undocumented)
+    headers?: Readonly<Record<string, RouteField>> | undefined;
+    params?: Readonly<Record<string, RouteField>> | undefined;
+    // (undocumented)
+    query?: Readonly<Record<string, RouteField>> | undefined;
+}
+
+// @public
+export interface RouteField {
+    // (undocumented)
+    description: string;
+    required?: boolean | undefined;
+    schema?: StandardSchemaV1 | undefined;
 }
 
 // @public
