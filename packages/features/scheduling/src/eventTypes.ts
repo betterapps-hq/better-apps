@@ -308,7 +308,7 @@ async function canCreateIn(engine: Engine, orgId: string): Promise<boolean> {
     orgId,
     title: "",
     settings: config.eventTypeSettings,
-    data: config.options.data?.eventType ? {} : null,
+    metadata: config.options.metadata?.eventType ? {} : null,
     createdBy: actor.userId,
     archivedAt: null,
     lastNumber: 0,
@@ -472,13 +472,13 @@ function typeSettings(before: EventTypeSettings, changed: SettingsInput<EventTyp
 }
 
 /** Checks what the app keeps with it by the app's own schema, before the hook gets it. */
-async function checkOwn<Input extends { data?: unknown }>({ options }: Config, input: Input): Promise<Input> {
-  return { ...input, data: (await checkData(options.data?.eventType, input.data, "data")) ?? undefined }
+async function checkOwn<Input extends { metadata?: unknown }>({ options }: Config, input: Input): Promise<Input> {
+  return { ...input, metadata: (await checkData(options.metadata?.eventType, input.metadata, "metadata")) ?? undefined }
 }
 
 function prepare(
   engine: Engine,
-  { title, hosts, data, orgId, scheduleId = null, resourceIds = [], ...settings }: Parsed<"createEventType">,
+  { title, hosts, metadata, orgId, scheduleId = null, resourceIds = [], ...settings }: Parsed<"createEventType">,
   actor: Actor | null
 ): { row: EventTypeRow; hosts: EventTypeHostRow[]; resourceIds: readonly string[] } {
   const { config, now } = engine
@@ -488,7 +488,7 @@ function prepare(
     title,
     scheduleId,
     settings: typeSettings(config.eventTypeSettings, settings),
-    data: keptData(config.options.data?.eventType, data, "data"),
+    metadata: keptData(config.options.metadata?.eventType, metadata, "metadata"),
     createdBy: actor?.userId ?? null,
     archivedAt: null,
     lastNumber: 0,
@@ -604,7 +604,7 @@ export async function updateEventType(
     return opened
   }
   const before = await open()
-  const checked = asked.data === undefined ? asked : await checkOwn(config, asked)
+  const checked = asked.metadata === undefined ? asked : await checkOwn(config, asked)
   const input = await runHook(engine, "updateEventType", checked, config.inputs.updateEventType, {
     eventType: before.record
   })
@@ -612,7 +612,7 @@ export async function updateEventType(
     engine,
     async (draft) => {
       const opened = await open()
-      const { eventTypeId: _, hosts: named, title, data, isArchived, scheduleId, resourceIds, ...settings } = input
+      const { eventTypeId: _, hosts: named, title, metadata, isArchived, scheduleId, resourceIds, ...settings } = input
       const row = { ...opened.row }
       const hosts = named?.map((host) => hostRow(engine, row, host)) ?? opened.hosts
       const archivedAt = isArchived ? (row.archivedAt ?? engine.now) : null
@@ -620,7 +620,8 @@ export async function updateEventType(
         title: title ?? row.title,
         scheduleId: scheduleId === undefined ? row.scheduleId : scheduleId,
         settings: typeSettings(row.settings, settings),
-        data: data === undefined ? row.data : keptData(config.options.data?.eventType, data, "data"),
+        metadata:
+          metadata === undefined ? row.metadata : keptData(config.options.metadata?.eventType, metadata, "metadata"),
         archivedAt: isArchived === undefined ? row.archivedAt : archivedAt
       }
       const directory = named ? await readDirectory(engine, idsOf(hosts)) : noDirectory

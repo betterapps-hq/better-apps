@@ -215,21 +215,24 @@ export type SchedulingCalls<
   Fields extends MaybeSchema = MaybeSchema
 > = {
   listEventTypes: Call<ListEventTypesInput | undefined, EventTypePage<TypeData>>
-  createEventType: Call<CreateEventTypeInput<DataInput<TypeData, "data">>, { eventType: EventType<DataOf<TypeData>> }>
+  createEventType: Call<
+    CreateEventTypeInput<DataInput<TypeData, "metadata">>,
+    { eventType: EventType<DataOf<TypeData>> }
+  >
   getEventType: Call<EventTypeRef, EventTypeAnswer<TypeData>>
-  updateEventType: Call<UpdateEventTypeInput<DataInput<TypeData, "data">>, EventTypeAnswer<TypeData>>
+  updateEventType: Call<UpdateEventTypeInput<DataInput<TypeData, "metadata">>, EventTypeAnswer<TypeData>>
   getAvailability: Call<GetAvailabilityInput, { slots: Slot[] }>
   listEvents: Call<ListEventsInput<Data> | undefined, EventPage<Data, Fields>>
-  createEvent: Call<CreateEventInput<DataInput<Data, "data">>, CreateEventAnswer<Data, Fields>>
+  createEvent: Call<CreateEventInput<DataInput<Data, "metadata">>, CreateEventAnswer<Data, Fields>>
   getEvent: Call<EventRef, EventAnswer<Data, Fields>>
-  updateEvent: Call<UpdateEventInput<DataInput<Data, "data">>, UpdateEventAnswer<Data, Fields>>
+  updateEvent: Call<UpdateEventInput<DataInput<Data, "metadata">>, UpdateEventAnswer<Data, Fields>>
   cancelEvent: Call<CancelEventInput, EventAnswer<Data, Fields>>
   invite: Call<InviteInput, InviteAnswer<Fields>>
   listAttendees: Call<ListAttendeesInput, AttendeePage<DataOf<Fields>>>
   markAttendance: Call<MarkAttendanceInput, { attendees: Attendee<DataOf<Fields>>[] }>
   listSeries: Call<ListSeriesInput<Data> | undefined, SeriesPage<Data>>
   getSeries: Call<SeriesRef, SeriesAnswer<Data>>
-  updateSeries: Call<UpdateSeriesInput<DataInput<Data, "data">>, UpdateSeriesAnswer<Data>>
+  updateSeries: Call<UpdateSeriesInput<DataInput<Data, "metadata">>, UpdateSeriesAnswer<Data>>
   cancelSeries: Call<CancelSeriesInput, SeriesAnswer<Data>>
   inviteToSeries: Call<InviteToSeriesInput, InviteAnswer<Fields>>
   listSeriesAttendees: Call<ListSeriesAttendeesInput, SeriesAttendeePage<DataOf<Fields>>>

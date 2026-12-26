@@ -96,7 +96,7 @@ Besides ids, dates and [settings](spec.md#settings):
 | Record               | Has                                                                                                                                                                                                                                                                                                                                                                                       |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `slot`               | `startTime`, `endTime`, and for an event type its `eventTypeId` and `seatsLeft`                                                                                                                                                                                                                                                                                                           |
-| `event`              | `orgId`, `status`, `reason`, `endedBy`, `startTime`, `endTime`, `originalStartTime`, `timeZone`, `sequence`, `updatedAt`, `hosts`, `seatsLeft`, `coming`, `waitlisted`, `seriesId`, `bookedAsWhole`, `data`, and the [`booking`](spec.md#finding-events) that made it                                                                                                                     |
+| `event`              | `orgId`, `status`, `reason`, `endedBy`, `startTime`, `endTime`, `originalStartTime`, `timeZone`, `sequence`, `updatedAt`, `hosts`, `seatsLeft`, `coming`, `waitlisted`, `seriesId`, `bookedAsWhole`, `metadata`, and the [`booking`](spec.md#finding-events) that made it                                                                                                                 |
 | `series`             | `orgId`, `status`, `recurrence`, `excludedDates`, `startTime`, `timeZone`, `updatedAt`, `firstStartTime`, `lastStartTime`, `bookedAsWhole`, and `seatsLeft` and `waitlisted` when it is                                                                                                                                                                                                   |
 | `resource`           | `orgId` and `scheduleId`                                                                                                                                                                                                                                                                                                                                                                  |
 | `booking`            | `orgId`, `status`, `userId`, `name`, `email`, `timeZone`, `isInvited`, `invitationComment`, `requestId`, `additionalFields`, `updatedAt`, and, for a series booked as a whole, `waitlistPosition`, `answerBy`, `reason` and `endedBy`                                                                                                                                                     |
@@ -194,7 +194,7 @@ which. The rest is in `data`, made of the records above:
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `booking`  | Everything in the record                                                                                                                                                                                                                                                                         |
 | `events`   | Each of a booking's events, with `canReschedule` and `canCancel` for whoever booked, so an email knows which links to show                                                                                                                                                                       |
-| `event`    | Everything in the record, its `booking` included, with its `title`, `description`, `location`, `resourceIds`, `eventTypeId`, `seriesId` and `data`, and all its `hosts` with their addresses, whatever `hideHostEmail` says                                                                      |
+| `event`    | Everything in the record, its `booking` included, with its `title`, `description`, `location`, `resourceIds`, `eventTypeId`, `seriesId` and `metadata`, and all its `hosts` with their addresses, whatever `hideHostEmail` says                                                                  |
 | `series`   | Everything in the record, and its `hosts` in the same way                                                                                                                                                                                                                                        |
 | `people`   | Everyone to tell besides the hosts, each with a `bookingId`, `userId`, `name`, `email`, `timeZone`, `status`, `additionalFields`, `canReschedule` and `canCancel`, and in a message about a series the `eventIds` of their dates. For a call someone booked, that's them and whoever was invited |
 | `schedule` | `userId`, or `null` and the `orgId` for a location's, `name`, `timeZone`, `hours`, `overrides`, `maxPerDay` and `isDefault`                                                                                                                                                                      |
@@ -257,8 +257,8 @@ The answers here are shortened.
   browser's history. The app's own link can carry it [after a `#`](spec.md#people-without-an-account).
 - **Cancelling isn't a `DELETE`.** The booking can still be read, with its reason.
 - A `GET` takes its input from the address, such as `?userIds=ada&userIds=grace&from=2027-01-05T00:00:00Z`, or
-  `?search=pottery&data={"level":"beginner"}`, URL-encoded. The latest first is `?sort=startTime&direction=desc`, and
-  whoever hasn't answered an invitation is `?status=invited&answer=none`.
+  `?search=pottery&metadata={"level":"beginner"}`, URL-encoded. The latest first is `?sort=startTime&direction=desc`,
+  and whoever hasn't answered an invitation is `?status=invited&answer=none`.
 - **A name or email someone searches for does end up in those logs**, with `listBookings`, `listAttendees` or
   `listSeriesAttendees`. An app that can't have that searches from its own server code, with `app.api` and the
   `request`.
@@ -309,7 +309,7 @@ and [how rows are found](../../../adapters/database-drizzle/README.md#behavior) 
 export const schedulingHttp = {
   getEvent: { method: "GET", path: "/events/:eventId" },
   getBooking: { method: "GET", path: "/bookings/:bookingId", headers: { key: "booking-key" } },
-  listEvents: { method: "GET", path: "/events", query: { mine: "boolean", limit: "number", data: "json" } },
+  listEvents: { method: "GET", path: "/events", query: { mine: "boolean", limit: "number", metadata: "json" } },
   getAvailability: {
     method: "GET",
     path: "/availability",
@@ -342,27 +342,27 @@ export const schedulingHttp = {
 - **`client.scheduling.getEvent({ eventId })` and the hooks look the same as in the other features.** Only what travels
   is different.
 - A `GET` or `DELETE` takes its input from the address, and the others from JSON. An address carries only text, and a
-  schema can check a value but not say which type it wants. So `query` names the inputs that aren't text. `data` then
-  keeps its numbers, and its yes and no, and a search for `2027` stays text.
+  schema can check a value but not say which type it wants. So `query` names the inputs that aren't text. `metadata`
+  then keeps its numbers, and its yes and no, and a search for `2027` stays text.
 - `created` answers 201 with `Location`, filled in from the output. A call that returns nothing answers 204.
 - **Every answer to a call in the list has `Cache-Control: private, no-store`**, so a shared cache never gives one
   person's answer to another.
 - `client()` in `@better-apps/tanstack-start` runs on the server, so it reads each feature's `http` from the app and
   needs nothing passed.
 
-**2. Finding rows by a value inside a `json` column**, such as `{ field: "data", path: "level", value: "beginner" }`. A
-booking's `additionalFields` are found the same way.
+**2. Finding rows by a value inside a `json` column**, such as
+`{ field: "metadata", path: "level", value: "beginner" }`. A booking's `additionalFields` are found the same way.
 
 **3. Text search without D1's limit.** `LIKE` takes a pattern of at most 50 bytes on D1, so pasting a long email address
 failed there. On SQLite, `contains` compares with `instr` instead.
 
-**4. A condition on the row that another one points to.** To find bookings by their event's `data`, or by their series,
-a list has a condition such as this one, which becomes a part of the same query:
+**4. A condition on the row that another one points to.** To find bookings by their event's `metadata`, or by their
+series, a list has a condition such as this one, which becomes a part of the same query:
 
 ```ts
 {
   field: "eventId",
-  matches: [{ field: "data", path: "studio", operator: "in", value: ["downtown"] }]
+  matches: [{ field: "metadata", path: "studio", operator: "in", value: ["downtown"] }]
 }
 ```
 

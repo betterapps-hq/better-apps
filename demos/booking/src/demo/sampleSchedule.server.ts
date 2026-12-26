@@ -61,7 +61,7 @@ export async function addSampleSchedule(orgId: string, actorOf: (host: sample.Ho
         bufferAfter: 10,
         ...settings,
         hosts: hosts.map((host) => ({ userId: actorOf(host).userId })),
-        data: { canAddFiles }
+        metadata: { canAddFiles }
       },
       // The list has the newest first.
       options(actorOf("ada"), addMinutes(opened, index))
@@ -143,7 +143,7 @@ export async function addSampleSchedule(orgId: string, actorOf: (host: sample.Ho
         location: entry.location,
         isLocationPublic: true,
         isPublic: true,
-        data: { question: entry.question }
+        metadata: { question: entry.question }
       },
       options(host, opened)
     )

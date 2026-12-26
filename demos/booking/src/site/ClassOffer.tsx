@@ -10,7 +10,7 @@ import type { OfferedClass } from "./site.functions"
 
 /** A class to sign up for, with when it is and what's left. */
 export function ClassOffer({ series, org }: { series: OfferedClass; org: string }) {
-  const { id, title, location, bookedAsWhole, seatsLeft, data, viewer } = series
+  const { id, title, location, bookedAsWhole, seatsLeft, metadata, viewer } = series
   const { timeZone: ownZone } = useGuestTimeZone()
   const { firstStartTime, lastStartTime, startTime, durationMinutes, timeZone } = series
   const zone = timeZone === ownZone ? "" : ` in ${timeZoneName(timeZone)}`
@@ -34,7 +34,7 @@ export function ClassOffer({ series, org }: { series: OfferedClass; org: string 
         size="sm"
         nativeButton={false}
         aria-labelledby={`join-${id} class-${id}`}
-        render={<Link to="/book/$org/$slug" params={{ org, slug: data?.slug ?? "" }} />}
+        render={<Link to="/book/$org/$slug" params={{ org, slug: metadata?.slug ?? "" }} />}
       >
         {viewer.canBook ? "Sign up" : whenClosed}
       </Button>

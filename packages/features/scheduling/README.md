@@ -304,7 +304,7 @@ An app without rooms can ignore all of this. [Resources](docs/spec.md#resources)
 - An event can also be changed as itself, such as its place, with `updateEvent` and `cancelEvent`. `updateEvent` with
   `status: "scheduled"` brings back a cancelled one.
 - `listEvents`, `listSeries` and `listBookings` find them by time, host, event type, status, text, or the app's own
-  data.
+  `metadata`.
 - `book` with an `idempotencyKey` can be sent twice and books once. The hooks do that by themselves.
 
 ### When a host has to confirm
@@ -362,9 +362,9 @@ function BookCall({ eventTypeId, month }: BookCallProps) {
 | `useBooking({ bookingId, key? })`                                                    | `booking`, `events` and `viewer`                                        | `reschedule`, `requestReschedule`, `update`, `cancel`, `confirm`, `decline` and `answer` |
 | `useBookings({ from?, to?, search?, status?, … })`                                   | `bookings`, a page at a time                                            | `confirm`, `decline`, `promote` and `cancel`                                             |
 | `useEvent(eventId)`                                                                  | `event` and `viewer`                                                    | `book`, `invite`, `update` and `cancel`                                                  |
-| `useEvents({ from?, to?, search?, data?, … })`                                       | `events`, all of them with `from` and `to`, and `canCreate`             | `create`, `update` and `cancel`                                                          |
+| `useEvents({ from?, to?, search?, metadata?, … })`                                   | `events`, all of them with `from` and `to`, and `canCreate`             | `create`, `update` and `cancel`                                                          |
 | `useSeries(seriesId)`                                                                | `series` and `viewer`                                                   | `book`, `invite`, `addAttendees`, `update` and `cancel`                                  |
-| `useSeriesList({ from?, to?, search?, data?, … })`                                   | `series`, a page at a time                                              | `update` and `cancel`                                                                    |
+| `useSeriesList({ from?, to?, search?, metadata?, … })`                               | `series`, a page at a time                                              | `update` and `cancel`                                                                    |
 | `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })`          | `attendees`, a page at a time, and `counts`                             | `mark` and `promote`                                                                     |
 | `useAttendees({ seriesId }, { status?, answer?, search? })`                          | The same, for a series booked as a whole                                | `promote`                                                                                |
 | `useEventType(eventTypeId)`                                                          | `eventType` and `viewer`                                                | `update`                                                                                 |
@@ -401,14 +401,14 @@ All of these are optional. [Options](docs/options.md) has the type of everything
 `canView` and `canViewBooking` can answer with a filter in place of yes or no, such as `{ hostId: teamOf(actor) }` for a
 team lead who sees their team's bookings, so the database finds only those.
 
-`data` has schemas for what the app keeps with an `eventType` and an `event`, `defaults` has what a new event type or
-event starts with, and `limits` the most of everything.
+`metadata` has schemas for what the app keeps with an `eventType` and an `event`, `defaults` has what a new event type
+or event starts with, and `limits` the most of everything.
 
 ### Checks before a call
 
 `hooks.before` has one for every call that changes something, and for `getAvailability`. It returns the input, changed
-or not, or throws to refuse. It gets `data` and `additionalFields` as your schemas returned them, and what it makes of
-them is saved without going through the schemas again:
+or not, or throws to refuse. It gets `metadata` and `additionalFields` as your schemas returned them, and what it makes
+of them is saved without going through the schemas again:
 
 ```ts
 scheduling({

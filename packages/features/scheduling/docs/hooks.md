@@ -22,9 +22,9 @@ export const { useAvailability, useBooking, useBookings, useEvent, useEvents } =
 | `useBooking({ bookingId, key? })`                                                                                                         | `booking`, `events`, `viewer`                                                             | `reschedule`, `requestReschedule`, `update`, `cancel`, `confirm`, `decline`, `promote`, `answer` |
 | `useBookings({ search?, status?, hostId?, direction?, … })`                                                                               | `bookings` with their `events` and `viewer`, a page at a time                             | `confirm`, `decline`, `cancel`                                                                   |
 | `useEvent(eventId)`                                                                                                                       | `event`, `viewer`                                                                         | `book`, `update`, `cancel`, `invite`                                                             |
-| `useEvents({ from?, to?, search?, data?, seriesId?, … })`                                                                                 | `events`, each with its `viewer`, and `canCreate`                                         | `create`, `update`, `cancel`                                                                     |
+| `useEvents({ from?, to?, search?, metadata?, seriesId?, … })`                                                                             | `events`, each with its `viewer`, and `canCreate`                                         | `create`, `update`, `cancel`                                                                     |
 | `useSeries(seriesId)`                                                                                                                     | `series`, `viewer`                                                                        | `book`, `update`, `cancel`, `invite`, `addAttendees`                                             |
-| `useSeriesList({ from?, to?, search?, data?, … })`                                                                                        | `series`, each with its `viewer`, a page at a time                                        | `update`, `cancel`                                                                               |
+| `useSeriesList({ from?, to?, search?, metadata?, … })`                                                                                    | `series`, each with its `viewer`, a page at a time                                        | `update`, `cancel`                                                                               |
 | `useAttendees({ eventId, key? }, { status?, answer?, attended?, search? })`                                                               | `attendees`, a page at a time, and `counts`                                               | `mark`, `promote`                                                                                |
 | `useAttendees({ seriesId }, { status?, answer?, search? })`                                                                               | The same, for a series [booked as a whole](spec.md#a-series-booked-as-a-whole)            | `promote`                                                                                        |
 | `useEventType(eventTypeId)`                                                                                                               | `eventType`, `viewer`                                                                     | `update`                                                                                         |
@@ -138,7 +138,7 @@ export const app = createBetterApps({
   identity,
   features: [
     scheduling({
-      data: {
+      metadata: {
         event: z.object({ level: z.string(), inviteOnly: z.boolean().optional() })
       },
       additionalFields: z.object({
@@ -151,8 +151,8 @@ export const app = createBetterApps({
 })
 ```
 
-`data` takes a schema for `eventType` and one for `event`, and `additionalFields` is the schema of a booking. All are
-optional. A series uses the `event` schema, and its dates copy its `data`. In an update, new `data` or
+`metadata` takes a schema for `eventType` and one for `event`, and `additionalFields` is the schema of a booking. All
+are optional. A series uses the `event` schema, and its dates copy its `metadata`. In an update, new `metadata` or
 `additionalFields` replace all of it.
 
 | Where                                    | Type                                                                      | Why                       |
@@ -160,12 +160,12 @@ optional. A series uses the `event` schema, and its dates copy its `data`. In an
 | `book({ …, additionalFields })`          | `{ topic: string; seats?: number; since?: string }`                       | What the schema accepts   |
 | `useBooking(…).booking.additionalFields` | `{ topic: string; seats: number; since?: string }` or `null`              | What it returns           |
 | `app.api.scheduling.getBooking()`        | The same                                                                  |                           |
-| `useEvents({ data })`                    | Any of the event schema's text, numbers, and yes or no, or a list of them | What a filter can compare |
+| `useEvents({ metadata })`                | Any of the event schema's text, numbers, and yes or no, or a list of them | What a filter can compare |
 | An app without a schema                  | `null` coming back, and passing any is an error                           |                           |
 | Code that doesn't know the app           | Any JSON                                                                  |                           |
 
-- **They're `null` where nobody was asked**: `additionalFields` on the booking of someone who was invited, and `data` on
-  an event that a booking made. An event type always has its own `data`.
+- **They're `null` where nobody was asked**: `additionalFields` on the booking of someone who was invited, and
+  `metadata` on an event that a booking made. An event type always has its own `metadata`.
 - **Both are kept as JSON, so a date in them is always ISO text**, on the server too. Check it with `z.iso.datetime()`,
   since `z.date()` refuses what a browser sends.
 - **Scheduling's own dates**, such as `startTime` and `from`, are ISO text in the browser and a `Date` on the server.
@@ -190,10 +190,10 @@ They found two things the feature has to do:
 - **Its own dates need `z.date()` or ISO text in the schema, not `z.coerce.date()`.** Coercion makes the input
   `unknown`, so `startTime: 42` would compile.
 - **`scheduling()` without options needs `NoInfer` on what it returns.** Without it, TypeScript guesses the options from
-  where the call stands, and `data` turns into any JSON where it should be `null`.
+  where the call stands, and `metadata` turns into any JSON where it should be `null`.
 
-Then, a booking's `additionalFields` were still called `data`. What came after added `null` to them, comments and
-proposed times in answers, `requestReschedule`, `promote`, the hooks for a series and attendees, availability of people,
-the filters on `data`, and an event's `booking`.
+These were added later: `null` in `additionalFields`, comments and proposed times in answers, `requestReschedule`,
+`promote`, the hooks for a series and attendees, availability of people, the filters on `metadata`, and an event's
+`booking`.
 
 **The real hooks are tested in React**, against the real calls.

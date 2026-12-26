@@ -117,14 +117,14 @@ describe("before hooks", () => {
 
   it("have the app's own fields as its schema returned them, and can change those too", async () => {
     const minutes = z.object({ minutes: z.string().transform(Number), source: z.string().default("web") })
-    type Minutes = { data?: { minutes: number; source: string } | undefined }
+    type Minutes = { metadata?: { minutes: number; source: string } | undefined }
     const longer = <Input extends Minutes>({ input }: { input: Input }): Input => ({
       ...input,
-      data: input.data && { ...input.data, minutes: Number(input.data.minutes.toFixed()) + 1 }
+      metadata: input.metadata && { ...input.metadata, minutes: Number(input.metadata.minutes.toFixed()) + 1 }
     })
     const test = setup({
       additionalFields: z.object({ seats: z.string().transform(Number), source: z.string().default("web") }),
-      data: { eventType: minutes, event: minutes },
+      metadata: { eventType: minutes, event: minutes },
       hooks: {
         before: {
           createEventType: longer,
@@ -148,12 +148,12 @@ describe("before hooks", () => {
       { name: "Mornings", timeZone: "Europe/London", hours: weekdays, isDefault: true },
       maya
     )
-    const made = await test.api.createEventType({ title: "Call", isPublic: true, data: { minutes: "5" } }, maya)
+    const made = await test.api.createEventType({ title: "Call", isPublic: true, metadata: { minutes: "5" } }, maya)
     const eventTypeId = made.eventType.id
-    const typeData = async () => (await test.api.getEventType({ eventTypeId }, maya)).eventType.data
-    expect(await typeData()).toEqual({ minutes: 6, source: "web" })
-    await test.api.updateEventType({ eventTypeId, data: { minutes: "8", source: "desk" } }, maya)
-    expect(await typeData()).toEqual({ minutes: 9, source: "desk" })
+    const typeMetadata = async () => (await test.api.getEventType({ eventTypeId }, maya)).eventType.metadata
+    expect(await typeMetadata()).toEqual({ minutes: 6, source: "web" })
+    await test.api.updateEventType({ eventTypeId, metadata: { minutes: "8", source: "desk" } }, maya)
+    expect(await typeMetadata()).toEqual({ minutes: 9, source: "desk" })
     const input = { eventTypeId, startTime: ten, ...visitor }
     const book = async (fields: object) => test.api.book({ ...input, additionalFields: fields as never }, guest)
     expect(await refusal(book({ seats: "5" }))).toBe("FORBIDDEN")
@@ -166,8 +166,8 @@ describe("before hooks", () => {
     // What isn't sent stays as it is, and no hook doubles it again.
     const renamed = await test.api.updateBooking({ ...about, name: "Victor" }, guest)
     expect(renamed.booking).toMatchObject({ name: "Victor", additionalFields: { seats: 6 } })
-    const { event } = await test.api.updateEvent({ eventId: events[0]!.id, data: { minutes: "1" } }, maya)
-    expect(event.data).toEqual({ minutes: 2, source: "web" })
+    const { event } = await test.api.updateEvent({ eventId: events[0]!.id, metadata: { minutes: "1" } }, maya)
+    expect(event.metadata).toEqual({ minutes: 2, source: "web" })
   })
 
   it("have to return the app's own fields as JSON", async () => {
@@ -241,7 +241,7 @@ describe("the app's mistakes", () => {
     expect(await list({ hostId: "theo" })).toEqual(["Theo's"])
     expect(await list({ hostId: [] })).toEqual([])
     await expect(list({ hostId: undefined })).rejects.toThrow("`hostId` is undefined")
-    await expect(list({ data: { studio: undefined } })).rejects.toThrow("`data.studio` is undefined")
+    await expect(list({ metadata: { studio: undefined } })).rejects.toThrow("`metadata.studio` is undefined")
     await expect(list({ hostID: "theo" })).rejects.toThrow("can't have `hostID`")
   })
 

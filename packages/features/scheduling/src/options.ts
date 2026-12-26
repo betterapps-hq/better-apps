@@ -55,7 +55,7 @@ export type EventFilter<Data extends MaybeSchema = MaybeSchema> = {
   seriesId?: OneOrMore<string>
   /** What it uses, such as a room. */
   resourceId?: OneOrMore<string>
-  data?: DataFilter<Data>
+  metadata?: DataFilter<Data>
 }
 
 export type BookingFilter<
@@ -137,7 +137,7 @@ type Hook<Input, About = unknown> = (
 ) => Input | Promise<Input>
 
 /**
- * Checks and changes before a call, or refuses it by throwing. What a hook returns is checked again, apart from `data`
+ * Checks and changes before a call, or refuses it by throwing. What a hook returns is checked again, apart from `metadata`
  * and `additionalFields`: it gets those as the app's schemas returned them, and they're saved as it leaves them.
  */
 export type BeforeHooks<
@@ -148,16 +148,16 @@ export type BeforeHooks<
   createSchedule?: Hook<CreateScheduleInput> | undefined
   updateSchedule?: Hook<UpdateScheduleInput, { schedule: Schedule }> | undefined
   deleteSchedule?: Hook<{ scheduleId: string }, { schedule: Schedule }> | undefined
-  createEventType?: Hook<CreateEventTypeInput<CheckedData<TypeData, "data">, Date>> | undefined
+  createEventType?: Hook<CreateEventTypeInput<CheckedData<TypeData, "metadata">, Date>> | undefined
   updateEventType?:
-    | Hook<UpdateEventTypeInput<CheckedData<TypeData, "data">, Date>, { eventType: EventType<DataOf<TypeData>> }>
+    | Hook<UpdateEventTypeInput<CheckedData<TypeData, "metadata">, Date>, { eventType: EventType<DataOf<TypeData>> }>
     | undefined
   getAvailability?: Hook<GetAvailabilityInput<Date>, { eventTypes: readonly EventType<DataOf<TypeData>>[] }> | undefined
-  createEvent?: Hook<CreateEventInput<CheckedData<Data, "data">, Date | string>> | undefined
-  updateEvent?: Hook<UpdateEventInput<CheckedData<Data, "data">, Date>, AboutEvent<Data, Fields>> | undefined
+  createEvent?: Hook<CreateEventInput<CheckedData<Data, "metadata">, Date | string>> | undefined
+  updateEvent?: Hook<UpdateEventInput<CheckedData<Data, "metadata">, Date>, AboutEvent<Data, Fields>> | undefined
   cancelEvent?: Hook<{ eventId: string; reason?: string | undefined }, AboutEvent<Data, Fields>> | undefined
   invite?: Hook<InviteInput, AboutEvent<Data, Fields>> | undefined
-  updateSeries?: Hook<UpdateSeriesInput<CheckedData<Data, "data">, Date | string>, AboutSeries<Data>> | undefined
+  updateSeries?: Hook<UpdateSeriesInput<CheckedData<Data, "metadata">, Date | string>, AboutSeries<Data>> | undefined
   cancelSeries?: Hook<CancelSeriesInput, AboutSeries<Data>> | undefined
   inviteToSeries?: Hook<InviteToSeriesInput, AboutSeries<Data>> | undefined
   addSeriesAttendees?:
@@ -197,7 +197,7 @@ export type SchedulingOptions<
   Fields extends MaybeSchema = MaybeSchema
 > = {
   /** What the app keeps with each of these, checked by its own schemas. A series uses the `event` one. */
-  data?: { eventType?: (TypeData & DataSchema) | undefined; event?: (Data & DataSchema) | undefined } | undefined
+  metadata?: { eventType?: (TypeData & DataSchema) | undefined; event?: (Data & DataSchema) | undefined } | undefined
   /** The questions someone answers when they book. */
   additionalFields?: (Fields & DataSchema) | undefined
   /** Who makes and changes event types, series and events. A signed-in person who's their only host, by default. */

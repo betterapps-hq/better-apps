@@ -38,7 +38,7 @@ function StudioPage() {
         <section className="stack gap-3" aria-labelledby="one-on-one">
           <h2 id="one-on-one">One-on-one</h2>
           <ul className="offers">
-            {eventTypes.map(({ id, title, description, durationMinutes, location, data: { slug } }) => (
+            {eventTypes.map(({ id, title, description, durationMinutes, location, metadata: { slug } }) => (
               <li key={id}>
                 <Card>
                   <CardHeader>
