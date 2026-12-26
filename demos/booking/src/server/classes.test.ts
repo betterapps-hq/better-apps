@@ -1,22 +1,10 @@
-import { describe, expect, it, vi } from "vite-plus/test"
+import { describe, expect, it } from "vite-plus/test"
 import { refusalOf } from "../../test/refusals"
-import { at, guestCalled, openStudio, stopTheClock } from "../../test/studio"
+import { at, guestCalled, openStudio, signUp, stopTheClock } from "../../test/studio"
 
 stopTheClock()
 
 type Studio = Awaited<ReturnType<typeof openStudio>>
-
-/** Signs people up for a date, each on the waitlist once it's full. Gives back what each opens their booking with. */
-async function signUp({ scheduling, as, keyOf }: Studio, eventId: string, ...names: string[]) {
-  const signedUp = []
-  for (const name of names) {
-    // Nobody signs up at the very same moment.
-    vi.setSystemTime(Date.now() + 1000)
-    const { booking } = await scheduling.book({ eventId, ...guestCalled(name), waitlist: true }, as(null))
-    signedUp.push({ bookingId: booking.id, key: await keyOf(booking.id), status: booking.status })
-  }
-  return signedUp
-}
 
 /** Everyone a class's host sees on a date, as "Robin Vale confirmed" or "Kofi Mensah waitlisted 1". */
 async function peopleOn({ scheduling, as }: Studio, eventId: string): Promise<string[]> {

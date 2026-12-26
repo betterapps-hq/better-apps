@@ -71,8 +71,11 @@ line of its own.
 that with an empty one.
 
 Most tests run in [`test/studio.ts`](test/studio.ts): a music studio on the app's own features, rules and emails, with
-its database in memory and the clock stopped. The ones ending in `.d1.test.ts` need real accounts, so they run on a
-local D1 database through Void, which is slower.
+its database in memory and the clock stopped. Two kinds have an ending of their own:
+
+- `.page.test.tsx` opens whole pages in that studio, with [`openPage`](test/page.tsx), and clicks through them as a
+  guest or a host.
+- `.d1.test.ts` needs real accounts, so it runs on a local D1 database through Void, which is slower.
 
 ## Timed jobs
 

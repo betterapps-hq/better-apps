@@ -5,13 +5,16 @@ import { localHostnames } from "@better-apps/domains"
 import { schedulingSubjectTypes, type WeeklyHours } from "@better-apps/scheduling"
 import { createTestApp, type TestUser } from "@better-apps/testing"
 import { afterEach, beforeEach, vi } from "vite-plus/test"
+import { handoutsType } from "../src/files/handoutsType"
 import { createFeatures } from "../src/server/features"
 import type { GuestEmail } from "../src/server/guestEmails"
 import { createRecords, type BookingApp } from "../src/server/records"
 
 const orgId = "hollis-street"
+/** As its pages and emails name it. */
+const organization = { id: orgId, name: "Hollis Street Music", slug: orgId }
 
-const users = [
+export const users = [
   { id: "ada", name: "Ada Lovelace", email: "ada@example.com", orgId, roles: ["owner"] },
   { id: "grace", name: "Grace Hopper", email: "grace@example.com", orgId, roles: ["admin"] },
   { id: "omar", name: "Omar Haddad", email: "omar@example.com", orgId, roles: ["member"] },
@@ -74,7 +77,10 @@ export function openEmptyStudio() {
     app,
     scheduling,
     records,
+    linkHosts,
+    identity,
     orgId,
+    organization,
     url,
     as,
     /** The emails since the last time, and no others. */
@@ -126,6 +132,16 @@ export function openEmptyStudio() {
       )
       const { events } = await scheduling.listEvents({ orgId, seriesId: seriesId!, limit: 100 })
       return { seriesId: seriesId!, dates: events.map(({ id }) => id) }
+    },
+    /** A file that Grace hands out to a class. */
+    async addFile(seriesId: string, name: string) {
+      const body = new TextEncoder().encode("E, A, D, G, B, E")
+      const { file, upload } = await app.api.attachments.createUpload(
+        { name, contentType: "application/pdf", size: body.length, subjectType: handoutsType, subjectId: seriesId },
+        as("grace")
+      )
+      await app.handler(new Request(new URL(upload.url, url), { method: upload.method, headers: upload.headers, body }))
+      await app.api.attachments.completeUpload({ fileId: file.id }, as("grace"))
     }
   }
 }
@@ -140,4 +156,20 @@ export async function openStudio() {
     )
   }
   return studio
+}
+
+/** Signs people up for a date, each on the waitlist once it's full. Gives back what each opens their booking with. */
+export async function signUp(
+  { scheduling, as, keyOf }: ReturnType<typeof openEmptyStudio>,
+  eventId: string,
+  ...names: string[]
+) {
+  const signedUp = []
+  for (const name of names) {
+    // Nobody signs up at the very same moment.
+    vi.setSystemTime(Date.now() + 1000)
+    const { booking } = await scheduling.book({ eventId, ...guestCalled(name), waitlist: true }, as(null))
+    signedUp.push({ bookingId: booking.id, key: await keyOf(booking.id), status: booking.status })
+  }
+  return signedUp
 }

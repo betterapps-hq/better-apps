@@ -1,0 +1,57 @@
+// Opens the app's pages at their addresses, as someone in the studio, and does what they'd do there.
+import { RouterProvider } from "@tanstack/react-router"
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, expect } from "vite-plus/test"
+import { getRouter } from "../src/router"
+import type { openEmptyStudio, UserId } from "./studio"
+import { startVisit } from "./visit"
+
+// A busy computer can take longer than the second that this library waits.
+configure({ asyncUtilTimeout: 15_000 })
+
+afterEach(() => {
+  cleanup()
+  window.sessionStorage.clear()
+})
+
+/** Opens a page in a new browser, signed in as someone or as a visitor. */
+export async function openPage(studio: ReturnType<typeof openEmptyStudio>, path: string, who: UserId | null) {
+  startVisit({ studio, who })
+  window.history.pushState({}, "", path)
+  const router = getRouter()
+  // The app's root renders the whole document, `<html>` included.
+  render(<RouterProvider router={router} />, { container: document as never, baseElement: document as never })
+  await waitFor(() => expect(router.state.status).toBe("idle"))
+  return router
+}
+
+export const click = (element: HTMLElement) => {
+  fireEvent.pointerDown(element)
+  fireEvent.mouseDown(element)
+  fireEvent.pointerUp(element)
+  fireEvent.mouseUp(element)
+  fireEvent.click(element)
+}
+
+/** Presses the button with this name, once it's there. */
+export const press = async (name: string | RegExp) => click(await screen.findByRole("button", { name }))
+
+/** Picks one of a group, such as a class's date. */
+export const choose = async (name: string | RegExp) => click(await screen.findByRole("radio", { name }))
+
+/** Fills in the field with this label. */
+export const type = (label: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+
+/** The rows of a table, each as its cells' text. */
+export const rowsOf = async (name: string | RegExp) => {
+  const table = await screen.findByRole("table", { name })
+  return within(table)
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) =>
+      within(row)
+        .getAllByRole("cell")
+        .map(({ textContent }) => textContent)
+    )
+}
