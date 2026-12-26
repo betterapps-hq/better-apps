@@ -1,6 +1,6 @@
 // The emails guests get, each from one of scheduling's messages. Hosts see changes in the app.
 import type { SchedulingEventData } from "@better-apps/scheduling"
-import { defineFeature, type BetterAppsEvent } from "better-apps"
+import { defineFeature, type BetterAppsEvent, type EventHandlers } from "better-apps"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { formatLongDate, formatTime, formatTimes } from "../lib/dates.ts"
 
@@ -18,6 +18,8 @@ export type SendGuestEmail = (email: GuestEmail) => Promise<void>
 
 /** What an event in a message has that an email says. */
 type Told = { title: string; startTime: string; endTime: string; timeZone: string }
+/** What every message about a booking has. */
+type AboutBooking = Pick<SchedulingEventData["booking.requested"], "booking" | "events">
 type Someone = { name: string | null; email: string | null; timeZone: string | null }
 
 /** Such as "Thursday, January 14, 6:00 to 7:30 PM (Europe/London)", in the time zone of whoever reads it. */
@@ -47,46 +49,41 @@ export function guestEmails(send: SendGuestEmail) {
 
   /** Handles a message about one booking and some of its dates. */
   const onBooking =
-    <Type extends keyof SchedulingEventData>(
-      write: (data: SchedulingEventData[Type]) => { subject: string; lines: (string | null)[] } | null
-    ) =>
-    async (event: BetterAppsEvent) => {
-      const data = event.data as SchedulingEventData[Type] & SchedulingEventData["booking.requested"]
-      const { booking } = data
-      const email = write(data)
+    <Data extends AboutBooking>(write: (data: Data) => { subject: string; lines: (string | null)[] } | null) =>
+    async (event: BetterAppsEvent<Data>) => {
+      const { booking } = event.data
+      const email = write(event.data)
       if (email) {
         await tell(event, { bookingId: booking.id, orgId: booking.orgId, person: booking }, email.subject, email.lines)
       }
     }
 
-  const datesOf = ({ booking, events }: Pick<SchedulingEventData["booking.requested"], "booking" | "events">) =>
-    events.map((event) => when(event, booking)).join("\n")
-  const zoneOf = ({ booking, events }: Pick<SchedulingEventData["booking.requested"], "booking" | "events">) =>
-    booking.timeZone ?? events[0]?.timeZone ?? "UTC"
+  const datesOf = ({ booking, events }: AboutBooking) => events.map((event) => when(event, booking)).join("\n")
+  const zoneOf = ({ booking, events }: AboutBooking) => booking.timeZone ?? events[0]?.timeZone ?? "UTC"
   const titleOf = ({ events }: { events: readonly { title: string }[] }) => events[0]?.title ?? "Your booking"
 
   return defineFeature({
     id: "guestEmails",
     on: {
       scheduling: {
-        "booking.requested": onBooking<"booking.requested">((data) => ({
+        "booking.requested": onBooking((data) => ({
           subject: `You asked for: ${titleOf(data)}`,
           lines: [datesOf(data), "We’ll email you once it’s confirmed."]
         })),
-        "booking.confirmed": onBooking<"booking.confirmed">((data) => ({
+        "booking.confirmed": onBooking((data) => ({
           subject: `${data.fromWaitlist ? "You have a seat" : "You’re booked"}: ${titleOf(data)}`,
           lines: [datesOf(data), data.events[0]?.location ?? null]
         })),
-        "booking.declined": onBooking<"booking.declined">((data) => ({
+        "booking.declined": onBooking((data) => ({
           subject: `Not confirmed: ${titleOf(data)}`,
           lines: [datesOf(data), data.reason ?? "We can’t make this time. Pick another one that suits you."]
         })),
-        "booking.cancelled": onBooking<"booking.cancelled">((data) =>
+        "booking.cancelled": onBooking((data) =>
           isTheirs(data.endedBy)
             ? null
             : { subject: `Cancelled: ${titleOf(data)}`, lines: [datesOf(data), data.reason] }
         ),
-        "booking.rescheduled": onBooking<"booking.rescheduled">((data) => {
+        "booking.rescheduled": onBooking((data) => {
           const [moved] = data.events
           return !moved || isTheirs(data.rescheduledBy)
             ? null
@@ -98,7 +95,7 @@ export function guestEmails(send: SendGuestEmail) {
                 ]
               }
         }),
-        "booking.rescheduleRequested": onBooking<"booking.rescheduleRequested">((data) => {
+        "booking.rescheduleRequested": onBooking((data) => {
           const { answer, comment, proposedTime, booking } = data
           const [event] = data.events
           return !event || answer === "yes"
@@ -113,18 +110,18 @@ export function guestEmails(send: SendGuestEmail) {
                 ]
               }
         }),
-        "waitlist.joined": onBooking<"waitlist.joined">((data) => ({
+        "waitlist.joined": onBooking((data) => ({
           subject: `You’re on the waitlist: ${titleOf(data)}`,
           lines: [datesOf(data), "We’ll email you when a seat opens."]
         })),
-        "waitlist.offered": onBooking<"waitlist.offered">((data) => ({
+        "waitlist.offered": onBooking((data) => ({
           subject: `A seat is yours if you want it: ${titleOf(data)}`,
           lines: [
             datesOf(data),
             `Confirm by ${formatTime(data.answerBy, zoneOf(data))}, or it goes to the next person.`
           ]
         })),
-        "waitlist.expired": onBooking<"waitlist.expired">((data) => ({
+        "waitlist.expired": onBooking((data) => ({
           subject: `No seat this time: ${titleOf(data)}`,
           lines: [
             datesOf(data),
@@ -134,23 +131,23 @@ export function guestEmails(send: SendGuestEmail) {
           ]
         })),
         // One date of a class moved or was cancelled, for everyone on it.
-        "event.rescheduled": async (event: BetterAppsEvent) => {
-          const { event: moved, people, reason } = event.data as SchedulingEventData["event.rescheduled"]
+        "event.rescheduled": async (event) => {
+          const { event: moved, people, reason } = event.data
           const before = { ...moved, startTime: moved.previousStartTime, endTime: moved.previousEndTime }
           for (const person of people) {
             const lines = [`From ${when(before, person)}\nTo ${when(moved, person)}`, reason]
             await tell(event, { ...person, orgId: moved.orgId, person }, `Moved: ${moved.title}`, lines)
           }
         },
-        "event.cancelled": async (event: BetterAppsEvent) => {
-          const { event: cancelled, people, reason } = event.data as SchedulingEventData["event.cancelled"]
+        "event.cancelled": async (event) => {
+          const { event: cancelled, people, reason } = event.data
           for (const person of people) {
             const subject = `Cancelled: ${cancelled.title}`
             await tell(event, { ...person, orgId: cancelled.orgId, person }, subject, [when(cancelled, person), reason])
           }
         },
-        "series.cancelled": async (event: BetterAppsEvent) => {
-          const { series, people, reason } = event.data as SchedulingEventData["series.cancelled"]
+        "series.cancelled": async (event) => {
+          const { series, people, reason } = event.data
           for (const person of people) {
             const subject = `Cancelled: ${series.title}`
             await tell(event, { ...person, orgId: series.orgId, person }, subject, [
@@ -159,7 +156,7 @@ export function guestEmails(send: SendGuestEmail) {
             ])
           }
         }
-      }
+      } satisfies EventHandlers<SchedulingEventData>
     }
   })
 }

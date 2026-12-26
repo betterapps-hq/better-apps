@@ -346,9 +346,14 @@ export interface EventDefinition<Data = unknown> {
 }
 
 // @public
-export type EventHandler = {
-    handle(event: BetterAppsEvent, context: EventContext): void | Promise<void>;
+export type EventHandler<Data = unknown> = {
+    handle(event: BetterAppsEvent<Data>, context: EventContext): void | Promise<void>;
 }["handle"];
+
+// @public
+export type EventHandlers<EventData> = {
+    readonly [Type in keyof EventData]?: EventHandler<EventData[Type]>;
+};
 
 // @public
 export const eventModel = "betterAppsEvent";

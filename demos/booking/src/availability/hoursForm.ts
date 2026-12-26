@@ -25,9 +25,7 @@ export function valuesOf(schedule: Schedule | null, timeZone: string): HoursValu
   if (!schedule) {
     return { timeZone, hours: usualWeek, overrides: [] }
   }
-  // In a browser's answer, each part of a day has the type `string[]` and not a pair, so it can't be sent back as it is.
-  const { hours, overrides } = schedule as unknown as Pick<HoursValues, "hours" | "overrides">
-  return { timeZone: schedule.timeZone, hours, overrides }
+  return { timeZone: schedule.timeZone, hours: schedule.hours, overrides: schedule.overrides }
 }
 
 /** The first and last dates of a change. */

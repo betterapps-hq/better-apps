@@ -3,6 +3,7 @@ import {
   defineFeature,
   type Actor,
   type BetterAppsEvent,
+  type EventHandlers,
   type StandardSchemaV1,
   type SubjectContext,
   type SubjectDefinition
@@ -17,11 +18,10 @@ import {
   moveUser,
   removeUser,
   sweep,
-  type Cleanup,
   type SweepResult
 } from "./cleanup.js"
 import { limits, resolve, type Config } from "./config.js"
-import { attachmentEvents } from "./events.js"
+import { attachmentEvents, type AttachmentsEventData } from "./events.js"
 import type {
   AttachInput,
   AttachmentsOptions,
@@ -218,7 +218,9 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
     on: comments
       ? {
           comments,
-          attachments: { "cleanup.continued": (event, context) => cleanUp(config, context, event.data as Cleanup) }
+          attachments: {
+            "cleanup.continued": ({ data }, context) => cleanUp(config, context, data)
+          } satisfies EventHandlers<AttachmentsEventData>
         }
       : undefined,
     routes: attachmentRoutes(config),

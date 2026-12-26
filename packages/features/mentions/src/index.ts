@@ -6,6 +6,8 @@ export {
   type ListMentionsInput,
   type Mention,
   type MentionChanges,
+  type MentionHandler,
+  type MentionHandlers,
   type MentionPage,
   type MentionSource,
   type MentionsFeature,

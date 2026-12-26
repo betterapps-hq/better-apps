@@ -6,6 +6,7 @@ import {
   type ActionContext,
   type Actor,
   type EventContext,
+  type EventHandlers,
   type RouteContext,
   type SubjectRef,
   type StandardSchemaV1,
@@ -20,7 +21,7 @@ import { httpUrl, resolve, rulesFor, rulesOf, type Config } from "./config.js"
 import { grantCookie, grantEntries, grantKey, reachesHost } from "./cookie.js"
 import { dayLimits, maxRangeDays, rangeOf, slotOf } from "./days.js"
 import { ShortLinksError } from "./errors.js"
-import { shortLinkEvents } from "./events.js"
+import { shortLinkEvents, type ShortLinksEventData } from "./events.js"
 import { appOwner, isOpen, isPersonalKey, ownerKey, toLink, type NewShortLink, type ShortLink } from "./link.js"
 import type {
   ClickDimension,
@@ -475,18 +476,16 @@ function scheduleExpiry(context: Context, row: Pick<LinkRow, "id" | "expiresAt" 
   }
 }
 
-/** What an `expiry.scheduled` event carries. */
-interface ScheduledExpiry {
-  linkId: string
-  token: string
-}
-
 /**
  * A link's scheduled expiry, from its `expiry.scheduled` event: `link.expired`, unless the link is gone or its expiry
  * changed since. The token is cleared in the batch that writes the event, so a retried delivery emits it once. It's
  * emitted whether or not the link is on.
  */
-async function expire(config: Config, context: EventContext, data: ScheduledExpiry): Promise<void> {
+async function expire(
+  config: Config,
+  context: EventContext,
+  data: ShortLinksEventData["expiry.scheduled"]
+): Promise<void> {
   const byId: Where = { field: "id", value: data.linkId }
   const row = await context.db.findOne<LinkRow>({ model: linkModel, where: [byId] })
   if (!row || row.expiryToken !== data.token || row.expiresAt === null) {
@@ -1388,8 +1387,8 @@ export function shortLinks<const Options extends ShortLinksOptions>(options: Opt
     // Scheduled expiries are short links' own events, delivered by later `app.deliverEvents()` runs.
     on: {
       shortLinks: {
-        "expiry.scheduled": (event, context) => expire(config, context, event.data as ScheduledExpiry)
-      }
+        "expiry.scheduled": ({ data }, context) => expire(config, context, data)
+      } satisfies EventHandlers<ShortLinksEventData>
     },
     grants: grantsFor(config),
     actions: {

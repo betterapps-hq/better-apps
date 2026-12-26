@@ -14,6 +14,7 @@ import { BetterAppsEvent } from 'better-apps';
 import { CallOptions } from 'better-apps/client';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
+import { EventHandlers } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';

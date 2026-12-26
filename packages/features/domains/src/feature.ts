@@ -4,14 +4,15 @@ import {
   type ActionContext,
   type Actor,
   type DatabaseAdapter,
+  type EventHandlers,
   type WriteOperation
 } from "better-apps"
 import { z } from "zod"
-import { announce, claimPrimary, removeDomain, runCheck, scheduledCheck, type ScheduledCheck } from "./checking.js"
+import { announce, claimPrimary, removeDomain, runCheck, scheduledCheck } from "./checking.js"
 import { checkCooldownMs, nextCheckAt, ownershipRecord, proveError, unchecked } from "./checks.js"
 import { limits, resolve, type Config } from "./config.js"
 import { DomainsError } from "./errors.js"
-import { domainEvents } from "./events.js"
+import { domainEvents, type DomainsEventData } from "./events.js"
 import {
   customHostnameProblem,
   labelProblem,
@@ -458,8 +459,8 @@ export function domains<const Options extends DomainsOptions>(options: Options) 
     // Scheduled checks are domains' own events, delivered by later `app.deliverEvents()` runs.
     on: {
       domains: {
-        "check.scheduled": (event, context) => scheduledCheck(config, context, event.data as ScheduledCheck)
-      }
+        "check.scheduled": ({ data }, context) => scheduledCheck(config, context, data)
+      } satisfies EventHandlers<DomainsEventData>
     },
     options,
     actions: {

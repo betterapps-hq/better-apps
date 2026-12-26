@@ -1,29 +1,24 @@
 import { createTestApp } from "@better-apps/testing"
 import { defineAction, defineEvent, defineFeature } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
-import { defineMentionSource, mentionModel, mentions, type Mention } from "./index.js"
+import { defineMentionSource, mentionModel, mentions, type Mention, type MentionHandlers } from "./index.js"
 
-interface NoteWritten {
-  noteId: string
-  boardId: string
-  userIds: string[]
+type NotesEventData = {
+  "note.written": { noteId: string; boardId: string; userIds: string[] }
+  "note.moved": { noteId: string }
+  "board.moved": { boardId: string }
 }
 
 const noteMentions = defineMentionSource({
   feature: "notes",
   subjectTypes: ["note"],
   events: {
-    "note.written": (event) => {
-      const { noteId, boardId, userIds } = event.data as NoteWritten
-      return {
-        add: userIds.map((userId) => ({ userId, subjectType: "note", subjectId: noteId, groupId: boardId }))
-      }
-    },
-    "note.moved": (event) => ({
-      move: [{ subjectType: "note", subjectId: (event.data as { noteId: string }).noteId }]
+    "note.written": ({ data: { noteId, boardId, userIds } }) => ({
+      add: userIds.map((userId) => ({ userId, subjectType: "note", subjectId: noteId, groupId: boardId }))
     }),
-    "board.moved": (event) => ({ moveGroups: [(event.data as { boardId: string }).boardId] })
-  }
+    "note.moved": ({ data: { noteId } }) => ({ move: [{ subjectType: "note", subjectId: noteId }] }),
+    "board.moved": ({ data: { boardId } }) => ({ moveGroups: [boardId] })
+  } satisfies MentionHandlers<NotesEventData>
 })
 
 /**
@@ -36,9 +31,9 @@ function setup() {
   const notes = defineFeature({
     id: "notes",
     events: {
-      "note.written": defineEvent<NoteWritten>(),
-      "note.moved": defineEvent<{ noteId: string }>(),
-      "board.moved": defineEvent<{ boardId: string }>()
+      "note.written": defineEvent<NotesEventData["note.written"]>(),
+      "note.moved": defineEvent<NotesEventData["note.moved"]>(),
+      "board.moved": defineEvent<NotesEventData["board.moved"]>()
     },
     subjects: {
       note: {

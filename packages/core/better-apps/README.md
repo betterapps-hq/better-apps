@@ -361,6 +361,23 @@ await client.notes.add({ text: "Hi" })
 
 ## Events
 
+A feature listens to other features' events with `on`. `EventHandlers` types what each event carries, from the type that
+its feature exports for that:
+
+```ts
+import type { DomainsEventData } from "@better-apps/domains"
+import { defineFeature, type EventHandlers } from "better-apps"
+
+const domainEmails = defineFeature({
+  id: "domainEmails",
+  on: {
+    domains: {
+      "domain.verified": ({ data }) => sendDomainVerified(data.domain)
+    } satisfies EventHandlers<DomainsEventData>
+  }
+})
+```
+
 - `emit` adds an event to the action's next `db.batch`, so it's written to the core's outbox in the same transaction as
   the change, or in the same `batch()` on D1. Events emitted outside a batch are written after the handler returns. If
   the batch fails, its events are never written. Several events go in one `createMany`.

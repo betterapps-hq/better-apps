@@ -3,7 +3,7 @@ import {
   defineFeature,
   type Actor,
   type BetterAppsEvent,
-  type EventHandler,
+  type EventHandlers,
   type IdentityUser,
   type StandardSchemaV1,
   type Where,
@@ -1197,17 +1197,25 @@ async function toClientEvents(config: Config, context: Context): Promise<(Client
   return clientEvents(config, context, event, viewers)
 }
 
+type ThreadData = { thread: { id: string; orgId: string }; commentIds?: string[] }
+
+/** What reactions need from comments' events. Reactions never import comments. */
+type CommentsData = {
+  "comment.deleted": { comment: { id: string } }
+  "thread.deleted": ThreadData
+  "thread.moved": ThreadData & { fromOrgId: string }
+}
+
 /**
  * Cleans up after comments when reactions are set up on its threads or comments: a deleted comment or thread loses its
  * reactions, and a thread that moves to another organization takes them along. Each runs a few pages per delivery and
  * continues in later runs, so a thread of any size fits in a request.
  */
-function commentHandlers(config: Config): Record<string, EventHandler> | null {
+function commentHandlers(config: Config): EventHandlers<CommentsData> | null {
   const withReactions = (type: string) => Object.hasOwn(config, type)
   if (!withReactions(commentTypes.thread) && !withReactions(commentTypes.comment)) {
     return null
   }
-  type ThreadData = { thread: { id: string; orgId: string }; commentIds?: string[] }
   // The thread and its comments, for the subject types reactions are set up on.
   const threadRecords = (threadIds: string[], commentIds: string[]): Cleanup["records"] =>
     [
@@ -1216,18 +1224,18 @@ function commentHandlers(config: Config): Record<string, EventHandler> | null {
     ].filter((record) => withReactions(record.subjectType))
   return {
     "comment.deleted": async (event, context) => {
-      const { comment } = event.data as { comment: { id: string } }
+      const { comment } = event.data
       await cleanUp(config, context, { records: threadRecords([], [comment.id]) })
     },
     "thread.deleted": async (event, context) => {
-      const data = event.data as ThreadData
+      const { data } = event
       // Stops a move of the thread that's still running, even one to no organization, which can't tell a deleted thread
       // from one without an organization.
       await endTurns(context.db, { subjectType: commentTypes.thread, subjectId: data.thread.id })
       await cleanUp(config, context, { records: threadRecords([data.thread.id], data.commentIds ?? []) })
     },
     "thread.moved": async (event, context) => {
-      const data = event.data as ThreadData & { fromOrgId: string }
+      const { data } = event
       const subject = { subjectType: commentTypes.thread, subjectId: data.thread.id }
       if (!(await takeTurn(context.db, context.subjects, { subject, toOrgId: data.thread.orgId }))) {
         return
@@ -1279,7 +1287,9 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
     on: comments
       ? {
           comments,
-          reactions: { "cleanup.continued": (event, context) => cleanUp(config, context, event.data as Cleanup) }
+          reactions: {
+            "cleanup.continued": ({ data }, context) => cleanUp(config, context, data)
+          } satisfies EventHandlers<ReactionsEventData>
         }
       : undefined,
     options,

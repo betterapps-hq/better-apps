@@ -245,7 +245,10 @@ export function domains<const Options extends DomainsOptions>(options: Options):
     };
     readonly on: {
         readonly domains: {
-            readonly "check.scheduled": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
+            "check.scheduled": (input: BetterAppsEvent<    {
+            domainId: string;
+            token: string;
+            }>, context: EventContext) => Promise<void>;
         };
     };
     readonly options: Options;

@@ -1,4 +1,4 @@
-import { defineAction, defineFeature, type StandardSchemaV1 } from "better-apps"
+import { defineAction, defineFeature, type EventHandlers, type StandardSchemaV1 } from "better-apps"
 import type { ShownAuthor } from "./caller.js"
 import { cancel } from "./cancelRun.js"
 import { changed } from "./changeRecord.js"
@@ -117,21 +117,21 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
     on: {
       workflows: {
         "run.check": async (event, context) => {
-          await continueRun(engineFor(config, event, context), event.data as WorkflowsEventData["run.check"])
+          await continueRun(engineFor(config, event, context), event.data)
         },
         "step.due": async (event, context) => {
-          await passDeadline(engineFor(config, event, context), event.data as WorkflowsEventData["step.due"])
+          await passDeadline(engineFor(config, event, context), event.data)
         },
         "run.lapse": async (event, context) => {
-          await lapse(engineFor(config, event, context), event.data as WorkflowsEventData["run.lapse"])
+          await lapse(engineFor(config, event, context), event.data)
         },
         "person.forget": async (event, context) => {
-          await forget(engineFor(config, event, context), event.data as WorkflowsEventData["person.forget"])
+          await forget(engineFor(config, event, context), event.data)
         },
         "comments.follow": async (event, context) => {
-          await follow(engineFor(config, event, context), event.data as WorkflowsEventData["comments.follow"])
+          await follow(engineFor(config, event, context), event.data)
         }
-      },
+      } satisfies EventHandlers<WorkflowsEventData>,
       ...(comments ? { comments } : {})
     },
     actions: {
