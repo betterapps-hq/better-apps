@@ -65,7 +65,7 @@ An event type is something people book one-on-one.
 
 | Setting                | Choices                                                                               |
 | ---------------------- | ------------------------------------------------------------------------------------- |
-| Where                  | An address or a call. Guests see it once they've booked.                              |
+| Where                  | An address or a call. Guests see it once they've booked, or before when it's public.  |
 | Hosts                  | One person, or several who take turns, share evenly or attend together                |
 | Length and break after | In minutes. The break keeps the host free after each booking.                         |
 | Notice                 | How long before the start people can still book                                       |
@@ -74,8 +74,6 @@ An event type is something people book one-on-one.
 | Host confirms each one | A booking waits for a host's answer, and holds its time until then                    |
 | Can repeat weekly      | The most weeks in one booking. When some weeks are taken, the page offers the others. |
 | Guests can add files   | When they book. They can add files to a booking later either way.                     |
-
-To show everyone where it is before they book, put the address in the description.
 
 **Open times** are inside the host's hours, clear of everything else they host, and within the notice and how far ahead.
 Hosts and whoever runs the organization can book past those two limits, for themselves and for others.
@@ -99,10 +97,13 @@ can pick another on the booking page. Emails use the one they booked in.
 
 ## Classes
 
-A class repeats on days of the week until a date. It has a host, a place, a number of seats and, if the host likes, a
-question for people to answer.
+A class repeats on days of the week until a date, without the days off that the host picks when making it. It has a
+host, a place, a number of seats and, if the host likes, a question for people to answer. The host sees each person's
+answer beside their name. The place shows on the booking page when the host says so, and otherwise once people have a
+seat.
 
 - People sign up for any of its dates, or for the whole class. The host picks which when making it.
+- A date that someone can't sign up for says why, such as that sign-up has closed or that they're already in it.
 - When a date is full, people can join its waitlist. Seats that open, or that a bigger class adds, are held for whoever
   has waited longest, and they get an email to take it in time. A host can also give someone a seat, even when that's
   more people than seats.
@@ -189,7 +190,7 @@ Left out on purpose: payments, calendar sync, invitations to an organization, an
 
 Left out because the features don't have it yet:
 
-- the dates a class will have, before it's made, and dates to skip
+- the dates a class will have, before it's made
 - how many bookings each list or link has
 - which host is next
 - signing up for several dates of a class at once

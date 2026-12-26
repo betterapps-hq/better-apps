@@ -95,7 +95,7 @@ export function ClassDateCard({ dateId, waitingForClass, now }: ClassDateCardPro
               )}
             </TabsList>
             <TabsContent value="coming">
-              <ComingList event={event} />
+              <ComingList eventId={dateId} />
             </TabsContent>
             <TabsContent value="waiting">
               {waitingForClass !== null && seriesId ? (

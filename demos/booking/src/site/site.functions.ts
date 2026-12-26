@@ -35,7 +35,7 @@ export const getOffers = createServerFn({ method: "GET" })
     const { scheduling } = app.api
     const [eventTypes, classes] = await Promise.all([
       everyPage((cursor) => scheduling.listEventTypes({ orgId, limit: 100, cursor }, visitor)),
-      everyPage((cursor) => scheduling.listSeries({ orgId, limit: 100, cursor }, visitor))
+      everyPage((cursor) => scheduling.listSeries({ orgId, hasEventType: false, limit: 100, cursor }, visitor))
     ])
     return {
       name,
@@ -55,7 +55,7 @@ export const getBookable = createServerFn({ method: "GET" })
     const { scheduling } = app.api
     const [pages, { series }] = await Promise.all([
       everyPage((cursor) => scheduling.listEventTypes({ orgId, limit: 100, cursor })),
-      scheduling.listSeries({ orgId, data: { slug } })
+      scheduling.listSeries({ orgId, hasEventType: false, data: { slug } })
     ])
     const eventTypeId = pages.flatMap(({ eventTypes }) => eventTypes).find(({ data }) => data.slug === slug)?.id
     if (eventTypeId) {

@@ -46,6 +46,7 @@ export const eventTypes = [
     hosts: ["ada", "grace", "omar"],
     availabilityMethod: "maxAvailability",
     location: "Video call",
+    isLocationPublic: true,
     minimumBookingNotice: 240,
     maxPerDay: 3,
     canAddFiles: true
@@ -53,21 +54,23 @@ export const eventTypes = [
   {
     id: "trial-lesson",
     title: "Trial lesson",
-    description: "Try guitar or drums first, at the Annex, 4 Mill Lane.",
+    description: "Try guitar or drums before you sign up.",
     durationMinutes: 30,
     hosts: ["omar"],
     location: annex,
+    isLocationPublic: true,
     minimumBookingNotice: 720,
     requiresConfirmation: true
   },
   {
     id: "piano-lesson",
     title: "Piano lesson",
-    description: "At 18 Hollis Street, once or the same time each week.",
+    description: "One lesson, or the same time each week.",
     durationMinutes: 45,
     intervalMinutes: 30,
     hosts: ["ada"],
     location: mainRoom,
+    isLocationPublic: true,
     minimumBookingNotice: 720,
     recurrence: "FREQ=WEEKLY",
     maxOccurrences: 10
@@ -92,6 +95,7 @@ export const eventTypes = [
   hosts: HostName[]
   availabilityMethod?: "maxAvailability" | "collective"
   location: string
+  isLocationPublic?: boolean
   minimumBookingNotice: number
   maxPerDay?: number
   requiresConfirmation?: boolean
@@ -161,6 +165,8 @@ export interface SampleClass {
   start: string
   durationMinutes: number
   recurrence: string
+  /** The days in between with no class. */
+  excludedDates: string[]
   capacity: number
   hasWaitlist: boolean
   question: string
@@ -180,20 +186,18 @@ export const classes: SampleClass[] = [
   {
     id: "beginner-guitar",
     title: "Beginner guitar",
-    description: "Chords, strumming and a first song, at the Annex, 4 Mill Lane.",
+    description: "Chords, strumming and a first song.",
     host: "grace",
     location: annex,
     start: "2027-01-12T18:00",
     durationMinutes: 90,
     recurrence: "FREQ=WEEKLY;BYDAY=TU,TH;COUNT=18",
+    excludedDates: ["2027-02-16", "2027-02-18"],
     capacity: 12,
     hasWaitlist: true,
     question: "Do you have a guitar?",
     bookedAsWhole: false,
-    cancelled: [
-      { at: "2027-02-16T18:00", reason: "Half-term" },
-      { at: "2027-02-18T18:00", reason: "Half-term" }
-    ],
+    cancelled: [],
     regulars: 5,
     seats: [9, 12, 8, 12, 7, 7, 6, 7, 6, 6, 6, 6, 5, 6, 5, 5],
     waiting: { at: "2027-01-21T18:00", names: ["Ravi Shah", "Diego Ruiz", "Mira Chen"] }
@@ -201,32 +205,31 @@ export const classes: SampleClass[] = [
   {
     id: "music-theory",
     title: "Music theory",
-    description: "Read, write and hear what makes a tune work, at 18 Hollis Street.",
+    description: "Read, write and hear what makes a tune work.",
     host: "ada",
     location: mainRoom,
     start: "2027-01-11T17:00",
     durationMinutes: 60,
     recurrence: "FREQ=WEEKLY;BYDAY=MO;COUNT=11",
+    excludedDates: ["2027-02-15"],
     capacity: 10,
     hasWaitlist: false,
     question: "",
     bookedAsWhole: true,
     closesAt: "2027-01-25T17:00",
-    cancelled: [
-      { at: "2027-02-01T17:00", reason: "Teacher training" },
-      { at: "2027-02-15T17:00", reason: "Half-term" }
-    ],
+    cancelled: [{ at: "2027-02-01T17:00", reason: "Teacher training" }],
     regulars: 7
   },
   {
     id: "drum-circle",
     title: "Drum circle",
-    description: "Bring your hands. We have the drums, at the Annex, 4 Mill Lane.",
+    description: "Bring your hands. We have the drums.",
     host: "omar",
     location: annex,
     start: "2027-01-16T11:00",
     durationMinutes: 60,
     recurrence: "FREQ=WEEKLY;BYDAY=SA;COUNT=12",
+    excludedDates: [],
     capacity: 14,
     hasWaitlist: false,
     question: "",

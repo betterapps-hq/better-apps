@@ -42,7 +42,8 @@ interface EventTypesTableProps {
   empty: string
 }
 
-function EventTypesTable({ list: { eventTypes, state, error, refresh }, label, empty }: EventTypesTableProps) {
+function EventTypesTable({ list, label, empty }: EventTypesTableProps) {
+  const { eventTypes, state, error, refresh } = list
   if (state === "error") {
     return <LoadError error={error} onRetry={refresh} />
   }
@@ -61,7 +62,7 @@ function EventTypesTable({ list: { eventTypes, state, error, refresh }, label, e
           <HostNames key="host" hosts={eventType.hosts} method={eventType.availabilityMethod} />,
           eventType.location,
           bookingWords(eventType),
-          <EventTypeActions key="actions" eventType={eventType} />
+          <EventTypeActions key="actions" eventType={eventType} list={list} />
         ]
       }))}
     />
@@ -72,7 +73,10 @@ function EventTypesPage() {
   const orgId = useViewer().organization.id
   const eventTypes = useEveryPage(useEventTypes({ orgId, limit: 100 }))
   const archived = useEveryPage(useEventTypes({ orgId, limit: 100, isArchived: true }))
-  const classes = useEveryPage(useSeriesList({ orgId, limit: 100 }))
+  // Appointments that repeat are series too, and those are on the Bookings page.
+  const classes = useEveryPage(useSeriesList({ orgId, hasEventType: false, limit: 100 }))
+  useRefusal(eventTypes.writeError)
+  useRefusal(archived.writeError)
   useRefusal(classes.writeError)
   return (
     <>
@@ -110,22 +114,19 @@ function EventTypesPage() {
             label="Classes"
             columns={columnsWith("Seats", "When", "Sign-up")}
             empty={classes.state === "ready" ? "No classes yet. Make one, and people sign up." : "Loading"}
-            // Appointments that repeat are series too, and those are on the Bookings page.
-            rows={classes.series
-              .filter(({ eventTypeId }) => eventTypeId === null)
-              .map((series) => ({
-                id: series.id,
-                cells: [
-                  <Link key="name" to="/classes/$id" params={{ id: series.id }} className="row-link item-name">
-                    {series.title}
-                  </Link>,
-                  series.capacity ?? "No limit",
-                  <HostNames key="host" hosts={series.hosts} />,
-                  `${formatSpan(series.firstStartTime, series.lastStartTime, series.timeZone)}, ${formatTime(series.startTime, series.timeZone)}`,
-                  series.bookedAsWhole ? "Whole class" : "Any date",
-                  <ClassActions key="actions" series={series} list={classes} />
-                ]
-              }))}
+            rows={classes.series.map((series) => ({
+              id: series.id,
+              cells: [
+                <Link key="name" to="/classes/$id" params={{ id: series.id }} className="row-link item-name">
+                  {series.title}
+                </Link>,
+                series.capacity ?? "No limit",
+                <HostNames key="host" hosts={series.hosts} />,
+                `${formatSpan(series.firstStartTime, series.lastStartTime, series.timeZone)}, ${formatTime(series.startTime, series.timeZone)}`,
+                series.bookedAsWhole ? "Whole class" : "Any date",
+                <ClassActions key="actions" series={series} list={classes} />
+              ]
+            }))}
           />
         )}
       </Section>

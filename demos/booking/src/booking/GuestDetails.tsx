@@ -1,4 +1,5 @@
 import { useDraftAttachments } from "@better-apps/attachments/react"
+import { schedulingSubjectTypes } from "@better-apps/scheduling/client"
 import { Button, Card, CardContent, CardFooter } from "@buildkitgg/shadcn"
 import { getRouteApi } from "@tanstack/react-router"
 import { useState } from "react"
@@ -36,7 +37,7 @@ export function GuestDetails({ eventType, times, startTime, occurrences }: Guest
   const { via } = route.useSearch()
   const navigate = route.useNavigate()
   const session = useAction()
-  const files = useDraftAttachments<AttachmentTypes>("scheduling.booking")
+  const files = useDraftAttachments<AttachmentTypes>(schedulingSubjectTypes.booking)
   const [fileError, setFileError] = useState<Error | null>(null)
   // On a weekly booking, the weeks that someone else has.
   const taken = occurrences > 1 ? takenDates(writeError) : []
@@ -134,7 +135,7 @@ export function GuestDetails({ eventType, times, startTime, occurrences }: Guest
                       <p className="muted">Optional. Something to work on, or a question.</p>
                     </div>
                     <AddFileButton
-                      subjectType="scheduling.booking"
+                      subjectType={schedulingSubjectTypes.booking}
                       label="Add file"
                       onAdd={(added) => void addFiles(added)}
                     />

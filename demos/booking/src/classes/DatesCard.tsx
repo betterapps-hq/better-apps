@@ -10,20 +10,29 @@ import {
   ToggleGroup,
   ToggleGroupItem
 } from "@buildkitgg/shadcn"
-import { format, max } from "date-fns"
-import { CalendarIcon } from "lucide-react"
+import { compareAsc, format, max } from "date-fns"
+import { CalendarIcon, CalendarOffIcon } from "lucide-react"
 import { useId, useState } from "react"
 import { PickerField } from "../components/PickerField"
 import { lengthChoices } from "../eventTypes/limitChoices"
 import { withForm } from "../forms/useAppForm"
 import { weekdayName, weekdayOf, weekdays } from "../lib/weekdays"
+import { count, joinNames } from "../lib/words"
 import { startChoices } from "../times/timeChoices"
 import { timeZoneName } from "../timeZones/TimeZoneField"
-import { valuesOf } from "./classForm"
+import { canSkip, valuesOf } from "./classForm"
 
 const fullDate = (day: Date) => format(day, "MMMM d, yyyy")
 
-/** When a new class starts, which days it repeats on, and when it ends. */
+/** Days in a few words, such as "Feb 16 and Feb 18", or "5 days". */
+function describeDays(days: readonly Date[]): string {
+  if (days.length > 3) {
+    return count(days.length, "day")
+  }
+  return joinNames(days.toSorted(compareAsc).map((day) => format(day, "MMM d"))) || "None"
+}
+
+/** When a new class starts, which days it repeats on, which it skips, and when it ends. */
 export const DatesCard = withForm({
   defaultValues: valuesOf(null, ""),
   props: { timeZone: "" },
@@ -111,6 +120,29 @@ export const DatesCard = withForm({
                     </FieldDescription>
                   </Field>
                 )}
+              </form.Field>
+            )}
+          </form.Subscribe>
+          <form.Subscribe selector={({ values: { first, last, otherDays } }) => ({ first, last, otherDays })}>
+            {(days) => (
+              <form.Field name="daysOff">
+                {({ state: { value }, handleChange }) => {
+                  const skipped = value.filter((day) => canSkip(day, days))
+                  return (
+                    <PickerField label="Days off" icon={<CalendarOffIcon />} value={describeDays(skipped)}>
+                      <Calendar
+                        className="month-calendar"
+                        mode="multiple"
+                        defaultMonth={skipped[0] ?? days.first}
+                        startMonth={days.first}
+                        endMonth={days.last}
+                        disabled={(day) => !canSkip(day, days)}
+                        selected={skipped}
+                        onSelect={(next) => handleChange(next ?? [])}
+                      />
+                    </PickerField>
+                  )
+                }}
               </form.Field>
             )}
           </form.Subscribe>

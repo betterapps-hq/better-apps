@@ -1,3 +1,4 @@
+import { schedulingSubjectTypes } from "@better-apps/scheduling/client"
 import { useLinks } from "@better-apps/short-links/react"
 import { useEffect } from "react"
 import type { LinkSubjectType } from "../appTypes"
@@ -11,7 +12,9 @@ const atLeast = 20
  */
 export function useStudioLinks() {
   const { links: all, cursor, state, loadMore, ...rest } = useLinks<LinkSubjectType>({ owner: "org" })
-  const links = all.filter(({ target }) => target.type !== "subject" || target.subjectType !== "scheduling.booking")
+  const links = all.filter(
+    ({ target }) => target.type !== "subject" || target.subjectType !== schedulingSubjectTypes.booking
+  )
   const needsMore = state === "ready" && cursor !== null && links.length < atLeast
 
   useEffect(() => {

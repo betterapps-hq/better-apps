@@ -1,3 +1,4 @@
+import { schedulingSubjectTypes } from "@better-apps/scheduling/client"
 import type { LinkSubjectType } from "../appTypes"
 import { useEventTypes, useSeriesList } from "../lib/scheduling"
 import { useEveryPage } from "../lib/useEveryPage"
@@ -14,12 +15,10 @@ export interface LinkTarget {
 export function useLinkTargets(): LinkTarget[] {
   const orgId = useViewer().organization.id
   const { eventTypes } = useEveryPage(useEventTypes({ orgId, limit: 100 }))
-  const { series } = useEveryPage(useSeriesList({ orgId, limit: 100 }))
+  // Appointments that repeat are series too, and each of those is one guest's.
+  const { series } = useEveryPage(useSeriesList({ orgId, hasEventType: false, limit: 100 }))
   return [
-    ...eventTypes.map(({ id, title }) => ({ subjectType: "scheduling.eventType" as const, subjectId: id, title })),
-    // Appointments that repeat are series too, and each of those is one guest's.
-    ...series
-      .filter(({ eventTypeId }) => eventTypeId === null)
-      .map(({ id, title }) => ({ subjectType: "scheduling.series" as const, subjectId: id, title }))
+    ...eventTypes.map(({ id, title }) => ({ subjectType: schedulingSubjectTypes.eventType, subjectId: id, title })),
+    ...series.map(({ id, title }) => ({ subjectType: schedulingSubjectTypes.series, subjectId: id, title }))
   ]
 }
