@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => {
       environment: "node",
       include: ["src/**/*.test.{ts,tsx}"],
       env: provider ? { BETTER_APPS_TEST_DATABASE: mode, BETTER_APPS_TEST_PROVIDER: provider } : {},
+      setupFiles: ["test/patient.ts"],
       globalSetup: provider ? ["test/prepare.ts"] : [],
       coverage: {
         provider: "v8",

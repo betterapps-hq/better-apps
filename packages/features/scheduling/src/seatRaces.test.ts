@@ -70,7 +70,7 @@ describe("at the same moment, in a group event", () => {
     await checkEverything(test)
   })
 
-  // A change gives up after ten seconds, which a crowd can take when other tests keep the computer busy.
+  // Fewer on a database that isn't in memory, which takes longer for each.
   it("everyone signs up for as many places, and nobody hears that it's full", { timeout: 30_000 }, async () => {
     const people = Number(process.env.PEOPLE ?? (isSqlite ? 100 : 40))
     const { test, join, see } = await openGroupEvent({ capacity: people })
