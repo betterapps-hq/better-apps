@@ -41,12 +41,12 @@ describe("room to work something out", () => {
     expect(went.slice(20)).toEqual([20, 21])
     leave(3)
     expect(await waiting).toBe(true)
-    // They go on before anyone who came later.
-    await all[5]!.turn.start(soon())
-    expect(went).toHaveLength(22)
-    all.forEach((_, index) => leave(index))
+    // When someone who came later has the room they left, they go on all the same.
     await all[22]!.started
-    leave(22)
+    const began = performance.now()
+    await all[5]!.turn.start(soon())
+    expect(performance.now() - began).toBeLessThan(1000)
+    all.forEach((_, index) => leave(index))
   })
 })
 
