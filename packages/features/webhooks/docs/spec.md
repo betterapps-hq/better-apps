@@ -643,11 +643,9 @@ Small choices, made in this draft:
 By the user, on 2026-12-26:
 
 - **`encryptionKey` is required.** Nobody can forget it, and no secret is ever stored readable.
-
-Open, for the user:
-
-- Whether queues are part of the first version.
-- Whether the features' events get what [Events](events.md) says they need.
+- **Queues are part of the first version**, with Cloudflare Queues. They're the last part to build, so sending to
+  addresses doesn't wait for them.
+- **The features' events get everything that [Events](events.md) says they need**, before customers build on them.
 
 ## Build order
 
