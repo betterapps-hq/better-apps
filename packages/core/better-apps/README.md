@@ -289,7 +289,7 @@ export const events = defineFeature({
      * Cancels an event for everyone in it.
      *
      * It can still be read, with the reason.
-     * @throws NOT_FOUND It isn't there, or the caller can't see it.
+     * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
      * @throws CLOSED It has started.
      */
     cancel: defineAction({ input: cancelInput, handler: cancelEvent })

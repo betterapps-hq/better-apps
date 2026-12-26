@@ -13,7 +13,7 @@ export interface TypeReader {
   read(type: Type): JsonSchema | null
   /** The schemas of the named types that were read, by name. */
   schemas: Record<string, JsonSchema>
-  /** Empties `schemas`, and keeps the names, so types read again can refer to all of them. */
+  /** Empties `schemas`, and keeps what's known about the names, so types read again can refer to all of them. */
   restart(): void
 }
 
@@ -73,16 +73,23 @@ export function createTypeReader(checker: Checker): TypeReader {
   const schemas: Record<string, JsonSchema> = {}
   const names = new Map<string, Type>()
   const contents = new Map<number | string, string>()
+  /** Names that stand for several types, such as `Page<Item>` with other items. They're written out where they're used. */
+  const shared = new Set<string>()
 
   function nameOf(type: Type): Symbol | undefined {
     const symbol = type.getAliasSymbol() ?? (type.isClassOrInterface() ? type.getSymbol() : undefined)
-    return symbol && !isBuiltIn(symbol) ? symbol : undefined
+    return symbol && !isBuiltIn(symbol) && !shared.has(symbol.name) ? symbol : undefined
   }
 
   function readNamed(symbol: Symbol, type: Type): JsonSchema {
     const { name } = symbol
     const known = names.get(name)
     if (known && known.id !== type.id) {
+      if (known.getAliasSymbol()?.id === symbol.id) {
+        shared.add(name)
+        names.delete(name)
+        return readShape(type) ?? {}
+      }
       throw new Error(
         `Two types are named ${name}: ${checker.typeToString(known)} and ${checker.typeToString(type)}. Name one of them apart.`
       )

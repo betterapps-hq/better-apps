@@ -152,6 +152,17 @@ describe("a feature's document", () => {
     })
   })
 
+  it("writes out a type whose name stands for several, wherever it's used", () => {
+    const answerOf = (path: string, method: string, status: string) =>
+      paths[`/api/apps/notes/notes/{noteId}/${path}`]![method]!.responses[status]
+    expect(answerOf("pin", "put", "200")).toMatchObject({
+      content: json({ type: "object", properties: { note: ref("Note") }, required: ["note"] })
+    })
+    expect(answerOf("copies", "post", "200")).toMatchObject({
+      content: json({ type: "object", properties: { note: { anyOf: [ref("Note"), { type: "null" }] } } })
+    })
+  })
+
   it("documents a route by its `docs`", () => {
     expect(paths["/api/apps/notes/pictures/{noteId}"]!["get"]).toEqual({
       operationId: "picture",

@@ -28,6 +28,9 @@ export type Note = {
   data: unknown
 }
 
+/** A note on its own. */
+type Found<Kind extends Note | null> = { note: Kind }
+
 export type ListInput = {
   /** Only the ones with this text. */
   search?: string | undefined
@@ -87,7 +90,7 @@ export const notes = defineFeature({
       handler: none as () => Promise<{ note: Note }>
     }),
     /** Copies a note, unless that was done before. */
-    copyNote: defineAction({ input: noteId, handler: none as () => Promise<{ note: Note | null }> }),
+    copyNote: defineAction({ input: noteId, handler: none as () => Promise<Found<Note | null>> }),
     /**
      * Changes a note.
      * @throws NOT_FOUND It isn't there.
@@ -98,7 +101,7 @@ export const notes = defineFeature({
       handler: none as () => Promise<{ note: Note } | undefined>
     }),
     /** Pins a note. */
-    pinNote: defineAction({ input: noteId, handler: none as () => Promise<{ note: Note }> }),
+    pinNote: defineAction({ input: noteId, handler: none as () => Promise<Found<Note>> }),
     /**
      * Deletes a note.
      * @throws NOT_FOUND It isn't there.
