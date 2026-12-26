@@ -32,7 +32,7 @@ export function LinkDialog({ link, client, targets, origin, onClose }: LinkDialo
   function save({ targetId, sharedOn, code }: { targetId: string; sharedOn: string; code: string }) {
     const metadata = { sharedOn }
     if (link) {
-      return client.update({ id: link.id, metadata })
+      return client.update({ linkId: link.id, metadata })
     }
     const { subjectType, subjectId } = targets.find((target) => target.subjectId === targetId)!
     return client.create({ target: { subjectType, subjectId }, owner: "org", metadata, code: code || undefined })

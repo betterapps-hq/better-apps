@@ -5,6 +5,7 @@ import { createBetterAppsClient } from "better-apps/client"
 import type { ReactNode } from "react"
 import { describe, expect, it } from "vite-plus/test"
 import { browser } from "../test/browser.js"
+import { shortLinksHttp } from "./http.js"
 import { useLinks, useNeedsSignIn, useShortLinks } from "./react.js"
 
 // `waitFor` gives up after a second by default, and a busy computer can take longer. The limit only ends a wait that
@@ -33,7 +34,7 @@ describe("short links hooks", () => {
     await api.create({ target: inv1 }, as("ada"))
     const { result } = renderHook(() => ({ first: useLinks(inv1), second: useLinks(inv1) }), { wrapper })
     await waitFor(() => expect(result.current.first.state).toBe("ready"))
-    expect(requests).toEqual(["list"])
+    expect(requests).toEqual(["GET /api/apps/short-links"])
     expect(result.current.second.links).toHaveLength(1)
     await act(async () => {
       await result.current.first.client.create({ target: inv1 })
@@ -42,17 +43,18 @@ describe("short links hooks", () => {
     await act(async () => {
       await result.current.first.loadMore()
     })
-    expect(requests).toEqual(["list", "create"])
+    expect(requests).toEqual(["GET /api/apps/short-links", "POST /api/apps/short-links"])
   })
 
   it("tell a page that a link the visitor opened is waiting for sign-in, asking once for each record", async () => {
-    const requests: unknown[] = []
+    const requests: string[] = []
     // A stand-in for the server, since happy-dom's requests don't carry cookies. The client's test asks the real one.
     const client = createBetterAppsClient({
       baseURL: "https://app.test",
-      fetch: async (_url, init) => {
-        requests.push(JSON.parse(String(init.body)))
-        return Response.json(true)
+      http: { shortLinks: shortLinksHttp },
+      fetch: async (url) => {
+        requests.push(url)
+        return Response.json({ needsSignIn: true })
       }
     })
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -61,6 +63,6 @@ describe("short links hooks", () => {
     const { result } = renderHook(() => [useNeedsSignIn(inv1), useNeedsSignIn({ ...inv1 })], { wrapper })
     expect(result.current[0]?.needsSignIn).toBe(false)
     await waitFor(() => expect(result.current[1]).toEqual({ needsSignIn: true, state: "ready", error: null }))
-    expect(requests).toEqual([inv1])
+    expect(requests).toEqual(["https://app.test/api/apps/short-links/subjects/invoice/inv-1/access"])
   })
 })

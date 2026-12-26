@@ -22,6 +22,7 @@ import { grantCookie, grantEntries, grantKey, reachesHost } from "./cookie.js"
 import { dayLimits, maxRangeDays, rangeOf, slotOf } from "./days.js"
 import { ShortLinksError } from "./errors.js"
 import { shortLinkEvents, type ShortLinksEventData } from "./events.js"
+import { shortLinksHttp } from "./http.js"
 import { appOwner, isOpen, isPersonalKey, ownerKey, toLink, type NewShortLink, type ShortLink } from "./link.js"
 import type {
   ClickDimension,
@@ -29,12 +30,14 @@ import type {
   ClicksByInput,
   ClickTotalsInput,
   CreateLinkInput,
+  LinkInput,
   LinkRules,
   LinkSubject,
   ListLinksInput,
   OwnerType,
   RecordClicksInput,
   RecordedClick,
+  RemoveOwnerInput,
   RemovePersonInput,
   ShortLinksOptions,
   SubjectTypeOf,
@@ -46,6 +49,7 @@ import { allowsLink, awaitsSignIn, grantsFor } from "./shares.js"
 
 /** A page of links, in the order `list` was asked for: newest first, or most opened first with `sort: "clicks"`. */
 export interface LinkPage {
+  /** The page's links, in order. */
   links: ShortLink[]
   /** The cursor for the next page, or `null` on the last one. */
   cursor: string | null
@@ -54,15 +58,24 @@ export interface LinkPage {
 /** One link's clicks on each day of a range, in a time zone. */
 export interface ClicksByDay {
   /** Every day of the range, in order, including days without clicks. */
-  days: { date: string; clicks: number }[]
+  days: {
+    /** The day, as `YYYY-MM-DD`. */
+    date: string
+    clicks: number
+  }[]
   /** The clicks over the whole range. */
   total: number
 }
 
 /** Links' clicks over a range of days. */
 export interface ClickTotals {
-  /** The links asked for that the caller manages, by `id`, in the order asked, each with its clicks over the range. */
-  links: { id: string; clicks: number }[]
+  /** The links asked for that the caller manages, in the order asked. */
+  links: {
+    /** The link's `id`. */
+    id: string
+    /** Its clicks over the range. */
+    clicks: number
+  }[]
   /** Their clicks together. */
   total: number
 }
@@ -73,7 +86,11 @@ export interface ClicksBy {
    * The most clicked values first, up to `limit`, such as `{ value: "DE", clicks: 31 }`. `null` counts clicks without
    * one, such as visits with no `Referer`.
    */
-  values: { value: string | null; clicks: number }[]
+  values: {
+    /** A host, a country, a site, or the outcome `opened` or `granted`. `null` for clicks without one. */
+    value: string | null
+    clicks: number
+  }[]
   /** All the links' clicks over the range, including those of values past `limit`. */
   total: number
 }
@@ -312,6 +329,8 @@ const orgsOwnInApp = (code: string, orgId: string): Where[] => [
   { field: "owner", value: ownerKey("org", orgId) }
 ]
 
+const missingLink = () => new ShortLinksError("NOT_FOUND", "That link doesn't exist, or you can't manage it.")
+
 /** A link the caller manages, by its id, or the error that says why not. */
 async function requireLink(config: Config, context: Context, id: string): Promise<LinkRow> {
   const row = await context.db.findOne<LinkRow>({ model: linkModel, where: [{ field: "id", value: id }] })
@@ -321,7 +340,7 @@ async function requireLink(config: Config, context: Context, id: string): Promis
   if (!context.actor && !context.trusted) {
     throw new ShortLinksError("UNAUTHENTICATED", "Sign in to manage links.")
   }
-  throw new ShortLinksError("NOT_FOUND", "That link doesn't exist, or you can't manage it.")
+  throw missingLink()
 }
 
 /** A URL a link may point to, written the WHATWG URL parser's way, or the error that says why not. */
@@ -461,6 +480,15 @@ async function checkReach(prefixes: Prefixer, fields: Omit<LinkRow, "id" | "code
   }
 }
 
+/** Data as JSON with every object's keys in order, since a database may keep them in another. */
+function sortedJson(data: unknown): string {
+  return JSON.stringify(data, (_, value: unknown) =>
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value
+  )
+}
+
 /** Whether two expiries are the same, where `null` is never. */
 function sameTime(a: Date | null, b: Date | null): boolean {
   return a === null || b === null ? a === b : a.getTime() === b.getTime()
@@ -515,72 +543,94 @@ function isLater(next: Date | null, current: Date | null): boolean {
   return current !== null && next.getTime() > current.getTime()
 }
 
-const subjectType = z.string().min(1).max(255)
-const subjectId = z.string().min(1).max(255)
-const code = z.string().min(1).max(limits.maxCode)
-const linkId = z.string().min(1).max(255)
+/** An input once it's checked: its moments are `Date`s. */
+type Parsed<Input> = Omit<Input, "expiresAt"> & { expiresAt?: Date | null | undefined }
+
+const id = z.string().min(1).max(255)
 const url = z.string().min(1).max(limits.urlLength)
 const owner = z.enum(["user", "org"])
-const date = z.coerce.date()
+/** A moment: a `Date`, or ISO text with its offset. Not coerced, or a number would pass for one. */
+const moment = z.union(
+  [z.date(), z.iso.datetime({ offset: true }).transform((text) => new Date(text))],
+  "Use a date, or ISO text such as 2027-01-05T09:00:00Z."
+)
 const metadata = z.record(z.string(), z.unknown()).nullable().optional()
 /** An email address as links store it, in lowercase, so it's the same person however they write it. */
 const email = z.string().trim().toLowerCase().max(254)
-const subject = z.object({ subjectType, subjectId })
+const subject = { subjectType: id, subjectId: id }
+const urlTarget = z.strictObject({ type: z.literal("url").optional(), url })
+const day = z.iso.date("Enter days as YYYY-MM-DD, such as 2026-11-10.")
 const days = {
-  from: z.string().min(1).max(10),
-  to: z.string().min(1).max(10),
+  from: day,
+  to: day,
   timeZone: z.string().min(1).max(64).optional()
 }
-const inputs = {
-  create: z.object({
-    target: z.union([z.object({ url }).strict(), subject.strict()]),
-    code: code.optional(),
+const linkIds = z.array(id).min(1).max(limits.maxLinksPerPage)
+
+interface Inputs {
+  create: z.ZodType<Parsed<CreateLinkInput>, CreateLinkInput>
+  link: z.ZodType<LinkInput, LinkInput>
+  list: z.ZodType<ListLinksInput, ListLinksInput>
+  update: z.ZodType<Parsed<UpdateLinkInput>, UpdateLinkInput>
+  subject: z.ZodType<LinkSubject, LinkSubject>
+  removeOwner: z.ZodType<RemoveOwnerInput, RemoveOwnerInput>
+  removePerson: z.ZodType<RemovePersonInput, RemovePersonInput>
+  clicksByDay: z.ZodType<ClicksByDayInput, ClicksByDayInput>
+  clickTotals: z.ZodType<ClickTotalsInput, ClickTotalsInput>
+  clicksBy: z.ZodType<ClicksByInput, ClicksByInput>
+  recordClicks: z.ZodType<RecordClicksInput, RecordClicksInput>
+}
+
+const inputs: Inputs = {
+  create: z.strictObject({
+    target: z.union([urlTarget, z.strictObject({ type: z.literal("subject").optional(), ...subject })]),
+    code: z.string().min(1).max(limits.maxCode).optional(),
     owner: owner.optional(),
     grantsView: z.boolean().optional(),
     metadata,
     for: z
-      .object({
+      .strictObject({
         email: email.pipe(z.email({ pattern: z.regexes.unicodeEmail })),
         name: z.string().trim().min(1).max(limits.personName)
       })
       .optional(),
     signIn: z.boolean().optional(),
-    expiresAt: date.optional()
+    expiresAt: moment.optional()
   }),
-  id: z.object({ id: z.string().min(1).max(255) }),
-  list: z.object({
-    subjectType: subjectType.optional(),
-    subjectId: subjectId.optional(),
+  link: z.strictObject({ linkId: id }),
+  list: z.strictObject({
+    subjectType: id.optional(),
+    subjectId: id.optional(),
     owner: owner.optional(),
-    sort: z.enum(["newest", "clicks"]).optional(),
+    sort: z.enum(["createdAt", "clicks"]).optional(),
     cursor: z.string().min(1).max(512).optional(),
-    limit: z.number().int().min(1).max(limits.maxLinksPerPage).optional()
+    limit: z.int().min(1).max(limits.maxLinksPerPage).optional()
   }),
-  update: z.object({
-    id: z.string().min(1).max(255),
-    url: url.optional(),
+  update: z.strictObject({
+    linkId: id,
+    target: urlTarget.optional(),
     grantsView: z.literal(false).optional(),
     metadata,
     enabled: z.boolean().optional(),
-    expiresAt: date.nullable().optional()
+    expiresAt: moment.nullable().optional()
   }),
-  subject,
-  removeOwner: z.object({ owner: z.object({ type: owner, id: z.string().min(1).max(255) }) }),
-  removePerson: z.object({ id: email.min(1), orgId: z.string().min(1).max(255).nullable().optional() }),
-  clicksByDay: z.object({ id: linkId, ...days }),
-  clickTotals: z.object({ ids: z.array(linkId).min(1).max(limits.maxLinksPerPage), ...days }),
-  clicksBy: z.object({
-    ids: z.array(linkId).min(1).max(limits.maxLinksPerPage),
+  subject: z.strictObject(subject),
+  removeOwner: z.strictObject({ owner: z.strictObject({ type: owner, id }) }),
+  removePerson: z.strictObject({ id: email.min(1), orgId: id.nullable().optional() }),
+  clicksByDay: z.strictObject({ linkId: id, ...days }),
+  clickTotals: z.strictObject({ linkIds, ...days }),
+  clicksBy: z.strictObject({
+    linkIds,
     by: z.enum(["host", "country", "referrer", "outcome"]),
-    limit: z.number().int().min(1).max(limits.maxClickValues).optional(),
+    limit: z.int().min(1).max(limits.maxClickValues).optional(),
     ...days
   }),
-  recordClicks: z.object({
-    id: linkId,
+  recordClicks: z.strictObject({
+    linkId: id,
     clicks: z
       .array(
-        z.object({
-          at: date,
+        z.strictObject({
+          at: moment,
           host: z
             .string()
             .min(1)
@@ -598,8 +648,6 @@ const inputs = {
       .max(limits.maxRecordedClicks)
   })
 }
-
-type Parsed<Input> = Omit<Input, "expiresAt"> & { expiresAt?: Date | null | undefined }
 
 /** Whose a new link is, and the organization it's made in, `""` for none. */
 type Belonging = Pick<LinkRow, "owner" | "orgId" | "createdBy">
@@ -639,7 +687,7 @@ async function serversOwn(context: Context, input: Parsed<CreateLinkInput>): Pro
     : { owner: ownerKey("org", orgId), orgId, createdBy: "" }
 }
 
-async function create(config: Config, context: Context): Promise<NewShortLink> {
+async function create(config: Config, context: Context): Promise<{ link: NewShortLink }> {
   const input = context.input as Parsed<CreateLinkInput>
   const { actor } = context
   if (!actor && !context.trusted) {
@@ -738,7 +786,7 @@ async function create(config: Config, context: Context): Promise<NewShortLink> {
       try {
         await context.db.batch([{ type: "create", model: linkModel, data: row }])
         // Only the server makes a link whose code is kept from everyone else, and this is its chance to send it.
-        return { ...(await present(prefixes, row, true)), code: row.code }
+        return { link: { ...(await present(prefixes, row, true)), code: row.code } }
       } catch (error) {
         if (!(await context.db.findOne({ model: linkModel, where: inScope(row.code, row.scope), select: ["id"] }))) {
           throw error
@@ -747,17 +795,18 @@ async function create(config: Config, context: Context): Promise<NewShortLink> {
       }
     }
     if (!random) {
-      throw new ShortLinksError("CONFLICT", "That code is taken. Try another.", { cause })
+      throw new ShortLinksError("TAKEN", "That code is taken. Try another.", { cause })
     }
     if (attempt >= 3) {
-      throw new ShortLinksError("CONFLICT", "No free code was found. Try again.", { cause })
+      throw new ShortLinksError("TAKEN", "No free code was found. Try again.", { cause })
     }
   }
 }
 
-async function get(config: Config, context: Context): Promise<ShortLink> {
-  const { id } = context.input as { id: string }
-  return present(prefixer(config, context.request), await requireLink(config, context, id), context.trusted)
+async function get(config: Config, context: Context): Promise<{ link: ShortLink }> {
+  const { linkId } = context.input as LinkInput
+  const row = await requireLink(config, context, linkId)
+  return { link: await present(prefixer(config, context.request), row, context.trusted) }
 }
 
 /**
@@ -793,6 +842,9 @@ async function list(config: Config, context: Context): Promise<LinkPage> {
   }
   const { actor } = context
   const ref = recordOf({ subjectType: input.subjectType ?? null, subjectId: input.subjectId ?? null })
+  if (ref) {
+    rulesOf(config, ref.subjectType)
+  }
   const record: Where[] = ref
     ? [
         { field: "subjectType", value: ref.subjectType },
@@ -815,7 +867,7 @@ async function list(config: Config, context: Context): Promise<LinkPage> {
     throw new ShortLinksError("INVALID_INPUT", "Server code without an actor lists one record's links at a time.")
   }
   const limit = input.limit ?? limits.linksPerPage
-  const sort = input.sort ?? "newest"
+  const sort = input.sort ?? "createdAt"
   const after = input.cursor === undefined ? undefined : decodeCursor(input.cursor, sort)
   const { rows, more } = await readPage(
     context.db,
@@ -838,29 +890,38 @@ async function list(config: Config, context: Context): Promise<LinkPage> {
   }
 }
 
-async function update(config: Config, context: Context): Promise<ShortLink> {
+/** Changes a link. An update that asks for what the link already has writes nothing, and tells nobody. */
+async function update(config: Config, context: Context): Promise<{ link: ShortLink }> {
   const input = context.input as Parsed<UpdateLinkInput>
-  const row = await requireLink(config, context, input.id)
-  const onlySwitches = [input.url, input.grantsView, input.metadata, input.expiresAt].every(
+  const row = await requireLink(config, context, input.linkId)
+  const onlySwitches = [input.target, input.grantsView, input.metadata, input.expiresAt].every(
     (value) => value === undefined
   )
   if (isPersonalKey(row) && context.source === "http" && !onlySwitches) {
     throw new ShortLinksError("FORBIDDEN", "Only the app's server can change this link, besides turning it on or off.")
   }
-  const changes: Partial<LinkRow> = { updatedAt: context.now }
-  if (input.url !== undefined) {
+  const changes: Partial<LinkRow> = {}
+  if (input.target !== undefined) {
     if (row.url === null) {
       throw new ShortLinksError("INVALID_INPUT", "Only links to a URL can change where they go.")
     }
-    changes.url = await checkUrl(config, input.url, context.actor, row.orgId === "" ? null : row.orgId)
+    const { url: wanted } = input.target
+    const url =
+      wanted === row.url ? wanted : await checkUrl(config, wanted, context.actor, row.orgId === "" ? null : row.orgId)
+    if (url !== row.url) {
+      changes.url = url
+    }
   }
-  if (input.grantsView === false) {
+  if (input.grantsView === false && row.grantsView) {
     changes.grantsView = false
   }
   if (input.metadata !== undefined) {
-    changes.metadata = await checkMetadata(context, rulesFor(config, row.subjectType), input.metadata)
+    const data = await checkMetadata(context, rulesFor(config, row.subjectType), input.metadata)
+    if (sortedJson(data) !== sortedJson(row.metadata)) {
+      changes.metadata = data
+    }
   }
-  if (input.enabled !== undefined) {
+  if (input.enabled !== undefined && input.enabled !== row.enabled) {
     changes.enabled = input.enabled
   }
   if (input.expiresAt !== undefined && !sameTime(input.expiresAt, row.expiresAt)) {
@@ -869,22 +930,25 @@ async function update(config: Config, context: Context): Promise<ShortLink> {
     // A new token, so the old expiry's scheduled event does nothing.
     changes.expiryToken = input.expiresAt ? crypto.randomUUID() : null
   }
+  const prefixes = prefixer(config, context.request)
+  if (Object.keys(changes).length === 0) {
+    return { link: await present(prefixes, row, context.trusted) }
+  }
+  changes.updatedAt = context.now
   // A link that lets people see a record, turned back on or given longer, is checked again as if it were made now, so
   // someone who has since lost access to the record, or left its organization, can't reopen it. So is one whose
   // metadata changes, since that may let people do more.
   const reopens =
-    (input.enabled === true && !row.enabled) ||
-    (input.expiresAt !== undefined && isLater(input.expiresAt, row.expiresAt))
+    changes.enabled === true || (changes.expiresAt !== undefined && isLater(changes.expiresAt, row.expiresAt))
   const next = { ...row, ...changes }
   const grantsAgain = reopens && next.grantsView && next.enabled
   const ref = recordOf(row)
-  if (ref && (grantsAgain || input.metadata !== undefined)) {
+  if (ref && (grantsAgain || changes.metadata !== undefined)) {
     await checkShare(context, rulesOf(config, ref.subjectType), ref, next)
     if (grantsAgain) {
       await checkGrant(context, ref, row)
     }
   }
-  const prefixes = prefixer(config, context.request)
   context.emit("link.updated", { link: await present(prefixes, next) })
   if (changes.expiryToken !== undefined) {
     scheduleExpiry(context, next)
@@ -893,19 +957,21 @@ async function update(config: Config, context: Context): Promise<ShortLink> {
     { type: "update", model: linkModel, where: [{ field: "id", value: row.id }], update: changes }
   ])
   if (!updated) {
-    throw new ShortLinksError("NOT_FOUND", "That link doesn't exist, or you can't manage it.")
+    throw missingLink()
   }
-  return present(prefixes, next, context.trusted)
+  return { link: await present(prefixes, next, context.trusted) }
 }
 
-async function remove(config: Config, context: Context): Promise<{ removed: boolean }> {
-  const { id } = context.input as { id: string }
-  const row = await requireLink(config, context, id)
+async function remove(config: Config, context: Context): Promise<void> {
+  const { linkId } = context.input as LinkInput
+  const row = await requireLink(config, context, linkId)
   context.emit("link.removed", { link: await present(prefixer(config, context.request), row) })
   const [removed] = await context.db.batch([
     { type: "deleteMany", model: linkModel, where: [{ field: "id", value: row.id }] }
   ])
-  return { removed: removed === 1 }
+  if (removed === 0) {
+    throw missingLink()
+  }
 }
 
 async function removeSubject(_config: Config, context: Context): Promise<{ removed: number }> {
@@ -926,7 +992,7 @@ async function removeSubject(_config: Config, context: Context): Promise<{ remov
 }
 
 async function removeOwner(_config: Config, context: Context): Promise<{ removed: number }> {
-  const { owner: who } = context.input as { owner: { type: OwnerType; id: string } }
+  const { owner: who } = context.input as RemoveOwnerInput
   context.emit("owner.removed", { owner: { type: who.type, id: who.id } })
   const [removed] = await context.db.batch([
     { type: "deleteMany", model: linkModel, where: [{ field: "owner", value: ownerKey(who.type, who.id) }] }
@@ -947,11 +1013,11 @@ async function removePerson(_config: Config, context: Context): Promise<{ remove
 }
 
 /** Whether a link this browser opened to a record is waiting for its visitor to sign in. */
-async function needsSignIn(config: Config, context: Context): Promise<boolean> {
+async function needsSignIn(config: Config, context: Context): Promise<{ needsSignIn: boolean }> {
   const ref = context.input as LinkSubject
   rulesOf(config, ref.subjectType)
   const { actor, request } = context
-  return request !== null && awaitsSignIn(config, { ...ref, actor, request }, context)
+  return { needsSignIn: request !== null && (await awaitsSignIn(config, { ...ref, actor, request }, context)) }
 }
 
 /**
@@ -1187,7 +1253,7 @@ function clickWrites(linkId: string, clicks: readonly Click[], lastClickedAt: Da
 /** A link's clicks on each day of a range, in the range's time zone, in one query. */
 async function clicksByDay(config: Config, context: Context): Promise<ClicksByDay> {
   const input = context.input as ClicksByDayInput
-  const row = await requireLink(config, context, input.id)
+  const row = await requireLink(config, context, input.linkId)
   const range = rangeOf(input)
   // Each 15-minute slot falls on one day in every zone, so the slots' counts add up to each day's.
   const groups = await context.db.countGroups({
@@ -1225,7 +1291,7 @@ async function clickTotals(config: Config, context: Context): Promise<ClickTotal
     throw new ShortLinksError("UNAUTHENTICATED", "Sign in to see your links.")
   }
   const range = rangeOf(input)
-  const ids = [...new Set(input.ids)]
+  const ids = [...new Set(input.linkIds)]
   const byId = await managedLinks(config, context, ids)
   const counted = await Promise.all(
     chunks([...byId.keys()]).map(async (list) =>
@@ -1264,7 +1330,7 @@ async function clicksBy(config: Config, context: Context): Promise<ClicksBy> {
   }
   const range = rangeOf(input)
   const by: ClickDimension = input.by
-  const byId = await managedLinks(config, context, [...new Set(input.ids)])
+  const byId = await managedLinks(config, context, [...new Set(input.linkIds)])
   const counted = await Promise.all(
     chunks([...byId.keys()]).map(async (list) =>
       context.db.countGroups({
@@ -1300,9 +1366,9 @@ function order(a: string | null, b: string | null): number {
  * Records clicks at given times, such as a demo's history, keeping the counter and last click in step with them. It's
  * for trusted server code, so it trusts the times it's given, as long as none is later than now.
  */
-async function recordClicks(config: Config, context: Context): Promise<ShortLink> {
-  const input = context.input as { id: string; clicks: (Omit<RecordedClick, "at"> & { at: Date })[] }
-  const row = await requireLink(config, context, input.id)
+async function recordClicks(config: Config, context: Context): Promise<{ link: ShortLink }> {
+  const input = context.input as LinkInput & { clicks: (Omit<RecordedClick, "at"> & { at: Date })[] }
+  const row = await requireLink(config, context, input.linkId)
   const times = input.clicks.map((click) => click.at.getTime())
   const latest = Math.max(...times)
   if (latest > context.now.getTime()) {
@@ -1313,7 +1379,6 @@ async function recordClicks(config: Config, context: Context): Promise<ShortLink
     throw new ShortLinksError("INVALID_INPUT", `Clicks can be recorded from ${dayLimits.first} on.`)
   }
   const lastClickedAt = new Date(Math.max(latest, row.lastClickedAt?.getTime() ?? latest))
-  const gone = () => new ShortLinksError("NOT_FOUND", "That link doesn't exist, or you can't manage it.")
   const clicks = input.clicks.map((click): Click => ({
     clickedAt: click.at,
     host: click.host?.toLowerCase() ?? null,
@@ -1329,7 +1394,7 @@ async function recordClicks(config: Config, context: Context): Promise<ShortLink
   } catch (error) {
     // A link removed since it was read fails the click rows' foreign key, and the batch rolls back.
     if (!(await context.db.findOne({ model: linkModel, where: [{ field: "id", value: row.id }], select: ["id"] }))) {
-      throw gone()
+      throw missingLink()
     }
     throw error
   }
@@ -1343,14 +1408,10 @@ async function recordClicks(config: Config, context: Context): Promise<ShortLink
         where: [{ field: "id", operator: "in" as const, value: list }]
       }))
     )
-    throw gone()
+    throw missingLink()
   }
-  return present(prefixer(config, context.request), updated as LinkRow, context.trusted)
+  return { link: await present(prefixer(config, context.request), updated as LinkRow, context.trusted) }
 }
-
-const unchecked = <Input>(): StandardSchemaV1<Input, Input> => ({
-  "~standard": { version: 1, vendor: "better-apps", validate: (value) => ({ value: value as Input }) }
-})
 
 /**
  * Short links to the app's records or to any URL, owned by a user or an organization, with click counts. A link to a
@@ -1362,12 +1423,12 @@ export function shortLinks<const Options extends ShortLinksOptions>(options: Opt
   const opener: Opener = { allowNotFound: perMinuteLimit(config.events.notFoundPerMinute) }
   // `serverOnly` keeps its literal type, so the browser client leaves server-only actions out.
   const action = <Input, Output, ServerOnly extends boolean = false>(
-    schema: StandardSchemaV1 | null,
+    schema: StandardSchemaV1,
     run: (config: Config, context: Context) => Promise<Output>,
     serverOnly?: ServerOnly
   ) =>
     defineAction<StandardSchemaV1<Input, Input>, Output, ServerOnly>({
-      input: (schema ?? unchecked<Input>()) as StandardSchemaV1<Input, Input>,
+      input: schema as StandardSchemaV1<Input, Input>,
       serverOnly,
       handler: async (context) => run(config, context as Context)
     })
@@ -1377,10 +1438,35 @@ export function shortLinks<const Options extends ShortLinksOptions>(options: Opt
     events: shortLinkEvents,
     usesSubjects: Object.keys(config.subjects),
     options,
+    http: shortLinksHttp,
     routes: {
+      /**
+       * Opens a link, which sends whoever follows it to where it goes.
+       *
+       * It needs no sign-in, and counts as a click, but not with `HEAD`. The app chooses its path. With domains of
+       * their own, each organization has its own codes there.
+       */
       open: defineRoute({
         path: `${config.path}/:code`,
         method: "GET",
+        docs: {
+          params: { code: { description: "The link's code, in capitals or not." } },
+          answers: {
+            302: {
+              description: "The link opened.",
+              headers: {
+                Location: "Where the link goes, or the same link on another host, which can give access to its record.",
+                "Set-Cookie":
+                  "For a link that lets people see its record: that this browser opened it, and for someone without an account, who they are."
+              }
+            },
+            404: {
+              description:
+                "The link doesn't exist, is turned off or has expired. The answer doesn't say which, and the app can answer in its own way.",
+              body: { type: "text/plain" }
+            }
+          }
+        },
         handler: async (context) => open(config, opener, context)
       })
     },
@@ -1392,23 +1478,92 @@ export function shortLinks<const Options extends ShortLinksOptions>(options: Opt
     },
     grants: grantsFor(config),
     actions: {
-      create: action<CreateLinkInput<SubjectType>, NewShortLink>(inputs.create, create),
-      get: action<{ id: string }, ShortLink>(inputs.id, get),
+      /**
+       * Lists the links the caller manages, or the ones to one record, newest or most opened first.
+       *
+       * Those are the ones made in their current organization that they manage, and their own made outside any. One
+       * record's also include the app's own, when the caller could have made them, so a page can hold fewer than
+       * `limit`.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws INVALID_INPUT Only one of `subjectType` and `subjectId` was sent, links can't point to that type of record,
+       * or the `cursor` isn't valid or is from another `sort`.
+       */
       list: action<ListLinksInput<SubjectType>, LinkPage>(inputs.list, list),
-      update: action<UpdateLinkInput, ShortLink>(inputs.update, update),
-      remove: action<{ id: string }, { removed: boolean }>(inputs.id, remove),
+      /**
+       * Makes a link to a URL or to one of the app's records.
+       *
+       * A link to a record can also let people see it, which `for` and `signIn` narrow to one person or to people who
+       * sign in. That can't be turned on later.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller can't share the record that way, or can't make links to URLs for their
+       * organization. Or they sent what only the app's server can: `metadata` the app has no schema for, or `for`
+       * without `signIn`.
+       * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
+       * @throws INVALID_INPUT The app doesn't take the URL or the `metadata`, links can't point to that type of record
+       * or can't let people see it, `expiresAt` has passed, or two fields don't go together.
+       * @throws TAKEN Another link has the `code`, or none was free.
+       */
+      create: action<CreateLinkInput<SubjectType>, { link: NewShortLink }>(inputs.create, create),
+      /**
+       * Reads a link, with how often it was opened.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The link doesn't exist, or the caller can't manage it.
+       */
+      get: action<LinkInput, { link: ShortLink }>(inputs.link, get),
+      /**
+       * Changes where a link goes, what it lets people do, when it expires, or whether it opens.
+       *
+       * Only the fields that are sent change, for everyone who has the link, from their next request on.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller can't share the record that way. Or only the app's server can make the change: to
+       * `metadata` the app has no schema for, or to a link made `for` someone who doesn't sign in, besides `enabled`.
+       * @throws NOT_FOUND The link doesn't exist, or the caller can't manage it. Or its record doesn't, or the caller
+       * can no longer see it.
+       * @throws INVALID_INPUT The app doesn't take the URL or the `metadata`, a link to a record was given a `target`,
+       * `expiresAt` has passed, or the link can no longer let people see its record.
+       */
+      update: action<UpdateLinkInput, { link: ShortLink }>(inputs.update, update),
+      /**
+       * Removes a link and its clicks. Its code is free again.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The link doesn't exist, or the caller can't manage it.
+       */
+      remove: action<LinkInput, void>(inputs.link, remove),
       removeSubject: action<LinkSubject<SubjectType>, { removed: number }, true>(inputs.subject, removeSubject, true),
-      removeOwner: action<{ owner: { type: OwnerType; id: string } }, { removed: number }, true>(
-        inputs.removeOwner,
-        removeOwner,
-        true
-      ),
+      removeOwner: action<RemoveOwnerInput, { removed: number }, true>(inputs.removeOwner, removeOwner, true),
       removePerson: action<RemovePersonInput, { removed: number }, true>(inputs.removePerson, removePerson, true),
-      needsSignIn: action<LinkSubject<SubjectType>, boolean>(inputs.subject, needsSignIn),
+      /**
+       * Says whether a link this browser opened to a record is waiting for its visitor to sign in.
+       *
+       * A page that can't show the record can then ask them to. For someone who has signed in with an account, `true`
+       * means that the link is for another person, or that nobody checked that their email address is theirs.
+       * @throws INVALID_INPUT Links can't point to that type of record.
+       */
+      needsSignIn: action<LinkSubject<SubjectType>, { needsSignIn: boolean }>(inputs.subject, needsSignIn),
+      /**
+       * Counts a link's clicks on each day of a range.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The link doesn't exist, or the caller can't manage it.
+       * @throws INVALID_INPUT The range isn't 1 to 366 days from 2011 on, or there's no such time zone.
+       */
       clicksByDay: action<ClicksByDayInput, ClicksByDay>(inputs.clicksByDay, clicksByDay),
+      /**
+       * Counts the clicks of each of several links over a range of days.
+       *
+       * Links that don't exist, or that the caller can't manage, are left out.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws INVALID_INPUT The range isn't 1 to 366 days from 2011 on, or there's no such time zone.
+       */
       clickTotals: action<ClickTotalsInput, ClickTotals>(inputs.clickTotals, clickTotals),
+      /**
+       * Counts the clicks of several links together over a range of days, by host, country, referring site or outcome.
+       *
+       * Links that don't exist, or that the caller can't manage, are left out.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws INVALID_INPUT The range isn't 1 to 366 days from 2011 on, or there's no such time zone.
+       */
       clicksBy: action<ClicksByInput, ClicksBy>(inputs.clicksBy, clicksBy),
-      recordClicks: action<RecordClicksInput, ShortLink, true>(inputs.recordClicks, recordClicks, true)
+      recordClicks: action<RecordClicksInput, { link: ShortLink }, true>(inputs.recordClicks, recordClicks, true)
     }
   })
 }

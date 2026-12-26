@@ -12,14 +12,13 @@ import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import { EventHandlers } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
-import { IdentityUser } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
 import { StandardSchemaV1 } from 'better-apps';
 import type { SubjectArgs } from 'better-apps';
+import { UserProfile } from 'better-apps';
 
 // @public
 export interface BulkStep {
-    // (undocumented)
     done: boolean;
 }
 
@@ -37,7 +36,7 @@ export interface ClientReactionChange {
     subjectType: string;
     // (undocumented)
     type: "reaction.added" | "reaction.removed";
-    userId: string;
+    userId: string | null;
 }
 
 // @public
@@ -81,13 +80,11 @@ export const limits: {
 // @public
 export interface ListReactionsInput<SubjectType extends string = string> {
     subjectIds: readonly string[];
-    // (undocumented)
     subjectType: SubjectType;
 }
 
 // @public
 export interface ListReactorsInput<Types extends ReactionsTypes = ReactionsTypes> extends ReactionTarget<Types> {
-    // (undocumented)
     cursor?: string | undefined;
     limit?: number | undefined;
 }
@@ -177,11 +174,8 @@ export const reactionEvents: {
 };
 
 // @public
-export interface ReactionFilter<Types extends ReactionsTypes = ReactionsTypes> extends ReactionSubject<Types["subjectType"]> {
-    // (undocumented)
-    emoji?: Types["emoji"] | undefined;
-    // (undocumented)
-    userId?: string | undefined;
+export interface ReactionList {
+    reactions: Record<string, ReactionSummary[] | null>;
 }
 
 // @public
@@ -271,8 +265,52 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
         };
     } | undefined;
     readonly options: Options;
+    readonly http: {
+        readonly listReactions: {
+            readonly method: "GET";
+            readonly path: "/";
+            readonly query: {
+                readonly subjectIds: "list";
+            };
+        };
+        readonly listReactors: {
+            readonly method: "GET";
+            readonly path: "/subjects/:subjectType/:subjectId/reactions/:emoji/reactors";
+            readonly query: {
+                readonly limit: "number";
+            };
+        };
+        readonly getSettings: {
+            readonly method: "GET";
+            readonly path: "/subjects/:subjectType/:subjectId/settings";
+        };
+        readonly react: {
+            readonly method: "PUT";
+            readonly path: "/subjects/:subjectType/:subjectId/reactions/:emoji/reactors/me";
+        };
+        readonly unreact: {
+            readonly method: "DELETE";
+            readonly path: "/subjects/:subjectType/:subjectId/reactions/:emoji/reactors/me";
+        };
+        readonly removeReactions: {
+            readonly method: "DELETE";
+            readonly path: "/subjects/:subjectType/:subjectId/reactions";
+        };
+        readonly removeEmojiReactions: {
+            readonly method: "DELETE";
+            readonly path: "/subjects/:subjectType/:subjectId/reactions/:emoji";
+        };
+        readonly removeUserReactions: {
+            readonly method: "DELETE";
+            readonly path: "/subjects/:subjectType/:subjectId/reactors/:userId";
+        };
+        readonly removeReaction: {
+            readonly method: "DELETE";
+            readonly path: "/subjects/:subjectType/:subjectId/reactors/:userId/reactions/:emoji";
+        };
+    };
     readonly actions: {
-        listReactions: ActionDefinition<StandardSchemaV1<ListReactionsInput<keyof Options["subjects"] & string>, ListReactionsInput<keyof Options["subjects"] & string>>, Record<string, ReactionSummary[]>> & {
+        listReactions: ActionDefinition<StandardSchemaV1<ListReactionsInput<keyof Options["subjects"] & string>, ListReactionsInput<keyof Options["subjects"] & string>>, ReactionList> & {
             serverOnly?: false | undefined;
         };
         listReactors: ActionDefinition<StandardSchemaV1<ListReactorsInput<TypesOf<Options>>, ListReactorsInput<TypesOf<Options>>>, ReactorPage> & {
@@ -287,14 +325,19 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
         unreact: ActionDefinition<StandardSchemaV1<ReactionTarget<TypesOf<Options>>, ReactionTarget<TypesOf<Options>>>, UnreactResult> & {
             serverOnly?: false | undefined;
         };
-        removeReactions: ActionDefinition<StandardSchemaV1<ReactionFilter<TypesOf<Options>>, ReactionFilter<TypesOf<Options>>>, {
-        removed: number;
-        } & BulkStep> & {
+        removeReactions: ActionDefinition<StandardSchemaV1<ReactionSubject<keyof Options["subjects"] & string>, ReactionSubject<keyof Options["subjects"] & string>>, RemovalStep> & {
             serverOnly?: false | undefined;
         };
-        removeSubject: ActionDefinition<StandardSchemaV1<ReactionSubject<keyof Options["subjects"] & string>, ReactionSubject<keyof Options["subjects"] & string>>, {
-        removed: number;
-        } & BulkStep> & {
+        removeEmojiReactions: ActionDefinition<StandardSchemaV1<ReactionTarget<TypesOf<Options>>, ReactionTarget<TypesOf<Options>>>, RemovalStep> & {
+            serverOnly?: false | undefined;
+        };
+        removeUserReactions: ActionDefinition<StandardSchemaV1<ReactorTarget<keyof Options["subjects"] & string>, ReactorTarget<keyof Options["subjects"] & string>>, RemovalStep> & {
+            serverOnly?: false | undefined;
+        };
+        removeReaction: ActionDefinition<StandardSchemaV1<UserReactionTarget<TypesOf<Options>>, UserReactionTarget<TypesOf<Options>>>, RemovalStep> & {
+            serverOnly?: false | undefined;
+        };
+        removeSubject: ActionDefinition<StandardSchemaV1<ReactionSubject<keyof Options["subjects"] & string>, ReactionSubject<keyof Options["subjects"] & string>>, RemovalStep> & {
             serverOnly?: true | undefined;
         };
         moveSubject: ActionDefinition<StandardSchemaV1<ReactionSubject<keyof Options["subjects"] & string> & {
@@ -312,9 +355,7 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
         }, {
         userId: string;
         orgId?: string | null | undefined;
-        }>, {
-        removed: number;
-        } & BulkStep> & {
+        }>, RemovalStep> & {
             serverOnly?: true | undefined;
         };
         toClientEvent: ActionDefinition<StandardSchemaV1<{
@@ -364,11 +405,8 @@ export type ReactionsErrorCode = "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN" |
 export interface ReactionSettings {
     emojis: string[] | null;
     emojisByOrg: boolean;
-    // (undocumented)
     maxEmojis: number;
-    // (undocumented)
     maxPerUser: number;
-    // (undocumented)
     reactorVisibility: ReactorVisibility;
 }
 
@@ -381,6 +419,52 @@ export type ReactionsEventData = {
 
 // @public
 export type ReactionsFeature<Options extends ReactionsOptions = ReactionsOptions> = ReturnType<typeof reactions<Options>>;
+
+// @public
+export const reactionsHttp: {
+    readonly listReactions: {
+        readonly method: "GET";
+        readonly path: "/";
+        readonly query: {
+            readonly subjectIds: "list";
+        };
+    };
+    readonly listReactors: {
+        readonly method: "GET";
+        readonly path: "/subjects/:subjectType/:subjectId/reactions/:emoji/reactors";
+        readonly query: {
+            readonly limit: "number";
+        };
+    };
+    readonly getSettings: {
+        readonly method: "GET";
+        readonly path: "/subjects/:subjectType/:subjectId/settings";
+    };
+    readonly react: {
+        readonly method: "PUT";
+        readonly path: "/subjects/:subjectType/:subjectId/reactions/:emoji/reactors/me";
+    };
+    readonly unreact: {
+        readonly method: "DELETE";
+        readonly path: "/subjects/:subjectType/:subjectId/reactions/:emoji/reactors/me";
+    };
+    readonly removeReactions: {
+        readonly method: "DELETE";
+        readonly path: "/subjects/:subjectType/:subjectId/reactions";
+    };
+    readonly removeEmojiReactions: {
+        readonly method: "DELETE";
+        readonly path: "/subjects/:subjectType/:subjectId/reactions/:emoji";
+    };
+    readonly removeUserReactions: {
+        readonly method: "DELETE";
+        readonly path: "/subjects/:subjectType/:subjectId/reactors/:userId";
+    };
+    readonly removeReaction: {
+        readonly method: "DELETE";
+        readonly path: "/subjects/:subjectType/:subjectId/reactors/:userId/reactions/:emoji";
+    };
+};
 
 // @public
 export interface ReactionsOptions {
@@ -404,34 +488,32 @@ export interface ReactionsTypes {
 
 // @public
 export interface ReactionSubject<SubjectType extends string = string> {
-    // (undocumented)
     subjectId: string;
-    // (undocumented)
     subjectType: SubjectType;
 }
 
 // @public
 export interface ReactionSummary {
-    // (undocumented)
     count: number;
-    // (undocumented)
     emoji: string;
     reacted: boolean;
 }
 
 // @public
 export interface ReactionTarget<Types extends ReactionsTypes = ReactionsTypes> extends ReactionSubject<Types["subjectType"]> {
-    // (undocumented)
     emoji: Types["emoji"];
 }
 
 // @public
 export interface ReactorPage {
     cursor: string | null;
-    // (undocumented)
     userIds: string[];
-    // (undocumented)
-    users: Record<string, IdentityUser>;
+    users: Record<string, UserProfile>;
+}
+
+// @public
+export interface ReactorTarget<SubjectType extends string = string> extends ReactionSubject<SubjectType> {
+    userId: string;
 }
 
 // @public
@@ -439,11 +521,9 @@ export type ReactorVisibility = "viewers" | "public" | "hidden";
 
 // @public
 export interface ReactResult {
-    // (undocumented)
     added: boolean;
-    // (undocumented)
-    reaction: Reaction;
-    replaced: Reaction[];
+    reaction: UserReaction;
+    replaced: UserReaction[];
 }
 
 // @public
@@ -451,6 +531,11 @@ export const removalModel = "reactionRemoval";
 
 // @public
 export type RemovalReason = "unreacted" | "replaced" | "moderated" | "subjectRemoved" | "userRemoved" | "merged" | "withdrawn";
+
+// @public
+export interface RemovalStep extends BulkStep {
+    removed: number;
+}
 
 // @public
 export interface TypesOf<Options extends ReactionsOptions> {
@@ -468,15 +553,23 @@ export interface TypesOf<Options extends ReactionsOptions> {
 
 // @public
 export interface UnreactResult {
-    // (undocumented)
-    reaction: Reaction | null;
-    // (undocumented)
+    reaction: UserReaction | null;
     removed: boolean;
+}
+
+// @public
+export interface UserReaction extends Omit<Reaction, "orgId" | "slot"> {
+    orgId: string | null;
+}
+
+// @public
+export interface UserReactionTarget<Types extends ReactionsTypes = ReactionsTypes> extends ReactionTarget<Types> {
+    userId: string;
 }
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:149:9 - (ae-forgotten-export) The symbol "CommentsData" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:182:9 - (ae-forgotten-export) The symbol "CommentsData" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

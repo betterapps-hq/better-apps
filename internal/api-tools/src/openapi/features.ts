@@ -1,7 +1,9 @@
 import { domains, DomainsError, type DomainsFeature } from "@better-apps/domains"
 import { mentions, type MentionsFeature } from "@better-apps/mentions"
 import { presence, PresenceError, type PresenceAdapter, type PresenceFeature } from "@better-apps/presence"
+import { reactions, ReactionsError, type ReactionsOptions } from "@better-apps/reactions"
 import { scheduling, SchedulingError, type SchedulingFeature } from "@better-apps/scheduling"
+import { shortLinks, ShortLinksError, type LinkRules, type ShortLinksFeature } from "@better-apps/short-links"
 import { BetterAppsError } from "better-apps"
 
 /** What a feature needs from the app, which writing its spec never calls. */
@@ -27,17 +29,19 @@ export const features = {
     feature: presence({ adapter: rooms, subjects: { record: {} } }) as PresenceFeature,
     error: PresenceError
   },
-  "@better-apps/scheduling": { feature: scheduling() as SchedulingFeature, error: SchedulingError }
+  "@better-apps/reactions": {
+    feature: reactions<ReactionsOptions>({ subjects: { record: {} } }),
+    error: ReactionsError
+  },
+  "@better-apps/scheduling": { feature: scheduling() as SchedulingFeature, error: SchedulingError },
+  "@better-apps/short-links": {
+    feature: shortLinks({}) as ShortLinksFeature<{ subjects: Record<string, LinkRules> }>,
+    error: ShortLinksError
+  }
 }
 
 /** The features whose calls have no addresses of their own yet, so they have no spec. */
-export const waiting = [
-  "@better-apps/approval-workflows",
-  "@better-apps/attachments",
-  "@better-apps/comments",
-  "@better-apps/reactions",
-  "@better-apps/short-links"
-]
+export const waiting = ["@better-apps/approval-workflows", "@better-apps/attachments", "@better-apps/comments"]
 
 /** Packages next to the features that answer no requests. */
 export const withoutCalls = ["@better-apps/anchors"]

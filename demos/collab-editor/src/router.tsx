@@ -1,6 +1,8 @@
 import { mentionsHttp } from "@better-apps/mentions/http"
 import { presenceHttp } from "@better-apps/presence/http"
 import { BetterAppsProvider } from "@better-apps/react"
+import { reactionsHttp } from "@better-apps/reactions/http"
+import { shortLinksHttp } from "@better-apps/short-links/http"
 import { createRouter } from "@tanstack/react-router"
 import { createBetterAppsClient } from "better-apps/client"
 import type { App } from "./appTypes"
@@ -13,7 +15,9 @@ export function getRouter() {
   const client = createBetterAppsClient<App>({
     http: {
       mentions: mentionsHttp,
-      presence: presenceHttp
+      presence: presenceHttp,
+      reactions: reactionsHttp,
+      shortLinks: shortLinksHttp
     }
   })
   return createRouter({

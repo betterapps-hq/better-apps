@@ -44,8 +44,8 @@ export function LinkActivity({ links }: { links: readonly ShortLink[] }) {
     }
     let current = true
     const range = lastDays(days)
-    const ids = key.split(",").map((entry) => entry.split(":")[0] ?? "")
-    Promise.all(breakdowns.map(async ({ by }) => client.shortLinks.clicksBy({ ids, by, ...range, limit: 5 })))
+    const linkIds = key.split(",").map((entry) => entry.split(":")[0] ?? "")
+    Promise.all(breakdowns.map(async ({ by }) => client.shortLinks.clicksBy({ linkIds, by, ...range, limit: 5 })))
       .then((results) => current && setActivity({ state: "ready", results }))
       .catch(() => current && setActivity({ state: "error" }))
     return () => {

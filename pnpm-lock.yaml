@@ -723,9 +723,15 @@ importers:
       '@better-apps/presence':
         specifier: workspace:*
         version: link:../../packages/features/presence
+      '@better-apps/reactions':
+        specifier: workspace:*
+        version: link:../../packages/features/reactions
       '@better-apps/scheduling':
         specifier: workspace:*
         version: link:../../packages/features/scheduling
+      '@better-apps/short-links':
+        specifier: workspace:*
+        version: link:../../packages/features/short-links
       '@microsoft/api-extractor':
         specifier: ^7.61.1
         version: 7.61.2(@types/node@24.19.5)

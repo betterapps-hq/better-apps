@@ -44,7 +44,7 @@ afterEach(() => {
 describe("link.clicked", () => {
   it("is emitted for each GET after the response, with the link, the host and the time, and HEAD emits nothing", async () => {
     const t = setup()
-    const link = await t.api.create({ target: inv1 }, t.as("ada"))
+    const { link } = await t.api.create({ target: inv1 }, t.as("ada"))
     await openOn(t, "app.test", link.code)
     expect(dataOf(t, "link.clicked")).toEqual([
       {
@@ -66,12 +66,12 @@ describe("link.clicked", () => {
     expect((await openOn(t, "app.test", link.code, { method: "HEAD" })).status).toBe(302)
     expect(await openOn(t, "app.test", "missing1", { method: "HEAD" })).toHaveProperty("status", 404)
     expect(t.events()).toHaveLength(delivered)
-    expect((await t.api.get({ id: link.id }, t.as("ada"))).clicks).toBe(1)
+    expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link.clicks).toBe(1)
   })
 
   it("carries the visitor's country from Cloudflare and the site they came from, without the page", async () => {
     const t = setup()
-    const link = await t.api.create({ target: docs }, t.as("ada"))
+    const { link } = await t.api.create({ target: docs }, t.as("ada"))
     const kept: Promise<unknown>[] = []
     const request = new Request(`https://app.test/s/${link.code}`, {
       headers: { referer: "https://news.example/story/42?ref=front" }
@@ -91,14 +91,14 @@ describe("link.clicked", () => {
 
   it("is sampled by clickRate, while every click still counts", async () => {
     const none = setup({ events: { clickRate: 0 } })
-    const link = await none.api.create({ target: docs }, none.as("ada"))
+    const { link } = await none.api.create({ target: docs }, none.as("ada"))
     await openOn(none, "app.test", link.code)
     await openOn(none, "app.test", link.code)
     expect(none.events("link.clicked")).toEqual([])
-    expect((await none.api.get({ id: link.id }, none.as("ada"))).clicks).toBe(2)
+    expect((await none.api.get({ linkId: link.id }, none.as("ada"))).link.clicks).toBe(2)
 
     const some = setup({ events: { clickRate: 0.25 } })
-    const sampled = await some.api.create({ target: docs }, some.as("ada"))
+    const { link: sampled } = await some.api.create({ target: docs }, some.as("ada"))
     const random = vi.spyOn(Math, "random")
     for (const roll of [0.1, 0.5, 0.24, 0.9]) {
       random.mockReturnValueOnce(roll)
@@ -108,7 +108,7 @@ describe("link.clicked", () => {
       expect.objectContaining({ sampleRate: 0.25 }),
       expect.objectContaining({ sampleRate: 0.25 })
     ])
-    expect((await some.api.get({ id: sampled.id }, some.as("ada"))).clicks).toBe(4)
+    expect((await some.api.get({ linkId: sampled.id }, some.as("ada"))).link.clicks).toBe(4)
   })
 
   it("says when a link that grants access sent the visitor on to another host, which counts the click", async () => {
@@ -122,14 +122,14 @@ describe("link.clicked", () => {
         }
       }
     })
-    const link = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
+    const { link } = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
     await openOn(t, "links.acme.test", link.code)
     await openOn(t, "app.test", link.code)
     expect(dataOf(t, "link.clicked")).toEqual([
       expect.objectContaining({ host: "links.acme.test", outcome: "hopped", forwardedTo: "app.test" }),
       expect.objectContaining({ host: "app.test", outcome: "granted", forwardedTo: null })
     ])
-    expect((await t.api.get({ id: link.id }, t.as("ada"))).clicks).toBe(1)
+    expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link.clicks).toBe(1)
     // Only the counted open writes a click row, so the rows match the count.
     expect(t.database.sqlite.prepare(`SELECT "linkId" FROM "shortLinkClick"`).all()).toHaveLength(1)
   })
@@ -138,7 +138,7 @@ describe("link.clicked", () => {
 describe("link.granted", () => {
   it("is emitted when a link sets its access cookie for a visitor whose cookie didn't hold it", async () => {
     const t = setup()
-    const link = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
+    const { link } = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
     const first = await openOn(t, "app.test", link.code)
     await openOn(t, "app.test", link.code, { cookie: cookieOf(first) })
     await openOn(t, "app.test", link.code)
@@ -163,9 +163,9 @@ describe("link.granted", () => {
 describe("link.notFound", () => {
   it("is the same for unknown, turned off and expired codes, and says nothing about the link", async () => {
     const t = setup()
-    const off = await t.api.create({ target: docs }, t.as("ada"))
-    await t.api.update({ id: off.id, enabled: false }, t.as("ada"))
-    const expired = await t.api.create({ target: docs, expiresAt: new Date(Date.now() + hour) }, t.as("ada"))
+    const { link: off } = await t.api.create({ target: docs }, t.as("ada"))
+    await t.api.update({ linkId: off.id, enabled: false }, t.as("ada"))
+    const { link: expired } = await t.api.create({ target: docs, expiresAt: new Date(Date.now() + hour) }, t.as("ada"))
     t.database.sqlite.prepare("UPDATE shortLink SET expiresAt = ? WHERE code = ?").run(Date.now() - 1000, expired.code)
     for (const code of ["missing1", off.code, expired.code]) {
       await openOn(t, "app.test", code)
@@ -182,7 +182,7 @@ describe("link.notFound", () => {
 
   it("doesn't tell another organization's code from one that doesn't exist", async () => {
     const t = setup({ baseUrl: "https://app.test", hosts })
-    const acmes = await t.api.create({ target: docs, owner: "org" }, t.as("ada"))
+    const { link: acmes } = await t.api.create({ target: docs, owner: "org" }, t.as("ada"))
     await openOn(t, "links.globex.test", acmes.code)
     await openOn(t, "links.globex.test", "nosuch12")
     // A host that opens no links emits nothing.
@@ -228,30 +228,30 @@ describe("link.notFound", () => {
 describe("link.milestone", () => {
   it("is emitted once for each milestone, however many clicks land at the same moment", async () => {
     const t = setup({ events: { milestones: [3, 1, 3, 5] } })
-    const link = await t.api.create({ target: docs }, t.as("ada"))
+    const { link } = await t.api.create({ target: docs }, t.as("ada"))
     await Promise.all(Array.from({ length: 8 }, async () => openOn(t, "app.test", link.code)))
     const reached = dataOf(t, "link.milestone") as { clicks: number; link: { id: string; clicks: number } }[]
     expect(reached.map(({ clicks }) => clicks).sort((a, b) => a - b)).toEqual([1, 3, 5])
     for (const { clicks, link: shown } of reached) {
       expect(shown).toMatchObject({ id: link.id, clicks, shortUrl: `https://app.test/s/${link.code}` })
     }
-    expect((await t.api.get({ id: link.id }, t.as("ada"))).clicks).toBe(8)
+    expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link.clicks).toBe(8)
   })
 
   it("defaults to 1, 10, 100, 1,000 and 10,000 clicks, and an empty list emits none", async () => {
     const t = setup()
-    const link = await t.api.create({ target: docs }, t.as("ada"))
+    const { link } = await t.api.create({ target: docs }, t.as("ada"))
     for (let click = 0; click < 10; click += 1) {
       await openOn(t, "app.test", link.code)
     }
     expect(dataOf(t, "link.milestone").map((data) => (data as { clicks: number }).clicks)).toEqual([1, 10])
     // Clicks server code records, such as a demo's history, are imports, so they reach no milestone.
-    const seeded = await t.api.create({ target: docs }, t.as("ada"))
-    await t.api.recordClicks({ id: seeded.id, clicks: [{ at: new Date(Date.now() - hour) }] })
+    const { link: seeded } = await t.api.create({ target: docs }, t.as("ada"))
+    await t.api.recordClicks({ linkId: seeded.id, clicks: [{ at: new Date(Date.now() - hour) }] })
     expect(t.events("link.milestone")).toHaveLength(2)
 
     const none = setup({ events: { milestones: [] } })
-    const quiet = await none.api.create({ target: docs }, none.as("ada"))
+    const { link: quiet } = await none.api.create({ target: docs }, none.as("ada"))
     await openOn(none, "app.test", quiet.code)
     expect(none.events("link.milestone")).toEqual([])
   })
@@ -272,7 +272,7 @@ describe("link.expired", () => {
     vi.setSystemTime(new Date("2026-11-10T12:00:00Z"))
     const t = setup(extra)
     const at = (hours: number) => new Date(Date.now() + hours * hour)
-    const link = await t.api.create({ target: docs, expiresAt: at(1) }, t.as("ada"))
+    const { link } = await t.api.create({ target: docs, expiresAt: at(1) }, t.as("ada"))
     /** Moves the clock and runs the scheduled delivery, returning the codes of the links that expired. */
     const runAt = async (time: Date) => {
       vi.setSystemTime(time)
@@ -293,28 +293,28 @@ describe("link.expired", () => {
 
   it("follows a changed expiry, and the old one does nothing", async () => {
     const { t, link, at, runAt, start } = await expiring()
-    await t.api.update({ id: link.id, expiresAt: at(3) }, t.as("ada"))
+    await t.api.update({ linkId: link.id, expiresAt: at(3) }, t.as("ada"))
     expect(await runAt(later(start, 2))).toEqual([])
     expect(await runAt(later(start, 3))).toEqual([link.code])
 
     // Moved and moved back, it still expires once.
     const back = await expiring()
-    await back.t.api.update({ id: back.link.id, expiresAt: back.at(2) }, back.t.as("ada"))
-    await back.t.api.update({ id: back.link.id, expiresAt: back.at(1) }, back.t.as("ada"))
+    await back.t.api.update({ linkId: back.link.id, expiresAt: back.at(2) }, back.t.as("ada"))
+    await back.t.api.update({ linkId: back.link.id, expiresAt: back.at(1) }, back.t.as("ada"))
     expect(await back.runAt(later(back.start, 3))).toEqual([back.link.code])
   })
 
   it("isn't emitted once the expiry is cleared or the link removed, and a link turned off still expires", async () => {
     const cleared = await expiring()
-    await cleared.t.api.update({ id: cleared.link.id, expiresAt: null }, cleared.t.as("ada"))
+    await cleared.t.api.update({ linkId: cleared.link.id, expiresAt: null }, cleared.t.as("ada"))
     expect(await cleared.runAt(later(cleared.start, 2))).toEqual([])
 
     const removed = await expiring()
-    await removed.t.api.remove({ id: removed.link.id }, removed.t.as("ada"))
+    await removed.t.api.remove({ linkId: removed.link.id }, removed.t.as("ada"))
     expect(await removed.runAt(later(removed.start, 2))).toEqual([])
 
     const off = await expiring()
-    await off.t.api.update({ id: off.link.id, enabled: false }, off.t.as("ada"))
+    await off.t.api.update({ linkId: off.link.id, enabled: false }, off.t.as("ada"))
     expect(await off.runAt(later(off.start, 2))).toEqual([off.link.code])
   })
 

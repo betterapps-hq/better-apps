@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Each call answers at its own address, such as `PUT /api/apps/reactions/subjects/invoice/inv-1/reactions/👍/reactors/me`, listed in `@better-apps/reactions/http` for the app's client. `listReactions` answers `{ reactions }`, with `null` for a record the caller can't see. Moderators remove reactions with `removeReactions`, `removeEmojiReactions`, `removeUserReactions` or `removeReaction`. Who reacted is named without an email address",
+  "packageName": "@better-apps/reactions",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
