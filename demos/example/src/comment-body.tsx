@@ -1,9 +1,9 @@
-import type { useThread } from "@better-apps/comments/react"
+import type { CommentOf } from "@better-apps/comments/react"
 import { Fragment, type ReactNode } from "react"
 import type { CommentTypes } from "./app-types"
 import { fromText, hrefOf, plainText, type Block, type Inline, type NameOf, type RichText } from "./rich-text"
 
-export type CommentRecord = ReturnType<typeof useThread<CommentTypes>>["comments"][number]
+export type CommentRecord = CommentOf<CommentTypes>
 
 /**
  * What a comment says. Those written by code, such as the reasons for an approval's answer, are plain text. `null` when

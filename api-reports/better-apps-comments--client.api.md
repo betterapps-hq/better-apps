@@ -28,13 +28,17 @@ export type AppCommentsTypes<App> = CommentsFeatureOf<App> extends {
     options: infer Options extends CommentsOptions;
 } ? TypesOf<Options> : CommentsTypes;
 
+// Warning: (ae-forgotten-export) The symbol "Comment_2" needs to be exported by the entry point client.d.ts
+//
+// @public
+export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Comment_2 & Types["commentFields"]>;
+
 // Warning: (ae-forgotten-export) The symbol "createCommentsClientFor" needs to be exported by the entry point client.d.ts
 //
 // @public
 export type CommentsClient<Types extends CommentsTypes = CommentsTypes> = ReturnType<typeof createCommentsClientFor<Types>>;
 
 // Warning: (ae-forgotten-export) The symbol "CommentThread" needs to be exported by the entry point client.d.ts
-// Warning: (ae-forgotten-export) The symbol "Comment_2" needs to be exported by the entry point client.d.ts
 //
 // @public
 export interface CommentsState<Thread = CommentThread, Message = Comment_2> {
@@ -138,6 +142,9 @@ export interface ThreadList {
     subjectType: string;
     viewer: Viewer | null;
 }
+
+// @public
+export type ThreadOf<Types extends CommentsTypes = CommentsTypes> = CommentThread & Types["threadFields"];
 
 // @public
 export function ulid(time?: number): string;

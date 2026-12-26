@@ -281,6 +281,8 @@ Hooks need a `BetterAppsProvider` from [`@better-apps/react`](../../integrations
 - To place a pin, pass a thread to `useAnchorPosition` from `@better-apps/anchors/react`, or `resolveAnchor` from
   `@better-apps/anchors/dom`.
 - Dates in core fields are `Date`s again in the store. Dates in additional fields stay ISO strings.
+- `ThreadOf` and `CommentOf` name a thread and a comment as the hooks return them, with the app's additional fields,
+  such as for a component's props: `ThreadOf<AppCommentsTypes<typeof app>>`.
 
 ### Hooks
 

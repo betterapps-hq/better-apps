@@ -1,4 +1,4 @@
-import { useThread, useThreadCounts, useThreads } from "@better-apps/comments/react"
+import { useThread, useThreadCounts, useThreads, type ThreadOf } from "@better-apps/comments/react"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import type { CommentTypes, PageRoomTypes } from "../appTypes"
 import type { Someone } from "../people/person"
@@ -12,8 +12,7 @@ import type { Words } from "./wordsAnchor"
 
 export type CommentStatus = "open" | "resolved"
 
-type Threads = ReturnType<typeof useThreads<CommentTypes>>
-export type Thread = Threads["threads"][number]
+export type Thread = ThreadOf<CommentTypes>
 
 interface PageCommentsOptions {
   pageId: string

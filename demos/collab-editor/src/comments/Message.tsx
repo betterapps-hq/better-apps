@@ -1,4 +1,10 @@
-import { useDeleteComment, useEditComment, type useThread, type Viewer } from "@better-apps/comments/react"
+import {
+  useDeleteComment,
+  useEditComment,
+  type CommentOf,
+  type useThread,
+  type Viewer
+} from "@better-apps/comments/react"
 import { useSubjectReactions } from "@better-apps/reactions/react"
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@buildkitgg/shadcn"
 import { EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react"
@@ -15,11 +21,9 @@ import { commentSubject } from "./reactionEmojis"
 import { reportRefusal } from "./reportRefusal"
 import { useAuthorOf } from "./useAuthorOf"
 
-type LoadedThread = ReturnType<typeof useThread<CommentTypes>>
-
 interface MessageProps {
-  comment: LoadedThread["comments"][number]
-  users: LoadedThread["users"]
+  comment: CommentOf<CommentTypes>
+  users: ReturnType<typeof useThread>["users"]
   viewer: Viewer | null
   threadId: string
   /** The viewer changed something about it. */

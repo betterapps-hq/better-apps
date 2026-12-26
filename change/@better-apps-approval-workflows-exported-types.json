@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Exports the types an app's own declarations need, and the inputs of `get` and `status`",
+  "packageName": "@better-apps/approval-workflows",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
