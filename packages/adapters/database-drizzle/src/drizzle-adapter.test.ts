@@ -1410,9 +1410,10 @@ describe("drizzleAdapter", () => {
   })
 
   it("starts from the few rows that a condition on another row is about on SQLite", async () => {
-    const node = { id: text("id").primaryKey(), parentId: text("parent_id") }
+    const node = { id: text("id").primaryKey(), parentId: text("parent_id"), size: integer("size") }
     const fields = (model: string) => ({
-      parentId: { type: "string" as const, required: false, references: { model, field: "id" } }
+      parentId: { type: "string" as const, required: false, index: true, references: { model, field: "id" } },
+      size: { type: "number" as const, required: false }
     })
     const schema = {
       team: sqliteTable("team", node),
@@ -1424,7 +1425,7 @@ describe("drizzleAdapter", () => {
     const db = database.db as unknown as { run: (query: SQL) => Promise<unknown> }
     await Promise.all(
       Object.keys(schema).map(async (name) => {
-        await db.run(sql`create table ${sql.identifier(name)} (id text primary key, parent_id text)`)
+        await db.run(sql`create table ${sql.identifier(name)} (id text primary key, parent_id text, size integer)`)
         await db.run(sql`create index ${sql.identifier(`${name}_parent`)} on ${sql.identifier(name)} (parent_id)`)
       })
     )
@@ -1445,7 +1446,7 @@ describe("drizzleAdapter", () => {
     const add = async (model: string, rows: Row[]) => adapter.createMany({ model, data: rows })
     await add("team", [{ id: "red" }, { id: "blue" }])
     await add("member", [{ id: "ada", parentId: "red" }])
-    await add("project", [{ id: "roof", parentId: "red" }, { id: "floor", parentId: "blue" }, { id: "wall" }])
+    await add("project", [{ id: "roof", parentId: "red", size: 9 }, { id: "floor", parentId: "blue" }, { id: "wall" }])
     await add("task", [
       { id: "tiles", parentId: "roof" },
       { id: "wood", parentId: "floor" },
@@ -1482,11 +1483,92 @@ describe("drizzleAdapter", () => {
     const ofRoof: Where = { from: "project", field: "parentId", matches: [{ field: "id", value: "roof" }] }
     expect(await read("team", ofRoof)).toEqual({ ids: ["red"], scans: [] })
     expect(await read("team", { ...ofRoof, isMany: true })).toEqual({ ids: ["red"], scans: ["SCAN team"] })
+    // Nor when no index finds them, since that reads every project there is. An index has the ones of each team.
+    const isBig: Where = { field: "size", value: 9 }
+    const withBig: Where = { from: "project", field: "parentId", matches: [isBig] }
+    expect(await read("team", withBig)).toEqual({ ids: ["red"], scans: ["SCAN team"] })
+    // Whoever asks can say that it's few of them.
+    expect(await read("team", { ...withBig, isMany: false })).toEqual({ ids: ["red"], scans: ["SCAN related0"] })
+    expect(await find(isBig)).toEqual({ ids: ["tiles"], scans: ["SCAN task"] })
+    const ofBig: Where = { field: "parentId", matches: [isBig], isMany: false }
+    expect(await read("task", ofBig)).toEqual({ ids: ["tiles"], scans: ["SCAN related0"] })
     // That comes before looking for an earlier task of the same project, and isn't joined after it.
     expect(await find({ field: "parentId", value: null }, "parentId")).toEqual({
       ids: ["bricks"],
       scans: ["SCAN task"]
     })
+    await database.close?.()
+  })
+
+  it("keeps SQLite from an index that finds far more, also without statistics", async () => {
+    const order = sqliteTable("order", {
+      id: text("id").primaryKey(),
+      shopId: text("shop_id").notNull(),
+      couponId: text("coupon_id"),
+      at: integer("at").notNull()
+    })
+    const shop = sqliteTable("shop", { id: text("id").primaryKey(), city: text("city").notNull() })
+    const database = await databases[0]!.connect()
+    const db = database.db as unknown as { run: (query: SQL) => Promise<unknown> }
+    await db.run(sql`create table shop (id text primary key, city text not null)`)
+    await db.run(sql`create table "order" (id text primary key, shop_id text not null, coupon_id text, at integer)`)
+    // SQLite takes the last of two that look as good.
+    await db.run(sql`create index order_shop on "order" (shop_id, at)`)
+    await db.run(sql`create index order_coupon on "order" (coupon_id, at)`)
+    const adapter = createDatabaseAdapter({
+      database: drizzleAdapter(database.db, { provider: "sqlite", schema: { order, shop } }),
+      features: [
+        {
+          id: "shops",
+          schema: {
+            shop: { fields: { city: { type: "string" } } },
+            order: {
+              fields: {
+                shopId: { type: "string", references: { model: "shop", field: "id" } },
+                couponId: { type: "string", required: false },
+                at: { type: "number" }
+              },
+              indexes: [{ fields: ["shopId", "at"] }, { fields: ["couponId", "at"] }]
+            }
+          }
+        }
+      ]
+    })
+    await adapter.create({ model: "shop", data: { id: "north", city: "Oslo" } })
+    await adapter.createMany({
+      model: "order",
+      data: [
+        { id: "plain", shopId: "north", at: 1 },
+        { id: "cheap", shopId: "north", couponId: "half", at: 2 }
+      ]
+    })
+    const read = async (query: Parameters<typeof adapter.findMany>[0]) => {
+      const prepare = vi.spyOn(DatabaseSync.prototype, "prepare")
+      const rows = await adapter.findMany(query)
+      const [[text]] = prepare.mock.calls as [[string]]
+      const [sqlite] = prepare.mock.contexts as DatabaseSync[]
+      prepare.mockRestore()
+      const values = Array.from(text.matchAll(/\?/g), () => 1)
+      const plan = sqlite!.prepare(`explain query plan ${text}`).all(...values)
+      const used = plan.flatMap(({ detail }) => /INDEX (order_\w+)/.exec(String(detail))?.[1] ?? [])
+      return { ids: rows.map(({ id }) => id), used }
+    }
+    const inNorth: Where = { field: "shopId", value: "north" }
+    const isSince: Where = { field: "at", operator: "gt", value: 0 }
+    const hasNone: Where = { field: "couponId", value: null }
+    const isHalf: Where = { field: "couponId", value: "half" }
+    // Most orders have no coupon, so that isn't what finds a shop's.
+    expect(await read({ model: "order", where: [inNorth, isSince, hasNone] })).toEqual({
+      ids: ["plain"],
+      used: ["order_shop"]
+    })
+    const mine = await read({ model: "order", where: [isSince, hasNone], matchAny: [[inNorth], [inNorth, isSince]] })
+    expect(mine).toEqual({ ids: ["plain"], used: ["order_shop", "order_shop"] })
+    // It still can be when nothing else is.
+    expect((await read({ model: "order", where: [isSince, hasNone] })).used).toEqual(["order_coupon"])
+    // A shop's own orders are looked through for the coupon, and not everyone's with that coupon for the shop.
+    const withHalf: Where = { from: "order", field: "shopId", matches: [isHalf, isSince], isMany: true }
+    expect(await read({ model: "shop", where: [withHalf] })).toEqual({ ids: ["north"], used: ["order_shop"] })
     await database.close?.()
   })
 

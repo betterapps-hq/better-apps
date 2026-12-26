@@ -44,20 +44,23 @@ export const whereAnswer = (answer: "none" | readonly Answer[]): Where =>
   answer === "none" ? { field: "answer", value: null } : { field: "answer", operator: "in", value: answer }
 
 /** The same condition on a place, about its event. */
-export const ofEvent = (...matches: Where[]): Where => ({ field: "eventId", matches })
+export const ofEvent = (...matches: Where[]): RelatedWhere => ({ field: "eventId", matches })
 
 /** What has to be true of a place's event, out of the conditions on it, and the conditions that are about the place. */
-const splitByEvent = (where: readonly Where[]): { event: Where[]; place: Where[] } => {
+const splitByEvent = (where: readonly Where[]): { event: Where[]; isMany?: boolean | undefined; place: Where[] } => {
   const event: Where[] = []
+  // Altogether they match as few as the one that matches the fewest.
+  let isMany: boolean | undefined
   const place = where.filter((item) => {
     const isOnEvent = item.field === "eventId" && item.matches !== undefined && item.from === undefined
     if (!isOnEvent || item.connector === "OR" || item.matches.some(({ connector }) => connector === "OR")) {
       return true
     }
     event.push(...item.matches)
+    isMany = isMany === false ? isMany : (item.isMany ?? isMany)
     return false
   })
-  return { event, place }
+  return { event, isMany, place }
 }
 
 /**
@@ -67,8 +70,11 @@ const splitByEvent = (where: readonly Where[]): { event: Where[]; place: Where[]
  */
 export function startingAt(rows: FilteredRows, where: readonly Where[], starts: readonly Where[]): Where[] {
   if (rows === "place") {
-    const { event, place } = splitByEvent(where)
-    return [...place, ...(event.length > 0 ? [ofEvent(...starts, ...startingAt("event", event, starts))] : [])]
+    const { event, isMany, place } = splitByEvent(where)
+    return [
+      ...place,
+      ...(event.length > 0 ? [{ ...ofEvent(...starts, ...startingAt("event", event, starts)), isMany }] : [])
+    ]
   }
   const isInEvent = (item: Where): item is RelatedWhere =>
     rows === "event" && item.matches !== undefined && item.from === attendeeModel

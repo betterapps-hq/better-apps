@@ -262,25 +262,48 @@ function runWrite(driver: AdapterDriver, write: ColumnWrite): Promise<WriteResul
   }
 }
 
+/** Whether a condition is that a column has one of some values. */
+const isOneOf = (where: ColumnWhere) =>
+  where.type === "field" && (where.operator === "in" || (where.operator === "eq" && where.value !== null))
+
 /** Whether a condition names what a row belongs to, such as the tasks of a project. */
 const namesOwner = (where: ColumnWhere): boolean =>
-  where.type === "field" &&
-  where.isReference === true &&
-  (where.operator === "in" || (where.operator === "eq" && where.value !== null))
+  where.type === "field" && where.isReference === true && isOneOf(where)
+
+/** Whether an index finds the rows that a condition is about, so the others aren't read. */
+const usesIndex = (where: ColumnWhere): boolean =>
+  where.type === "field" ? where.isIndexed === true && isOneOf(where) : isAboutFew(where)
 
 /**
  * Whether a condition on another row is about few of them, so they're found first: rows that point to this one, or ones
- * found by what they belong to or by what points to them, however many rows further. Not when it says there are many.
+ * found by what they belong to or by what points to them, however many rows further. Not when it says there are many,
+ * or when finding them would read their whole table while an index has those of each row.
  */
-const isAboutFew = (where: ColumnWhere): boolean =>
-  where.type === "related" &&
-  !where.isMany &&
-  (where.isPointedTo || where.where.some((item) => item.connector === "AND" && (namesOwner(item) || isAboutFew(item))))
+function isAboutFew(where: ColumnWhere): boolean {
+  if (where.type !== "related") {
+    return false
+  }
+  if (where.isMany !== undefined) {
+    return !where.isMany
+  }
+  const isFound = where.isPointedTo ? usesIndex : (item: ColumnWhere) => namesOwner(item) || isAboutFew(item)
+  return (
+    (where.isPointedTo && !where.isIndexed) || where.where.some((item) => item.connector === "AND" && isFound(item))
+  )
+}
 
-/** Where a condition is: how many rows away from the one it's for, and whether that's one that's found already. */
+/** Whether one of some conditions finds the rows by an index, whatever the others are. */
+const findRows = (where: readonly ColumnWhere[]): boolean =>
+  where.some((item) => item.connector === "AND" && usesIndex(item))
+
+/** Where a condition is. */
 interface Nesting {
-  depth: number
-  isOneRow: boolean
+  /** How many rows away it is from the one it's for. */
+  depth?: number
+  /** Whether that's one row that's found already. */
+  isOneRow?: boolean
+  /** What else finds the rows by an index: another condition on them, or the row that they're looked up for. */
+  foundBy?: "condition" | "row" | undefined
 }
 
 /** Whether a condition reads other rows, which a write before it can change. */
@@ -325,13 +348,15 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   function relatedCondition(
     column: Column,
     where: Extract<ColumnWhere, { type: "related" }>,
-    { depth, isOneRow }: Nesting
+    { depth = 0, isOneRow = false }: Nesting
   ): SQL {
     const other = aliasedTable(getTable(where.table), `related${depth}`)
     const related = getColumn(other, where.table, where.relatedColumn)
-    const matches = whereClause(other, where.table, where.where, { depth: depth + 1, isOneRow })
+    const isFirst = isAboutFew(where) && !(isOneRow && where.isIndexed)
+    const foundBy = !isFirst && where.isIndexed ? "row" : undefined
+    const matches = whereClause(other, where.table, where.where, { depth: depth + 1, isOneRow, foundBy })
     const hint = isOneRow && provider === "mysql" ? sql`/*+ NO_SEMIJOIN() */ ` : sql``
-    if (isAboutFew(where)) {
+    if (isFirst) {
       const found = root
         .select({ found: sql`${hint}${related}` })
         .from(other)
@@ -350,7 +375,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   }
 
   // The values of an `in` or `not_in`, each its own parameter, or for a long list in SQLite one JSON text with them all.
-  function listed(column: Column, values: unknown[], each = sql`value`): unknown[] | SQL {
+  function asValues(column: Column, values: unknown[], each = sql`value`): unknown[] | SQL {
     if (provider !== "sqlite" || values.length <= maxSqliteListed) {
       return values
     }
@@ -371,7 +396,15 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     if (where.type === "json") {
       return jsonValueIn(column, where.path, where.values, provider)
     }
-    const { value, operator, mode } = where
+    const compared = comparison(column, where)
+    // Without statistics, SQLite takes every index for as good as another. It can look for one row among everything an
+    // organization has then, or start from all the rows without a value. The plus keeps it from the column's index.
+    const isWorse = nesting.foundBy === "row" || (nesting.foundBy === "condition" && where.value === null)
+    const canUseIndex = where.isIndexed && (where.operator === "eq" || where.operator === "in")
+    return provider === "sqlite" && canUseIndex && isWorse ? sql`+${compared}` : compared
+  }
+
+  function comparison(column: Column, { value, operator, mode }: Extract<ColumnWhere, { type: "field" }>): SQL {
     const insensitive =
       mode === "insensitive" &&
       (typeof value === "string" || (Array.isArray(value) && value.every((item) => typeof item === "string")))
@@ -379,12 +412,12 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     switch (operator) {
       case "in":
         return insensitive
-          ? insensitiveInArray(column, listed(column, value as string[], sql`LOWER(value)`) as string[] | SQL)
-          : inArray(column, listed(column, value as unknown[]) as SQL)
+          ? insensitiveInArray(column, asValues(column, value as string[], sql`LOWER(value)`) as string[] | SQL)
+          : inArray(column, asValues(column, value as unknown[]) as SQL)
       case "not_in":
         return insensitive
-          ? insensitiveNotInArray(column, listed(column, value as string[], sql`LOWER(value)`) as string[] | SQL)
-          : notInArray(column, listed(column, value as unknown[]) as SQL)
+          ? insensitiveNotInArray(column, asValues(column, value as string[], sql`LOWER(value)`) as string[] | SQL)
+          : notInArray(column, asValues(column, value as unknown[]) as SQL)
       case "contains":
       case "starts_with":
       case "ends_with": {
@@ -421,8 +454,9 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     table: Table,
     name: string,
     where: readonly ColumnWhere[],
-    nesting: Nesting = { depth: 0, isOneRow: false }
+    around: Nesting = {}
   ): SQL | undefined {
+    const nesting = { ...around, foundBy: around.foundBy ?? (findRows(where) ? "condition" : undefined) }
     const all = where.filter((item) => item.connector === "AND").map((item) => condition(table, name, item, nesting))
     const any = where.filter((item) => item.connector === "OR").map((item) => condition(table, name, item, nesting))
     return and(...all, any.length ? or(...any) : undefined)
@@ -517,7 +551,8 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     const keys: readonly ColumnSort[] = isSorted ? sortBy : [...sortBy, { column: "id", direction: "asc" }]
     const matchesAll = !matchAny || matchAny.some((list) => list.length === 0)
     // The rows with the same value are found first, and few have one, so the rest is asked of one row at a time.
-    const matches = (list: readonly ColumnWhere[]) => whereClause(earlier, name, list, { depth: 0, isOneRow: true })
+    const matches = (list: readonly ColumnWhere[]) =>
+      whereClause(earlier, name, list, { isOneRow: true, foundBy: "row" })
     return notExists(
       root
         .select({ found: sql`1` })
@@ -877,17 +912,22 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       },
       async findMany({ table: name, where, matchAny, distinct, sortBy, after, limit, offset, select }) {
         const table = getTable(name)
-        const clause = and(whereClause(table, name, where), after ? afterClause(table, name, sortBy, after) : undefined)
+        const foundBy = (isFound = false): Nesting => ({ foundBy: isFound ? "condition" : undefined })
+        const clause = and(
+          whereClause(table, name, where, foundBy(matchAny?.every(findRows))),
+          after ? afterClause(table, name, sortBy, after) : undefined
+        )
         // It reads other rows for each row, so SQLite gets it last and only does that for rows that match.
         const isFirst =
           distinct === undefined ? undefined : firstOfEach(table, name, distinct, { where, matchAny, sortBy })
-        let found = and(clause, matchAny?.[0] && whereClause(table, name, matchAny[0]), isFirst)
+        const listed = (matchAny ?? []).map((list) => whereClause(table, name, list, foundBy(findRows(where))))
+        let found = and(clause, listed[0], isFirst)
         if (matchAny && matchAny.length > 1) {
           // Each of the queries has these.
           const [matches, first] = [clause, isFirst].map((part) =>
             part && provider === "sqlite" ? written(root.dialect, part) : part
           )
-          const clauses = matchAny.map((list) => and(matches, whereClause(table, name, list), first))
+          const clauses = listed.map((one) => and(matches, one, first))
           const last = limit === undefined ? undefined : limit + (offset ?? 0)
           const id = getColumn(table, name, "id")
           const queries = idsOfAny(table, name, clauses, { sortBy, last })
@@ -904,7 +944,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
               )
             )
             const ids = unique(pages.flatMap((rows) => rows.map((row) => row.id)))
-            found = inArray(id, listed(id, ids) as SQL)
+            found = inArray(id, asValues(id, ids) as SQL)
           }
         }
         let query = database

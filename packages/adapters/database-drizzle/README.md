@@ -44,10 +44,13 @@ const adapter = createDatabaseAdapter({
   ```
 
   `path` is a key at the top of the JSON, and its text, numbers and booleans are compared with `eq` or `in`. They keep
-  their types, so `1` isn't `"1"` or `true`. However many other rows match, each row is returned once. Rows that point
-  here, with `from`, are found first, so compare a field that has an index. When very many of them can match, such as
-  every task a busy person ever had, add `isMany: true`. Each row that the other conditions find is checked for one
-  then.
+  their types, so `1` isn't `"1"` or `true`. However many other rows match, each row is returned once.
+
+  Rows that point here, with `from`, are found first when an index of the feature's schema has them by one of the
+  conditions. So is the row that this one points to when it's asked for by what it belongs to, such as the tasks of a
+  project. Otherwise each row that the other conditions find is checked. Say so when you know better. With
+  `isMany: true` each row is checked, for when very many match, such as every task a busy person ever had. With
+  `isMany: false` they're found first, for when there are only a few.
 
 - `anyOf` is a condition with several lists, of which at least one has to match, such as
   `{ anyOf: [[isOpen], [isClosed, isMine]] }`. It works in every `where`, also in a write or on another row. Use

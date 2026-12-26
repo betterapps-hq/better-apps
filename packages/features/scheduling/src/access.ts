@@ -69,7 +69,7 @@ const isPlace: Where = { field: "role", value: "attendee" }
  * A place in an organization, by its event. An index finds everything an organization has ahead by the place's own, and
  * a database without statistics takes that one, also when someone's own places are far fewer.
  */
-const inOrgOf = (orgId: string): Where => ofEvent({ field: "orgId", value: orgId })
+export const inOrgOf = (orgId: string): Where => ofEvent({ field: "orgId", value: orgId })
 
 /** A booking its own person made, which stays theirs when they aren't in its organization. */
 const madeBy = (userId: string): Where => ({
@@ -207,6 +207,12 @@ function rowsWith(matches: Where[], rows: SeenRows): Where[] {
   }
 }
 
+/**
+ * The ways to find what's asked for in an organization by an index, for what starts at some time. Every row matches one
+ * of them, and each says that it's in the organization.
+ */
+export type WaysIn = (orgId: string, starts: readonly Where[]) => Where[][]
+
 type Looking = {
   /** Which organization's. Without one, it's the one they're acting in, and their own bookings anywhere. */
   orgId?: string | undefined
@@ -214,53 +220,60 @@ type Looking = {
   isMine?: boolean | undefined
   /** Whether it's about events that are named, or the dates of series that are. */
   isNamed?: boolean | undefined
+  /** Whether it's only about what has an event type, or only about what hosts made without one. */
+  hasEventType?: boolean | undefined
 }
 
 /**
  * Each way in which the caller can see an event, a series, or someone's place: they host it, they're in it, or the
  * app's rules let them. What a booking made is only for the people in it, and whoever can see the booking. The answer
- * takes conditions on when the events start, which are the same for every way. It also takes conditions of which one
- * has to match: the ways that go through a whole organization are looked up once for each of those, since they'd read
- * all of its rows otherwise. Someone who can see everything there needs no other way to see it, which keeps the query
- * short for an admin.
+ * takes conditions on when the events start, which are the same for every way. It also takes the ways to find what's
+ * asked for, instead of going through everything that an organization has. Someone who can see all of that needs no other
+ * way to see it, which keeps the query short for an admin.
  */
 export async function waysToSee(
   engine: Engine,
   rows: SeenRows,
-  { orgId, isMine = false, isNamed = false }: Looking = {}
-): Promise<(starts?: readonly Where[], split?: readonly Where[][]) => Where[][]> {
+  { orgId, isMine = false, isNamed = false, hasEventType }: Looking = {}
+): Promise<(starts?: readonly Where[], waysIn?: WaysIn) => Where[][]> {
   const { actor, trusted, config } = engine
   const ofPlace = rows === "place" ? [isPlace] : []
-  const ofOrg = (value: string): Where => (rows === "place" && isNamed ? inOrgOf(value) : { field: "orgId", value })
+  const inWhole: WaysIn = (value) => [[rows === "place" && isNamed ? inOrgOf(value) : { field: "orgId", value }]]
   if (trusted) {
-    return (_starts, split = [[]]) => (isMine ? [] : split.map((where) => [...ofPlace, ofOrg(orgId ?? ""), ...where]))
+    return (starts = [], waysIn = inWhole) =>
+      isMine ? [] : waysIn(orgId ?? "", starts).map((where) => startingAt(rows, [...ofPlace, ...where], starts))
   }
   const org = orgId ?? orgOf(actor)
-  const open = rows !== "place" && !isMine ? await waysToSeeOpen(engine, rows, org) : { ways: [], isAll: true }
+  // One rule is for what hosts made, and the other for what has an event type. Without any of a kind, its rule can't
+  // let anything through.
+  const isOpen = rows !== "place" && !isMine && hasEventType !== true
+  const open = isOpen ? await waysToSeeOpen(engine, rows, org) : { ways: [], isAll: true }
   if (!actor) {
     return (starts = []) => open.ways.map((where) => startingAt(rows, where, starts))
   }
   const isMember = (await membersAmong(engine, [actor.userId], org)).has(actor.userId)
-  const rule = config.options.canViewBooking
-  const seen = !isMine && rule && org === orgOf(actor) ? await rule({ actor, orgId: org || null }) : false
-  const seesAll = seen === true && open.isAll
+  const isBooked = rows === "place" || hasEventType !== false
+  const rule = isBooked && !isMine && org === orgOf(actor) ? config.options.canViewBooking : undefined
+  const seen = rule ? await rule({ actor, orgId: org || null }) : false
+  const seesAll = !isMine && (seen === true || !isBooked) && open.isAll
   // Without an organization to look in, it's about their own places in any.
   const own = seesAll && orgId !== undefined ? [] : await ownPlaces(engine, orgId, isMember)
-  const waysWith = (split: readonly Where[][]) => [
-    ...(isMember && !seesAll ? hostedRows(actor.userId, rows, { orgId: org, isMine }) : []),
+  const hosted = isMember && !seesAll ? hostedRows(actor.userId, rows, { orgId: org, isMine }) : []
+  const waysWith = (starts: readonly Where[], waysIn: WaysIn | undefined) => [
+    // What someone hosts is few, unless it's about one series with a lot of people.
+    ...(waysIn && isNamed ? hosted.flatMap((where) => waysIn(org, starts).map((way) => [...where, ...way])) : hosted),
     ...own.map((matches) => rowsWith(matches, rows)),
     ...waysOf(seen, rows).flatMap((where) =>
-      split.map((part): Where[] => [
+      (waysIn ?? inWhole)(org, starts).map((way): Where[] => [
         ...ofPlace,
-        ofOrg(org),
         ...(rows === "place" ? [] : [{ field: "eventTypeId", operator: "ne" as const, value: null }]),
         ...where,
-        ...part
+        ...way
       ])
     ),
     ...open.ways
   ]
-  return (starts = [], split = [[]]) => waysWith(split).map((where) => startingAt(rows, where, starts))
+  return (starts = [], waysIn) => waysWith(starts, waysIn).map((where) => startingAt(rows, where, starts))
 }
 
 /** What the caller is to an event. */

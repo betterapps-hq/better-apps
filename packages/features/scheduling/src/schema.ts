@@ -311,7 +311,7 @@ export const schedulingSchema = {
       { fields: ["eventId", "role", "status", "waitNumber", "answerBy"] },
       { fields: ["userId", "startTime"] },
       { fields: ["email", "startTime"] },
-      { fields: ["orgId", "startTime"] },
+      { fields: ["orgId", "startTime", "bookingId"] },
       { fields: ["orgId", "status", "startTime"] },
       { fields: ["bookingId", "startTime"] },
       { fields: ["eventTypeId", "startTime"] },
