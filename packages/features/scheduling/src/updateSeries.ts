@@ -314,7 +314,7 @@ async function addMore(draft: Draft, opened: OpenSeries, planned: readonly Plann
 
 /** What the hosts of a series have on at the new times of its dates, and on dates they're new to. */
 async function overlapsOf(
-  engine: Engine,
+  draft: Draft,
   { orgId }: SeriesRow,
   changes: readonly DateChange[],
   { added, ended }: { added: readonly LoadedEvent[]; ended: readonly HostedEvent[] }
@@ -349,8 +349,8 @@ async function overlapsOf(
   }))
   // The calendar of whoever hosted a date can still have it at its old time, which isn't in the way.
   const own = [...placed.flatMap((one) => one.own ?? []), ...ended.map(({ event }) => event)]
-  const days = await readHostDays(engine, { orgId, hosts: refs }, time, own)
-  return [...(await readOverlaps(engine, placings, days)), ...overlapsAmong(placed)]
+  const days = await readHostDays(draft.engine, { orgId, hosts: refs }, time, { leaveOut: own, draft })
+  return [...(await readOverlaps(draft.engine, placings, days)), ...overlapsAmong(placed)]
 }
 
 const planOf = ({ recurrence, startTime, timeZone, excludedDates, plannedUntil }: SeriesRow): Plan => ({
@@ -541,7 +541,7 @@ export async function updateSeries(
       await tellCancelled(draft, { loaded, directory, reason }, ended, { waiting, isOver })
     }
     await tellExtended(draft, { loaded, directory }, more)
-    return { overlaps: [...(await overlapsOf(engine, series, changes, { added: more, ended })), ...taken] }
+    return { overlaps: [...(await overlapsOf(draft, series, changes, { added: more, ended })), ...taken] }
   }
   const check = async (input: typeof asked) => {
     const metadata =
