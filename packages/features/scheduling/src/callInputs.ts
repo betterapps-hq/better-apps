@@ -202,7 +202,7 @@ export type EventTypeTimesInput<Time = When> = {
   attendeeIds?: readonly string[] | undefined
   /** The booking that moves, so its own time doesn't block it. */
   bookingId?: string | undefined
-  /** Which of its dates moves, when it has several. */
+  /** Which of its dates moves. Required when it has several. */
   eventId?: string | undefined
   /** The booking's `key`, from `book` or from a link the app sent, for whoever has no account. */
   key?: string | undefined
@@ -239,7 +239,7 @@ export type GetAvailabilityInput<Time = When> = EventTypeTimesInput<Time> | Peop
 /** Someone else to book for: a member of the organization, or anyone by name. */
 export type PersonInput =
   | {
-      /** A member of the organization. */
+      /** A member of the organization. When what's booked isn't in one, only the app's server can send this. */
       userId: string
       name?: undefined
       email?: undefined
@@ -262,11 +262,16 @@ type OpenSlot<Time> = {
    * seen.
    */
   startTime: Time
-  /** The host whose slot it is, when `getAvailability` was asked for one host's. */
+  /**
+   * The host whose slot it is, when `getAvailability` was asked for one host's. For hosts, managers and server code.
+   */
   hostId?: string | undefined
   /** Other resources than the event type's own, such as another room. For hosts, managers and server code. */
   resourceIds?: readonly string[] | undefined
-  /** Members of the organization who come along. Each of them gets a booking of their own. */
+  /**
+   * Members of the organization who come along. Only another member, or server code, can name them. Each of them gets a
+   * booking of their own.
+   */
   attendeeIds?: readonly string[] | undefined
   /** How many times over, when the event type has a `recurrence`. `startTime` is the first. */
   recurrenceCount?: number | undefined
@@ -314,7 +319,7 @@ export type BookInput<Fields = { additionalFields?: Record<string, unknown> }, T
   email?: string | undefined
   /** Their time zone, such as `Europe/London`. */
   timeZone?: string | undefined
-  /** Books for someone else. For hosts, managers and server code. */
+  /** Books for someone else, in place of `name` and `email`. For hosts, managers and server code. */
   person?: PersonInput | undefined
   /** Waits for a place in what's full. Without it, nobody joins a waitlist. */
   waitlist?: boolean | undefined
@@ -447,7 +452,7 @@ type EventInput<Time> = {
   title: string
   /** A moment, or local time such as `2027-01-12T18:00`, which is read in the event's `timeZone`. */
   startTime: Time
-  /** Who hosts it. */
+  /** Who hosts it. Whoever makes it, unless it's given. */
   hosts?:
     | readonly {
         /** The host's id, as a user. */
@@ -456,7 +461,10 @@ type EventInput<Time> = {
     | undefined
   /** How many minutes it lasts. 30 by default. */
   durationMinutes?: number | undefined
-  /** Its time zone, such as `Europe/London`. The first host's own, unless it's given. */
+  /**
+   * Its time zone, such as `Europe/London`. Unless it's given, it's the one of the first host's default schedule, or
+   * `UTC` when they have none.
+   */
   timeZone?: string | undefined
   /** What it's about, as text. */
   description?: string | null | undefined
@@ -538,7 +546,10 @@ export type UpdateEventInput<Data = { data?: Record<string, unknown> }, Time = W
 export type UpdateSeriesInput<Data = { data?: Record<string, unknown> }, Time = When> = SeriesRef & {
   /** The id of the first date to change, with the later ones. Every date that's ahead, unless it's given. */
   fromEventId?: string | undefined
-  /** The same days with another end: a `COUNT` from the series' `startTime`, an `UNTIL`, or neither. */
+  /**
+   * The same days with another end: a `COUNT` from the series' `startTime`, an `UNTIL`, or neither. It can't be sent
+   * for a series that was booked from an event type: end that one with `cancelSeries` and a `fromEventId`.
+   */
   recurrence?: string | undefined
   /** Why, for the people in it to read. */
   reason?: string | undefined
@@ -566,7 +577,7 @@ type Invitation = {
   /** Members of the organization, or anyone with an address. */
   people: readonly (
     | {
-        /** A member of the organization. */
+        /** A member of the organization. When the event isn't in one, only the app's server can send this. */
         userId: string
         name?: undefined
         email?: undefined
@@ -592,14 +603,25 @@ export type InviteToSeriesInput = Invitation &
     fromEventId?: string | undefined
   }
 
-export type ListSeriesAttendeesInput = Omit<ListAttendeesInput, "eventId" | "key" | "attended"> & SeriesRef
+export type ListSeriesAttendeesInput = PageInput &
+  SeriesRef & {
+    /** Only who has one of these. Unless it's given, who's `confirmed`, `offered`, `pending` or `invited`. */
+    status?: OneOrMore<BookingStatus> | undefined
+    /**
+     * Only who gave one of these answers about its next date. `none`, on its own, finds whoever was invited and hasn't
+     * said anything.
+     */
+    answer?: OneOrMore<Answer> | "none" | undefined
+    /** Text in a name or an email address. */
+    search?: string | undefined
+  }
 
 /**
  * Someone to add to a series, with what the app's form has of them. Without an account they need a name or an address.
  */
 export type AddedPerson<Fields = { additionalFields?: unknown }> = (
   | {
-      /** A member of the organization. */
+      /** A member of the organization. When the series isn't in one, only the app's server can send this. */
       userId: string
       name?: undefined
       email?: undefined
@@ -629,13 +651,13 @@ export type ListAttendeesInput = PageInput & {
   /** The booking's `key`, from `book` or from a link the app sent, for whoever has no account. */
   key?: string | undefined
   /**
-   * Only who has one of these, for hosts and managers. Unless it's given, they get everyone but who's waiting for a
-   * place or is out, and others get who's `confirmed`.
+   * Only who has one of these, for hosts and managers. Unless it's given, they get who's `confirmed`, `offered`,
+   * `pending` or `invited`, and others get who's `confirmed`.
    */
   status?: OneOrMore<BookingStatus> | undefined
   /**
-   * Only who gave one of these answers, for hosts and managers. `none`, on its own, finds whoever was invited and hasn't
-   * said anything.
+   * Only who gave one of these answers, for hosts and managers. `none`, on its own, finds whoever was invited and
+   * hasn't said anything.
    */
   answer?: OneOrMore<Answer> | "none" | undefined
   /**

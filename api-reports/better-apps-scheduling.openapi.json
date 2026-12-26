@@ -1206,7 +1206,7 @@
           "Availability"
         ],
         "summary": "Lists the times that are open between two dates: to book an event type, to move a booking, or when people and resources are all free.",
-        "description": "Ask about an `eventTypeId`, or about `userIds`, `resourceIds` or both. `durationMinutes` only goes without an `eventTypeId`, and `hostId`, `attendeeIds`, `bookingId` and `eventId` only with one. With a `bookingId`, leave out `resourceIds` and `attendeeIds`.",
+        "description": "Ask about an `eventTypeId`, or about `userIds`, `resourceIds` or both. `durationMinutes` only goes without an `eventTypeId`, and `hostId`, `attendeeIds`, `bookingId` and `eventId` only with one.\n\nTo move a booking, send its `bookingId` with the `eventTypeId` that was booked, and leave out `resourceIds` and `attendeeIds`. `eventId` and the `Booking-Key` only go with a `bookingId`.",
         "parameters": [
           {
             "name": "eventTypeId",
@@ -1319,7 +1319,7 @@
           {
             "name": "eventId",
             "in": "query",
-            "description": "Which of its dates moves, when it has several.",
+            "description": "Which of its dates moves. Required when it has several.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -1372,7 +1372,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: They can't book it, or can't ask about those people or resources.",
+            "description": "`FORBIDDEN`: They can't book it or move that booking, can't ask about those people or resources, or name a `hostId` without being a host or manager.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1382,7 +1382,7 @@
             }
           },
           "404": {
-            "description": "`NOT_FOUND`: The event type or the booking doesn't exist, or the caller can't see it.",
+            "description": "`NOT_FOUND`: The event type, the booking or its date doesn't exist, or the caller can't see it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1858,7 +1858,7 @@
                     "maxLength": 10000
                   },
                   "hosts": {
-                    "description": "Who hosts it.",
+                    "description": "Who hosts it. Whoever makes it, unless it's given.",
                     "minItems": 1,
                     "maxItems": 10,
                     "type": "array",
@@ -1906,7 +1906,7 @@
                     ]
                   },
                   "timeZone": {
-                    "description": "Its time zone, such as `Europe/London`. The first host's own, unless it's given.",
+                    "description": "Its time zone, such as `Europe/London`. Unless it's given, it's the one of the first host's default schedule, or `UTC` when they have none.",
                     "type": "string",
                     "maxLength": 100
                   },
@@ -2075,7 +2075,7 @@
           "Events"
         ],
         "summary": "Changes or moves an event for everyone in it, or brings a cancelled one back. In a series, only this date changes.",
-        "description": "A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `data` and a `waitlist` are replaced as a whole, and what's left out of a `waitlist` gets its default again. In a series that's booked as a whole, the settings for signing up and cancelling, such as `capacity` and `closesAt`, only change with `updateSeries`.",
+        "description": "A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `data` and a `waitlist` are replaced as a whole, and what's left out of a `waitlist` gets its default again.\n\nIn a series that's booked as a whole, some settings are for all of it and can't be sent here, also when they stay the same: `capacity`, `waitlist`, `isPublic`, `opensAt`, `closesAt`, `minimumBookingNotice`, `requiresConfirmation`, `confirmWithin`, `minimumCancellationNotice` and `disableCancelling`. Change those with `updateSeries`.",
         "parameters": [
           {
             "name": "eventId",
@@ -2283,7 +2283,7 @@
                     "maxLength": 10000
                   },
                   "hosts": {
-                    "description": "Who hosts it.",
+                    "description": "Who hosts it. Whoever makes it, unless it's given.",
                     "minItems": 1,
                     "maxItems": 10,
                     "type": "array",
@@ -2331,7 +2331,7 @@
                     ]
                   },
                   "timeZone": {
-                    "description": "Its time zone, such as `Europe/London`. The first host's own, unless it's given.",
+                    "description": "Its time zone, such as `Europe/London`. Unless it's given, it's the one of the first host's default schedule, or `UTC` when they have none.",
                     "type": "string",
                     "maxLength": 100
                   },
@@ -2442,6 +2442,7 @@
           "Events"
         ],
         "summary": "Cancels an event for everyone in it. It can still be read, with the reason.",
+        "description": "Cancelling it again changes nothing, and the first `reason` stays.",
         "parameters": [
           {
             "name": "eventId",
@@ -2578,7 +2579,7 @@
                           "type": "object",
                           "properties": {
                             "userId": {
-                              "description": "A member of the organization.",
+                              "description": "A member of the organization. When the event isn't in one, only the app's server can send this.",
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 255
@@ -2650,7 +2651,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: Only its hosts and managers can invite people.",
+            "description": "`FORBIDDEN`: Only its hosts and managers can invite people. Outside an organization, they can't name anyone by `userId`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2732,7 +2733,7 @@
           {
             "name": "status",
             "in": "query",
-            "description": "Only who has one of these, for hosts and managers. Unless it's given, they get everyone but who's waiting for a place or is out, and others get who's `confirmed`.",
+            "description": "Only who has one of these, for hosts and managers. Unless it's given, they get who's `confirmed`, `offered`, `pending` or `invited`, and others get who's `confirmed`.",
             "schema": {
               "type": "array",
               "items": {
@@ -2818,7 +2819,7 @@
             "$ref": "#/components/responses/InvalidInput"
           },
           "401": {
-            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and sent no `Booking-Key` of a booking for it.",
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and sent no `Booking-Key` of a booking that has a place in it or was invited. One that's still waiting, or was declined or cancelled, doesn't count.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3310,7 +3311,7 @@
           "Series"
         ],
         "summary": "Changes every date of a series that's still ahead, or those from one date on. What was changed on one date alone stays, and so does a date that was moved or cancelled alone.",
-        "description": "A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `data` and a `waitlist` are replaced as a whole, and what's left out of a `waitlist` gets its default again. When it's booked as a whole, the settings for signing up and cancelling, such as `capacity` and `closesAt`, can't change from one date on.",
+        "description": "A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `data` and a `waitlist` are replaced as a whole, and what's left out of a `waitlist` gets its default again.\n\nWhen it's booked as a whole, these can't be sent with a `fromEventId`, also when they stay the same: `capacity`, `waitlist`, `isPublic`, `opensAt`, `closesAt`, `minimumBookingNotice`, `requiresConfirmation`, `confirmWithin`, `minimumCancellationNotice` and `disableCancelling`.",
         "parameters": [
           {
             "name": "seriesId",
@@ -3518,7 +3519,7 @@
                     "maxLength": 10000
                   },
                   "hosts": {
-                    "description": "Who hosts it.",
+                    "description": "Who hosts it. Whoever makes it, unless it's given.",
                     "minItems": 1,
                     "maxItems": 10,
                     "type": "array",
@@ -3566,7 +3567,7 @@
                     ]
                   },
                   "timeZone": {
-                    "description": "Its time zone, such as `Europe/London`. The first host's own, unless it's given.",
+                    "description": "Its time zone, such as `Europe/London`. Unless it's given, it's the one of the first host's default schedule, or `UTC` when they have none.",
                     "type": "string",
                     "maxLength": 100
                   },
@@ -3596,7 +3597,7 @@
                     "maxLength": 255
                   },
                   "recurrence": {
-                    "description": "The same days with another end: a `COUNT` from the series' `startTime`, an `UNTIL`, or neither.",
+                    "description": "The same days with another end: a `COUNT` from the series' `startTime`, an `UNTIL`, or neither. It can't be sent for a series that was booked from an event type: end that one with `cancelSeries` and a `fromEventId`.",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1000
@@ -3684,6 +3685,7 @@
           "Series"
         ],
         "summary": "Cancels every date of a series that's still ahead, or those from one date on.",
+        "description": "A date that's cancelled already keeps its `reason`.",
         "parameters": [
           {
             "name": "seriesId",
@@ -3833,7 +3835,7 @@
                           "type": "object",
                           "properties": {
                             "userId": {
-                              "description": "A member of the organization.",
+                              "description": "A member of the organization. When the event isn't in one, only the app's server can send this.",
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 255
@@ -3905,7 +3907,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: Only its hosts and managers can invite people.",
+            "description": "`FORBIDDEN`: Only its hosts and managers can invite people. Outside an organization, they can't name anyone by `userId`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3987,7 +3989,7 @@
           {
             "name": "status",
             "in": "query",
-            "description": "Only who has one of these, for hosts and managers. Unless it's given, they get everyone but who's waiting for a place or is out, and others get who's `confirmed`.",
+            "description": "Only who has one of these. Unless it's given, who's `confirmed`, `offered`, `pending` or `invited`.",
             "schema": {
               "type": "array",
               "items": {
@@ -4008,7 +4010,7 @@
           {
             "name": "answer",
             "in": "query",
-            "description": "Only who gave one of these answers, for hosts and managers. `none`, on its own, finds whoever was invited and hasn't said anything.",
+            "description": "Only who gave one of these answers about its next date. `none`, on its own, finds whoever was invited and hasn't said anything.",
             "schema": {
               "type": "array",
               "items": {
@@ -4026,7 +4028,7 @@
           {
             "name": "search",
             "in": "query",
-            "description": "Text in a name, or in an address for hosts and managers.",
+            "description": "Text in a name or an email address.",
             "schema": {
               "type": "string",
               "maxLength": 200
@@ -4131,7 +4133,7 @@
                           "type": "object",
                           "properties": {
                             "userId": {
-                              "description": "A member of the organization.",
+                              "description": "A member of the organization. When the series isn't in one, only the app's server can send this.",
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 255
@@ -4217,7 +4219,7 @@
             }
           },
           "403": {
-            "description": "`FORBIDDEN`: Only its hosts and managers can add people.",
+            "description": "`FORBIDDEN`: Only its hosts and managers can add people. Outside an organization, they can't name anyone by `userId`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4237,7 +4239,7 @@
             }
           },
           "409": {
-            "description": "`CLOSED`: There are no dates left to book.\n\n`CONFLICT`: It was cancelled, or too many people are changing it at once.",
+            "description": "`CLOSED`: There are no dates left to book, also when a series that's booked by the date was cancelled.\n\n`CONFLICT`: It's booked as a whole and was cancelled, or too many people are changing it at once.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4608,7 +4610,7 @@
           "Bookings"
         ],
         "summary": "Books a time of an event type, a place in an event, or a place in a series. It can join the waitlist when that's full.",
-        "description": "Name exactly one of `eventTypeId`, `eventId` and `seriesId`. An `eventTypeId` needs a `startTime`. With an `eventId` it's optional, and is the start that was shown. With a `seriesId` it can't be sent. `hostId`, `resourceIds`, `attendeeIds` and `recurrenceCount` only go with an `eventTypeId`, and `waitlist: true` doesn't.\n\nSend the same `Idempotency-Key` to try again safely: it answers with the first booking.\n\nSomeone with an account who has the place already keeps the booking they have, unchanged, and that's the answer. When they were invited, or a place is held for them from the waitlist, this takes it. In a series that's booked by the date, a new booking has the dates they didn't have yet.\n\nWhen some dates can't be booked, or a resource is in the way, the error's `issues` has one for each. Its `path` has the id of the date, or the start of a new one, and the resource's id when it's about a resource. `skipTaken` books the other dates.",
+        "description": "Name exactly one of `eventTypeId`, `eventId` and `seriesId`. An `eventTypeId` needs a `startTime`. With an `eventId` it's optional, and is the start that was shown. With a `seriesId` it can't be sent. `hostId`, `resourceIds`, `attendeeIds` and `recurrenceCount` only go with an `eventTypeId`, and `waitlist: true` doesn't.\n\nSend the same `Idempotency-Key` to try again safely: it answers with the first booking.\n\nSomeone with an account who has the place already keeps the booking they have, unchanged, and that's the answer. When they were invited, or a place is held for them from the waitlist, this takes it. In a series that's booked by the date, a new booking has the dates they didn't have yet.\n\nThe status is 201 also when the answer is a booking that was there already. Its `createdAt` says when it was made.\n\nWhen some dates can't be booked, or a resource is in the way, the error's `issues` has one for each. Its `path` has the id of the date, or the start of a new one, and the resource's id when it's about a resource. `skipTaken` books the other dates.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -4662,7 +4664,7 @@
                     "minimum": 1
                   },
                   "hostId": {
-                    "description": "The host whose slot it is, when `getAvailability` was asked for one host's.",
+                    "description": "The host whose slot it is, when `getAvailability` was asked for one host's. For hosts, managers and server code.",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 255
@@ -4678,7 +4680,7 @@
                     }
                   },
                   "attendeeIds": {
-                    "description": "Members of the organization who come along. Each of them gets a booking of their own.",
+                    "description": "Members of the organization who come along. Only another member, or server code, can name them. Each of them gets a booking of their own.",
                     "maxItems": 20,
                     "type": "array",
                     "items": {
@@ -4704,13 +4706,13 @@
                     "maxLength": 100
                   },
                   "person": {
-                    "description": "Books for someone else. For hosts, managers and server code.",
+                    "description": "Books for someone else, in place of `name` and `email`. For hosts, managers and server code.",
                     "anyOf": [
                       {
                         "type": "object",
                         "properties": {
                           "userId": {
-                            "description": "A member of the organization.",
+                            "description": "A member of the organization. When what's booked isn't in one, only the app's server can send this.",
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 255
@@ -4782,7 +4784,7 @@
             "$ref": "#/components/responses/InvalidInput"
           },
           "401": {
-            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and the app doesn't let visitors book.",
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and the app doesn't let visitors book, or they name `attendeeIds`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4812,7 +4814,7 @@
             }
           },
           "409": {
-            "description": "`TAKEN`: The time was just taken, or a host, a resource or someone who comes along isn't free then.\n\n`FULL`: Every place is taken, or the waitlist is full too.\n\n`CLOSED`: Booking isn't open now, it has started, or its waitlist has closed.\n\n`CONFLICT`: It was cancelled or moved, it's a date of a series that's booked as a whole, the `Idempotency-Key` belongs to another booking, or too many people are booking it at once.",
+            "description": "`TAKEN`: The time was just taken, or a host, a resource or someone who comes along isn't free then.\n\n`FULL`: Every place is taken, or the waitlist is full too.\n\n`CLOSED`: Booking isn't open now, it has started, its waitlist has closed, or the series has no dates left. One that's booked by the date and was cancelled has none left either.\n\n`CONFLICT`: It was cancelled or moved, it's a date of a series that's booked as a whole, the `Idempotency-Key` belongs to another booking, or too many people are booking it at once.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5015,6 +5017,7 @@
           "Bookings"
         ],
         "summary": "Cancels every date of a booking that can still be cancelled, or those from one date on. It can still be read, with the reason.",
+        "description": "A date that was given up already keeps its `reason`. One that a host cancelled is given up too, so they aren't in it if it comes back.",
         "parameters": [
           {
             "name": "bookingId",
@@ -5124,7 +5127,7 @@
           "Bookings"
         ],
         "summary": "Moves one date of a booking to another time, or to another date of the same series.",
-        "description": "Send a `startTime`, or a `toEventId` for another date of the same series. A date of a series that a host made needs the `toEventId`, and `startTime` is then the start that was shown, and optional.\n\nThe date can have another `eventId` afterwards, so read it from the answer's `events` before the next call about it. The same move sent again to the old address changes nothing.",
+        "description": "Send a `startTime`, or a `toEventId` for another date of the same series. A date of a series that a host made needs the `toEventId`, and `startTime` is then the start that was shown, and optional. A place in a single event that a host made can't be moved: cancel it, and book another one.\n\nThe date can have another `eventId` afterwards, so read it from the answer's `events` before the next call about it. The same move sent again to the old address changes nothing.",
         "parameters": [
           {
             "name": "bookingId",
@@ -5205,8 +5208,18 @@
           "400": {
             "$ref": "#/components/responses/InvalidInput"
           },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't book the date in `toEventId`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "403": {
-            "description": "`FORBIDDEN`: Only whoever booked it, its hosts and its managers can move it, and for some events only the hosts and managers. Someone who was invited proposes another time with `answerBookingEvent`.",
+            "description": "`FORBIDDEN`: Only whoever booked it, its hosts and its managers can move it, and for some events only the hosts and managers. It's also the answer when they can't book the date in `toEventId`, or send `allowConflicts` and aren't a host or manager. Someone who was invited proposes another time with `answerBookingEvent`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5226,7 +5239,7 @@
             }
           },
           "409": {
-            "description": "`TAKEN`: The time was just taken, or a host or a resource isn't free then. When it's a resource, the `path` in `issues` has the id of the date, or its new start, and the resource's id.\n\n`FULL`: Every place at the new time is taken.\n\n`CLOSED`: It has started, the new time has passed or isn't open, or it's too late to move.\n\n`CONFLICT`: It was cancelled or declined, it's still on the waitlist, its series is booked as a whole or has no other date to move to, the other date isn't of the same series or was moved since it was shown, they have a place at the new time already, or too many people are changing it at once.",
+            "description": "`TAKEN`: The time was just taken, or a host or a resource isn't free then. When it's a resource, the `path` in `issues` has the id of the date, or its new start, and the resource's id.\n\n`FULL`: Every place at the new time is taken.\n\n`CLOSED`: It has started, the new time has passed or isn't open, or it's too late to move.\n\n`CONFLICT`: It was cancelled or declined, it's still on the waitlist, it's a single event that a host made, its series is booked as a whole, the other date isn't of the same series or was moved since it was shown, they have a place at the new time already, or too many people are changing it at once.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5254,6 +5267,7 @@
           "Bookings"
         ],
         "summary": "Asks whoever booked to move one date. With a `maybe` they keep the old time until they do, and with a `no` it's free at once.",
+        "description": "It's only for a time that one person booked from an event type without a `capacity`. Move any other event with `updateEvent`.",
         "parameters": [
           {
             "name": "bookingId",
@@ -5363,7 +5377,7 @@
             }
           },
           "409": {
-            "description": "`TAKEN`: The time it proposes isn't free.\n\n`CLOSED`: It has started.\n\n`CONFLICT`: It was cancelled, it isn't one person's to move, a `no` has freed the time already, or too many people are changing it at once.",
+            "description": "`TAKEN`: The time it proposes isn't free. When it's a resource, the `path` in `issues` has the id of the date and the resource's id.\n\n`CLOSED`: It has started.\n\n`CONFLICT`: It was cancelled, a host made it, it has a `capacity`, they were invited to it, a `no` has freed the time already, or too many people are changing it at once.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5391,6 +5405,7 @@
           "Bookings"
         ],
         "summary": "Cancels one date of a booking, and leaves its others.",
+        "description": "Giving it up again changes nothing, and the first `reason` stays. When a host had cancelled the date, this gives up their place in it, so they aren't in it if it comes back.",
         "parameters": [
           {
             "name": "bookingId",
@@ -5798,6 +5813,7 @@
           "Bookings"
         ],
         "summary": "Confirms or declines a booking that waits for a host. Name the `requestId` that was shown, so nobody answers what they haven't seen.",
+        "description": "The same answer sent again changes nothing.",
         "parameters": [
           {
             "name": "bookingId",
@@ -5882,7 +5898,7 @@
             }
           },
           "409": {
-            "description": "`CLOSED`: Nobody answered in time, so it was declined.\n\n`CONFLICT`: Someone answered it already, it changed since the page showed it, or too many people are changing it at once.",
+            "description": "`CLOSED`: Nobody answered in time, so it was declined.\n\n`CONFLICT`: Someone gave the other answer already, it changed since the page showed it, or too many people are changing it at once.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5910,6 +5926,7 @@
           "Bookings"
         ],
         "summary": "Gives someone a place from the waitlist, on every date they wait for, even when others joined the list before them.",
+        "description": "It also goes past the `capacity`. In a series that's booked by the date, it leaves out the dates that the caller doesn't host or manage, and those with as many people as one event can have: the `status` of each date in `events` says which they got. A date they have a place on already stays as it is.",
         "parameters": [
           {
             "name": "bookingId",
@@ -5958,7 +5975,7 @@
             }
           },
           "409": {
-            "description": "`FULL`: Every place is taken, the extra ones for hosts too.\n\n`CLOSED`: Their time on the waitlist is up.\n\n`CONFLICT`: They aren't on the waitlist, it was cancelled, or too many people are changing it at once.",
+            "description": "`FULL`: Every place is taken, the extra ones for hosts too.\n\n`CLOSED`: Their time on the waitlist is up.\n\n`CONFLICT`: They have no place and aren't on the waitlist, it was cancelled, or too many people are changing it at once.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5980,6 +5997,7 @@
           "Bookings"
         ],
         "summary": "Gives someone a place from the waitlist on one date, even when others joined the list before them.",
+        "description": "It also goes past the `capacity`. Someone who has a place there already keeps it, and nothing changes.",
         "parameters": [
           {
             "name": "bookingId",
@@ -6039,7 +6057,7 @@
             }
           },
           "409": {
-            "description": "`FULL`: Every place is taken, the extra ones for hosts too.\n\n`CLOSED`: Their time on the waitlist is up.\n\n`CONFLICT`: They aren't on the waitlist, it was cancelled, its series is booked as a whole, or too many people are changing it at once. In such a series, `promoteBooking` gives them all of it.",
+            "description": "`FULL`: Every place is taken, the extra ones for hosts too.\n\n`CLOSED`: Their time on the waitlist is up.\n\n`CONFLICT`: They have no place and aren't on the waitlist, it was cancelled, its series is booked as a whole, or too many people are changing it at once. In such a series, `promoteBooking` gives them all of it.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6943,7 +6961,7 @@
             "properties": {
               "userId": {
                 "type": "string",
-                "description": "A member of the organization."
+                "description": "A member of the organization. When the series isn't in one, only the app's server can send this."
               },
               "timeZone": {
                 "type": "string",
@@ -7496,7 +7514,7 @@
               "number",
               "null"
             ],
-            "description": "The most people one event takes. Without it, each time is for one booking."
+            "description": "The most people one event takes. When it's `null`, a time that's booked from an event type is for one booking, and an event that a host made takes as many as one event can have."
           },
           "requiresConfirmation": {
             "type": "boolean",
@@ -8208,7 +8226,7 @@
               "number",
               "null"
             ],
-            "description": "The most people one event takes. Without it, each time is for one booking."
+            "description": "The most people one event takes. When it's `null`, a time that's booked from an event type is for one booking, and an event that a host made takes as many as one event can have."
           },
           "requiresConfirmation": {
             "type": "boolean",
@@ -8468,7 +8486,7 @@
               "number",
               "null"
             ],
-            "description": "The most people one event takes. Without it, each time is for one booking."
+            "description": "The most people one event takes. When it's `null`, a time that's booked from an event type is for one booking, and an event that a host made takes as many as one event can have."
           },
           "requiresConfirmation": {
             "type": "boolean",
@@ -8871,7 +8889,7 @@
                   "properties": {
                     "userId": {
                       "type": "string",
-                      "description": "A member of the organization."
+                      "description": "A member of the organization. When the event isn't in one, only the app's server can send this."
                     }
                   },
                   "required": [
@@ -9166,7 +9184,7 @@
               "number",
               "null"
             ],
-            "description": "The most people one event takes. Without it, each time is for one booking."
+            "description": "The most people one event takes. When it's `null`, a time that's booked from an event type is for one booking, and an event that a host made takes as many as one event can have."
           },
           "requiresConfirmation": {
             "type": "boolean",

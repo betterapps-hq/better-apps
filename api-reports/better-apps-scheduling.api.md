@@ -625,7 +625,11 @@ export type ListSchedulesInput = {
 };
 
 // @public (undocumented)
-export type ListSeriesAttendeesInput = Omit<ListAttendeesInput, "eventId" | "key" | "attended"> & SeriesRef;
+export type ListSeriesAttendeesInput = PageInput & SeriesRef & {
+    status?: OneOrMore<BookingStatus> | undefined;
+    answer?: OneOrMore<Answer> | "none" | undefined;
+    search?: string | undefined;
+};
 
 // @public (undocumented)
 export type ListSeriesInput<Data extends MaybeSchema = MaybeSchema> = ListEventsInput<Data>;
@@ -1225,7 +1229,7 @@ export type When = Date | string;
 
 // Warnings were encountered during analysis:
 //
-// dist/callInputs.d.ts:365:5 - (ae-forgotten-export) The symbol "TimeInput" needs to be exported by the entry point index.d.ts
+// dist/callInputs.d.ts:370:5 - (ae-forgotten-export) The symbol "TimeInput" needs to be exported by the entry point index.d.ts
 // dist/calls.d.ts:139:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
 // dist/groupByDay.d.ts:12:5 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:33:5 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts

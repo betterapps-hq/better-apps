@@ -111,7 +111,10 @@ export type AvailabilityMethod = "collective" | "maxAvailability" | "maxFairness
 
 /** Settings that an event type and an event have. An event that's booked keeps its own copy. */
 export type SharedSettings = {
-  /** The most people one event takes. Without it, each time is for one booking. */
+  /**
+   * The most people one event takes. When it's `null`, a time that's booked from an event type is for one booking, and
+   * an event that a host made takes as many as one event can have.
+   */
   capacity: number | null
   /** Whether a booking waits for a host to say yes. */
   requiresConfirmation: boolean
