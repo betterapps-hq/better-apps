@@ -6,6 +6,7 @@ import { formatShortDate, formatSpan } from "../lib/dates"
 import { hostNames } from "../lib/hosts"
 import { useEvent, useEvents, useSeries } from "../lib/scheduling"
 import { useAction } from "../lib/useAction"
+import { whyNotBook } from "../lib/whyNotBook"
 import { startGuestSession } from "../session/guestSession"
 import type { BookableClass } from "../site/site.functions"
 import { SiteTitle } from "../site/SiteTitle"
@@ -16,7 +17,7 @@ const route = getRouteApi("/book/$org/$slug")
 
 /** Signs someone up for a class: for one of its dates, or for all of them. */
 export function JoinClass({ series: loaded }: { series: BookableClass }) {
-  const { id, orgId, title, description, bookedAsWhole, hosts, data, firstStartTime, lastStartTime } = loaded
+  const { id, orgId, title, description, location, bookedAsWhole, hosts, data, firstStartTime, lastStartTime } = loaded
   const { org } = route.useParams()
   const { via } = route.useSearch()
   const navigate = route.useNavigate()
@@ -69,13 +70,11 @@ export function JoinClass({ series: loaded }: { series: BookableClass }) {
   }
 
   const isClosed = place.state === "ready" && !place.viewer.canBook && !place.viewer.canJoinWaitlist
-  const seatsLeft = isEvery ? series.series?.seatsLeft : date.event?.seatsLeft
-  const whyNot = seatsLeft === 0 ? "This is full." : "Sign-up isn’t open."
   return (
     <>
       <SiteTitle
         title={title}
-        about={`${formatSpan(firstStartTime, lastStartTime, timeZone)}, with ${hostNames(hosts)}.`}
+        about={`${formatSpan(firstStartTime, lastStartTime, timeZone)}, with ${hostNames(hosts)}.${location ? ` ${location}.` : ""}`}
       />
       {description && <p>{description}</p>}
       <form.AppForm>
@@ -99,7 +98,7 @@ export function JoinClass({ series: loaded }: { series: BookableClass }) {
                   {({ Text }) => <Text label={data.question} maxLength={500} />}
                 </form.AppField>
               )}
-              {isClosed && <p className="muted">{place.viewer.bookingId ? "You’ve signed up for this." : whyNot}</p>}
+              {isClosed && <p className="muted">{whyNotBook(place.viewer.cannotBookReason)}.</p>}
               <form.Refusal error={session.writeError ?? place.writeError} />
             </CardContent>
             <CardFooter className="site-footer">

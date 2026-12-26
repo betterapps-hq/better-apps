@@ -1,3 +1,4 @@
+import { schedulingSubjectTypes } from "@better-apps/scheduling/client"
 import {
   Button,
   Sheet,
@@ -147,7 +148,7 @@ function BookingContent({ bookingId }: { bookingId: string }) {
         </div>
       )}
       <RecordFiles
-        subjectType="scheduling.booking"
+        subjectType={schedulingSubjectTypes.booking}
         subjectId={bookingId}
         canChange={viewer.canManage}
         addLabel="Add file"

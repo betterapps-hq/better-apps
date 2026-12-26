@@ -1,3 +1,4 @@
+import { schedulingSubjectTypes } from "@better-apps/scheduling/client"
 import { createServerFn } from "@tanstack/react-start"
 import { z } from "zod"
 import { hostMiddleware } from "../server/hostMiddleware"
@@ -9,7 +10,8 @@ export const getGuestLink = createServerFn({ method: "POST" })
   .middleware([hostMiddleware])
   .validator(z.object({ bookingId: z.string() }))
   .handler(async ({ data: { bookingId }, context: { host } }) => {
-    if (!(await records.canManage({ actor: host, subjectType: "scheduling.booking", subjectId: bookingId }))) {
+    const ref = { subjectType: schedulingSubjectTypes.booking, subjectId: bookingId }
+    if (!(await records.canManage({ actor: host, ...ref }))) {
       throw new Error("Only its host, or someone who runs the organization, can send this link.")
     }
     return guestLink(bookingId)

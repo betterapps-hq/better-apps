@@ -1,21 +1,11 @@
 import { Button } from "@buildkitgg/shadcn"
 import { LoadError } from "../components/LoadError"
 import { Person } from "../components/Person"
-import { useAttendees, useBookings, type CalendarEvent } from "../lib/scheduling"
-import { useEveryPage } from "../lib/useEveryPage"
-
-interface ComingListProps {
-  event: Pick<CalendarEvent, "id" | "startTime" | "data">
-}
+import { useAttendees } from "../lib/scheduling"
 
 /** Who's coming to a date, with what they answered or their address. */
-export function ComingList({ event: { id, startTime, data } }: ComingListProps) {
-  const { attendees, state, error, hasMore, loadMore, refresh } = useAttendees({ eventId: id }, { limit: 100 })
-  // What people filled in is on their bookings.
-  const { bookings } = useEveryPage(
-    useBookings(data?.question ? { eventId: id, from: startTime, status: "confirmed", limit: 100 } : null)
-  )
-  const answers = new Map(bookings.map(({ booking }) => [booking.id, booking.additionalFields?.answer]))
+export function ComingList({ eventId }: { eventId: string }) {
+  const { attendees, state, error, hasMore, loadMore, refresh } = useAttendees({ eventId }, { limit: 100 })
   if (state === "error") {
     return <LoadError error={error} onRetry={refresh} />
   }
@@ -25,9 +15,9 @@ export function ComingList({ event: { id, startTime, data } }: ComingListProps) 
   return (
     <div className="stack gap-3">
       <ul className="stack gap-1">
-        {attendees.map(({ id: attendeeId, bookingId, name, email, attended }) => (
-          <li key={attendeeId} className="class-seat">
-            <Person name={name ?? email ?? "Someone"} about={answers.get(bookingId ?? "") ?? email} />
+        {attendees.map(({ id, name, email, additionalFields, attended }) => (
+          <li key={id} className="class-seat">
+            <Person name={name ?? email ?? "Someone"} about={additionalFields?.answer ?? email} />
             {attended !== null && <span className="muted push">{attended ? "Came" : "Didn’t come"}</span>}
           </li>
         ))}

@@ -24,6 +24,7 @@ function valuesOf(eventType: EventType | null, ownId: string) {
     description: eventType?.description ?? "",
     durationMinutes: String(eventType?.durationMinutes ?? 30),
     location: eventType?.location ?? "",
+    isLocationPublic: eventType?.isLocationPublic ?? false,
     minimumBookingNotice: String(eventType?.minimumBookingNotice ?? 240),
     availableDaysInFuture: String(eventType?.availableDaysInFuture ?? 60),
     bufferAfter: String(eventType?.bufferAfter ?? 0),
@@ -37,12 +38,14 @@ function valuesOf(eventType: EventType | null, ownId: string) {
 }
 
 function settingsOf(values: ReturnType<typeof valuesOf>) {
-  const { title, description, location, hosting, requiresConfirmation, canRepeat, canAddFiles } = values
+  const { title, description, location, isLocationPublic, hosting, requiresConfirmation, canRepeat, canAddFiles } =
+    values
   return {
     title,
     description: description || null,
     durationMinutes: Number(values.durationMinutes),
     location: location || null,
+    isLocationPublic,
     ...hostingSettings(hosting),
     minimumBookingNotice: Number(values.minimumBookingNotice),
     availableDaysInFuture: Number(values.availableDaysInFuture),
@@ -74,6 +77,8 @@ export function EventTypeForm({ eventType, canManage, onSave, writeError }: Even
   })
   const address = eventType && `${viewer.organization.site}/${eventType.data.slug}`
   const isDisabled = !canManage
+  // Scheduling keeps where it is from colleagues who only look, unless everyone gets to see it.
+  const hasLocation = canManage || Boolean(eventType?.isLocationPublic)
 
   return (
     <form.AppForm>
@@ -119,20 +124,25 @@ export function EventTypeForm({ eventType, canManage, onSave, writeError }: Even
                       <Choice label="Length" items={lengthChoices(Number(state.value))} isDisabled={isDisabled} />
                     )}
                   </form.AppField>
-                  {/* Scheduling keeps where it is from colleagues who only look. */}
-                  {canManage && (
+                  {hasLocation && (
                     <form.AppField name="location">
                       {({ Text }) => (
-                        <Text
-                          label="Where"
-                          placeholder="Video call"
-                          hint="People see it once they’ve booked."
-                          maxLength={200}
-                        />
+                        <Text label="Where" placeholder="Video call" maxLength={200} disabled={isDisabled} />
                       )}
                     </form.AppField>
                   )}
                 </div>
+                {hasLocation && (
+                  <form.AppField name="isLocationPublic">
+                    {({ OnOff }) => (
+                      <OnOff
+                        title="Show where on the booking page"
+                        about="When it’s off, people see it once they’ve booked."
+                        isDisabled={isDisabled}
+                      />
+                    )}
+                  </form.AppField>
+                )}
               </CardContent>
             </Card>
             <Card>

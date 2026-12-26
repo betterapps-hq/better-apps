@@ -1,4 +1,4 @@
-import { rangesPerDay } from "../lib/schedulingLimits"
+import { defaultLimits } from "@better-apps/scheduling/client"
 import { minutesOf, timeAt } from "../times/clock"
 
 /** Some hours in a day, such as `["09:00", "17:00"]`. */
@@ -17,7 +17,7 @@ export function moreHours(ranges: readonly TimeRange[]): TimeRange[] | null {
   if (!ranges.length) {
     return [usualHours]
   }
-  if (ranges.length === rangesPerDay) {
+  if (ranges.length === defaultLimits.rangesPerDay) {
     return null
   }
   for (let place = ranges.length; place > 0; place--) {

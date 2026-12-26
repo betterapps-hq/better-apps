@@ -135,11 +135,13 @@ export async function addSampleSchedule(orgId: string, actorOf: (host: sample.Ho
         timeZone,
         durationMinutes: entry.durationMinutes,
         recurrence: entry.recurrence,
+        excludedDates: entry.excludedDates.map(dateOf),
         bookedAsWhole: entry.bookedAsWhole,
         closesAt: entry.closesAt ? at(entry.closesAt) : null,
         capacity: entry.capacity,
         waitlist: entry.hasWaitlist ? { mustConfirm: true, confirmWithin: 10 } : null,
         location: entry.location,
+        isLocationPublic: true,
         isPublic: true,
         data: { question: entry.question }
       },

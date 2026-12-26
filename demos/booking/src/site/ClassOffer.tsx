@@ -2,6 +2,7 @@ import { Button } from "@buildkitgg/shadcn"
 import { Link } from "@tanstack/react-router"
 import { addMinutes } from "date-fns"
 import { formatSpan, formatTimes } from "../lib/dates"
+import { whyNotBook } from "../lib/whyNotBook"
 import { count } from "../lib/words"
 import { timeZoneName } from "../timeZones/TimeZoneField"
 import { useGuestTimeZone } from "../timeZones/useGuestTimeZone"
@@ -9,11 +10,12 @@ import type { OfferedClass } from "./site.functions"
 
 /** A class to sign up for, with when it is and what's left. */
 export function ClassOffer({ series, org }: { series: OfferedClass; org: string }) {
-  const { id, title, bookedAsWhole, seatsLeft, data, viewer } = series
+  const { id, title, location, bookedAsWhole, seatsLeft, data, viewer } = series
   const { timeZone: ownZone } = useGuestTimeZone()
   const { firstStartTime, lastStartTime, startTime, durationMinutes, timeZone } = series
   const zone = timeZone === ownZone ? "" : ` in ${timeZoneName(timeZone)}`
   const whenClosed = viewer.canJoinWaitlist ? "Join waitlist" : "See dates"
+  const seats = seatsLeft === null ? null : count(seatsLeft, "seat left", "seats left")
   return (
     <li>
       <div className="stack grow">
@@ -23,8 +25,9 @@ export function ClassOffer({ series, org }: { series: OfferedClass; org: string 
           {formatTimes(startTime, addMinutes(startTime, durationMinutes), timeZone)}
           {zone}, {bookedAsWhole ? "whole course" : "any date"}
         </p>
+        {location && <p className="muted">{location}</p>}
       </div>
-      {seatsLeft !== null && <span className="muted">{seatsLeft ? `${count(seatsLeft, "seat")} left` : "Full"}</span>}
+      <span className="muted">{whyNotBook(viewer.cannotBookReason) ?? seats}</span>
       <Button
         id={`join-${id}`}
         variant="outline"

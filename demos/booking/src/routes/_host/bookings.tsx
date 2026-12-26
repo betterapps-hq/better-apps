@@ -58,28 +58,20 @@ function useFoundBookings({ q, type, host, via }: Search, tabId: string) {
   // When the page opened, so the list isn't asked for again each moment.
   const [openedAt] = useState(() => new Date().toISOString())
   const orgId = useViewer().organization.id
-  const current = useEveryPage(useEventTypes({ orgId, limit: 100 }))
-  const archived = useEveryPage(useEventTypes({ orgId, limit: 100, isArchived: true }))
-  const isReady = [current, archived].every(({ state, hasMore }) => state === "ready" && !hasMore)
-  const all = [...current.eventTypes, ...archived.eventTypes].map(({ id }) => id)
-  // Scheduling takes up to 100 of them. Past that, the list has places in classes too.
-  const appointments = all.length > 100 ? undefined : all
+  const { eventTypes } = useEveryPage(useEventTypes({ orgId, limit: 100 }))
   const tab = bookingTabs.find(({ id }) => id === tabId)!
   const isLatestFirst = tabId === "past" || tabId === "cancelled"
-  const list = useBookings(
-    isReady
-      ? {
-          status: tab.status,
-          search: q?.trim() || undefined,
-          eventTypeId: type ?? (via === undefined ? appointments : undefined),
-          hostId: host,
-          additionalFields: via === undefined ? undefined : { via },
-          ...(tabId === "past" ? { to: openedAt } : {}),
-          ...(isLatestFirst ? { direction: "desc" as const } : {})
-        }
-      : null
-  )
-  return { list, tab, eventTypes: current.eventTypes, error: current.error ?? archived.error ?? list.error }
+  const list = useBookings({
+    status: tab.status,
+    search: q?.trim() || undefined,
+    eventTypeId: type,
+    hasEventType: via === undefined ? true : undefined,
+    hostId: host,
+    additionalFields: via === undefined ? undefined : { via },
+    ...(tabId === "past" ? { to: openedAt } : {}),
+    ...(isLatestFirst ? { direction: "desc" as const } : {})
+  })
+  return { list, tab, eventTypes }
 }
 
 function BookingsPage() {
@@ -103,7 +95,7 @@ function BookingsPage() {
       })
     }))
   })
-  const { list, tab, eventTypes, error } = useFoundBookings(search, activeTab)
+  const { list, tab, eventTypes } = useFoundBookings(search, activeTab)
   useRefusal(list.writeError)
   const isFiltered = Boolean(q?.trim() || type || host || via)
   const whyNone = isFiltered ? "Nobody matches. Try fewer filters." : tab.empty
@@ -154,8 +146,8 @@ function BookingsPage() {
           />
         </div>
       </div>
-      {error ? (
-        <LoadError error={error} onRetry={list.refresh} />
+      {list.error ? (
+        <LoadError error={list.error} onRetry={list.refresh} />
       ) : (
         <BookingsTable
           list={list}
