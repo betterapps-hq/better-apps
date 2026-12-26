@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { largestPage, longestBreak, longestEvent, type SchedulingLimits } from "./limits.js"
-import { addDays, datesBetween, isDate, isInCalendar, isTimeZone, minutesOf } from "./localTime.js"
+import { addDays, datesBetween, isDate, isInCalendar, isTimeZone, localTimePattern, minutesOf } from "./localTime.js"
 import type { BookingStatus, Reminder, Waitlist } from "./records.js"
 
 // An id is whatever the app's identity provider or scheduling itself made.
@@ -18,9 +18,7 @@ const moment = z.union(
 )
 /** A moment that something can be at. */
 const eventTime = moment.refine(isInCalendar, "Use a date between the years 1000 and 9000.")
-const localMoment = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:00(\.0+)?)?$/, "Use a moment, or a local time such as 2027-01-12T18:00.")
+const localMoment = z.string().regex(localTimePattern, "Use a moment, or a local time such as 2027-01-12T18:00.")
 const minutes = (most: number, least = 0) => z.int().min(least).max(most)
 /** Five years, the furthest ahead anything here counts. */
 const furthest = 5 * 366 * 24 * 60

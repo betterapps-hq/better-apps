@@ -651,6 +651,16 @@
           "400": {
             "$ref": "#/components/responses/InvalidInput"
           },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "`NOT_FOUND`: It doesn't exist, or the caller can't see it.",
             "content": {
@@ -1901,7 +1911,7 @@
                       },
                       {
                         "type": "string",
-                        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:00(\\.0+)?)?$"
+                        "pattern": "^(\\d{4}-\\d{2}-\\d{2})T(\\d{2}:\\d{2})(?::00(?:\\.0+)?)?$"
                       }
                     ]
                   },
@@ -2053,6 +2063,16 @@
           },
           "400": {
             "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
             "description": "`NOT_FOUND`: It doesn't exist, or the caller can't see it.",
@@ -2326,7 +2346,7 @@
                       },
                       {
                         "type": "string",
-                        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:00(\\.0+)?)?$"
+                        "pattern": "^(\\d{4}-\\d{2}-\\d{2})T(\\d{2}:\\d{2})(?::00(?:\\.0+)?)?$"
                       }
                     ]
                   },
@@ -3302,6 +3322,16 @@
           "400": {
             "$ref": "#/components/responses/InvalidInput"
           },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "`NOT_FOUND`: It doesn't exist, or the caller can't see it.",
             "content": {
@@ -3574,7 +3604,7 @@
                       },
                       {
                         "type": "string",
-                        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:00(\\.0+)?)?$"
+                        "pattern": "^(\\d{4}-\\d{2}-\\d{2})T(\\d{2}:\\d{2})(?::00(?:\\.0+)?)?$"
                       }
                     ]
                   },
@@ -4820,7 +4850,7 @@
             "$ref": "#/components/responses/InvalidInput"
           },
           "401": {
-            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and the app doesn't let visitors book, or they name `attendeeIds`.",
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in, and visitors can't book it, or they name `attendeeIds`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6559,6 +6589,16 @@
           "400": {
             "$ref": "#/components/responses/InvalidInput"
           },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "`NOT_FOUND`: It doesn't exist, or the caller can't see it.",
             "content": {
@@ -6882,6 +6922,16 @@
           "400": {
             "$ref": "#/components/responses/InvalidInput"
           },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "403": {
             "description": "`FORBIDDEN`: They can see these hours but can't change them.",
             "content": {
@@ -6949,6 +6999,16 @@
           },
           "400": {
             "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
             "description": "`FORBIDDEN`: They can see these hours but can't change them.",

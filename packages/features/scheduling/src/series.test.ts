@@ -391,7 +391,7 @@ describe("who sees a series", () => {
     expect((await test.api.listSeries({}, test.as("theo"))).series).toHaveLength(1)
     expect((await test.api.listSeries({ mine: true }, test.as("theo"))).series).toHaveLength(1)
     expect(await refusal(see(test.as("gus")))).toBe("NOT_FOUND")
-    expect(await refusal(see(guest))).toBe("NOT_FOUND")
+    expect(await refusal(see(guest))).toBe("UNAUTHENTICATED")
   })
 
   it("is anyone when it's public, without where it is and how to reach its hosts", async () => {
