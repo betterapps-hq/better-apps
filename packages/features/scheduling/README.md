@@ -382,7 +382,8 @@ function BookCall({ eventTypeId, month }: BookCallProps) {
 
 [Hooks](docs/hooks.md) has the details. `@better-apps/scheduling/client` has the same without React:
 `createSchedulingClient(client)` is a store with `load`, `show` and `write`. `groupByDay` sorts slots into dates in any
-time zone.
+time zone, and [`previewDates`](docs/spec.md#dates-before-its-saved) shows a form which dates a `recurrence` gives
+before it's saved.
 
 ## The app's rules
 

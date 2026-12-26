@@ -459,6 +459,31 @@ tr[data-selected] .seats-bar [data-slot="progress-track"] {
   color: var(--primary-foreground);
 }
 
+.new-dates {
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.new-dates > output {
+  font-weight: 500;
+}
+
+.new-dates > dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin-top: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.new-dates > dl > div {
+  display: contents;
+}
+
+.new-dates dt {
+  color: var(--muted-foreground);
+}
+
 .picker-button[data-slot] {
   width: 100%;
   justify-content: flex-start;

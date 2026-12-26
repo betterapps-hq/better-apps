@@ -9,7 +9,6 @@ import {
   send,
   type Draft
 } from "./change.js"
-import { readStart } from "./changeEvent.js"
 import { changesIn, isSame } from "./changesIn.js"
 import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
 import { engineOf, findIn, membersAmong, requireActor, unique, type Context, type Engine } from "./engine.js"
@@ -48,6 +47,7 @@ import {
   type Reached
 } from "./seriesDates.js"
 import { reachPeople, type Reach } from "./seriesPeople.js"
+import { readStart } from "./seriesStart.js"
 import { endPlan, movePlan, plannedFrom, type Plan } from "./seriesTimes.js"
 import { overlapsOfResources } from "./settleResources.js"
 import { setSeriesTimer, settleSeries } from "./settleSeries.js"
