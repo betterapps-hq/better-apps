@@ -645,8 +645,10 @@ Six changes, each for any feature and not only for this one:
    An action gets the list of these events as `context.eventTypes`. Without `onAny` in any feature, nothing changes.
 
 3. **`scheduled` on a feature is its own work in each `app.deliverEvents()`**, after the events. So an app needs one
-   scheduled job for all its features. `context.until` says when to stop, and a feature that isn't done returns
-   `{ hasMore: true }`. It also runs when no feature listens to events.
+   scheduled job for all its features. A feature does one part at a time and returns `{ hasMore: true }` when there's
+   more to do now. Core then has the events of that part handled, and calls it again in the same run, until
+   `context.until`. So the 100,000 events of a long job don't pile up in front of everybody else's. It also runs when no
+   feature listens to events.
 
 4. **`context.waitUntil` in an event handler and in an action**, so work that takes long doesn't hold up an answer or
    the other handlers. When that work fails, core gives the error to `onError`. Without that, it would stop a Node
@@ -698,7 +700,7 @@ every platform.
 - **Paused and disabled side by side** is what Hookdeck's own gateway has: one keeps events, the other ignores them.
 - **For what comes in**, the comparison is on [its own page](receiving.md#compared-with-others).
 
-**What Svix taught us.** It has done this for the longest, so everything it offers was held next to this spec:
+**What Svix taught us.** It offers webhooks as a service, so its documentation was held next to this spec:
 
 | Taken over                                          | Because                                                               |
 | --------------------------------------------------- | --------------------------------------------------------------------- |
@@ -736,8 +738,9 @@ off with Svix or Outpost.
 **Later, when someone needs it:**
 
 - [Amazon SQS and Azure Service Bus](queues.md#later).
-- A description of each event's data for programs, such as OpenAPI's `webhooks`. People have the examples, and the app's
-  own developers have the types.
+- A description of each event's data for programs, such as the `webhooks` part of OpenAPI. What's generated for the
+  calls could have it too, once somebody asks. Until then people have the examples, and the app's own developers have
+  the types.
 - Sending or handling everything that `failed` again with one call. A receiver that was down doesn't need it, since its
   events wait. For what came in, server code can go through the list.
 - A connection that's switched off for a while. Its sender can do that, or it's removed.
@@ -777,7 +780,8 @@ By the user, on 2026-12-26:
 
 ## Build order
 
-Each part can be merged by itself:
+Each part can be merged by itself. The calls and addresses that a part adds also get their OpenAPI description in it,
+for the developer docs: one sentence for each, and the [errors](api.md#errors) it can give.
 
 1. **Core, and who each event belongs to.** The six changes above, with one or two lines for each event of the
    [features](#which-events). Nothing changes for apps.
