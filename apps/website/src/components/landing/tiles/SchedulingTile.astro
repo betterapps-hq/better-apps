@@ -1,0 +1,166 @@
+---
+import Globe from "@lucide/astro/icons/globe"
+import Art from "../../art/Art.astro"
+import Tile from "../Tile.astro"
+
+const days = [
+  { day: "Mon", date: 9, state: "closed" },
+  { day: "Tue", date: 10, state: "open" },
+  { day: "Wed", date: 11, state: "chosen" },
+  { day: "Thu", date: 12, state: "open" },
+  { day: "Fri", date: 13, state: "open" },
+  { day: "Sat", date: 14, state: "closed" }
+]
+const times = [
+  { time: "9:00", state: "taken" },
+  { time: "9:45", state: "free" },
+  { time: "11:30", state: "chosen" },
+  { time: "13:15", state: "free" },
+  { time: "14:00", state: "taken" },
+  { time: "15:30", state: "free" }
+]
+---
+
+<Tile
+  feature="scheduling"
+  background="tint"
+  description="Real opening hours, in each guest’s own time zone. Never booked twice."
+>
+  <Art label="Booking times for Wednesday 11 March in Lisbon time. 11:30 is picked, and two other times are taken.">
+    <div class="card">
+      <div class="month">
+        <b>March</b>
+        <span>
+          <Globe size={16} />
+          Lisbon time
+        </span>
+      </div>
+      <div class="days">
+        {days.map(({ day, date, state }) => (
+          <span class={state}>
+            {day}
+            <b>{date}</b>
+          </span>
+        ))}
+      </div>
+      <div class="times">
+        {times.map(({ time, state }) => (
+          <span class={state}>{time}</span>
+        ))}
+      </div>
+      <p>Gray times are already taken</p>
+    </div>
+  </Art>
+</Tile>
+
+<style>
+  .card {
+    margin-top: 20px;
+    padding: 22px 24px 18px;
+    border-radius: 14px;
+    background: var(--white);
+    box-shadow: var(--shadow-2);
+  }
+
+  .month {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 19px;
+  }
+
+  .month span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--body);
+    font-size: 15px;
+  }
+
+  .days {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+    margin: 13px 0 18px;
+    text-align: center;
+  }
+
+  .days span {
+    padding: 13px 0;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .days b {
+    display: block;
+    font-size: 21px;
+    line-height: 1.2;
+  }
+
+  .days .closed {
+    color: var(--body);
+  }
+
+  .closed b {
+    color: var(--faint);
+  }
+
+  .days .open {
+    background: #fff3e4;
+  }
+
+  .days .chosen {
+    background: #ff9a2e;
+  }
+
+  .times {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px 6px;
+    font-size: 17px;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .times span {
+    border: 1.5px solid #d5dae7;
+    border-radius: 10px;
+    line-height: 45px;
+  }
+
+  .times .taken {
+    border-color: #f1f3f9;
+    background: #f1f3f9;
+    color: #636a88;
+  }
+
+  .times .chosen {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--white);
+  }
+
+  p {
+    margin-top: 18px;
+    color: var(--body);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  @media (width < 720px) {
+    .card {
+      padding: 18px 18px 16px;
+    }
+
+    .days {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .days .closed,
+    .month span,
+    p {
+      display: none;
+    }
+  }
+</style>

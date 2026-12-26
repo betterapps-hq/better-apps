@@ -1,0 +1,109 @@
+---
+import AnchorsTile from "./tiles/AnchorsTile.astro"
+import ApprovalsTile from "./tiles/ApprovalsTile.astro"
+import AttachmentsTile from "./tiles/AttachmentsTile.astro"
+import CommentsTile from "./tiles/CommentsTile.astro"
+import DomainsTile from "./tiles/DomainsTile.astro"
+import MentionsTile from "./tiles/MentionsTile.astro"
+import PresenceTile from "./tiles/PresenceTile.astro"
+import ReactionsTile from "./tiles/ReactionsTile.astro"
+import SchedulingTile from "./tiles/SchedulingTile.astro"
+import ShortLinksTile from "./tiles/ShortLinksTile.astro"
+import WebhooksTile from "./tiles/WebhooksTile.astro"
+---
+
+<section id="features" class="wrap">
+  <div class="intro">
+    <h2 class="title">
+      Take one feature,
+      <br />
+      or all eleven
+    </h2>
+    <p class="lead">
+      Each one works on its own. Add a second and they connect: comments get mentions, pins and files with a few lines
+      of setup.
+    </p>
+  </div>
+  <div class="tiles">
+    <div class="row" style="--columns: 730fr 490fr; --height: 520px">
+      <CommentsTile />
+      <ApprovalsTile />
+    </div>
+    <div class="row" style="--columns: 490fr 730fr; --height: 500px">
+      <SchedulingTile />
+      <PresenceTile />
+    </div>
+    <div class="row" style="--columns: 1fr 1fr 1fr; --height: 460px">
+      <ShortLinksTile />
+      <DomainsTile />
+      <AttachmentsTile />
+    </div>
+    <div class="row" style="--columns: 500fr 360fr 340fr; --height: 436px">
+      <AnchorsTile />
+      <MentionsTile />
+      <ReactionsTile />
+    </div>
+    <WebhooksTile />
+  </div>
+</section>
+
+<style>
+  section {
+    padding: 20px 0 var(--section);
+  }
+
+  .tiles,
+  .row {
+    display: grid;
+    gap: 20px;
+  }
+
+  .tiles {
+    margin-top: 56px;
+  }
+
+  .row {
+    grid-template-columns: var(--columns);
+    min-height: var(--height);
+  }
+
+  /* Narrower screens drop the rows and flow every tile through two columns. */
+  @media (width < 1180px) {
+    .tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .row {
+      display: contents;
+    }
+
+    .tiles > :global(:last-child) {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (720px <= width < 1180px) {
+    .row:nth-child(1) > :global(:first-child),
+    .row:nth-child(2) > :global(:last-child) {
+      grid-column: 1 / -1;
+      min-height: 520px;
+    }
+  }
+
+  @media (width < 720px) {
+    .tiles {
+      gap: 12px;
+      width: calc(100% + 8px);
+      margin: 28px -4px 0;
+    }
+
+    .row:nth-child(1) > :global(*),
+    .row:nth-child(2) > :global(:first-child) {
+      grid-column: 1 / -1;
+    }
+
+    .tiles > :global(:last-child) {
+      grid-column: auto;
+    }
+  }
+</style>

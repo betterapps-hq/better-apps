@@ -1,0 +1,197 @@
+---
+/** An app, the features under it and the services under those, as three floating layers. */
+import BetterAuthLogo from "../../assets/logos/better-auth.svg"
+import CloudflareLogo from "../../assets/logos/cloudflare.svg"
+import DrizzleLogo from "../../assets/logos/drizzle.svg"
+import { type FeatureSlug, getFeature } from "../../data/features.ts"
+import { rectOutline } from "../../lib/geometry.ts"
+import type { Projection } from "../../lib/iso.ts"
+import FeatureGlyph from "../site/FeatureGlyph.astro"
+import Blocks from "./Blocks.astro"
+import Canvas from "./Canvas.astro"
+import { stackPieces } from "./pieces.ts"
+import Surface from "./Surface.astro"
+
+const layer = (top: number): Projection => ({
+  origin: [330, top],
+  across: [0.72744, 0.42],
+  down: [-0.72744, 0.42],
+  flat: [0, 0]
+})
+const app = layer(40)
+const featureLayer = layer(320)
+const services = layer(560)
+
+const blocks = [
+  { name: "Database", x: 0, Logo: DrizzleLogo },
+  { name: "Sign-in", x: 142, Logo: BetterAuthLogo },
+  { name: "Hosting", x: 284, Logo: CloudflareLogo }
+]
+
+const icons: [FeatureSlug, number, number][] = [
+  ["short-links", 29, 30],
+  ["mentions", 144, 30],
+  ["reactions", 249, 30],
+  ["attachments", 354, 30],
+  ["presence", 29, 130],
+  ["approvals", 144, 130],
+  ["anchors", 249, 130],
+  ["domains", 354, 130],
+  ["comments", 81, 230],
+  ["scheduling", 249, 230],
+  ["webhooks", 354, 230]
+]
+---
+
+<Canvas width={720} height={960}>
+  <Blocks
+    view={services}
+    thickness={22}
+    blocks={blocks.map(({ x }) => ({ outline: rectOutline(x, 0, 136, 300, 14), color: "#dde3f0" }))}
+    shadow={{ drop: 14, blur: 22, opacity: 0.2 }}
+  />
+  <Surface view={services}>
+    {blocks.map(({ name, x, Logo }) => (
+      <div class="service" style={`left:${x}px`}>
+        <Logo width={54} height={54} />
+        {name}
+      </div>
+    ))}
+  </Surface>
+  <i class="guide" style="left: 116px; top: 166px"></i>
+  <i class="guide" style="left: 630px; top: 216px"></i>
+  <div class="layer" style="--rise: 7px; --beat: 6s; --start: -4.5s">
+    <Blocks
+      view={featureLayer}
+      thickness={22}
+      blocks={stackPieces.map(({ feature, outline }) => ({ outline, color: getFeature(feature).color }))}
+    />
+    <Surface view={featureLayer}>
+      {icons.map(([feature, x, y]) => (
+        <span style={`left:${x}px;top:${y}px;color:var(--${getFeature(feature).text})`}>
+          <FeatureGlyph feature={feature} size={40} />
+        </span>
+      ))}
+    </Surface>
+  </div>
+  <div class="layer" style="--rise: 10px; --beat: 6s; --start: -3s">
+    <Blocks view={app} thickness={14} blocks={[{ outline: rectOutline(0, 0, 420, 300, 16), color: "#eef1f8" }]} />
+    <Surface view={app}>
+      <div class="screen">
+        <div class="menu">
+          <i></i>
+          <i></i>
+          <i></i>
+          <i></i>
+        </div>
+        <b>Your app</b>
+        <i class="line" style="top: 76px; width: 250px"></i>
+        <i class="line" style="top: 98px; width: 220px"></i>
+        <i class="line" style="top: 120px; width: 150px"></i>
+        <i class="card" style="left: 126px; background: #2a5bff"></i>
+        <i class="card" style="left: 220px; background: #ff9a2e"></i>
+        <i class="card" style="left: 314px; background: #08794e"></i>
+      </div>
+    </Surface>
+  </div>
+</Canvas>
+
+<style>
+  .layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    animation: hover calc(var(--beat) / 2) ease-in-out var(--start) infinite alternate;
+  }
+
+  @keyframes hover {
+    from {
+      transform: translateY(var(--rise));
+    }
+
+    to {
+      transform: translateY(calc(-1 * var(--rise)));
+    }
+  }
+
+  .guide {
+    position: absolute;
+    width: 2px;
+    height: 510px;
+    background: #c5ccdd;
+  }
+
+  .service {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    align-items: center;
+    justify-content: end;
+    width: 136px;
+    height: 300px;
+    padding-bottom: 34px;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+
+  .screen {
+    width: 420px;
+    height: 300px;
+    border: 1.5px solid #cfd6e6;
+    border-radius: 16px;
+    background: var(--white);
+  }
+
+  .screen > * {
+    position: absolute;
+  }
+
+  .menu {
+    top: 12px;
+    left: 12px;
+    display: grid;
+    gap: 17px;
+    align-content: start;
+    width: 92px;
+    height: 276px;
+    padding: 20px 14px;
+    border-radius: 8px;
+    background: #eef1f8;
+  }
+
+  .menu i {
+    width: 56px;
+    height: 9px;
+    border-radius: 5px;
+    background: #c6cee0;
+  }
+
+  .menu i:first-child {
+    width: 64px;
+    background: var(--ink);
+  }
+
+  b {
+    top: 22px;
+    left: 124px;
+    font: 700 34px/1.06 var(--display);
+    letter-spacing: -0.85px;
+  }
+
+  .line {
+    left: 126px;
+    height: 10px;
+    border-radius: 5px;
+    background: #dce2ee;
+  }
+
+  .card {
+    top: 160px;
+    width: 84px;
+    height: 110px;
+    border-radius: 10px;
+  }
+</style>

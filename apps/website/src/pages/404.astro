@@ -1,0 +1,38 @@
+---
+import Button from "../components/site/Button.astro"
+import PuzzleRow from "../components/site/PuzzleRow.astro"
+import { links } from "../data/links.ts"
+import Page from "../layouts/Page.astro"
+---
+
+<Page title="Page not found | Better Apps" description="This page doesn’t exist, or it has moved.">
+  <section class="wrap">
+    <PuzzleRow features={["anchors", "short-links", "domains"]} size={92} />
+    <h1 class="title">This piece is missing</h1>
+    <p class="lead">The page doesn’t exist, or it has moved. Check the address, or start from one of these.</p>
+    <div>
+      <Button href="/" arrow>Go to the home page</Button>
+      <Button href={links.features} look="outline">See the features</Button>
+    </div>
+  </section>
+</Page>
+
+<style>
+  section {
+    display: grid;
+    gap: 26px;
+    justify-items: start;
+    padding-block: 110px 160px;
+  }
+
+  h1 {
+    margin-top: 16px;
+  }
+
+  div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 10px;
+  }
+</style>

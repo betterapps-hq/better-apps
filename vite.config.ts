@@ -30,7 +30,8 @@ export default defineConfig({
       "pnpm-lock.yaml",
       "api-reports/*.api.md",
       "**/src/vendor/**",
-      "**/routeTree.gen.ts"
+      "**/routeTree.gen.ts",
+      "**/.astro/**"
     ]
   },
   lint: {
@@ -40,6 +41,7 @@ export default defineConfig({
       ".claude/skills/**",
       "**/src/vendor/**",
       "**/routeTree.gen.ts",
+      "**/.astro/**",
       "demos/example/src/db/better-apps-schema.ts"
     ],
     options: { typeAware: true, typeCheck: true },

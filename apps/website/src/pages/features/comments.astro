@@ -1,0 +1,375 @@
+---
+import ArrowUp from "@lucide/astro/icons/arrow-up"
+import AtSign from "@lucide/astro/icons/at-sign"
+import CircleCheck from "@lucide/astro/icons/circle-check"
+import LinkIcon from "@lucide/astro/icons/link"
+import Lock from "@lucide/astro/icons/lock"
+import Paperclip from "@lucide/astro/icons/paperclip"
+import Message from "../../components/art/Message.astro"
+import Name from "../../components/art/Name.astro"
+import Photo from "../../components/art/Photo.astro"
+import Pin from "../../components/art/Pin.astro"
+import Reaction from "../../components/art/Reaction.astro"
+import Panel from "../../components/feature/Panel.astro"
+import Feature from "../../layouts/Feature.astro"
+---
+
+<Feature
+  feature="comments"
+  pictureLabel="A photo of a pottery studio with two pins on it. The first pin’s thread is open, with three people deciding which pots to show."
+>
+  <div slot="hero" class="scene">
+    <div class="photo">
+      <Photo of="pottery-studio" width={750} first />
+    </div>
+    <div class="pin-1">
+      <Pin number={1} size={46} color="var(--blue)" text="var(--white)" />
+    </div>
+    <div class="pin-2">
+      <Pin number={2} size={46} color="var(--white)" />
+    </div>
+    <div class="thread">
+      <div class="heading">
+        <b>Shelf photo</b>
+        <span>
+          <CircleCheck size={20} />
+          Resolve
+        </span>
+      </div>
+      <Message name="Alex" time="9:14" avatar={40}>Can we show finished pots here? These are all unglazed.</Message>
+      <Message name="Sam" time="9:20" avatar={40}>
+        <Name>@Grace</Name> has a set from last week
+        <div slot="after" class="reactions">
+          <Reaction emoji="thumbs-up" count={3} look="chosen" />
+          <Reaction emoji="party-popper" count={1} />
+        </div>
+      </Message>
+      <Message name="Grace" time="9:31" avatar={40}>Swapping it now.</Message>
+      <div class="reply">
+        Reply <AtSign size={19} />
+        <Paperclip size={19} />
+        <b>
+          <ArrowUp size={20} />
+        </b>
+      </div>
+    </div>
+  </div>
+
+  <Panel
+    title="Clients reply without signing up"
+    label="A page opened from a short link. Tom, a guest, has written a comment after typing only a name."
+  >
+    <Fragment slot="text">
+      Send a link. Whoever opens it types a name and joins the thread. You decide which links allow it, and you can turn
+      one off at any time.
+    </Fragment>
+    <div class="sheet raised guest">
+      <b class="title">Homepage, round 2</b>
+      <p class="link">
+        <LinkIcon size={17} />
+        btap.app/s/round-2
+      </p>
+      <Message name="Sam" time="Tuesday" avatar={40}>Here’s the new version. What do you think?</Message>
+      <Message name="Tom" time="Just now" avatar={40}>
+        <span slot="badge" class="badge">
+          Guest
+        </span>
+        The opening hours are wrong. We close at six on Fridays.
+      </Message>
+      <div class="form">
+        <p>
+          Your name <b>Tom</b>
+        </p>
+        <p>
+          Write a reply <b class="send">Send</b>
+        </p>
+      </div>
+    </div>
+  </Panel>
+
+  <Panel
+    title="Keep the team’s notes between you"
+    label="The same conversation twice. The team sees a staff-only note from Sam about a discount, and the client doesn’t."
+    flip
+  >
+    <Fragment slot="text">
+      Mark a thread as staff only and the server never sends it to clients. It isn’t just hidden with styling.
+    </Fragment>
+    <div class="views">
+      <b>What your team sees</b>
+      <div class="sheet view">
+        <Message name="Tom" time="10:02" text={16}>Could we move launch to May?</Message>
+        <Message name="Grace" time="10:20" text={16}>June works, and we’ll take 10% off.</Message>
+        <div class="staff">
+          <p>
+            <Lock size={14} />
+            Staff only
+          </p>
+          <Message name="Sam" time="10:05" text={16}>May is full. Offer June and a discount?</Message>
+        </div>
+      </div>
+      <b class="second">What the client sees</b>
+      <div class="sheet view">
+        <Message name="Tom" time="10:02" text={16}>Could we move launch to May?</Message>
+        <Message name="Grace" time="10:20" text={16}>June works, and we’ll take 10% off.</Message>
+      </div>
+    </div>
+  </Panel>
+</Feature>
+
+<style>
+  .scene {
+    position: absolute;
+    inset: 84px auto 0 50px;
+    width: max(750px, 50vw + 30px);
+  }
+
+  .photo {
+    height: 100%;
+  }
+
+  .photo :global(img) {
+    border-radius: 20px 0 0;
+  }
+
+  .pin-1,
+  .pin-2,
+  .thread {
+    position: absolute;
+  }
+
+  .pin-1 {
+    top: 92px;
+    left: 320px;
+  }
+
+  .pin-2 {
+    top: 436px;
+    left: 604px;
+  }
+
+  .thread {
+    top: 166px;
+    left: 130px;
+    display: grid;
+    gap: 20px;
+    width: 470px;
+    padding: 20px 24px 24px;
+    border-radius: 18px;
+    background: var(--white);
+    box-shadow: 0 24px 60px #0b1a5c66;
+  }
+
+  .heading {
+    display: flex;
+    justify-content: space-between;
+    font-size: 18px;
+  }
+
+  .heading span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--blue);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .reactions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .reply {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 54px;
+    padding: 0 8px 0 16px;
+    border-radius: 12px;
+    background: #f1f3f9;
+    color: var(--body);
+    font-size: 17px;
+  }
+
+  .reply > :global(svg:first-of-type) {
+    margin-left: auto;
+  }
+
+  .reply b {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 9px;
+    background: var(--blue);
+    color: var(--white);
+  }
+
+  .guest {
+    display: grid;
+    gap: 26px;
+    width: min(520px, 100%);
+    padding: 30px 32px 28px;
+  }
+
+  .title {
+    font: 700 27px/1.06 var(--display);
+    letter-spacing: -0.675px;
+  }
+
+  .link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: -14px;
+    color: #4b1fa8;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 22px;
+  }
+
+  .badge {
+    padding: 3px 9px;
+    border-radius: 20px;
+    background: #e9efff;
+    color: #1b47cc;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .form {
+    border: 1.5px solid #cfd6e6;
+    border-radius: 14px;
+    color: var(--body);
+    font-size: 17px;
+  }
+
+  .form p {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 52px;
+    padding: 0 10px 0 18px;
+  }
+
+  .form p + p {
+    height: 64px;
+    border-top: 1px solid var(--line);
+  }
+
+  .form b {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .form .send {
+    margin-left: auto;
+    padding: 0 20px;
+    border-radius: 10px;
+    background: var(--blue);
+    color: var(--white);
+    line-height: 44px;
+  }
+
+  .views {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: auto 1fr;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 24px;
+    width: 100%;
+    max-width: 648px;
+    font-size: 18px;
+  }
+
+  .view {
+    display: grid;
+    gap: 20px;
+    align-self: start;
+    padding: 22px 12px 24px 20px;
+  }
+
+  .staff {
+    margin: 10px 0 -8px -8px;
+    padding: 14px 14px 18px;
+    border-radius: 12px;
+    background: #e9efff;
+  }
+
+  .staff p {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+    color: #1b47cc;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  @media (width < 1180px) {
+    .scene {
+      position: relative;
+      inset: auto;
+      width: calc(100% + 2 * var(--gutter));
+      margin: 0 calc(-1 * var(--gutter)) -64px;
+      padding: 90px var(--gutter) 40px;
+    }
+
+    .photo {
+      position: absolute;
+      inset: 0;
+    }
+
+    .photo :global(img) {
+      border-radius: 0;
+    }
+
+    .thread {
+      position: relative;
+      top: 0;
+      left: 0;
+      width: min(100%, 470px);
+      margin-inline: auto;
+    }
+
+    .pin-1 {
+      top: 32px;
+      left: 28%;
+    }
+
+    .pin-2 {
+      top: 24px;
+      right: 14%;
+      left: auto;
+    }
+  }
+
+  @media (width < 720px) {
+    .scene {
+      margin-bottom: -44px;
+    }
+
+    .thread {
+      gap: 18px;
+      padding: 18px 16px 16px;
+    }
+
+    .guest {
+      gap: 22px;
+      padding: 24px 20px 20px;
+    }
+
+    .views {
+      grid-auto-flow: row;
+      grid-template-rows: none;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    .second {
+      margin-top: 12px;
+    }
+  }
+</style>

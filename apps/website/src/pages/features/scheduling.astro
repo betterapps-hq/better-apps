@@ -1,0 +1,660 @@
+---
+import ChevronLeft from "@lucide/astro/icons/chevron-left"
+import ChevronRight from "@lucide/astro/icons/chevron-right"
+import CircleCheck from "@lucide/astro/icons/circle-check"
+import Globe from "@lucide/astro/icons/globe"
+import ListOrdered from "@lucide/astro/icons/list-ordered"
+import MapPin from "@lucide/astro/icons/map-pin"
+import Timer from "@lucide/astro/icons/timer"
+import UserRound from "@lucide/astro/icons/user-round"
+import UserRoundCheck from "@lucide/astro/icons/user-round-check"
+import Users from "@lucide/astro/icons/users"
+import Avatar from "../../components/art/Avatar.astro"
+import Photo from "../../components/art/Photo.astro"
+import Band from "../../components/feature/Band.astro"
+import Panel from "../../components/feature/Panel.astro"
+import Feature from "../../layouts/Feature.astro"
+
+const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+const days = Array.from({ length: 31 }, (_, index) => index + 1)
+const open = new Set([3, 5, 7, 10, 12, 14, 17, 19, 21, 24, 26, 28])
+const chosen = 12
+
+const slots = [
+  { time: "10:00", places: "3 places left" },
+  { time: "13:00", places: "Full, join the waiting list" },
+  { time: "17:30", places: "8 places left" }
+]
+
+const cities = [
+  { city: "Lisbon", note: "Your hours, 9 to 17", first: 8 },
+  { city: "Toronto", note: "Nine in the morning", first: 3 },
+  { city: "Berlin", note: "Three in the afternoon", first: 9 }
+]
+const isOutside = (index: number) => index === 0 || index > 8
+---
+
+<Feature
+  feature="scheduling"
+  stacked
+  pictureLabel="A booking page for a pottery class. Thursday 12 March is chosen, with three places left at 10:00, a waiting list at 13:00 and eight places at 17:30."
+  flip
+>
+  <div slot="hero" class="sheet raised booking">
+    <div class="class">
+      <div class="photo">
+        <Photo of="pottery-studio" width={380} first />
+      </div>
+      <div class="facts">
+        <span class="host">Clay & Kiln</span>
+        <b>Wheel throwing for beginners</b>
+        <p>
+          <Timer size={20} />2 hours
+        </p>
+        <p>
+          <MapPin size={20} />
+          Studio 2, Rua da Rosa
+        </p>
+        <p class="left">
+          <Users size={20} />
+          12 places, 3 left
+        </p>
+      </div>
+    </div>
+    <div class="month">
+      <p>
+        <b>March</b>
+        <span>
+          <ChevronLeft size={20} />
+        </span>
+        <span>
+          <ChevronRight size={20} />
+        </span>
+      </p>
+      <div class="days">
+        {weekdays.map((day) => (
+          <span class="weekday">{day}</span>
+        ))}
+        {days.map((day) => (
+          <span
+            class:list={[
+              "day",
+              { open: open.has(day), chosen: day === chosen, first: day === 1, far: day < 9 || day > 22 }
+            ]}
+          >
+            {day}
+          </span>
+        ))}
+      </div>
+    </div>
+    <div class="times">
+      <b>Thursday 12</b>
+      <p>
+        <Globe size={18} />
+        Lisbon time
+      </p>
+      {slots.map(({ time, places }, index) => (
+        <div class:list={["slot", { chosen: index === 0 }]}>
+          <b>{time}</b>
+          {places}
+        </div>
+      ))}
+      <b class="book">Book 10:00</b>
+      <span class="hint">No account needed</span>
+    </div>
+  </div>
+
+  <Panel
+    title="The last place goes to one person"
+    label="A class with all 12 places taken. Grace got the last one at 14:03:07, and Jo is first on the waiting list."
+  >
+    <Fragment slot="text">
+      Two people tap Book in the same second. One is in. The other hears right away and can join the waiting list, which
+      fills the next free place for you.
+    </Fragment>
+    <div class="last">
+      <div class="sheet full">
+        <p>
+          <b>Wheel throwing, 10:00</b>
+          <b class="count">12 of 12</b>
+        </p>
+        <div class="places">
+          {Array.from({ length: 12 }, (_, index) => (
+            <span class:list={[{ taken: index === 11 }]}>
+              {index === 11 ? <UserRoundCheck size={20} /> : <UserRound size={20} />}
+            </span>
+          ))}
+        </div>
+        The last place, taken at 14:03:07
+      </div>
+      <div class="sheet result">
+        <p>
+          <Avatar name="Grace" size={44} />
+          Grace
+        </p>
+        <div style="color: #0b7a5a">
+          <CircleCheck size={24} />
+          <b>You’re in. See you Thursday.</b>
+        </div>
+      </div>
+      <div class="sheet result">
+        <p>
+          <Avatar name="Jo" size={44} />
+          Jo
+        </p>
+        <div style="color: #8f4700">
+          <ListOrdered size={24} />
+          <b>Just taken. You’re first on the waiting list.</b>
+        </div>
+      </div>
+    </div>
+  </Panel>
+
+  <Band
+    title="Nine o’clock, wherever they are"
+    label="The same hour in three cities: 14:00 in Lisbon, 9:00 in Toronto and 15:00 in Berlin. Bookings run from 9 to 17 in Lisbon."
+  >
+    <Fragment slot="text">
+      You set hours in your own time zone. Guests see theirs, and clock changes are already worked out.
+    </Fragment>
+    <div class="zones">
+      {cities.map(({ city, note, first }) => (
+        <div>
+          <p>
+            <b>{city}</b> {note}
+          </p>
+          <div class="sheet hours">
+            {Array.from({ length: 12 }, (_, index) => (
+              <span
+                class:list={[
+                  {
+                    outside: isOutside(index),
+                    edge: index < 4 || index > 8
+                  }
+                ]}
+              >
+                {first + index}
+              </span>
+            ))}
+          </div>
+        </div>
+      ))}
+      <i class="moment"></i>
+      <p class="key">Gray is outside your hours</p>
+      <span class="same">The same moment</span>
+    </div>
+  </Band>
+</Feature>
+
+<style>
+  .sheet.booking {
+    border-radius: 22px;
+  }
+
+  .booking {
+    display: grid;
+    grid-template-columns: 380fr 510fr 350fr;
+    overflow: hidden;
+    font-size: 18px;
+  }
+
+  .photo {
+    height: 250px;
+  }
+
+  .facts {
+    padding: 30px 32px;
+  }
+
+  .host {
+    color: var(--body);
+    font-weight: 600;
+  }
+
+  .facts b {
+    display: block;
+    margin: 4px 0 22px;
+    font: 700 31px/1.12 var(--display);
+    letter-spacing: -0.775px;
+  }
+
+  .facts p {
+    display: flex;
+    gap: 11px;
+    align-items: center;
+    margin-top: 11px;
+    font-weight: 500;
+  }
+
+  .facts p > :global(svg) {
+    color: var(--body);
+  }
+
+  .facts .left {
+    color: #8f4700;
+    font-weight: 700;
+  }
+
+  .month {
+    padding: 34px 40px;
+    border-inline: 1px solid var(--line);
+  }
+
+  .month p {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 22px;
+    font-size: 24px;
+  }
+
+  .month p b {
+    flex: 1;
+  }
+
+  .month p span {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    background: #f1f3f9;
+  }
+
+  .days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 10px 9px;
+    text-align: center;
+  }
+
+  .weekday {
+    color: var(--body);
+    font-size: 16px;
+  }
+
+  .day {
+    border-radius: 13px;
+    color: #5f6684;
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 58px;
+  }
+
+  .first {
+    grid-column: 7;
+  }
+
+  .open {
+    background: #fff1e0;
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  .day.chosen {
+    background: var(--color);
+  }
+
+  .times {
+    padding: 42px 32px 32px;
+  }
+
+  .times > b:first-child {
+    font-size: 22px;
+  }
+
+  .times p {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 6px 0 24px;
+    color: var(--body);
+    font-size: 17px;
+  }
+
+  .slot {
+    margin-bottom: 12px;
+    padding: 13px 20px;
+    border: 1.5px solid #cfd6e6;
+    border-radius: 14px;
+    color: var(--body);
+    font-size: 16px;
+    line-height: 1.3;
+  }
+
+  .slot b {
+    display: block;
+    color: var(--ink);
+    font-size: 21px;
+  }
+
+  .slot.chosen {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: #ffc988;
+  }
+
+  .slot.chosen b {
+    color: var(--white);
+  }
+
+  .book {
+    display: block;
+    margin: 26px 0 18px;
+    border-radius: 14px;
+    background: var(--color);
+    font-size: 19px;
+    line-height: 62px;
+    text-align: center;
+  }
+
+  .hint {
+    display: block;
+    color: var(--body);
+    font-size: 16px;
+    text-align: center;
+  }
+
+  .last {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px 16px;
+    width: min(608px, 100%);
+  }
+
+  .full {
+    grid-column: 1 / 3;
+    padding: 22px 26px 18px;
+    border-radius: 18px;
+    color: var(--body);
+    font-size: 16px;
+  }
+
+  .full p {
+    display: flex;
+    justify-content: space-between;
+    color: var(--ink);
+    font-size: 20px;
+  }
+
+  .full .count {
+    color: #8f4700;
+    font-size: 18px;
+  }
+
+  .places {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 28px 0 20px;
+  }
+
+  .places span {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #ffebd3;
+    color: #8f4700;
+  }
+
+  .places .taken {
+    background: var(--color);
+    color: var(--ink);
+  }
+
+  .result {
+    padding: 22px 24px 38px;
+    border-radius: 18px;
+    font-size: 18px;
+  }
+
+  .result p {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 22px;
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .result div {
+    display: flex;
+    gap: 11px;
+  }
+
+  .result div > :global(svg) {
+    flex: none;
+  }
+
+  .result b {
+    color: var(--ink);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .zones {
+    position: relative;
+    display: grid;
+    gap: 22px;
+    font-size: 18px;
+  }
+
+  .zones p {
+    color: var(--body);
+    line-height: 34px;
+  }
+
+  .zones p b {
+    margin-right: 5px;
+    color: var(--ink);
+    font-size: 24px;
+  }
+
+  .hours {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    margin-top: 8px;
+    padding: 0 16px;
+    border-radius: 14px;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 78px;
+    text-align: center;
+  }
+
+  .outside {
+    color: #6a7190;
+  }
+
+  .moment {
+    position: absolute;
+    top: 0;
+    bottom: 40px;
+    left: calc(16px + (100% - 32px) / 2);
+    width: calc((100% - 32px) / 12);
+    border-radius: 12px;
+    background: #ff9a2e80;
+    mix-blend-mode: multiply;
+  }
+
+  .zones .key {
+    font-size: 15px;
+    line-height: 38px;
+  }
+
+  .same {
+    position: absolute;
+    bottom: 0;
+    left: calc(16px + (100% - 32px) * 6.5 / 12);
+    padding: 0 14px;
+    border-radius: 10px;
+    background: var(--ink);
+    color: var(--white);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 38px;
+    white-space: nowrap;
+    translate: -50%;
+  }
+
+  @media (width < 1180px) {
+    .booking {
+      grid-template-columns: 510fr 350fr;
+    }
+
+    .class {
+      grid-column: 1 / 3;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .month {
+      padding: 30px 28px;
+      border-left: 0;
+    }
+  }
+
+  @media (width < 720px) {
+    .booking {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .class {
+      grid-column: 1;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .photo {
+      height: 130px;
+    }
+
+    .facts {
+      padding: 18px 20px 20px;
+      font-size: 16px;
+    }
+
+    .facts b {
+      margin-bottom: 6px;
+      font-size: 25px;
+    }
+
+    .facts p:not(.left) {
+      display: none;
+    }
+
+    .month {
+      padding: 20px 14px;
+      border-inline: 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .month p {
+      margin-bottom: 14px;
+      padding-inline: 6px;
+      font-size: 21px;
+    }
+
+    .days {
+      gap: 6px;
+    }
+
+    .weekday {
+      font-size: 14px;
+    }
+
+    .day {
+      font-size: 17px;
+      line-height: 42px;
+    }
+
+    .far {
+      display: none;
+    }
+
+    .times {
+      padding: 20px;
+    }
+
+    .times p {
+      margin-bottom: 16px;
+    }
+
+    .slot {
+      padding: 10px 16px;
+    }
+
+    .book {
+      margin: 18px 0 12px;
+      line-height: 54px;
+    }
+
+    .last {
+      gap: 12px;
+    }
+
+    .full {
+      padding: 18px;
+      font-size: 15px;
+    }
+
+    .full p {
+      font-size: 18px;
+    }
+
+    .full .count {
+      font-size: 16px;
+    }
+
+    .places {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      justify-items: center;
+      margin: 18px 0 14px;
+    }
+
+    .result {
+      padding: 16px 14px 20px;
+      font-size: 15px;
+    }
+
+    .result p {
+      margin-bottom: 14px;
+      font-size: 18px;
+    }
+
+    .zones {
+      font-size: 16px;
+    }
+
+    .hours {
+      grid-template-columns: repeat(5, 1fr);
+      padding: 0 10px;
+      line-height: 62px;
+    }
+
+    .edge {
+      display: none;
+    }
+
+    .moment {
+      left: calc(10px + (100% - 20px) * 2 / 5);
+      width: calc((100% - 20px) / 5);
+      bottom: 48px;
+    }
+
+    .same {
+      left: 50%;
+    }
+
+    .zones .key {
+      display: none;
+    }
+
+    .zones {
+      padding-bottom: 60px;
+    }
+  }
+</style>

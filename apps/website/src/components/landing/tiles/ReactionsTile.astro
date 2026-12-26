@@ -1,0 +1,41 @@
+---
+import Art from "../../art/Art.astro"
+import Reaction from "../../art/Reaction.astro"
+import Canvas from "../../scenes/Canvas.astro"
+import Tile from "../Tile.astro"
+---
+
+<Tile feature="reactions" description="One tap to agree. You choose the emoji and the limit." short="One tap to agree">
+  <Art label="Five reactions with their counts: thumbs up, party popper, heart, eyes and rocket.">
+    <div class="chips">
+      <Canvas width={276} height={244}>
+        <span style="top: 12px; left: 0">
+          <Reaction emoji="thumbs-up" count={12} size={68} look="dark" />
+        </span>
+        <span style="top: 0; left: 144px">
+          <Reaction emoji="party-popper" count={8} size={68} look="white" />
+        </span>
+        <span style="top: 98px; left: 32px">
+          <Reaction emoji="heart" count={21} size={68} look="white" />
+        </span>
+        <span style="top: 86px; left: 170px">
+          <Reaction emoji="eyes" count={5} size={68} look="white" />
+        </span>
+        <span style="top: 176px; left: 96px">
+          <Reaction emoji="rocket" count={3} size={68} look="white" />
+        </span>
+      </Canvas>
+    </div>
+  </Art>
+</Tile>
+
+<style>
+  .chips {
+    width: min(276px, 100%);
+    margin-top: 28px;
+  }
+
+  .chips span {
+    position: absolute;
+  }
+</style>

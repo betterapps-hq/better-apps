@@ -1,0 +1,468 @@
+---
+import Check from "@lucide/astro/icons/check"
+import Lock from "@lucide/astro/icons/lock"
+import Search from "@lucide/astro/icons/search"
+import X from "@lucide/astro/icons/x"
+import Browser from "../../components/art/Browser.astro"
+import Caret from "../../components/art/Caret.astro"
+import Photo from "../../components/art/Photo.astro"
+import Panel from "../../components/feature/Panel.astro"
+import Canvas from "../../components/scenes/Canvas.astro"
+import Feature from "../../layouts/Feature.astro"
+
+const topics = [
+  { topic: "Invoices", answers: "6 answers" },
+  { topic: "File formats", answers: "4 answers" },
+  { topic: "Your account", answers: "9 answers" }
+]
+const checks = [
+  { what: "Added by Grace", time: "14:02" },
+  { what: "TXT record found, ownership proven", time: "14:06" },
+  { what: "Certificate issued", time: "14:07" },
+  { what: "First visitor", time: "14:09" }
+]
+---
+
+<Feature
+  feature="domains"
+  pictureLabel="Three customers’ sites, each at its own address: a flower shop, a pottery studio’s booking page, and Harbor Studio’s help center."
+  flip
+>
+  <div slot="hero" class="scene">
+    <Canvas width={760} height={712}>
+      <div class="window" style="top: 0; left: 140px">
+        <Browser address="shop.northside.example">
+          <div class="site shop">
+            <b>
+              Tulips
+              <br />
+              are in
+            </b>
+            <div class="photo">
+              <Photo of="flower-shop" width={290} first />
+            </div>
+          </div>
+        </Browser>
+      </div>
+      <div class="window" style="top: 140px; left: 70px">
+        <Browser address="book.clayandkiln.example">
+          <div class="site studio">
+            <b>Clay & Kiln</b>
+            <span>Book a class</span>
+            <div class="photo">
+              <Photo of="pottery-studio" width={290} first />
+            </div>
+          </div>
+        </Browser>
+      </div>
+      <div class="window" style="top: 280px; left: 0">
+        <Browser address="help.harborstudio.example">
+          <div class="site help">
+            <b>Harbor Studio</b>
+            <p class="question">How can we help?</p>
+            <p class="search">
+              <Search size={21} />
+              Search the help center
+            </p>
+            <div class="topics">
+              {topics.map(({ topic, answers }) => (
+                <p>
+                  <b>{topic}</b>
+                  {answers}
+                </p>
+              ))}
+            </div>
+          </div>
+        </Browser>
+      </div>
+    </Canvas>
+  </div>
+
+  <Panel
+    title={"Two records in,\none site live"}
+    label="The setup of help.harborstudio.example. It lists a TXT and a CNAME record, and went from added at 14:02 to its first visitor at 14:09."
+  >
+    <Fragment slot="text">
+      Show your customer what to add. Better Apps keeps checking, and tells you the moment the domain is proven and
+      secure.
+    </Fragment>
+    <div class="sheet raised setup">
+      <p class="domain">
+        <b>help.harborstudio.example</b>
+        <span class="live">
+          <Check size={16} />
+          Live
+        </span>
+      </p>
+      <div class="records">
+        <p>
+          <span>Type</span>
+          <span>Name</span>
+          <span>Value</span>
+        </p>
+        <p>
+          <b>TXT</b>
+          <code>_verify.help</code>
+          <code>ba-7f3c91d2</code>
+        </p>
+        <p>
+          <b>CNAME</b>
+          <code>help</code>
+          <code>customers.yourapp.com</code>
+        </p>
+      </div>
+      {checks.map(({ what, time }) => (
+        <p class="check">
+          <span>
+            <Check size={16} />
+          </span>
+          <b>{what}</b>
+          {time}
+        </p>
+      ))}
+    </div>
+  </Panel>
+
+  <Panel
+    title={"Or start on\none of yours"}
+    label="Three names under yourapp.com. Harbor is ready now, northside is taken, and admin is reserved."
+    flip
+  >
+    <Fragment slot="text">
+      New customers pick a name under your domain and it works right away. The names you need are held back.
+    </Fragment>
+    <div class="names">
+      <p class="sheet raised">
+        <b>harbor</b>
+        <Caret color="#0b7469" />
+        .yourapp.com{" "}
+        <span>
+          <Check size={18} />
+          Ready now
+        </span>
+      </p>
+      <p>
+        <b>northside</b>.yourapp.com{" "}
+        <span>
+          <X size={18} />
+          Taken
+        </span>
+      </p>
+      <p>
+        <b>admin</b>.yourapp.com{" "}
+        <span>
+          <Lock size={18} />
+          Reserved
+        </span>
+      </p>
+    </div>
+  </Panel>
+</Feature>
+
+<style>
+  .scene {
+    width: 760px;
+    margin: 56px 0 64px 80px;
+  }
+
+  .window {
+    position: absolute;
+    width: 620px;
+  }
+
+  .site {
+    position: relative;
+    height: 396px;
+    padding: 30px;
+  }
+
+  .site .photo {
+    position: absolute;
+    top: 28px;
+    right: 0;
+    width: 290px;
+    height: 260px;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .shop {
+    background: #fbf7f1;
+    color: #3b2a22;
+    font: 600 40px/1.05 var(--flowers);
+  }
+
+  .studio {
+    background: #2f2a26;
+    color: #f4e9dc;
+  }
+
+  .studio b {
+    display: block;
+    margin-bottom: 14px;
+    font-size: 36px;
+    line-height: 1.3;
+  }
+
+  .studio span {
+    display: inline-block;
+    padding: 0 20px;
+    border-radius: 10px;
+    background: #e98a4b;
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 46px;
+  }
+
+  .help {
+    height: 388px;
+    padding: 28px 36px;
+    font-size: 20px;
+  }
+
+  .question {
+    margin: 22px 0 21px;
+    font: 700 42px/1.06 var(--display);
+    letter-spacing: -1.05px;
+  }
+
+  .search {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    height: 60px;
+    padding: 0 20px;
+    border: 1.5px solid #cfd6e6;
+    border-radius: 14px;
+    color: var(--body);
+    font-size: 18px;
+  }
+
+  .topics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 28px;
+  }
+
+  .topics p {
+    height: 120px;
+    padding: 20px;
+    border-radius: 14px;
+    background: #f1f5fb;
+    color: var(--body);
+    font-size: 16px;
+  }
+
+  .topics b {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--ink);
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .setup {
+    width: min(600px, 100%);
+    padding: 26px 30px 24px;
+    font-size: 17px;
+  }
+
+  .domain {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 22px;
+  }
+
+  .live {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 7px 13px;
+    border-radius: 20px;
+    background: var(--tint);
+    color: #0b7469;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .records {
+    margin: 23px 0 26px;
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .records p {
+    display: grid;
+    grid-template-columns: 90fr 160fr 254fr;
+    padding: 0 18px;
+    font: 500 16px/54px var(--code);
+  }
+
+  .records code {
+    font: inherit;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .records p + p {
+    border-top: 1px solid var(--line);
+  }
+
+  .records p:first-child {
+    background: var(--soft);
+    color: var(--body);
+    font: 600 15px/42px var(--text);
+  }
+
+  .check {
+    display: flex;
+    gap: 13px;
+    align-items: center;
+    height: 42px;
+    color: var(--body);
+  }
+
+  .check b {
+    flex: 1;
+    color: var(--ink);
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .check span {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--color);
+    color: var(--ink);
+  }
+
+  .names {
+    display: grid;
+    gap: 20px;
+    width: min(608px, 100%);
+  }
+
+  .names p {
+    display: flex;
+    align-items: center;
+    height: 112px;
+    padding: 0 26px;
+    border-radius: 18px;
+    color: var(--body);
+    font-size: 27px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .names p:not(.sheet) {
+    background: #ffffff99;
+  }
+
+  .names .sheet b {
+    color: var(--ink);
+  }
+
+  .names span {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-left: auto;
+    padding: 9px 15px;
+    border-radius: 20px;
+    background: #e9edf5;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .names .sheet span {
+    background: var(--color);
+    color: var(--ink);
+  }
+
+  @media (width < 1180px) {
+    .scene {
+      margin: 0 auto;
+    }
+  }
+
+  @media (width < 860px) {
+    .scene {
+      width: calc(100% + var(--gutter) + 40px);
+      margin: 0;
+    }
+  }
+
+  @media (width < 720px) {
+    .setup {
+      padding: 20px 16px 14px;
+      font-size: 15px;
+    }
+
+    .domain {
+      gap: 8px;
+      font-size: 16px;
+    }
+
+    .live :global(svg) {
+      display: none;
+    }
+
+    .live {
+      padding: 6px 10px;
+      font-size: 14px;
+    }
+
+    .records {
+      margin: 16px 0;
+    }
+
+    .records p {
+      grid-template-columns: 58px 104px 1fr;
+      padding: 0 12px;
+      font-size: 13px;
+      line-height: 44px;
+    }
+
+    .records p:first-child {
+      font-size: 14px;
+      line-height: 36px;
+    }
+
+    .check {
+      gap: 10px;
+      height: auto;
+      min-height: 38px;
+    }
+
+    .check b {
+      font-size: 16px;
+      line-height: 1.3;
+    }
+
+    .names {
+      gap: 12px;
+    }
+
+    .names p {
+      height: 74px;
+      padding: 0 12px;
+      font-size: 16px;
+    }
+
+    .names span {
+      gap: 5px;
+      padding: 7px 10px;
+      font-size: 14px;
+    }
+  }
+</style>

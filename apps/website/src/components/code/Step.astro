@@ -1,0 +1,97 @@
+---
+interface Props {
+  name: string
+}
+
+const { name } = Astro.props
+---
+
+<li>
+  <div class="step">
+    <h3>{name}</h3>
+    <p>
+      <slot />
+    </p>
+    <slot name="after" />
+  </div>
+  <slot name="code" />
+</li>
+
+<style>
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 400fr) minmax(0, 776fr);
+    gap: 64px;
+    counter-increment: step;
+  }
+
+  .step {
+    position: relative;
+    padding: 10px 0 0 60px;
+  }
+
+  .step::before {
+    content: counter(step);
+    position: absolute;
+    top: 6px;
+    left: 0;
+    width: 40px;
+    border-radius: 50%;
+    background: var(--step);
+    color: var(--step-text);
+    font-size: 1.1875rem;
+    font-weight: 700;
+    line-height: 40px;
+    text-align: center;
+  }
+
+  h3 {
+    font: 600 1.4375rem/1.3 var(--text);
+  }
+
+  p {
+    margin-top: 6px;
+    color: var(--on-ink);
+    font-size: 1.125rem;
+    line-height: 1.5;
+  }
+
+  p :global(code) {
+    color: var(--white);
+    font: 500 0.94em var(--code);
+  }
+
+  @media (width < 1080px) {
+    li {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+    }
+  }
+
+  @media (width < 720px) {
+    li {
+      gap: 14px;
+    }
+
+    .step {
+      padding: 0;
+    }
+
+    .step::before {
+      top: -4px;
+      width: 36px;
+      font-size: 1.125rem;
+      line-height: 36px;
+    }
+
+    h3 {
+      padding-left: 50px;
+      font-size: 1.3125rem;
+    }
+
+    p {
+      margin-top: 14px;
+      font-size: 1.0625rem;
+    }
+  }
+</style>

@@ -1,0 +1,22 @@
+---
+interface Props {
+  size?: number
+}
+
+const { size = 22 } = Astro.props
+---
+
+<svg
+  viewBox="-12 -12 24 24"
+  width={size}
+  height={size}
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.4"
+  aria-hidden="true"
+>
+  <circle r="2" fill="currentColor" stroke="none"></circle>
+  <ellipse rx="11" ry="4.2"></ellipse>
+  <ellipse rx="11" ry="4.2" transform="rotate(60)"></ellipse>
+  <ellipse rx="11" ry="4.2" transform="rotate(120)"></ellipse>
+</svg>

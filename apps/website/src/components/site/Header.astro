@@ -1,0 +1,340 @@
+---
+import ArrowRight from "@lucide/astro/icons/arrow-right"
+import ChevronDown from "@lucide/astro/icons/chevron-down"
+import Cloud from "@lucide/astro/icons/cloud"
+import Menu from "@lucide/astro/icons/menu"
+import { features } from "../../data/features.ts"
+import { featurePage, links } from "../../data/links.ts"
+import { mainLinks } from "../../data/navigation.ts"
+import SnapIn from "../scenes/SnapIn.astro"
+import Button from "./Button.astro"
+import FeatureIcon from "./FeatureIcon.astro"
+import GitHubIcon from "./GitHubIcon.astro"
+import Logo from "./Logo.astro"
+import PhoneMenu from "./PhoneMenu.astro"
+import SoonPill from "./SoonPill.astro"
+
+const current = Astro.url.pathname.replace(/\/?$/, "/")
+---
+
+<header>
+  <div class="bar wrap">
+    <a href="/" class="home" aria-label="Better Apps, home">
+      <Logo />
+    </a>
+    <nav aria-label="Main">
+      <button type="button" popovertarget="features-menu" class="link">
+        Features
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      {mainLinks.map(({ label, href }) => (
+        <a href={href} class="link">
+          {label}
+        </a>
+      ))}
+      <a href={links.cloud} class="link" aria-current={current === links.cloud ? "page" : undefined}>
+        <span>
+          Cloud <SoonPill />
+        </span>
+      </a>
+    </nav>
+    <div class="actions">
+      <a href={links.github} class="link">
+        <GitHubIcon />
+        GitHub
+      </a>
+      <Button href={links.getStarted} size="small" arrow>Get started</Button>
+    </div>
+    <button type="button" class="open-menu" data-open-menu aria-label="Open the menu" aria-haspopup="dialog">
+      <Menu size={23} aria-hidden="true" />
+    </button>
+  </div>
+
+  <div popover id="features-menu" aria-label="Features">
+    <div class="panel">
+      <div class="choices">
+        <ul>
+          {features.map(({ slug, name, summary }) => (
+            <li>
+              <a href={featurePage(slug)} aria-current={current === featurePage(slug) ? "page" : undefined}>
+                <FeatureIcon feature={slug} size={46} />
+                <span>
+                  <b>{name}</b>
+                  <small>{summary}</small>
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <a href={links.cloud} class="cloud">
+          <span class="cloud-icon">
+            <Cloud size={24} aria-hidden="true" />
+          </span>
+          <span>
+            <b>
+              Better Apps Cloud <SoonPill />
+            </b>
+            <small>The same eleven features, hosted for you</small>
+          </span>
+          <ArrowRight size={20} aria-hidden="true" />
+        </a>
+      </div>
+      <div class="start on-color">
+        <h2>New here?</h2>
+        <p>Add comments to an app you already have. It’s the shortest way to see how it all fits.</p>
+        <div class="scene">
+          <SnapIn name="snap-menu" pieces={["mentions", "reactions", "attachments", "comments"]} dark />
+        </div>
+        <Button href={links.guide} look="white" arrow>Start the guide</Button>
+      </div>
+    </div>
+  </div>
+</header>
+<PhoneMenu />
+
+<style>
+  header {
+    position: sticky;
+    z-index: 10;
+    top: 0;
+    background: var(--white);
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 44px;
+    height: 76px;
+  }
+
+  nav,
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 30px;
+  }
+
+  .actions {
+    gap: 22px;
+    margin-left: auto;
+  }
+
+  .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 40px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .link:hover,
+  .link[aria-current] {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 6px;
+  }
+
+  .link :global(.pill) {
+    margin-left: 3px;
+  }
+
+  .open-menu {
+    display: none;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    margin-left: auto;
+    border-radius: 12px;
+    background: #eef1f8;
+  }
+
+  #features-menu {
+    position: fixed;
+    inset: 84px 0 auto;
+    width: min(100% - 2 * var(--gutter), 1240px);
+    max-height: calc(100dvh - 100px);
+    margin-inline: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 20px;
+    background: var(--white);
+    box-shadow: 0 24px 64px #1a204538;
+    overflow: auto;
+    opacity: 0;
+    translate: 0 -8px;
+    transition:
+      opacity 0.15s,
+      translate 0.15s,
+      display 0.15s allow-discrete,
+      overlay 0.15s allow-discrete;
+  }
+
+  #features-menu:popover-open {
+    opacity: 1;
+    translate: 0;
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 -8px;
+    }
+  }
+
+  .link:has(+ *)[popovertarget] > :global(svg) {
+    transition: rotate 0.15s;
+  }
+
+  header:has(#features-menu:popover-open) [popovertarget] > :global(svg) {
+    rotate: 180deg;
+  }
+
+  .panel {
+    display: grid;
+    grid-template-columns: 1fr 300px;
+  }
+
+  .choices {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  ul {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(4, auto);
+    grid-auto-columns: 1fr;
+    gap: 4px;
+    padding: 20px 16px 20px 20px;
+  }
+
+  .choices a {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 13px 10px 13px 14px;
+    border-radius: 14px;
+  }
+
+  .choices li a:hover,
+  .choices li a[aria-current] {
+    background: #f1f3f9;
+  }
+
+  b {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 1.125rem;
+    line-height: 1.3;
+  }
+
+  small {
+    display: block;
+    color: var(--body);
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+
+  .choices .cloud {
+    padding: 16px 34px;
+    border-radius: 0;
+    background: #f1f3f9;
+  }
+
+  .cloud > :global(:last-child) {
+    margin-left: auto;
+    transition: translate 0.2s;
+  }
+
+  .cloud:hover > :global(:last-child) {
+    translate: 4px 0;
+  }
+
+  .cloud-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: var(--ink);
+    color: var(--white);
+  }
+
+  .start {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 10px;
+    padding: 28px;
+    background: var(--ink);
+    color: var(--white);
+    overflow: hidden;
+  }
+
+  .start h2 {
+    font-size: 1.75rem;
+    line-height: 1.06;
+    letter-spacing: -0.7px;
+  }
+
+  .start p {
+    color: var(--on-ink);
+    font-size: 1.0625rem;
+  }
+
+  .scene {
+    width: 292px;
+    margin: 6px -28px -4px;
+  }
+
+  @media (width < 1180px) {
+    .panel {
+      grid-template-columns: 1fr;
+    }
+
+    .start {
+      display: none;
+    }
+
+    .bar {
+      gap: 28px;
+    }
+
+    nav {
+      gap: 20px;
+    }
+
+    .actions .link {
+      display: none;
+    }
+  }
+
+  @media (900px <= width < 1280px) {
+    .bar {
+      gap: 26px;
+    }
+
+    nav,
+    .actions {
+      gap: 20px;
+    }
+  }
+
+  @media (width < 900px) {
+    .bar {
+      height: 68px;
+    }
+
+    nav,
+    .actions,
+    #features-menu {
+      display: none;
+    }
+
+    .open-menu {
+      display: grid;
+    }
+  }
+</style>

@@ -1,0 +1,86 @@
+---
+import CopyButton from "./CopyButton.astro"
+
+interface Props {
+  command: string
+  /** Sits on ink or a feature's color instead of on white. */
+  look?: "light" | "ink" | "color"
+}
+
+const { command, look = "light" } = Astro.props
+const [start, packages] = [command.slice(0, command.lastIndexOf(" ")), command.slice(command.lastIndexOf(" ") + 1)]
+---
+
+<div class:list={["install", look]}>
+  <code data-command>
+    {start} <wbr />
+    <span data-package>{packages}</span>
+  </code>
+  <CopyButton text={command} label="Copy the install command" />
+</div>
+
+<style>
+  .install {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    max-width: 100%;
+    min-height: 46px;
+    padding: 8px 10px 8px 16px;
+    border-radius: 11px;
+    background: #e6ebf7;
+  }
+
+  code {
+    font: 500 0.9375rem/1.45 var(--code);
+    text-wrap-style: balance;
+  }
+
+  .install :global([data-copy]) {
+    color: var(--body);
+  }
+
+  .ink {
+    min-height: 58px;
+    padding: 8px 12px 8px 22px;
+    border: 1.5px solid #4a4f78;
+    border-radius: 13px;
+    background: none;
+  }
+
+  .ink code {
+    font-size: 1.125rem;
+  }
+
+  .ink :global([data-copy]) {
+    color: var(--on-ink);
+  }
+
+  .color {
+    min-height: 58px;
+    padding: 8px 12px 8px 20px;
+    border-radius: 13px;
+    background: var(--install, #ffffff70);
+  }
+
+  .color code {
+    font-size: 1rem;
+  }
+
+  .color :global([data-copy]) {
+    color: inherit;
+  }
+
+  @media (width < 560px) {
+    .ink,
+    .color {
+      display: flex;
+    }
+
+    .ink code,
+    .color code {
+      font-size: 0.9375rem;
+    }
+  }
+</style>

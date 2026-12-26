@@ -1,0 +1,109 @@
+---
+import Check from "@lucide/astro/icons/check"
+import Lock from "@lucide/astro/icons/lock"
+import Art from "../../art/Art.astro"
+import Tile from "../Tile.astro"
+
+const checks = [
+  ["Ownership proven", "TXT"],
+  ["Pointed at your app", "CNAME"],
+  ["Certificate issued", "TLS"]
+]
+---
+
+<Tile
+  feature="domains"
+  background="tint"
+  description="Let customers use their own address, with the certificate handled."
+  short="An address for every customer"
+>
+  <Art
+    style="container-type:inline-size"
+    label="A customer’s own address, help.harborstudio.example, with its ownership, records and certificate all checked."
+  >
+    <div class="address">
+      <Lock size={20} />
+      help.harborstudio.example
+    </div>
+    {checks.map(([check, record]) => (
+      <div class="check">
+        <i>
+          <Check size={17} />
+        </i>
+        <b>{check}</b>
+        <span>{record}</span>
+      </div>
+    ))}
+  </Art>
+</Tile>
+
+<style>
+  .address {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 60px;
+    margin: 32px 0 24px;
+    padding: 0 18px;
+    border-radius: 14px;
+    background: var(--white);
+    box-shadow: var(--shadow-1);
+    font-size: clamp(14px, 5.6cqw, 20px);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .address :global(svg) {
+    flex: none;
+    color: #0b8276;
+  }
+
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 54px;
+    font-size: 18px;
+  }
+
+  .check i {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #17c3b2;
+  }
+
+  .check b {
+    flex: 1;
+    font-weight: 600;
+  }
+
+  .check span {
+    color: var(--body);
+    font: 500 15px var(--code);
+  }
+
+  @container (width < 300px) {
+    .address,
+    .check {
+      gap: 9px;
+      padding-inline: 14px;
+    }
+
+    .check {
+      padding-inline: 0;
+      font-size: 16px;
+    }
+
+    .check i {
+      width: 26px;
+      height: 26px;
+    }
+
+    .check span {
+      font-size: 13px;
+    }
+  }
+</style>

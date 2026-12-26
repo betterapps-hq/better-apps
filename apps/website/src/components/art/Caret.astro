@@ -1,0 +1,26 @@
+---
+interface Props {
+  color?: string
+}
+
+const { color = "var(--blue)" } = Astro.props
+---
+
+<i style={`background:${color}`}></i>
+
+<style>
+  i {
+    display: inline-block;
+    width: 2px;
+    height: 1.2em;
+    border-radius: 1px;
+    vertical-align: -0.2em;
+    animation: blink 1.06s step-end infinite;
+  }
+
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+</style>

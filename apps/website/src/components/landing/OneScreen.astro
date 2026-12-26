@@ -1,0 +1,126 @@
+---
+import type { FeatureSlug } from "../../data/features.ts"
+import PuzzleRow from "../site/PuzzleRow.astro"
+import ReviewPage from "./ReviewPage.astro"
+import ReviewPhone from "./ReviewPhone.astro"
+
+const recipes: { name: string; description: string; features: FeatureSlug[] }[] = [
+  {
+    name: "Booking site",
+    description: "A studio takes bookings on its own address, and the poster carries a link short enough to type.",
+    features: ["scheduling", "short-links", "domains"]
+  },
+  {
+    name: "Team handbook",
+    description: "People comment on one sentence, tag its author, and see when that sentence changes.",
+    features: ["comments", "anchors", "mentions", "reactions"]
+  },
+  {
+    name: "Hiring tracker",
+    description: "A résumé, the notes on it, and a yes from three people before the offer goes out.",
+    features: ["attachments", "approvals", "comments"]
+  }
+]
+---
+
+<section id="examples">
+  <div class="wrap intro">
+    <h2 class="title">
+      <span class="many">Ten</span>
+      <span class="few">Six</span> of them,
+      <br />
+      on one screen
+    </h2>
+    <p class="lead">
+      A client review page built from Better Apps. The features bring the data and the rules. The layout and the look
+      stay yours.
+    </p>
+  </div>
+  <div class="many screen">
+    <ReviewPage />
+  </div>
+  <div class="few wrap">
+    <ReviewPhone />
+  </div>
+  <ul class="wrap recipes">
+    {recipes.map(({ name, description, features }) => (
+      <li>
+        <PuzzleRow features={features} />
+        <h3>{name}</h3>
+        <p>{description}</p>
+      </li>
+    ))}
+  </ul>
+</section>
+
+<style>
+  section {
+    display: grid;
+    gap: 64px;
+    padding-block: 120px;
+    background: var(--soft);
+    overflow: clip;
+  }
+
+  .few {
+    display: none;
+  }
+
+  .screen {
+    width: min(100%, 1440px);
+    margin-inline: auto;
+  }
+
+  .recipes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 48px;
+  }
+
+  h3 {
+    margin-top: 20px;
+    font-size: 1.625rem;
+    line-height: 1.06;
+    letter-spacing: -0.025em;
+  }
+
+  p:not(.lead) {
+    margin-top: 6px;
+    color: var(--body);
+    font-size: 1.125rem;
+    line-height: 1.5;
+  }
+
+  @media (width < 900px) {
+    section {
+      gap: 28px;
+      padding-block: 72px;
+    }
+
+    .many {
+      display: none;
+    }
+
+    .few {
+      display: block;
+    }
+
+    span.few {
+      display: inline;
+    }
+
+    .recipes {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 34px;
+      margin-top: 16px;
+    }
+
+    h3 {
+      margin-top: 14px;
+    }
+
+    p:not(.lead) {
+      font-size: 1.0625rem;
+    }
+  }
+</style>

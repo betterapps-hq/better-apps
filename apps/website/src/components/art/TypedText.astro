@@ -1,0 +1,77 @@
+---
+/** Text whose last letters are typed out one at a time, then cleared and typed again. */
+import { round } from "../../lib/geometry.ts"
+import { typingTimes } from "../../lib/motion.ts"
+import Keyframes from "../scenes/Keyframes.astro"
+
+interface Props {
+  /** A name for the keyframes, used once per page. */
+  id: string
+  /** What is already there. */
+  before: string
+  typed: string
+  /** Seconds for one full loop. */
+  loop?: number
+  color?: string
+}
+
+const { id, before, typed, loop = 9, color = "currentColor" } = Astro.props
+const letters = Array.from(typed)
+const times = typingTimes(letters.length)
+const cleared = loop - 0.5
+const percent = (seconds: number) => `${round((seconds / loop) * 100)}%`
+const step = (seconds: number, opacity: number) => `${percent(seconds)}{opacity:${opacity}}`
+
+const blinks: string[] = []
+for (let at = (times.at(-1) ?? 0) + 0.7, on = 0; at < cleared; at += 0.53, on = 1 - on) {
+  blinks.push(step(at, on))
+}
+
+const css = letters
+  .map((_, index) => {
+    const at = times[index] ?? 0
+    const next = times[index + 1]
+    const letter = `@keyframes ${id}-letter-${index}{0%{opacity:0}${step(at, 1)}${step(cleared, 0)}}`
+    const end = next === undefined ? `${blinks.join("")}${step(cleared, 0)}` : step(next, 0)
+    return `${letter}@keyframes ${id}-caret-${index}{0%{opacity:0}${step(at, 1)}${end}}`
+  })
+  .join("")
+const first = `@keyframes ${id}-caret{0%{opacity:1}${step(times[0] ?? 0, 0)}${step(cleared, 1)}}`
+const play = (name: string) => `animation:${id}-${name} ${loop}s step-end infinite`
+---
+
+<Keyframes css={css + first} />
+<span class="typed" style={`--caret:${color}`}>
+  {before}
+  <i class="rest" style={play("caret")}></i>
+  {letters.map((letter, index) => (
+    <span style={play(`letter-${index}`)}>{letter}</span>
+    <i class:list={[{ rest: index < letters.length - 1 }]} style={play(`caret-${index}`)} />
+  ))}
+</span>
+
+<style>
+  .typed {
+    white-space: pre-wrap;
+  }
+
+  i {
+    position: relative;
+  }
+
+  i::after {
+    content: "";
+    position: absolute;
+    top: 0.1em;
+    left: 1px;
+    width: max(2px, 0.08em);
+    height: 1em;
+    border-radius: 1px;
+    background: var(--caret);
+  }
+
+  /* Only the last caret shows while nothing moves. */
+  .rest {
+    opacity: 0;
+  }
+</style>

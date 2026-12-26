@@ -1,0 +1,88 @@
+---
+import clappingHands from "../../assets/emoji/clapping-hands.svg"
+import eyes from "../../assets/emoji/eyes.svg"
+import flame from "../../assets/emoji/flame.svg"
+import heart from "../../assets/emoji/heart.svg"
+import hundred from "../../assets/emoji/hundred.svg"
+import joy from "../../assets/emoji/joy.svg"
+import partyPopper from "../../assets/emoji/party-popper.svg"
+import rocket from "../../assets/emoji/rocket.svg"
+import thumbsUp from "../../assets/emoji/thumbs-up.svg"
+
+const pictures = {
+  "clapping-hands": clappingHands,
+  eyes,
+  flame,
+  heart,
+  hundred,
+  joy,
+  "party-popper": partyPopper,
+  rocket,
+  "thumbs-up": thumbsUp
+}
+
+interface Props {
+  emoji: keyof typeof pictures
+  /** How many people picked it. Without one, only the picture shows. */
+  count?: number
+  /** Height of the chip, or side of the picture when there's no count. */
+  size?: number
+  look?: "plain" | "chosen" | "dark" | "white"
+}
+
+const { emoji, count, size = 36, look = "plain" } = Astro.props
+const source = pictures[emoji].src
+---
+
+{count === undefined ? (
+  <img src={source} alt="" width={size} height={size} />
+) : (
+  <span class:list={["chip", look]} style={`--size:${size}px`}>
+    <img src={source} alt="" />
+    {count}
+  </span>
+)}
+
+<style>
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--size) * 0.16);
+    height: var(--size);
+    padding: 0 calc(var(--size) * 0.32) 0 calc(var(--size) * 0.24);
+    border: 1.5px solid var(--line);
+    border-radius: 99px;
+    background: var(--white);
+    color: var(--ink);
+    font-size: calc(var(--size) * 0.4);
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .chip img {
+    width: calc(var(--size) * 0.56);
+  }
+
+  .chosen {
+    border-color: #e0a800;
+    background: #fff1c2;
+  }
+
+  .dark,
+  .white {
+    border: 0;
+    font-size: calc(var(--size) * 0.325);
+    font-weight: 700;
+    box-shadow: var(--shadow-1);
+  }
+
+  .dark img,
+  .white img {
+    width: calc(var(--size) * 0.5);
+  }
+
+  .dark {
+    background: var(--ink);
+    color: var(--white);
+  }
+</style>

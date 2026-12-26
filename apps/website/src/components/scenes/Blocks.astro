@@ -1,0 +1,96 @@
+---
+import { type Outline, type Point, toPath } from "../../lib/geometry.ts"
+import { toPoints } from "../../lib/geometry.ts"
+import { type Projection, project, toMatrix, walls } from "../../lib/iso.ts"
+import { sideLayers } from "../../lib/motion.ts"
+
+interface Block {
+  outline: Outline
+  color: string
+}
+
+interface Props {
+  view: Projection
+  thickness: number
+  blocks: Block[]
+  /** Flat shapes drawn on top of the blocks, such as the empty place in a plate. */
+  marks?: Block[]
+  shadow?: { drop: number; blur: number; opacity: number }
+  /** Draws the shadow without the blocks that throw it. */
+  shadowOnly?: boolean
+  /** Draws only the sides or only the tops, so something can go between them. */
+  only?: "sides" | "tops"
+  /** The sides that neighbors cover once the piece is in place, and the snap that hides them layer by layer. */
+  covered?: { where: (middle: Point) => boolean; snap: string }
+}
+
+const { view, thickness, blocks, marks = [], shadow, shadowOnly = false, only, covered } = Astro.props
+
+const solid = shadowOnly ? [] : blocks
+const sidesOf = (where?: (middle: Point) => boolean, layer = { depth: 0, end: thickness }) =>
+  solid.flatMap(({ outline, color }) =>
+    walls(outline, view, { thickness: layer.end, depth: layer.depth, color, where })
+  )
+const open = only === "tops" ? [] : sidesOf(covered && ((middle) => !covered.where(middle)))
+// Each layer reaches up behind the one above it, or a line would show where they meet while the piece moves.
+const overlap = 2
+const layers = covered
+  ? sideLayers(thickness).map(({ depth, end }) => sidesOf(covered.where, { depth: Math.max(depth - overlap, 0), end }))
+  : []
+
+const silhouette = ({ outline }: Block) => {
+  const points = toPoints(outline).map((point) => project(view, point))
+  return `M${points.map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}Z`
+}
+---
+
+<svg class="blocks" width="1" height="1" aria-hidden="true">
+  {shadow && (
+    <g
+      class="shadow"
+      fill="#15172b"
+      opacity={shadow.opacity}
+      style={`filter:blur(${shadow.blur / 2}px)`}
+      transform={`translate(0 ${thickness + shadow.drop})`}
+    >
+      {blocks.map((block) => (
+        <path d={silhouette(block)} />
+      ))}
+    </g>
+  )}
+  {layers
+    .map((sides, index) => (
+      <g class="side" style={index > 0 && `animation-name:${covered?.snap}-side-${index}`}>
+        {sides.map(({ path, fill }) => (
+          <path d={path} fill={fill} stroke={fill} />
+        ))}
+      </g>
+    ))
+    .toReversed()}
+  {open.map(({ path, fill }) => (
+    <path d={path} fill={fill} stroke={fill} />
+  ))}
+  {only !== "sides" && (
+    <g transform={toMatrix(view)}>
+      {[...solid, ...marks].map(({ outline, color }) => (
+        <path d={toPath(outline)} fill={color} />
+      ))}
+    </g>
+  )}
+</svg>
+
+<style>
+  .blocks {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: none;
+    overflow: visible;
+  }
+
+  /* A hairline in the same color closes the gaps that smoothing leaves between two sides. */
+  .blocks path[stroke] {
+    stroke-width: 0.7;
+    stroke-linejoin: round;
+  }
+</style>

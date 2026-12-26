@@ -1,0 +1,44 @@
+---
+import Check from "@lucide/astro/icons/check"
+import Copy from "@lucide/astro/icons/copy"
+
+interface Props {
+  text: string
+  label: string
+}
+
+const { text, label } = Astro.props
+---
+
+<button type="button" class="copy" data-copy={text} aria-label={label}>
+  <Copy size={19} aria-hidden="true" />
+  <Check size={19} aria-hidden="true" class="done" />
+</button>
+
+<script>
+  import "../../scripts/copy.ts"
+</script>
+
+<style>
+  .copy {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+  }
+
+  .copy:hover {
+    background: color-mix(in srgb, currentcolor 14%, transparent);
+  }
+
+  .done,
+  .copy[data-copied] > :global(:first-child) {
+    display: none;
+  }
+
+  .copy[data-copied] .done {
+    display: block;
+  }
+</style>

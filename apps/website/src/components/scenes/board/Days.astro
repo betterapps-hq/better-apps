@@ -1,0 +1,67 @@
+---
+interface Props {
+  days: string[]
+  x: number
+  y: number
+  layout: "wide" | "compact"
+}
+
+const { days, x, y, layout } = Astro.props
+---
+
+<div class:list={["days", layout]} style={`left:${x}px;top:${y}px`}>
+  {days.map((day, index) => (
+    <span class:list={[{ chosen: index === 1 }]}>
+      {day}
+      <b>{index + 5}</b>
+    </span>
+  ))}
+</div>
+
+<style>
+  .days {
+    display: flex;
+    gap: 10px;
+    text-align: center;
+  }
+
+  span {
+    display: grid;
+    align-content: center;
+    width: 78px;
+    height: 92px;
+    color: var(--body);
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 25px;
+  }
+
+  b {
+    color: var(--ink);
+    font: 700 32px/1.06 var(--display);
+  }
+
+  .chosen {
+    color: #c9cee4;
+  }
+
+  .chosen b {
+    color: var(--white);
+  }
+
+  .compact {
+    gap: 12px;
+  }
+
+  .compact span {
+    width: 80px;
+    height: 112px;
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 31px;
+  }
+
+  .compact b {
+    font-size: 42px;
+  }
+</style>

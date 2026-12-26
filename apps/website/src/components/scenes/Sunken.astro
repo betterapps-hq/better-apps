@@ -1,0 +1,41 @@
+---
+/**
+ * The sides of a snapping piece once they're below the tops of its neighbors, where they show through the gaps. Goes
+ * between the sides and the tops of the pieces around it, and follows the `Snapping` with the same name.
+ */
+import { type SnapOptions, snapKeyframes } from "../../lib/motion.ts"
+
+interface Props {
+  name: string
+  motion: SnapOptions
+}
+
+const { name, motion } = Astro.props
+const { resting } = snapKeyframes(name, motion)
+---
+
+<div class="sunken" style={`--loop:${motion.loop}s;animation-name:${name}-sunken`}>
+  <div style={`${resting};animation-name:${name}`}>
+    <slot />
+  </div>
+</div>
+
+<style>
+  .sunken,
+  .sunken > div {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    transform-origin: 0 0;
+    animation-duration: var(--loop);
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+
+  .sunken {
+    opacity: 0;
+    animation-timing-function: step-end;
+  }
+</style>

@@ -1,0 +1,102 @@
+---
+import Database from "@lucide/astro/icons/database"
+import BetterAuthLogo from "../../assets/logos/better-auth.svg"
+import ClerkLogo from "../../assets/logos/clerk.svg"
+import CloudflareLogo from "../../assets/logos/cloudflare.svg"
+import DrizzleLogo from "../../assets/logos/drizzle.svg"
+import PrismaLogo from "../../assets/logos/prisma.svg"
+import ReactLogo from "../site/ReactLogo.astro"
+---
+
+<section class="wrap" aria-labelledby="works-with">
+  <h2 id="works-with">Fits the stack you have</h2>
+  <ul>
+    <li>
+      <ReactLogo />
+      React
+    </li>
+    <li>
+      <DrizzleLogo width={22} height={22} aria-hidden="true" />
+      Drizzle
+    </li>
+    <li>
+      <PrismaLogo width={22} height={22} aria-hidden="true" />
+      Prisma
+    </li>
+    <li>
+      <Database size={22} aria-hidden="true" />
+      Postgres
+    </li>
+    <li>
+      <CloudflareLogo width={22} height={22} aria-hidden="true" />
+      Cloudflare
+    </li>
+    <li>
+      <BetterAuthLogo width={22} height={22} aria-hidden="true" />
+      Better Auth
+    </li>
+    <li>
+      <ClerkLogo width={22} height={22} aria-hidden="true" />
+      Clerk
+    </li>
+  </ul>
+</section>
+
+<style>
+  section {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 20px 52px;
+    padding-block: 34px;
+  }
+
+  h2 {
+    color: var(--body);
+    font: 500 1.0625rem/1.4 var(--text);
+  }
+
+  ul {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 20px 30px;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: #3a3f5c;
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  @media (1180px <= width < 1400px) {
+    section {
+      column-gap: 32px;
+    }
+
+    ul {
+      column-gap: 16px;
+    }
+
+    li {
+      font-size: 1.0625rem;
+    }
+  }
+
+  @media (width < 1180px) {
+    section {
+      flex-direction: column;
+      align-items: start;
+    }
+
+    ul {
+      justify-content: start;
+    }
+  }
+</style>

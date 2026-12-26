@@ -85,6 +85,9 @@
     },
     "demos/booking": {
       "entry": ["void.config.ts", "env.ts", "better-apps.config.ts", "crons/*.ts", "db/schema.ts"]
+    },
+    "apps/website": {
+      "ignoreDependencies": ["@fontsource-variable/*"]
     }
   }
 }
