@@ -167,14 +167,14 @@ it.each([
   const { comments, reactions, attachments } = app.api
   const page = pageSubject("open-day")
   const { thread, comment } = await comments.createThread(
-    { ...page, body: "Doors at ten?" },
+    { ...page, comment: { body: "Doors at ten?" } },
     { actor: identity.actor("ada") }
   )
   const subject = { subjectType: commentSubjectTypes.comment, subjectId: comment.id }
   const as = { actor: identity.actor(userId) }
   const file = { name: "map.pdf", contentType: "application/pdf", size: 10 }
   const tries = await Promise.allSettled([
-    comments.createThread({ ...page, body: "And lunch?" }, as),
+    comments.createThread({ ...page, comment: { body: "And lunch?" } }, as),
     comments.reply({ threadId: thread.id, body: "Ten it is." }, as),
     reactions.react({ ...subject, emoji: "🎉" }, as),
     attachments.createUpload({ ...file, ...subject }, as),

@@ -2,6 +2,7 @@
 // the test users or visiting through a share, and the comments client on top of it.
 import { createBetterAppsClient, type ClientOptions } from "better-apps/client"
 import { createCommentsClient } from "../src/client.js"
+import { commentsHttp } from "../src/http.js"
 import type { CommentsOptions } from "../src/index.js"
 import { setup, visitorHeaders, type TestShare, type UserId } from "./app.js"
 
@@ -19,10 +20,11 @@ export function browser(userId: UserId | null = "bob", extra: Partial<CommentsOp
   let person: Person = userId ? { userId } : {}
   /** Changes who's there without the page knowing, as signing out or opening a link in another tab does. */
   const become = (next: Person) => void (person = next)
-  const options: ClientOptions = {
+  const options: ClientOptions<typeof app> = {
     baseURL: "https://app.test",
+    http: { comments: commentsHttp },
     fetch: (url, init) => {
-      requests.push(url.slice(url.lastIndexOf("/") + 1))
+      requests.push(`${init.method} ${new URL(url).pathname.replace("/api/apps/comments", "")}`)
       const headers = new Headers(init.headers)
       const own = {
         ...(person.userId ? identity.headers(person.userId) : {}),

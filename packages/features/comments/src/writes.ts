@@ -1,6 +1,6 @@
 import { checkMentions } from "@better-apps/mentions"
 import type { Author, WriteOperation } from "better-apps"
-import { accessTo, isDeclaredVisibility, orgOf, requireView, subjectOf } from "./access.js"
+import { accessTo, isDeclaredVisibility, missing, orgOf, requireView, subjectOf } from "./access.js"
 import { authorIdOf, writerOf, wrote } from "./authors.js"
 import {
   checkAnchor,
@@ -9,6 +9,7 @@ import {
   checkMetadata,
   stableJson,
   withoutMentions,
+  type CheckedAnchor,
   type CheckedContent
 } from "./content.js"
 import { CommentsError } from "./errors.js"
@@ -26,6 +27,7 @@ import type {
 import {
   forbid,
   inputOf,
+  loadComment,
   loadThread,
   mentionScope,
   runHook,
@@ -70,9 +72,14 @@ function emitMentions(
 }
 
 /** Refuses a write whose caller can't see the thread, then says what they may do, and who the write belongs to. */
-async function writeAccess(config: Config, context: Context, thread: CommentThread) {
+async function writeAccess(
+  config: Config,
+  context: Context,
+  thread: CommentThread,
+  what: "thread" | "comment" = "thread"
+) {
   const { rules, access } = await threadAccess(config, context, thread)
-  requireView(access)
+  requireView(access, what)
   const author = await writerOf(context, access, thread)
   return { rules, access, author, hookArgs: { actor: context.actor, author, request: context.request, thread } }
 }
@@ -155,19 +162,19 @@ export async function createThread(config: Config, context: Context) {
   if (visibility !== (original.visibility ?? "default")) {
     ;({ access, author } = await requireAccess(visibility))
   }
-  const fields = checkFields(config.threadFields, input.fields)
+  const fields = checkFields(config.threadFields, input.additionalFields)
   requireFields(config.threadFields, fields)
-  const commentFields = checkFields(config.commentFields, input.commentFields)
+  const commentFields = checkFields(config.commentFields, input.comment.additionalFields)
   requireFields(config.commentFields, commentFields)
   const metadata =
     input.metadata === null || input.metadata === undefined
       ? null
       : await writableMetadata(context, rules, input.metadata)
   const anchor = await checkAnchor(config.anchors, input.anchor)
-  const content = await writableContent(config, access.asPublic, input.format, input.body)
+  const content = await writableContent(config, access.asPublic, input.comment.format, input.comment.body)
   const authorId = authorIdOf(author)
   const id = input.id ?? ulid(context.now.getTime())
-  const commentId = input.commentId ?? ulid(context.now.getTime())
+  const commentId = input.comment.id ?? ulid(context.now.getTime())
 
   const result = async (thread: CommentThread, comment: Comment, dropped: readonly string[]) => ({
     thread: showThread(access, thread),
@@ -208,7 +215,7 @@ export async function createThread(config: Config, context: Context) {
     }
   }
   if (
-    input.commentId !== undefined &&
+    input.comment.id !== undefined &&
     (await context.db.findOne({ model: commentModel, where: [{ field: "id", value: commentId }] }))
   ) {
     throw taken()
@@ -271,7 +278,7 @@ export async function reply(config: Config, context: Context) {
   if (reopens) {
     await runHook(config.hooks.reopenThread, { ...hookArgs, input: { threadId: thread.id } }, inputs.thread)
   }
-  const fields = checkFields(config.commentFields, input.fields)
+  const fields = checkFields(config.commentFields, input.additionalFields)
   requireFields(config.commentFields, fields)
   const content = await writableContent(config, access.asPublic, input.format, input.body)
   const authorId = authorIdOf(author)
@@ -313,8 +320,9 @@ export async function reply(config: Config, context: Context) {
   if (reopens) {
     context.emit("thread.reopened", eventData(updated), { author })
   }
+  let written: unknown[]
   try {
-    const [counted, created] = await context.db.batch([
+    written = await context.db.batch([
       {
         type: "incrementOne",
         model: threadModel,
@@ -324,42 +332,43 @@ export async function reply(config: Config, context: Context) {
       },
       { type: "create", model: commentModel, data: comment }
     ])
-    return await result(
-      (counted ?? updated) as unknown as CommentThread,
-      created as unknown as Comment,
-      mentions.dropped
-    )
   } catch (error) {
     const replayed = input.id === undefined ? null : await replay()
     if (replayed) {
       return replayed
     }
+    // A thread deleted since it was read fails the comment's foreign key, and the batch rolls back.
+    await loadThread(context, thread.id)
     throw error
   }
+  const [counted, created] = written
+  if (!counted) {
+    // Without enforced foreign keys, the batch wrote a comment in a thread that's gone. It goes again.
+    await context.db.deleteMany({ model: commentModel, where: [{ field: "id", value: id }] })
+    throw missing("thread")
+  }
+  return result(counted as CommentThread, created as Comment, mentions.dropped)
 }
 
-async function loadComment(context: Context, commentId: string): Promise<Comment> {
-  const comment = await context.db.findOne<Comment>({ model: commentModel, where: [{ field: "id", value: commentId }] })
-  if (!comment) {
-    throw new CommentsError("NOT_FOUND", "That comment doesn't exist, or you can't see it.")
-  }
-  return comment
-}
+const deletedAlready = () => new CommentsError("CONFLICT", "A deleted comment can't be edited.")
 
 export async function editComment(config: Config, context: Context) {
   const original = inputOf<EditCommentInput>(context)
   const comment = await loadComment(context, original.commentId)
   const thread = await loadThread(context, comment.threadId)
-  const { access, author, hookArgs } = await writeAccess(config, context, thread)
+  const { access, author, hookArgs } = await writeAccess(config, context, thread, "comment")
   forbid(context.trusted || (wrote(author, comment) && access.comment), "Only the author can edit this comment.")
   if (comment.deletedAt || comment.body === null) {
-    throw new CommentsError("INVALID_INPUT", "A deleted comment can't be edited.")
+    throw deletedAlready()
   }
-  const input = {
-    ...(await runHook(config.hooks.editComment, { ...hookArgs, input: original }, inputs.editComment)),
-    commentId: comment.id
-  }
-  const content = await writableContent(config, access.asPublic, input.format, input.body)
+  // The hook sees the format the comment will have, also when the edit leaves it out.
+  const asked = { ...original, format: original.format ?? comment.format }
+  const { body, format = comment.format } = await runHook(
+    config.hooks.editComment,
+    { ...hookArgs, input: asked },
+    inputs.editComment
+  )
+  const content = await writableContent(config, access.asPublic, format, body)
   if (sameContent(comment, content)) {
     return { comment: await showWritten(config, context, access, comment), droppedMentions: [] as string[] }
   }
@@ -373,22 +382,31 @@ export async function editComment(config: Config, context: Context) {
     bodyText: content.bodyText,
     editedAt: context.now
   }
+  // Someone can delete the comment while the hook and the mentions are checked, and what it said mustn't come back.
+  const [updated] = await context.db.batch([
+    {
+      type: "update",
+      model: commentModel,
+      where: [
+        { field: "id", value: comment.id },
+        { field: "deletedAt", value: null }
+      ],
+      update: { format: edited.format, body: edited.body, bodyText: edited.bodyText, editedAt: edited.editedAt }
+    }
+  ])
+  if (!updated) {
+    await loadComment(context, comment.id)
+    throw deletedAlready()
+  }
+  // Emitted only once the edit is really saved, since it carries the text to everyone who has the thread open.
   context.emit(
     "comment.edited",
     { ...eventData(thread), comment: edited, previousFormat: comment.format, previousBody: comment.body },
     { author }
   )
   emitMentions(context, thread, edited, mentions.allowed, author)
-  const [updated] = await context.db.batch([
-    {
-      type: "update",
-      model: commentModel,
-      where: [{ field: "id", value: comment.id }],
-      update: { format: edited.format, body: edited.body, bodyText: edited.bodyText, editedAt: edited.editedAt }
-    }
-  ])
   return {
-    comment: await showWritten(config, context, access, (updated ?? edited) as unknown as Comment),
+    comment: await showWritten(config, context, access, updated as unknown as Comment),
     droppedMentions: access.moderate ? mentions.dropped : []
   }
 }
@@ -397,12 +415,12 @@ export async function deleteComment(config: Config, context: Context) {
   const original = inputOf<CommentTarget>(context)
   const comment = await loadComment(context, original.commentId)
   const thread = await loadThread(context, comment.threadId)
-  const { access, author, hookArgs } = await writeAccess(config, context, thread)
+  const { access, author, hookArgs } = await writeAccess(config, context, thread, "comment")
   forbid(access.moderate || (wrote(author, comment) && access.comment), "You can't delete this comment.")
   if (comment.deletedAt) {
     return { comment: await showWritten(config, context, access, comment), threadDeleted: false }
   }
-  await runHook(config.hooks.deleteComment, { ...hookArgs, input: original }, inputs.deleteComment)
+  await runHook(config.hooks.deleteComment, { ...hookArgs, input: original }, inputs.comment)
   const deleted: Comment = { ...comment, body: null, bodyText: "", deletedAt: context.now }
   const remaining: CommentThread = { ...thread, commentCount: thread.commentCount - 1 }
   context.emit(
@@ -410,19 +428,24 @@ export async function deleteComment(config: Config, context: Context) {
     { ...eventData(remaining), comment: deleted, previousBody: comment.body, previousText: comment.bodyText },
     { author }
   )
+  // Two deletes of the same comment can overlap, and only the first may take one off the count. Emptying the comment
+  // holds its row, so the second waits here until the first is done, and then finds it deleted.
+  const undeleted = [
+    { field: "id", value: comment.id },
+    { field: "deletedAt", value: null }
+  ]
   const operations: WriteOperation[] = [
-    {
-      type: "update",
-      model: commentModel,
-      where: [{ field: "id", value: comment.id }],
-      update: { body: null, bodyText: "", deletedAt: deleted.deletedAt }
-    },
+    { type: "update", model: commentModel, where: undeleted, update: { body: null, bodyText: "" } },
     {
       type: "incrementOne",
       model: threadModel,
-      where: [{ field: "id", value: thread.id }],
+      where: [
+        { field: "id", value: thread.id },
+        { from: commentModel, field: "threadId", matches: undeleted }
+      ],
       increment: { commentCount: -1 }
-    }
+    },
+    { type: "update", model: commentModel, where: undeleted, update: { deletedAt: deleted.deletedAt } }
   ]
   const last = thread.commentCount <= 1
   const commentIds = last ? await commentIdsOf(context, thread.id) : []
@@ -449,7 +472,7 @@ export async function deleteComment(config: Config, context: Context) {
     )
   }
   const results = await context.db.batch(operations)
-  const threadDeleted = last && results[3] === 1
+  const threadDeleted = last && results[4] === 1
   if (threadDeleted) {
     // Emitted only once the thread is really gone, so a reply that won the race never sees its thread reported deleted.
     context.emit("thread.deleted", { ...eventData(remaining), commentIds }, { author })
@@ -457,16 +480,24 @@ export async function deleteComment(config: Config, context: Context) {
   return { comment: await showWritten(config, context, access, deleted), threadDeleted }
 }
 
+/** A thread as a write left it, or a refusal when someone deleted it meanwhile. */
+function stillThere(updated: unknown): CommentThread {
+  if (!updated) {
+    throw missing("thread")
+  }
+  return updated as CommentThread
+}
+
 async function changeStatus(config: Config, context: Context, status: "open" | "resolved") {
   const original = inputOf<ThreadTarget>(context)
   const thread = await loadThread(context, original.threadId)
   const { access, author, hookArgs } = await writeAccess(config, context, thread)
   forbid(access.comment, status === "resolved" ? "You can't resolve this thread." : "You can't reopen this thread.")
+  if (thread.status === status) {
+    return { thread: showThread(access, thread) }
+  }
   const hook = status === "resolved" ? config.hooks.resolveThread : config.hooks.reopenThread
   await runHook(hook, { ...hookArgs, input: original }, inputs.thread)
-  if (thread.status === status) {
-    return showThread(access, thread)
-  }
   const change =
     status === "resolved"
       ? { status, resolvedAt: context.now, resolvedBy: authorIdOf(author), resolvedByType: author.type }
@@ -476,7 +507,7 @@ async function changeStatus(config: Config, context: Context, status: "open" | "
   const [updated] = await context.db.batch([
     { type: "update", model: threadModel, where: [{ field: "id", value: thread.id }], update: change }
   ])
-  return showThread(access, (updated ?? changed) as unknown as CommentThread)
+  return { thread: showThread(access, stillThere(updated)) }
 }
 
 export const resolveThread = (config: Config, context: Context) => changeStatus(config, context, "resolved")
@@ -493,7 +524,7 @@ export async function updateThread(config: Config, context: Context) {
     ...(await runHook(config.hooks.updateThread, { ...hookArgs, input: original }, inputs.updateThread)),
     threadId: thread.id
   }
-  const change: Record<string, unknown> = checkFields(config.threadFields, input.fields)
+  const change: Record<string, unknown> = checkFields(config.threadFields, input.additionalFields)
   if (input.metadata !== undefined) {
     change.metadata = input.metadata === null ? null : await writableMetadata(context, rules, input.metadata)
   }
@@ -511,7 +542,7 @@ export async function updateThread(config: Config, context: Context) {
     (key) => stableJson(change[key]) !== stableJson((thread as unknown as Record<string, unknown>)[key])
   )
   if (changes.length === 0) {
-    return showThread(access, thread)
+    return { thread: showThread(access, thread) }
   }
   const update = Object.fromEntries(changes.map((key) => [key, change[key]]))
   const previous = Object.fromEntries(changes.map((key) => [key, (thread as unknown as Record<string, unknown>)[key]]))
@@ -520,27 +551,58 @@ export async function updateThread(config: Config, context: Context) {
   const [updated] = await context.db.batch([
     { type: "update", model: threadModel, where: [{ field: "id", value: thread.id }], update }
   ])
-  return showThread(access, (updated ?? changed) as unknown as CommentThread)
+  return { thread: showThread(access, stillThere(updated)) }
 }
 
-export async function updateAnchor(config: Config, context: Context) {
-  const original = inputOf<UpdateAnchorInput>(context)
-  const thread = await loadThread(context, original.threadId)
+/** A thread whose anchor the caller may change, with what a write to it needs. */
+async function movableThread(config: Config, context: Context, threadId: string) {
+  const thread = await loadThread(context, threadId)
   const { access, author, hookArgs } = await writeAccess(config, context, thread)
   forbid(access.moderate || (started(author, thread) && access.comment), "You can't move this thread.")
-  const input = await runHook(config.hooks.updateAnchor, { ...hookArgs, input: original }, inputs.updateAnchor)
-  const anchor = await checkAnchor(config.anchors, input.anchor)
-  const previousAnchor =
-    thread.anchorKind === null ? null : { kind: thread.anchorKind, value: thread.anchor, version: thread.anchorVersion }
+  return { thread, access, author, hookArgs }
+}
+
+/** Saves where a thread is on its record. The spot it already has isn't written again, and nobody hears about it. */
+async function moveThread(
+  context: Context,
+  { thread, access, author }: Awaited<ReturnType<typeof movableThread>>,
+  anchor: CheckedAnchor
+) {
+  const { anchorKind, anchor: value, anchorVersion } = thread
+  if (stableJson({ anchorKind, anchor: value, anchorVersion }) === stableJson(anchor)) {
+    return { thread: showThread(access, thread) }
+  }
+  const previousAnchor = anchorKind === null ? null : { kind: anchorKind, value, version: anchorVersion }
   const changed: CommentThread = { ...thread, ...anchor }
   context.emit("thread.anchorUpdated", { ...eventData(changed), previousAnchor }, { author })
   const [updated] = await context.db.batch([
     { type: "update", model: threadModel, where: [{ field: "id", value: thread.id }], update: { ...anchor } }
   ])
-  return showThread(access, (updated ?? changed) as unknown as CommentThread)
+  return { thread: showThread(access, stillThere(updated)) }
 }
 
-export async function deleteThread(config: Config, context: Context) {
+export async function updateAnchor(config: Config, context: Context) {
+  const original = inputOf<UpdateAnchorInput>(context)
+  const movable = await movableThread(config, context, original.threadId)
+  const { anchor } = await runHook(
+    config.hooks.updateAnchor,
+    { ...movable.hookArgs, input: original },
+    inputs.updateAnchor
+  )
+  return moveThread(context, movable, await checkAnchor(config.anchors, anchor))
+}
+
+export async function removeAnchor(config: Config, context: Context) {
+  const original = inputOf<ThreadTarget>(context)
+  const movable = await movableThread(config, context, original.threadId)
+  if (movable.thread.anchorKind === null) {
+    return { thread: showThread(movable.access, movable.thread) }
+  }
+  await runHook(config.hooks.removeAnchor, { ...movable.hookArgs, input: original }, inputs.thread)
+  return moveThread(context, movable, await checkAnchor(config.anchors, null))
+}
+
+export async function deleteThread(config: Config, context: Context): Promise<void> {
   const original = inputOf<ThreadTarget>(context)
   const thread = await loadThread(context, original.threadId)
   const { access, author, hookArgs } = await writeAccess(config, context, thread)
@@ -548,9 +610,11 @@ export async function deleteThread(config: Config, context: Context) {
   await runHook(config.hooks.deleteThread, { ...hookArgs, input: original }, inputs.thread)
   const commentIds = await commentIdsOf(context, thread.id)
   context.emit("thread.deleted", { ...eventData(thread), commentIds }, { author })
-  await context.db.batch([
+  const [, removed] = await context.db.batch([
     { type: "deleteMany", model: commentModel, where: [{ field: "threadId", value: thread.id }] },
     { type: "deleteMany", model: threadModel, where: [{ field: "id", value: thread.id }] }
   ])
-  return { threadId: thread.id }
+  if (removed === 0) {
+    throw missing("thread")
+  }
 }

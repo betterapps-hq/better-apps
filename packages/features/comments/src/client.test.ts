@@ -6,7 +6,8 @@ import { describe, expect, expectTypeOf, it } from "vite-plus/test"
 import { setup } from "../test/app.js"
 import { browser } from "../test/browser.js"
 import { countKey, createCommentsClient, listKey, type CommentsState } from "./client.js"
-import type { CommentThread } from "./index.js"
+import { commentsHttp } from "./http.js"
+import { defineFormat, textFormat } from "./index.js"
 
 const onInvoice = { subjectType: "invoice", subjectId: "inv-1" } as const
 const seed = { author: { type: "system", name: "Seed" } } as const
@@ -17,13 +18,16 @@ describe("loading", () => {
   it("loads lists a page at a time, with dates and the users they name", async () => {
     const { api, as, comments } = browser()
     for (const minute of [1, 2, 3]) {
-      await api.createThread({ ...onInvoice, body: `At ${minute}` }, { ...as("ada"), createdAt: at(minute) })
+      await api.createThread(
+        { ...onInvoice, comment: { body: `At ${minute}` } },
+        { ...as("ada"), createdAt: at(minute) }
+      )
     }
-    await comments.loadThreads(onInvoice, { order: "created" })
-    const key = listKey(onInvoice, { order: "created" })
+    await comments.loadThreads(onInvoice, { sort: "createdAt" })
+    const key = listKey(onInvoice, { sort: "createdAt" })
     let state = comments.store.getSnapshot()
     expect(state.lists[key]).toMatchObject({ state: "ready", ids: expect.any(Array), cursor: null })
-    const [newest] = ids(state, key).map((id) => state.threads[id] as CommentThread)
+    const [newest] = ids(state, key).map((id) => state.threads[id])
     expect(newest?.createdAt).toEqual(at(3))
     expect(state.users.ada?.name).toBe("Ada Lovelace")
 
@@ -37,8 +41,11 @@ describe("loading", () => {
   })
 
   it("loads a thread's comments and pages through them", async () => {
-    const { api, as, comments } = browser()
-    const { thread } = await api.createThread({ ...onInvoice, body: "One" }, { ...as("bob"), createdAt: at(1) })
+    const { api, as, comments, requests } = browser()
+    const { thread } = await api.createThread(
+      { ...onInvoice, comment: { body: "One" } },
+      { ...as("bob"), createdAt: at(1) }
+    )
     for (let minute = 2; minute <= 52; minute += 1) {
       await api.reply({ threadId: thread.id, body: `#${minute}` }, { ...as("ada"), createdAt: at(minute) })
     }
@@ -53,6 +60,19 @@ describe("loading", () => {
     expect(loaded?.cursor).toBeNull()
     await comments.loadMoreComments(thread.id)
     expect(comments.store.getSnapshot().comments[loaded?.ids[0] ?? ""]?.createdAt).toEqual(at(1))
+    // The first page comes with the thread, and only the rest is asked for after it.
+    expect(requests).toEqual([`GET /threads/${thread.id}`, `GET /threads/${thread.id}/comments`])
+    expect(comments.store.getSnapshot().threads[thread.id]?.commentCount).toBe(52)
+  })
+
+  it("counts records with long ids in as many calls as their addresses need", async () => {
+    const { api, as, comments, requests } = browser()
+    await api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("bob"))
+    const long = Array.from({ length: 49 }, (_, index) => `${"é".repeat(60)}-${index}`)
+    await comments.loadCounts("page", long)
+    expect(requests.length).toBeGreaterThan(1)
+    const { counts } = comments.store.getSnapshot()
+    expect(long.map((subjectId) => counts[countKey("page", subjectId)]?.state)).toEqual(long.map(() => "ready"))
   })
 
   it("records load errors on the list or thread, and rethrows them", async () => {
@@ -67,15 +87,16 @@ describe("loading", () => {
     await comments.loadMoreThreads({ subjectType: "invoice", subjectId: "never-loaded" })
   })
 
-  it("counts many subjects, 50 per call", async () => {
+  it("counts many subjects, 50 per call, and one the viewer can't see as zero", async () => {
     const { api, as, comments, requests } = browser()
-    await api.createThread({ ...onInvoice, body: "Hi" }, as("bob"))
-    const subjectIds = ["inv-1", ...Array.from({ length: 59 }, (_, index) => `x-${index}`), "inv-1"]
+    await api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("bob"))
+    const subjectIds = ["inv-1", ...Array.from({ length: 58 }, (_, index) => `x-${index}`), "inv-globex", "inv-1"]
     await comments.loadCounts("invoice", subjectIds)
-    expect(requests.filter((action) => action === "countThreads")).toHaveLength(2)
+    expect(requests.filter((request) => request === "GET /thread-counts")).toHaveLength(2)
     const { counts } = comments.store.getSnapshot()
     expect(counts[countKey("invoice", "inv-1")]).toEqual({ open: 1, total: 1, state: "ready" })
-    expect(counts[countKey("invoice", "x-58")]).toEqual({ open: 0, total: 0, state: "ready" })
+    expect(counts[countKey("invoice", "x-57")]).toEqual({ open: 0, total: 0, state: "ready" })
+    expect(counts[countKey("invoice", "inv-globex")]).toEqual({ open: 0, total: 0, state: "ready" })
   })
 })
 
@@ -84,10 +105,10 @@ describe("optimistic writes", () => {
     const { comments } = browser()
     await comments.loadThreads(onInvoice)
     await comments.loadCounts("invoice", ["inv-1"])
-    const writing = comments.createThread({ ...onInvoice, body: `Check ${mentionToken("ada")}` })
+    const writing = comments.createThread({ ...onInvoice, comment: { body: `Check ${mentionToken("ada")}` } })
     let state = comments.store.getSnapshot()
     const [id] = ids(state)
-    expect(state.threads[id ?? ""]).toMatchObject({ createdBy: "", commentCount: 1 })
+    expect(state.threads[id ?? ""]).toMatchObject({ createdBy: null, commentCount: 1 })
     expect(state.pending[id ?? ""]).toBe(true)
     expect(state.counts[countKey("invoice", "inv-1")]).toMatchObject({ open: 1, total: 1 })
     const { thread, comment } = await writing
@@ -103,7 +124,7 @@ describe("optimistic writes", () => {
     const subject = { subjectType: "invoice", subjectId: "inv-locked" } as const
     await comments.loadThreads(subject)
     const before = comments.store.getSnapshot()
-    await expect(comments.createThread({ ...subject, body: "Hi" })).rejects.toMatchObject({
+    await expect(comments.createThread({ ...subject, comment: { body: "Hi" } })).rejects.toMatchObject({
       code: "FORBIDDEN",
       status: 403
     })
@@ -112,8 +133,8 @@ describe("optimistic writes", () => {
 
   it("adds replies, reopening resolved threads and moving them up", async () => {
     const { api, as, comments } = browser()
-    const old = await api.createThread({ ...onInvoice, body: "Old" }, { ...as("bob"), createdAt: at(1) })
-    await api.createThread({ ...onInvoice, body: "New" }, { ...as("bob"), createdAt: at(2) })
+    const old = await api.createThread({ ...onInvoice, comment: { body: "Old" } }, { ...as("bob"), createdAt: at(1) })
+    await api.createThread({ ...onInvoice, comment: { body: "New" } }, { ...as("bob"), createdAt: at(2) })
     await api.resolveThread({ threadId: old.thread.id }, as("bob"))
     await comments.loadThreads(onInvoice)
     await comments.loadThreads(onInvoice, { status: "open" })
@@ -134,7 +155,10 @@ describe("optimistic writes", () => {
 
   it("rolls back a refused reply", async () => {
     const { api, comments } = browser()
-    const { thread } = await api.createThread({ subjectType: "invoice", subjectId: "inv-locked", body: "Locked" }, seed)
+    const { thread } = await api.createThread(
+      { subjectType: "invoice", subjectId: "inv-locked", comment: { body: "Locked" } },
+      seed
+    )
     await comments.loadThread(thread.id)
     await expect(comments.reply({ threadId: thread.id, body: "Hi" })).rejects.toMatchObject({ code: "FORBIDDEN" })
     expect(comments.store.getSnapshot().threads[thread.id]?.commentCount).toBe(1)
@@ -148,7 +172,7 @@ describe("optimistic writes", () => {
     await comments.loadCounts("invoice", ["inv-1"])
     const { thread, comment } = await comments.createThread({
       ...onInvoice,
-      body: "First",
+      comment: { body: "First" },
       anchor: { kind: "element", value: { selector: "#a" } }
     })
     const second = await comments.reply({ threadId: thread.id, body: "Second" })
@@ -164,17 +188,17 @@ describe("optimistic writes", () => {
     await comments.reopenThread({ threadId: thread.id })
     expect(comments.store.getSnapshot().counts[countKey("invoice", "inv-1")]).toMatchObject({ open: 1, total: 1 })
     expect(
-      await comments.updateThread({ threadId: thread.id, fields: { priority: "high" }, visibility: "staff" })
+      await comments.updateThread({ threadId: thread.id, additionalFields: { priority: "high" }, visibility: "staff" })
     ).toMatchObject({
       priority: "high",
       visibility: "staff"
     })
-    expect(await comments.updateAnchor({ threadId: thread.id, anchor: null })).toMatchObject({ anchorKind: null })
+    expect(await comments.removeAnchor({ threadId: thread.id })).toMatchObject({ anchor: null })
     await comments.updateAnchor({
       threadId: thread.id,
       anchor: { kind: "element", value: { selector: "#b" }, version: "v2" }
     })
-    expect(await comments.deleteThread({ threadId: thread.id })).toEqual({ threadId: thread.id })
+    await comments.deleteThread({ threadId: thread.id })
     state = comments.store.getSnapshot()
     expect(state.threads[thread.id]).toBeUndefined()
     expect(ids(state)).not.toContain(thread.id)
@@ -184,15 +208,62 @@ describe("optimistic writes", () => {
   it("drops a thread whose last comment is deleted", async () => {
     const { comments } = browser()
     await comments.loadThreads(onInvoice)
-    const { thread, comment } = await comments.createThread({ ...onInvoice, body: "Only" })
+    const { thread, comment } = await comments.createThread({ ...onInvoice, comment: { body: "Only" } })
     expect(await comments.deleteComment({ commentId: comment.id })).toMatchObject({ threadDeleted: true })
     expect(comments.store.getSnapshot().threads[thread.id]).toBeUndefined()
     expect(ids(comments.store.getSnapshot())).toEqual([])
   })
 
-  it("suggests mentions", async () => {
-    const { comments } = browser()
+  it("suggests mentions in a thread, or on a record before there's one", async () => {
+    const { api, as, comments, requests } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("ada"))
     expect((await comments.suggestMentions({ ...onInvoice, query: "ada" })).map((user) => user.id)).toEqual(["ada"])
+    const inThread = await comments.suggestMentions({ threadId: thread.id, query: "sam" })
+    expect(inThread.map((user) => user.id)).toEqual(["sam"])
+    expect(requests).toEqual([
+      "GET /subjects/invoice/inv-1/mention-suggestions",
+      `GET /threads/${thread.id}/mention-suggestions`
+    ])
+  })
+
+  it("keeps a comment's format when an edit leaves it out, at once and from the server", async () => {
+    const markdown = defineFormat({
+      name: "markdown",
+      schema: textFormat.schema,
+      toText: (body) => body.replaceAll("*", ""),
+      mentions: () => []
+    })
+    const { api, as, comments } = browser("bob", { formats: [markdown] })
+    const { thread, comment } = await api.createThread(
+      { ...onInvoice, comment: { format: "markdown", body: "**Bold** claim" } } as never,
+      as("bob")
+    )
+    await comments.loadThread(thread.id)
+    const shown = () => comments.store.getSnapshot().comments[comment.id]
+    const editing = comments.editComment({ commentId: comment.id, body: "**Bolder** claim" })
+    // The browser can't turn the app's own format into text, so that waits for the server.
+    expect(shown()).toMatchObject({ format: "markdown", body: "**Bolder** claim", bodyText: "Bold claim" })
+    await editing
+    expect(shown()).toMatchObject({ format: "markdown", body: "**Bolder** claim", bodyText: "Bolder claim" })
+  })
+
+  it("is done deleting a thread that someone else deleted first", async () => {
+    const { api, as, comments } = browser("ada")
+    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("bob"))
+    await comments.loadThreads(onInvoice)
+    await api.deleteThread({ threadId: thread.id }, as("ada"))
+    await comments.deleteThread({ threadId: thread.id })
+    expect(ids(comments.store.getSnapshot())).toEqual([])
+  })
+
+  it("brings a thread back when its reader may not delete it", async () => {
+    const { api, as, comments } = browser()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("bob"))
+    await comments.loadThreads(onInvoice)
+    const deleting = comments.deleteThread({ threadId: thread.id })
+    expect(ids(comments.store.getSnapshot())).toEqual([])
+    await expect(deleting).rejects.toMatchObject({ code: "FORBIDDEN" })
+    expect(ids(comments.store.getSnapshot())).toEqual([thread.id])
   })
 })
 
@@ -206,7 +277,7 @@ describe("applyEvent", () => {
       const json = JSON.stringify(client)
       return JSON.parse(json) as NonNullable<typeof client>
     }
-    const { thread } = await api.createThread({ ...onInvoice, body: "From elsewhere" }, as("ada"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "From elsewhere" } }, as("ada"))
     const created = await forBob(events("thread.created")[0])
     comments.applyEvent(created)
     comments.applyEvent(created)
@@ -247,7 +318,7 @@ describe("createCommentsClient", () => {
 describe("reset", () => {
   it("empties the store, so the next person loads their own threads", async () => {
     const { api, as, comments } = browser()
-    const { thread } = await api.createThread({ ...onInvoice, body: "Private to Bob's view" }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Private to Bob's view" } }, as("bob"))
     await comments.loadThreads(onInvoice)
     await comments.loadThread(thread.id)
     expect(comments.store.getSnapshot().threads[thread.id]).toBeDefined()
@@ -260,13 +331,13 @@ describe("reset", () => {
 
   it("cancels requests made before it and ignores their answers", async () => {
     const { api, as, comments } = browser()
-    const { thread } = await api.createThread({ ...onInvoice, body: "Before the switch" }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Before the switch" } }, as("bob"))
     const calls = [
       comments.loadThreads(onInvoice),
       comments.loadCounts("invoice", ["inv-1"]),
       comments.loadThread(thread.id),
-      comments.createThread({ ...onInvoice, body: "Written before the switch" }),
-      comments.createThread({ subjectType: "invoice", subjectId: "inv-locked", body: "Refused" })
+      comments.createThread({ ...onInvoice, comment: { body: "Written before the switch" } }),
+      comments.createThread({ subjectType: "invoice", subjectId: "inv-locked", comment: { body: "Refused" } })
     ]
     comments.reset()
     for (const call of calls) {
@@ -289,6 +360,7 @@ describe("reset", () => {
     const sent: string[] = []
     const client = createBetterAppsClient<typeof app>({
       baseURL: "https://app.test",
+      http: { comments: commentsHttp },
       headers: () => new Promise((resolve) => (signedIn = (userId) => resolve(identity.headers(userId)))),
       fetch: (url, init) => {
         sent.push(url)
@@ -296,7 +368,7 @@ describe("reset", () => {
       }
     })
     const comments = createCommentsClient(client)
-    const writing = comments.createThread({ ...onInvoice, body: "Bob's draft" })
+    const writing = comments.createThread({ ...onInvoice, comment: { body: "Bob's draft" } })
     comments.reset()
     signedIn("ada")
     await expect(writing).rejects.toMatchObject({ code: "ABORTED" })
@@ -321,7 +393,7 @@ describe("reset", () => {
 describe("dehydrate and hydrate", () => {
   it("carry a server render's loads to the browser as JSON", async () => {
     const { api, as, comments } = browser()
-    const { thread } = await api.createThread({ ...onInvoice, body: "Prefetched" }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Prefetched" } }, as("bob"))
     await comments.loadThreads(onInvoice)
     await comments.loadThread(thread.id)
     const json = JSON.stringify(comments.dehydrate())

@@ -117,22 +117,22 @@ describe("resolveAnchor", () => {
     const root = page('<p id="total">Total</p>')
     place(root, { left: 100, top: 50, width: 800, height: 600 })
     place(root.querySelector("#total") as Element, { left: 300, top: 150, width: 200, height: 40 })
-    const thread = {
-      anchorKind: "element",
-      anchor: { selector: "#total", offset: { x: 0.5, y: 1 } },
-      anchorVersion: "v1"
-    }
+    const anchor = { kind: "element", value: { selector: "#total", offset: { x: 0.5, y: 1 } }, version: "v1" }
+    const thread = { anchor }
     expect(resolveAnchor(thread, root, "v1")).toMatchObject({ status: "attached", x: 300, y: 140 })
     expect(resolveAnchor(thread, root)).toMatchObject({ status: "attached" })
     expect(resolveAnchor(thread, root, "v2")).toMatchObject({ status: "outdated", x: 300 })
-    expect(resolveAnchor({ ...thread, anchor: { selector: "#total" } }, root)).toMatchObject({ x: 200, y: 100 })
+    expect(resolveAnchor({ anchor: { ...anchor, value: { selector: "#total" } } }, root)).toMatchObject({
+      x: 200,
+      y: 100
+    })
   })
 
   it("places a pin on the root itself", () => {
     const root = page("<p>One</p>")
     place(root, { left: 100, top: 50, width: 800, height: 600 })
-    const thread = { anchorKind: "element", anchor: { selector: ":scope", offset: { x: 0.25, y: 0.5 } } }
-    expect(resolveAnchor({ ...thread, anchorVersion: null }, root)).toEqual({
+    const value = { selector: ":scope", offset: { x: 0.25, y: 0.5 } }
+    expect(resolveAnchor({ anchor: { kind: "element", value, version: null } }, root)).toEqual({
       status: "attached",
       element: root,
       x: 200,
@@ -145,7 +145,7 @@ describe("resolveAnchor", () => {
       '<ul data-list="items"><li>One</li><li data-line="3">Two</li></ul><a data-status="active">Now</a><p id="_r_0_">Panel</p>'
     )
     const found = (selector: string) => {
-      const resolution = resolveAnchor({ anchorKind: "element", anchor: { selector }, anchorVersion: null }, root)
+      const resolution = resolveAnchor({ anchor: { kind: "element", value: { selector }, version: null } }, root)
       return resolution?.status === "attached" ? resolution.element.textContent : resolution
     }
     expect(found('[data-line="3"]')).toBe("Two")
@@ -156,8 +156,8 @@ describe("resolveAnchor", () => {
 
   it("reports threads it can't place, and ignores threads on the whole subject", () => {
     const root = page('<p class="total">Total</p>')
-    const thread = (anchor: unknown, anchorKind = "element") => ({ anchorKind, anchor, anchorVersion: null })
-    expect(resolveAnchor({ anchorKind: null, anchor: null, anchorVersion: null }, root)).toBeNull()
+    const thread = (value: unknown, kind = "element") => ({ anchor: { kind, value, version: null } })
+    expect(resolveAnchor({ anchor: null }, root)).toBeNull()
     expect(resolveAnchor(thread({ selector: "#gone" }), root)).toEqual({ status: "detached" })
     expect(resolveAnchor(thread({ selector: ".total" }), root)).toEqual({ status: "detached" })
     expect(resolveAnchor(thread(null), root)).toEqual({ status: "detached" })
@@ -217,7 +217,7 @@ describe("text anchors", () => {
       text: "within thirty days",
       rects: [{ x: 20, y: 20, width: 90, height: 20 }]
     })
-    expect(resolveAnchor({ anchorKind: "text", anchor, anchorVersion: "v1" }, root, "v2")).toEqual({
+    expect(resolveAnchor({ anchor: { kind: "text", value: anchor, version: "v1" } }, root, "v2")).toEqual({
       status: "outdated",
       element: root.querySelector("#note"),
       x: 20,
@@ -231,7 +231,9 @@ describe("text anchors", () => {
     const anchor = textAnchorFor(select(root, "within", "days"), root)
     root.querySelector("b")!.textContent = "within twenty"
     expect(resolveText(anchor, root)).toBeNull()
-    expect(resolveAnchor({ anchorKind: "text", anchor, anchorVersion: null }, root)).toEqual({ status: "detached" })
+    expect(resolveAnchor({ anchor: { kind: "text", value: anchor, version: null } }, root)).toEqual({
+      status: "detached"
+    })
     root.querySelector("#note")!.textContent = "Pay"
     expect(resolveText(anchor, root)).toBeNull()
     for (const value of [null, {}, { ...anchor, selector: ".note" }, { ...anchor, start: -1 }, { ...anchor, end: 0 }]) {

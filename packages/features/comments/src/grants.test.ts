@@ -10,8 +10,8 @@ const shared = { subjectType: "invoice", subjectId: "inv-globex" } as const
 async function seeded() {
   const app = setup()
   const { api, as } = app
-  const open = await api.createThread({ ...shared, body: "Due Friday" }, as("gus"))
-  const staff = await api.createThread({ ...shared, body: "Margin notes", visibility: "staff" }, as("gus"))
+  const open = await api.createThread({ ...shared, comment: { body: "Due Friday" } }, as("gus"))
+  const staff = await api.createThread({ ...shared, comment: { body: "Margin notes" }, visibility: "staff" }, as("gus"))
   return { ...app, open, staff }
 }
 
@@ -21,19 +21,19 @@ describe("comments a request's grant reaches", () => {
     const bob = { ...as("bob"), request: sharing("inv-globex") }
     const page = await api.listThreads(shared, bob)
     expect(page.threads.map((thread) => thread.id)).toEqual([open.thread.id])
-    expect(page.threads[0]).toMatchObject({ createdBy: "", metadata: null })
+    expect(page.threads[0]).toMatchObject({ createdBy: null, metadata: null })
     expect(page.users).toEqual({})
 
     const read = await api.getThread({ threadId: open.thread.id }, bob)
     expect(read.comments[0]).toMatchObject({
-      authorId: "",
+      authorId: null,
       authorName: "Gus Globex",
       body: null,
       bodyText: "Due Friday"
     })
     await expectCode(api.getThread({ threadId: staff.thread.id }, bob), "NOT_FOUND")
-    expect(await api.countThreads({ ...shared, subjectIds: ["inv-globex"] }, bob)).toEqual({
-      "inv-globex": { open: 1, total: 1 }
+    expect(await api.countThreads({ subjectType: "invoice", subjectIds: ["inv-globex"] }, bob)).toEqual({
+      counts: { "inv-globex": { open: 1, total: 1 } }
     })
 
     const visitor = { actor: null, request: sharing("inv-globex") }
@@ -50,10 +50,10 @@ describe("comments a request's grant reaches", () => {
 
   it("can't be written to without the app's say-so, even when `canComment` lets everyone", async () => {
     const { api, as, events } = setup({ subjects: { invoice: { canComment: () => true, canModerate: () => true } } })
-    const open = await api.createThread({ ...shared, body: "Due Friday" }, as("gus"))
+    const open = await api.createThread({ ...shared, comment: { body: "Due Friday" } }, as("gus"))
     const bob = { ...as("bob"), request: sharing("inv-globex") }
     const before = events().length
-    await expectCode(api.createThread({ ...shared, body: "Hi" }, bob), "FORBIDDEN")
+    await expectCode(api.createThread({ ...shared, comment: { body: "Hi" } }, bob), "FORBIDDEN")
     await expectCode(api.reply({ threadId: open.thread.id, body: "Hi" }, bob), "FORBIDDEN")
     await expectCode(api.resolveThread({ threadId: open.thread.id }, bob), "FORBIDDEN")
     await expectCode(api.deleteComment({ commentId: open.comment.id }, bob), "FORBIDDEN")
@@ -109,8 +109,11 @@ describe("comments a request's grant reaches", () => {
     })
     const invoice = { subjectType: "invoice", subjectId: "inv-1" } as const
     const gus = { actor: identity.actor("gus") }
-    const open = await app.api.comments.createThread({ ...invoice, body: "Due Friday" }, gus)
-    const staff = await app.api.comments.createThread({ ...invoice, body: "Margins", visibility: "staff" }, gus)
+    const open = await app.api.comments.createThread({ ...invoice, comment: { body: "Due Friday" } }, gus)
+    const staff = await app.api.comments.createThread(
+      { ...invoice, comment: { body: "Margins" }, visibility: "staff" },
+      gus
+    )
     const thread = { subjectType: commentSubjectTypes.thread, subjectId: open.thread.id }
     const comment = { subjectType: commentSubjectTypes.comment, subjectId: open.comment.id }
 
@@ -130,7 +133,7 @@ describe("comments a request's grant reaches", () => {
   it("don't reach threads a record left behind in the organization it moved from", async () => {
     let owner = "globex"
     const { app, api, as } = setup({}, { invoice: { ...subjects.invoice, getOrgId: () => owner } })
-    const { thread, comment } = await api.createThread({ ...shared, body: "Due Friday" }, as("gus"))
+    const { thread, comment } = await api.createThread({ ...shared, comment: { body: "Due Friday" } }, as("gus"))
     const refs = [
       { subjectType: commentSubjectTypes.thread, subjectId: thread.id },
       { subjectType: commentSubjectTypes.comment, subjectId: comment.id }
@@ -154,7 +157,7 @@ describe("comments a request's grant reaches", () => {
     expect(await api.toClientEvent({ event: event as BetterAppsEvent, viewer })).toBeNull()
     expect(
       await api.toClientEvent({ event: event as BetterAppsEvent, viewer, request: sharing("inv-globex") })
-    ).toMatchObject({ thread: { createdBy: "" }, comment: { authorId: "", body: null, bodyText: "Due Friday" } })
+    ).toMatchObject({ thread: { createdBy: null }, comment: { authorId: null, body: null, bodyText: "Due Friday" } })
     const hidden = created.find((found) => found !== event) as BetterAppsEvent
     expect(await api.toClientEvent({ event: hidden, viewer, request: sharing("inv-globex") })).toBeNull()
   })
@@ -162,7 +165,7 @@ describe("comments a request's grant reaches", () => {
   it("look up each record's organization once, however many of its comments are asked about", async () => {
     const getOrgId = vi.fn<typeof subjects.invoice.getOrgId>(subjects.invoice.getOrgId)
     const { app, api, as } = setup({}, { invoice: { ...subjects.invoice, getOrgId } })
-    const { comment } = await api.createThread({ ...shared, body: "One" }, as("gus"))
+    const { comment } = await api.createThread({ ...shared, comment: { body: "One" } }, as("gus"))
     const ids = [comment.id]
     for (const body of ["Two", "Three", "Four", "Five"]) {
       ids.push((await api.reply({ threadId: comment.threadId, body }, as("gus"))).comment.id)
@@ -193,11 +196,11 @@ describe("comments a request's grant reaches", () => {
       })
     ).toEqual([
       expect.objectContaining({
-        thread: expect.objectContaining({ createdBy: "" }),
-        comment: expect.objectContaining({ authorId: "" })
+        thread: expect.objectContaining({ createdBy: null }),
+        comment: expect.objectContaining({ authorId: null })
       }),
       null,
-      expect.objectContaining({ comment: expect.objectContaining({ authorId: "", bodyText: "Due Friday" }) }),
+      expect.objectContaining({ comment: expect.objectContaining({ authorId: null, bodyText: "Due Friday" }) }),
       expect.objectContaining({
         thread: expect.objectContaining({ createdBy: "gus" }),
         comment: expect.objectContaining({ authorId: "gus" })

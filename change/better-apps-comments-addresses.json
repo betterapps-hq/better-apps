@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Every comments call has an address of its own, such as `GET /api/apps/comments/threads/:threadId`, listed in `@better-apps/comments/http` for the app's client. `createThread` takes its first comment as `comment`, `listThreads` takes `sort`, `hasAnchor` and `additionalFields`, and thread writes answer `{ thread }`. A thread has one `anchor` of `{ kind, value, version }`. New calls: `getComment`, `listComments`, `removeAnchor` and `suggestMentionsForNewThread`. An edit without a `format` keeps the comment's, and what's missing is `null` instead of `\"\"`, such as the `orgId` of a record outside an organization. Answers name users without their email addresses. Two deletes of one comment that overlap count once. Too much in one call is `INVALID_INPUT` instead of `LIMIT_EXCEEDED`",
+  "packageName": "@better-apps/comments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

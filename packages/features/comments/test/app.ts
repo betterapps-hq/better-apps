@@ -122,17 +122,28 @@ export function setup(extra: Partial<CommentsOptions> = {}, appSubjects: Record<
     users
   })
   const as = (userId: UserId) => ({ actor: identity.actor(userId) })
-  const post = (action: string, body: unknown, userId?: UserId, headers: Record<string, string> = {}) =>
+  /** Sends a request to an address below the feature's, as a browser or an API client would. */
+  const send = (
+    method: string,
+    path: string,
+    body?: unknown,
+    userId?: UserId | null,
+    headers: Record<string, string> = {}
+  ) =>
     app.handler(
-      new Request(`https://app.test/api/apps/comments/${action}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...(userId ? identity.headers(userId) : {}), ...headers },
-        body: JSON.stringify(body)
+      new Request(`https://app.test/api/apps/comments${path}`, {
+        method,
+        headers: {
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+          ...(userId ? identity.headers(userId) : {}),
+          ...headers
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) })
       })
     )
   const events = (type?: string) => delivered.filter((event) => type === undefined || event.type === type)
   const clearEvents = () => void delivered.splice(0)
-  return { app, database, identity, api: app.api.comments, as, post, events, clearEvents }
+  return { app, database, identity, api: app.api.comments, as, send, events, clearEvents }
 }
 
 /** Expects a call to fail with a comments error code. */

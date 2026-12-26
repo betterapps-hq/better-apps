@@ -21,13 +21,16 @@ describe("the threads table's indexes", () => {
   type As = ReturnType<typeof setup>["as"]
 
   it.each<[string, (api: Api, as: As) => Promise<unknown>]>([
-    ["counting", async (api, as) => api.countThreads({ ...onInvoice, subjectIds: ["inv-1", "inv-2"] }, as("ada"))],
+    [
+      "counting",
+      async (api, as) => api.countThreads({ subjectType: "invoice", subjectIds: ["inv-1", "inv-2"] }, as("ada"))
+    ],
     ["moving", async (api) => api.moveSubject({ ...onInvoice, toOrgId: "globex" })],
     ["removing", async (api) => api.removeSubject(onInvoice)],
     ["recounting", async (api) => api.recountThreads(onInvoice)]
   ])("find a record's threads without reading other records' when %s", async (_, run) => {
     const app = setup()
-    await app.api.createThread({ ...onInvoice, body: "Hi" }, app.as("bob"))
+    await app.api.createThread({ ...onInvoice, comment: { body: "Hi" } }, app.as("bob"))
     const lookups = await threadLookups(app, async () => run(app.api, app.as))
     expect(lookups).toContainEqual(expect.stringContaining("(subjectType=? AND subjectId=?"))
     // Writes that follow find the page's threads by id.
@@ -35,11 +38,11 @@ describe("the threads table's indexes", () => {
   })
 
   it.each([
-    ["activity", "comment_thread_by_activity"],
-    ["created", "comment_thread_by_creation"]
-  ] as const)("list a record's threads in their organization by %s", async (order, index) => {
+    ["lastActivityAt", "comment_thread_by_activity"],
+    ["createdAt", "comment_thread_by_creation"]
+  ] as const)("list a record's threads in their organization by %s", async (sort, index) => {
     const app = setup()
-    expect(await threadLookups(app, async () => app.api.listThreads({ ...onInvoice, order }, app.as("ada")))).toEqual([
+    expect(await threadLookups(app, async () => app.api.listThreads({ ...onInvoice, sort }, app.as("ada")))).toEqual([
       `SEARCH ${threadModel} USING INDEX ${index} (subjectType=? AND subjectId=? AND orgId=?)`
     ])
   })

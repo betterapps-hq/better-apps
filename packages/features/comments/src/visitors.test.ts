@@ -26,7 +26,7 @@ const forAnn: TestShare = { ...forAnyone, person: { id: "ann@client.example", na
 async function shared(extra: Partial<CommentsOptions> = {}) {
   const app = setup({ ...whenShared, ...extra })
   const { api, as } = app
-  const { thread, comment } = await api.createThread({ ...invoice, body: "Is this right?" }, as("ada"))
+  const { thread, comment } = await api.createThread({ ...invoice, comment: { body: "Is this right?" } }, as("ada"))
   app.clearEvents()
   /** A visitor's options for server code, and who they're shown to be on the invoice. */
   const visit = async (shares: readonly TestShare[], guest?: string) => {
@@ -47,11 +47,11 @@ describe("guests", () => {
       canModerate: false
     })
     const started = await api.createThread(
-      { ...invoice, body: "Hi", author: { ...author, name: " Sam Reyes " } as Author },
+      { ...invoice, comment: { body: "Hi" }, author: { ...author, name: " Sam Reyes " } as Author },
       guest
     )
-    expect(started.thread).toMatchObject({ createdBy: "", createdByType: "guest" })
-    expect(started.comment).toMatchObject({ authorType: "guest", authorId: "", authorName: "Sam Reyes", mine: true })
+    expect(started.thread).toMatchObject({ createdBy: null, createdByType: "guest" })
+    expect(started.comment).toMatchObject({ authorType: "guest", authorId: null, authorName: "Sam Reyes", mine: true })
     const answer = await api.reply({ threadId: thread.id, body: "Yes", author }, guest)
     expect(answer.comment).toMatchObject({ authorType: "guest", authorName: "", body: "Yes", mine: true })
 
@@ -84,7 +84,7 @@ describe("guests", () => {
     await expectCode(api.editComment({ commentId, body: "Theirs", author: one.author }, two.options), "CONFLICT")
 
     // An id a member read isn't the secret in the cookie, so a browser that sends it is another guest, or none.
-    const { authorId } = (await api.getThread({ threadId: thread.id }, as("bob"))).comments[1] ?? { authorId: "" }
+    const { authorId } = (await api.getThread({ threadId: thread.id }, as("bob"))).comments[1] ?? { authorId: null }
     const forged = new Request("https://app.test/", {
       headers: { ...visitorHeaders([forAnyone]), cookie: `better-apps-guest=${authorId}` }
     })
@@ -97,7 +97,7 @@ describe("guests", () => {
     await expectCode(api.editComment({ commentId, body: "Theirs", author: one.author }, thief), "UNAUTHENTICATED")
 
     const edited = await api.editComment({ commentId, body: "Mine, edited", author: one.author }, one.options)
-    expect(edited.comment).toMatchObject({ body: "Mine, edited", mine: true, authorId: "" })
+    expect(edited.comment).toMatchObject({ body: "Mine, edited", mine: true, authorId: null })
     expect((await api.deleteComment({ commentId, author: one.author }, one.options)).comment).toMatchObject({
       body: null,
       mine: true
@@ -107,7 +107,7 @@ describe("guests", () => {
   it("resolve, reopen and change their own threads, but not anyone else's", async () => {
     const { api, visit, thread, as } = await shared()
     const { options: guest, author } = await visit([forAnyone], "a")
-    expect(await api.resolveThread({ threadId: thread.id, author }, guest)).toMatchObject({
+    expect((await api.resolveThread({ threadId: thread.id, author }, guest)).thread).toMatchObject({
       status: "resolved",
       resolvedBy: null,
       resolvedByType: "guest"
@@ -115,25 +115,37 @@ describe("guests", () => {
     const resolved = await api.getThread({ threadId: thread.id }, as("bob"))
     expect(resolved.thread).toMatchObject({ resolvedBy: (author as { id: string }).id, resolvedByType: "guest" })
     expect(Object.keys(resolved.users)).toEqual(["ada"])
-    expect(await api.reopenThread({ threadId: thread.id, author }, guest)).toMatchObject({ resolvedByType: null })
+    expect((await api.reopenThread({ threadId: thread.id, author }, guest)).thread).toMatchObject({
+      resolvedByType: null
+    })
 
     const anchor = { kind: "element", value: { selector: "#total" } } as const
     await expectCode(api.updateAnchor({ threadId: thread.id, anchor, author }, guest), "FORBIDDEN")
-    const own = await api.createThread({ ...invoice, body: "Mine", author }, guest)
+    const own = await api.createThread({ ...invoice, comment: { body: "Mine" }, author }, guest)
     const target = { threadId: own.thread.id, author }
-    expect(await api.updateAnchor({ ...target, anchor }, guest)).toMatchObject({ anchorKind: "element" })
-    expect(await api.updateThread({ ...target, fields: { label: "tax" } }, guest)).toMatchObject({ label: "tax" })
+    expect((await api.updateAnchor({ ...target, anchor }, guest)).thread).toMatchObject({ anchor })
+    expect((await api.removeAnchor(target, guest)).thread).toMatchObject({ anchor: null })
+    expect((await api.updateThread({ ...target, additionalFields: { label: "tax" } }, guest)).thread).toMatchObject({
+      label: "tax"
+    })
     await expectCode(api.updateThread({ ...target, visibility: "staff" }, guest), "FORBIDDEN")
     await expectCode(api.deleteThread(target, guest), "FORBIDDEN")
   })
 
   it("can give a thread metadata when they start it, but not replace what they can't see later", async () => {
     const invoiceRules = { ...whenShared.subjects.invoice, metadata: z.record(z.string(), z.unknown()) }
-    const { api, as, post, visit } = await shared({ subjects: { ...whenShared.subjects, invoice: invoiceRules } })
+    const { api, as, send, visit } = await shared({ subjects: { ...whenShared.subjects, invoice: invoiceRules } })
     const { options: guest, author } = await visit([forAnyone], "a")
-    const ask = async (action: string, body: object) =>
-      post(action, { ...body, author }, undefined, visitorHeaders([forAnyone], "a"))
-    const started = await ask("createThread", { ...invoice, body: "Mine", metadata: { page: 2 } })
+    const ask = async (method: string, path: string, body: object) =>
+      send(method, path, body, null, {
+        ...visitorHeaders([forAnyone], "a"),
+        "shown-author": JSON.stringify(author)
+      })
+    const started = await ask("POST", "/threads", {
+      ...invoice,
+      comment: { body: "Mine" },
+      metadata: { page: 2 }
+    })
     const { thread: own } = (await started.json()) as { thread: { id: string; metadata: unknown } }
     expect(own.metadata).toBeNull()
     const stored = async () => (await api.getThread({ threadId: own.id }, as("ada"))).thread.metadata
@@ -141,10 +153,10 @@ describe("guests", () => {
     await api.updateThread({ threadId: own.id, metadata: { page: 2, ticket: "T-1" } }, as("ada"))
 
     for (const metadata of [{ page: 3 }, null]) {
-      expect((await ask("updateThread", { threadId: own.id, metadata })).status).toBe(403)
+      expect((await ask("PATCH", `/threads/${own.id}`, { metadata })).status).toBe(403)
       await expectCode(api.updateThread({ threadId: own.id, metadata, author }, guest), "FORBIDDEN")
     }
-    expect((await ask("updateThread", { threadId: own.id, fields: { label: "tax" } })).status).toBe(200)
+    expect((await ask("PATCH", `/threads/${own.id}`, { additionalFields: { label: "tax" } })).status).toBe(200)
     expect(await stored()).toEqual({ page: 2, ticket: "T-1" })
   })
 
@@ -152,19 +164,20 @@ describe("guests", () => {
     const { api, visit } = await shared()
     const one = await visit([forAnyone], "a")
     const two = await visit([forAnyone], "b")
-    const ids = { id: "01ARZ3NDEKTSV4RRFFQ69G5FAV", commentId: "01ARZ3NDEKTSV4RRFFQ69G5FAW" }
-    const first = await api.createThread({ ...invoice, ...ids, body: "Hi", author: one.author }, one.options)
-    expect(await api.createThread({ ...invoice, ...ids, body: "Hi", author: one.author }, one.options)).toEqual(first)
-    await expectCode(
-      api.createThread({ ...invoice, ...ids, body: "Hi", author: two.author }, two.options),
-      "INVALID_INPUT"
-    )
+    const input = {
+      ...invoice,
+      id: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      comment: { id: "01ARZ3NDEKTSV4RRFFQ69G5FAW", body: "Hi" }
+    }
+    const first = await api.createThread({ ...input, author: one.author }, one.options)
+    expect(await api.createThread({ ...input, author: one.author }, one.options)).toEqual(first)
+    await expectCode(api.createThread({ ...input, author: two.author }, two.options), "INVALID_INPUT")
   })
 })
 
 describe("people a share was made for", () => {
   it("comment by name, without their address reaching any browser", async () => {
-    const { api, visit, thread, post, as } = await shared()
+    const { api, visit, thread, send, as } = await shared()
     const sam = await visit([forSam])
     const { author } = sam
     expect(author).toEqual({ type: "external", name: "Sam Reyes", id: expect.stringMatching(/^[0-9a-f]{32}$/) })
@@ -173,15 +186,21 @@ describe("people a share was made for", () => {
       { threadId: thread.id, body: "Approved", author: { ...author, name: "Ada" } as Author },
       sam.options
     )
-    expect(answer.comment).toMatchObject({ authorType: "external", authorName: "Sam Reyes", authorId: "", mine: true })
+    expect(answer.comment).toMatchObject({
+      authorType: "external",
+      authorName: "Sam Reyes",
+      authorId: null,
+      mine: true
+    })
     await api.resolveThread({ threadId: thread.id, author }, sam.options)
 
-    const read = async (body: object, action: string, shares: TestShare[], guest?: string) =>
-      (await post(action, body, undefined, visitorHeaders(shares, guest))).text()
+    const read = async (path: string, shares: TestShare[], guest?: string) =>
+      (await send("GET", path, undefined, null, visitorHeaders(shares, guest))).text()
     for (const text of [
-      await read({ threadId: thread.id }, "getThread", [forSam]),
-      await read({ threadId: thread.id }, "getThread", [forAnyone], "a"),
-      await read(invoice, "listThreads", [forSam]),
+      await read(`/threads/${thread.id}`, [forSam]),
+      await read(`/threads/${thread.id}`, [forAnyone], "a"),
+      await read(`/comments/${answer.comment.id}`, [forSam]),
+      await read("/threads?subjectType=invoice&subjectId=inv-1", [forSam]),
       JSON.stringify(answer)
     ]) {
       expect(text).not.toContain("sam@client.example")
@@ -229,7 +248,7 @@ describe("who a write says it's from", () => {
     for (const request of [visiting([forAnyone], "a"), visiting([forSam]), visiting([])]) {
       await expectCode(api.reply(input, { actor: null, request }), "UNAUTHENTICATED")
       await expectCode(
-        api.createThread({ ...invoice, body: "Hi", author }, { actor: null, request }),
+        api.createThread({ ...invoice, comment: { body: "Hi" }, author }, { actor: null, request }),
         "UNAUTHENTICATED"
       )
     }
@@ -290,12 +309,12 @@ describe("canCommentWhenShared", () => {
     // Gus opened Sam's link, and is still Gus. Outside the organization, he gets names in place of ids.
     expect(comment).toMatchObject({
       authorType: "user",
-      authorId: "",
+      authorId: null,
       authorName: "Gus Globex",
       body: "From Globex",
       mine: true
     })
-    expect(changed.createdBy).toBe("")
+    expect(changed.createdBy).toBeNull()
     expect((await api.getThread({ threadId: thread.id }, as("bob"))).comments[1]).toMatchObject({ authorId: "gus" })
     const guest = { actor: null, request: visiting([forAnyone], "a") }
     expect((await api.listThreads(invoice, guest)).viewer.canComment).toBe(false)
@@ -305,19 +324,20 @@ describe("canCommentWhenShared", () => {
     const { api, as } = await shared()
     const locked = { subjectType: "invoice", subjectId: "inv-locked" } as const
     const bob = { ...as("bob"), request: visiting([{ ...forAnyone, subjectId: "inv-locked" }]) }
-    await expectCode(api.createThread({ ...locked, body: "Hi" }, as("bob")), "FORBIDDEN")
-    expect((await api.createThread({ ...locked, body: "Hi" }, bob)).thread.createdBy).toBe("bob")
-    expect((await api.suggestMentions({ ...locked, query: "ada" }, bob)).map((user) => user.id)).toEqual(["ada"])
+    await expectCode(api.createThread({ ...locked, comment: { body: "Hi" } }, as("bob")), "FORBIDDEN")
+    expect((await api.createThread({ ...locked, comment: { body: "Hi" } }, bob)).thread.createdBy).toBe("bob")
+    const { users: suggested } = await api.suggestMentionsForNewThread({ ...locked, query: "ada" }, bob)
+    expect(suggested.map((user) => user.id)).toEqual(["ada"])
   })
 
   it("reaches default threads only, and never lets anyone moderate", async () => {
     const { api, as, visit, comment } = await shared()
-    const staff = await api.createThread({ ...invoice, body: "Margins", visibility: "staff" }, as("ada"))
+    const staff = await api.createThread({ ...invoice, comment: { body: "Margins" }, visibility: "staff" }, as("ada"))
     const { options: guest, author } = await visit([forAnyone], "a")
     expect((await api.listThreads(invoice, guest)).threads.map((found) => found.id)).not.toContain(staff.thread.id)
     await expectCode(api.reply({ threadId: staff.thread.id, body: "Hi", author }, guest), "UNAUTHENTICATED")
     await expectCode(
-      api.createThread({ ...invoice, body: "Hi", visibility: "staff", author }, guest),
+      api.createThread({ ...invoice, comment: { body: "Hi" }, visibility: "staff", author }, guest),
       "UNAUTHENTICATED"
     )
     await expectCode(api.deleteComment({ commentId: comment.id, author }, guest), "FORBIDDEN")
@@ -335,9 +355,9 @@ describe("canCommentWhenShared", () => {
     expect(reading.viewer).toEqual({ author: null, canComment: false, canModerate: false })
     const guest = visitor([{ subjectType: "page", subjectId: "about", ...canComment }])
     const { viewer } = await api.listThreads(page, guest)
-    const { comment } = await api.createThread({ ...page, body: "Nice", author: viewer.author }, guest)
+    const { comment } = await api.createThread({ ...page, comment: { body: "Nice" }, author: viewer.author }, guest)
     expect(comment).toMatchObject({ authorType: "guest", mine: true })
-    await expectCode(api.suggestMentions({ ...page, query: "a" }, guest), "FORBIDDEN")
+    await expectCode(api.suggestMentionsForNewThread({ ...page, query: "a" }, guest), "FORBIDDEN")
   })
 })
 
@@ -355,7 +375,7 @@ describe("mentions from people a share let in", () => {
     expect(events("comment.mentioned")).toEqual([])
     expect((await api.getThread({ threadId: thread.id }, as("bob"))).users).not.toHaveProperty("bob")
     await expectCode(api.suggestMentions({ threadId: thread.id, query: "a" }, guest), "FORBIDDEN")
-    await expectCode(api.suggestMentions({ ...invoice, query: "a" }, guest), "FORBIDDEN")
+    await expectCode(api.suggestMentionsForNewThread({ ...invoice, query: "a" }, guest), "FORBIDDEN")
   })
 
   it("are refused in a format whose mentions aren't text", async () => {
@@ -426,8 +446,8 @@ describe("live events for visitors", () => {
     })
     const id = (one.author as { id: string }).id
     expect(shown.map((found) => found && "comment" in found && found.comment)).toMatchObject([
-      { mine: true, body: "Mine", authorId: "", bodyText: "Mine" },
-      { mine: false, body: null, authorId: "", bodyText: "Mine" },
+      { mine: true, body: "Mine", authorId: null, bodyText: "Mine" },
+      { mine: false, body: null, authorId: null, bodyText: "Mine" },
       { mine: false, body: "Mine", authorId: id },
       null
     ])
@@ -447,12 +467,12 @@ describe("removePerson", () => {
     await api.reply({ threadId: thread.id, body: "My words", ...by }, sam.options)
     const deleted = await api.reply({ threadId: thread.id, body: "Deleted words", ...by }, sam.options)
     await api.deleteComment({ commentId: deleted.comment.id, ...by }, sam.options)
-    const own = await api.createThread({ ...invoice, body: "My thread", ...by }, sam.options)
+    const own = await api.createThread({ ...invoice, comment: { body: "My thread" }, ...by }, sam.options)
     await api.resolveThread({ threadId: thread.id, ...by }, sam.options)
     const elsewhere = { subjectType: "invoice", subjectId: "inv-globex" } as const
     const globex = { actor: null, request: visiting([{ ...forSam, subjectId: "inv-globex" }]) }
     const { viewer } = await api.listThreads(elsewhere, globex)
-    await api.createThread({ ...elsewhere, body: "Words for Globex", author: viewer.author }, globex)
+    await api.createThread({ ...elsewhere, comment: { body: "Words for Globex" }, author: viewer.author }, globex)
 
     expect(await api.removePerson({ id: "sam@client.example", orgId: "acme" })).toEqual({ done: true })
     const rows = (orgId: string) =>
@@ -486,7 +506,7 @@ describe("removePerson", () => {
     const { api, database } = await shared()
     const page = { subjectType: "page", subjectId: "about" } as const
     const author = { type: "guest", name: "Kim", id: "0123456789abcdef" } as const
-    const { thread } = await api.createThread({ ...page, body: "One" }, { author })
+    const { thread } = await api.createThread({ ...page, comment: { body: "One" } }, { author })
     for (let index = 0; index < 90; index += 1) {
       await api.reply({ threadId: thread.id, body: "More" }, { author })
     }
@@ -506,7 +526,10 @@ describe("removePerson", () => {
       features: [comments(options), mentions({ sources: [commentMentions] })],
       users
     })
-    const { thread } = await app.api.comments.createThread({ ...invoice, body: "Hi" }, { actor: identity.actor("bob") })
+    const { thread } = await app.api.comments.createThread(
+      { ...invoice, comment: { body: "Hi" } },
+      { actor: identity.actor("bob") }
+    )
     await app.api.comments.reply(
       { threadId: thread.id, body: `Hi ${mentionToken("ada")}` },
       { author: { type: "external", name: "Sam Reyes", id: "sam@client.example" } }

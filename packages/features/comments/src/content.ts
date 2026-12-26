@@ -1,5 +1,6 @@
 import type { AnchorKind } from "@better-apps/anchors"
 import type { FieldAttribute, StandardSchemaV1 } from "better-apps"
+import { z } from "zod"
 import { CommentsError } from "./errors.js"
 import { escapeMentions, textFormat, type BodyFormat } from "./formats.js"
 
@@ -45,7 +46,7 @@ async function check<Output>(schema: StandardSchemaV1<unknown, Output>, value: u
 
 function capped(value: unknown, bytes: number, what: string): void {
   if (jsonBytes(value) > bytes) {
-    throw new CommentsError("LIMIT_EXCEEDED", `The ${what} is over ${bytes / 1024} KB.`)
+    throw new CommentsError("INVALID_INPUT", `The ${what} is over ${bytes / 1024} KB.`)
   }
 }
 
@@ -73,7 +74,7 @@ export async function checkContent(
   capped(sanitized, limits.bodyBytes, "comment")
   const mentions = format.mentions(sanitized)
   if (mentions.length > limits.mentions) {
-    throw new CommentsError("LIMIT_EXCEEDED", `A comment can mention at most ${limits.mentions} people.`)
+    throw new CommentsError("INVALID_INPUT", `A comment can mention at most ${limits.mentions} people.`)
   }
   return { format: name, body: sanitized, bodyText: format.toText(sanitized), mentions }
 }
@@ -132,7 +133,11 @@ export async function checkMetadata(
   return checked
 }
 
-function fieldValue(name: string, field: FieldAttribute, value: unknown): unknown {
+const moment = z.iso.datetime({ offset: true })
+const isMoment = (value: unknown) => moment.safeParse(value).success
+
+/** A value for an app's additional field as the database takes it, or a refusal when it isn't of the field's type. */
+export function fieldValue(name: string, field: FieldAttribute, value: unknown): unknown {
   const invalid = () => new CommentsError("INVALID_INPUT", `The "${name}" field isn't valid.`)
   if (value === null) {
     if (field.required === false) {
@@ -156,12 +161,9 @@ function fieldValue(name: string, field: FieldAttribute, value: unknown): unknow
       }
       throw invalid()
     case "date": {
-      // JSON carries dates as strings.
-      if (value instanceof Date || typeof value === "string") {
-        const date = new Date(value)
-        if (!Number.isNaN(date.getTime())) {
-          return date
-        }
+      // JSON carries dates as text.
+      if (value instanceof Date ? !Number.isNaN(value.getTime()) : isMoment(value)) {
+        return new Date(value as Date | string)
       }
       throw invalid()
     }

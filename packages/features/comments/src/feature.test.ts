@@ -2,7 +2,7 @@ import { defineAnchor, elementAnchor } from "@better-apps/anchors"
 import { createTestApp } from "@better-apps/testing"
 import { getFeatureTables } from "better-apps"
 import { describe, expect, expectTypeOf, it } from "vite-plus/test"
-import { comments, defineFormat, textFormat, type Comment, type CommentThread } from "./index.js"
+import { comments, defineFormat, textFormat, type Comment, type ShownThread } from "./index.js"
 
 const invoice = { canComment: () => true }
 
@@ -66,14 +66,13 @@ describe("comments", () => {
       {
         subjectType: "invoice",
         subjectId: "1",
-        format: "markdown",
-        body: "**Bold** claim",
+        comment: { format: "markdown", body: "**Bold** claim" },
         anchor: { kind: "region", value: { x: 1, y: 2 } }
       },
       { author: { type: "user", userId: "ada" } }
     )
     expect(comment).toMatchObject({ format: "markdown", body: "**Bold** claim", bodyText: "Bold claim" })
-    expect(thread).toMatchObject({ anchorKind: "region", anchor: { x: 1, y: 2 } })
+    expect(thread).toMatchObject({ anchor: { kind: "region", value: { x: 1, y: 2 }, version: null } })
   })
 
   it("types inputs and records from the options", () => {
@@ -88,7 +87,7 @@ describe("comments", () => {
     expectTypeOf<NonNullable<CreateInput["visibility"]>>().toEqualTypeOf<"default" | "staff">()
     expectTypeOf<NonNullable<CreateInput["anchor"]>["kind"]>().toEqualTypeOf<"element">()
     type Created = Awaited<ReturnType<Actions["createThread"]["handler"]>>
-    expectTypeOf<Created["thread"]>().toEqualTypeOf<CommentThread & { priority: "low" | "high" | null }>()
+    expectTypeOf<Created["thread"]>().toEqualTypeOf<ShownThread<{ priority: "low" | "high" | null }>>()
     expectTypeOf<Created["comment"]["authorType"]>().toEqualTypeOf<Comment["authorType"]>()
   })
 })

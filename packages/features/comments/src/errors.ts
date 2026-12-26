@@ -6,7 +6,6 @@ export type CommentsErrorCode =
   | "NOT_FOUND"
   | "FORBIDDEN"
   | "INVALID_INPUT"
-  | "LIMIT_EXCEEDED"
   | "RATE_LIMITED"
   | "CONFLICT"
   | "REJECTED_BY_HOOK"
@@ -21,7 +20,12 @@ export class CommentsError extends BetterAppsError {
   constructor(
     code: CommentsErrorCode,
     message: string = code,
-    options: { issues?: readonly StandardSchemaIssue[] | undefined; cause?: unknown } = {}
+    options: {
+      issues?: readonly StandardSchemaIssue[] | undefined
+      /** How many seconds to wait before trying again, for `RATE_LIMITED`. */
+      retryAfter?: number | undefined
+      cause?: unknown
+    } = {}
   ) {
     super(code, message, options)
     this.name = "CommentsError"

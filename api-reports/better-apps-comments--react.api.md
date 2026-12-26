@@ -5,19 +5,20 @@
 ```ts
 
 import type { Actor } from 'better-apps';
+import type { Anchor } from '@better-apps/anchors';
 import type { AnchorKind } from '@better-apps/anchors';
 import type { Author } from 'better-apps';
 import type { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { CallOptions } from 'better-apps/client';
 import type { FieldAttribute } from 'better-apps';
-import type { IdentityUser } from 'better-apps';
 import { Serialized } from 'better-apps/client';
 import type { Share } from 'better-apps';
 import type { StandardSchemaV1 } from 'better-apps';
 import { Store } from 'better-apps/client';
 import type { SubjectArgs } from 'better-apps';
 import type { SubjectRef } from 'better-apps';
+import type { UserProfile } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "CommentsFeatureOf" needs to be exported by the entry point react.d.ts
 // Warning: (ae-forgotten-export) The symbol "TypesOf" needs to be exported by the entry point react.d.ts
@@ -28,22 +29,18 @@ export type AppCommentsTypes<App> = CommentsFeatureOf<App> extends {
     options: infer Options extends CommentsOptions;
 } ? TypesOf<Options> : CommentsTypes;
 
-// Warning: (ae-forgotten-export) The symbol "Comment_2" needs to be exported by the entry point react.d.ts
-//
 // @public
-export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Comment_2 & Types["commentFields"]>;
+export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Types["commentFields"]>;
 
 // Warning: (ae-forgotten-export) The symbol "createCommentsClientFor" needs to be exported by the entry point react.d.ts
 //
 // @public
 export type CommentsClient<Types extends CommentsTypes = CommentsTypes> = ReturnType<typeof createCommentsClientFor<Types>>;
 
-// Warning: (ae-forgotten-export) The symbol "CommentThread" needs to be exported by the entry point react.d.ts
-//
 // @public
-export interface CommentsState<Thread = CommentThread, Message = Comment_2> {
+export interface CommentsState<Thread = ShownThread, Message = ShownComment> {
     // (undocumented)
-    comments: Readonly<Record<string, ShownComment<Message>>>;
+    comments: Readonly<Record<string, Message>>;
     // Warning: (ae-forgotten-export) The symbol "ThreadCounts" needs to be exported by the entry point react.d.ts
     //
     // (undocumented)
@@ -57,7 +54,7 @@ export interface CommentsState<Thread = CommentThread, Message = Comment_2> {
     threadComments: Readonly<Record<string, ThreadComments>>;
     // (undocumented)
     threads: Readonly<Record<string, Thread>>;
-    users: Readonly<Record<string, IdentityUser>>;
+    users: Readonly<Record<string, UserProfile>>;
 }
 
 // @public
@@ -80,13 +77,10 @@ export function isUlid(value: unknown): value is string;
 // @public
 export function listKey(subject: Subject, options?: ListOptions): string;
 
+// Warning: (ae-forgotten-export) The symbol "ListThreadsInput" needs to be exported by the entry point react.d.ts
+//
 // @public
-export interface ListOptions {
-    // (undocumented)
-    order?: "activity" | "created" | undefined;
-    // (undocumented)
-    status?: "open" | "resolved" | undefined;
-}
+export type ListOptions = Pick<ListThreadsInput, "status" | "sort">;
 
 // @public
 export type LoadState = "idle" | "loading" | "ready" | "error";
@@ -103,10 +97,23 @@ export interface Mutation<Input, Output> {
     status: "idle" | "pending" | "success" | "error";
 }
 
+// Warning: (ae-forgotten-export) The symbol "Comment_2" needs to be exported by the entry point react.d.ts
+//
 // @public
-export type ShownComment<Message = Comment_2> = Message & {
+export type ShownComment<Fields = unknown> = Omit<Comment_2, "orgId" | "authorId"> & {
+    orgId: string | null;
+    authorId: string | null;
     mine: boolean;
-};
+} & Fields;
+
+// Warning: (ae-forgotten-export) The symbol "CommentThread" needs to be exported by the entry point react.d.ts
+//
+// @public
+export type ShownThread<Fields = unknown> = Omit<CommentThread, "orgId" | "anchorKind" | "anchor" | "anchorVersion" | "createdBy"> & {
+    orgId: string | null;
+    anchor: Anchor | null;
+    createdBy: string | null;
+} & Fields;
 
 // @public
 export interface Subject<SubjectType extends string = string> {
@@ -143,7 +150,7 @@ export interface ThreadList {
     // (undocumented)
     ids: string[];
     // (undocumented)
-    order: "activity" | "created";
+    sort: "lastActivityAt" | "createdAt";
     // (undocumented)
     state: LoadState;
     // (undocumented)
@@ -156,7 +163,7 @@ export interface ThreadList {
 }
 
 // @public
-export type ThreadOf<Types extends CommentsTypes = CommentsTypes> = CommentThread & Types["threadFields"];
+export type ThreadOf<Types extends CommentsTypes = CommentsTypes> = ShownThread<Types["threadFields"]>;
 
 // @public
 export interface ThreadsResult<Thread> {
@@ -173,7 +180,7 @@ export interface ThreadsResult<Thread> {
     // (undocumented)
     threads: Thread[];
     // (undocumented)
-    users: Readonly<Record<string, IdentityUser>>;
+    users: Readonly<Record<string, UserProfile>>;
     viewer: Viewer | null;
 }
 
@@ -182,37 +189,33 @@ export function ulid(time?: number): string;
 
 // @public
 export function useComments<App = BetterApp>(): {
-    store: Store<CommentsState<ThreadOf<AppCommentsTypes<App>>, Comment_2 & AppCommentsTypes<App>["commentFields"]>>;
+    store: Store<CommentsState<ThreadOf<AppCommentsTypes<App>>, CommentOf<AppCommentsTypes<App>>>>;
     loadThreads(subject: Subject<AppCommentsTypes<App>["subjectType"]>, options?: ListOptions): Promise<void>;
     loadMoreThreads(subject: Subject<AppCommentsTypes<App>["subjectType"]>, options?: ListOptions): Promise<void>;
     loadThread(threadId: string): Promise<void>;
     loadMoreComments(threadId: string): Promise<void>;
     loadCounts(subjectType: AppCommentsTypes<App>["subjectType"], subjectIds: readonly string[]): Promise<void>;
-    createThread(input: AppCommentsTypes<App>["content"] & {
-        id?: string | undefined;
-        commentId?: string | undefined;
-        subjectType: AppCommentsTypes<App>["subjectType"];
-        subjectId: string;
-        visibility?: AppCommentsTypes<App>["visibility"] | undefined;
-        anchor?: AppCommentsTypes<App>["anchor"] | null | undefined;
-        metadata?: Record<string, unknown> | null | undefined;
-        fields?: Partial<AppCommentsTypes<App>["threadFields"]> | undefined;
-        commentFields?: Partial<AppCommentsTypes<App>["commentFields"]> | undefined;
-    } & ShownAuthor & GuestName): Promise<{
+    createThread(input: CreateThreadInput<AppCommentsTypes<App>> & ShownAuthor & GuestName): Promise<{
         thread: ThreadOf<AppCommentsTypes<App>>;
         comment: CommentOf<AppCommentsTypes<App>>;
         droppedMentions: string[];
     }>;
     reply(input: AppCommentsTypes<App>["content"] & {
-        id?: string | undefined;
         threadId: string;
-        fields?: Partial<AppCommentsTypes<App>["commentFields"]> | undefined;
+        id?: string | undefined;
+        additionalFields?: Partial<AppCommentsTypes<App>["commentFields"]> | undefined;
     } & ShownAuthor & GuestName): Promise<{
         thread: ThreadOf<AppCommentsTypes<App>>;
         comment: CommentOf<AppCommentsTypes<App>>;
         droppedMentions: string[];
     }>;
-    editComment(input: AppCommentsTypes<App>["content"] & {
+    editComment(input: (AppCommentsTypes<App>["content"] extends infer T ? T extends AppCommentsTypes<App>["content"] ? T extends {
+        format?: infer Format;
+        body: infer Body;
+    } ? {
+        format?: Format | undefined;
+        body: Body;
+    } : never : never : never) & {
         commentId: string;
     } & ShownAuthor): Promise<{
         comment: CommentOf<AppCommentsTypes<App>>;
@@ -226,10 +229,9 @@ export function useComments<App = BetterApp>(): {
     reopenThread: (input: ThreadTarget & ShownAuthor) => Promise<ThreadOf<AppCommentsTypes<App>>>;
     updateThread(input: UpdateThreadInput<AppCommentsTypes<App>> & ShownAuthor): Promise<ThreadOf<AppCommentsTypes<App>>>;
     updateAnchor(input: UpdateAnchorInput<AppCommentsTypes<App>> & ShownAuthor): Promise<ThreadOf<AppCommentsTypes<App>>>;
-    deleteThread(input: ThreadTarget & ShownAuthor): Promise<{
-        threadId: string;
-    }>;
-    suggestMentions(input: SuggestMentionsInput<AppCommentsTypes<App>["subjectType"]>): Promise<IdentityUser[]>;
+    removeAnchor(input: ThreadTarget & ShownAuthor): Promise<ThreadOf<AppCommentsTypes<App>>>;
+    deleteThread(input: ThreadTarget & ShownAuthor): Promise<void>;
+    suggestMentions(input: SuggestMentionsForNewThreadInput<AppCommentsTypes<App>["subjectType"]> | SuggestMentionsInput): Promise<UserProfile[]>;
     applyEvent(event: ClientEvent | Serialized<ClientEvent>): void;
     dehydrate(): DehydratedComments;
     reset(): void;
@@ -238,27 +240,7 @@ export function useComments<App = BetterApp>(): {
 };
 
 // @public
-export const useCreateThread: () => Mutation<(({
-    format?: "text" | undefined;
-    body: string;
-} | {
-    format: string;
-    body: unknown;
-}) & {
-    id?: string | undefined;
-    commentId?: string | undefined;
-    subjectType: string;
-    subjectId: string;
-    visibility?: string | undefined;
-    anchor?: {
-        kind: string;
-        value: unknown;
-        version?: string | null | undefined;
-    } | null | undefined;
-    metadata?: Record<string, unknown> | null | undefined;
-    fields?: Partial<Record<never, never>> | undefined;
-    commentFields?: Partial<Record<never, never>> | undefined;
-}) & ShownAuthor & GuestName, {
+export const useCreateThread: () => Mutation<CreateThreadInput<TypesOf<CommentsOptions>> & ShownAuthor & GuestName, {
     thread: ThreadOf<TypesOf<CommentsOptions>>;
     comment: CommentOf<TypesOf<CommentsOptions>>;
     droppedMentions: string[];
@@ -271,17 +253,15 @@ export const useDeleteComment: () => Mutation<CommentTarget & ShownAuthor, {
 }>;
 
 // @public (undocumented)
-export const useDeleteThread: () => Mutation<ThreadTarget & ShownAuthor, {
-    threadId: string;
-}>;
+export const useDeleteThread: () => Mutation<ThreadTarget & ShownAuthor, void>;
 
 // @public (undocumented)
 export const useEditComment: () => Mutation<({
+    format?: string | undefined;
+    body: unknown;
+} | {
     format?: "text" | undefined;
     body: string;
-} | {
-    format: string;
-    body: unknown;
 }) & {
     commentId: string;
 } & ShownAuthor, {
@@ -289,20 +269,20 @@ export const useEditComment: () => Mutation<({
     droppedMentions: string[];
 }>;
 
+// @public
+export const useRemoveAnchor: () => Mutation<ThreadTarget & ShownAuthor, ThreadOf<TypesOf<CommentsOptions>>>;
+
 // @public (undocumented)
 export const useReopenThread: () => Mutation<ThreadTarget & ShownAuthor, ThreadOf<TypesOf<CommentsOptions>>>;
 
+// Warning: (ae-forgotten-export) The symbol "FormattedInput" needs to be exported by the entry point react.d.ts
+// Warning: (ae-forgotten-export) The symbol "TextInput" needs to be exported by the entry point react.d.ts
+//
 // @public
-export const useReply: () => Mutation<(({
-    format?: "text" | undefined;
-    body: string;
-} | {
-    format: string;
-    body: unknown;
-}) & {
-    id?: string | undefined;
+export const useReply: () => Mutation<((FormattedInput<string, unknown> | TextInput) & {
     threadId: string;
-    fields?: Partial<Record<never, never>> | undefined;
+    id?: string | undefined;
+    additionalFields?: Partial<Record<never, never>> | undefined;
 }) & ShownAuthor & GuestName, {
     thread: ThreadOf<TypesOf<CommentsOptions>>;
     comment: CommentOf<TypesOf<CommentsOptions>>;
@@ -316,9 +296,9 @@ export const useResolveThread: () => Mutation<ThreadTarget & ShownAuthor, Thread
 export function useSuggestMentions(target: {
     threadId: string;
 } | Subject): {
-    suggestions: IdentityUser[];
+    suggestions: UserProfile[];
     error: Error | null;
-    search: (query: string) => Promise<IdentityUser[]>;
+    search: (query: string) => Promise<UserProfile[]>;
 };
 
 // @public
@@ -329,7 +309,7 @@ export function useThread<Types extends CommentsTypes = CommentsTypes>(threadId:
     error: Error | null;
     hasMore: boolean;
     loadMore: () => Promise<void>;
-    users: Readonly<Record<string, IdentityUser>>;
+    users: Readonly<Record<string, UserProfile>>;
     viewer: Viewer | null;
     isPending: (id: string) => boolean;
 };
@@ -353,20 +333,21 @@ export const useUpdateThread: () => Mutation<UpdateThreadInput<TypesOf<CommentsO
 export interface Viewer {
     author: Author | null;
     canComment: boolean;
-    // (undocumented)
     canModerate: boolean;
 }
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:18:5 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point react.d.ts
+// dist/client.d.ts:16:5 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:18:5 - (ae-forgotten-export) The symbol "CreateThreadInput" needs to be exported by the entry point react.d.ts
 // dist/react.d.ts:18:5 - (ae-forgotten-export) The symbol "ShownAuthor" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:48:5 - (ae-forgotten-export) The symbol "CommentTarget" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:52:5 - (ae-forgotten-export) The symbol "ThreadTarget" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:54:5 - (ae-forgotten-export) The symbol "UpdateThreadInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:55:5 - (ae-forgotten-export) The symbol "UpdateAnchorInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:59:5 - (ae-forgotten-export) The symbol "SuggestMentionsInput" needs to be exported by the entry point react.d.ts
-// dist/react.d.ts:60:5 - (ae-forgotten-export) The symbol "ClientEvent" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:44:5 - (ae-forgotten-export) The symbol "CommentTarget" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:48:5 - (ae-forgotten-export) The symbol "ThreadTarget" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:50:5 - (ae-forgotten-export) The symbol "UpdateThreadInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:51:5 - (ae-forgotten-export) The symbol "UpdateAnchorInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:54:5 - (ae-forgotten-export) The symbol "SuggestMentionsForNewThreadInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:54:5 - (ae-forgotten-export) The symbol "SuggestMentionsInput" needs to be exported by the entry point react.d.ts
+// dist/react.d.ts:55:5 - (ae-forgotten-export) The symbol "ClientEvent" needs to be exported by the entry point react.d.ts
 
 // (No @packageDocumentation comment for this package)
 

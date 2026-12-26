@@ -33,7 +33,7 @@ describe("useAnchorPosition", () => {
     const root = document.createElement("main")
     root.innerHTML = '<p id="total">Total</p>'
     document.body.replaceChildren(root)
-    const thread = { anchorKind: "element", anchor: { selector: "#total" }, anchorVersion: "v1" }
+    const thread = { anchor: { kind: "element", value: { selector: "#total" }, version: "v1" } }
     const { result, rerender } = renderHook(
       ({ version, target }: { version: string; target: typeof thread | undefined }) => {
         const ref = useRef<Element | null>(root)
@@ -66,7 +66,7 @@ describe("useAnchorPosition", () => {
         </div>
       ) : null
     }
-    const anchored = { anchorKind: "element", anchor: { selector: "#total" }, anchorVersion: null }
+    const anchored = { anchor: { kind: "element", value: { selector: "#total" }, version: null } }
     function Pin() {
       const ref = useRef<HTMLDivElement>(null)
       const position = useAnchorPosition(anchored, ref)
@@ -95,7 +95,7 @@ describe("useAnchorPosition", () => {
     const box = vi.spyOn(target, "getBoundingClientRect")
     const at = (left: number) => box.mockReturnValue({ left, top: 0, width: 10, height: 10 } as DOMRect)
     at(5)
-    const thread = { anchorKind: "element", anchor: { selector: "#total" }, anchorVersion: null }
+    const thread = { anchor: { kind: "element", value: { selector: "#total" }, version: null } }
     const rendered = vi.fn<() => void>()
     const { result } = renderHook(() => {
       rendered()

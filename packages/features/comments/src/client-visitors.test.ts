@@ -16,8 +16,8 @@ const guest = { shares: [forAnyone, { ...forAnyone, subjectId: "inv-2" }], guest
 async function opened(userId: UserId | null = null) {
   const page = browser(userId, whenShared)
   const { api, as, comments } = page
-  const first = await api.createThread({ ...invoice, body: "First" }, as("ada"))
-  const second = await api.createThread({ ...invoice, body: "Second" }, as("ada"))
+  const first = await api.createThread({ ...invoice, comment: { body: "First" } }, as("ada"))
+  const second = await api.createThread({ ...invoice, comment: { body: "Second" } }, as("ada"))
   page.clearEvents()
   const heard: string[] = []
   comments.onReset(() => heard.push("reset"))
@@ -33,7 +33,7 @@ describe("a guest", () => {
     await comments.loadThread(first)
     expect(listed()?.viewer).toMatchObject({ author: { type: "guest", name: "" }, canComment: true })
 
-    const writing = comments.createThread({ ...invoice, body: "Hello", guestName: " Kim " })
+    const writing = comments.createThread({ ...invoice, comment: { body: "Hello" }, guestName: " Kim " })
     const draft = Object.values(comments.store.getSnapshot().comments).find((comment) => comment.body === "Hello")
     expect(draft).toMatchObject({ authorType: "guest", authorName: " Kim ", mine: true })
     const { thread, comment } = await writing
@@ -50,6 +50,19 @@ describe("a guest", () => {
     expect(listed()?.viewer?.author).toMatchObject({ name: "Kim" })
   })
 
+  it("comments by a name in any script", async () => {
+    const { comments, become, first, api, as } = await opened()
+    become(guest)
+    await comments.loadThread(first)
+    const { comment } = await comments.reply({ threadId: first, body: "Hola", guestName: "José 田中 🌱" })
+    expect(comment.authorName).toBe("José 田中 🌱")
+    await comments.editComment({ commentId: comment.id, body: "Hola a todos" })
+    expect((await api.getThread({ threadId: first }, as("bob"))).comments[1]).toMatchObject({
+      authorName: "José 田中 🌱",
+      body: "Hola a todos"
+    })
+  })
+
   it("keeps the name they had when the server refuses a new one", async () => {
     const { comments, become, first } = await opened()
     become(guest)
@@ -64,7 +77,7 @@ describe("a guest", () => {
 
   it("keeps what the page loaded when they go from one record to another", async () => {
     const { comments, become, heard, first, api, as } = await opened()
-    const elsewhere = await api.createThread({ ...other, body: "Elsewhere" }, as("ada"))
+    const elsewhere = await api.createThread({ ...other, comment: { body: "Elsewhere" } }, as("ada"))
     become(guest)
     await comments.loadThreads(invoice)
     await comments.loadThread(first)
@@ -86,7 +99,7 @@ describe("a guest", () => {
 
   it("keeps their name when a server render brings the next record, which can't know it", async () => {
     const { comments, become, heard, first, api, as, render } = await opened()
-    const elsewhere = await api.createThread({ ...other, body: "Elsewhere" }, as("ada"))
+    const elsewhere = await api.createThread({ ...other, comment: { body: "Elsewhere" } }, as("ada"))
     become(guest)
     await comments.loadThreads(invoice)
     await comments.loadThread(first)
@@ -112,11 +125,13 @@ describe("a guest", () => {
   it("keeps a name the server took while another comment was being refused", async () => {
     let refuse: (reason: Error) => void = () => undefined
     const refusal = new Promise<never>((_, reject) => (refuse = reject))
+    // The hook may not be waiting for it yet when it's refused.
+    refusal.catch(() => undefined)
     const { api, as, comments, become } = browser(null, {
       ...whenShared,
       hooks: { before: { reply: ({ input }) => (input.body === "Refuse this" ? refusal : input) } }
     })
-    const { thread } = await api.createThread({ ...invoice, body: "First" }, as("ada"))
+    const { thread } = await api.createThread({ ...invoice, comment: { body: "First" } }, as("ada"))
     become(guest)
     await comments.loadThread(thread.id)
     const refused = comments.reply({ threadId: thread.id, body: "Refuse this" })
@@ -132,7 +147,7 @@ describe("a guest", () => {
     become(guest)
     await comments.loadThread(first)
     expect(comments.store.getSnapshot().threadComments[first]?.viewer?.canComment).toBe(true)
-    const { comment } = await comments.createThread({ ...invoice, body: "New", guestName: "Kim" })
+    const { comment } = await comments.createThread({ ...invoice, comment: { body: "New" }, guestName: "Kim" })
     expect(comment).toMatchObject({ authorType: "guest", authorName: "Kim" })
   })
 
@@ -144,8 +159,10 @@ describe("a guest", () => {
     expect((await comments.reply({ threadId: first, body: "Hi", author })).comment.authorName).toBe("Kim")
     await comments.reply({ threadId: first, body: "Hi", guestName: "Robin" })
     expect((await comments.reply({ threadId: first, body: "Hi", author })).comment.authorName).toBe("Kim")
-    expect((await comments.createThread({ ...invoice, body: "Hi", author })).comment.authorName).toBe("Kim")
-    const typed = await comments.createThread({ ...invoice, body: "Hi", author, guestName: "Lee" })
+    expect((await comments.createThread({ ...invoice, comment: { body: "Hi" }, author })).comment.authorName).toBe(
+      "Kim"
+    )
+    const typed = await comments.createThread({ ...invoice, comment: { body: "Hi" }, author, guestName: "Lee" })
     expect(typed.comment.authorName).toBe("Lee")
   })
 
@@ -169,8 +186,8 @@ describe("a guest", () => {
     await comments.resolveThread({ threadId: first })
     expect(comments.store.getSnapshot().threads[first]).toMatchObject({ resolvedByType: "guest" })
     await comments.deleteComment({ commentId: comment.id })
-    const own = await comments.createThread({ ...invoice, body: "Mine" })
-    await comments.updateAnchor({ threadId: own.thread.id, anchor: null })
+    const own = await comments.createThread({ ...invoice, comment: { body: "Mine" } })
+    await comments.removeAnchor({ threadId: own.thread.id })
     await expect(comments.deleteThread({ threadId: own.thread.id })).rejects.toMatchObject({ code: "FORBIDDEN" })
   })
 })
@@ -199,7 +216,7 @@ describe("a page someone left", () => {
       expect(state.threadComments[second]?.viewer?.author?.type).not.toBe("user")
       // A composer still open on the first thread sends what Bob typed as Bob.
       await expect(reply()).rejects.toMatchObject({ code: "UNAUTHENTICATED" })
-      await expect(comments.createThread({ ...invoice, body: "Typed as Bob" })).rejects.toMatchObject({
+      await expect(comments.createThread({ ...invoice, comment: { body: "Typed as Bob" } })).rejects.toMatchObject({
         code: "UNAUTHENTICATED"
       })
       // Once the page has shown the thread to them, they write as themselves.
@@ -232,7 +249,7 @@ describe("a page someone left", () => {
   it("starts again from the first page when a later one shows someone else", async () => {
     const { comments, become, api, as, first, listed, heard } = await opened("bob")
     for (let index = 0; index < 20; index += 1) {
-      await api.createThread({ ...invoice, body: `#${index}` }, as("ada"))
+      await api.createThread({ ...invoice, comment: { body: `#${index}` } }, as("ada"))
     }
     for (let index = 0; index < 60; index += 1) {
       await api.reply({ threadId: first, body: `#${index}` }, as("ada"))
@@ -259,7 +276,7 @@ describe("a page someone left", () => {
     become({ userId: "ada" })
     // Another thread doesn't say who's at the composer the first one showed.
     await comments.loadThread(second)
-    const start = async () => comments.createThread({ ...invoice, body: "New" })
+    const start = async () => comments.createThread({ ...invoice, comment: { body: "New" } })
     await expect(start()).rejects.toMatchObject({ code: "CONFLICT" })
     await comments.loadThread(first)
     expect((await start()).comment).toMatchObject({ authorType: "user", authorId: "ada" })
@@ -271,7 +288,7 @@ describe("a page someone left", () => {
     comments.reset()
     become({ userId: "ada" })
     // Ada's page asked for a reset, so this is Ada's own write.
-    expect((await comments.createThread({ ...invoice, body: "From Ada" })).thread.createdBy).toBe("ada")
+    expect((await comments.createThread({ ...invoice, comment: { body: "From Ada" } })).thread.createdBy).toBe("ada")
     await expect(comments.reply({ threadId: first, body: "Hi" })).rejects.toThrow("Load thread")
   })
 
@@ -307,20 +324,20 @@ describe("a page someone left", () => {
 describe("a new thread on a page without a list", () => {
   it("says what its reader can do, once the server has it", async () => {
     const { comments, requests } = await opened("bob")
-    const { thread } = await comments.createThread({ ...invoice, body: "New" })
+    const { thread } = await comments.createThread({ ...invoice, comment: { body: "New" } })
     const viewer = () => comments.store.getSnapshot().threadComments[thread.id]?.viewer
     // Longer than the default second, which can run out on a busy computer.
     await expect
       .poll(viewer, { timeout: 20_000 })
       .toMatchObject({ author: { type: "user", userId: "bob" }, canComment: true })
-    expect(requests).toEqual(["createThread", "getThread"])
+    expect(requests).toEqual(["POST /threads", `GET /threads/${thread.id}`])
   })
 
   it("isn't read again when a list already says", async () => {
     const { comments, requests } = await opened("bob")
     await comments.loadThreads(invoice)
-    const { thread } = await comments.createThread({ ...invoice, body: "New" })
+    const { thread } = await comments.createThread({ ...invoice, comment: { body: "New" } })
     expect(comments.store.getSnapshot().threadComments[thread.id]?.viewer?.canComment).toBe(true)
-    expect(requests).toEqual(["listThreads", "createThread"])
+    expect(requests).toEqual(["GET /threads", "POST /threads"])
   })
 })
