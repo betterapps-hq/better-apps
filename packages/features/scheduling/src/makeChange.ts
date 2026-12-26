@@ -1,6 +1,6 @@
 import type { Draft } from "./change.js"
 import { newDraft, save } from "./change.js"
-import { findIn, type Engine } from "./engine.js"
+import { findIn, lookAgain, type Engine } from "./engine.js"
 import { SchedulingError } from "./errors.js"
 import { numberKept } from "./numbers.js"
 import { patience } from "./patience.js"
@@ -76,14 +76,19 @@ async function saveInTurn<Result>(
   let losses = 0
   let isSaved = false
   try {
-    for (;;) {
+    for (let isAgain = false; ; isAgain = true) {
       await turn.start(deadline)
       giveUpWhenLate()
+      if (isAgain) {
+        lookAgain(engine)
+      }
       const began = performance.now()
       const draft = newDraft(engine, by)
       const result = await work(draft)
       await settleResources(draft)
-      await endInTheWay(draft)
+      if (!(await endInTheWay(draft))) {
+        continue
+      }
       await settleSeries(draft)
       await passOn(draft)
       await numberKept(draft)

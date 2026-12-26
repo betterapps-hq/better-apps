@@ -63,20 +63,21 @@ export function setSeriesTimer(draft: Draft, series: SeriesRow): void {
 }
 
 /**
- * Brings a series up to date with those of its dates that move, end or come back. It takes the series' number before it
- * reads the others, so two dates that end at once can't each find the other one still on. A change that tells about the
- * series does this before it does.
+ * Brings a series up to date with those of its dates that move, end or come back. The series is read before the other
+ * dates, by this or by the change already, and its next number is taken. So two dates that end at once can't each find
+ * the other one still on. A change that tells about the series does this before it does.
  */
 export async function settleSeries(draft: Draft): Promise<void> {
   const { db, now } = draft.engine
   const ids = unique([...draft.redated].map(({ seriesId }) => seriesId).filter(isPresent))
-  const known = [...(draft.created.get(seriesModel) ?? []), ...draft.updated.keys()]
-  const read = await findIn<SeriesRow>(db, seriesModel, "id", ids)
+  const changed = [...draft.updated].flatMap(([row, { model }]) => (model === seriesModel ? [row as SeriesRow] : []))
+  const known = ids.flatMap((id) => changed.find((series) => series.id === id) ?? [])
+  const others = ids.filter((id) => !known.some((series) => series.id === id))
+  const all = [...known, ...(await findIn<SeriesRow>(db, seriesModel, "id", others))]
   await Promise.all(
-    read.map(async (row) => {
-      const series = (known.find(({ id }) => id === row.id) as SeriesRow | undefined) ?? row
+    all.map(async (series) => {
       const dates = [...draft.redated].filter(({ seriesId }) => seriesId === series.id)
-      const others = async (direction: "asc" | "desc") =>
+      const nextOn = async (direction: "asc" | "desc") =>
         db.findMany<Pick<EventRow, "startTime">>({
           model: eventModel,
           where: [
@@ -88,7 +89,7 @@ export async function settleSeries(draft: Draft): Promise<void> {
           limit: 1,
           select: ["startTime"]
         })
-      const ends = await Promise.all([others("asc"), others("desc")])
+      const ends = await Promise.all([nextOn("asc"), nextOn("desc")])
       const closed = seriesWaitlistCloses(series)
       const starts = [...ends.flat(), ...dates.filter(({ status }) => status === "scheduled")].map(({ startTime }) =>
         startTime.getTime()

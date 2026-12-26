@@ -209,11 +209,13 @@ erDiagram
   `userId` and no `orgId`. A location's has an `orgId` and no `userId`, and that's how the two are told apart. In an app
   without organizations, its `orgId` is empty text.
 - **`lastTurnAt` is when a host was last picked.** Round robin reads it for turns, `maxFairness` for who shows no slots,
-  and groups for their own turns. When a call is cancelled or goes to another host, it's set back to when the host got
-  the newest one they still have of that type, which is one lookup in `eventAttendee`. That happens right after the
-  cancellation is saved, so when two are cancelled at the same moment, neither goes back to the other. It's only saved
-  when it hasn't changed since it was read, so a booking at that moment still counts. An event type's
-  `availabilityMethod`, `hideHostEmail` and `showAttendees` are in its `settings`.
+  and groups for their own turns. It's the `createdAt` of their row in that event, to the millisecond. Everyone in a
+  booking gets the same moment, which is later than the last turn of each, also when servers' clocks differ. When a call
+  is cancelled or goes to another host, it's set back to when the host got the newest one they still have of that type,
+  which is one lookup in `eventAttendee`. That happens right after the cancellation is saved, so when two are cancelled
+  at the same moment, neither goes back to the other. It's only saved when it hasn't changed since it was read, so a
+  booking at that moment still counts. An event type's `availabilityMethod`, `hideHostEmail` and `showAttendees` are in
+  its `settings`.
 - **When a host asks to move a call, their `answer`, `comment` and proposed time are in their own `eventAttendee` row**,
   as an attendee's are in theirs. When a manager asks, they're in the first host's.
 - **`answeredAt` says which time an answer was about.** When an event moves, earlier answers are shown as
@@ -420,11 +422,12 @@ Two people can pick the same time at the same moment. D1 has no transactions to 
   a change sets, whether they're picked, named, moved, swapped in, on a date that's added to a series, or on one that
   comes back, the people in `attendeeIds`, and a signed-in person who books or says yes. `book` looks at every host's
   day in one query, picks, reads the numbers of those it picked, and then their days again. If one is no longer free, it
-  starts over.
+  starts over. With up to four hosts it reads all their numbers first, and their days once.
 - **A host who's [booked over a conflict](spec.md#booking-over-a-conflict) takes a number too.** Only the check is left
   out, so anyone who books an open slot at that moment still sees it.
-- **Time that was only held, and is kept for longer, takes one too**, such as when a host says yes to a request. From
-  its `answerBy` on, others count on that time being free, so they have to notice when it isn't.
+- **Time that was only held, and is kept for longer, takes one too, in an event that goes on without them.** From its
+  `answerBy` on, others count on that time being free, so they have to notice when it isn't. A host's yes to a request
+  takes only the event's number: whoever counts on the time ends that event with it, which takes the same one.
 - **Other people's times change in one write, without a number**: attendees when a host moves an event or brings one
   back, and whoever gets a place from the waitlist. That can overlap something else of theirs, as signing up can. So
   moving an event of 1,000 doesn't need 1,000 reads.

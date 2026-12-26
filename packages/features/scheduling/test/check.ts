@@ -413,8 +413,7 @@ export async function checkEverything(
     if (newest > (lastTurnAt ?? 0)) {
       problems.push(`${userId} had a turn that doesn't count`)
     }
-    // Turns that are given in the same millisecond get one after the other.
-    if (!isStillGoing && (lastTurnAt ?? 0) > newest + 1000) {
+    if (!isStillGoing && (lastTurnAt ?? 0) > newest) {
       problems.push(`${userId} gave a turn back that still counts`)
     }
   }

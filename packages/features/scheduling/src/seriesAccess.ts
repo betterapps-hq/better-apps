@@ -13,7 +13,7 @@ import {
   type Standing
 } from "./access.js"
 import type { Config } from "./config.js"
-import { engineOf, membersAmong, refuseHidden, type Context, type Engine } from "./engine.js"
+import { engineOf, membersAmong, readOwnEmail, refuseHidden, type Context, type Engine } from "./engine.js"
 import { ofEvent } from "./filters.js"
 import {
   askingIn,
@@ -193,18 +193,23 @@ function wholeRights(
 /** Shows some series as the caller sees them, in as many queries as for one. */
 async function showAll(engine: Engine, orgId: string | undefined, all: readonly OpenSeries[]): Promise<ShownSeries[]> {
   const { now } = engine
-  const own = await readOwnDates(
-    engine,
-    orgId,
-    all.map(({ loaded }) => loaded)
-  )
+  const countIn = async (some: readonly OpenSeries[]) =>
+    countAhead(
+      engine,
+      some.map(({ loaded }) => loaded.series.id)
+    )
+  const isOpenAsWhole = ({ loaded: { series }, canBook }: OpenSeries) => canBook && series.bookedAsWhole
+  const [own, aheadInWhole] = await Promise.all([
+    readOwnDates(
+      engine,
+      orgId,
+      all.map(({ loaded }) => loaded)
+    ),
+    countIn(all.filter(isOpenAsWhole))
+  ])
   const ownIn = ({ id }: SeriesRow) => own.filter(({ event }) => event.seriesId === id)
-  const ahead = await countAhead(
-    engine,
-    all
-      .filter(({ loaded: { series }, canBook }) => (canBook && series.bookedAsWhole) || ownIn(series).length > 0)
-      .map(({ loaded }) => loaded.series.id)
-  )
+  // For the others it only matters to someone who's in one of their dates.
+  const aheadInOthers = await countIn(all.filter((one) => !isOpenAsWhole(one) && ownIn(one.loaded.series).length > 0))
   return all.map((opened) => {
     const { loaded, directory, standing } = opened
     const { series } = loaded
@@ -224,7 +229,12 @@ async function showAll(engine: Engine, orgId: string | undefined, all: readonly 
         canCancel: rights.some(({ canCancel }) => canCancel),
         canDecide: false,
         mustAnswer: dates.some((date) => mustAnswer(engine, date, { isBooker })),
-        ...(series.bookedAsWhole ? wholeRights : dateRights)(engine, opened, dates, ahead(series.id))
+        ...(series.bookedAsWhole ? wholeRights : dateRights)(
+          engine,
+          opened,
+          dates,
+          (isOpenAsWhole(opened) ? aheadInWhole : aheadInOthers)(series.id)
+        )
       }
     }
   })
@@ -254,17 +264,23 @@ export async function showSeries(
  */
 export async function openSeries(engine: Engine, seriesId: string): Promise<OpenSeries> {
   const { actor, config, trusted } = engine
-  const [loaded] = await loadSeries(engine, [seriesId])
+  // Their own dates are found by their address too, which is looked up while the series is.
+  const [[loaded]] = await Promise.all([loadSeries(engine, [seriesId]), readOwnEmail(engine)])
   if (!loaded) {
     return refuseHidden(engine, "series")
   }
   const { orgId } = loaded.series
-  const isSeen = trusted || (await seenSeries(engine, [seriesId], orgId)).has(seriesId)
-  const shares = isSeen ? [] : await sharesOf(engine, "series", loaded.series)
+  const look = async () => {
+    const isSeen = trusted || (await seenSeries(engine, [seriesId], orgId)).has(seriesId)
+    return { isSeen, shares: isSeen ? [] : await sharesOf(engine, "series", loaded.series) }
+  }
+  const [{ isSeen, shares }, directory] = await Promise.all([
+    look(),
+    readDirectory(engine, [...loaded.hostIds, actor?.userId ?? null])
+  ])
   if (!isSeen && shares.length === 0) {
     refuseHidden(engine, "series")
   }
-  const directory = await readDirectory(engine, [...loaded.hostIds, actor?.userId ?? null])
   const [opened] = await standOf(engine, [loaded], directory)
   if (isSeen) {
     return opened!

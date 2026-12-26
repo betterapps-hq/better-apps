@@ -22,5 +22,7 @@ for the next run.
 - **Tests of what people do at the same moment** mix up their reads and writes at random. `ROUNDS=50` repeats them.
 - **`hostRaces.test.ts` puts one call right before a read or a write of another**, at one in four of them. `STEP=1`
   tries them all, in two minutes.
+- **`queries.test.ts` says how many queries and trips each common call takes** before it answers. It fails when one of
+  them changes, so what a change adds is seen.
 - **`checkEverything(test)` reads all the tables after a test** and looks for anything that can't be, such as a host in
   two places or a series with too many people. It's a promise, so it needs an `await`.

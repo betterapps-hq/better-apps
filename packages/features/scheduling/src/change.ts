@@ -65,7 +65,7 @@ export type UsesResources = Pick<LoadedEvent, "event" | "resourceIds">
 type Unlinked = { model: string; field: string; ids: Set<string>; resourceIds: readonly string[] }
 
 /** A row whose time to answer is up, and that still says it keeps someone busy. */
-export type RanOut = Pick<AttendeeRow, "userId" | "eventId" | "busyFrom" | "busyTo">
+export type RanOut = Pick<AttendeeRow, "id" | "userId" | "eventId" | "busyFrom" | "busyTo">
 
 /**
  * What a change read of when people are busy. It's only kept for those whose number was read before, so nothing that
@@ -102,7 +102,7 @@ export type Draft = KnownDays & {
   needs: { model: string; id: string }[]
   /** The people whose number this change took. */
   numbered: Set<string>
-  /** The people whose time was only held, and is theirs for longer now. `numberKept` takes a number for them. */
+  /** The people whose time was only held, and is theirs for longer now, in events that go on without them. */
   kept: Set<string>
   /** The events, series and resources that this change took a number of. */
   counted: Set<string>
@@ -235,13 +235,21 @@ export function changeSeries(draft: Draft, series: SeriesRow, update: Partial<Se
 }
 
 /**
- * Changes a row of someone in an event. When their time was only held until a moment, and is theirs for longer now, that
- * takes a number, like a time that's new to them. Someone else can count on it being free from that moment on.
+ * Changes a row of someone in an event. When their time was only held until a moment, and is theirs for longer now,
+ * someone else can count on it being free from that moment on. Whoever does ends the event with it, which takes the
+ * event's number as this does, so only one of the two gets through. An event that goes on without them isn't ended. Then
+ * this takes a number of theirs, like a time that's new to them.
  */
-export function changeHeld(draft: Draft, row: AttendeeRow, update: Partial<AttendeeRow>): void {
+export function changeHeld(
+  draft: Draft,
+  row: AttendeeRow,
+  update: Partial<AttendeeRow>,
+  /** Whether the event is over as well when their time to answer is, which it always is for a host. */
+  { endsEvent = row.role === "host" }: { endsEvent?: boolean } = {}
+): void {
   const { userId, busyFrom, answerBy } = { ...row, ...update }
   const isNew = draft.created.get(attendeeModel)?.has(row) === true
-  const wasHeld = !isNew && row.busyFrom !== null && row.answerBy !== null
+  const wasHeld = !isNew && !endsEvent && row.busyFrom !== null && row.answerBy !== null
   if (wasHeld && userId !== null && busyFrom !== null && (answerBy === null || answerBy > row.answerBy!)) {
     draft.kept.add(userId)
   }

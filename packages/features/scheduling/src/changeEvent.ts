@@ -1,14 +1,13 @@
 import type { StandardSchemaV1 } from "better-apps"
 import { eventViewer, isStaff, openEvent, showEvent, standingsIn, whoActs, whoLeft, type OpenEvent } from "./access.js"
-import { readOverlaps } from "./availability.js"
+import { findOverlaps } from "./availability.js"
 import { changeEvent, logEvent, placeEvent, send, type Draft } from "./change.js"
 import { changesIn, isSame } from "./changesIn.js"
 import { checkData, keptData, withoutUndefined, type Config } from "./config.js"
-import { engineOf, findIn, requireActor, unique, type Context, type Engine } from "./engine.js"
+import { engineOf, findIn, membersAmong, requireActor, unique, type Context, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
 import { setResources } from "./eventResources.js"
 import { withSettings } from "./eventTypes.js"
-import { hostsOf, readHostDays } from "./getAvailability.js"
 import type { Parsed } from "./inputs.js"
 import { longestEvent } from "./limits.js"
 import {
@@ -234,8 +233,13 @@ export async function updateEvent(
     if (isSetAgain && start <= now) {
       refuse({ code: "CLOSED", message: "That time has passed. Pick one that's still ahead." })
     }
-    await readNumbers(draft, [...(isSetAgain ? hostIds(loaded) : []), ...added])
-    const everyone = await readEveryone(engine, loaded)
+    const [everyone] = await Promise.all([
+      readEveryone(engine, loaded),
+      readNumbers(draft, [...(isSetAgain ? hostIds(loaded) : []), ...added]),
+      // These are needed further on.
+      readDirectory(engine, [...added, ...removed]),
+      membersAmong(engine, added, event.orgId)
+    ])
     // In a series that's booked as a whole, everyone who's still in the series is in it again.
     const gone = isBack && !isWhole ? await whoLeft(engine, everyone, event.orgId) : []
     const people = everyone.filter((one) => !gone.includes(one))
@@ -334,15 +338,12 @@ export async function updateEvent(
     if (!isSetAgain && added.length === 0) {
       return taken
     }
-    // A host can put something on top of their own events, so this says what's there and refuses nothing.
     const time = { start: event.startTime.getTime(), end: event.endTime.getTime() }
-    const current = await hostsOf(engine, loaded)
-    const placed = current.filter(({ userId }) => isSetAgain || added.includes(userId))
+    const placed = isSetAgain ? hostIds(loaded) : added
     // The calendar of whoever hosted it can still have it at its old time, which isn't in the way.
     const { previousStartTime, previousEndTime } = times
     const own = { id: event.id, startTime: previousStartTime, endTime: previousEndTime, newHostIds: added }
-    const days = await readHostDays(engine, { orgId: event.orgId, hosts: placed }, time, { leaveOut: [own], draft })
-    return [...(await readOverlaps(engine, [{ event, time }], days)), ...taken]
+    return [...(await findOverlaps(engine, [{ event, time }], placed, { leaveOut: [own], draft })), ...taken]
   }
   const check = async (input: typeof asked) => {
     const metadata =

@@ -47,9 +47,9 @@ export function takeNumber(draft: Draft, userId: string): number {
 }
 
 /**
- * Takes the next number of everyone whose time was only held, and is theirs for longer now, such as after a yes. Someone
- * who saw that nobody had answered in time, and counts on the time being free, looks again then. The number can be read
- * last here, since what this was decided by is the event, which has a number of its own.
+ * Takes the next number of everyone whose time was only held, and is theirs for longer now, in an event that goes on
+ * without them. Someone who saw that nobody had answered in time, and counts on the time being free, looks again then.
+ * The number can be read last here, since what this was decided by is the event, which has a number of its own.
  */
 export async function numberKept(draft: Draft): Promise<void> {
   const left = [...draft.kept].filter((userId) => !draft.numbered.has(userId))

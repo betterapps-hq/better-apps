@@ -1,5 +1,15 @@
 import type { IdentityUser, Where } from "better-apps"
-import { findById, findIn, groupsOf, isPresent, listSize, unique, type Engine } from "./engine.js"
+import {
+  findById,
+  findIn,
+  groupsOf,
+  isPresent,
+  listSize,
+  readSchedulesOf,
+  readUsers,
+  unique,
+  type Engine
+} from "./engine.js"
 import { pagesOf } from "./pagesOf.js"
 import type { BookingStatus, EndingRule } from "./records.js"
 import { readResourceIds } from "./resourceLinks.js"
@@ -8,7 +18,6 @@ import {
   bookingModel,
   eventModel,
   logModel,
-  scheduleModel,
   seriesHostModel,
   seriesModel,
   type AttendeeRow,
@@ -138,6 +147,10 @@ export const isInWhole = ({ series }: Pick<LoadedEvent, "series">): boolean => s
 
 /** Whether a host made an event for people to sign up for, and not somebody who booked a time. */
 export const isMadeByHost = ({ eventTypeId }: Pick<EventRow, "eventTypeId">): boolean => eventTypeId === null
+
+/** Whether an event is somebody's own booking, which nobody else can book a place in. */
+export const isForOne = (event: Pick<EventRow, "eventTypeId" | "settings">): boolean =>
+  !isMadeByHost(event) && event.settings.capacity === null
 
 /** How many people asked for a place that a host still has to confirm. */
 export const askingIn = ({ taken, coming, offered }: Crowd): number => taken - coming - offered
@@ -315,9 +328,7 @@ export const byRank = (a: AttendeeRow, b: AttendeeRow) =>
 
 /** Finds who booked some events for themselves alone. */
 async function findMakers({ db }: Reader, events: readonly EventRow[]): Promise<Map<string, Placed>> {
-  const eventIds = events
-    .filter((event) => !isMadeByHost(event) && event.settings.capacity === null)
-    .map(({ id }) => id)
+  const eventIds = events.filter(isForOne).map(({ id }) => id)
   const rows = await findIn<AttendeeRow>(db, attendeeModel, "eventId", eventIds, [
     isAttendee,
     { field: "bookingId", matches: [{ field: "isInvited", value: false }] }
@@ -386,8 +397,12 @@ export async function readSeriesHosts(
  * another one landed in between.
  */
 export async function loadSeries(reader: Reader, seriesIds: readonly string[]): Promise<LoadedSeries[]> {
+  return loadAroundSeries(reader, await findIn<SeriesRow>(reader.db, seriesModel, "id", seriesIds))
+}
+
+/** Reads what belongs to some series whose rows were just read: their hosts, their resources and how many are in them. */
+async function loadAroundSeries(reader: Reader, rows: readonly SeriesRow[]): Promise<LoadedSeries[]> {
   const { db } = reader
-  const rows = await findIn<SeriesRow>(db, seriesModel, "id", seriesIds)
   const ids = rows.map(({ id }) => id)
   const whole = rows.filter(({ bookedAsWhole }) => bookedAsWhole).map(({ id }) => id)
   const [hostsOf, resourceIdsOf, counted] = await Promise.all([
@@ -417,33 +432,35 @@ async function loadFrames(
   known: readonly LoadedSeries[] = []
 ): Promise<Map<string, Frame>> {
   const isKnown = (id: string) => known.some(({ series }) => series.id === id)
-  const readingSeries = loadSeries(
-    reader,
+  const readingRows = findIn<SeriesRow>(
+    reader.db,
+    seriesModel,
+    "id",
     unique(events.map(({ seriesId }) => seriesId).filter(isPresent)).filter((id) => !isKnown(id))
   )
+  const readSeries = async () => loadAroundSeries(reader, await readingRows)
   // In a series as a whole, a date that's left has the people of the series.
-  const crowdIn = (event: EventRow, series: LoadedSeries | null) =>
-    isLeft(event, reader.now) && series?.crowd ? series.crowd : null
+  const hasCrowdOf = (event: EventRow, series: SeriesRow | undefined) =>
+    isLeft(event, reader.now) && series?.bookedAsWhole === true
   const readCrowds = async () => {
     // Counting the people on many dates of a large series takes longer than finding out that nobody has to.
-    const all = events.length > 1 ? [...known, ...(await readingSeries)] : known
-    const seriesOf = new Map(all.map((one) => [one.series.id, one]))
-    const ids = events
-      .filter((event) => crowdIn(event, seriesOf.get(event.seriesId ?? "") ?? null) === null)
-      .map(({ id }) => id)
+    const all = [...known.map(({ series }) => series), ...(events.length > 1 ? await readingRows : [])]
+    const seriesOf = new Map(all.map((one) => [one.id, one]))
+    const ids = events.filter((event) => !hasCrowdOf(event, seriesOf.get(event.seriesId ?? ""))).map(({ id }) => id)
     return countWhere(
       reader,
       pagesOf(ids, listSize).map((value): Where[] => [{ field: "eventId", operator: "in", value }])
     )
   }
-  const [series, hosted, counted] = await Promise.all([readingSeries, loadHosts(reader, events), readCrowds()])
+  const [series, hosted, counted] = await Promise.all([readSeries(), loadHosts(reader, events), readCrowds()])
   const seriesOf = new Map([...known, ...series].map((one) => [one.series.id, one]))
   return new Map(
     hosted.map((one) => {
       const { event } = one
       const itsSeries = seriesOf.get(event.seriesId ?? "") ?? null
-      const readCrowd = () => crowdOf(reader, counted(event.id), waitlistCloses({ event, series: itsSeries }))
-      return [event.id, { ...one, crowd: crowdIn(event, itsSeries) ?? readCrowd(), series: itsSeries }]
+      const ofSeries = hasCrowdOf(event, itsSeries?.series) ? itsSeries?.crowd : null
+      const crowd = ofSeries ?? crowdOf(reader, counted(event.id), waitlistCloses({ event, series: itsSeries }))
+      return [event.id, { ...one, crowd, series: itsSeries }]
     })
   )
 }
@@ -557,14 +574,16 @@ export async function loadEvent(reader: Reader, eventId: string, readOwn?: ReadO
 
 /**
  * Adds the booking of each of some places, in the same order. `series` is the series they're all in, booked as a whole.
+ * `known` are their bookings, when those were just read.
  */
 export async function withBookings(
   { db, now }: Pick<Reader, "db" | "now">,
   places: readonly AttendeeRow[],
-  series: SeriesRow | null = null
+  series: SeriesRow | null = null,
+  known?: readonly BookingRow[]
 ): Promise<Placed[]> {
   const ids = places.map(({ bookingId }) => bookingId).filter(isPresent)
-  const rows = await findIn<BookingRow>(db, bookingModel, "id", ids)
+  const rows = known ?? (await findIn<BookingRow>(db, bookingModel, "id", ids))
   const bookings = new Map(rows.map((one) => [one.id, withoutRunOut(one, series, now)]))
   return places.flatMap((place) => {
     const booking = bookings.get(place.bookingId ?? "")
@@ -598,20 +617,25 @@ export async function loadPeopleIn(
       ])
       .map((one) => [one.place.id, one])
   )
-  const rows = await db.findMany<AttendeeRow>({
-    model: attendeeModel,
-    where,
-    sortBy: [
-      { field: "createdAt", direction: "asc" },
-      { field: "id", direction: "asc" }
-    ]
-  })
-  const bookings = rows.every(({ id }) => known.has(id))
-    ? []
-    : await db.findMany<BookingRow>({
-        model: bookingModel,
-        where: [{ from: attendeeModel, field: "bookingId", matches: where }]
-      })
+  const readBookings = async () =>
+    db.findMany<BookingRow>({
+      model: bookingModel,
+      where: [{ from: attendeeModel, field: "bookingId", matches: where }]
+    })
+  // Someone who booked a time for themselves is nearly always the only one in it, and known already.
+  const hasOthers = events.some(({ event }) => !isForOne(event))
+  const [rows, first] = await Promise.all([
+    db.findMany<AttendeeRow>({
+      model: attendeeModel,
+      where,
+      sortBy: [
+        { field: "createdAt", direction: "asc" },
+        { field: "id", direction: "asc" }
+      ]
+    }),
+    hasOthers ? readBookings() : null
+  ])
+  const bookings = first ?? (rows.every(({ id }) => known.has(id)) ? [] : await readBookings())
   const seriesOf = new Map(events.flatMap(({ series }) => (series ? [[series.series.id, series.series]] : [])))
   const byId = new Map(
     bookings.map((one) => [
@@ -682,14 +706,21 @@ export async function loadBookings(
   const read = async () =>
     Promise.all([
       findIn<BookingRow>(db, bookingModel, "id", bookingIds),
-      findIn<Pick<AttendeeRow, "eventId">>(db, attendeeModel, "bookingId", bookingIds, [], ["eventId"])
+      Promise.all(
+        pagesOf(unique(bookingIds), listSize).map(async (value) =>
+          db.findMany<EventRow>({
+            model: eventModel,
+            where: [{ from: attendeeModel, field: "eventId", matches: [{ field: "bookingId", operator: "in", value }] }]
+          })
+        )
+      )
     ])
   const first = await read()
   const allSeries = known
     ? [known]
     : await loadSeries(reader, unique(first[0].map(({ seriesId }) => seriesId).filter(isPresent)))
-  const [bookings, places] = known !== null || allSeries.length === 0 ? first : await read()
-  const events = await findIn<EventRow>(db, eventModel, "id", places.map(({ eventId }) => eventId).filter(isPresent))
+  const [bookings, found] = known !== null || allSeries.length === 0 ? first : await read()
+  const events = [...new Map(found.flat().map((event) => [event.id, event])).values()]
   const readRows = async () => findIn<AttendeeRow>(db, attendeeModel, "bookingId", bookingIds)
   const loaded = new Map(
     (await joinPlaces(reader, { bookings, events, allSeries }, readRows)).map((own) => [own.booking.id, own])
@@ -790,9 +821,13 @@ export async function loadListed(
 ): Promise<LoadedBooking[]> {
   const { db } = reader
   const bookingIds = found.map(({ bookingId }) => bookingId).filter(isPresent)
-  const [bookings, rows] = await Promise.all([
+  const readEvents = async (eventIds: Iterable<string>) => findIn<EventRow>(db, eventModel, "id", [...eventIds])
+  // Most bookings have one date, which was found already.
+  const foundIn = new Set(found.map(({ eventId }) => eventId).filter(isPresent))
+  const [bookings, rows, firstEvents] = await Promise.all([
     findIn<BookingRow>(db, bookingModel, "id", bookingIds),
-    findIn<Summary>(db, attendeeModel, "bookingId", bookingIds, [], summary)
+    findIn<Summary>(db, attendeeModel, "bookingId", bookingIds, [], summary),
+    readEvents(foundIn)
   ])
   const ofBooking = new Map<string | null, Summary[]>(found.map(({ bookingId }) => [bookingId, []]))
   rows.forEach((row) => ofBooking.get(row.bookingId)?.push(row))
@@ -807,16 +842,18 @@ export async function loadListed(
   }
   const known = new Set(found.map(({ id }) => id))
   const [listed, leftOut] = [rows.filter(({ id }) => isListed.has(id)), rows.filter(({ id }) => !isListed.has(id))]
-  const [others, events, rest] = await Promise.all([
+  const isAnother = (id: string | null): id is string => id !== null && !foundIn.has(id)
+  const [others, moreEvents, rest] = await Promise.all([
     findIn<AttendeeRow>(
       db,
       attendeeModel,
       "id",
       listed.map(({ id }) => id).filter((id) => !known.has(id))
     ),
-    findIn<EventRow>(db, eventModel, "id", listed.map(({ eventId }) => eventId).filter(isPresent)),
+    readEvents(unique(listed.map(({ eventId }) => eventId).filter(isAnother))),
     readLeftOut(reader, leftOut)
   ])
+  const events = [...firstEvents, ...moreEvents]
   const loaded = await joinPlaces(reader, { bookings, events }, async () => [...found, ...others])
   return bookingIds.flatMap((bookingId): LoadedBooking[] => {
     const one = loaded.find(({ booking }) => booking.id === bookingId)
@@ -870,7 +907,7 @@ async function joinPlaces(
           return []
         }
         const own = { place: row, booking }
-        const isTheirs = !booking.isInvited && !isMadeByHost(frame.event) && frame.event.settings.capacity === null
+        const isTheirs = !booking.isInvited && isForOne(frame.event)
         const inEvent = placeIn(frame, isTheirs ? own : makerOf(frame.event.id), own, reader.now)
         return [{ ...inEvent, ...own }]
       })
@@ -897,32 +934,16 @@ export function requestIn<Host extends Pick<AttendeeRow, "answer">>(hosts: reado
 export type Directory = { users: Map<string, IdentityUser>; schedules: Map<string, ScheduleRow> }
 
 /** Looks people up, all at once, unless the call did before. Someone without a default schedule has no time zone. */
-export async function readDirectory(
-  { db, identity, people }: Engine,
-  userIds: Iterable<string | null>
-): Promise<Directory> {
+export async function readDirectory(engine: Engine, userIds: Iterable<string | null>): Promise<Directory> {
   const ids = unique(userIds).filter(isPresent)
-  const missing = ids.filter((id) => !people.has(id))
-  if (missing.length > 0) {
-    const [users, schedules] = await Promise.all([
-      identity.getUsers ? identity.getUsers(missing) : [],
-      findIn<ScheduleRow>(db, scheduleModel, "defaultKey", missing)
-    ])
-    const userOf = new Map(users.map((user) => [user.id, user]))
-    const scheduleOf = new Map(schedules.map((schedule) => [schedule.userId, schedule]))
-    missing.forEach((id) => people.set(id, { user: userOf.get(id), schedule: scheduleOf.get(id) }))
-  }
-  const directory: Directory = { users: new Map(), schedules: new Map() }
-  for (const id of ids) {
-    const { user, schedule } = people.get(id) ?? {}
-    if (user) {
-      directory.users.set(id, user)
-    }
-    if (schedule) {
-      directory.schedules.set(id, schedule)
-    }
-  }
-  return directory
+  const [users, all] = await Promise.all([readUsers(engine, ids), readSchedulesOf(engine, ids)])
+  const schedules = new Map(
+    [...all].flatMap(([id, theirs]) => {
+      const schedule = theirs.find(({ defaultKey }) => defaultKey === id)
+      return schedule ? [[id, schedule]] : []
+    })
+  )
+  return { users, schedules }
 }
 
 /** Everyone that some events name, and that the series name that they're dates of. */

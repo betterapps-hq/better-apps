@@ -124,12 +124,12 @@ async function standingsOf(
 ): Promise<EventTypeStanding[]> {
   const { actor, request, config, subjects } = engine
   const { canBook, canBookWhenShared } = config.options
-  const memberOf = membershipOf(engine)
   const byRules = await Promise.all(
     all.map(async ({ row, hosts, record }): Promise<EventTypeStanding> => {
       const isSeen = seen.has(row.id)
       const userIds = hosts.map(({ userId }) => userId)
-      const isHost = userIds.includes(actor?.userId ?? "") && (await memberOf(row.orgId))
+      const isListed = actor !== null && userIds.includes(actor.userId)
+      const isHost = isListed && (await membersAmong(engine, [actor.userId], row.orgId)).has(actor.userId)
       const isManager = isSeen && (await canManage(engine, { eventType: record }, userIds))
       const isAllowed = isSeen && (!canBook || (await canBook({ actor, eventType: record })) === true)
       return { isHost, isManager, canBook: isHost || isManager || isAllowed, sees: isSeen || isHost }
@@ -155,22 +155,10 @@ async function standingsOf(
   return byRules
 }
 
-/** The caller's organizations, each asked about once. */
-function membershipOf(engine: Engine): (orgId: string) => Promise<boolean> {
-  const known = new Map<string, Promise<boolean>>()
-  const { actor } = engine
-  return async (orgId) => {
-    if (!actor) {
-      return false
-    }
-    const isMember =
-      known.get(orgId) ?? membersAmong(engine, [actor.userId], orgId).then((ids) => ids.has(actor.userId))
-    known.set(orgId, isMember)
-    return isMember
-  }
-}
-
-/** Reads who hosts some event types and what those use. The answer puts them together with their rows. */
+/**
+ * Reads who hosts some event types and what those use. The answer puts them together with their rows. It looks the
+ * caller up along with the hosts, for when they book one.
+ */
 async function readParts(
   engine: Engine,
   ids: readonly string[]
@@ -182,7 +170,7 @@ async function readParts(
   return async (rows) => {
     const directory = await readDirectory(
       engine,
-      allHosts.map(({ userId }) => userId)
+      rows.length === 0 ? [] : [...allHosts.map(({ userId }) => userId), engine.actor?.userId ?? null]
     )
     return rows.map((row) => {
       const hosts = allHosts.filter(({ eventTypeId }) => eventTypeId === row.id)
