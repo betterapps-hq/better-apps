@@ -311,7 +311,8 @@ export const schedulingSchema = {
       { fields: ["eventId", "role", "status", "waitNumber", "answerBy"] },
       { fields: ["userId", "startTime"] },
       { fields: ["email", "startTime"] },
-      { fields: ["orgId", "startTime"] },
+      // The booking is for finding the bookings of an organization at some time without reading any rows.
+      { fields: ["orgId", "startTime", "bookingId"] },
       { fields: ["orgId", "status", "startTime"] },
       { fields: ["bookingId", "startTime"] },
       { fields: ["eventTypeId", "startTime"] },

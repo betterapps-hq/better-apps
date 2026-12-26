@@ -59,8 +59,10 @@ export interface RelatedWhere {
   /** The model whose rows point to this one. */
   from?: string | undefined
   /**
-   * Whether very many of the `from` rows can match, such as everything a busy room was ever used for. They aren't found
-   * first then. Each row that the other conditions find is checked for one instead, so those have to find few.
+   * Whether very many of the other rows can match, such as everything a busy room was ever used for. They aren't found
+   * first then. Each row that the other conditions find is checked for one instead, so those have to find few. With
+   * `false` they're few, such as the projects that were cancelled this week, and found first. Left out, the adapter goes
+   * by whether an index finds them.
    */
   isMany?: boolean | undefined
   path?: undefined

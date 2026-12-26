@@ -116,14 +116,28 @@ function drizzleTables(schema: DatabaseSchema) {
 type Method = "run" | "all" | "values" | "get"
 
 /**
+ * What Cloudflare D1 takes in a statement, so one that's too much for it fails in these tests too.
+ * @see https://developers.cloudflare.com/d1/platform/limits/
+ */
+const d1Limits = {
+  sqlLength: 100_000,
+  variableNumber: 100,
+  exprDepth: 100,
+  compoundSelect: 5,
+  column: 100,
+  functionArg: 32,
+  likePatternLength: 50
+}
+
+/**
  * An in-memory SQLite database for the features' tables, reached through `@better-apps/database-drizzle`, so tests run the same
  * queries an app runs. Pass it as `database` to `createBetterApps`; each app gets a fresh database with every table and
- * index created, foreign keys enforced, and batches that commit or roll back together.
+ * index created, foreign keys enforced, the limits of Cloudflare D1, and batches that commit or roll back together.
  */
 export function testDatabase(): TestDatabase {
   let current: DatabaseSync | undefined
   const factory = ({ schema }: { schema: DatabaseSchema }) => {
-    const sqlite = new DatabaseSync(":memory:")
+    const sqlite = new DatabaseSync(":memory:", { limits: d1Limits })
     sqlite.exec("PRAGMA foreign_keys = ON")
     for (const statement of createStatements(schema)) {
       sqlite.exec(statement)

@@ -44,10 +44,14 @@ const adapter = createDatabaseAdapter({
   ```
 
   `path` is a key at the top of the JSON, and its text, numbers and booleans are compared with `eq` or `in`. They keep
-  their types, so `1` isn't `"1"` or `true`. However many other rows match, each row is returned once. Rows that point
-  here, with `from`, are found first, so compare a field that has an index. When very many of them can match, such as
-  every task a busy person ever had, add `isMany: true`. Each row that the other conditions find is checked for one
-  then.
+  their types, so `1` isn't `"1"` or `true`. However many other rows match, each row is returned once.
+
+  Rows that point here, with `from`, are found first when an index of the feature's schema has them by one of the
+  conditions. So is the row that this one points to when it's asked for by what it belongs to, such as the tasks of a
+  project. Otherwise each row that the other conditions find is checked. Say so when you know better. With
+  `isMany: true` each row is checked, for when very many match, such as every task a busy person ever had. With
+  `isMany: false` they're found first, for when there are only a few. MySQL gets hints to keep to this, which name the
+  indexes of your Drizzle tables, so keep those in the tables that you pass.
 
 - `anyOf` is a condition with several lists, of which at least one has to match, such as
   `{ anyOf: [[isOpen], [isClosed, isMine]] }`. It works in every `where`, also in a write or on another row. Use
@@ -55,7 +59,8 @@ const adapter = createDatabaseAdapter({
 - `matchAny` finds rows that match `where` and any of several lists, such as what someone made or was asked to do. Each
   list is a query of its own in a `UNION`, so it can use its own index. A sort and a `limit` let each stop early. On
   SQLite, a query that's longer than D1 takes, which is 100 KB, is split into several. One with more values than D1's
-  100 has the shortest of them written into it.
+  100 has the shortest of them written into it. Lists of conditions can be of any length, though D1 only takes 100
+  levels of them.
 - `distinct` keeps the first row for each value of a field, in the order of `sortBy`, such as the newest comment of each
   thread. It leaves out a row when one before it has the same value and matches too, so give that field an index. On
   MySQL, a hint keeps it from starting with the conditions on other rows, which can match far more.

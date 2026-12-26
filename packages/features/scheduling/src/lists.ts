@@ -1,9 +1,10 @@
 // The lists. Each is one query for everything the caller can see: their own, what they host, and what the app's rule
 // lets through. So the database never gives a row that has to be left out.
-import type { Where } from "better-apps"
+import type { RelatedWhere, Where } from "better-apps"
 import {
   canBookEvent,
   eventViewer,
+  inOrgOf,
   modelOf,
   ownPlacesIn,
   showBooking,
@@ -12,7 +13,8 @@ import {
   waysToSee,
   withSeries,
   type SeenRows,
-  type ShownBooking
+  type ShownBooking,
+  type WaysIn
 } from "./access.js"
 import { withoutUndefined, type Config } from "./config.js"
 import { canCreateEvent } from "./createEvent.js"
@@ -25,6 +27,7 @@ import { isWhole, loadAround, loadListed, notRunOut, partOfIt, peopleIn, readDir
 import { minute } from "./localTime.js"
 import type { BookingStatus, EventSeries, EventStatus, ScheduledEvent, Viewer } from "./records.js"
 import {
+  attendeeModel,
   eventModel,
   eventTypeModel,
   resourceModel,
@@ -73,8 +76,8 @@ type Finding<Row> = {
   starts?: readonly Where[]
   /** What the list has once, however many rows are about it. */
   distinct?: keyof Row & string
-  /** Ways of which every row matches one. Each finds its rows by an index, for whoever sees a whole organization's. */
-  split?: readonly Where[][] | undefined
+  /** Ways to find the rows by an index, of which every row matches one. */
+  waysIn?: WaysIn | undefined
   /** Whether what's near is looked at first, since there can be far more than a page further away. */
   isNearFirst?: boolean
 }
@@ -97,16 +100,17 @@ function whereNear({ from, to, direction }: ListInput, after: Date | undefined, 
 async function findPage<Row extends { id: string }>(
   engine: Engine,
   rows: SeenRows,
-  { time, starts = [], distinct, split, isNearFirst = false }: Finding<Row>,
+  { time, starts = [], distinct, waysIn, isNearFirst = false }: Finding<Row>,
   input: ListInput,
   where: Where[]
 ): Promise<{ page: Row[]; cursor: string | null }> {
-  const { orgId, mine, cursor, limit, direction = "asc", seriesId } = input
+  const { orgId, mine, cursor, limit, direction = "asc", seriesId, eventTypeId } = input
   const after = cursor === undefined ? undefined : decodeCursor(cursor)
   const isNamed = seriesId !== undefined || ("eventId" in input && input.eventId !== undefined)
-  const waysWith = await waysToSee(engine, rows, { orgId, isMine: mine, isNamed })
+  const hasEventType = eventTypeId === undefined ? input.hasEventType : true
+  const waysWith = await waysToSee(engine, rows, { orgId, isMine: mine, isNamed, hasEventType })
   const find = async (times: readonly Where[]) => {
-    const matchAny = waysWith(times, isNamed ? undefined : split)
+    const matchAny = waysWith(times, waysIn)
     return matchAny.length === 0
       ? []
       : engine.db.findMany<Row>({
@@ -236,7 +240,16 @@ export async function listSeries(config: Config, context: Context, asked: Parsed
   return { series: shown.map(({ series, viewer }) => ({ ...series, viewer })), cursor }
 }
 
-const ofBooking = (...matches: Where[]): Where => ({ field: "bookingId", matches })
+const ofBooking = (...matches: Where[]): RelatedWhere => ({ field: "bookingId", matches })
+
+/** A booking for a series as a whole. */
+const isForWhole: Where = { field: "seriesId", operator: "ne", value: null }
+
+/** Finds the other rows first, since few match. */
+const areFew = (where: RelatedWhere): Where => ({ ...where, isMany: false })
+
+/** Looks up the other row of each one, since very many match. */
+const areMany = (where: RelatedWhere): Where => ({ ...where, isMany: true })
 
 /** What a status goes by besides the one that's saved: the event, or in a series as a whole the series. */
 type Around = {
@@ -285,22 +298,80 @@ async function areWhole({ db }: Engine, seriesId: ListInput["seriesId"]): Promis
 }
 
 /**
+ * The ways to find the places with one of some statuses, in some series when they're named. Few have another one than
+ * `confirmed`, so an index finds those. A confirmed place is off when its event is, or once nobody answered the request
+ * that it came along to. Whoever is in a series as a whole has what their booking says, or nothing when the series is
+ * off.
+ */
+function waysToFind(asked: readonly BookingStatus[], seriesIds: readonly string[] | undefined, now: Date): WaysIn {
+  const isConfirmed: Where = { field: "status", value: "confirmed" }
+  const saved = unique<BookingStatus>([
+    ...asked,
+    ...(asked.includes("declined") ? (["pending"] as const) : []),
+    ...(asked.includes("cancelled") ? partOfIt.filter((one) => one !== "confirmed") : [])
+  ])
+  const isOff: Where = { field: "status", value: "cancelled" }
+  const isOneOf = (field: "id" | "seriesId"): Where[] =>
+    seriesIds ? [{ field, operator: "in", value: seriesIds }] : []
+  return (orgId) => {
+    const inOrg: Where = { field: "orgId", value: orgId }
+    const onDate = (...matches: Where[]) => ofEvent(inOrg, ...isOneOf("seriesId"), ...matches)
+    const inWhole = (booking: Where, ...series: Where[]) =>
+      areFew(ofBooking(areFew({ field: "seriesId", matches: [inOrg, ...isOneOf("id"), ...series] }), booking))
+    const isUnanswered: Where = {
+      from: attendeeModel,
+      field: "eventId",
+      matches: [inOrg, { field: "status", value: "pending" }, { field: "answerBy", operator: "lte", value: now }]
+    }
+    return [
+      // One for each status, since an index has the places with one of them in the order that they start.
+      ...saved.map((value): Where[] => [seriesIds ? onDate() : inOrg, { field: "status", value }]),
+      [inWhole({ field: "status", operator: "in", value: saved })],
+      ...(asked.includes("cancelled")
+        ? [[isConfirmed, areFew(onDate(isOff))], [isConfirmed, onDate(isUnanswered)], [inWhole(isConfirmed, isOff)]]
+        : [])
+    ]
+  }
+}
+
+/** The ways to find what was booked from an event type. An organization has few of those, and can have few bookings. */
+const waysByType: WaysIn = (orgId) => {
+  const inOrg: Where = { field: "orgId", value: orgId }
+  return [[ofEvent(inOrg, areFew({ field: "eventTypeId", matches: [inOrg] }))]]
+}
+
+/**
+ * The ways to find the bookings that match. Someone has one for many dates, so the bookings with a date at that time are
+ * found first, by an index alone, and each is looked at once.
+ */
+const waysByBooking =
+  (matches: readonly Where[]): WaysIn =>
+  (orgId, starts) => {
+    const inOrg: Where = { field: "orgId", value: orgId }
+    return [
+      [inOrgOf(orgId), ofBooking(...matches, { from: attendeeModel, field: "bookingId", matches: [inOrg, ...starts] })]
+    ]
+  }
+
+/**
  * Finds the bookings with a date of one of these statuses, in some series when they're named. For a series as a whole,
  * the booking says it, whatever happened to one of the dates.
  */
 async function whereStatus(
   engine: Engine,
   { status, seriesId }: Pick<Parsed<"listBookings">, "status" | "seriesId">
-): Promise<{ where: Where[]; split?: Where[][] }> {
+): Promise<{ where: Where[]; waysIn?: WaysIn }> {
   const { now } = engine
-  const inSeries = whereOf(withoutUndefined({ seriesId }), "place") ?? []
+  const ofSeries: Where[] =
+    seriesId === undefined ? [] : [{ field: "seriesId", operator: "in", value: asList(seriesId) }]
+  const inSeries = ofSeries.length > 0 ? [ofEvent(...ofSeries)] : []
   if (status === undefined) {
     return { where: inSeries }
   }
   const asWhole = waysToShow(status, { isOn: seriesIs("scheduled"), isOff: seriesIs("cancelled") }, now)
   if (seriesId !== undefined && (await areWhole(engine, seriesId))) {
     // The bookings are found first, since they're far fewer than everyone on each date.
-    return { where: [ofBooking({ field: "seriesId", operator: "in", value: asList(seriesId) }, { anyOf: asWhole })] }
+    return { where: [ofBooking(...ofSeries, { anyOf: asWhole })] }
   }
   const byDate = waysToShow(
     status,
@@ -315,24 +386,16 @@ async function whereStatus(
     },
     now
   )
-  const isInSeries: Where = { field: "seriesId", operator: "ne", value: null }
-  const where: Where[] = [
-    ...inSeries,
-    {
-      anyOf: [
-        [{ anyOf: byDate }, ofBooking({ field: "seriesId", value: null })],
-        [ofBooking(isInSeries, { anyOf: asWhole })]
-      ]
-    }
-  ]
-  if (status.includes("cancelled") || status.includes("confirmed")) {
-    return { where }
+  const isShown: Where = {
+    anyOf: [
+      [{ anyOf: byDate }, ofBooking({ field: "seriesId", value: null })],
+      [ofBooking(isForWhole, { anyOf: asWhole })]
+    ]
   }
-  // Few places have one of the other statuses, so an index finds those fast. Everyone in a series as a whole has their
-  // booking's status on its dates ahead, and keeps what they had on the others.
-  const saved = status.includes("declined") ? unique<BookingStatus>([...status, "pending"]) : status
-  const isAhead: Where[] = [{ field: "status", operator: "in", value: saved }]
-  return { where, split: [isAhead, [{ field: "startTime", operator: "lte", value: now }, ofBooking(isInSeries)]] }
+  return status.includes("confirmed")
+    ? { where: [...inSeries, isShown] }
+    : // Each way starts from the dates that it's about, and not from every date.
+      { where: [...inSeries.map(areMany), isShown], waysIn: waysToFind(status, seriesId && asList(seriesId), now) }
 }
 
 export type BookingPage = { bookings: ShownBooking[]; cursor: string | null }
@@ -349,12 +412,21 @@ export async function listBookings(
   const input = await withOrgOfNamed(engine, asked)
   const { search, status, answer, updatedAfter, eventId, additionalFields, mine } = input
   const { seriesId, ...others } = filterOf(input)
-  const filters = whereOf({ ...others, ...withoutUndefined({ additionalFields }) }, "place")
-  if (!filters || [status, answer, seriesId].some((some) => Array.isArray(some) && some.length === 0)) {
+  const filters = whereOf(others, "place")
+  const answers = whereOf(withoutUndefined({ additionalFields }), "place")
+  if (!filters || !answers || [status, answer, seriesId].some((some) => Array.isArray(some) && some.length === 0)) {
     return { bookings: [], cursor: null }
   }
   const { starts, ends } = whereTime(input, engine.now)
-  const { where, split } = await whereStatus(engine, input)
+  const { where, waysIn } = await whereStatus(engine, input)
+  const aboutBooking = [
+    ...answers.flatMap(({ matches = [] }) => matches),
+    ...(search === undefined ? [] : containsIn(["name", "email"], search))
+  ]
+  const byType = input.hasEventType ? waysByType : undefined
+  const byWhat = aboutBooking.length > 0 ? waysByBooking(aboutBooking) : byType
+  // Someone's own, a host's, or those of a series or an event type are few enough to look at each.
+  const isAboutAll = Object.keys(filterOf(input)).every((name) => name === "hasEventType")
   const { page, cursor } = await findPage<AttendeeRow>(
     engine,
     "place",
@@ -362,7 +434,7 @@ export async function listBookings(
       time: "startTime",
       starts,
       distinct: "bookingId",
-      split,
+      waysIn: eventId === undefined ? (waysIn ?? (isAboutAll ? byWhat : undefined)) : undefined,
       // Few places are someone's own, on one date, or found by a name.
       isNearFirst: !mine && eventId === undefined && search === undefined
     },
@@ -375,7 +447,7 @@ export async function listBookings(
       ...(answer ? [whereAnswer(answer)] : []),
       ...filters,
       ...(updatedAfter ? [{ field: "updatedAt", operator: "gt" as const, value: updatedAfter }] : []),
-      ...(search ? [{ field: "bookingId", matches: containsIn(["name", "email"], search) }] : [])
+      ...(aboutBooking.length > 0 ? [ofBooking(...aboutBooking)] : [])
     ]
   )
   const loaded = (await loadListed(engine, page, { isLatestFirst: input.direction === "desc" }))

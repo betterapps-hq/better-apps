@@ -30,12 +30,15 @@ export type ColumnWhere = { connector: "AND" | "OR" } & (
       mode: "sensitive" | "insensitive"
       /** Whether the column references a row, so its values say what a row belongs to. */
       isReference?: boolean
+      /** Whether an index starts with the column, so its values find rows without reading the others. */
+      isIndexed?: boolean
     }
   /** On a value inside a JSON column. Any of the `values` matches. */
   | { type: "json"; column: string; path: string; values: readonly JsonScalar[] }
   /**
    * On a row of another table, whose `relatedColumn` has the same value as `column`. With `isPointedTo`, that's a row
-   * that references this one, and otherwise the one that this row references. With `isMany`, very many can match.
+   * that references this one, and otherwise the one that this row references. `isMany` says whether very many can match,
+   * when that's known. `isIndexed` says whether an index starts with the `relatedColumn`.
    */
   | {
       type: "related"
@@ -43,7 +46,8 @@ export type ColumnWhere = { connector: "AND" | "OR" } & (
       table: string
       relatedColumn: string
       isPointedTo: boolean
-      isMany: boolean
+      isMany: boolean | undefined
+      isIndexed: boolean
       where: ColumnWhere[]
     }
   /** Lists of conditions, of which at least one has to match. */
@@ -218,6 +222,13 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
 
     const getColumn = (name: string, field: FieldAttribute) => field.fieldName ?? name
 
+    /** Whether an index of the table starts with a field. */
+    const isIndexed = (modelKey: string, name: string, { index, unique }: FieldAttribute) =>
+      name === "id" ||
+      index === true ||
+      unique === true ||
+      schema[modelKey]!.indexes?.some(({ fields }) => fields[0] === name) === true
+
     function toStorage(table: string, column: string, field: FieldAttribute, value: unknown): unknown {
       let result = value
       if (field.type === "json" && !config.supportsJSON && result !== null && typeof result === "object") {
@@ -342,7 +353,7 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
 
     function toRelatedWhere(
       modelKey: string,
-      { field: fieldName, from, isMany = false, ...condition }: RelatedWhere
+      { field: fieldName, from, isMany, ...condition }: RelatedWhere
     ): ColumnWhere {
       const { matches, connector = "AND" } = condition
       const owner = from === undefined ? modelKey : getModelKey(from)
@@ -363,6 +374,7 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         relatedColumn: from === undefined ? pointedTo : pointing,
         isPointedTo: from !== undefined,
         isMany,
+        isIndexed: from === undefined || isIndexed(owner, name, field),
         where: toWhere(other, matches)
       }
     }
@@ -383,16 +395,16 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
         const { field: fieldName, value, operator = "eq", connector = "AND", mode = "sensitive" } = item
         const [name, field] = getField(modelKey, fieldName)
         const column = getColumn(name, field)
-        const isReference = field.references !== undefined
+        const about = { isReference: field.references !== undefined, isIndexed: isIndexed(modelKey, name, field) }
         const convert = (one: unknown) => toStorage(table, column, field, coerce(field, one))
         if (operator === "in" || operator === "not_in") {
           if (!Array.isArray(value)) {
             throw new Error(`The "${operator}" operator on "${fieldName}" needs a list of values.`)
           }
           const values = (value as readonly unknown[]).map(convert)
-          return { type: "field", column, operator, connector, mode, value: values, isReference }
+          return { type: "field", column, operator, connector, mode, value: values, ...about }
         }
-        return { type: "field", column, operator, connector, mode, value: convert(value), isReference }
+        return { type: "field", column, operator, connector, mode, value: convert(value), ...about }
       })
     }
 

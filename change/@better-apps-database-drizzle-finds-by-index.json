@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Conditions on other rows are found first only when an index finds them, and SQLite and D1 keep to the better index without statistics",
+  "packageName": "@better-apps/database-drizzle",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

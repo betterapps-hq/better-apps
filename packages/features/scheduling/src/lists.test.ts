@@ -335,6 +335,39 @@ describe("listEvents", () => {
     expect(await partsFor("maya")).toBeGreaterThan(1)
   })
 
+  it.skipIf(!isSqlite)("starts from the few that match, and not from everything an organization has", async () => {
+    const test = setup({ canView: () => true, canViewBooking: ({ actor }) => actor.roles.includes("admin") })
+    const { id: eventTypeId } = await openForBooking(test)
+    await test.api.book({ eventTypeId, startTime: dayAt(5), ...visitor }, guest)
+    const whole = { title: "Epee", ...mondays, bookedAsWhole: true, isPublic: true, requiresConfirmation: true }
+    const seriesId = (await test.api.createEvent(whole, test.as("maya"))).seriesId!
+    await test.api.book({ seriesId, name: "Bo", email: "bo@client.test" }, guest)
+    await test.forget()
+    const plansFor = async (input: object, found: number) => {
+      const plans = await plansOf(test.database, async () => {
+        const { bookings } = await test.api.listBookings({ orgId: "acme", ...input }, test.as("ada"))
+        expect([input, bookings.length]).toEqual([input, found])
+      })
+      // The first few read what the caller can see.
+      return plans.filter((plan) => plan.includes("USE TEMP B-TREE FOR ORDER BY")).join(", ")
+    }
+    const asked: [object, number][] = [
+      [{ status: "pending" }, 1],
+      [{ status: "declined" }, 0],
+      [{ status: "cancelled" }, 0],
+      [{ status: ["declined", "waitlisted", "offered"] }, 0],
+      [{ status: "pending", seriesId }, 1],
+      [{ search: "bo" }, 1]
+    ]
+    for (const [input, found] of asked) {
+      const plans = await plansFor(input, found)
+      expect([input, /SCAN (eventAttendee|scheduledEvent|booking)\b(?! USING)/.exec(plans)]).toEqual([input, null])
+      // Everyone's places at that time are only read by an index that says whose booking each is.
+      const isRead = /(?<!COVERING )INDEX eventAttendee_orgId_startTime_bookingId_idx/.exec(plans)
+      expect([input, isRead]).toEqual([input, null])
+    }
+  })
+
   it("shows someone who can see every booking what they host or are in besides those", async () => {
     const test = setup({ canView: () => false, canViewBooking: () => true })
     const { id: eventTypeId } = await openForBooking(test)
@@ -493,6 +526,22 @@ describe("a list about something that's named", () => {
 })
 
 describe("appointments and what hosts made", () => {
+  it("each go by their own rule, which isn't asked about the other kind", async () => {
+    const asked: string[] = []
+    const test = setup({
+      canView: ({ type }) => asked.push(`canView ${type}`) === 0,
+      canViewBooking: () => asked.push("canViewBooking") === 0
+    })
+    const about = async (input: object) => {
+      asked.length = 0
+      await test.api.listEvents(input, test.as("maya"))
+      return [...asked].sort()
+    }
+    expect(await about({})).toEqual(["canView event", "canViewBooking"])
+    expect(await about({ hasEventType: true })).toEqual(["canViewBooking"])
+    expect(await about({ hasEventType: false })).toEqual(["canView event"])
+  })
+
   it("are found apart, in every list and by the app's own rule", async () => {
     const test = setup({ canViewBooking: ({ actor }) => actor.roles.includes("desk") && [{ hasEventType: false }] })
     const maya = test.as("maya")
@@ -517,6 +566,12 @@ describe("appointments and what hosts made", () => {
     expect(all).toEqual(booked.map((own, index) => own + made[index]!))
     expect(await count({ hasEventType: true, seriesId })).toEqual([0, 0, 0])
     expect(await count({ hasEventType: false, eventTypeId })).toEqual([0, 0, 0])
+    // A visitor sees none of the appointments, and what's public of the others.
+    const events = async (input: object) =>
+      (await test.api.listEvents({ orgId: "acme", ...input }, guest)).events.length
+    expect([await events({}), await events({ hasEventType: true }), await events({ hasEventType: false })]).toEqual([
+      4, 0, 4
+    ])
     // Someone at the desk sees who's in what the hosts made, and none of the appointments.
     expect((await test.api.listBookings({}, test.as("priya"))).bookings).toHaveLength(2)
   })
