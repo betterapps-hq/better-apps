@@ -2,6 +2,27 @@
   "name": "@better-apps/database-drizzle",
   "entries": [
     {
+      "date": "Sat, 26 Dec 2026 01:06:28 GMT",
+      "version": "0.10.1",
+      "tag": "@better-apps/database-drizzle_v0.10.1",
+      "comments": {
+        "patch": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "12a13483c0961643d26b83e50f5f3a219aec3144",
+            "comment": "A write runs again when PostgreSQL or MySQL ended it so that another one could go on, instead of failing with a deadlock"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump better-apps to v0.10.1",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 26 Dec 2026 00:31:45 GMT",
       "version": "0.10.0",
       "tag": "@better-apps/database-drizzle_v0.10.0",

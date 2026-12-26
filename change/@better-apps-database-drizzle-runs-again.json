@@ -1,7 +1,0 @@
-{
-  "type": "patch",
-  "comment": "A write runs again when PostgreSQL or MySQL ended it so that another one could go on, instead of failing with a deadlock",
-  "packageName": "@better-apps/database-drizzle",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
