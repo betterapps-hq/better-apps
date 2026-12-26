@@ -7,7 +7,8 @@ webhooks sends to a queue, and what a new kind of queue needs.
 What comes _in_ can go to a queue too: to the app's own or to a customer's. [Receiving](receiving.md#to-a-queue) has
 that.
 
-Cloudflare Queues comes first. [Amazon SQS and Azure Service Bus](#later) come later, in the same place.
+Cloudflare Queues comes first. [Amazon SQS and Azure Service Bus](#amazon-sqs-and-azure-service-bus) follow before the
+launch, in the same place.
 
 ## Turning it on
 
@@ -176,9 +177,9 @@ export type QueueAdapter<Input extends { type: string } = { type: string }> = {
 - **It's in `@better-apps/webhooks` and not in core**, as attachments has the type for storage and domains the one for
   hostnames. Core needs nothing for it.
 
-## Later
+## Amazon SQS and Azure Service Bus
 
-Two more, each a package of its own that fills in the same type:
+These follow the first version, before the launch. Each is a package of its own that fills in the same type:
 
 - **Amazon SQS.** The customer makes a role that may only write to one queue and that the app's AWS account can use,
   with an external ID that's the same for all of that organization's queues. That's what AWS advises for a service with

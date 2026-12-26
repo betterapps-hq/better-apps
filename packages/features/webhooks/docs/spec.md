@@ -751,7 +751,6 @@ off with Svix or Outpost.
 
 **Later, when someone needs it:**
 
-- [Amazon SQS and Azure Service Bus](queues.md#later).
 - A description of each event's data for programs, such as the `webhooks` part of OpenAPI. What's generated for the
   calls could have it too, once somebody asks. Until then people have the examples, and the app's own developers have
   the types.
@@ -813,6 +812,8 @@ for the developer docs: one sentence for each, and the [errors](api.md#errors) i
 6. **Receiving for the app's own services.** Sources, their log, "Handle again" and handing events on, with the hooks.
 7. **Customers' connections.** Their table, secrets, calls and hooks, and a part of the settings page.
 8. **Queues.** The columns a queue needs, the calls and the hooks for it, and `@better-apps/queue-cloudflare`.
+9. **[Amazon SQS and Azure Service Bus](queues.md#amazon-sqs-and-azure-service-bus)**, each a package of its own. They
+   follow the first version, before the launch.
 
 Receiving needs only parts 1 and 3, so it can also come before the browser part.
 

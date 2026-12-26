@@ -1,9 +1,9 @@
 # What the features' events still need
 
 Customers will build on the features' events, so each one has to be there, go to the right organization, and say what
-happened. Every action, server call and timer of the ten features was followed in the source to see which event it
-sends. This page has what came out. All of it is part of the [build](spec.md#build-order). Nothing of it is built yet,
-and this page goes away once it is.
+happened. Every action, server call and timer of the features was followed in the source to see which event it sends.
+This page has what came out. All of it is part of the [build](spec.md#build-order). Nothing of it is built yet, and this
+page goes away once it is.
 
 Reactions, anchors, mentions and presence need nothing here. No feature declares an event that it never sends.
 
