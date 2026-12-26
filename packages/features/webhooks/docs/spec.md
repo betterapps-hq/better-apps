@@ -17,6 +17,7 @@ judge went through it, and what they found is fixed here.
 | [Options](options.md)     | Everything an app can set                                             |
 | [Queues](queues.md)       | A customer's own queue, and what a new kind of queue needs            |
 | [Receiving](receiving.md) | What the other side has to do, which an app can show to its customers |
+| [Events](events.md)       | What the other features' events still need before they go outside     |
 
 ## In brief
 
@@ -24,8 +25,8 @@ judge went through it, and what they found is fixed here.
   and chooses the events. The app can have destinations too, which hear from every organization.
 - **It already knows the events.** Each feature says which of its events can leave the app, so `booking.confirmed` and
   `comment.created` can be chosen as soon as scheduling and comments are on. An app's own events join in the same way.
-- **Nothing is lost.** An event is saved in the same write as the change it's about. When a receiver is down, what's
-  meant for it waits, for days if it has to.
+- **A receiver can be down for days.** Every event is saved before it's sent, and what's meant for a receiver waits
+  until it's back.
 - **A slow or broken receiver only holds up itself.**
 - **Every request is signed**, the way [Standard Webhooks](https://www.standardwebhooks.com) describes, so a receiver
   can check it with one function, in any language.
@@ -147,7 +148,8 @@ setInterval(() => app.deliverEvents().catch(console.error), 60_000)
 
 1. A feature is about to save a change with its event. Webhooks looks up whether a destination of that organization
    chose it, with one small query. When none did, nothing is saved for it.
-2. Otherwise the change and the event are saved together, as [core](#what-core-needs) does today.
+2. Otherwise the event is saved with the change, as [core](#what-core-needs) does today. So neither happens without the
+   other. A few events are [saved right after it](events.md#saved-right-after-the-change) instead.
 3. After the page has its answer, webhooks saves the event once, and a delivery for each destination that chose it.
 4. The first tries start right away. So a slow receiver never slows down the app.
 5. What didn't arrive waits for its [next try](#when-a-receiver-doesnt-answer), which the scheduled job makes.
@@ -167,23 +169,25 @@ webhooks.
 What somebody did can leave the app, and so can what happened by itself, such as a deadline that passed. The features'
 own timers and clean-up stay inside, and nobody can choose them.
 
-| Feature     | Events that can be chosen                                                                                                                                                            |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Scheduling  | `booking.requested`, `booking.confirmed`, `booking.declined`, `booking.cancelled`, `booking.updated`, `booking.rescheduled`, `booking.rescheduleRequested`                           |
-|             | `waitlist.joined`, `waitlist.offered`, `waitlist.expired`, `attendee.invited`, `attendee.answered`, `attendance.marked`                                                              |
-|             | `event.created`, `event.updated`, `event.rescheduled`, `event.cancelled`, `event.reminder`                                                                                           |
-|             | `series.created`, `series.extended`, `series.updated`, `series.rescheduled`, `series.cancelled`, `eventType.created`, `eventType.updated`                                            |
-| Approvals   | `run.started`, `run.updated`, `run.approved`, `run.rejected`, `run.cancelled`, `run.lapsing`, `run.lapsed`, `run.extended`, `run.blocked`                                            |
-|             | `step.opened`, `step.dueSoon`, `step.overdue`, `step.ended`, `response.recorded`, `response.retracted`, `assignment.added`, `assignment.removed`, `assignment.reminded`              |
-|             | `flow.created`, `flow.updated`, `flow.removed`                                                                                                                                       |
-| Comments    | `thread.created`, `thread.updated`, `thread.resolved`, `thread.reopened`, `thread.anchorUpdated`, `thread.moved`, `thread.deleted`                                                   |
-|             | `comment.created`, `comment.edited`, `comment.deleted`, `comment.mentioned`                                                                                                          |
-| Attachments | `file.uploaded`, `file.deleted`, `attachment.added`, `attachment.removed`, `attachments.reordered`                                                                                   |
-| Reactions   | `reaction.added`, `reaction.removed`                                                                                                                                                 |
-| Domains     | `domain.added`, `domain.verified`, `domain.status.changed`, `domain.removed`, `domain.primary.changed`                                                                               |
-| Short links | `link.created`, `link.updated`, `link.removed`, `link.milestone`, `link.expired`, `link.granted`, `link.notFound`, and `link.clicked` when the app [offers it](options.md#isoffered) |
-| The app     | [Its own](#an-apps-own-events)                                                                                                                                                       |
+| Feature     | Events that can be chosen                                                                                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Scheduling  | `booking.requested`, `booking.confirmed`, `booking.declined`, `booking.cancelled`, `booking.updated`, `booking.rescheduled`, `booking.rescheduleRequested`                                 |
+|             | `waitlist.joined`, `waitlist.offered`, `waitlist.expired`, `attendee.invited`, `attendee.answered`, `attendance.marked`                                                                    |
+|             | `event.created`, `event.updated`, `event.rescheduled`, `event.cancelled`, `event.reminder`                                                                                                 |
+|             | `series.created`, `series.extended`, `series.updated`, `series.rescheduled`, `series.cancelled`, `eventType.created`, `eventType.updated`                                                  |
+| Approvals   | `run.started`, `run.updated`, `run.approved`, `run.rejected`, `run.cancelled`, `run.lapsing`, `run.lapsed`, `run.extended`, `run.blocked`, `run.unblocked`, `run.moved`                    |
+|             | `step.opened`, `step.dueSoon`, `step.overdue`, `step.overridden`, `step.ended`, `response.recorded`, `response.retracted`, `assignment.added`, `assignment.removed`, `assignment.reminded` |
+|             | `flow.created`, `flow.updated`, `flow.removed`                                                                                                                                             |
+| Comments    | `thread.created`, `thread.updated`, `thread.resolved`, `thread.reopened`, `thread.anchorUpdated`, `thread.moved`, `thread.deleted`                                                         |
+|             | `comment.created`, `comment.edited`, `comment.deleted`, `comment.mentioned`                                                                                                                |
+| Attachments | `file.uploaded`, `file.deleted`, `attachment.added`, `attachment.removed`, `attachments.reordered`                                                                                         |
+| Reactions   | `reaction.added`, `reaction.removed`                                                                                                                                                       |
+| Domains     | `domain.added`, `domain.verified`, `domain.status.changed`, `domain.removed`, `domain.primary.changed`, `domain.certificate.renewalFailed`                                                 |
+| Short links | `link.created`, `link.updated`, `link.removed`, `link.milestone`, `link.expired`, `link.notFound`, and `link.clicked` when the app [offers it](options.md#isoffered)                       |
+| The app     | [Its own](#an-apps-own-events)                                                                                                                                                             |
 
+- **Four of these don't exist yet**: `run.unblocked`, `run.moved`, `step.overridden` and
+  `domain.certificate.renewalFailed`. [Events](events.md) has them, and what else the features' events need.
 - **A destination names its events, or takes all of them with `["*"]`.** All means also those of a feature that's added
   later, and never one that `isOffered` leaves out.
 - **`link.clicked` can't be chosen by default.** Otherwise anybody could open a link a million times and make the app
@@ -192,29 +196,33 @@ own timers and clean-up stay inside, and nobody can choose them.
   the error says which. In scheduling, `event.cancelled` is about an event in a calendar.
 - **A person's hours aren't in the list.** `schedule.updated` is about a person, who can be in several organizations, so
   it doesn't belong to one.
-- **Anchors and presence have no events of their own**, so there's nothing to choose.
+- **A host who can't make it and asks to move** sends only `booking.rescheduleRequested`, with `answer: "no"`, although
+  the time is free again. So a system that wants to know about every cancelled booking chooses that one too.
+- **Anchors, mentions and presence have no events of their own**, so there's nothing to choose. A mention in a comment
+  is `comment.mentioned`.
 
 ### Restricted events
 
 Some records can only be seen by a few people. Nothing about those leaves the app, whatever a destination chose:
 
-| Feature     | Restricted                                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------------------------------ |
-| Comments    | Everything in a thread that only some people see, such as one for staff                                            |
-| Attachments | A file on such a thread, a file that isn't the organization's own, such as a draft, and a clean-up of many at once |
-| Reactions   | One in such a thread, one whose people are hidden, and a clean-up of many at once                                  |
-| Approvals   | Those about such a thread. In an app with `canSeeStep`: steps, responses and assignments                           |
-|             | In a closed vote: the reminders that name who hasn't voted                                                         |
-| Short links | Every link that lets people see a record, also one that's off or asks them to sign in                              |
-| The app     | What the app says is, for its events and for its own records                                                       |
+| Feature     | Restricted                                                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Comments    | Everything in a thread that only some people see, such as one for staff                                                                    |
+| Attachments | A file on such a thread, a file that isn't the organization's own, such as a draft, and what goes with a record or a person that's removed |
+| Reactions   | One in such a thread, one whose people are hidden, and what goes with a record or a person that's removed                                  |
+| Approvals   | Those about such a thread. In an app with `canSeeStep`: steps, responses and assignments                                                   |
+|             | In a closed vote: the reminders that name who hasn't voted                                                                                 |
+| Short links | Every link that lets people see a record, also one that's off or asks them to sign in. So `link.granted` can't be chosen                   |
+| The app     | What the app says is, for its events and for its own records                                                                               |
 
 - **Nobody can turn this off.** An app that does want its own system to know about staff threads listens to the event in
   its own code.
 - **Everything else goes to every destination of the organization that chose it**, also when some of its people can't
   see that record. The app's [`canReceive`](options.md#canreceive) can leave out more, such as an invoice about
   salaries.
-- **Some fields never leave**: the old text of a comment that was edited or deleted, and which organization a thread
-  came from. Somebody who pastes a password in a comment and deletes it shouldn't send it out by doing so.
+- **When a thread changes to one for staff, nothing says so.** What was sent before that stays with the customer.
+- **Some fields never leave**: the old text of a comment that was edited or deleted, and which organization a thread or
+  an approval came from. Somebody who pastes a password in a comment and deletes it shouldn't send it out by doing so.
 
 ### An app's own events
 
@@ -260,8 +268,8 @@ Webhook-Signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 
 - **`id` is the same in every try**, and for every destination that gets the event.
 - **`timestamp` is when it happened.** The `Webhook-Timestamp` is when this try was signed.
-- **`author` is who did it**, or `null`. A receiver that writes back to the app can skip what it did itself, so two
-  systems don't keep answering each other.
+- **`author` is who did it**, or `null` when nobody did, such as when a deadline passed. A receiver that writes back to
+  the app can skip what it did itself, so two systems don't keep answering each other.
 - **`data` is what the event holds for the app's own code**, with dates as text and without the fields that never leave.
   An app that promises its customers a shape of its own makes it in [`transform`](options.md#transform), so an update of
   a feature never changes what customers get.
@@ -453,7 +461,9 @@ would otherwise make the next one.
   logs go, and so do its events in the logs of destinations for all organizations.
 - **A person**: `removeUser({ userId })` takes their id off the destinations they added. The destinations stay, since
   they belong to the organization. Events that name the person go after `retentionDays`, and one that waits for a paused
-  destination can still be sent until then.
+  destination can still be sent until then. A customer's own copy is out of the app's reach. An app that has to tell
+  them sends an [event of its own](#an-apps-own-events), such as `person.removed`, since only the app knows that
+  somebody is removed everywhere.
 
 ## Load and failure
 
@@ -543,6 +553,7 @@ Five changes, each for any feature and not only for this one:
 
 Then each feature adds `getOrgId` to its [events](#which-events), and `isRestricted` where the table says so. Domains
 renames `primary.changed` to `domain.primary.changed`, since another system can't tell what "primary" means.
+[Events](events.md) has what else changes in the features.
 
 **A queue isn't used to do the sending.** Core's own table and a job every minute are enough for that, and they work on
 every platform.
@@ -608,18 +619,21 @@ Open, for the user:
 
 - Whether `encryptionKey` is required.
 - Whether queues are part of the first version.
+- Whether the features' events get what [Events](events.md) says they need.
 
 ## Build order
 
 Each part can be merged by itself:
 
-1. **Core, and the features' events.** The five changes above, with one or two lines for each event of the
+1. **Core, and who each event belongs to.** The five changes above, with one or two lines for each event of the
    [features](#which-events). Nothing changes for apps.
-2. **Destinations that get events.** The tables, the calls for destinations and secrets, sending from Node and Workers
+2. **The features' events.** What's [wrong, missing or unclear](events.md) in them today. Each feature can be a change
+   of its own, and they don't have to wait for webhooks.
+3. **Destinations that get events.** The tables, the calls for destinations and secrets, sending from Node and Workers
    with every check of an address, `verifyWebhook`, retries, pausing, removing and cleaning up.
-3. **The log.** Reading deliveries and attempts, "Send a test" and "Send again".
-4. **The browser.** The client, the hooks, and a settings page in the example app.
-5. **Queues.** The columns a queue needs, the calls and the hooks for it, and `@better-apps/queue-cloudflare`.
+4. **The log.** Reading deliveries and attempts, "Send a test" and "Send again".
+5. **The browser.** The client, the hooks, and a settings page in the example app.
+6. **Queues.** The columns a queue needs, the calls and the hooks for it, and `@better-apps/queue-cloudflare`.
 
 ## What was tested
 
@@ -646,6 +660,10 @@ A prototype ran in a copy of the repository and was thrown away.
   [Tables](tables.md#what-was-tested) has them.
 - **D1**, on Cloudflare's own runtime: an event nobody chose costs one query, also when a call has 100 of them. One that
   a destination chose adds 3 statements before the page has its answer, and 10 after it.
+- **Every call of the [API](api.md)** answered as its page says, with its status and `Location`. A queue's token was in
+  no answer, and in the database only encrypted.
+- **Replacing the `encryptionKey`.** With the old key gone too early, nothing was sent and no try was used up. Once it
+  was back, everything went out and was stored again with the new key.
 - **Workers can see their own compatibility flags**, so refusing to start without the flag works.
 - **Types**: the examples on these pages compile against the features and an app's own events, and
   [these mistakes](hooks.md#mistakes-the-compiler-catches) don't.

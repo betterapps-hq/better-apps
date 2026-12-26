@@ -20,7 +20,10 @@
 - [Uploading through attachments with UploadCN](../packages/integrations/uploadcn/README.md)
 - [Webhooks spec: sending an app's events to other systems, signed, retried and logged](../packages/features/webhooks/docs/spec.md),
   with its [calls](../packages/features/webhooks/docs/api.md), [hooks](../packages/features/webhooks/docs/hooks.md),
-  [options](../packages/features/webhooks/docs/options.md) and [tables](../packages/features/webhooks/docs/tables.md)
+  [options](../packages/features/webhooks/docs/options.md), [tables](../packages/features/webhooks/docs/tables.md),
+  [customers' queues](../packages/features/webhooks/docs/queues.md),
+  [receiving](../packages/features/webhooks/docs/receiving.md) and
+  [what the features' events need](../packages/features/webhooks/docs/events.md)
 - [Domains spec, with the one-time Cloudflare for SaaS setup](../packages/features/domains/docs/spec.md)
 - [Presence spec: who's on a record, cursors, selected text, typing and custom values](../packages/features/presence/docs/spec.md)
 - [The website: its pages, the Cloud waitlist, how to deploy it and how to add a feature page](../apps/website/README.md)

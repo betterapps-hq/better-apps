@@ -1,7 +1,28 @@
 # Webhooks hooks
 
-React hooks with no UI, for the page where an organization manages its endpoints. An app makes them once, from its own
-app's type:
+React hooks with no UI, for the page where an organization manages its destinations.
+
+## Setting them up
+
+The app's client has to know the paths of the [API](api.md), as with every feature that has one. TypeScript asks for
+them when they're missing:
+
+```tsx
+import { BetterAppsProvider } from "@better-apps/react"
+// src/client.tsx
+import { webhooksHttp } from "@better-apps/webhooks/http"
+import { createBetterAppsClient } from "better-apps/client"
+import type { ReactNode } from "react"
+import type { app } from "./server/app"
+
+const client = createBetterAppsClient<typeof app>({ http: { webhooks: webhooksHttp } })
+
+export function Providers({ children }: { children: ReactNode }) {
+  return <BetterAppsProvider client={client}>{children}</BetterAppsProvider>
+}
+```
+
+The hooks are made once, from the app's own type:
 
 ```ts
 // src/webhook-hooks.ts
@@ -9,8 +30,8 @@ import { createWebhookHooks } from "@better-apps/webhooks/react"
 import type { app } from "./server/app"
 
 export const {
-  useWebhookEndpoints,
-  useWebhookEndpoint,
+  useWebhookDestinations,
+  useWebhookDestination,
   useWebhookDeliveries,
   useWebhookDelivery,
   useWebhookEventTypes
@@ -21,38 +42,41 @@ export const {
 
 ## The hooks
 
-| Hook                                                                    | Reads                                                               | Does                                                         |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `useWebhookEndpoints({ status?, direction? })`                          | `endpoints`, a page at a time                                       | `create`, `update`, `remove`                                 |
-| `useWebhookEndpoint(endpointId)`                                        | `endpoint` and its `secrets`                                        | `update`, `remove`, `rollSecret`, `removeSecret`, `sendTest` |
-| `useWebhookDeliveries({ endpointId, status?, from?, to?, direction? })` | `deliveries`, a page at a time                                      | `resend`                                                     |
-| `useWebhookDelivery(deliveryId)`                                        | `delivery` with its `payload`, and its `attempts`, a page at a time | `resend`                                                     |
-| `useWebhookEventTypes()`                                                | `eventTypes`                                                        |                                                              |
+| Hook                                                                       | Reads                                                               | Does                                                           |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `useWebhookDestinations({ status?, direction? })`                          | `destinations`, a page at a time, and `canManage`                   | `create`, `update`, `remove`                                   |
+| `useWebhookDestination(destinationId)`                                     | `destination` and its `secrets`                                     | `update`, `remove`, `rotateSecret`, `removeSecret`, `sendTest` |
+| `useWebhookDeliveries({ destinationId, status?, from?, to?, direction? })` | `deliveries`, a page at a time                                      | `resend`                                                       |
+| `useWebhookDelivery(deliveryId)`                                           | `delivery` with its `payload`, and its `attempts`, a page at a time | `resend`                                                       |
+| `useWebhookEventTypes()`                                                   | `eventTypes`                                                        |                                                                |
 
 - **Reading** gives `state` (`idle`, `loading`, `ready` or `error`), `error`, `refresh` and `isRefreshing`. Lists add
-  `hasMore` and `loadMore`. Passing `null` waits, such as until someone picks an endpoint.
+  `hasMore` and `loadMore`. Passing `null` waits, such as until someone picks a destination.
+- **`canManage` says whether to show the page at all.** It's `null` until it's known. For someone who can't manage
+  destinations it's `false`, with an empty list and no error.
 - **Doing** takes what [its call](api.md#what-each-call-takes) takes, without the ids the hook was given. In a list, the
-  first argument is the one it's about, such as `update(endpoint, { status: "paused" })`. Each returns what changed, or
-  `null` when it was refused, with the reason in `writeError`. `remove` and `removeSecret` return `true` or `false`.
+  first argument is the one it's about, such as `update(destination, { status: "paused" })`.
+- **Each returns what changed, or `null` when it was refused**, with the reason in `writeError`. `remove` and
+  `removeSecret` return `true` or `false`. `sendTest` and `resend` return the `delivery` and the `attempt`.
 - **`isPending()` is true from the click until the answer**, and `isPending(id)` says it for one in a list. A test or
   "Send again" waits for the receiver, so that can take 15 seconds.
-- **A new secret is only in what `create` and `rollSecret` return.** The hooks don't keep it, so it's gone when the page
-  that shows it is closed.
+- **A new secret is only in what `create` and `rotateSecret` return.** The hooks don't keep it, so it's gone when the
+  page that shows it is closed.
 - **What was changed is loaded again everywhere.** After `sendTest`, the log on the same page has the test in it.
-- **Someone who can't manage endpoints gets `error.code` `FORBIDDEN`** from `useWebhookEndpoints`. A page can leave out
-  its menu item then.
 - **Nothing loads by itself.** A page that wants to see deliveries arrive calls `refresh`, such as every 10 seconds.
 
 ## Examples
 
-### Adding an endpoint
+`EventPicker` and `Time` in these are the app's own components.
+
+### Adding an address
 
 ```tsx
 import { useState } from "react"
-import { useWebhookEndpoints, useWebhookEventTypes } from "./webhook-hooks"
+import { useWebhookDestinations, useWebhookEventTypes } from "./webhook-hooks"
 
-export function AddEndpoint() {
-  const { create, isPending, writeError } = useWebhookEndpoints()
+export function AddDestination() {
+  const { create, isPending, writeError } = useWebhookDestinations()
   const { eventTypes } = useWebhookEventTypes()
   const [url, setUrl] = useState("")
   const [events, setEvents] = useState<typeof eventTypes>([])
@@ -60,7 +84,7 @@ export function AddEndpoint() {
 
   async function add() {
     const made = await create({ url, events: events.map(({ type }) => type) })
-    setSecret(made?.secret ?? null)
+    setSecret(made?.secret?.value ?? null)
   }
 
   if (secret) {
@@ -71,22 +95,26 @@ export function AddEndpoint() {
       <input aria-label="Address" type="url" value={url} onChange={(event) => setUrl(event.target.value)} />
       <EventPicker options={eventTypes} value={events} onChange={setEvents} />
       {writeError && <p role="alert">{writeError.message}</p>}
-      <button disabled={isPending()}>Add endpoint</button>
+      <button disabled={isPending()}>Add destination</button>
     </form>
   )
 }
 ```
 
-`EventPicker` is the app's own.
+For a [queue](queues.md), `create` takes a `queue` instead of a `url`. There's no secret to show then:
 
-### One endpoint, with a test
+```ts
+await create({ queue: { type: "cloudflareQueues", accountId, queueId, apiToken }, events: ["booking.confirmed"] })
+```
+
+### One destination, with a test
 
 ```tsx
-import { useWebhookEndpoint } from "./webhook-hooks"
+import { useWebhookDestination } from "./webhook-hooks"
 
-export function Endpoint({ endpointId }: { endpointId: string }) {
-  const { endpoint, update, sendTest, isPending } = useWebhookEndpoint(endpointId)
-  if (!endpoint) return null
+export function Destination({ destinationId }: { destinationId: string }) {
+  const { destination, update, sendTest, isPending, writeError } = useWebhookDestination(destinationId)
+  if (!destination) return null
 
   async function test() {
     const sent = await sendTest()
@@ -98,17 +126,25 @@ export function Endpoint({ endpointId }: { endpointId: string }) {
 
   return (
     <section>
-      <h2>{endpoint.url}</h2>
-      {endpoint.status === "paused" && (
+      <h2>{destination.url ?? destination.description ?? "Queue"}</h2>
+      {destination.status === "paused" && (
         <p>
-          Paused. Events wait until you turn it on.
-          <button onClick={() => update({ status: "enabled" })}>Turn on</button>
+          {destination.statusReason === "failing" ? "Paused, because it accepted nothing for 3 days. " : "Paused. "}
+          Events wait until you turn it on.
+          <button disabled={isPending()} onClick={() => update({ status: "enabled" })}>
+            Turn on
+          </button>
         </p>
       )}
-      {endpoint.status === "enabled" && endpoint.failingSince && <p>Not answering since {endpoint.failingSince}</p>}
+      {destination.status === "enabled" && destination.failingSince && (
+        <p>
+          Nothing accepted since <Time value={destination.failingSince} />
+        </p>
+      )}
       <button disabled={isPending()} onClick={test}>
         Send a test
       </button>
+      {writeError && <p role="alert">{writeError.message}</p>}
     </section>
   )
 }
@@ -119,14 +155,18 @@ export function Endpoint({ endpointId }: { endpointId: string }) {
 ```tsx
 import { useWebhookDeliveries } from "./webhook-hooks"
 
-export function FailedDeliveries({ endpointId }: { endpointId: string }) {
-  const { deliveries, resend, isPending, hasMore, loadMore } = useWebhookDeliveries({ endpointId, status: ["failed"] })
+export function FailedDeliveries({ destinationId }: { destinationId: string }) {
+  const { deliveries, resend, isPending, hasMore, loadMore } = useWebhookDeliveries({
+    destinationId,
+    status: ["failed"]
+  })
   return (
     <>
       <ul>
         {deliveries.map((delivery) => (
           <li key={delivery.id}>
-            {delivery.event.type}, {delivery.event.timestamp}
+            {delivery.event.type} <Time value={delivery.event.timestamp} />
+            {delivery.lastAttempt && <span>{delivery.lastAttempt.statusCode ?? delivery.lastAttempt.error}</span>}
             <button disabled={isPending(delivery.id)} onClick={() => resend(delivery)}>
               Send again
             </button>
@@ -153,12 +193,20 @@ export type EventType = WebhookEventType<typeof app>
 export type AppEvent = WebhookEventOf<typeof app>
 ```
 
-- **`events` in `create` and `update` only takes names that exist**, and an editor completes them.
-- **A delivery's `payload` is one of the app's events**, so after `payload.type === "comment.created"`,
+- **In the hooks, `events` only takes names that exist**, and an editor completes them.
+- **In server code, `app.api.webhooks.create` takes any text**, since a feature can't see the features next to it. The
+  call refuses a name that doesn't exist. `satisfies` makes the compiler check it too:
+
+  ```ts
+  const events = ["comment.created", "invoice.paid"] satisfies WebhookEventType<typeof app>[]
+  ```
+
+- **`queue` takes what the app's own kinds of queue ask for**, in the hooks and in server code.
+- **A delivery's `payload` is one of the app's events, or `webhook.test`.** After `payload.type === "comment.created"`,
   `payload.data.comment` is known.
 - **Dates are text in all of these**, since that's how they arrive.
-- **An app with a `transform` sends something else than its features' data**, so its receivers get the type from what
-  `transform` returns, and not from `WebhookEventOf`.
+- **In an app with a [`transform`](options.md#transform), `data` has the type that returns.** When it passes on an
+  event's own `data` for some events, that's `unknown`, and a receiver checks it.
 
 A receiver in the app's own code base, such as a second Worker, uses the same type:
 
@@ -179,19 +227,20 @@ A receiver without the app's code gets `data` as `unknown`, and checks it with a
 
 ## Mistakes the compiler catches
 
-- An event that doesn't exist, such as `comment.create`, in `create`, `update` and the hooks.
-- An event that stays inside the app, such as a feature's timer.
-- An event of webhooks itself, such as `endpoint.paused`, in a receiver.
-- An endpoint without `events`.
-- An endpoint with both a `url` and a `queue`.
-- A `queue` from the browser.
+- An event that doesn't exist, such as `comment.create`, in the hooks and with `satisfies`.
+- Choosing an event that stays inside the app, such as a feature's timer, or `webhook.test`.
+- An event of webhooks itself, such as `destination.paused`, in a receiver.
+- A destination without `events`.
+- A destination with both a `url` and a `queue`.
+- A kind of queue that the app doesn't offer, or one without its token.
 - A status that doesn't exist, such as `sent`.
+- A client without the paths of webhooks.
 - `webhooks()` without an `encryptionKey`.
 - An event whose `getOrgId` can return `undefined`.
 - An app's own event without a `getOrgId`, when a receiver expects it.
 
 ## What was tested
 
-The examples on this page, the ones in the [spec](spec.md) and these mistakes were compiled against the real comments
-and domains features and an app's own `invoices`, with the prototype's types. The hooks themselves weren't run: they're
-types until they're built.
+The examples on this page, the ones on the [other pages](spec.md) and these mistakes were compiled against the real
+comments and domains features and an app's own `invoices`, with the prototype's types. The hooks themselves weren't run:
+they're types until they're built.

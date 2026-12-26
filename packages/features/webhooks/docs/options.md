@@ -4,15 +4,14 @@ Everything an app can pass to `webhooks({ … })`. Only `encryptionKey` is requi
 
 ## An example
 
-An app with queues, its own rules and a shorter log:
+An app that offers queues, has its own rules and keeps a shorter log:
 
 ```ts
 export const appWebhooks = webhooks({
   encryptionKey: env.WEBHOOKS_KEY,
   canManage: ({ actor }) => actor.roles.includes("developer"),
-  canReceive: ({ event }) => !event.isRestricted && event.type !== "domain.added",
-  isOffered: ({ type }) => type !== "link.clicked",
-  queues: { warehouse: cloudflareQueue({ queue: env.WAREHOUSE }) },
+  isOffered: ({ type }) => type !== "link.clicked" && type !== "domain.added",
+  queues: [cloudflareQueues()],
   retentionDays: 14,
   maxPerOrg: 3
 })
@@ -21,47 +20,53 @@ export const appWebhooks = webhooks({
 ## The type
 
 ```ts
-import type { Actor, BetterAppsEvent, QueueAdapter } from "better-apps"
+import type { QueueAdapter, WebhookDestination } from "@better-apps/webhooks"
+import type { Actor, BetterAppsEvent } from "better-apps"
 
 /** How webhooks is set up in an app. */
 export type WebhooksOptions = {
   /**
-   * What secrets are encrypted with in the database: at least 32 characters that only the server knows. With a list,
-   * the first encrypts, and all of them can read what they stored.
+   * What secrets and tokens are encrypted with in the database: at least 32 characters that only the server knows. With
+   * a list, the first encrypts, and all of them can read what they stored.
    */
   encryptionKey: string | readonly [string, ...string[]]
 
-  /** Who manages an organization's endpoints and reads their log. People with the role owner or admin, by default. */
+  /** Who manages an organization's destinations and reads their log. People with the role owner or admin, by default. */
   canManage?: (args: { actor: Actor; orgId: string | null }) => boolean | Promise<boolean>
-  /** Whether an endpoint gets an event that it chose. Not when the event is restricted, by default. */
-  canReceive?: (args: { endpoint: WebhookEndpoint; event: OutgoingEvent }) => boolean | Promise<boolean>
-  /** Which events an endpoint can choose. All that say which organization they're about, by default. */
+  /** Which events a destination can choose. All that can leave the app except `link.clicked`, by default. */
   isOffered?: (args: { feature: string; type: string }) => boolean
+  /** Whether a destination gets an event that it chose. It does, by default. */
+  canReceive?: (args: { destination: WebhookDestination; event: OutgoingEvent }) => boolean | Promise<boolean>
   /** What's sent as an event's `data`. The event's own data, by default. */
   transform?: (args: { event: OutgoingEvent }) => unknown
 
-  /** The app's queues, by the name that `create` takes. None, by default. */
-  queues?: Readonly<Record<string, QueueAdapter>>
+  /** The kinds of queue that customers can choose. None, by default. */
+  queues?: readonly QueueAdapter[]
 
   /** The waits after each failed try, in seconds. Thirty seconds up to 36 hours, by default. */
   retryDelays?: readonly number[]
+  /** How many days a destination can accept nothing before it's paused. 3 by default, and `false` for never. */
+  pauseAfterDays?: number | false
   /** How long a receiver has to answer, in seconds. 15, by default. */
   timeoutSeconds?: number
   /** How long an event and its log are kept, in days. 30, by default. */
   retentionDays?: number
-  /** The most endpoints an organization can add. 10, by default. */
+  /** The most destinations an organization can add. 10, by default. */
   maxPerOrg?: number
-  /** The most requests a run makes at the same time. 6 on Workers and 50 elsewhere, by default. */
+  /** The most requests that are open at the same time. 6 on Workers and 50 elsewhere, by default. */
   maxConcurrentSends?: number
 
-  /** Lets endpoints be on this computer or its network, for development. False, by default. */
+  /** Lets destinations be on this computer or its network. For development, never in production. */
   allowLocalAddresses?: boolean
   /** Makes the requests, on a platform that's neither Node nor Workers. */
   send?: SendWebhook
 }
 
 /** An event, as `canReceive` and `transform` get it. */
-export type OutgoingEvent = BetterAppsEvent & { orgId: string | null; isRestricted: boolean }
+export type OutgoingEvent = BetterAppsEvent & { orgId: string | null }
+
+/** What came back. `retryAfter` is in seconds. */
+export type SendResult = { statusCode: number; body: string; retryAfter: number | null }
 
 /** Makes one request, without following redirects or connecting to a private address. */
 export type SendWebhook = (request: {
@@ -69,7 +74,7 @@ export type SendWebhook = (request: {
   headers: Readonly<Record<string, string>>
   body: string
   timeoutMs: number
-}) => Promise<{ statusCode: number; body: string; retryAfter: number | null }>
+}) => Promise<SendResult>
 ```
 
 ## More about some of them
@@ -77,20 +82,33 @@ export type SendWebhook = (request: {
 ### `encryptionKey`
 
 A receiver trusts whoever has its secret. Someone who gets a copy of the database, such as an old backup, could
-otherwise send orders to every customer's system in the app's name. The secrets can't be hashed like passwords, since
-the app needs them to sign.
+otherwise send orders to every customer's system in the app's name, or empty their queues with the tokens. The secrets
+can't be hashed like passwords, since the app needs them to sign.
 
-To replace the key, put the new one first: `[env.WEBHOOKS_KEY, env.OLD_WEBHOOKS_KEY]`. The old one can go once every
-secret that was made with it has been replaced. An endpoint whose secret can't be read any more is `paused`, and the app
-gets `endpoint.paused`, so nothing is sent unsigned.
+`openssl rand -base64 32` makes one. To replace it:
+
+1. Put the new one first and keep the old one: `[env.WEBHOOKS_KEY, env.OLD_WEBHOOKS_KEY]`.
+2. The scheduled job stores every secret and token again with the first key, up to 500 in each run.
+3. After a day, take the old one out.
+
+When it's taken out too early, nothing is lost. What can't be read waits, `onError` says so, and it all goes out once
+the old key is back.
+
+### `isOffered`
+
+The list of events and `["*"]` both follow it. An app that passes its own function leaves out `link.clicked` in there
+too, unless it wants to offer it: anyone can open a link a million times, and each time is an event.
+
+A destination that already chose an event which is no longer offered doesn't get it any more.
 
 ### `canReceive`
 
-It's asked for each endpoint that chose the event, when the event happens. When it says no, there's no delivery, so it
-isn't in the log either. An app that lets restricted events go to its own systems, and never to a customer's:
+It's asked for each destination that chose the event, when the event happens. When it says no, there's no delivery, so
+it isn't in the log either. It can only leave out more: a [restricted](spec.md#restricted-events) event isn't sent,
+whatever it says. An app that keeps invoices about salaries away from its customers' systems:
 
 ```ts
-canReceive: ({ endpoint, event }) => !event.isRestricted || endpoint.allOrgs
+canReceive: ({ destination, event }) => event.type !== "salary.paid" || destination.allOrgs
 ```
 
 ### `transform`
@@ -98,34 +116,45 @@ canReceive: ({ endpoint, event }) => !event.isRestricted || endpoint.allOrgs
 It runs once for each event, before it's saved. So the log shows exactly what was sent, and every try sends the same.
 
 ```ts
-transform: ({ event }) => (event.type === "booking.confirmed" ? toPublicBooking(event.data) : event.data)
+transform: ({ event }) =>
+  event.type === "booking.confirmed"
+    ? toPublicBooking(event.data as SchedulingEventData["booking.confirmed"])
+    : event.data
 ```
 
-- When it throws, core hands the event over again a bit later, as with any handler that throws.
-- It gets the event and not the endpoint, since an event is saved once for all its endpoints.
+- **`event.data` is `unknown`**, since a feature can't see the features next to it. So it needs the type of the event.
+- It gets the event and not the destination, since an event is saved once for all its destinations.
+- When it throws, core hands the event over again a bit later, to every handler of that event. So it shouldn't throw for
+  something that stays wrong.
 - An attachment's event has the `storageKey` of its file. Nobody can open a file with it, but an app that would rather
   not show it leaves it out here.
 
-### `retryDelays`
+### `retryDelays` and `pauseAfterDays`
 
-`[30, 300, 3600, 10800, 28800, 86400, 129600]` is 8 tries over 3 days. Their sum is also how long an endpoint can accept
-nothing before it's [paused](spec.md#when-a-receiver-doesnt-answer). With `[]`, each event is tried once, and an
-endpoint is paused when its first one fails.
+`[30, 300, 3600, 10800, 28800, 86400, 129600]` is 8 tries over 3 days. With `[]`, each event is tried once.
+
+The two are about different things: how often one event is tried, and when a destination that accepts nothing is
+[paused](spec.md#when-a-receiver-doesnt-answer). With `pauseAfterDays: false` it's never paused, and each event is
+`failed` after its last try.
+
+The log has to be kept for longer than both. The app doesn't start with a `retentionDays` that's shorter than all of
+`retryDelays` together, or than `pauseAfterDays`.
 
 ### `maxConcurrentSends`
 
-A run holds at most half of these for endpoints that are failing. On Workers, 6 is the most that can wait for an answer
-at the same time, so more doesn't help there.
+It counts for one run of the scheduled job, and for the first tries of one call to the app. A run holds at most half for
+destinations that are failing. On Workers, 6 is the most that can wait for an answer at the same time, so more doesn't
+help there.
 
 ### `send`
 
 On Node and Workers, webhooks makes its own requests, with [the checks](spec.md#where-requests-can-go) that fit each.
-Anywhere else it refuses to start until the app passes a `send`, since a plain `fetch` would connect to private
-addresses. It throws when there's no answer.
+Anywhere else the app doesn't start until it passes a `send`, since a plain `fetch` would connect to private addresses.
+It throws when there's no answer.
 
 ## What isn't an option
 
+- **Whether a restricted event is sent.** It never is.
 - **The signature and the headers.** Every Standard Webhooks library checks them as they are.
 - **The longest answer that's kept**, which is 1 KB.
-- **How long two secrets work together.** Whoever replaces one says so with `keepPreviousHours`.
-- **Who may use a queue.** It's always the app's own code.
+- **How long two secrets work together.** Whoever rotates one says so with `keepPreviousHours`.
