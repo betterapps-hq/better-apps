@@ -116,7 +116,7 @@ function useSteps(invoiceId: string, plan: ApprovalPlan | null): PlannedSteps {
   // One the viewer just made goes the same way as the one they were about to.
   const isTheirs = run?.state === "running" && signedIn !== null && run.starter?.userId === signedIn.id
   const { preview } = useFlowPreview(canAsk || (isTheirs && !known) ? approvalOf(invoiceId) : null)
-  return known ?? preview?.steps.filter((step) => !step.isPassedOver) ?? []
+  return known ?? preview?.steps.filter((step) => !step.passedOver) ?? []
 }
 
 /** Who still has to approve a draft, in order. Nobody while it's rejected, until someone asks again. */

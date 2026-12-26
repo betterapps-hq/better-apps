@@ -17,7 +17,7 @@ const finance = {
 async function started<const Steps extends readonly [Step, ...Step[]]>(...steps: Steps) {
   const app = setup({ review: { name: "Review", steps } satisfies Flow })
   const view = await app.api.start(record, app.as("dana"))
-  const path = async () => pathOf(await app.api.get(record, app.as("ada")))
+  const path = async () => pathOf(await app.api.getLatest(record, app.as("ada")))
   return { ...app, stepId: stepOf(view), path }
 }
 
@@ -28,8 +28,8 @@ describe("reminders", () => {
       requires: [...legal.requires, { role: "account-manager" }, { check: "brand" }],
       deadline: { dueAfter: 2 * day, remindBefore: day }
     })
-    await api.approve({ stepId }, as("lea"))
-    await api.approve({ stepId }, as("mia"))
+    await api.respond({ decision: "approve", stepId }, as("lea"))
+    await api.respond({ decision: "approve", stepId }, as("mia"))
     await after(day - 1)
     expect(events("step.dueSoon")).toEqual([])
     await after(1)
@@ -49,7 +49,7 @@ describe("reminders", () => {
       requires: [{ group: "legal", count: "all", vote: { closed: true } }],
       deadline: { dueAfter: 2 * day, remindBefore: day }
     })
-    await api.approve({ stepId, note: "Fine by me" }, as("lea"))
+    await api.respond({ decision: "approve", stepId, note: "Fine by me" }, as("lea"))
     await after(day)
     await after(day)
     for (const type of ["step.dueSoon", "step.overdue"] as const) {
@@ -93,9 +93,9 @@ describe("a deadline", () => {
       { ...legal, requires: [{ group: "legal" }], deadline: { dueAfter: day }, on: { overdue: "rejected" } },
       { ...finance, on: { changes: "legal" } }
     )
-    const ready = await api.approve({ stepId }, as("lea"))
+    const ready = await api.respond({ decision: "approve", stepId }, as("lea"))
     await after(hour)
-    await api.requestChanges({ stepId: stepOf(ready) }, as("mia"))
+    await api.respond({ decision: "changes", stepId: stepOf(ready) }, as("mia"))
     // The first opening's deadline comes, an hour before the second's.
     await after(23 * hour)
     expect(await path()).toBe("legal approved > finance changesRequested > legal open > running")
@@ -110,8 +110,8 @@ describe("a deadline", () => {
       deadline: { dueAfter: day },
       on: { overdue: "rejected" }
     })
-    await api.abstain({ stepId }, as("lea"))
-    await api.abstain({ stepId }, as("lou"))
+    await api.respond({ decision: "abstain", stepId }, as("lea"))
+    await api.respond({ decision: "abstain", stepId }, as("lou"))
     await after(5 * day)
     expect(await path()).toBe("legal open > running")
     await api.retract({ stepId }, as("lou"))
@@ -127,8 +127,8 @@ describe("a deadline", () => {
       deadline: { dueAfter: day },
       on: { overdue: "rejected" }
     })
-    await api.abstain({ stepId }, as("lea"))
-    await api.abstain({ stepId }, as("lou"))
+    await api.respond({ decision: "abstain", stepId }, as("lea"))
+    await api.respond({ decision: "abstain", stepId }, as("lou"))
     await after(day / 2)
     await api.retract({ stepId }, as("lou"))
     await after(day / 2)
@@ -146,7 +146,7 @@ describe("a deadline", () => {
     given.conditions.makesClaims = new Error("The site is down.")
     await after(day)
     expect(await path()).toBe("legal overdue > running")
-    expect(await refusal(api.approve({ stepId }, as("lea")))).toMatchObject({ code: "CONFLICT" })
+    expect(await refusal(api.respond({ decision: "approve", stepId }, as("lea")))).toMatchObject({ code: "CLOSED" })
     given.conditions.makesClaims = false
     await after(hour)
     expect(await path()).toBe("legal overdue > rejected")
@@ -159,12 +159,12 @@ describe("a deadline", () => {
       deadline: { dueAfter: day },
       on: { overdue: "rejected" }
     })
-    const { run } = await api.get(record, as("dana"))
+    const { run } = await api.getLatest(record, as("dana"))
     const id = run?.id ?? ""
     const inTime = { createdAt: new Date(Date.now() + (day - 1) * 1000) }
     await Promise.allSettled([
-      api.approve({ stepId }, { ...as("lea"), ...inTime }),
-      api.cancel({ id }, { ...as("dana"), ...inTime }),
+      api.respond({ decision: "approve", stepId }, { ...as("lea"), ...inTime }),
+      api.cancel({ runId: id }, { ...as("dana"), ...inTime }),
       after(day)
     ])
     const rows = await app.db.findMany<{ type: string; number: number }>({
@@ -177,7 +177,7 @@ describe("a deadline", () => {
     expect(types.filter((type) => endings.includes(type))).toHaveLength(1)
     expect(types.filter((type) => type === "step.ended")).toHaveLength(1)
     expect(rows.map(({ number }) => number)).toEqual(rows.map((_, index) => index + 1))
-    expect(types.at(-1)).toBe(`run.${(await api.get(record, as("dana"))).run?.state}`)
+    expect(types.at(-1)).toBe(`run.${(await api.getLatest(record, as("dana"))).run?.state}`)
   })
 })
 
@@ -239,6 +239,6 @@ describe("a crash after a change and before what it schedules", () => {
     recover()
     await after(hour)
     await after(hour)
-    expect((await api.get(record, as("ada"))).run?.blockedBy).toEqual({ condition: "overLimit" })
+    expect((await api.getLatest(record, as("ada"))).run?.blockedBy).toEqual({ condition: "overLimit" })
   })
 })

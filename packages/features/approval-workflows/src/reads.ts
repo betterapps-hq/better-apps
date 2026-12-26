@@ -3,11 +3,11 @@ import type { Serialized } from "better-apps/client"
 import type { HistoryEntry } from "./history.js"
 import { sortedJson } from "./json.js"
 import type { OneOfMany } from "./oneOfMany.js"
-import type { PreviewInput, RecordInput } from "./options.js"
+import type { FlowRef, PreviewInput, RecordInput, RunInput } from "./options.js"
 import type { OrganizationEntry, OrganizationHistoryInput } from "./organizationHistory.js"
 import type { OrganizationFlow, OrganizationFlowSummary } from "./orgFlows.js"
 import type { FlowPreview } from "./preview.js"
-import type { GetInput, ListInput, RunStatus, StatusInput } from "./readRuns.js"
+import type { ListCheckRunsInput, ListInput, RunStatus, StatusInput } from "./readRuns.js"
 import type { RunAndViewer, RunResponse, RunStep, WorkflowRun } from "./viewRuns.js"
 
 /** The part of a longer list that's loaded. */
@@ -17,25 +17,29 @@ export type Loaded<Item> = {
   cursor: string | null
 }
 
+type LatestInput = RecordInput & { flow: string }
+
 /** What each read takes, and what the store holds of its answer. */
 export type Reads = {
-  get: { input: GetInput; data: RunAndViewer<WorkflowRun | null> }
+  get: { input: RunInput; data: RunAndViewer }
+  getLatest: { input: LatestInput; data: RunAndViewer<WorkflowRun | null> }
   list: { input: Omit<ListInput, "cursor" | "limit" | "orgId">; data: Loaded<RunAndViewer> }
+  listCheckRuns: { input: Pick<ListCheckRunsInput, "check">; data: Loaded<RunAndViewer> }
   inbox: { input: undefined; data: Loaded<RunAndViewer> }
   inboxCount: { input: undefined; data: number }
-  history: { input: { id: string }; data: Loaded<HistoryEntry> }
+  history: { input: RunInput; data: Loaded<HistoryEntry> }
   /** `null` for a record the caller can't see. */
   status: { input: StatusInput; data: RunStatus | null }
   preview: { input: PreviewInput; data: FlowPreview }
   listFlows: { input: undefined; data: OrganizationFlowSummary[] }
-  getFlow: { input: { key: string }; data: OrganizationFlow }
+  getFlow: { input: Pick<FlowRef, "flow">; data: OrganizationFlow }
   organizationHistory: { input: Pick<OrganizationHistoryInput, "from" | "to">; data: Loaded<OrganizationEntry> }
 }
 
 export type ReadName = keyof Reads
 
 /** The reads that come a page at a time. */
-export type PagedName = "list" | "inbox" | "history" | "organizationHistory"
+export type PagedName = "list" | "listCheckRuns" | "inbox" | "history" | "organizationHistory"
 
 /** A read by name, with its input. */
 export type ReadRef<Name extends ReadName = ReadName> = {
@@ -88,6 +92,10 @@ export function reviveView({ run, viewer }: Serialized<RunAndViewer>): RunAndVie
   return { run: reviveRun(run), viewer: reviveViewer(viewer) }
 }
 
+function reviveViews({ items, cursor }: Serialized<Loaded<RunAndViewer>>): Loaded<RunAndViewer> {
+  return { items: items.map(reviveView), cursor }
+}
+
 /** One call of many that came as JSON. */
 export function reviveResult(result: Serialized<OneOfMany<RunAndViewer>>): OneOfMany<RunAndViewer> {
   return result.ok ? { ok: true, ...reviveView(result) } : result
@@ -108,9 +116,11 @@ export function reviveFlow(flow: Serialized<OrganizationFlow>): OrganizationFlow
 
 /** Turns what came as JSON back into what the store holds. */
 export const revive: { [Name in ReadName]: (data: Serialized<Reads[Name]["data"]>) => Reads[Name]["data"] } = {
-  get: ({ run, viewer }) => ({ run: run && reviveRun(run), viewer: reviveViewer(viewer) }),
-  list: ({ items, cursor }) => ({ items: items.map(reviveView), cursor }),
-  inbox: ({ items, cursor }) => ({ items: items.map(reviveView), cursor }),
+  get: reviveView,
+  getLatest: ({ run, viewer }) => ({ run: run && reviveRun(run), viewer: reviveViewer(viewer) }),
+  list: reviveViews,
+  listCheckRuns: reviveViews,
+  inbox: reviveViews,
   inboxCount: (count) => count,
   history: ({ items, cursor }) => ({ items: items.map(reviveEntry), cursor }),
   status: (status) => status,
@@ -134,35 +144,42 @@ function isRunOf(run: WorkflowRun, target: RecordInput & { flow: string }): bool
 
 /** The runs in what a read holds, when it's a list of them. */
 export function runsIn({ name }: ReadRef, data: unknown): readonly RunAndViewer[] {
-  return name === "list" || name === "inbox" ? (data as Loaded<RunAndViewer>).items : []
+  return name === "list" || name === "listCheckRuns" || name === "inbox" ? (data as Loaded<RunAndViewer>).items : []
 }
 
-/** What a list says of the run that a read of its own is about. */
-export function findRun(input: GetInput, list: ReadRef, runs: readonly RunAndViewer[]): RunAndViewer | undefined {
+/** What a list says of the run that a read of its own is about, or `undefined` for a read of anything else. */
+export function findRun(ref: ReadRef, list: ReadRef, runs: readonly RunAndViewer[]): RunAndViewer | undefined {
+  if (ref.name === "get") {
+    return runs.find(({ run }) => run.id === ref.input.runId)
+  }
+  if (ref.name !== "getLatest") {
+    return undefined
+  }
   // An open run is always its record's latest.
   const hasLatest = list.name === "list" && list.input.latest === true
-  return runs.find(({ run }) =>
-    "id" in input ? run.id === input.id : isRunOf(run, input) && (hasLatest || run.state === "running")
-  )
+  return runs.find(({ run }) => isRunOf(run, ref.input) && (hasLatest || run.state === "running"))
 }
 
 /** Whether what a read of one run holds says the same as a list does. */
 export function isSameView(held: unknown, { run, viewer }: RunAndViewer): boolean {
-  const own = held as Reads["get"]["data"] | null | undefined
+  const own = held as Reads["getLatest"]["data"] | null | undefined
   return JSON.stringify([own?.run, own?.viewer]) === JSON.stringify([run, viewer])
 }
 
 /** What a write did to a read: its new data, or whether it may be out of date now. `null` when it's as it was. */
 export type Effect<Name extends ReadName> = { data: Reads[Name]["data"] | null; stale: boolean } | null
 
-function effectOnGet({ input, data }: { input: GetInput; data: Reads["get"]["data"] | null }, view: RunAndViewer) {
+function effectOnLatest(
+  { input, data }: { input: LatestInput; data: Reads["getLatest"]["data"] | null },
+  view: RunAndViewer
+) {
   const { run } = view
-  if ("id" in input ? input.id !== run.id : !isRunOf(run, input)) {
+  if (!isRunOf(run, input)) {
     return null
   }
   const shown = data?.run
   // An open run is always the latest, even when another started at the same moment.
-  if ("id" in input || run.state === "running" || shown?.id === run.id) {
+  if (run.state === "running" || shown?.id === run.id) {
     return { data: view, stale: false }
   }
   // A write can be about an older run than the latest, such as extending an approval while a new run is open.
@@ -186,14 +203,16 @@ export const effectOf: {
     view: RunAndViewer
   ) => Effect<Name>
 } = {
-  get: effectOnGet,
+  get: ({ input }, view) => (input.runId === view.run.id ? { data: view, stale: false } : null),
+  getLatest: effectOnLatest,
   list: ({ input: { subjectType, subjectId }, data }, view) =>
     subjectType === undefined || subjectId === undefined || isSameRecord(view.run, { subjectType, subjectId })
       ? effectOnItems(data, view)
       : null,
+  listCheckRuns: ({ data }, view) => effectOnItems(data, view),
   inbox: ({ data }, view) => effectOnItems(data, view),
   inboxCount: ({ data }) => ({ data, stale: true }),
-  history: ({ input, data }, { run }) => (input.id === run.id ? { data, stale: true } : null),
+  history: ({ input, data }, { run }) => (input.runId === run.id ? { data, stale: true } : null),
   status: ({ input, data }, { run }) => (isRunOf(run, input) ? { data, stale: true } : null),
   preview: () => null,
   listFlows: () => null,

@@ -1,0 +1,1 @@
+ALTER TABLE `workflow_response` ADD `sent_hash` text;

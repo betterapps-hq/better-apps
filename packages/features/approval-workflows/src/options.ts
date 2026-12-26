@@ -3,6 +3,9 @@ import type { Actor, Author, InferSchemaInput, Share, StandardSchemaV1, SubjectA
 import type { Flow, Outcome, Person } from "./flow.js"
 import type { Decision, Definition } from "./schema.js"
 
+/** A moment, as a `Date` or ISO text with a time and an offset, such as `2027-01-05T09:00:00Z`. */
+export type When = Date | string
+
 type Check<Args> = (args: Args) => boolean | Promise<boolean>
 
 /** Who started a run: a user, or a person without an account. */
@@ -94,12 +97,20 @@ export type HookArgs<Input> = {
 
 type Hook<Input> = (args: HookArgs<Input>) => Input | Promise<Input>
 
-/** What someone says when they respond. */
+/** What someone says when they respond, besides their decision. */
 export type ResponseInput = {
   /** The step they were shown. */
   stepId: string
+  /** Why, in up to 2,000 characters. */
   note?: string | undefined
+  /** Facts for a condition on a route to read, up to 4 KB as JSON. */
   data?: Record<string, unknown> | undefined
+}
+
+/** The input of `respond`. */
+export interface RespondInput extends ResponseInput {
+  /** `changes` asks for changes, and `abstain` counts neither for nor against. */
+  decision: Decision
 }
 
 /** What a check can say about a step. */
@@ -107,53 +118,85 @@ export type CheckDecision = Exclude<Decision, "abstain">
 
 /** What a program found, as the check it answers for. */
 export type CheckAnswer<Check extends string = string> = {
+  /** The check, as the options name it. */
   check: Check
+  /** `changes` asks for changes. */
   decision: CheckDecision
+  /** Why, in up to 2,000 characters. */
   note?: string | undefined
+  /** Facts for a condition on a route to read, up to 4 KB as JSON. */
   data?: Record<string, unknown> | undefined
 }
 
-/** What the before hook for `respond` receives. It can't change the step or the check. */
+/** What the before hook for `respondForCheck` receives. It can't change the step or the check. */
 export type CheckResponse = CheckAnswer & { stepId: string }
 
-/** The input of `extend`. Dates arrive from a browser as ISO strings. */
-export type ExtendInput = { id: string; validUntil: Date }
+/** A step and one of the checks it waits on. */
+export type StepCheckInput<Check extends string = string> = { stepId: string; check: Check }
+
+/** The input of a call about one step. */
+export type StepInput = {
+  /** The step's id, as the run has it. */
+  stepId: string
+}
+
+/** The input of a call about one run. */
+export type RunInput = {
+  /** The run's id. */
+  runId: string
+}
+
+/** The input of `extend`. A before hook gets the date as a `Date`. */
+export type ExtendInput<Time = When> = RunInput & {
+  /** The approval's new end, which must be in the future. */
+  validUntil: Time
+}
 
 /** The input of `cancel`. */
-export type CancelInput = { id: string; note?: string | undefined }
+export type CancelInput = RunInput & {
+  /** Why, for the run's history. Up to 2,000 characters. */
+  note?: string | undefined
+}
 
 /** The input of `reassign`: who to add at an open step, and who they take the place of, if anyone. */
-export type ReassignInput = {
-  stepId: string
+export type ReassignInput = StepInput & {
   /** The key of the requirement, such as `legal`. Needed when the step asks for more than one thing. */
   requirement?: string | undefined
   /** Someone the step is waiting on by name, who no longer has to respond. */
   from?: Person | undefined
+  /** Who to ask. */
   to: Person
 }
 
 /** The input of `override`. */
-export type OverrideInput = {
-  stepId: string
+export type OverrideInput = StepInput & {
   /** What an open step is decided as, whatever its count. A step that's decided stays as it is, so it needs none. */
   decision?: Exclude<Decision, "abstain"> | undefined
   /** The step to send the run to, or `approved` or `rejected` to end it. No condition is asked. The usual place, without it. */
   to?: string | undefined
+  /** Why, for the run's history. Up to 2,000 characters. */
   note?: string | undefined
 }
 
-/** An organization's flow, by key. */
-export type FlowRef = {
-  key: string
+/** The organization an admin's call is about, for server code. */
+export type FlowOrg = {
   /** The organization, for server code: `null` for an app without any. */
   orgId?: string | null | undefined
 }
 
+/** An organization's flow, by its key. */
+export type FlowRef = FlowOrg & {
+  /** The flow's key. */
+  flow: string
+}
+
 /** The input of `createFlow`. */
-export type CreateFlowInput = FlowRef & {
+export type CreateFlowInput = FlowOrg & {
+  /** What names it from then on: lowercase words joined by hyphens, each starting with a letter. */
+  key: string
   /** The kinds of records that can use it, each with `orgFlows`. */
   subjectTypes: readonly string[]
-  /** The flow, written as one in code is, without a `data` schema. */
+  /** The flow, written as one in code is, without a `data` schema. Up to 64 KB as JSON. */
   definition: Definition
   /** Whether runs can start with it. `true` by default. */
   enabled?: boolean | undefined
@@ -161,14 +204,23 @@ export type CreateFlowInput = FlowRef & {
 
 /** The input of `updateFlow`. What it leaves out stays as it is. */
 export type UpdateFlowInput = FlowRef &
-  Partial<Pick<CreateFlowInput, "subjectTypes" | "definition" | "enabled">> & {
+  Partial<Pick<CreateFlowInput, "subjectTypes" | "definition">> & {
+    /** Whether runs can start with it. */
+    enabled?: boolean | undefined
     /** The version that was changed, so a change made since isn't lost. */
     ifVersion?: number | undefined
   }
 
+/** The input of `removeFlow`. */
+export type RemoveFlowInput = FlowRef & {
+  /** The version that was shown, so one that has changed since isn't removed. */
+  ifVersion?: number | undefined
+}
+
 /**
- * Checks and changes before writes, keyed by action. A hook runs after the access check, so it only sees callers who
- * may act. It returns the input, changed or not, or throws. It can't change which run or step the call is about.
+ * Checks and changes before writes, keyed by action. `respond` has one for each decision instead: `approve`, `reject`,
+ * `requestChanges` and `abstain`. A hook runs after the access check, so it only sees callers who may act. It returns
+ * the input, changed or not, or throws. It can't change which run or step the call is about.
  */
 export type BeforeHooks = {
   start?: Hook<StartInput> | undefined
@@ -176,18 +228,19 @@ export type BeforeHooks = {
   reject?: Hook<ResponseInput> | undefined
   requestChanges?: Hook<ResponseInput> | undefined
   abstain?: Hook<ResponseInput> | undefined
-  /** `check` is set when it takes back what a check said, and not a person. */
-  retract?: Hook<{ stepId: string; check?: string | undefined }> | undefined
-  respond?: Hook<CheckResponse> | undefined
-  renew?: Hook<{ id: string }> | undefined
+  retract?: Hook<StepInput> | undefined
+  /** What a check says, from the app's server or a program outside it. */
+  respondForCheck?: Hook<CheckResponse> | undefined
+  retractForCheck?: Hook<StepCheckInput> | undefined
+  renew?: Hook<RunInput> | undefined
   cancel?: Hook<CancelInput> | undefined
-  extend?: Hook<ExtendInput> | undefined
+  extend?: Hook<ExtendInput<Date>> | undefined
   reassign?: Hook<ReassignInput> | undefined
   override?: Hook<OverrideInput> | undefined
-  remind?: Hook<{ stepId: string }> | undefined
+  remind?: Hook<StepInput> | undefined
   createFlow?: Hook<CreateFlowInput> | undefined
   updateFlow?: Hook<UpdateFlowInput> | undefined
-  removeFlow?: Hook<FlowRef & { ifVersion?: number | undefined }> | undefined
+  removeFlow?: Hook<RemoveFlowInput> | undefined
 }
 
 /** How workflows are set up in an app. */
@@ -230,15 +283,27 @@ export type WorkflowsOptions = {
 
 /** A record, or one part of it. */
 export type RecordInput<SubjectType extends string = string> = {
+  /** The kind of record, as the app names it. */
   subjectType: SubjectType
+  /** The record's id. */
   subjectId: string
   /** The part of the record, such as `frame:hero`. The whole record, without one. */
   spot?: string | undefined
 }
 
+/** One page of a longer list. */
+export type PageInput = {
+  /** The `cursor` the page before answered with. */
+  cursor?: string | undefined
+  /** 20 by default, at most 50. */
+  limit?: number | undefined
+}
+
 /** Where a run's pin goes on a page. */
 export type AnchorInput = {
+  /** The kind of pin, which the app sets up. */
   kind: string
+  /** Where it goes, as its kind takes it. */
   value: unknown
   /** The content version it was made on. */
   version?: string | null | undefined
@@ -246,14 +311,15 @@ export type AnchorInput = {
 
 /** The input of `start`, whatever the flow. */
 export type StartInput = RecordInput & {
+  /** The key of the flow to start. */
   flow: string
-  /** Where to draw the `spot`. Its `version` is the run's, unless it says. */
+  /** Where to draw the `spot`. Its `version` is the run's, unless it says. Up to 4 KB as JSON. */
   anchor?: AnchorInput | undefined
   /** The app's name for what's being approved, such as a revision's id. */
   version?: string | undefined
   /** What people see the run called. */
   title?: string | undefined
-  /** The facts the flow's `data` schema takes. */
+  /** The facts the flow's `data` schema takes, up to 16 KB as JSON. */
   data?: Record<string, unknown> | undefined
   /** The people for each `chosen` word the flow uses. */
   approvers?: Readonly<Record<string, readonly Person[]>> | undefined
@@ -328,12 +394,20 @@ export type RunFlowKeyOf<Options extends WorkflowsOptions> =
 /** A record and an organization's flow, whose words and facts are only known when a call is made. */
 type OrgFlowRecord<Options extends WorkflowsOptions> = [OrgSubjectTypeOf<Options>] extends [never]
   ? never
-  : RecordInput<OrgSubjectTypeOf<Options>> & { flow: string }
+  : RecordInput<OrgSubjectTypeOf<Options>> & {
+      /** The key of the flow. */
+      flow: string
+    }
 
 /** The input of `start` for some of an app's own flows. */
 export type OwnStartInputOf<Options extends WorkflowsOptions, Keys extends FlowKeyOf<Options>> = {
   [Key in Keys]: RecordInput<SubjectTypeOf<Options>> & {
+    /** The key of the flow to start. */
     flow: Key
+    /**
+     * Where on the record to draw the run's pin: a `kind` the app set up, and a `value` as that kind takes it. Its
+     * `version` is the run's, unless it says. Up to 4 KB as JSON.
+     */
     anchor?: AnchorOf<Options["anchors"]> | undefined
   } & FlowStart<Options["flows"][Key]>
 }[Keys]
@@ -341,14 +415,16 @@ export type OwnStartInputOf<Options extends WorkflowsOptions, Keys extends FlowK
 /** The input of `start` for an app's own flows, and any flow where organizations make them. */
 export type StartInputOf<Options extends WorkflowsOptions> =
   | OwnStartInputOf<Options, FlowKeyOf<Options>>
-  | (OrgFlowRecord<Options> & { anchor?: AnchorOf<Options["anchors"]> | undefined } & Omit<
-        StartInput,
-        keyof RecordInput | "flow" | "anchor"
-      >)
+  | (OrgFlowRecord<Options> & {
+      /**
+       * Where on the record to draw the run's pin: a `kind` the app set up, and a `value` as that kind takes it. Its
+       * `version` is the run's, unless it says. Up to 4 KB as JSON.
+       */
+      anchor?: AnchorOf<Options["anchors"]> | undefined
+    } & Omit<StartInput, keyof RecordInput | "flow" | "anchor">)
 
 /** The input of `moveSpot`. `anchor: null` takes the pin away, and `anchorVersion` alone keeps it where it is. */
-export type MoveSpotInput<Anchor extends AnchorInput = AnchorInput> = {
-  id: string
+export type MoveSpotInput<Anchor extends AnchorInput = AnchorInput> = RunInput & {
   anchor?: Anchor | null | undefined
   /** The content version it's right for now. */
   anchorVersion?: string | null | undefined
@@ -357,12 +433,12 @@ export type MoveSpotInput<Anchor extends AnchorInput = AnchorInput> = {
 /** The input of `moveSpot` for an app's own anchor kinds. */
 export type MoveSpotInputOf<Options extends WorkflowsOptions> = MoveSpotInput<AnchorOf<Options["anchors"]>>
 
-/** The input of `respond`: a step, or a record whose open run may be waiting on the check. */
-export type RespondInput = CheckAnswer &
+/** The input of `respondForCheck`: a step, or a record whose open run may be waiting on the check. */
+export type RespondForCheckInput = CheckAnswer &
   ({ stepId: string } | (RecordInput & { flow: string; version?: string | undefined }))
 
-/** The input of `respond` for an app's own checks and flows. */
-export type RespondInputOf<Options extends WorkflowsOptions> = CheckAnswer<CheckKeyOf<Options>> &
+/** The input of `respondForCheck` for an app's own checks and flows. */
+export type RespondForCheckInputOf<Options extends WorkflowsOptions> = CheckAnswer<CheckKeyOf<Options>> &
   (
     | { stepId: string }
     | (RecordInput<SubjectTypeOf<Options>> & {
@@ -383,7 +459,7 @@ export type ChangedInput = RecordInput & {
   version?: string | undefined
   /** What people see the run called now. It moves nothing. */
   title?: string | undefined
-  /** The facts the flow's `data` schema takes, as they are now. */
+  /** The facts the flow's `data` schema takes, as they are now, up to 16 KB as JSON. */
   data?: Record<string, unknown> | undefined
 }
 
@@ -412,7 +488,9 @@ export type SubjectTypeOf<Options extends WorkflowsOptions> = keyof Options["sub
 
 /** What to suppose a step's answer is in a preview, instead of an approval. */
 export type PreviewResponse<StepKey extends string = string> = {
+  /** The step's key. */
   step: StepKey
+  /** How it would end. `overdue` is what its deadline does. */
   decision: Outcome
   /** The check that would say so, for a condition that asks. */
   check?: string | undefined
@@ -438,6 +516,10 @@ export type PreviewInputOf<Options extends WorkflowsOptions> =
 
 /** The input of `override` for an app's own flows, whose steps are known, and any step where organizations make them. */
 export type OverrideInputOf<Options extends WorkflowsOptions> = Omit<OverrideInput, "to"> & {
+  /**
+   * Where the run goes next: a step's key, or `approved` or `rejected` to end it. No condition is asked. Without it, the
+   * run goes where the flow says.
+   */
   to?:
     | "approved"
     | "rejected"

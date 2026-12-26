@@ -44,12 +44,12 @@ export interface ActionHttp {
 /** The method and path of a feature's calls, keyed by action name. The server and the browser's client share it. */
 export type FeatureHttp = Readonly<Record<string, ActionHttp>>
 
-/** An action browsers can call, and how. Without `http`, it answers `POST {basePath}/{feature}/{action}`. */
+/** An action browsers can call, and how. */
 export interface ActionTarget {
   feature: BetterAppsFeature
   name: string
   action: ActionDefinition
-  http: ActionHttp | undefined
+  http: ActionHttp
 }
 
 /** Whether a call's input comes from its address rather than a body. */
@@ -87,11 +87,16 @@ export function compileActions(feature: BetterAppsFeature): Endpoint<ActionTarge
   return compileEndpoints(
     actions.map(([name, action]) => {
       const own = http.get(name)
+      if (!own) {
+        throw new Error(
+          `The "${feature.id}" feature's "${name}" action has no address. Add it to the feature's http, or make it serverOnly.`
+        )
+      }
       return {
         target: { feature, name, action, http: own },
         label: `"${feature.id}" action "${name}"`,
-        method: own?.method ?? "POST",
-        path: own?.path ?? `/${name}`,
+        method: own.method,
+        path: own.path,
         mayBeRoot: true
       }
     })
@@ -198,9 +203,6 @@ export async function readInput(
   params: Readonly<Record<string, string>>,
   maxBodySize: number
 ): Promise<unknown> {
-  if (!http) {
-    return readJson(request, maxBodySize)
-  }
   // Input in a place the call doesn't read is refused, so nobody takes a filter or a version check for one that counted.
   let sent: unknown
   const { searchParams } = url
@@ -259,14 +261,8 @@ function locate(created: string, output: unknown): string | undefined {
   return isNamed ? path : undefined
 }
 
-/**
- * Answers a call with its output: 201 for something new, 204 for nothing, and 200 for the rest. An action without an
- * `http` always answers 200, with `null` for nothing.
- */
-export function answer(output: unknown, http: ActionHttp | undefined, featurePath: string): Response {
-  if (!http) {
-    return Response.json(output ?? null)
-  }
+/** Answers a call with its output: 201 for something new, 204 for nothing, and 200 for the rest. */
+export function answer(output: unknown, http: ActionHttp, featurePath: string): Response {
   if (output === undefined) {
     return new Response(null, { status: 204 })
   }

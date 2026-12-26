@@ -2,17 +2,19 @@ import type { Config } from "./config.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
 import { limits } from "./limits.js"
 import { findIn, findRun, type Context } from "./loadRun.js"
+import type { PageInput, RunInput } from "./options.js"
 import { isSomeone, partyOf, type Party } from "./people.js"
+import { unseen } from "./rules.js"
 import {
   logModel,
   responseModel,
   stepModel,
+  type HistoryType,
   type LogDetails,
   type LogRow,
   type ResponseRow,
   type StepRow
 } from "./schema.js"
-import { notFound } from "./updateRun.js"
 import {
   seeRuns,
   seesVotes,
@@ -27,8 +29,9 @@ import {
 /** One thing that happened to a run. */
 export type HistoryEntry = {
   id: string
-  /** What happened, such as `run.started`, `response.recorded` or `step.ended`. */
-  type: string
+  /** What happened. More may be added, so show one you don't know by its name. */
+  type: HistoryType
+  /** The step it happened at, or `null` for the whole run. */
   step: { id: string; key: string; name: string } | null
   /** Who did it. `null` for the app itself, and for what a closed vote led to. */
   person: RunPerson | null
@@ -36,6 +39,7 @@ export type HistoryEntry = {
   about: RunPerson | null
   /** The response it's about, with its note. */
   response: RunResponse | null
+  /** What else there is to say about it. Only the fields that belong to its `type` are there. */
   details: LogDetails
   createdAt: Date
 }
@@ -161,12 +165,12 @@ export async function describeRows(
 export async function history(
   config: Config,
   context: Context,
-  { id, cursor, limit = limits.page }: { id: string; cursor?: string | undefined; limit?: number | undefined }
+  { runId, cursor, limit = limits.page }: RunInput & PageInput
 ): Promise<HistoryPage> {
-  const run = (await findRun(context.db, id)) ?? notFound("run")
+  const run = (await findRun(context.db, runId)) ?? unseen(context)
   const [seen] = await seeRuns(config, context, [run])
   if (!seen || (seen.level === "none" && seen.visible.size === 0)) {
-    return notFound("run")
+    return unseen(context)
   }
   if (seen.level !== "manage" && seen.level !== "all") {
     throw new WorkflowsError("FORBIDDEN", "You can see the steps that asked you, but not the whole history.")
@@ -174,12 +178,12 @@ export async function history(
   let before: number | null = null
   if (cursor !== undefined) {
     const last = await context.db.findOne<LogRow>({ model: logModel, where: [{ field: "id", value: cursor }] })
-    before = last?.runId === id ? last.number : refuseInput("That page cursor isn't valid.")
+    before = last?.runId === runId ? last.number : refuseInput("That page cursor isn't valid.")
   }
   const isVisible = await findVisible(config, context, seen)
-  const { rows, hasMore } = await readPage(context, id, isVisible, { before, limit })
+  const { rows, hasMore } = await readPage(context, runId, isVisible, { before, limit })
   return {
-    entries: await describeRows(config, context, rows, new Map([[id, seen]])),
+    entries: await describeRows(config, context, rows, new Map([[runId, seen]])),
     cursor: hasMore ? (rows.at(-1)?.id ?? null) : null
   }
 }

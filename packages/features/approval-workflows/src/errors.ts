@@ -6,9 +6,21 @@ export type WorkflowsErrorCode =
   | "NOT_FOUND"
   | "FORBIDDEN"
   | "INVALID_INPUT"
+  | "PAYLOAD_TOO_LARGE"
   | "CONFLICT"
+  | "CLOSED"
+  | "TAKEN"
+  | "LIMIT_EXCEEDED"
+  | "RATE_LIMITED"
   | "NOT_APPROVED"
   | "REJECTED_BY_HOOK"
+
+const statuses: Partial<Record<WorkflowsErrorCode, number>> = {
+  CLOSED: 409,
+  TAKEN: 409,
+  NOT_APPROVED: 409,
+  PAYLOAD_TOO_LARGE: 413
+}
 
 /**
  * An error workflows return on purpose. A before hook throws one to refuse a call with its code, such as `FORBIDDEN`; any
@@ -20,9 +32,13 @@ export class WorkflowsError extends BetterAppsError {
   constructor(
     code: WorkflowsErrorCode,
     message: string = code,
-    options: { issues?: readonly StandardSchemaIssue[] | undefined; cause?: unknown } = {}
+    options: {
+      issues?: readonly StandardSchemaIssue[] | undefined
+      retryAfter?: number | undefined
+      cause?: unknown
+    } = {}
   ) {
-    super(code, message, { ...options, ...(code === "NOT_APPROVED" ? { status: 409 } : {}) })
+    super(code, message, { ...options, status: statuses[code] })
     this.name = "WorkflowsError"
   }
 }

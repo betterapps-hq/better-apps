@@ -104,9 +104,8 @@ export interface BetterApp<Features extends readonly BetterAppsFeature[] = reado
   /** Calls actions from server code, typed per feature, with options a browser can't send. */
   api: BetterAppsApi<Features>
   /**
-   * Answers the features' actions, at the method and path a feature's `http` gives them or at
-   * `POST {basePath}/{feature}/{action}`, and the features' routes, such as `GET /s/:code`. Works on any runtime with
-   * the Fetch API, such as Cloudflare Workers and Node.
+   * Answers the features' actions, at the method and path each feature's `http` gives them, and the features' routes,
+   * such as `GET /s/:code`. Works on any runtime with the Fetch API, such as Cloudflare Workers and Node.
    */
   handler(request: Request, context?: HandlerContext): Promise<Response>
   /** Delivers events left in the outbox by a crash or a failing subscriber. Call it from a scheduled job. */
@@ -469,12 +468,9 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
         ? methodNotAllowed(match.allowed)
         : errorResponse(new BetterAppsError("NOT_FOUND", "There is no such action."))
     }
-    const { target } = match.found
     const response = await answerAction(match.found, match.params, request, url, waitUntil)
-    if (target.http) {
-      // What someone may see changes with who they are, so a cache between them and the app never keeps an answer.
-      response.headers.set("cache-control", "private, no-store")
-    }
+    // What someone may see changes with who they are, so a cache between them and the app never keeps an answer.
+    response.headers.set("cache-control", "private, no-store")
     return request.method === "HEAD" ? new Response(null, response) : response
   }
 

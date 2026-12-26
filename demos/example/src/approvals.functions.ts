@@ -22,7 +22,7 @@ async function planOf(invoiceId: string, runId: string, starterId: string): Prom
   return {
     runId,
     steps: steps
-      .filter((step) => !step.isPassedOver)
+      .filter((step) => !step.passedOver)
       .map(({ key, name, people }) => ({
         key,
         name,
@@ -40,9 +40,9 @@ export const loadInvoiceApproval = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const workflows = createWorkflowsClient<App>(client())
     const approval = approvalOf(data.invoiceId)
-    await workflows.load("get", approval)
+    await workflows.load("getLatest", approval)
     // Nothing for someone who can't see the approval, such as a visitor with a link.
-    const found = workflows.find("get", approval)?.data
+    const found = workflows.find("getLatest", approval)?.data
     if (found?.viewer.canStart) {
       await workflows.load("preview", approval)
     }
@@ -61,7 +61,7 @@ export const loadApprovals = createServerFn({ method: "GET" })
     await Promise.all([
       workflows.load("inbox", undefined),
       workflows.load("inboxCount", undefined),
-      ...data.draftIds.map(async (id) => workflows.load("get", approvalOf(id)))
+      ...data.draftIds.map(async (id) => workflows.load("getLatest", approvalOf(id)))
     ])
     return workflows.dehydrate()
   })

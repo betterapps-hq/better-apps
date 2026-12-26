@@ -846,9 +846,9 @@ meanwhile. One that a host or manager makes with `person` is confirmed at once, 
     const record = { subjectType: "scheduling.booking", subjectId: bookingId, flow: "appointment" } as const
     if (booking.requestId === null) {
       // It's gone or already answered, so nobody is asked any more.
-      const { run } = await app.api.workflows.get(record)
+      const { run } = await app.api.workflows.getLatest(record)
       if (run?.state === "running") {
-        await app.api.workflows.cancel({ id: run.id })
+        await app.api.workflows.cancel({ runId: run.id })
       }
       return
     }

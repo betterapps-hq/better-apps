@@ -45,8 +45,9 @@ async function requireCanceller(config: Config, context: Context, run: RunRow): 
     : notFound("run")
 }
 
+/** Ends a run before it's decided. The first cancellation counts, so another one changes nothing. */
 export async function cancel(config: Config, context: Context, input: CancelInput): Promise<RunAndViewer> {
-  const run = (await findRun(context.db, input.id)) ?? notFound("run")
+  const run = (await findRun(context.db, input.runId)) ?? notFound("run")
   await requireCanceller(config, context, run)
   if (run.state === "cancelled") {
     return viewRun(config, context, run.id)
@@ -62,7 +63,7 @@ export async function cancel(config: Config, context: Context, input: CancelInpu
       return
     }
     if (draft.run.state !== "running") {
-      throw new WorkflowsError("CONFLICT", "This has already been decided.")
+      throw new WorkflowsError("CLOSED", "This has already been decided.")
     }
     cancelDraft(draft, changed.note)
   })

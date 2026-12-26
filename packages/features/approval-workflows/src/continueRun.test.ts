@@ -20,7 +20,7 @@ async function stuck() {
   const started = await api.start(record, as("dana"))
   given.conditions.overLimit = new Error("The ledger is down.")
   const stepId = stepOf(started)
-  const view = await api.approve({ stepId }, as("mia"))
+  const view = await api.respond({ decision: "approve", stepId }, as("mia"))
   /** Delivers events as if time had passed. */
   const deliver = async () => {
     await created.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date(0) } })
@@ -37,8 +37,8 @@ describe("when the app's code can't say where a decided step leads", () => {
     expect(errors).toMatchObject([{ message: "The ledger is down." }])
     expect(events("step.ended")).toMatchObject([{ data: { to: null } }])
     // It's decided, so nothing said about it since counts.
-    expect(await refusal(api.retract({ stepId }, as("mia")))).toMatchObject({ code: "CONFLICT" })
-    expect(await refusal(api.reject({ stepId }, as("max")))).toMatchObject({ code: "CONFLICT" })
+    expect(await refusal(api.retract({ stepId }, as("mia")))).toMatchObject({ code: "CLOSED" })
+    expect(await refusal(api.respond({ decision: "reject", stepId }, as("max")))).toMatchObject({ code: "CLOSED" })
     expect(await refusal(api.requireApproval(record))).toMatchObject({ code: "NOT_APPROVED" })
   })
 
@@ -46,18 +46,18 @@ describe("when the app's code can't say where a decided step leads", () => {
     const { api, as, given, deliver, events } = await stuck()
     given.conditions.overLimit = true
     await deliver()
-    const { run } = await api.get(record, as("dana"))
+    const { run } = await api.getLatest(record, as("dana"))
     expect(pathOf({ run })).toBe("manager approved > finance open > running")
     expect(run?.steps[0]?.ledTo).toBe("finance")
     expect(events("step.opened").at(-1)).toMatchObject({ actor: null, author: null })
     await deliver()
-    expect((await api.get(record, as("dana"))).run?.steps).toHaveLength(2)
+    expect((await api.getLatest(record, as("dana"))).run?.steps).toHaveLength(2)
   })
 
   it("tells the admins what failed when it takes too long, and never the error, and still moves on after", async () => {
     const { app, api, as, given, deliver, events } = await stuck()
     await deliver()
-    expect((await api.get(record, as("ada"))).run).toMatchObject({
+    expect((await api.getLatest(record, as("ada"))).run).toMatchObject({
       blocked: true,
       blockedBy: { condition: "overLimit" }
     })
@@ -67,7 +67,7 @@ describe("when the app's code can't say where a decided step leads", () => {
     expect(events("run.blocked")).toHaveLength(1)
     given.conditions.overLimit = false
     await deliver()
-    expect((await api.get(record, as("ada"))).run).toMatchObject({
+    expect((await api.getLatest(record, as("ada"))).run).toMatchObject({
       blocked: false,
       steps: [{ key: "manager" }, { key: "finance", state: "passedOver" }, { key: "legal", state: "open" }]
     })
@@ -79,15 +79,15 @@ describe("when the app's code can't say where a decided step leads", () => {
     given.conditions.overLimit = true
     given.groups.finance = new Error("The team list is down.")
     await deliver()
-    expect((await api.get(record, as("ada"))).run?.blockedBy).toEqual({ group: "finance" })
+    expect((await api.getLatest(record, as("ada"))).run?.blockedBy).toEqual({ group: "finance" })
   })
 
   it("can still be cancelled, and then stays that way", async () => {
     const { api, as, given, deliver, view } = await stuck()
-    await api.cancel({ id: view.run?.id ?? "" }, as("dana"))
+    await api.cancel({ runId: view.run?.id ?? "" }, as("dana"))
     given.conditions.overLimit = true
     await deliver()
-    expect(pathOf(await api.get(record, as("dana")))).toBe("manager approved > cancelled")
+    expect(pathOf(await api.getLatest(record, as("dana")))).toBe("manager approved > cancelled")
   })
 })
 
@@ -106,8 +106,8 @@ describe("a vote that ends a run once the app's code works again", () => {
     const stepId = stepOf(started)
     given.conditions.overLimit = new Error("The ledger is down.")
     delivered.splice(0)
-    await api.approve({ stepId }, as("lea"))
-    await api.approve({ stepId, note: "Fine." }, as("lou"))
+    await api.respond({ decision: "approve", stepId }, as("lea"))
+    await api.respond({ decision: "approve", stepId, note: "Fine." }, as("lou"))
     expect(events("run.approved")).toEqual([])
     given.conditions.overLimit = false
     await app.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date(0) } })
@@ -133,7 +133,7 @@ describe("a condition that gives no answer", () => {
   it("counts as failing, rather than as `false`", async () => {
     const { api, as } = setup({ payment }, { conditions: { overLimit: () => undefined as never } })
     const started = await api.start(record, as("dana"))
-    const { run } = await api.approve({ stepId: stepOf(started) }, as("mia"))
+    const { run } = await api.respond({ decision: "approve", stepId: stepOf(started) }, as("mia"))
     expect(pathOf({ run })).toBe("manager approved > running")
   })
 })

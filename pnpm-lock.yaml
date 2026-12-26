@@ -714,6 +714,9 @@ importers:
 
   internal/api-tools:
     devDependencies:
+      '@better-apps/approval-workflows':
+        specifier: workspace:*
+        version: link:../../packages/features/approval-workflows
       '@better-apps/attachments':
         specifier: workspace:*
         version: link:../../packages/features/attachments

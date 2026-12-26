@@ -19,6 +19,7 @@ import { appUrl } from "./app-url.ts"
 import { richText } from "./comment-format.ts"
 import { folderStorage } from "./folder-storage.server.ts"
 import { linkAddress } from "./link-address.ts"
+import { notesHttp } from "./notes-http.ts"
 
 /** A note as the home page shows it. */
 export interface Note {
@@ -47,6 +48,7 @@ const notes = defineFeature({
       }
     }
   },
+  http: notesHttp,
   actions: {
     list: defineAction({
       handler: async ({ db, identity, actor }): Promise<Note[]> => {

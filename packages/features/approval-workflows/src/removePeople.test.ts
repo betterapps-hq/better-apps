@@ -22,6 +22,7 @@ import {
   runModel,
   stepModel,
   type LogRow,
+  type ResponseRow,
   type RunRow
 } from "./schema.js"
 
@@ -65,7 +66,7 @@ async function started(flow: Flow = review, audited?: readonly string[], chosen:
         )
       )
     )
-  const read = async (who: UserId = "ada") => (await api.get(record, as(who))).run
+  const read = async (who: UserId = "ada") => (await api.getLatest(record, as(who))).run
   const removeUser = async (input: RemoveUserInput) => finish(async () => api.removeUser(input), created)
   return { ...app, id: view.run.id, stepId: stepOf(view), stored, read, removeUser }
 }
@@ -73,7 +74,7 @@ async function started(flow: Flow = review, audited?: readonly string[], chosen:
 describe("removeUser", () => {
   it("takes them off the open step, which is counted again without them", async () => {
     const { api, app, as, stepId, events, read } = await started()
-    await api.approve({ stepId }, as("lou"))
+    await api.respond({ decision: "approve", stepId }, as("lou"))
     expect(await api.removeUser(lea)).toEqual({ done: true })
     expect(pathOf({ run: await read() })).toBe("legal approved > client open > running")
     expect(events("assignment.removed")).toMatchObject([
@@ -86,14 +87,14 @@ describe("removeUser", () => {
   it("never asks them again, at a later step or by anyone who chose them", async () => {
     const { api, as, stepId, read, removeUser } = await started()
     await removeUser(lea)
-    await api.approve({ stepId }, as("lou"))
+    await api.respond({ decision: "approve", stepId }, as("lou"))
     expect((await read())?.step?.waitingOn?.people).toMatchObject([{ id: sam.email }])
-    await api.approve({ stepId: stepOf({ run: await read() }) }, bySam)
+    await api.respond({ decision: "approve", stepId: stepOf({ run: await read() }) }, bySam)
     expect((await read())?.step).toMatchObject({ key: "again", waitingOn: { people: [{ userId: "mia" }] } })
-    const { run } = await api.approve({ stepId: stepOf({ run: await read() }) }, as("mia"))
+    const { run } = await api.respond({ decision: "approve", stepId: stepOf({ run: await read() }) }, as("mia"))
     expect(run.state).toBe("approved")
     // A renewed run asks whoever was chosen for the old one, without them.
-    const renewed = await api.renew({ id: run.id }, as("dana"))
+    const renewed = await api.renew({ runId: run.id }, as("dana"))
     const on = await api.override({ stepId: stepOf(renewed), decision: "approve", to: "client" }, as("ada"))
     expect(on.run.step?.waitingOn?.people).toMatchObject([{ id: sam.email }])
   })
@@ -109,7 +110,7 @@ describe("removeUser", () => {
   it("asks nobody in the place of someone who started a run and has gone", async () => {
     const { api, as, read, removeUser } = await started({ ...review, separate: false })
     await removeUser({ userId: "dana" })
-    await api.requestChanges({ stepId: stepOf({ run: await read() }) }, as("lea"))
+    await api.respond({ decision: "changes", stepId: stepOf({ run: await read() }) }, as("lea"))
     expect(await read()).toMatchObject({
       blocked: true,
       step: { key: "starter" },
@@ -119,7 +120,7 @@ describe("removeUser", () => {
 
   it("keeps their name on what they decided, for when their account is gone too", async () => {
     const { api, as, stepId, id, identity, read, removeUser } = await started()
-    await api.approve({ stepId, note: "Clear." }, as("lea"))
+    await api.respond({ decision: "approve", stepId, note: "Clear." }, as("lea"))
     await removeUser(lea)
     // Their account goes after, so nobody can look the name up.
     const { getUsers } = identity
@@ -128,7 +129,7 @@ describe("removeUser", () => {
     expect((await read())?.steps[0]?.responses).toMatchObject([
       { person: { userId: "lea", name: "Lea Legal" }, note: "Clear.", decision: "approve" }
     ])
-    const { entries } = await api.history({ id }, as("ada"))
+    const { entries } = await api.history({ runId: id }, as("ada"))
     expect(entries.find(({ type }) => type === "response.recorded")?.person?.name).toBe("Lea Legal")
     expect(entries.find(({ type }) => type === "person.removed")).toMatchObject({
       person: null,
@@ -139,11 +140,11 @@ describe("removeUser", () => {
   it("adds nothing to a run that has ended, and still isn't asked when it's renewed", async () => {
     const { api, as, id, stepId, read, removeUser } = await started()
     await api.override({ stepId, decision: "approve", to: "approved" }, as("ada"))
-    const before = (await api.history({ id }, as("ada"))).entries.length
+    const before = (await api.history({ runId: id }, as("ada"))).entries.length
     await removeUser(lea)
-    expect((await api.history({ id }, as("ada"))).entries).toHaveLength(before)
+    expect((await api.history({ runId: id }, as("ada"))).entries).toHaveLength(before)
     expect((await read())?.state).toBe("approved")
-    const renewed = await api.renew({ id }, as("dana"))
+    const renewed = await api.renew({ runId: id }, as("dana"))
     const on = await api.override({ stepId: stepOf(renewed), decision: "approve", to: "client" }, as("ada"))
     expect(on.run.step?.waitingOn?.people).toMatchObject([{ id: sam.email }])
   })
@@ -237,7 +238,7 @@ describe("removeUser", () => {
         const { api, app, as, stepId } = made
         const other = await api.start({ ...record, spot: "other", approvers: asking(110) } as never, as("dana"))
         for (const [index, id] of [stepId, stepOf(other)].entries()) {
-          await api.approve({ stepId: id }, bySam)
+          await api.respond({ decision: "approve", stepId: id }, bySam)
           // Steps are taken by when they're due.
           const update = { dueBy: new Date(Date.UTC(2030, index)) }
           await app.db.updateMany({ model: assignmentModel, where: [{ field: "stepId", value: id }], update })
@@ -273,8 +274,8 @@ describe("removeUser", () => {
       // Before the rest is done, half of the runs get to the step that asks them.
       const { items } = await api.inbox({ limit: 6 }, as("lea"))
       for (const item of items) {
-        const next = await api.approve({ stepId: stepOf(item) }, as("lea"))
-        await api.approve({ stepId: stepOf(next) }, as("lou"))
+        const next = await api.respond({ decision: "approve", stepId: stepOf(item) }, as("lea"))
+        await api.respond({ decision: "approve", stepId: stepOf(next) }, as("lou"))
       }
       await deliverWithin(made)
       expect(await listed(made)).not.toContain('"mia"')
@@ -304,7 +305,7 @@ describe("removeUser", () => {
     it("erases more notes than one request could", async () => {
       const made = await limited()
       const { api, app, as, id, stored } = made
-      await api.cancel({ id, note: "Not now." }, as("ada"))
+      await api.cancel({ runId: id, note: "Not now." }, as("ada"))
       const [entry] = await app.db.findMany<LogRow>({
         model: logModel,
         where: [{ field: "type", value: "run.cancelled" }]
@@ -362,7 +363,7 @@ describe("removeUser", () => {
     await removeUser({ userId: "mia" })
     database.sqlite.exec("DROP TRIGGER crash")
     await after(hour)
-    const { entries } = await api.history({ id }, as("ada"))
+    const { entries } = await api.history({ runId: id }, as("ada"))
     expect(entries.filter(({ type }) => type === "person.removed")).toHaveLength(1)
     expect((await read())?.step?.key).toBe("legal")
   })
@@ -373,9 +374,8 @@ describe("removeUser", () => {
     const definition = { name: "Own", steps: [{ key: "legal", requires: [{ people: [lea, lou] }] }] }
     await api.createFlow({ key: "own", subjectTypes: ["design"], definition }, as("ada"))
     await finish(async () => api.removeUser(lea), app.app)
-    expect(await api.getFlow({ key: "own" }, as("ada"))).toMatchObject({
-      version: 2,
-      definition: { steps: [{ requires: [{ people: [lou] }] }] }
+    expect(await api.getFlow({ flow: "own" }, as("ada"))).toMatchObject({
+      flow: { version: 2, definition: { steps: [{ requires: [{ people: [lou] }] }] } }
     })
     expect(events("flow.updated")).toMatchObject([{ author: null }])
   })
@@ -383,33 +383,39 @@ describe("removeUser", () => {
 
 describe("erase", () => {
   it("leaves nothing that says who a user was, and keeps what was decided", async () => {
-    const { api, as, stepId, stored, read, events, removeUser } = await started()
-    await api.approve({ stepId, note: "Lea says it's clear." }, as("lea"))
+    const { api, app, as, stepId, stored, read, events, removeUser } = await started()
+    await api.respond({ decision: "approve", stepId, note: "Lea says it's clear." }, as("lea"))
+    const sentHash = async () => (await app.db.findMany<ResponseRow>({ model: responseModel }))[0]?.sentHash
+    expect(await sentHash()).toEqual(expect.any(String))
     await removeUser({ userId: "lea", erase: true })
     expect(await stored()).not.toMatch(/"lea"|Lea/)
+    // It would say whether a guess at their note is right.
+    expect(await sentHash()).toBeNull()
     const run = await read()
     expect(run?.steps[0]).toMatchObject({
       state: "open",
       responses: [{ decision: "approve", note: null, person: { userId: null, name: null } }]
     })
-    expect(pathOf(await api.approve({ stepId }, as("lou")))).toBe("legal approved > client open > running")
+    expect(pathOf(await api.respond({ decision: "approve", stepId }, as("lou")))).toBe(
+      "legal approved > client open > running"
+    )
     expect(events("user.removed")).toMatchObject([{ data: lea }])
   })
 
   it("erases a starter and why they cancelled, and whoever the run would have asked", async () => {
     const { api, as, id, stored, removeUser } = await started()
-    await api.cancel({ id, note: "Dana has another idea." }, as("dana"))
+    await api.cancel({ runId: id, note: "Dana has another idea." }, as("dana"))
     await removeUser({ userId: "dana", erase: true })
     await removeUser({ userId: "mia", erase: true })
     expect(await stored()).not.toMatch(/"dana"|Dana|"mia"/)
-    expect((await api.history({ id }, as("ada"))).entries.map(({ type }) => type)).toContain("run.cancelled")
+    expect((await api.history({ runId: id }, as("ada"))).entries.map(({ type }) => type)).toContain("run.cancelled")
   })
 
   it("erases a person by their address, whatever its case", async () => {
     const { api, app, as, stepId, stored } = await started()
-    await api.approve({ stepId }, as("lea"))
-    const next = await api.approve({ stepId }, as("lou"))
-    await api.approve({ stepId: stepOf(next), note: "Sam likes it." }, bySam)
+    await api.respond({ decision: "approve", stepId }, as("lea"))
+    const next = await api.respond({ decision: "approve", stepId }, as("lou"))
+    await api.respond({ decision: "approve", stepId: stepOf(next), note: "Sam likes it." }, bySam)
     expect(await stored()).toMatch(/sam@client\.test/)
     await finish(async () => api.removePerson({ id: "SAM@client.test", erase: true }), app)
     expect(await stored()).not.toMatch(/sam@client\.test|Sam/)
@@ -419,11 +425,11 @@ describe("erase", () => {
 describe("removePerson", () => {
   it("takes someone without an account off what waits on them", async () => {
     const { api, app, as, stepId, read, events } = await started()
-    await api.approve({ stepId }, as("lea"))
-    const next = await api.approve({ stepId }, as("lou"))
+    await api.respond({ decision: "approve", stepId }, as("lea"))
+    const next = await api.respond({ decision: "approve", stepId }, as("lou"))
     await finish(async () => api.removePerson({ id: sam.email }), app)
     expect((await read())?.step?.waitingOn?.people).toMatchObject([lea])
-    const late = api.approve({ stepId: stepOf(next) }, bySam)
+    const late = api.respond({ decision: "approve", stepId: stepOf(next) }, bySam)
     expect(await refusal(late)).toMatchObject({ code: "FORBIDDEN" })
     expect(events("person.removed")).toMatchObject([{ data: { id: sam.email } }])
   })

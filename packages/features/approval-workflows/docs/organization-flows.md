@@ -39,18 +39,20 @@ setting.
 Each is for the people `canManage` allows, for the organization they're acting in. Server code names the `orgId`, or
 `null` for an app without organizations.
 
-| Action                                                                  | Does                                                                         |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `createFlow({ key, subjectTypes, definition, enabled? })`               | Adds a flow. Returns `CONFLICT` for a key the app or the organization uses   |
-| `updateFlow({ key, definition?, subjectTypes?, enabled?, ifVersion? })` | Changes what it's given. A `definition` replaces the whole one               |
-| `removeFlow({ key, ifVersion? })`                                       | Removes a flow, and returns it as it was                                     |
-| `getFlow({ key })`                                                      | Returns a flow with its `definition`                                         |
-| `listFlows()`                                                           | Returns every flow without its `definition`, and any `problems` that stop it |
+| Action                                                                   | Address                                  | Does                                                                         |
+| ------------------------------------------------------------------------ | ---------------------------------------- | ---------------------------------------------------------------------------- |
+| `createFlow({ key, subjectTypes, definition, enabled? })`                | `POST /api/apps/workflows/flows`         | Adds a flow. Returns `TAKEN` for a key the app or the organization uses      |
+| `updateFlow({ flow, definition?, subjectTypes?, enabled?, ifVersion? })` | `PATCH /api/apps/workflows/flows/:flow`  | Changes what it's given. A `definition` replaces the whole one               |
+| `removeFlow({ flow, ifVersion? })`                                       | `DELETE /api/apps/workflows/flows/:flow` | Removes a flow, and returns nothing                                          |
+| `getFlow({ flow })`                                                      | `GET /api/apps/workflows/flows/:flow`    | Returns a flow with its `definition`                                         |
+| `listFlows()`                                                            | `GET /api/apps/workflows/flows`          | Returns every flow without its `definition`, and any `problems` that stop it |
 
 - **A flow that couldn't work is refused** with `INVALID_INPUT`. Each of the error's `issues` has a message and the
   `path` of its step, such as `["definition", "steps", 1]`.
+- A flow is named by its `key`, which `createFlow` sets and the others take as `flow`. It never changes.
 - **Pass the `version` you read as `ifVersion`**, so two people editing at once can't undo each other. It returns
   `CONFLICT` when someone else has changed the flow since.
+- An update that leaves everything as it was isn't saved, so the `version` stays and no event is sent.
 - `enabled: false` turns a flow off. Nothing starts with it, and what's running carries on.
 - An organization can have up to 100 flows, each up to 64 KB.
 

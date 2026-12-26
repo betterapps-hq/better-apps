@@ -1,13 +1,13 @@
 import type { SubjectRef, Where } from "better-apps"
-import { identifyCaller, shownIdOf } from "./caller.js"
+import { identifyCaller, shownAuthorOf } from "./caller.js"
 import { rulesFor, type Config } from "./config.js"
 import { decodeCursor, encodeCursor } from "./cursor.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
-import { canUseFlows } from "./findFlow.js"
+import { canUseFlows, requirePossible } from "./findFlow.js"
 import { limits } from "./limits.js"
 import { findIn, findRun, isAbout, isDecided, type Context } from "./loadRun.js"
-import type { RecordInput } from "./options.js"
-import { canManage, canStart, requireViewer } from "./rules.js"
+import type { PageInput, RecordInput, RunInput } from "./options.js"
+import { canManage, canStart, refuseOrgId, requireViewer, unseen } from "./rules.js"
 import { assignmentModel, runModel, type AssignmentRow, type RunRow, type RunState } from "./schema.js"
 import { findLatest, runKey } from "./startRun.js"
 import { notFound } from "./updateRun.js"
@@ -22,9 +22,6 @@ import {
   type WorkflowRun
 } from "./viewRuns.js"
 
-/** The input of `get`: a run, or a record and the flow whose newest run to get. */
-export type GetInput = { id: string } | (RecordInput & { flow: string })
-
 /** The viewer of a record with no run they can see. */
 async function viewerWithoutRun(
   config: Config,
@@ -35,13 +32,9 @@ async function viewerWithoutRun(
 ): Promise<RunViewer> {
   const caller = await identifyCaller(context, ref)
   const { subjectType, subjectId } = ref
-  const { author, party } = caller
   const [isStartable] = await canUseFlows(config, context, [{ orgId, subjectType, flow }])
   return {
-    author:
-      author?.type === "external" && party.personId !== null
-        ? { type: "external", name: author.name, id: await shownIdOf(ref, party.personId) }
-        : author,
+    author: await shownAuthorOf(caller, ref),
     canStart:
       isStartable === true && !hasOpenRun && (await canStart(config, context, { subjectType, subjectId, spot, flow })),
     canRespond: false,
@@ -54,16 +47,18 @@ async function orgOf({ subjects, actor }: Context, { subjectType, subjectId }: S
   return (await subjects.getOrgId({ subjectType, subjectId }, actor)) ?? ""
 }
 
-export async function get(
+export async function get(config: Config, context: Context, { runId }: RunInput): Promise<RunAndViewer> {
+  const run = (await findRun(context.db, runId)) ?? unseen(context)
+  const [view] = await viewRuns(config, context, [run])
+  return isVisible(view) ? view : unseen(context)
+}
+
+/** The newest run of a flow on a record, or what the caller could do without one. */
+export async function getLatest(
   config: Config,
   context: Context,
-  input: GetInput
+  input: RecordInput & { flow: string }
 ): Promise<RunAndViewer<WorkflowRun | null>> {
-  if ("id" in input) {
-    const run = (await findRun(context.db, input.id)) ?? notFound("run")
-    const [view] = await viewRuns(config, context, [run])
-    return isVisible(view) ? view : notFound("run")
-  }
   rulesFor(config, input.subjectType)
   const orgId = await orgOf(context, input)
   const run = await findLatest(context, await runKey(orgId, { ...input, spot: input.spot ?? "" }))
@@ -72,48 +67,67 @@ export async function get(
     return view
   }
   await requireViewer(context, { subjectType: input.subjectType, subjectId: input.subjectId })
+  if (!run) {
+    requirePossible(config, input)
+  }
   return { run: null, viewer: await viewerWithoutRun(config, context, input, orgId, run?.state === "running") }
 }
 
-/** The input of `list`: a record, or none for admins and server code. */
-export type ListInput<SubjectType extends string = string, FlowKey extends string = string> = {
-  subjectType?: SubjectType | undefined
-  subjectId?: string | undefined
-  spot?: string | undefined
-  flow?: FlowKey | undefined
-  /** Only the newest run for each spot and flow. */
-  latest?: boolean | undefined
-  /** Only runs that are open, or that aren't. */
-  open?: boolean | undefined
-  /** Only runs that need an admin, or that don't. */
-  blocked?: boolean | undefined
-  /** Only open runs waiting on this check. */
-  check?: string | undefined
+/** Whose runs an admin's list is about, for server code. */
+type RunsOrg = {
   /** The organization whose runs to list, for server code. Every organization's, without one. */
   orgId?: string | null | undefined
-  cursor?: string | undefined
-  /** 20 by default, at most 50. */
-  limit?: number | undefined
 }
 
+/** The input of `list`: a record, or none for admins and server code. */
+export type ListInput<SubjectType extends string = string, FlowKey extends string = string> = PageInput &
+  RunsOrg & {
+    /** The kind of record, together with `subjectId`. An admin can leave both out for the organization's runs. */
+    subjectType?: SubjectType | undefined
+    /** The record's id. */
+    subjectId?: string | undefined
+    /** Only runs for this part of a record, such as `frame:hero`. */
+    spot?: string | undefined
+    /** Only this flow's runs, by its key. */
+    flow?: FlowKey | undefined
+    /** Only the newest run for each spot and flow. */
+    latest?: boolean | undefined
+    /** Only runs that are open, or that aren't. */
+    open?: boolean | undefined
+    /** Only runs that need an admin, or that don't. */
+    blocked?: boolean | undefined
+  }
+
+/** The input of `listCheckRuns`. */
+export type ListCheckRunsInput<Check extends string = string> = PageInput &
+  RunsOrg & {
+    /** The check, as the app names it. */
+    check: Check
+  }
+
 export type RunPage = {
+  /**
+   * In the order the call says. A page leaves out runs the caller can't see, so it can be short or empty while there's
+   * still a `cursor`.
+   */
   runs: RunAndViewer[]
   /** The cursor for the next page, or `null` on the last one. */
   cursor: string | null
 }
 
 /** Which organization's runs a list without a record is about, or `undefined` for every one. */
-async function orgToList(config: Config, context: Context, input: ListInput): Promise<string | undefined> {
+async function orgToList(config: Config, context: Context, given: RunsOrg["orgId"]): Promise<string | undefined> {
   const { actor, trusted } = context
   if (trusted) {
-    return input.orgId === undefined ? undefined : (input.orgId ?? "")
+    return given === undefined ? undefined : (given ?? "")
   }
   if (!actor) {
     throw new WorkflowsError("UNAUTHENTICATED", "Sign in to see these.")
   }
+  refuseOrgId(context, given)
   const orgId = actor.orgId ?? ""
   if (!(await canManage(config, actor, orgId))) {
-    throw new WorkflowsError("FORBIDDEN", "Only an admin can list runs without naming a record.")
+    throw new WorkflowsError("FORBIDDEN", "Only an admin can list the runs of every record.")
   }
   return orgId
 }
@@ -130,12 +144,14 @@ function filtersOf({ spot, flow, latest, open, blocked }: ListInput): Where[] {
   ]
 }
 
-/** The open runs waiting on a check, soonest deadline first. */
-async function listByCheck(
+/** The open runs waiting on a check, soonest deadline first, for an organization's admins and server code. */
+export async function listCheckRuns(
+  config: Config,
   context: Context,
-  check: string,
-  { orgId, after, limit }: { orgId: string | undefined; after: { time: Date; id: string } | undefined; limit: number }
-): Promise<{ runs: RunRow[]; cursor: string | null }> {
+  { check, cursor, limit = limits.page, orgId: given }: ListCheckRunsInput
+): Promise<RunPage> {
+  const after = cursor === undefined ? undefined : decodeCursor(cursor)
+  const orgId = await orgToList(config, context, given)
   const rows = await context.db.findMany<AssignmentRow>({
     model: assignmentModel,
     where: [
@@ -159,33 +175,28 @@ async function listByCheck(
     page.map(({ runId }) => runId)
   )
   const byId = new Map(found.map((run) => [run.id, run]))
+  const runs = page.flatMap(({ runId }) => byId.get(runId) ?? [])
   return {
-    runs: page.flatMap(({ runId }) => byId.get(runId) ?? []),
+    runs: (await viewRuns(config, context, runs)).filter(isVisible),
     cursor: rows.length > limit && last ? encodeCursor(last.dueBy, last.id) : null
   }
 }
 
 export async function list(config: Config, context: Context, input: ListInput): Promise<RunPage> {
-  const { subjectType, subjectId, check, limit = limits.page } = input
+  const { subjectType, subjectId, limit = limits.page } = input
   const after = input.cursor === undefined ? undefined : decodeCursor(input.cursor)
   const where: Where[] = []
   let orgId: string | undefined
   if (subjectType !== undefined && subjectId !== undefined) {
     rulesFor(config, subjectType)
     await requireViewer(context, { subjectType, subjectId })
+    refuseOrgId(context, input.orgId)
     orgId = await orgOf(context, { subjectType, subjectId })
     where.push({ field: "subjectType", value: subjectType }, { field: "subjectId", value: subjectId })
   } else if (subjectType === undefined && subjectId === undefined) {
-    orgId = await orgToList(config, context, input)
+    orgId = await orgToList(config, context, input.orgId)
   } else {
     refuseInput("Name both the `subjectType` and the `subjectId`, or neither.")
-  }
-  if (check !== undefined) {
-    if (where.length > 0 || filtersOf(input).length > 0) {
-      refuseInput("A list of what waits on a `check` can't be narrowed any further.")
-    }
-    const { runs, cursor } = await listByCheck(context, check, { orgId, after, limit })
-    return { runs: (await viewRuns(config, context, runs)).filter(isVisible), cursor }
   }
   if (orgId !== undefined) {
     where.push({ field: "orgId", value: orgId })
@@ -211,6 +222,7 @@ export async function list(config: Config, context: Context, input: ListInput): 
 
 /** A record, flow and version whose approval to look up. */
 export type StatusInput = RecordInput & {
+  /** The flow's key. */
   flow: string
   /** What must be approved. Needed when the run has one. */
   version?: string | undefined
@@ -218,7 +230,9 @@ export type StatusInput = RecordInput & {
 
 /** Whether a record is approved, and how its newest run stands. */
 export type RunStatus = {
+  /** Whether an approval of the record, for this version, still stands. */
   approved: boolean
+  /** The newest run, or `null` when there's none. */
   latest: { id: string; state: RunState; version: string | null } | null
 }
 
@@ -292,8 +306,11 @@ async function statusesOf(context: Context, records: readonly StatusInput[]): Pr
 export async function status(config: Config, context: Context, input: StatusInput): Promise<RunStatus> {
   rulesFor(config, input.subjectType)
   await requireViewer(context, { subjectType: input.subjectType, subjectId: input.subjectId })
-  const [found] = await statusesOf(context, [input])
-  return found ?? { approved: false, latest: null }
+  const [found = { approved: false, latest: null }] = await statusesOf(context, [input])
+  if (!found.latest) {
+    requirePossible(config, input)
+  }
+  return found
 }
 
 /** `status` for a list, in order. A record the caller can't see is `null`. */

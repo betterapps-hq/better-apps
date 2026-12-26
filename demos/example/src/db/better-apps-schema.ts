@@ -259,6 +259,7 @@ export const workflowResponse = sqliteTable(
     note: text("note"),
     data: text("data", { mode: "json" }),
     private: integer("private", { mode: "boolean" }).default(false).notNull(),
+    sentHash: text("sent_hash"),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
     retractedAt: integer("retracted_at", { mode: "timestamp_ms" })
   },

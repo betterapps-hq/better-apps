@@ -52,6 +52,13 @@ const notes = defineFeature({
   id: "notes",
   schema: { note: { fields: { text: { type: "string" }, authorId: { type: "string", required: false } } } },
   events: { "note.added": defineEvent<{ noteId: string; text: string }>() },
+  http: {
+    add: { method: "POST", path: "/" },
+    whoAmI: { method: "GET", path: "/caller" },
+    fail: { method: "POST", path: "/failures" },
+    crash: { method: "POST", path: "/crashes" },
+    recover: { method: "POST", path: "/recoveries" }
+  },
   actions: {
     add: defineAction({
       input: noteInput,
@@ -110,6 +117,8 @@ function post(path: string, body?: unknown, headers: Record<string, string> = {}
     body: body === undefined ? undefined : JSON.stringify(body)
   })
 }
+
+const get = (path: string, headers: Record<string, string> = {}) => new Request(`https://app.test${path}`, { headers })
 
 /** Waits until a check passes, however slow the computer is, short of the test's own timeout. */
 const until = (check: () => void) => vi.waitFor(check, { interval: 5, timeout: 20_000 })
@@ -211,14 +220,14 @@ describe("app.api", () => {
 describe("app.handler", () => {
   it("runs an action for a POST with JSON input", async () => {
     const { app } = setup()
-    const response = await app.handler(post("/api/apps/notes/add", { text: "Hi" }, { "x-user": "ada" }))
+    const response = await app.handler(post("/api/apps/notes", { text: "Hi" }, { "x-user": "ada" }))
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ text: "Hi", authorId: "ada" })
   })
 
-  it("treats an empty body as no input and attributes the call to the signed-in user", async () => {
+  it("attributes a call to the signed-in user", async () => {
     const { app } = setup()
-    const response = await app.handler(post("/api/apps/notes/whoAmI", undefined, { "x-user": "ada" }))
+    const response = await app.handler(get("/api/apps/notes/caller", { "x-user": "ada" }))
     expect(await response.json()).toMatchObject({
       actor: ada,
       author: { type: "user", userId: "ada" },
@@ -229,26 +238,27 @@ describe("app.handler", () => {
 
   it("never trusts a request, signed in or not", async () => {
     const { app } = setup()
-    const signedOut = await app.handler(post("/api/apps/notes/whoAmI"))
+    const signedOut = await app.handler(get("/api/apps/notes/caller"))
     expect(await signedOut.json()).toMatchObject({ actor: null, trusted: false })
-    const signedIn = await app.handler(post("/api/apps/notes/whoAmI", undefined, { "x-user": "ada" }))
+    const signedIn = await app.handler(get("/api/apps/notes/caller", { "x-user": "ada" }))
     expect(await signedIn.json()).toMatchObject({ actor: ada, trusted: false })
   })
 
   it("answers on a custom base path", async () => {
     const memory = memoryDatabase()
     const app = createBetterApps({ database: memory.database, identity, features: [notes], basePath: "/apps/" })
-    expect((await app.handler(post("/apps/notes/purge"))).status).toBe(404)
-    expect((await app.handler(post("/apps/notes/whoAmI"))).status).toBe(200)
+    expect((await app.handler(get("/api/apps/notes/caller"))).status).toBe(404)
+    expect((await app.handler(get("/apps/notes/caller"))).status).toBe(200)
   })
 
   it.each([
     ["/api/apps/notes/missing"],
-    ["/api/apps/missing/add"],
-    ["/api/apps/notes/add/extra"],
-    ["/api/apps/notes"],
-    ["/other/notes/add"],
-    ["/api/apps/notes/purge"]
+    ["/api/apps/missing"],
+    ["/api/apps/notes/failures/extra"],
+    ["/api/apps"],
+    ["/other/notes"],
+    ["/api/apps/notes/purge"],
+    ["/api/apps/notes/add"]
   ])("returns 404 for %s", async (path) => {
     const { app } = setup()
     const response = await app.handler(post(path, { text: "Hi" }))
@@ -256,16 +266,16 @@ describe("app.handler", () => {
     expect(await response.json()).toEqual({ error: { code: "NOT_FOUND", message: "There is no such action." } })
   })
 
-  it("only accepts POST", async () => {
+  it("only accepts an address's own method", async () => {
     const { app } = setup()
-    const response = await app.handler(new Request("https://app.test/api/apps/notes/whoAmI"))
+    const response = await app.handler(get("/api/apps/notes"))
     expect(response.status).toBe(405)
     expect(response.headers.get("allow")).toBe("POST")
   })
 
   it("only accepts JSON, so cross-site forms can't call actions", async () => {
     const { app } = setup()
-    const form = new Request("https://app.test/api/apps/notes/add", {
+    const form = new Request("https://app.test/api/apps/notes", {
       method: "POST",
       body: new URLSearchParams({ text: "Hi" })
     })
@@ -277,8 +287,8 @@ describe("app.handler", () => {
   it("rejects bodies over the size limit", async () => {
     const memory = memoryDatabase()
     const app = createBetterApps({ database: memory.database, identity, features: [notes], maxBodySize: 16 })
-    expect((await app.handler(post("/api/apps/notes/add", { text: "x".repeat(32) }))).status).toBe(413)
-    const streamed = new Request("https://app.test/api/apps/notes/add", {
+    expect((await app.handler(post("/api/apps/notes", { text: "x".repeat(32) }))).status).toBe(413)
+    const streamed = new Request("https://app.test/api/apps/notes", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: new ReadableStream({
@@ -294,7 +304,7 @@ describe("app.handler", () => {
 
   it("rejects a body that isn't JSON", async () => {
     const { app } = setup()
-    const request = new Request("https://app.test/api/apps/notes/add", {
+    const request = new Request("https://app.test/api/apps/notes", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "{"
@@ -306,7 +316,7 @@ describe("app.handler", () => {
 
   it("returns schema issues", async () => {
     const { app } = setup()
-    const response = await app.handler(post("/api/apps/notes/add", {}))
+    const response = await app.handler(post("/api/apps/notes", {}))
     expect(await response.json()).toEqual({
       error: {
         code: "INVALID_INPUT",
@@ -327,14 +337,14 @@ describe("app.handler", () => {
     ["PAYMENT_REQUIRED", 402, 402]
   ])("returns %s with status %s as %i", async (code, status, expected) => {
     const { app } = setup()
-    const response = await app.handler(post("/api/apps/notes/fail", { code, status }))
+    const response = await app.handler(post("/api/apps/notes/failures", { code, status }))
     expect(response.status).toBe(expected)
     expect(await response.json()).toEqual({ error: { code, message: `Failed with ${code}.` } })
   })
 
   it("hides unexpected errors and reports them", async () => {
     const { app, onError } = setup()
-    const response = await app.handler(post("/api/apps/notes/crash"))
+    const response = await app.handler(post("/api/apps/notes/crashes"))
     expect(response.status).toBe(500)
     const text = await response.text()
     expect(text).not.toContain("secret detail")
@@ -350,7 +360,7 @@ describe("app.handler", () => {
     onError.mockImplementation(async () => undefined)
     const pending: Promise<unknown>[] = []
     const waitUntil = (promise: Promise<unknown>) => void pending.push(promise)
-    const response = await app.handler(post("/api/apps/notes/recover"), { waitUntil })
+    const response = await app.handler(post("/api/apps/notes/recoveries"), { waitUntil })
     expect(await response.json()).toBe("The rest went through")
     expect(await app.api.notes.recover(undefined, { waitUntil })).toBe("The rest went through")
     const reported = [expect.objectContaining({ message: "One item failed" }), { feature: "notes", action: "recover" }]
@@ -363,14 +373,14 @@ describe("app.handler", () => {
     let finish = () => undefined as void
     onError.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)))
     const pending: Promise<unknown>[] = []
-    const response = await app.handler(post("/api/apps/notes/crash"), {
+    const response = await app.handler(post("/api/apps/notes/crashes"), {
       waitUntil: (promise) => void pending.push(promise)
     })
     expect(response.status).toBe(500)
     expect(pending).toHaveLength(1)
     finish()
     await expect(pending[0]).resolves.toBeUndefined()
-    const refused = await app.handler(post("/api/apps/notes/crash"), {
+    const refused = await app.handler(post("/api/apps/notes/crashes"), {
       waitUntil: () => {
         throw new Error("Context ended")
       }
@@ -382,7 +392,7 @@ describe("app.handler", () => {
     const memory = memoryDatabase()
     const app = createBetterApps({ database: memory.database, identity, features: [notes] })
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
-    await app.handler(post("/api/apps/notes/crash"))
+    await app.handler(post("/api/apps/notes/crashes"))
     expect(log).toHaveBeenCalledWith("Better Apps (notes crash):", expect.any(Error))
     log.mockRestore()
   })
@@ -443,7 +453,7 @@ describe("events", () => {
   it("rejects events the feature doesn't declare", async () => {
     const loose = defineFeature({
       id: "loose",
-      actions: { go: defineAction({ handler: ({ emit }) => emit("undeclared", null) }) }
+      actions: { go: defineAction({ serverOnly: true, handler: ({ emit }) => emit("undeclared", null) }) }
     })
     const { app } = setup({ features: [loose] })
     await expect(app.api.loose.go()).rejects.toThrow('The "loose" feature doesn\'t declare a "undeclared" event.')
@@ -454,7 +464,7 @@ describe("events", () => {
     const direct = defineFeature({
       id: "direct",
       events: { pinged: defineEvent<null>() },
-      actions: { ping: defineAction({ handler: ({ emit }) => emit("pinged", null) }) }
+      actions: { ping: defineAction({ serverOnly: true, handler: ({ emit }) => emit("pinged", null) }) }
     })
     const listener = defineFeature({
       id: "listener",
@@ -472,6 +482,7 @@ describe("events", () => {
       events: { started: defineEvent<null>() },
       actions: {
         go: defineAction({
+          serverOnly: true,
           handler: ({ emit }) => {
             emit("started", null)
             throw new Error("No")
@@ -496,6 +507,7 @@ describe("events", () => {
       events: { saved: defineEvent<null>() },
       actions: {
         go: defineAction({
+          serverOnly: true,
           handler: async ({ db, emit }) => {
             emit("saved", null)
             await db.batch([])
@@ -526,7 +538,7 @@ describe("events", () => {
     const { app } = setup({ features: [subscriber((event) => void received.push(event.type))] })
     const pending: Promise<unknown>[] = []
     const context = { waitUntil: (promise: Promise<unknown>) => void pending.push(promise) }
-    const response = await app.handler(post("/api/apps/notes/add", { text: "Hi" }), context)
+    const response = await app.handler(post("/api/apps/notes", { text: "Hi" }), context)
     expect(response.status).toBe(200)
     expect(pending).toHaveLength(1)
     await Promise.all(pending)
@@ -545,7 +557,7 @@ describe("events", () => {
     onError.mockImplementation(() => new Promise<void>((resolve) => void finishes.push(resolve)))
     const pending: Promise<unknown>[] = []
     const context = { waitUntil: (promise: Promise<unknown>) => void pending.push(promise) }
-    const response = await app.handler(post("/api/apps/notes/add", { text: "Hi" }), context)
+    const response = await app.handler(post("/api/apps/notes", { text: "Hi" }), context)
     expect(response.status).toBe(200)
     await pending[0]
     // The delivery, then the subscriber's report.
@@ -574,7 +586,7 @@ describe("events", () => {
         throw refused
       }
     }
-    const response = await app.handler(post("/api/apps/notes/add", { text: "Hi" }), context)
+    const response = await app.handler(post("/api/apps/notes", { text: "Hi" }), context)
     expect(response.status).toBe(200)
     expect(received).toEqual(["note.added"])
     expect(onError).toHaveBeenCalledWith(refused, { feature: "notes" })
@@ -607,7 +619,7 @@ describe("events", () => {
         throw new Error("The context has ended.")
       }
     }
-    const response = await app.handler(post("/api/apps/notes/add", { text: "Fail" }), context)
+    const response = await app.handler(post("/api/apps/notes", { text: "Fail" }), context)
     expect(response.status).toBe(200)
     expect(memory.tables.get(eventModel)).toEqual([
       expect.objectContaining({ attempts: 1, lastError: "Subscriber down" })
@@ -698,7 +710,7 @@ describe("events", () => {
     const chain = defineFeature({
       id: "chain",
       events: { step: defineEvent<null>() },
-      actions: { start: defineAction({ handler: ({ emit }) => emit("step", null) }) },
+      actions: { start: defineAction({ serverOnly: true, handler: ({ emit }) => emit("step", null) }) },
       on: {
         chain: {
           step: (_, { emit }) => {
@@ -734,7 +746,7 @@ describe("events", () => {
     const polls = defineFeature({
       id: "polls",
       events: { voted: defineEvent<null>() },
-      actions: { vote: defineAction({ handler: ({ emit }) => emit("voted", null, options) }) }
+      actions: { vote: defineAction({ serverOnly: true, handler: ({ emit }) => emit("voted", null, options) }) }
     })
     const sink = defineFeature({ id: "sink", on: { polls: { voted: (event) => void received.push(event) } } })
     const { app } = setup({ features: [polls, sink] })
@@ -809,8 +821,14 @@ describe("events", () => {
       id: "early",
       events: { noted: defineEvent<null>() },
       actions: {
-        note: defineAction({ handler: ({ emit }) => emit("noted", null, { availableAt: new Date(0) }) }),
-        broken: defineAction({ handler: ({ emit }) => emit("noted", null, { availableAt: new Date(Number.NaN) }) })
+        note: defineAction({
+          serverOnly: true,
+          handler: ({ emit }) => emit("noted", null, { availableAt: new Date(0) })
+        }),
+        broken: defineAction({
+          serverOnly: true,
+          handler: ({ emit }) => emit("noted", null, { availableAt: new Date(Number.NaN) })
+        })
       }
     })
     const sink = defineFeature({ id: "sink", on: { early: { noted: (event) => void received.push(event.type) } } })

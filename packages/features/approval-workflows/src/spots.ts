@@ -36,8 +36,8 @@ export async function checkAnchor(
 
 /** Moves a run's pin, and changes nothing else about it. */
 export async function moveSpot(config: Config, context: Context, input: MoveSpotInput): Promise<WorkflowRun> {
-  const { id, anchor, anchorVersion } = input
-  const run = (await findRun(context.db, id)) ?? notFound("run")
+  const { runId, anchor, anchorVersion } = input
+  const run = (await findRun(context.db, runId)) ?? notFound("run")
   if (anchor === undefined && anchorVersion === undefined) {
     refuseInput("Say where the pin goes: the `anchor`, the `anchorVersion` or both.")
   }
@@ -55,8 +55,8 @@ export async function moveSpot(config: Config, context: Context, input: MoveSpot
   const { anchorKind, anchor: value, anchorVersion: version } = pin
   await context.db.updateMany({
     model: runModel,
-    where: [{ field: "id", value: id }],
+    where: [{ field: "id", value: runId }],
     update: { anchorKind, anchor: value, anchorVersion: version }
   })
-  return viewForServer(config, context, id)
+  return viewForServer(config, context, runId)
 }

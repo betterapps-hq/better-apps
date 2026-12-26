@@ -31,15 +31,42 @@ export type Decision = (typeof decisions)[number]
 
 /** Why a run needs an admin: nobody to ask, code of the app's that failed, or too many steps. */
 export type BlockedBy =
-  | { requirements: string[] }
-  | { condition: string }
-  | { group: string }
-  | { dueAt: true }
-  | { identity: true }
-  | { limit: true }
+  | {
+      /** The keys of the step's requirements that nobody can meet. */
+      requirements: string[]
+    }
+  | {
+      /** The condition that failed. */
+      condition: string
+    }
+  | {
+      /** The group that couldn't be looked up. */
+      group: string
+    }
+  | {
+      /** The app's own deadline failed. */
+      dueAt: true
+    }
+  | {
+      /** The identity provider failed. */
+      identity: true
+    }
+  | {
+      /** The run has gone through more steps than a run can. */
+      limit: true
+    }
 
 /** How a vote went. */
-export type VoteTotals = { requirement: string; approved: number; rejected: number; abstained: number }
+export type VoteTotals = {
+  /** The key of the requirement that asked for the vote. */
+  requirement: string
+  /** How many approved. */
+  approved: number
+  /** How many rejected. */
+  rejected: number
+  /** How many counted neither for nor against. */
+  abstained: number
+}
 
 /** A flow as a run keeps it, without its `data` schema. */
 export type Definition = Omit<Flow, "data">
@@ -162,31 +189,70 @@ export type ResponseRow = {
   data: Record<string, unknown> | null
   /** Whether it's a vote in a closed vote, so nothing may say whose it is. */
   private: boolean
+  /**
+   * A hash of what was sent, before any hook changed it, so the same response again is known. It's never in an event or
+   * a read, since a short note could be guessed from it.
+   */
+  sentHash: string | null
   createdAt: Date
   retractedAt: Date | null
 }
+
+/** What can happen to a run, as its history says it. */
+export type HistoryType =
+  | "run.started"
+  | "run.updated"
+  | "run.moved"
+  | "run.blocked"
+  | "run.unblocked"
+  | "run.approved"
+  | "run.rejected"
+  | "run.cancelled"
+  | "run.lapsing"
+  | "run.lapsed"
+  | "run.extended"
+  | "step.opened"
+  | "step.passedOver"
+  | "step.ended"
+  | "step.overridden"
+  | "step.dueSoon"
+  | "step.overdue"
+  | "response.recorded"
+  | "response.retracted"
+  | "assignment.added"
+  | "assignment.removed"
+  | "assignment.reminded"
+  | "person.removed"
 
 /** What a history row says besides who and when. */
 export type LogDetails = {
   /** How a run started: the run it renews, when it does. */
   renews?: string
+  /** How a step ended. */
   state?: StepState
+  /** The step a run went to, or `approved` or `rejected` when it ended there. */
   to?: string
+  /** The totals of a step's votes. */
   votes?: VoteTotals[]
-  check?: string
+  /** The key of the requirement someone was added to or removed from. */
   requirement?: string
   /** What an admin decided a step was. */
   decision?: Decision
+  /** The version the record has now. */
   version?: string | null
   /** What was new about the record: its version, title or data. */
   changed?: ("version" | "title" | "data")[]
+  /** Whether everyone is asked again. */
   wentBack?: boolean
-  /** The deadline a reminder was about, and which one it was. The first comes before the deadline, as 0. */
+  /** The deadline a reminder was about. */
   dueAt?: string
+  /** Which reminder it was: 0 comes before the deadline, and later ones once it has passed. */
   reminder?: number
   /** When an approval ends. */
   validUntil?: string
+  /** Why an admin did it, in their own words. */
   note?: string | null
+  /** Why it needs an admin, for admins. */
   blockedBy?: BlockedBy
 }
 
@@ -195,7 +261,7 @@ export type LogRow = {
   runId: string
   orgId: string
   number: number
-  type: string
+  type: HistoryType
   stepId: string | null
   responseId: string | null
   /** Who did it. All empty for the app itself, and in a closed vote. */
@@ -331,6 +397,7 @@ export const workflowsSchema: FeatureSchema = {
       note: optionalString,
       data: optionalJson,
       private: { type: "boolean", defaultValue: false },
+      sentHash: optionalString,
       createdAt: { type: "date" },
       retractedAt: optionalDate
     },

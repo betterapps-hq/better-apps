@@ -11,6 +11,7 @@ import {
   runModel,
   stepModel,
   type AssignmentRow,
+  type HistoryType,
   type LogDetails,
   type LogRow,
   type ResponseRow,
@@ -135,7 +136,7 @@ export function plan<Type extends WorkflowsEventType>(
 /** Adds a history row. */
 export function note(
   draft: Draft,
-  type: string,
+  type: HistoryType,
   {
     step = null,
     response = null,

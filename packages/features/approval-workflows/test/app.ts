@@ -200,14 +200,17 @@ export function setup<
   const as = (userId: UserId) => ({ actor: identity.actor(userId) })
   const from = (...opened: Link[]) => ({ request: visit(opened) })
   const events = (type?: string) => delivered.filter((event) => type === undefined || event.type === type)
-  const post = async (action: string, body: unknown, headers: Record<string, string> = {}) =>
-    app.handler(
-      new Request(`https://app.test/api/apps/workflows/${action}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...headers },
-        body: JSON.stringify(body)
+  /** Calls an address over HTTP, such as `POST /runs`. */
+  const send = async (address: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const [method, path] = address.split(" ") as [string, string]
+    return app.handler(
+      new Request(`https://app.test/api/apps/workflows${path}`, {
+        method,
+        headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
+        body: body === undefined ? null : JSON.stringify(body)
       })
     )
+  }
   /** Moves the clock on, then delivers what's due, as an app's scheduled job does. */
   const after = async (seconds: number) => {
     vi.setSystemTime(Date.now() + seconds * 1000)
@@ -225,7 +228,7 @@ export function setup<
     delivered,
     as,
     from,
-    post,
+    send,
     after
   }
 }

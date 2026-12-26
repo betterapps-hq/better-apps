@@ -88,7 +88,7 @@ describe("a flow's own hook", () => {
     expect(result.current).toMatchObject({ run: { state: "cancelled" }, viewer: { canStart: true } })
     await act(() => result.current.start({ data: { pages: 4 } }))
     await act(() => result.current.approve())
-    await api.approve({ stepId: stepOf(result.current) }, as("lea"))
+    await api.respond({ decision: "approve", stepId: stepOf(result.current) }, as("lea"))
     await act(async () => result.current.refresh())
     expect(result.current.run?.state).toBe("approved")
     const first = result.current.run?.id
@@ -101,11 +101,11 @@ describe("a flow's own hook", () => {
     const { api, as, hooks, show } = page("lea")
     const { run } = await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
     const { result } = await show(() => hooks.useClientSignOff(design))
-    await api.reject({ stepId: stepOf({ run }) }, as("lou"))
+    await api.respond({ decision: "reject", stepId: stepOf({ run }) }, as("lou"))
     await act(async () => expect(await result.current.approve()).toBeNull())
-    expect(result.current.writeError).toMatchObject({ code: "CONFLICT" })
+    expect(result.current.writeError).toMatchObject({ code: "CLOSED" })
     await waitFor(() => expect(result.current.run?.state).toBe("rejected"))
-    expect((await api.get({ id: run.id })).run?.steps).toMatchObject([{ responses: [{ decision: "reject" }] }])
+    expect((await api.get({ runId: run.id })).run?.steps).toMatchObject([{ responses: [{ decision: "reject" }] }])
   })
 
   it("refuses a response when the page showed someone else", async () => {
@@ -123,7 +123,7 @@ describe("a flow's own hook", () => {
   it("lets someone respond from a link, and never holds what isn't theirs to see", async () => {
     const { api, as, hooks, show, workflows } = page({ userId: null, links: [linkFor("acme-site")] })
     const started = await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
-    await api.approve({ stepId: stepOf(started), note: "Watch the trademark." }, as("lea"))
+    await api.respond({ decision: "approve", stepId: stepOf(started), note: "Watch the trademark." }, as("lea"))
     const { result } = await show(() => hooks.useClientSignOff(design))
     expect(result.current.viewer).toMatchObject({ canRespond: true, author: { type: "external", name: sam.name } })
     const kept = JSON.stringify(workflows.dehydrate())
@@ -181,7 +181,7 @@ describe("keeping current", () => {
       states.push(approval.state)
       return approval
     })
-    await api.approve({ stepId: stepOf(started) }, as("lea"))
+    await api.respond({ decision: "approve", stepId: stepOf(started) }, as("lea"))
     states.length = 0
     act(() => workflows.refresh())
     await waitFor(() => expect(result.current.run?.step?.key).toBe("client"))
@@ -193,7 +193,7 @@ describe("keeping current", () => {
     const started = await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
     const first = await show(() => hooks.useClientSignOff(design))
     first.unmount()
-    await api.approve({ stepId: stepOf(started) }, as("lea"))
+    await api.respond({ decision: "approve", stepId: stepOf(started) }, as("lea"))
     const { result } = renderHook(() => hooks.useClientSignOff(design), { wrapper })
     expect(result.current).toMatchObject({ state: "ready", run: { step: { key: "legal" } } })
     await waitFor(() => expect(result.current.run?.step?.key).toBe("client"))
@@ -202,12 +202,12 @@ describe("keeping current", () => {
   it("reads again when it left the screen before its answer came", async () => {
     const { api, as, hooks, wrapper, answered, hold } = page("ada")
     const started = await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
-    const release = hold("get")
+    const release = hold("getLatest")
     const { unmount } = renderHook(() => hooks.useClientSignOff(design), { wrapper })
-    await waitFor(() => expect(answered).toEqual(["get"]))
+    await waitFor(() => expect(answered).toEqual(["getLatest"]))
     unmount()
     await act(async () => release())
-    await api.approve({ stepId: stepOf(started) }, as("lea"))
+    await api.respond({ decision: "approve", stepId: stepOf(started) }, as("lea"))
     const { result } = renderHook(() => hooks.useClientSignOff(design), { wrapper })
     await waitFor(() => expect(result.current.run?.step?.key).toBe("client"))
   })
@@ -217,7 +217,7 @@ describe("keeping current", () => {
     const both = () => [hooks.useClientSignOff(design), hooks.useWorkflow({ ...design, flow: "client-sign-off" })]
     const { result, unmount } = renderHook(both, { wrapper })
     await waitFor(() => expect(result.current.map(({ state }) => state)).toEqual(["ready", "ready"]))
-    expect(asked()).toEqual(["get"])
+    expect(asked()).toEqual(["getLatest"])
     unmount()
     const strict = ({ children }: { children: ReactNode }) => (
       <StrictMode>
@@ -230,7 +230,7 @@ describe("keeping current", () => {
 
   it.each([false, true])("doesn't read again what the page came with, in strict mode: %s", async (isStrict) => {
     const { hooks, wrapper, workflows, asked } = page("lea")
-    await workflows.load("get", { ...design, flow: "client-sign-off" })
+    await workflows.load("getLatest", { ...design, flow: "client-sign-off" })
     asked()
     const { result } = renderHook(() => hooks.useClientSignOff(design), { wrapper, reactStrictMode: isStrict })
     await act(async () => Promise.resolve())
@@ -320,7 +320,7 @@ describe("useRuns", () => {
     const { result } = await show(() => hooks.useRuns(design))
     const rows = renderHook(() => result.current.runs.map((listed) => hooks.useWorkflow(listed.run)), { wrapper })
     expect(rows.result.current.map((row) => row.run?.step?.key)).toEqual(["legal"])
-    await api.approve({ stepId: stepOf({ run }) }, as("lea"))
+    await api.respond({ decision: "approve", stepId: stepOf({ run }) }, as("lea"))
     await act(() => result.current.refresh())
     expect(result.current.runs[0]?.run.step?.key).toBe("client")
     expect(rows.result.current.map((row) => row.run?.step?.key)).toEqual(["client"])
@@ -332,14 +332,14 @@ describe("useRuns", () => {
     const second = await api.start({ ...design, flow: "client-sign-off", spot: "footer", approvers }, as("dana"))
     const { result } = await show(() => hooks.useRuns(design))
     const stepOn = (spot: string) => renderHook(() => hooks.useClientSignOff({ ...design, spot }), { wrapper }).result
-    await api.approve({ stepId: stepOf(first) }, as("lea"))
+    await api.respond({ decision: "approve", stepId: stepOf(first) }, as("lea"))
     const release = hold("list")
     act(() => workflows.refresh())
     const hero = stepOn("hero")
     await waitFor(() => expect(hero.current.run?.step?.key).toBe("client"))
     release()
     await waitFor(() => expect(result.current.runs.map(({ run }) => run.step?.key).sort()).toEqual(["client", "legal"]))
-    await api.approve({ stepId: stepOf(second) }, as("lea"))
+    await api.respond({ decision: "approve", stepId: stepOf(second) }, as("lea"))
     unreachable.add("list")
     act(() => workflows.refresh())
     await waitFor(() => expect(result.current.error).toMatchObject({ code: "NETWORK_ERROR" }))
@@ -363,7 +363,7 @@ describe("useRuns", () => {
     const { run } = await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
     const inbox = await show(() => hooks.useWorkflowInbox())
     expect(inbox.result.current.items[0]?.run.step?.key).toBe("legal")
-    await api.approve({ stepId: stepOf({ run }) }, as("lou"))
+    await api.respond({ decision: "approve", stepId: stepOf({ run }) }, as("lou"))
     const { result } = await show(() => hooks.useRuns(design))
     expect(result.current.runs[0]?.run.step?.key).toBe("client")
     const row = await show(() => hooks.useWorkflow({ ...design, flow: "client-sign-off" }))
@@ -423,7 +423,7 @@ describe("useRunHistory", () => {
     const { run } = await api.start({ ...design, flow: "client-sign-off", approvers }, as("dana"))
     const stepId = stepOf({ run })
     for (let time = 0; time < 10; time += 1) {
-      await api.abstain({ stepId }, as("lea"))
+      await api.respond({ decision: "abstain", stepId }, as("lea"))
       await api.retract({ stepId }, as("lea"))
     }
     const { result, rerender } = renderHook((shown: { id: string } | null) => hooks.useRunHistory(shown), {
@@ -436,14 +436,14 @@ describe("useRunHistory", () => {
     await waitFor(() => expect(result.current).toMatchObject({ state: "ready", hasMore: true }))
     await act(async () => result.current.loadMore())
     expect(result.current.hasMore).toBe(false)
-    expect(result.current.entries).toEqual((await api.history({ id: run.id, limit: 50 }, as("ada"))).entries)
+    expect(result.current.entries).toEqual((await api.history({ runId: run.id, limit: 50 }, as("ada"))).entries)
   })
 
   it("tells someone who only sees their own steps that the rest isn't theirs", async () => {
     const { api, as, hooks, show } = page({ userId: "cleo" })
     const cleo = [{ userId: "cleo" }]
     const started = await api.start({ ...design, flow: "client-sign-off", approvers: { client: cleo } }, as("dana"))
-    await api.approve({ stepId: stepOf(started) }, as("lea"))
+    await api.respond({ decision: "approve", stepId: stepOf(started) }, as("lea"))
     const { result } = await show(() => hooks.useRunHistory(started.run))
     expect(result.current).toMatchObject({ state: "error", error: { code: "FORBIDDEN" }, entries: [] })
   })
@@ -453,8 +453,11 @@ describe("useRunStatus and useRunStatuses", () => {
   it("say what's approved, in order, in as few calls as they can", async () => {
     const { api, as, hooks, wrapper, asked } = page("lea")
     const started = await api.start({ ...design, flow: "client-sign-off", version: "v1", approvers }, as("dana"))
-    await api.approve({ stepId: stepOf(started) }, as("lea"))
-    await api.approve({ stepId: stepOf(await api.get({ id: started.run.id })) }, { author: named(sam) })
+    await api.respond({ decision: "approve", stepId: stepOf(started) }, as("lea"))
+    await api.respond(
+      { decision: "approve", stepId: stepOf(await api.get({ runId: started.run.id })) },
+      { author: named(sam) }
+    )
     const target = { ...design, flow: "client-sign-off", version: "v1" } as const
     const hidden = { ...target, subjectId: "globex-site" }
     const others = Array.from({ length: 60 }, (_, index) => ({ ...target, subjectId: `acme-${index}` }))
@@ -517,13 +520,13 @@ describe("useManagedRuns", () => {
     const { result } = await show(() => hooks.useManagedRuns({ open: true }))
     expect(result.current.runs).toHaveLength(2)
     await act(async () => {
-      expect(await result.current.cancel({ id: run.id, note: "A duplicate." })).toMatchObject({ state: "cancelled" })
+      expect(await result.current.cancel({ runId: run.id, note: "A duplicate." })).toMatchObject({ state: "cancelled" })
     })
     await waitFor(() => expect(result.current.runs).toMatchObject([{ run: { flow: "client-sign-off" } }]))
     await act(async () => {
-      expect(await result.current.extend({ id: run.id, validUntil: new Date(Date.now() + 1000) })).toBeNull()
+      expect(await result.current.extend({ runId: run.id, validUntil: new Date(Date.now() + 1000) })).toBeNull()
     })
-    expect(result.current.writeError).toMatchObject({ code: "CONFLICT" })
+    expect(result.current.writeError).toMatchObject({ code: "CLOSED" })
   })
 
   it("extends an approval, and finds what waits on a check", async () => {
@@ -535,12 +538,12 @@ describe("useManagedRuns", () => {
         author: { type: "user", userId: "dana" }
       }
     )
-    const next = await api.approve({ stepId: stepOf(started) }, as("dana"))
-    await api.approve({ stepId: stepOf(next) }, as("lea"))
+    const next = await api.respond({ decision: "approve", stepId: stepOf(started) }, as("dana"))
+    await api.respond({ decision: "approve", stepId: stepOf(next) }, as("lea"))
     const { result } = await show(() => hooks.useManagedRuns())
     const later = new Date(until.getTime() + day * 1000)
     await act(async () => {
-      expect((await result.current.extend({ id: started.run.id, validUntil: later }))?.validUntil).toEqual(later)
+      expect((await result.current.extend({ runId: started.run.id, validUntil: later }))?.validUntil).toEqual(later)
     })
     const waiting = await show(() => hooks.useManagedRuns({ check: "brand" }))
     expect(waiting.result.current).toMatchObject({ state: "ready", runs: [], hasMore: false })
@@ -559,7 +562,7 @@ describe("useManagedRuns, for a run that needs an admin", () => {
       expect((await result.current.remind({ stepId }))?.id).toBe(run.id)
       expect(await result.current.remind({ stepId })).toBeNull()
     })
-    expect(result.current.writeError).toMatchObject({ code: "CONFLICT" })
+    expect(result.current.writeError).toMatchObject({ code: "RATE_LIMITED" })
     expect(events("assignment.reminded")).toHaveLength(1)
     await act(async () => {
       const decided = await result.current.override({ stepId, decision: "approve", to: "approved", note: "Urgent." })
@@ -633,11 +636,14 @@ describe("an organization's flows", () => {
     await act(async () => {
       const flow = await result.current.get("own")
       expect(flow?.definition).toEqual(definition)
-      await result.current.update({ key: "own", ifVersion: flow?.version, enabled: false })
+      await result.current.update({ flow: "own", ifVersion: flow?.version, enabled: false })
     })
     await waitFor(() => expect(result.current.flows).toMatchObject([{ enabled: false, version: 2 }]))
-    await act(() => result.current.remove({ key: "own" }))
+    await act(async () => expect(await result.current.remove({ flow: "own" })).toBe(true))
     await waitFor(() => expect(result.current.flows).toEqual([]))
+    // Someone else may have removed it first, which leaves nothing to do.
+    await act(async () => expect(await result.current.remove({ flow: "own" })).toBe(true))
+    expect(result.current.writeError).toBeNull()
     await act(async () => expect(await result.current.get("own")).toBeNull())
     expect(result.current.writeError).toMatchObject({ code: "NOT_FOUND" })
   })
@@ -648,7 +654,7 @@ describe("an organization's flows", () => {
     const { result } = renderHook(() => hooks.useOrganizationFlows(), { wrapper })
     await waitFor(() => expect(result.current.state).toBe("ready"))
     await act(() => result.current.create({ key: "own", subjectTypes: ["design"], definition }))
-    expect(result.current.writeError).toMatchObject({ code: "CONFLICT" })
+    expect(result.current.writeError).toMatchObject({ code: "TAKEN" })
     await act(() => result.current.get("own"))
     expect(result.current.writeError).toBeNull()
   })
