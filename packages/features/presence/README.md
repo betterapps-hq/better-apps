@@ -67,6 +67,15 @@ function InvoiceHeader({ invoiceId }: { invoiceId: string }) {
 `presence` takes the `adapter`, the `subjects` that have presence, and, for an app whose handler isn't at `/api/apps` or
 whose public address isn't the one its requests name, `path` and `baseUrl`.
 
+The app's client needs the address pages join at:
+
+```ts
+import { presenceHttp } from "@better-apps/presence/http"
+import { createBetterAppsClient } from "better-apps/client"
+
+const client = createBetterAppsClient<App>({ http: { presence: presenceHttp } })
+```
+
 ## Hooks
 
 `@better-apps/presence/react` has these hooks and no interface of its own. They share one connection for each record,
@@ -204,7 +213,8 @@ four seconds from each page, it comes and goes while someone is still typing. Tu
   Pages ask to join again, so only people the app's rules still allow come back. Call it after saving a change that
   takes someone's access away, such as turning off a link.
 
-Both are server only. `client.presence.connect` is the action pages join with, and the hooks call it.
+Both are server only. Pages join with `client.presence.connect`, at
+`POST /api/apps/presence/subjects/:subjectType/:subjectId/tickets`, and the hooks call it.
 
 There are no tables, before hooks or events, since nothing is saved.
 
@@ -226,5 +236,6 @@ It can't serve a browser, because Node can't answer a WebSocket from a route.
 | ------------------------------ | ----------------------------------------------------------------------------- |
 | `@better-apps/presence`        | `presence`, `localPresence`, `PresenceError`, `limits` and the options' types |
 | `@better-apps/presence/client` | `createPresenceClient` and `AppPresenceTypes`                                 |
+| `@better-apps/presence/http`   | The address pages join at, for the app's client                               |
 | `@better-apps/presence/react`  | The hooks, and everything in `/client`                                        |
 | `@better-apps/presence/room`   | The room itself, for adapters                                                 |

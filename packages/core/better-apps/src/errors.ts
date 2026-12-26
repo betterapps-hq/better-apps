@@ -45,11 +45,18 @@ export class BetterAppsError extends Error {
   readonly status: number
   /** What's wrong with the input, for `INVALID_INPUT`. */
   readonly issues: InputIssue[] | undefined
+  /** How many seconds to wait before trying again, for `RATE_LIMITED`. The handler sends it as `Retry-After`. */
+  readonly retryAfter: number | undefined
 
   constructor(
     code: ErrorCode,
     message: string = code,
-    options: { status?: number | undefined; issues?: readonly StandardSchemaIssue[] | undefined; cause?: unknown } = {}
+    options: {
+      status?: number | undefined
+      issues?: readonly StandardSchemaIssue[] | undefined
+      retryAfter?: number | undefined
+      cause?: unknown
+    } = {}
   ) {
     super(message, { cause: options.cause })
     this.name = "BetterAppsError"
@@ -57,5 +64,6 @@ export class BetterAppsError extends Error {
     // An own-property check, so codes such as `constructor` don't read the object's prototype.
     this.status = options.status ?? (Object.hasOwn(statuses, code) ? statuses[code] : undefined) ?? 400
     this.issues = options.issues?.map(toInputIssue)
+    this.retryAfter = options.retryAfter
   }
 }

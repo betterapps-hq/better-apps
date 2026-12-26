@@ -110,7 +110,7 @@ describe("organizations' domains", () => {
     // Made through Acme's domain, Cy's link is still shared on the app's host, which opens it, and Ada's on the domain.
     const fromDomain = (userId: "cy" | "ada") =>
       t.app.handler(
-        new Request("https://links.acme.test/api/apps/shortLinks/create", {
+        new Request("https://links.acme.test/api/apps/short-links/create", {
           method: "POST",
           headers: { "content-type": "application/json", ...t.identity.headers(userId) },
           body: JSON.stringify({ target: docs })

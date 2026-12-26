@@ -1,6 +1,7 @@
 // Both setups in Cloudflare's own runtime: real rooms, real WebSockets, and the client pages use.
 import { presence } from "@better-apps/presence"
 import { createPresenceClient } from "@better-apps/presence/client"
+import { presenceHttp } from "@better-apps/presence/http"
 import { roomName } from "@better-apps/presence/room"
 import { createTestApp } from "@better-apps/testing"
 import { createBetterAppsClient } from "better-apps/client"
@@ -62,6 +63,7 @@ describe.concurrent.each(Object.entries(setups))("rooms %s", (_, { handle, list,
   const openPage = (userId: "ada" | "bob", invoice: Invoice) => {
     const client = createBetterAppsClient<typeof main.app>({
       baseURL: "https://app.test",
+      http: { presence: presenceHttp },
       fetch: async (url, init) => {
         const headers = new Headers(init.headers as Record<string, string>)
         for (const [name, value] of Object.entries(main.identity.headers(userId))) {

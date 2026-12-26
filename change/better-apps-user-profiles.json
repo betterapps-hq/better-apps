@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "`lookupProfiles` looks up the names and pictures of users for an answer that names them, as `UserProfile`, without their email addresses",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

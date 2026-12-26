@@ -1,5 +1,12 @@
 // Makes a feature's OpenAPI document from its actions, its routes and their types.
-import type { ActionDefinition, ActionHttp, BetterAppsFeature, RouteDefinition } from "better-apps"
+import {
+  featureSegment,
+  type HeaderField,
+  type ActionDefinition,
+  type ActionHttp,
+  type BetterAppsFeature,
+  type RouteDefinition
+} from "better-apps"
 import type { Checker, Symbol, Type } from "typescript/sync"
 import { addDocs, asList, fieldsOf, toJsonSchema, withoutFields, type InputField } from "./inputReader.ts"
 import {
@@ -35,10 +42,14 @@ const basePath = "/api/apps"
 const headerName = (name: string) => name.replace(/(^|-)[a-z]/g, (letter) => letter.toUpperCase())
 const templateOf = (path: string) => path.replace(/:([^/]+)/g, "{$1}")
 const paramsOf = (path: string) => [...path.matchAll(/:([^/]+)/g)].map(([, name = ""]) => name)
-/** What an address is about, from its first part, such as `Event types` for `/event-types/:eventTypeId`. */
-const tagOf = (path: string) => {
-  const part = path.split("/").find((text) => text !== "") ?? ""
-  return part.charAt(0).toUpperCase() + part.slice(1).replaceAll("-", " ")
+/**
+ * What an address below a feature's is about: its first part, such as `Event types` for `/event-types/:eventTypeId`. One
+ * without a first part of its own, such as `/:domainId`, is about the feature's main thing. One below a record of the
+ * app's is about what the record has there.
+ */
+const tagOf = (path: string, title: string) => {
+  const [, part = ""] = path.replace(/^\/subjects\/:\w+\/:\w+/, "").split("/")
+  return part === "" || part.startsWith(":") ? title : part.charAt(0).toUpperCase() + part.slice(1).replaceAll("-", " ")
 }
 
 function toParameter(name: string, place: Parameter["in"], { schema, isRequired }: InputField): Parameter {
@@ -63,8 +74,28 @@ function toQuery(name: string, field: InputField, http: ActionHttp): Parameter {
   return { ...rest, content: jsonOf(schema) }
 }
 
+/** A field that travels in a header, as text or as JSON. */
+function toHeader(header: HeaderField, field: InputField): Parameter {
+  if (typeof header === "string") {
+    return toParameter(headerName(header), "header", field)
+  }
+  const { schema = {}, description, ...rest } = toParameter(headerName(header.name), "header", field)
+  const encoding = "Sent as JSON, with every character outside printable ASCII written as `\\uXXXX`."
+  return { ...rest, description: description ? `${description}\n\n${encoding}` : encoding, content: jsonOf(schema) }
+}
+
+const retryAfter = {
+  "Retry-After": { description: "How many seconds to wait, when the app knows.", schema: { type: "integer" } }
+}
+const challenge = {
+  "WWW-Authenticate": {
+    description: '`Bearer`, with `error="invalid_token"` when a token was sent and it\'s wrong.',
+    schema: { type: "string" }
+  }
+}
+
 /** The answers for the errors a doc comment names, by status, each with its codes and when they come. */
-function toErrors(docs: Docs, statuses: ReadonlyMap<string, number>): Record<string, Response> {
+function toErrors(docs: Docs, statuses: ReadonlyMap<string, number>, isBearer = false): Record<string, Response> {
   const lines = new Map<number, string[]>()
   for (const { code, reason } of docs.throws) {
     const status = statuses.get(code)
@@ -73,7 +104,15 @@ function toErrors(docs: Docs, statuses: ReadonlyMap<string, number>): Record<str
     }
   }
   return Object.fromEntries(
-    [...lines].map(([status, texts]) => [status, { description: texts.join("\n\n"), content: errorBody }])
+    [...lines].map(([status, texts]) => [
+      status,
+      {
+        description: texts.join("\n\n"),
+        ...(status === 429 && { headers: retryAfter }),
+        ...(status === 401 && isBearer && { headers: challenge }),
+        content: errorBody
+      }
+    ])
   )
 }
 
@@ -86,6 +125,8 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
   const { title, description, feature, type, statuses, checker } = source
   const reader = createTypeReader(checker)
   const problems = new Set<string>()
+  /** Where the feature's actions answer. */
+  const own = `${basePath}/${featureSegment(feature.id)}`
   let bearer: string | undefined
 
   const member = (name: "actions" | "routes") => {
@@ -185,7 +226,7 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
       ...(readsAddress
         ? [...fields].filter(([field]) => !placed.has(field)).map(([field, value]) => toQuery(field, value, http))
         : []),
-      ...inHeaders.map(([field, header]) => toParameter(headerName(header), "header", take(field)))
+      ...inHeaders.map(([field, header]) => toHeader(header, take(field)))
     ]
     const body = readsAddress ? null : withoutFields(input, placed)
     // A `POST` has to be JSON even when it has nothing to say, so another site's form can't send it.
@@ -195,14 +236,14 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
     const errors = toErrors(docs, statuses)
     return {
       operationId: name,
-      tags: [tagOf(http.path)],
+      tags: [tagOf(http.path, title)],
       ...textOf(docs),
       ...(parameters.length > 0 && { parameters }),
       ...(sent && { requestBody: { required: isBodyNeeded, content: jsonOf(sent) } }),
       responses: {
         ...toAnswers(http, output),
         ...errors,
-        ...(fields.size > 0 && { 400: withShared("InvalidInput", errors[400]) }),
+        ...(action.input && { 400: withShared("InvalidInput", errors[400]) }),
         ...(sent && { 413: withShared("PayloadTooLarge", errors[413]), 415: error("UnsupportedMediaType") }),
         default: error("UnexpectedError")
       }
@@ -243,10 +284,9 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
       ...Object.entries(headers).map(toField("header"))
     ]
     bearer ??= contract?.bearer
-    const own = `${basePath}/${feature.id}`
     return {
       operationId: name,
-      tags: [path.startsWith(`${own}/`) ? tagOf(path.slice(own.length)) : title],
+      tags: [path.startsWith(`${own}/`) ? tagOf(path.slice(own.length), title) : title],
       ...textOf(docs),
       ...(contract?.bearer !== undefined && { security: [{ bearer: [] }] }),
       ...(parameters.length > 0 && { parameters }),
@@ -275,7 +315,7 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
             }
           ])
         ),
-        ...toErrors(docs, statuses),
+        ...toErrors(docs, statuses, contract?.bearer !== undefined),
         default: error("UnexpectedError")
       }
     }
@@ -283,7 +323,12 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
 
   function toPaths(): OpenApiDocument["paths"] {
     const paths: OpenApiDocument["paths"] = {}
+    const names = new Set<string>()
     const add = (path: string, method: string, operation: Operation) => {
+      if (names.has(operation.operationId)) {
+        problems.add(`${feature.id} has an action and a route called "${operation.operationId}". Rename one of them.`)
+      }
+      names.add(operation.operationId)
       const item = (paths[templateOf(path)] ??= {})
       item[method.toLowerCase()] = operation
     }
@@ -298,7 +343,7 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
         problems.add(`${feature.id}.${name} has no address. Give it a method and a path in the feature's \`http\`.`)
         continue
       }
-      add(`${basePath}/${feature.id}${http.path}`, http.method, toOperation(name, action, http, symbol))
+      add(`${own}${http.path === "/" ? "" : http.path}`, http.method, toOperation(name, action, http, symbol))
     }
     const routes = member("routes")
     for (const [name, route] of Object.entries(feature.routes ?? {})) {

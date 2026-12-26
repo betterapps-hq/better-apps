@@ -121,7 +121,7 @@ A label is what goes before the zone, typed by the person adding it. It's trimme
 
 A subdomain holds `<label>.<zone>` from the moment it's added, so a label one organization holds is taken for every
 other. Two organizations adding the same label at the same moment can't both get it: the unique `claimedHostname`
-refuses the second with `CONFLICT`.
+refuses the second with `TAKEN`.
 
 ### Custom hostnames
 
@@ -159,22 +159,25 @@ DNS. Each custom domain gets a random token and asks for a TXT record, `<ownersh
 - The ownership record is needed only to take the hostname. A customer may remove it afterwards, but then another
   organization that proves it owns the hostname can take it.
 
-Adding a hostname the same organization added returns `CONFLICT`.
+Adding a hostname the same organization added returns `TAKEN`.
 
 ## Actions
 
-Every action is a POST to `/api/apps/domains/<action>`, and `app.api.domains.<action>` from server code.
+Paths start at `/api/apps/domains`, so `/` is that address itself. Server code calls the same actions as
+`app.api.domains.<action>`. The [OpenAPI file](../../../../api-reports/better-apps-domains.openapi.json) has every field
+and answer.
 
-| Action       | Input                                                            | Returns                       | Who                         |
-| ------------ | ---------------------------------------------------------------- | ----------------------------- | --------------------------- |
-| `list`       | none                                                             | `DomainList`                  | Members of the organization |
-| `add`        | `{ kind: "subdomain", label }` or `{ kind: "custom", hostname }` | `Domain`                      | `canManage`                 |
-| `check`      | `{ domainId }`                                                   | `Domain`                      | `canManage`                 |
-| `remove`     | `{ domainId }`                                                   | `{ removed: boolean }`        | `canManage`                 |
-| `setPrimary` | `{ domainId: string \| null }`                                   | `{ primary: Domain \| null }` | `canManage`                 |
-| `lookup`     | `{ hostname }`                                                   | `HostnameMatch \| null`       | Server only                 |
-| `getPrimary` | `{ orgId: string \| null }`                                      | `Domain \| null`              | Server only                 |
-| `removeAll`  | `{ orgId: string \| null }`                                      | `{ removed: number }`         | Server only                 |
+| Action       | Address                  | Input                                                            | Returns                 | Who                         |
+| ------------ | ------------------------ | ---------------------------------------------------------------- | ----------------------- | --------------------------- |
+| `list`       | `GET /`                  | none                                                             | `DomainList`            | Members of the organization |
+| `add`        | `POST /`                 | `{ kind: "subdomain", label }` or `{ kind: "custom", hostname }` | `{ domain }`            | `canManage`                 |
+| `get`        | `GET /:domainId`         | `{ domainId }`                                                   | `{ domain }`            | Members of the organization |
+| `setPrimary` | `PATCH /:domainId`       | `{ domainId, primary }`                                          | `{ domain }`            | `canManage`                 |
+| `remove`     | `DELETE /:domainId`      | `{ domainId }`                                                   | nothing                 | `canManage`                 |
+| `check`      | `POST /:domainId/checks` | `{ domainId }`                                                   | `{ domain }`            | `canManage`                 |
+| `lookup`     | none                     | `{ hostname }`                                                   | `HostnameMatch \| null` | Server only                 |
+| `getPrimary` | none                     | `{ orgId: string \| null }`                                      | `Domain \| null`        | Server only                 |
+| `removeAll`  | none                     | `{ orgId: string \| null }`                                      | `{ removed: number }`   | Server only                 |
 
 - `list` returns `{ domains, canManage, subdomainZone, customDomains, maxPerOrg }`: the organization's domains in the
   order they were added, whether the caller can manage them, the zone for subdomains or `null`, and whether custom
@@ -183,25 +186,25 @@ Every action is a POST to `/api/apps/domains/<action>`, and `app.api.domains.<ac
   `lastCheckedAt`, `nextCheckAt` and `verifiedAt`.
 - The organization is the actor's. Server code that passes neither an actor nor a request is
   [trusted](../../../core/better-apps/README.md#trusted-calls), and names the organization with `orgId` in the input of
-  `list`, `add`, `check`, `remove` and `setPrimary`, such as to give a new organization a subdomain when it signs up. A
-  call with an actor that names another organization gets `FORBIDDEN`, and one with `actor: null` gets
-  `UNAUTHENTICATED`.
+  every other action, such as to give a new organization a subdomain when it signs up. A call with an actor that names
+  an organization gets `INVALID_INPUT`, and one with `actor: null` gets `UNAUTHENTICATED`.
 - A domain id from another organization gets `NOT_FOUND`, the same as one that doesn't exist.
 
 ### Errors
 
 Errors are `DomainsError`s:
 
-| Code              | Status | When                                                                                              |
-| ----------------- | ------ | ------------------------------------------------------------------------------------------------- |
-| `UNAUTHENTICATED` | 401    | Nobody is signed in                                                                               |
-| `FORBIDDEN`       | 403    | `canManage` refuses, or an actor names another organization                                       |
-| `NOT_FOUND`       | 404    | The domain doesn't exist, or belongs to another organization                                      |
-| `INVALID_INPUT`   | 400    | A label or hostname breaks the rules, or a kind the app doesn't offer                             |
-| `CONFLICT`        | 409    | The organization already added the hostname, the subdomain is taken, or the domain isn't `active` |
-| `LIMIT_EXCEEDED`  | 400    | Past `maxPerOrg` or `subdomains.maxPerOrg`                                                        |
-| `RATE_LIMITED`    | 429    | `check` within 10 seconds of the domain's last check                                              |
-| `PROVIDER_ERROR`  | 502    | The provider couldn't be reached or is failing                                                    |
+| Code              | Status | When                                                                                                 |
+| ----------------- | ------ | ---------------------------------------------------------------------------------------------------- |
+| `UNAUTHENTICATED` | 401    | Nobody is signed in                                                                                  |
+| `FORBIDDEN`       | 403    | `canManage` refuses                                                                                  |
+| `NOT_FOUND`       | 404    | The domain doesn't exist, or belongs to another organization                                         |
+| `INVALID_INPUT`   | 400    | A label or hostname breaks the rules, a kind the app doesn't offer, or a field the call doesn't take |
+| `TAKEN`           | 409    | The organization already added the hostname, or the subdomain is taken                               |
+| `CONFLICT`        | 409    | `setPrimary` for a domain that isn't `active`, or that changed meanwhile                             |
+| `LIMIT_EXCEEDED`  | 400    | Past `maxPerOrg` or `subdomains.maxPerOrg`                                                           |
+| `RATE_LIMITED`    | 429    | `check` within 10 seconds of the domain's last check. `Retry-After` says how long to wait            |
+| `PROVIDER_ERROR`  | 502    | The provider couldn't be reached or is failing                                                       |
 
 A provider that refuses a hostname or is out of quota fails the domain with its reason instead. Errors from the provider
 other than those it reports as unavailable, refused or over quota, such as a bad API token, aren't `DomainsError`s, so
@@ -256,8 +259,9 @@ A check of a custom domain:
    one of the target's.
 5. Saves the status, certificate, records, error, `lastCheckedAt` and the next check, only while the domain still holds
    or lacks its hostname as the check found, and, for a scheduled check, while its schedule is still the current one. A
-   domain that became `active` gets `verifiedAt`, `domain.verified`, and becomes primary when the organization has none.
-   A change of status emits `domain.status.changed`. Events are emitted only once the save has changed the domain.
+   domain that became `active` gets `verifiedAt`, `domain.verified`, and becomes primary when the organization has none,
+   which is saved with the status. A later check never makes it primary, so an organization can choose to have none. A
+   change of status emits `domain.status.changed`. Events are emitted only once the save has changed the domain.
 
 The provider reporting the hostname and its certificate active makes the domain `active`. A domain that's already
 `active` stays so while the provider serves the hostname and renews its certificate: a certificate being renewed reports
@@ -332,7 +336,8 @@ core's retry. Subscribing to its own event needs the core's outbox table, which 
 `remove` deletes the hostname at the provider first, when the domain registered it, so a failure there keeps the row and
 the call can be repeated. A hostname the provider no longer has counts as deleted. Then the row goes, with
 `domain.removed`, and `primary.changed` with no domain when it was the primary one. The organization then has no primary
-domain until one is chosen. Removing a domain that's already gone returns `removed: false`, with no events.
+domain until one is chosen. Removing a domain that's already gone returns `NOT_FOUND`, with no events. The browser's
+client takes that as done.
 
 Before it deletes the hostname at the provider, `remove` holds the domain: one write sets `releasingAt` and returns the
 domain's provider id as it is then, not as the removal first read it. For 10 minutes after, no other organization can
@@ -355,10 +360,10 @@ domains removed so far gone, so calling it again finishes the rest.
 Each organization has at most one primary domain, the one other features use to build links, such as short links. While
 it isn't `active`, `domainHosts`' `origin` builds them on another of the organization's `active` domains.
 
-- `setPrimary({ domainId })` makes an `active` domain primary, in one batch that clears the old one. A domain that isn't
-  `active` returns `CONFLICT`, and so does one that stopped being `active` or was removed while the call ran, which
-  leaves the organization without a primary domain. `setPrimary({ domainId: null })` leaves the organization without
-  one.
+- `setPrimary({ domainId, primary: true })` makes an `active` domain primary, in one batch that clears the old one. A
+  domain that isn't `active` returns `CONFLICT`, and so does one that stopped being `active` or was removed while the
+  call ran, which leaves the organization without a primary domain. With `primary: false`, the primary domain stops
+  being that, and the organization has none. It changes nothing on another domain.
 - The unique `primaryOf` field holds the organization's id on its primary domain and `null` on the others, so the
   database refuses a second primary even when two changes race; the losing call returns `CONFLICT`.
 - The first domain to become `active` in an organization without a primary domain becomes primary.

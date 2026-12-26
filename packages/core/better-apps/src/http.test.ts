@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vite-plu
 import { memoryDatabase } from "../test/memory-database.js"
 import { BetterAppsClientError, createBetterAppsClient } from "./client.js"
 import {
+  BetterAppsError,
   createBetterApps,
   defineAction,
   defineFeature,
@@ -132,6 +133,21 @@ describe("an action with an http", () => {
     expect((await send("PUT", "/events/e1/cancellation", ["e2"])).status).toBe(400)
   })
 
+  it("refuses input where the call doesn't read it, rather than doing without it", async () => {
+    const { send } = setup()
+    const inQuery = await send("PUT", "/events/e1/cancellation?reason=Snow")
+    const message = "Send the input in the body, not in the address."
+    expect([inQuery.status, await inQuery.json()]).toEqual([
+      400,
+      { error: { code: "INVALID_INPUT", message, issues: [{ message, path: ["reason"] }] } }
+    ])
+    const inBody = await send("DELETE", "/events/e1", { ifVersion: 3 })
+    expect([inBody.status, await inBody.json()]).toEqual([
+      400,
+      { error: { code: "INVALID_INPUT", message: "Send the input in the address, not in a body." } }
+    ])
+  })
+
   it("reads a write's input from its path, headers and JSON body, and takes nothing but JSON", async () => {
     const { app, send } = setup()
     const response = await send("PUT", "/events/e1/cancellation", { reason: "Snow" }, { "booking-key": "secret" })
@@ -156,6 +172,31 @@ describe("an action with an http", () => {
     })
     expect(untyped.headers.get("content-type")).toBeNull()
     expect((await app.handler(untyped)).status).toBe(415)
+  })
+
+  it("says how long to wait before trying again", async () => {
+    const limited = defineFeature({
+      id: "limited",
+      actions: {
+        run: defineAction({
+          handler: () => {
+            throw new BetterAppsError("RATE_LIMITED", "Slow down.", { retryAfter: 9.2 })
+          }
+        })
+      }
+    })
+    const app = createBetterApps({
+      database: memoryDatabase().database,
+      identity: localIdentity(),
+      features: [limited]
+    })
+    const response = await app.handler(
+      new Request("https://app.test/api/apps/limited/run", {
+        method: "POST",
+        headers: { "content-type": "application/json" }
+      })
+    )
+    expect([response.status, response.headers.get("retry-after")]).toEqual([429, "10"])
   })
 
   it("answers 201 with where to find what it made, and 204 for nothing", async () => {
@@ -220,6 +261,98 @@ describe("an action with an http", () => {
     expect(app({ get: { method: "GET", path: "/add" }, add: { method: "GET", path: "notes" } })).toThrow(
       "must start with /"
     )
+  })
+})
+
+describe("a feature named after its one main thing", () => {
+  const author = { name: "shown-author", kind: "json" } as const
+  const shortLinksHttp = {
+    list: { method: "GET", path: "/" },
+    create: { method: "POST", path: "/", created: "/:link.id", headers: { author } },
+    get: { method: "GET", path: "/:linkId" },
+    remove: { method: "DELETE", path: "/:linkId", headers: { author } }
+  } as const satisfies FeatureHttp
+  const shortLinks = defineFeature({
+    id: "shortLinks",
+    http: shortLinksHttp,
+    actions: {
+      list: defineAction({ input: any<{ search?: string }>(), handler: ({ input }) => ({ input }) }),
+      create: defineAction({
+        input: any<{ id: string; author?: { name: string } }>(),
+        handler: ({ input }) => ({ link: { id: input.id }, author: input.author ?? null })
+      }),
+      get: defineAction({ input: any<{ linkId: string }>(), handler: ({ input }) => ({ input }) }),
+      remove: defineAction({
+        input: any<{ linkId: string; author?: { name: string } }>(),
+        handler: ({ input }) => ({ input })
+      })
+    }
+  })
+
+  function setupLinks() {
+    const app = createBetterApps({
+      database: memoryDatabase().database,
+      identity: localIdentity(),
+      features: [shortLinks]
+    })
+    const calls: { url: string; headers: Headers; location: string | null }[] = []
+    const client = createBetterAppsClient<typeof app>({
+      baseURL: "https://app.test",
+      http: { shortLinks: shortLinksHttp },
+      fetch: async (url, init) => {
+        const response = await app.handler(new Request(url, init))
+        calls.push({ url, headers: new Headers(init.headers), location: response.headers.get("location") })
+        return response
+      }
+    })
+    const send = (method: string, path: string, headers: Record<string, string> = {}) =>
+      app.handler(new Request(`https://app.test/api/apps${path}`, { method, headers }))
+    return { client: client.shortLinks, calls, send }
+  }
+
+  it("answers at its own address, with its id in kebab-case and no slash at the end", async () => {
+    const { client, calls, send } = setupLinks()
+    expect(await client.list({ search: "a" })).toEqual({ input: { search: "a" } })
+    expect(await client.list({})).toEqual({ input: {} })
+    await client.create({ id: "l1" })
+    expect(calls.map(({ url, location }) => [url, location])).toEqual([
+      ["https://app.test/api/apps/short-links?search=a", null],
+      ["https://app.test/api/apps/short-links", null],
+      ["https://app.test/api/apps/short-links", "/api/apps/short-links/l1"]
+    ])
+    expect((await send("GET", "/short-links/")).status).toBe(404)
+    expect((await send("GET", "/shortLinks")).status).toBe(404)
+    expect((await send("PUT", "/short-links")).headers.get("allow")).toBe("GET, HEAD, POST")
+  })
+
+  it("takes a header's JSON, whatever script it's written in", async () => {
+    const { client, calls, send } = setupLinks()
+    for (const name of ["José", "李", 'A "B" \\ 👍']) {
+      expect(await client.remove({ linkId: "l1", author: { name } })).toEqual({
+        input: { linkId: "l1", author: { name } }
+      })
+      expect(calls.at(-1)?.headers.get("shown-author")).toMatch(/^[\x20-\x7e]+$/)
+    }
+    const broken = await send("DELETE", "/short-links/l1", { "shown-author": "{" })
+    expect(broken.status).toBe(400)
+    expect(await broken.json()).toMatchObject({
+      error: { code: "INVALID_INPUT", issues: [{ message: '"author" isn\'t valid JSON.', path: ["author"] }] }
+    })
+    const twice = await send("DELETE", "/short-links/l1?author=me", { "shown-author": "{}" })
+    expect(await twice.json()).toMatchObject({
+      error: { issues: [{ message: 'Send "author" in the shown-author header only.' }] }
+    })
+  })
+
+  it("can't share its address with another feature", () => {
+    const other = defineFeature({ id: "short-links", actions: { count: defineAction({ handler: () => 1 }) } })
+    expect(() =>
+      createBetterApps({
+        database: memoryDatabase().database,
+        identity: localIdentity(),
+        features: [shortLinks, other]
+      })
+    ).toThrow('The "shortLinks" and "short-links" features would both answer at /short-links.')
   })
 })
 

@@ -10,7 +10,7 @@ import { BetterAppsEvent } from 'better-apps';
 import { EventHandler } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import type { Identity } from 'better-apps';
-import { IdentityUser } from 'better-apps';
+import { UserProfile } from 'better-apps';
 import { z } from 'zod';
 
 // @public
@@ -23,8 +23,12 @@ export function checkMentions(scope: MentionScope, userIds: readonly string[], a
 export function defineMentionSource(source: MentionSource): MentionSource;
 
 // @public
+export type ListedMention = Omit<Mention, "orgId"> & {
+    orgId: string | null;
+};
+
+// @public
 export interface ListMentionsInput {
-    // (undocumented)
     cursor?: string | undefined;
     limit?: number | undefined;
 }
@@ -84,22 +88,28 @@ export const mentionModel = "mention";
 // @public
 export interface MentionPage {
     cursor: string | null;
-    mentions: Mention[];
-    users: Record<string, IdentityUser>;
+    mentions: ListedMention[];
+    users: Record<string, UserProfile>;
 }
 
 // @public
 export function mentions(options: MentionsOptions): {
     readonly id: "mentions";
     readonly schema: FeatureSchema;
+    readonly http: {
+        readonly listMentions: {
+            readonly method: "GET";
+            readonly path: "/";
+            readonly query: {
+                readonly limit: "number";
+            };
+        };
+    };
     readonly on: Record<string, Record<string, EventHandler>>;
     readonly usesSubjects: readonly string[];
     readonly options: MentionsOptions;
     readonly actions: {
-        listMentions: ActionDefinition<z.ZodOptional<z.ZodObject<{
-        cursor: z.ZodOptional<z.ZodString>;
-        limit: z.ZodOptional<z.ZodNumber>;
-        }, z.core.$strip>>, MentionPage> & {
+        listMentions: ActionDefinition<z.ZodType<ListMentionsInput | undefined, ListMentionsInput | undefined, z.core.$ZodTypeInternals<ListMentionsInput | undefined, ListMentionsInput | undefined>>, MentionPage> & {
             serverOnly?: boolean | undefined;
         };
         removeUser: ActionDefinition<z.ZodObject<{
@@ -166,7 +176,7 @@ export function parseMentions(text: string): string[];
 export function replaceMentions(text: string, names: (userId: string) => string | undefined): string;
 
 // @public
-export function suggestMentions(scope: MentionScope, query: string, limit?: number): Promise<IdentityUser[]>;
+export function suggestMentions(scope: MentionScope, query: string, limit?: number): Promise<UserProfile[]>;
 
 // (No @packageDocumentation comment for this package)
 

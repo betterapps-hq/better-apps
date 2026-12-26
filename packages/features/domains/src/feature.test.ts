@@ -10,6 +10,7 @@ import {
   type Domain,
   type HostnameProvider
 } from "./index.js"
+import { domainModel } from "./schema.js"
 
 const start = new Date(Date.UTC(2026, 10, 9, 9, 0))
 const minutes = (count: number) => new Date(start.getTime() + count * 60_000)
@@ -29,12 +30,12 @@ const renewalStalled =
 
 /** Adds a custom domain, adds its records, and checks it until it's ready. */
 async function addReady(t: App, userId: UserId, hostname: string): Promise<Domain> {
-  const added = await t.api.add({ kind: "custom", hostname }, t.as(userId))
+  const { domain: added } = await t.api.add({ kind: "custom", hostname }, t.as(userId))
   t.prove(added)
   t.route(hostname)
-  await expect(t.api.check({ domainId: added.id }, t.as(userId))).resolves.toMatchObject({ error: waiting })
+  await expect(t.api.check({ domainId: added.id }, t.as(userId))).resolves.toMatchObject({ domain: { error: waiting } })
   advance()
-  const ready = await t.api.check({ domainId: added.id }, t.as(userId))
+  const { domain: ready } = await t.api.check({ domainId: added.id }, t.as(userId))
   expect(ready.status).toBe("active")
   return ready
 }
@@ -72,7 +73,7 @@ describe("options", () => {
 describe("subdomains", () => {
   it("are active at once, and the first becomes primary", async () => {
     const { api, as, events, provider } = setup()
-    const domain = await api.add({ kind: "subdomain", label: "  Acme " }, as("ada"))
+    const { domain } = await api.add({ kind: "subdomain", label: "  Acme " }, as("ada"))
     expect(domain).toMatchObject({
       hostname: "acme.yourapp.com",
       kind: "subdomain",
@@ -91,7 +92,7 @@ describe("subdomains", () => {
   it("are unique across organizations", async () => {
     const { api, as } = setup()
     await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
-    await expect(api.add({ kind: "subdomain", label: "acme" }, as("gus"))).rejects.toMatchObject({ code: "CONFLICT" })
+    await expect(api.add({ kind: "subdomain", label: "acme" }, as("gus"))).rejects.toMatchObject({ code: "TAKEN" })
     await expect(api.add({ kind: "custom", hostname: "acme.yourapp.com" }, as("gus"))).rejects.toMatchObject({
       code: "INVALID_INPUT"
     })
@@ -104,7 +105,7 @@ describe("subdomains", () => {
       api.add({ kind: "subdomain", label: "acme" }, as("gus"))
     ])
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
-    expect(results.find((result) => result.status === "rejected")).toMatchObject({ reason: { code: "CONFLICT" } })
+    expect(results.find((result) => result.status === "rejected")).toMatchObject({ reason: { code: "TAKEN" } })
   })
 
   it("follow the label rules", async () => {
@@ -117,7 +118,7 @@ describe("subdomains", () => {
     await expect(add("acme_co")).rejects.toMatchObject({ code: "INVALID_INPUT" })
     await expect(add("www")).rejects.toMatchObject({ code: "INVALID_INPUT" })
     await expect(add("customers")).rejects.toMatchObject({ code: "INVALID_INPUT" })
-    await expect(add("acme-co")).resolves.toMatchObject({ hostname: "acme-co.yourapp.com" })
+    await expect(add("acme-co")).resolves.toMatchObject({ domain: { hostname: "acme-co.yourapp.com" } })
   })
 
   it("use the app's reserved labels and length", async () => {
@@ -151,15 +152,15 @@ describe("subdomains", () => {
 
   it("aren't checked", async () => {
     const { api, as } = setup()
-    const domain = await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
-    await expect(api.check({ domainId: domain.id }, as("ada"))).resolves.toEqual(domain)
+    const { domain } = await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
+    await expect(api.check({ domainId: domain.id }, as("ada"))).resolves.toEqual({ domain })
   })
 })
 
 describe("custom domains", () => {
   it("start pending, asking the organization to prove it owns them first", async () => {
     const { api, as, provider, scheduled } = setup()
-    const domain = await api.add({ kind: "custom", hostname: "HTTPS://Links.Acme.com/" }, as("ada"))
+    const { domain } = await api.add({ kind: "custom", hostname: "HTTPS://Links.Acme.com/" }, as("ada"))
     expect(domain).toMatchObject({
       hostname: "links.acme.com",
       kind: "custom",
@@ -189,7 +190,7 @@ describe("custom domains", () => {
   it("name the ownership record after the app", async () => {
     const provider = localHostnames({ target: "customers.yourapp.com" })
     const { api, as } = setup({ custom: { provider, ownershipLabel: "_acme-verify" }, dns: provider.dns })
-    const domain = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+    const { domain } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
     expect(domain.records[1]?.name).toBe("_acme-verify.links.acme.com")
   })
 
@@ -210,7 +211,7 @@ describe("custom domains", () => {
     const add = (hostname: string) => api.add({ kind: "custom", hostname }, as("ada"))
     await expect(add("customers.yourapp.com")).rejects.toMatchObject({ message: "That's this app's own domain." })
     await expect(add("yourapp.com")).rejects.toMatchObject({ message: "That's this app's own domain." })
-    await expect(add("links.acme.com")).resolves.toMatchObject({ status: "pending" })
+    await expect(add("links.acme.com")).resolves.toMatchObject({ domain: { status: "pending" } })
   })
 
   it("aren't offered without a provider", async () => {
@@ -224,11 +225,13 @@ describe("custom domains", () => {
     const { api, as } = setup()
     await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
     await expect(api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))).rejects.toMatchObject({
-      code: "CONFLICT",
+      code: "TAKEN",
       message: "Your organization already added that domain."
     })
     await expect(api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))).resolves.toMatchObject({
-      status: "pending"
+      domain: {
+        status: "pending"
+      }
     })
   })
 
@@ -244,7 +247,7 @@ describe("custom domains", () => {
 
   it("keep to the limits when several are added at once", async () => {
     const { api, as, events, scheduled } = setup({ maxPerOrg: 3 })
-    const outcomes = async (adds: Promise<Domain>[]) =>
+    const outcomes = async (adds: Promise<unknown>[]) =>
       (await Promise.allSettled(adds)).map((result) => (result.status === "fulfilled" ? "added" : result.reason.code))
     await expect(
       outcomes([
@@ -266,10 +269,10 @@ describe("ownership", () => {
   it("gives the hostname to the organization that proves it owns it, and registers it then", async () => {
     const t = setup()
     const { api, as, provider } = t
-    const squatter = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
-    const owner = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+    const { domain: squatter } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
+    const { domain: owner } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
     t.prove(owner)
-    const proven = await api.check({ domainId: owner.id }, as("ada"))
+    const { domain: proven } = await api.check({ domainId: owner.id }, as("ada"))
     expect(proven).toMatchObject({ status: "pending", error: cnameError("links.acme.com") })
     expect(proven.records).toEqual([
       { type: "CNAME", name: "links.acme.com", value: "customers.yourapp.com", purpose: "routing", found: false },
@@ -285,8 +288,10 @@ describe("ownership", () => {
     await expect(api.lookup({ hostname: "links.acme.com" })).resolves.toMatchObject({ orgId: "acme", verified: false })
     // The other organization finds no record of its own, so it gets nothing.
     await expect(api.check({ domainId: squatter.id }, as("gus"))).resolves.toMatchObject({
-      status: "pending",
-      error: proveError("links.acme.com")
+      domain: {
+        status: "pending",
+        error: proveError("links.acme.com")
+      }
     })
     await expect(api.lookup({ hostname: "links.acme.com" })).resolves.toMatchObject({ orgId: "acme" })
   })
@@ -322,8 +327,8 @@ describe("ownership", () => {
     const first = await addReady(t, "ada", "links.acme.com")
     await api.remove({ domainId: first.id }, as("ada"))
     provider.dns.unpublish("_verify.links.acme.com", "TXT")
-    const taker = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
-    const checked = await api.check({ domainId: taker.id }, as("gus"))
+    const { domain: taker } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
+    const { domain: checked } = await api.check({ domainId: taker.id }, as("gus"))
     expect(checked).toMatchObject({ status: "pending", error: proveError("links.acme.com") })
     expect(checked.records.map((record) => record.found)).toEqual([true, false])
     expect(provider.hostnames.size).toBe(0)
@@ -337,11 +342,13 @@ describe("ownership", () => {
     const [registered] = [...provider.hostnames.keys()]
     // The domain changed hands, and Acme's record went with it.
     provider.dns.unpublish("_verify.links.acme.com", "TXT")
-    const taker = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
+    const { domain: taker } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
     t.prove(taker)
     await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({
-      status: "active",
-      primary: true
+      domain: {
+        status: "active",
+        primary: true
+      }
     })
     expect([...provider.hostnames.keys()]).toEqual([registered])
     const [acme] = (await api.list(undefined, as("ada"))).domains
@@ -366,9 +373,9 @@ describe("ownership", () => {
     const t = setup()
     const { api, as } = t
     await addReady(t, "ada", "links.acme.com")
-    const rival = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
+    const { domain: rival } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
     t.prove(rival)
-    const checked = await api.check({ domainId: rival.id }, as("gus"))
+    const { domain: checked } = await api.check({ domainId: rival.id }, as("gus"))
     expect(checked).toMatchObject({
       status: "pending",
       error:
@@ -383,7 +390,7 @@ describe("ownership", () => {
     const { api, as, provider } = t
     await addReady(t, "ada", "links.acme.com")
     provider.dns.unpublish("_verify.links.acme.com", "TXT")
-    const rival = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
+    const { domain: rival } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
     t.prove(rival)
     // The rival's own record is found, then the lookup of the holder's fails.
     const { resolve } = provider.dns
@@ -395,8 +402,10 @@ describe("ownership", () => {
       return resolve(name, type)
     }
     await expect(api.check({ domainId: rival.id }, as("gus"))).resolves.toMatchObject({
-      status: "pending",
-      error: lookupError
+      domain: {
+        status: "pending",
+        error: lookupError
+      }
     })
     await expect(api.lookup({ hostname: "links.acme.com" })).resolves.toMatchObject({ orgId: "acme", verified: true })
     expect((await api.list(undefined, as("ada"))).domains[0]).toMatchObject({ status: "active", primary: true })
@@ -405,16 +414,17 @@ describe("ownership", () => {
   it("goes to one of two organizations proving it at once", async () => {
     const t = setup()
     const { api, as, provider } = t
-    const [acme, globex] = await Promise.all([
+    const [{ domain: acme }, { domain: globex }] = await Promise.all([
       api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada")),
       api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
     ])
     t.prove(acme)
     t.prove(globex)
-    const checked = await Promise.all([
+    const answers = await Promise.all([
       api.check({ domainId: acme.id }, as("ada")),
       api.check({ domainId: globex.id }, as("gus"))
     ])
+    const checked = answers.map(({ domain }) => domain)
     expect(checked.map((domain) => domain.error).sort()).toEqual(
       [
         cnameError("links.acme.com"),
@@ -428,12 +438,12 @@ describe("ownership", () => {
 
   it("can't be proven while the DNS can't be read", async () => {
     const t = setup()
-    const added = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
+    const { domain: added } = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
     t.prove(added)
     t.provider.dns.resolve = async () => {
       throw new Error("DNS is down")
     }
-    const checked = await t.api.check({ domainId: added.id }, t.as("ada"))
+    const { domain: checked } = await t.api.check({ domainId: added.id }, t.as("ada"))
     expect(checked).toMatchObject({ status: "pending", error: lookupError })
     expect(checked.records.map((record) => record.found)).toEqual([null, null])
   })
@@ -442,37 +452,39 @@ describe("ownership", () => {
 describe("check", () => {
   it("can't run again within 10 seconds", async () => {
     const { api, as } = setup()
-    const added = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+    const { domain: added } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
     await api.check({ domainId: added.id }, as("ada"))
     await expect(api.check({ domainId: added.id }, as("ada"))).rejects.toMatchObject({ code: "RATE_LIMITED" })
     advance()
-    await expect(api.check({ domainId: added.id }, as("ada"))).resolves.toMatchObject({ status: "pending" })
+    await expect(api.check({ domainId: added.id }, as("ada"))).resolves.toMatchObject({ domain: { status: "pending" } })
   })
 
   it("finds a routing record that flattened DNS answers with addresses", async () => {
     const t = setup()
-    const added = await t.api.add({ kind: "custom", hostname: "acme.com" }, t.as("ada"))
+    const { domain: added } = await t.api.add({ kind: "custom", hostname: "acme.com" }, t.as("ada"))
     t.prove(added)
     t.provider.dns.publish("acme.com", "A", "192.0.2.10")
     t.provider.dns.publish("customers.yourapp.com", "A", "192.0.2.10")
-    const checked = await t.api.check({ domainId: added.id }, t.as("ada"))
+    const { domain: checked } = await t.api.check({ domainId: added.id }, t.as("ada"))
     expect(checked).toMatchObject({ error: waiting })
     expect(checked.records[0]?.found).toBe(true)
     advance()
-    await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({ status: "active" })
+    await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({
+      domain: { status: "active" }
+    })
   })
 
   it("trusts the provider serving a domain where DNS hides its CNAME", async () => {
     const t = setup()
-    const added = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
+    const { domain: added } = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
     t.prove(added)
-    const proven = await t.api.check({ domainId: added.id }, t.as("ada"))
+    const { domain: proven } = await t.api.check({ domainId: added.id }, t.as("ada"))
     // The customer's DNS proxies the hostname, so lookups see its own addresses instead of the CNAME, and the
     // provider verified it through its own record.
     const prevalidation = t.recordOf(proven, "prevalidation")
     t.provider.dns.publish(prevalidation.name, "TXT", prevalidation.value)
     advance()
-    const ready = await t.api.check({ domainId: added.id }, t.as("ada"))
+    const { domain: ready } = await t.api.check({ domainId: added.id }, t.as("ada"))
     expect(ready).toMatchObject({ status: "active", error: null })
     expect(ready.records[0]?.found).toBe(false)
   })
@@ -484,60 +496,68 @@ describe("check", () => {
       routing: (hostname) => [{ type: "A", name: hostname, value: "192.0.2.1", purpose: "routing" }]
     }
     const { api, as } = setup({ custom: { provider }, dns: local.dns })
-    const added = await api.add({ kind: "custom", hostname: "acme.com" }, as("ada"))
+    const { domain: added } = await api.add({ kind: "custom", hostname: "acme.com" }, as("ada"))
     expect(added.records[0]).toMatchObject({ type: "A", name: "acme.com", value: "192.0.2.1" })
     local.dns.publish("_verify.acme.com", "TXT", added.records[1]?.value as string)
     await expect(api.check({ domainId: added.id }, as("ada"))).resolves.toMatchObject({
-      error: "Add an A record for acme.com with the address 192.0.2.1."
+      domain: {
+        error: "Add an A record for acme.com with the address 192.0.2.1."
+      }
     })
     local.dns.publish("acme.com", "A", "192.0.2.1")
     advance()
-    const routed = await api.check({ domainId: added.id }, as("ada"))
+    const { domain: routed } = await api.check({ domainId: added.id }, as("ada"))
     expect(routed).toMatchObject({ error: waiting })
     expect(routed.records[0]?.found).toBe(true)
   })
 
   it("says when a CNAME points elsewhere, and when DNS can't be read", async () => {
     const t = setup()
-    const added = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
+    const { domain: added } = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
     t.prove(added)
     t.provider.dns.publish("links.acme.com", "CNAME", "other.example.net.")
-    const checked = await t.api.check({ domainId: added.id }, t.as("ada"))
+    const { domain: checked } = await t.api.check({ domainId: added.id }, t.as("ada"))
     expect(checked).toMatchObject({ error: cnameError("links.acme.com") })
     expect(checked.records[0]?.found).toBe(false)
     t.provider.dns.resolve = async () => {
       throw new Error("DNS is down")
     }
     advance()
-    const failed = await t.api.check({ domainId: added.id }, t.as("ada"))
+    const { domain: failed } = await t.api.check({ domainId: added.id }, t.as("ada"))
     expect(failed.records[0]?.found).toBeNull()
     expect(failed.error).toBe(lookupError)
   })
 
   it("waits for the certificate, and asks for it again when it failed", async () => {
     const t = setup()
-    const added = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
+    const { domain: added } = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
     t.prove(added)
     t.route("links.acme.com")
     await t.api.check({ domainId: added.id }, t.as("ada"))
     t.provider.holdCertificate("links.acme.com", "pending")
     advance()
     await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({
-      status: "pending",
-      certificate: "pending",
-      error: "The domain is verified. Its certificate is being issued, which can take a few minutes."
+      domain: {
+        status: "pending",
+        certificate: "pending",
+        error: "The domain is verified. Its certificate is being issued, which can take a few minutes."
+      }
     })
     t.provider.holdCertificate("links.acme.com", "failed")
     advance()
     await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({
-      status: "pending",
-      error: certificateFailed
+      domain: {
+        status: "pending",
+        error: certificateFailed
+      }
     })
     t.provider.holdCertificate("links.acme.com", "stalled")
     advance()
     await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({
-      status: "pending",
-      error: certificateFailed
+      domain: {
+        status: "pending",
+        error: certificateFailed
+      }
     })
   })
 
@@ -547,10 +567,12 @@ describe("check", () => {
     t.provider.holdCertificate("links.acme.com", "pending")
     advance()
     await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({
-      status: "active",
-      certificate: "pending",
-      primary: true,
-      error: null
+      domain: {
+        status: "active",
+        certificate: "pending",
+        primary: true,
+        error: null
+      }
     })
     await expect(t.api.lookup({ hostname: "links.acme.com" })).resolves.toMatchObject({ verified: true })
     expect(t.events("domain.status.changed")).toHaveLength(1)
@@ -559,7 +581,7 @@ describe("check", () => {
   it("keeps a ready domain ready when its certificate's renewal stalls, saying so until it's issued", async () => {
     const t = setup()
     const added = await addReady(t, "ada", "links.acme.com")
-    const check = () => t.api.check({ domainId: added.id }, t.as("ada"))
+    const check = async () => (await t.api.check({ domainId: added.id }, t.as("ada"))).domain
     t.provider.holdCertificate("links.acme.com", "stalled")
     advance()
     await expect(check()).resolves.toMatchObject({
@@ -587,18 +609,22 @@ describe("check", () => {
       t.provider.holdCertificate("links.acme.com", "failed")
       advance()
       await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({
-        status: "pending",
-        certificate: "pending",
-        primary: true,
-        error: certificateFailed
+        domain: {
+          status: "pending",
+          certificate: "pending",
+          primary: true,
+          error: certificateFailed
+        }
       })
       await expect(t.api.lookup({ hostname: "links.acme.com" })).resolves.toMatchObject({ verified: false })
     }
     advance()
     await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({
-      status: "active",
-      certificate: "active",
-      error: null
+      domain: {
+        status: "active",
+        certificate: "active",
+        error: null
+      }
     })
     expect(t.events("domain.status.changed").map((event) => event.data)).toMatchObject([
       { from: "pending" },
@@ -612,7 +638,7 @@ describe("check", () => {
     const added = await addReady(t, "ada", "links.acme.com")
     t.provider.dns.unpublish("links.acme.com", "CNAME")
     advance()
-    const moved = await t.api.check({ domainId: added.id }, t.as("ada"))
+    const { domain: moved } = await t.api.check({ domainId: added.id }, t.as("ada"))
     expect(moved).toMatchObject({
       status: "pending",
       primary: true,
@@ -621,7 +647,9 @@ describe("check", () => {
     })
     t.route("links.acme.com")
     advance()
-    await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({ status: "active" })
+    await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({
+      domain: { status: "active" }
+    })
   })
 
   it("registers a hostname again when the provider lost it", async () => {
@@ -630,13 +658,15 @@ describe("check", () => {
     const [first] = [...t.provider.hostnames.keys()]
     await t.provider.remove(first as string)
     advance()
-    await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({ error: waiting })
+    await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({
+      domain: { error: waiting }
+    })
     expect([...t.provider.hostnames.values()].map((entry) => entry.hostname)).toEqual(["links.acme.com"])
   })
 
   it("keeps the hostname the provider already has, as after a check that stopped before saving its id", async () => {
     const t = setup()
-    const added = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
+    const { domain: added } = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
     t.prove(added)
     const early = await t.provider.create("links.acme.com")
     await t.api.check({ domainId: added.id }, t.as("ada"))
@@ -645,15 +675,17 @@ describe("check", () => {
 
   it("fails a blocked hostname, and its schedule stops", async () => {
     const t = setup()
-    const added = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
+    const { domain: added } = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
     t.prove(added)
     await t.api.check({ domainId: added.id }, t.as("ada"))
     t.provider.block("links.acme.com")
     advance()
     await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({
-      status: "failed",
-      error: "The provider blocked this hostname.",
-      nextCheckAt: null
+      domain: {
+        status: "failed",
+        error: "The provider blocked this hostname.",
+        nextCheckAt: null
+      }
     })
     vi.setSystemTime(minutes(2))
     await t.app.deliverEvents()
@@ -662,27 +694,27 @@ describe("check", () => {
 
   it("fails a domain the provider refuses to register again", async () => {
     const t = setup()
-    const added = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
+    const { domain: added } = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
     t.prove(added)
     await t.api.check({ domainId: added.id }, t.as("ada"))
     await t.provider.remove([...t.provider.hostnames.keys()][0] as string)
     t.provider.failNext("create", new HostnameProviderError("INVALID_HOSTNAME", "Not allowed."))
     advance()
-    const response = await t.post("check", { domainId: added.id }, "ada")
+    const response = await t.send("POST", `/${added.id}/checks`, {}, "ada")
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ status: "failed", error: "Not allowed." })
+    expect(await response.json()).toMatchObject({ domain: { status: "failed", error: "Not allowed." } })
   })
 
   it("answers 502 when the provider can't be reached, and 500 for the app's own errors", async () => {
     const t = setup()
-    const added = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
+    const { domain: added } = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
     t.prove(added)
     await t.api.check({ domainId: added.id }, t.as("ada"))
     advance()
     t.provider.failNext("get", new HostnameProviderError("UNAVAILABLE", "Down."))
-    expect((await t.post("check", { domainId: added.id }, "ada")).status).toBe(502)
+    expect((await t.send("POST", `/${added.id}/checks`, {}, "ada")).status).toBe(502)
     t.provider.failNext("get", new Error("Bad token"))
-    expect((await t.post("check", { domainId: added.id }, "ada")).status).toBe(500)
+    expect((await t.send("POST", `/${added.id}/checks`, {}, "ada")).status).toBe(500)
   })
 })
 
@@ -690,7 +722,7 @@ describe("scheduled rechecks", () => {
   it("back off while a domain is pending, and check it daily once it's ready", async () => {
     const t = setup()
     const { api, as, app, scheduled } = t
-    const added = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+    const { domain: added } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
     const domain = async () => (await api.list(undefined, as("ada"))).domains[0]
     // Not due yet: the event waits for the next run.
     await app.deliverEvents()
@@ -754,9 +786,11 @@ describe("scheduled rechecks", () => {
     // Globex proves it owns the hostname as the check that found Acme's domain out of time deletes it.
     provider.remove = async (id) => {
       provider.remove = remove
-      taker = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
+      taker = (await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))).domain
       t.prove(taker)
-      await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({ error: releasingError })
+      await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({
+        domain: { error: releasingError }
+      })
       return remove(id)
     }
     vi.setSystemTime(later(recheck, checkWindowMs))
@@ -764,7 +798,9 @@ describe("scheduled rechecks", () => {
     expect((await api.list(undefined, as("ada"))).domains[0]).toMatchObject({ status: "failed", error: expiredError })
     expect(provider.hostnames.size).toBe(0)
     vi.setSystemTime(later(new Date(Date.now()), releaseLeaseMs))
-    await expect(api.check({ domainId: taker?.id ?? "" }, as("gus"))).resolves.toMatchObject({ status: "pending" })
+    await expect(api.check({ domainId: taker?.id ?? "" }, as("gus"))).resolves.toMatchObject({
+      domain: { status: "pending" }
+    })
     await expect(api.lookup({ hostname: "links.acme.com" })).resolves.toMatchObject({ orgId: "globex" })
   })
 
@@ -780,7 +816,7 @@ describe("scheduled rechecks", () => {
 
   it("stop the older schedule when someone checks now", async () => {
     const { api, as, app, scheduled } = setup()
-    const added = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+    const { domain: added } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
     await api.check({ domainId: added.id }, as("ada"))
     expect(scheduled()).toHaveLength(2)
     vi.setSystemTime(minutes(2))
@@ -790,7 +826,7 @@ describe("scheduled rechecks", () => {
 
   it("leave a check the provider couldn't make in the outbox", async () => {
     const t = setup()
-    const added = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
+    const { domain: added } = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
     t.prove(added)
     await t.api.check({ domainId: added.id }, t.as("ada"))
     t.provider.failNext("get", new HostnameProviderError("UNAVAILABLE", "Down."))
@@ -800,7 +836,7 @@ describe("scheduled rechecks", () => {
 
   it("pass on a check delivered again after its domain was checked", async () => {
     const { api, as, app, database, scheduled } = setup()
-    const added = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+    const { domain: added } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
     vi.setSystemTime(minutes(1))
     await app.deliverEvents()
     // As though the run stopped after saving the check but before the outbox heard: the event is due again at once.
@@ -817,7 +853,7 @@ describe("scheduled rechecks", () => {
   it("aren't delivered before they're due", async () => {
     const t = setup()
     const { api, as, app } = t
-    const added = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+    const { domain: added } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
     const none = { delivered: 0, failed: 0 }
     expect(await app.deliverEvents()).toEqual(none)
     vi.setSystemTime(later(minutes(1), -1))
@@ -839,7 +875,7 @@ describe("scheduled rechecks", () => {
 
   it("stop for a domain that was removed", async () => {
     const { api, as, app, scheduled } = setup()
-    const added = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+    const { domain: added } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
     await api.remove({ domainId: added.id }, as("ada"))
     vi.setSystemTime(minutes(1))
     await app.deliverEvents()
@@ -851,23 +887,24 @@ describe("remove", () => {
   it("removes the domain from the provider, and its primary place", async () => {
     const t = setup()
     const added = await addReady(t, "ada", "links.acme.com")
-    await expect(t.api.remove({ domainId: added.id }, t.as("ada"))).resolves.toEqual({ removed: true })
+    await t.api.remove({ domainId: added.id }, t.as("ada"))
     expect(t.provider.hostnames.size).toBe(0)
     expect(t.events("domain.removed")).toHaveLength(1)
     expect(t.events("primary.changed").at(-1)?.data).toEqual({ orgId: "acme", domain: null })
     await expect(t.api.getPrimary({ orgId: "acme" })).resolves.toBeNull()
-    await expect(t.api.remove({ domainId: added.id }, t.as("ada"))).resolves.toEqual({ removed: false })
+    await expect(t.api.remove({ domainId: added.id }, t.as("ada"))).rejects.toMatchObject({ code: "NOT_FOUND" })
     expect(t.events("domain.removed")).toHaveLength(1)
   })
 
   it("tells only one of two removals at once that it removed the domain", async () => {
     const { api, as, events } = setup()
-    const added = await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
-    const results = await Promise.all([
+    const { domain: added } = await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
+    const results = await Promise.allSettled([
       api.remove({ domainId: added.id }, as("ada")),
       api.remove({ domainId: added.id }, as("ada"))
     ])
-    expect(results.map((result) => result.removed).sort()).toEqual([false, true])
+    expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1)
+    expect(results.find(({ status }) => status === "rejected")).toMatchObject({ reason: { code: "NOT_FOUND" } })
     expect(events("domain.removed")).toHaveLength(1)
     expect(events("primary.changed").map((event) => event.data)).toEqual([
       expect.objectContaining({ orgId: "acme" }),
@@ -892,7 +929,7 @@ describe("remove", () => {
 
   it("keeps a hostname a check registered when a newer check of the domain saved it", async () => {
     const t = setup()
-    const added = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
+    const { domain: added } = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
     t.prove(added)
     t.route("links.acme.com")
     const create = t.provider.create.bind(t.provider)
@@ -906,7 +943,9 @@ describe("remove", () => {
     await t.app.deliverEvents()
     expect([...t.provider.hostnames.values()].map((entry) => entry.hostname)).toEqual(["links.acme.com"])
     advance()
-    await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({ status: "active" })
+    await expect(t.api.check({ domainId: added.id }, t.as("ada"))).resolves.toMatchObject({
+      domain: { status: "active" }
+    })
   })
 
   it("leaves a hostname that passed to another organization after the removal read the domain", async () => {
@@ -915,20 +954,24 @@ describe("remove", () => {
     await addReady(t, "ada", "first.acme.com")
     await addReady(t, "ada", "links.acme.com")
     provider.dns.unpublish("_verify.links.acme.com", "TXT")
-    const taker = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
+    const { domain: taker } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
     t.prove(taker)
     const remove = provider.remove.bind(provider)
     // Removing all of Acme's domains reads both, then Globex takes links.acme.com over while the first is removed.
     provider.remove = async (id) => {
       provider.remove = remove
       expect(id).toBe("local-first.acme.com")
-      await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({ status: "active" })
+      await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({
+        domain: { status: "active" }
+      })
       return remove(id)
     }
     await expect(api.removeAll({ orgId: "acme" })).resolves.toEqual({ removed: 2 })
     expect([...provider.hostnames.values()].map((entry) => entry.hostname)).toEqual(["links.acme.com"])
     advance()
-    await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({ status: "active", error: null })
+    await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({
+      domain: { status: "active", error: null }
+    })
   })
 
   it("keeps the hostname from another organization while it's deleted at the provider", async () => {
@@ -936,22 +979,24 @@ describe("remove", () => {
     const { api, as, provider } = t
     const old = await addReady(t, "ada", "links.acme.com")
     provider.dns.unpublish("_verify.links.acme.com", "TXT")
-    const taker = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
+    const { domain: taker } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
     t.prove(taker)
     const remove = provider.remove.bind(provider)
     provider.remove = async (id) => {
       provider.remove = remove
       await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({
-        status: "pending",
-        error: releasingError
+        domain: {
+          status: "pending",
+          error: releasingError
+        }
       })
       return remove(id)
     }
-    await expect(api.remove({ domainId: old.id }, as("ada"))).resolves.toEqual({ removed: true })
+    await api.remove({ domainId: old.id }, as("ada"))
     expect(provider.hostnames.size).toBe(0)
     // Once the domain is gone, Globex takes the hostname and registers it again.
     advance()
-    await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({ error: waiting })
+    await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({ domain: { error: waiting } })
     await expect(api.lookup({ hostname: "links.acme.com" })).resolves.toMatchObject({ orgId: "globex" })
     expect(provider.hostnames.size).toBe(1)
   })
@@ -961,11 +1006,11 @@ describe("remove", () => {
     const { api, as, provider } = t
     const old = await addReady(t, "ada", "links.acme.com")
     provider.dns.unpublish("_verify.links.acme.com", "TXT")
-    const taker = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
+    const { domain: taker } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
     t.prove(taker)
     const { resolve } = provider.dns
     const remove = provider.remove.bind(provider)
-    let removal: Promise<{ removed: boolean }> | undefined
+    let removal: Promise<void> | undefined
     let finishDeleting: (() => void) | undefined
     let ownershipLookups = 0
     // Globex's check finds its own record, reads Acme's domain and looks up Acme's record. Meanwhile Acme's removal
@@ -988,11 +1033,13 @@ describe("remove", () => {
       return resolve(name, type)
     }
     await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({
-      status: "pending",
-      error: releasingError
+      domain: {
+        status: "pending",
+        error: releasingError
+      }
     })
     finishDeleting?.()
-    await expect(removal).resolves.toEqual({ removed: true })
+    await removal
     expect(provider.hostnames.size).toBe(0)
     await expect(api.lookup({ hostname: "links.acme.com" })).resolves.toBeNull()
   })
@@ -1005,11 +1052,13 @@ describe("remove", () => {
     provider.failNext("remove", new HostnameProviderError("UNAVAILABLE", "Down."))
     await expect(api.remove({ domainId: added.id }, as("ada"))).rejects.toMatchObject({ code: "PROVIDER_ERROR" })
     expect((await api.list(undefined, as("ada"))).domains).toHaveLength(1)
-    const taker = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
+    const { domain: taker } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("gus"))
     t.prove(taker)
-    await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({ error: releasingError })
+    await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({
+      domain: { error: releasingError }
+    })
     vi.setSystemTime(later(new Date(Date.now()), releaseLeaseMs))
-    await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({ status: "active" })
+    await expect(api.check({ domainId: taker.id }, as("gus"))).resolves.toMatchObject({ domain: { status: "active" } })
   })
 
   it("removes every domain of an organization, from the provider too", async () => {
@@ -1031,45 +1080,129 @@ describe("setPrimary", () => {
   it("moves the primary place to another active domain, or clears it", async () => {
     const t = setup()
     const { api, as, events } = t
-    const subdomain = await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
+    const { domain: subdomain } = await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
     vi.setSystemTime(minutes(0.5))
-    const pending = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
-    await expect(api.setPrimary({ domainId: pending.id }, as("ada"))).rejects.toMatchObject({ code: "CONFLICT" })
+    const { domain: pending } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+    await expect(api.setPrimary({ domainId: pending.id, primary: true }, as("ada"))).rejects.toMatchObject({
+      code: "CONFLICT"
+    })
     await api.remove({ domainId: pending.id }, as("ada"))
     const custom = await addReady(t, "ada", "links.acme.com")
     expect(custom.primary).toBe(false)
-    await expect(api.setPrimary({ domainId: custom.id }, as("ada"))).resolves.toMatchObject({
-      primary: { id: custom.id, primary: true }
-    })
+    const setPrimary = async (domainId: string, primary: boolean) =>
+      (await api.setPrimary({ domainId, primary }, as("ada"))).domain
+    await expect(setPrimary(custom.id, true)).resolves.toMatchObject({ id: custom.id, primary: true })
     const { domains: listed } = await api.list(undefined, as("ada"))
     expect(listed.map((domain) => [domain.id, domain.primary])).toEqual([
       [subdomain.id, false],
       [custom.id, true]
     ])
-    await expect(api.setPrimary({ domainId: custom.id }, as("ada"))).resolves.toMatchObject({
-      primary: { id: custom.id }
-    })
+    await expect(setPrimary(custom.id, true)).resolves.toMatchObject({ id: custom.id, primary: true })
+    // The subdomain isn't the primary one, so the domain that is stays it.
+    await expect(setPrimary(subdomain.id, false)).resolves.toMatchObject({ id: subdomain.id, primary: false })
     await expect(api.getPrimary({ orgId: "acme" })).resolves.toMatchObject({ hostname: "links.acme.com" })
-    await expect(api.setPrimary({ domainId: null }, as("ada"))).resolves.toEqual({ primary: null })
+    await expect(setPrimary(custom.id, false)).resolves.toMatchObject({ id: custom.id, primary: false })
     await expect(api.getPrimary({ orgId: "acme" })).resolves.toBeNull()
-    await expect(api.setPrimary({ domainId: null }, as("ada"))).resolves.toEqual({ primary: null })
+    await expect(setPrimary(custom.id, false)).resolves.toMatchObject({ id: custom.id, primary: false })
     expect(
       events("primary.changed").map((event) => (event.data as { domain: { id: string } | null }).domain?.id)
     ).toEqual([subdomain.id, custom.id, undefined])
   })
 
+  it("stays empty once it's cleared, until another domain starts to work", async () => {
+    const t = setup()
+    const { api, as } = t
+    const custom = await addReady(t, "ada", "links.acme.com")
+    expect(custom.primary).toBe(true)
+    await api.setPrimary({ domainId: custom.id, primary: false }, as("ada"))
+    advance()
+    await expect(api.check({ domainId: custom.id }, as("ada"))).resolves.toMatchObject({
+      domain: { status: "active", primary: false }
+    })
+    await expect(api.getPrimary({ orgId: "acme" })).resolves.toBeNull()
+    await expect(addReady(t, "ada", "go.acme.com")).resolves.toMatchObject({ primary: true })
+  })
+
+  it("isn't lost when the check that found the domain ready fails to save it", async () => {
+    const t = setup()
+    const { api, as, database } = t
+    const { domain: added } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+    t.prove(added)
+    t.route("links.acme.com")
+    await api.check({ domainId: added.id }, as("ada"))
+    advance()
+    database.sqlite.exec(`
+      CREATE TRIGGER stop BEFORE UPDATE OF primaryOf ON ${domainModel} WHEN NEW.primaryOf IS NOT NULL
+      BEGIN SELECT RAISE(ABORT, 'stopped'); END
+    `)
+    await expect(api.check({ domainId: added.id }, as("ada"))).rejects.toThrow("stopped")
+    await expect(api.get({ domainId: added.id }, as("ada"))).resolves.toMatchObject({ domain: { status: "pending" } })
+    database.sqlite.exec("DROP TRIGGER stop")
+    advance()
+    await expect(api.check({ domainId: added.id }, as("ada"))).resolves.toMatchObject({
+      domain: { status: "active", primary: true }
+    })
+  })
+
+  it.each(["someone asks for", "is scheduled"])(
+    "stays with a domain that takes it during a check that %s, which still has its next one",
+    async (kind) => {
+      const t = setup()
+      const { api, app, as, database, scheduled } = t
+      const { domain: subdomain } = await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
+      await api.setPrimary({ domainId: subdomain.id, primary: false }, as("ada"))
+      vi.setSystemTime(minutes(1))
+      const { domain: added } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+      t.prove(added)
+      t.route("links.acme.com")
+      await api.check({ domainId: added.id }, as("ada"))
+      const changes = t.events("primary.changed").length
+      vi.setSystemTime(minutes(2))
+      // The subdomain becomes primary right after the check read that no domain is.
+      const { sqlite } = database
+      const prepare = sqlite.prepare.bind(sqlite)
+      const takePlace = `UPDATE ${domainModel} SET primaryOf = 'acme' WHERE id = '${subdomain.id}'`
+      vi.spyOn(sqlite, "prepare").mockImplementation((sql) => {
+        const statement = prepare(sql)
+        if (/^select .*"primaryOf" = \?/.test(sql)) {
+          const all = statement.all.bind(statement)
+          vi.spyOn(statement, "all").mockImplementation((...values) => {
+            const rows = all(...(values as string[]))
+            sqlite.exec(takePlace)
+            return rows
+          })
+        }
+        return statement
+      })
+      await (kind === "is scheduled" ? app.deliverEvents() : api.check({ domainId: added.id }, as("ada")))
+      vi.restoreAllMocks()
+      const { domains: listed } = await api.list(undefined, as("ada"))
+      expect(listed.map(({ hostname, status, primary }) => [hostname, status, primary])).toEqual([
+        [subdomain.hostname, "active", true],
+        ["links.acme.com", "active", false]
+      ])
+      const current = scheduled().filter(({ dueAt }) => dueAt.getTime() === minutes(2).getTime() + recheckMs)
+      expect(current).toHaveLength(1)
+      expect(t.events("primary.changed")).toHaveLength(changes)
+    }
+  )
+
   it("refuses another organization's domain", async () => {
     const { api, as } = setup()
-    const domain = await api.add({ kind: "subdomain", label: "globex" }, as("gus"))
-    await expect(api.setPrimary({ domainId: domain.id }, as("ada"))).rejects.toMatchObject({ code: "NOT_FOUND" })
+    const { domain } = await api.add({ kind: "subdomain", label: "globex" }, as("gus"))
+    const refused = { code: "NOT_FOUND" }
+    await expect(api.setPrimary({ domainId: domain.id, primary: true }, as("ada"))).rejects.toMatchObject(refused)
+    await expect(api.setPrimary({ domainId: domain.id, primary: false }, as("ada"))).rejects.toMatchObject(refused)
+    await expect(api.getPrimary({ orgId: "globex" })).resolves.toMatchObject({ id: domain.id })
   })
 
   it("goes to one domain when two become ready at once", async () => {
     const t = setup()
     const { api, as } = t
-    const added = await Promise.all(
+    const answers = await Promise.all(
       ["a.acme.com", "b.acme.com"].map((hostname) => api.add({ kind: "custom", hostname }, as("ada")))
     )
+    const added = answers.map(({ domain }) => domain)
     for (const domain of added) {
       t.prove(domain)
       t.route(domain.hostname)
@@ -1084,10 +1217,37 @@ describe("setPrimary", () => {
   })
 })
 
+describe("the calls' addresses", () => {
+  it("are the domains' own", async () => {
+    const { api, as, send } = setup()
+    const made = await send("POST", "", { kind: "subdomain", label: "acme" }, "ada")
+    const { domain } = (await made.json()) as { domain: { id: string } }
+    const address = `/api/apps/domains/${domain.id}`
+    expect([made.status, made.headers.get("location")]).toEqual([201, address])
+    const read = await send("GET", `/${domain.id}`, undefined, "bob")
+    expect([read.status, await read.json()]).toEqual([200, { domain }])
+    expect((await send("GET", `/${domain.id}`, undefined, "gus")).status).toBe(404)
+    const changed = await send("PATCH", `/${domain.id}`, { primary: false }, "ada")
+    expect([changed.status, await changed.json()]).toEqual([200, { domain: { ...domain, primary: false } }])
+    expect((await send("DELETE", `/${domain.id}`, undefined, "ada")).status).toBe(204)
+    expect((await send("DELETE", `/${domain.id}`, undefined, "ada")).status).toBe(404)
+    expect((await api.list(undefined, as("ada"))).domains).toEqual([])
+  })
+
+  it("say how long to wait between checks", async () => {
+    const { api, as, send } = setup()
+    const { domain } = await api.add({ kind: "custom", hostname: "links.acme.com" }, as("ada"))
+    expect((await send("POST", `/${domain.id}/checks`, {}, "ada")).status).toBe(200)
+    advance(4)
+    const early = await send("POST", `/${domain.id}/checks`, {}, "ada")
+    expect([early.status, early.headers.get("retry-after")]).toEqual([429, "6"])
+  })
+})
+
 describe("lookup", () => {
   it("finds the organization holding a hostname, ignoring case and port", async () => {
     const { api, as } = setup()
-    const domain = await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
+    const { domain } = await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
     await expect(api.lookup({ hostname: "ACME.yourapp.com:443" })).resolves.toEqual({
       domainId: domain.id,
       orgId: "acme",
@@ -1103,7 +1263,7 @@ describe("lookup", () => {
 
   it("reports a held custom domain that isn't ready as unverified", async () => {
     const t = setup()
-    const added = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
+    const { domain: added } = await t.api.add({ kind: "custom", hostname: "links.acme.com" }, t.as("ada"))
     t.prove(added)
     await t.api.check({ domainId: added.id }, t.as("ada"))
     await expect(t.api.lookup({ hostname: "links.acme.com." })).resolves.toMatchObject({
@@ -1113,17 +1273,18 @@ describe("lookup", () => {
   })
 
   it("isn't reachable over HTTP, with getPrimary and removeAll", async () => {
-    const { post } = setup()
-    expect((await post("lookup", { hostname: "acme.yourapp.com" }, "ada")).status).toBe(404)
-    expect((await post("getPrimary", { orgId: "acme" }, "ada")).status).toBe(404)
-    expect((await post("removeAll", { orgId: "acme" }, "ada")).status).toBe(404)
+    const { send } = setup()
+    // Each reads as a domain's address, where nothing takes a `POST`.
+    for (const action of ["lookup", "getPrimary", "removeAll"]) {
+      expect((await send("POST", `/${action}`, { orgId: "acme" }, "ada")).status).toBe(405)
+    }
   })
 })
 
 describe("permissions", () => {
   it("let members list their organization's domains, and only managers change them", async () => {
     const { api, as } = setup()
-    const domain = await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
+    const { domain } = await api.add({ kind: "subdomain", label: "acme" }, as("ada"))
     await expect(api.list(undefined, as("bob"))).resolves.toMatchObject({
       domains: [{ id: domain.id }],
       canManage: false,
@@ -1138,11 +1299,12 @@ describe("permissions", () => {
     await expect(api.check({ domainId: domain.id }, as("gus"))).rejects.toMatchObject({ code: "NOT_FOUND" })
   })
 
-  it("refuse signed-out visitors and actors naming another organization", async () => {
-    const { api, as, post } = setup()
-    expect((await post("list", {})).status).toBe(401)
-    await expect(api.list({ orgId: "globex" }, as("ada"))).rejects.toMatchObject({ code: "FORBIDDEN" })
-    await expect(api.list({ orgId: "acme" }, as("ada"))).resolves.toMatchObject({ domains: [] })
+  it("refuse signed-out visitors, and callers naming an organization, even their own", async () => {
+    const { api, as, send } = setup()
+    expect((await send("GET", "")).status).toBe(401)
+    await expect(api.list({ orgId: "globex" }, as("ada"))).rejects.toMatchObject({ code: "INVALID_INPUT" })
+    expect((await send("GET", "?orgId=acme", undefined, "ada")).status).toBe(400)
+    expect((await send("GET", "?orgld=acme", undefined, "ada")).status).toBe(400)
   })
 
   it("follow the app's canManage", async () => {
@@ -1153,7 +1315,7 @@ describe("permissions", () => {
 
   it("trust server code that names the organization", async () => {
     const { api } = setup()
-    const domain = await api.add({ kind: "subdomain", label: "acme", orgId: "acme" })
+    const { domain } = await api.add({ kind: "subdomain", label: "acme", orgId: "acme" })
     expect(domain.hostname).toBe("acme.yourapp.com")
     await expect(api.list({ orgId: "acme" })).resolves.toMatchObject({ domains: [{ id: domain.id }], canManage: true })
     await expect(api.lookup({ hostname: "acme.yourapp.com" })).resolves.toMatchObject({ orgId: "acme" })
@@ -1161,13 +1323,15 @@ describe("permissions", () => {
 
   it("refuse server code that passes `actor: null`, like a signed-out visitor", async () => {
     const { api } = setup()
-    const { id: domainId } = await api.add({ kind: "subdomain", label: "acme", orgId: "acme" })
+    const {
+      domain: { id: domainId }
+    } = await api.add({ kind: "subdomain", label: "acme", orgId: "acme" })
     const visitor = { actor: null }
     const refused = { code: "UNAUTHENTICATED" }
     await expect(api.list({ orgId: "acme" }, visitor)).rejects.toMatchObject(refused)
     await expect(api.add({ kind: "subdomain", label: "other", orgId: "acme" }, visitor)).rejects.toMatchObject(refused)
     await expect(api.check({ domainId, orgId: "acme" }, visitor)).rejects.toMatchObject(refused)
-    await expect(api.setPrimary({ domainId: null, orgId: "acme" }, visitor)).rejects.toMatchObject(refused)
+    await expect(api.setPrimary({ domainId, primary: false, orgId: "acme" }, visitor)).rejects.toMatchObject(refused)
     await expect(api.remove({ domainId, orgId: "acme" }, visitor)).rejects.toMatchObject(refused)
     await expect(api.list({ orgId: "acme" })).resolves.toMatchObject({ domains: [{ id: domainId, primary: true }] })
   })

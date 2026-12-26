@@ -8,7 +8,7 @@ import {
   type WriteOperation
 } from "better-apps"
 import { z } from "zod"
-import { announce, claimPrimary, removeDomain, runCheck, scheduledCheck } from "./checking.js"
+import { announce, hasPrimary, removeDomain, runCheck, scheduledCheck } from "./checking.js"
 import { checkCooldownMs, nextCheckAt, ownershipRecord, proveError, unchecked } from "./checks.js"
 import { limits, resolve, type Config } from "./config.js"
 import { DomainsError } from "./errors.js"
@@ -20,7 +20,8 @@ import {
   normalizeHostname,
   normalizeLabel
 } from "./hostname.js"
-import type { AddDomainInput, DomainInput, DomainsOptions, SetPrimaryInput } from "./options.js"
+import { domainsHttp } from "./http.js"
+import type { AddDomainInput, DomainInput, DomainsOptions, ListDomainsInput, SetPrimaryInput } from "./options.js"
 import type { HostnameProvider } from "./provider.js"
 import { publicOrg, summary, toDomain, type Domain } from "./rows.js"
 import { domainModel, domainsSchema, type DomainKind, type DomainRow, type DomainStatus } from "./schema.js"
@@ -68,8 +69,8 @@ function orgOf(context: Context, input: { orgId?: string | null | undefined }): 
     throw new DomainsError("UNAUTHENTICATED", "Sign in to see domains.")
   }
   const orgId = actor.orgId ?? ""
-  if (input.orgId !== undefined && (input.orgId ?? "") !== orgId) {
-    throw new DomainsError("FORBIDDEN", "You can only see your own organization's domains.")
+  if (input.orgId !== undefined) {
+    throw new DomainsError("INVALID_INPUT", "Leave out orgId. It's always the caller's own organization.")
   }
   return { orgId, actor }
 }
@@ -83,39 +84,48 @@ async function managedOrg(config: Config, context: Context, input: { orgId?: str
   return orgId
 }
 
-async function findDomain(db: DatabaseAdapter, orgId: string, domainId: string): Promise<DomainRow | null> {
-  return db.findOne<DomainRow>({
+const missing = "That domain doesn't exist."
+
+async function requireDomain(db: DatabaseAdapter, orgId: string, domainId: string): Promise<DomainRow> {
+  const row = await db.findOne<DomainRow>({
     model: domainModel,
     where: [
       { field: "id", value: domainId },
       { field: "orgId", value: orgId }
     ]
   })
-}
-
-async function requireDomain(db: DatabaseAdapter, orgId: string, domainId: string): Promise<DomainRow> {
-  const row = await findDomain(db, orgId, domainId)
   if (!row) {
-    throw new DomainsError("NOT_FOUND", "That domain doesn't exist.")
+    throw new DomainsError("NOT_FOUND", missing)
   }
   return row
 }
 
-const orgInput = z.string().max(200).nullable().optional()
+/** The organization, which only server code without an actor names. */
+const orgInput = z.string().max(200).nullable().optional().meta({ serverOnly: true })
+const domainId = z.string().min(1).max(200)
 
-const inputs = {
-  list: z.object({ orgId: orgInput }).optional(),
+interface Inputs {
+  list: z.ZodType<ListDomainsInput | undefined, ListDomainsInput | undefined>
+  add: z.ZodType<AddDomainInput, AddDomainInput>
+  domain: z.ZodType<DomainInput, DomainInput>
+  setPrimary: z.ZodType<SetPrimaryInput, SetPrimaryInput>
+  lookup: z.ZodType<{ hostname: string }, { hostname: string }>
+  org: z.ZodType<{ orgId: string | null }, { orgId: string | null }>
+}
+
+const inputs: Inputs = {
+  list: z.strictObject({ orgId: orgInput }).optional(),
   add: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("subdomain"), label: z.string().max(100), orgId: orgInput }),
-    z.object({ kind: z.literal("custom"), hostname: z.string().max(maxHostnameLength + 50), orgId: orgInput })
+    z.strictObject({ kind: z.literal("subdomain"), label: z.string().max(100), orgId: orgInput }),
+    z.strictObject({ kind: z.literal("custom"), hostname: z.string().max(maxHostnameLength + 50), orgId: orgInput })
   ]),
-  domain: z.object({ domainId: z.string().min(1).max(200), orgId: orgInput }),
-  setPrimary: z.object({ domainId: z.string().min(1).max(200).nullable(), orgId: orgInput }),
+  domain: z.strictObject({ domainId, orgId: orgInput }),
+  setPrimary: z.strictObject({ domainId, primary: z.boolean(), orgId: orgInput }),
   lookup: z.object({ hostname: z.string().max(maxHostnameLength + 50) }),
   org: z.object({ orgId: z.string().max(200).nullable() })
 }
 
-async function list(config: Config, context: Context, input: { orgId?: string | null | undefined }) {
+async function list(config: Config, context: Context, input: ListDomainsInput) {
   const { orgId, actor } = orgOf(context, input)
   const rows = await context.db.findMany<DomainRow>({
     model: domainModel,
@@ -225,11 +235,12 @@ async function conflictOf(db: DatabaseAdapter, orgId: string, hostname: string, 
 }
 
 /** A domain before it has its places among its organization's domains. */
-type NewDomain = Omit<DomainRow, "slot" | "kindSlot">
+type NewDomain = Omit<DomainRow, "slot" | "kindSlot" | "primaryOf">
 
 /**
- * Writes a new domain in a free place, with its events, answering `CONFLICT` when another add of the hostname got there
- * first. When another add took the place first, it looks again, up to three tries.
+ * Writes a new domain in a free place, with its events, answering `TAKEN` when another add of the hostname got there
+ * first. One that works at once becomes the primary one when the organization has none. When another add took a place
+ * first, it looks again, up to three tries.
  */
 async function insert(config: Config, context: Context, row: NewDomain): Promise<DomainRow> {
   const { db } = context
@@ -237,12 +248,16 @@ async function insert(config: Config, context: Context, row: NewDomain): Promise
     const place = await placeOf(config, db, row.orgId, row.kind)
     const conflict = await conflictOf(db, row.orgId, row.hostname, row.kind)
     if (conflict) {
-      throw new DomainsError("CONFLICT", conflict)
+      throw new DomainsError("TAKEN", conflict)
     }
-    const data: DomainRow = { ...row, ...place }
+    const takesPrimary = row.status === "active" && !(await hasPrimary(db, row.orgId))
+    const data: DomainRow = { ...row, ...place, primaryOf: takesPrimary ? row.orgId : null }
     // A create either commits with its events or fails without them, so each try emits them again. A custom domain's
     // first scheduled check is written with it, so it's never left without one.
     context.emit("domain.added", { domain: summary(data) })
+    if (takesPrimary) {
+      context.emit("primary.changed", { orgId: publicOrg(row.orgId), domain: summary(data) })
+    }
     if (data.checkToken !== null && data.nextCheckAt !== null) {
       context.emit("check.scheduled", { domainId: data.id, token: data.checkToken }, { availableAt: data.nextCheckAt })
     }
@@ -252,7 +267,7 @@ async function insert(config: Config, context: Context, row: NewDomain): Promise
     } catch (caught) {
       const taken = await conflictOf(db, row.orgId, row.hostname, row.kind)
       if (taken) {
-        throw new DomainsError("CONFLICT", taken, { cause: caught })
+        throw new DomainsError("TAKEN", taken, { cause: caught })
       }
       if (attempt >= 3) {
         throw caught
@@ -264,13 +279,18 @@ async function insert(config: Config, context: Context, row: NewDomain): Promise
 /** A custom domain's ownership token: random, so only someone who can add records for the hostname can prove it. */
 const ownershipToken = () => crypto.randomUUID().replaceAll("-", "")
 
+async function get(context: Context, input: DomainInput): Promise<Domain> {
+  const { orgId } = orgOf(context, input)
+  return toDomain(await requireDomain(context.db, orgId, input.domainId))
+}
+
 async function add(config: Config, context: Context, input: AddDomainInput): Promise<Domain> {
   const orgId = await managedOrg(config, context, input)
   const { now } = context
   const hostname = hostnameFor(config, input)
   const id = crypto.randomUUID()
   const createdBy = context.author?.type === "user" ? context.author.userId : null
-  const base = { id, orgId, hostname, kind: input.kind, primaryOf: null, attempts: 0, createdAt: now, createdBy }
+  const base = { id, orgId, hostname, kind: input.kind, attempts: 0, createdAt: now, createdBy }
   if (input.kind === "subdomain") {
     const row: NewDomain = {
       ...base,
@@ -288,7 +308,7 @@ async function add(config: Config, context: Context, input: AddDomainInput): Pro
       lastCheckedAt: null,
       verifiedAt: now
     }
-    return toDomain(await claimPrimary(context, await insert(config, context, row)))
+    return toDomain(await insert(config, context, row))
   }
   const provider = config.provider as HostnameProvider
   const ownership = ownershipRecord(config.ownershipLabel, hostname, ownershipToken())
@@ -319,8 +339,11 @@ async function check(config: Config, context: Context, input: DomainInput): Prom
   if (row.kind === "subdomain") {
     return toDomain(row)
   }
-  if (row.lastCheckedAt && now.getTime() - row.lastCheckedAt.getTime() < checkCooldownMs) {
-    throw new DomainsError("RATE_LIMITED", "This domain was checked a moment ago. Try again in a few seconds.")
+  const waitMs = row.lastCheckedAt ? row.lastCheckedAt.getTime() + checkCooldownMs - now.getTime() : 0
+  if (waitMs > 0) {
+    throw new DomainsError("RATE_LIMITED", "This domain was checked a moment ago. Try again in a few seconds.", {
+      retryAfter: waitMs / 1000
+    })
   }
   if (!config.provider) {
     throw new DomainsError("INVALID_INPUT", "This app doesn't offer custom domains anymore.")
@@ -331,7 +354,7 @@ async function check(config: Config, context: Context, input: DomainInput): Prom
     context,
     row,
     now,
-    { attempts: 0, checkingSince: now, token: crypto.randomUUID() },
+    { attempts: 0, checkingSince: now, token: crypto.randomUUID(), waits: false },
     []
   )
   if (saved) {
@@ -340,10 +363,12 @@ async function check(config: Config, context: Context, input: DomainInput): Prom
   return toDomain(await requireDomain(db, orgId, row.id))
 }
 
-async function remove(config: Config, context: Context, input: DomainInput): Promise<{ removed: boolean }> {
+async function remove(config: Config, context: Context, input: DomainInput): Promise<void> {
   const orgId = await managedOrg(config, context, input)
-  const row = await findDomain(context.db, orgId, input.domainId)
-  return { removed: row !== null && (await removeDomain(config, context, row)) }
+  const row = await requireDomain(context.db, orgId, input.domainId)
+  if (!(await removeDomain(config, context, row))) {
+    throw new DomainsError("NOT_FOUND", missing)
+  }
 }
 
 async function removeAll(config: Config, context: Context, input: { orgId: string | null }) {
@@ -361,28 +386,25 @@ async function removeAll(config: Config, context: Context, input: { orgId: strin
   return { removed }
 }
 
-async function setPrimary(
-  config: Config,
-  context: Context,
-  input: SetPrimaryInput
-): Promise<{ primary: Domain | null }> {
+async function setPrimary(config: Config, context: Context, input: SetPrimaryInput): Promise<Domain> {
   const orgId = await managedOrg(config, context, input)
   const { db } = context
-  const clear: WriteOperation = {
+  const clear = {
     type: "updateMany",
     model: domainModel,
     where: [{ field: "primaryOf", value: orgId }],
     update: { primaryOf: null }
-  }
+  } satisfies WriteOperation
   const cleared = [["primary.changed", { orgId: publicOrg(orgId), domain: null }] as const]
-  if (input.domainId === null) {
-    const [count] = await db.batch([clear])
-    await announce(context, (count as number) > 0 ? cleared : [])
-    return { primary: null }
-  }
   const row = await requireDomain(db, orgId, input.domainId)
-  if (row.primaryOf !== null) {
-    return { primary: toDomain(row) }
+  if ((row.primaryOf !== null) === input.primary) {
+    return toDomain(row)
+  }
+  if (!input.primary) {
+    // Only while it's still the primary one, so another domain that just took its place keeps it.
+    const [count] = await db.batch([{ ...clear, where: [...clear.where, { field: "id", value: row.id }] }])
+    await announce(context, (count as number) > 0 ? cleared : [])
+    return toDomain({ ...row, primaryOf: null })
   }
   if (row.status !== "active") {
     throw new DomainsError("CONFLICT", "Only a domain that’s ready can be primary.")
@@ -411,7 +433,7 @@ async function setPrimary(
     throw new DomainsError("CONFLICT", "That domain just changed. Check its status, then try again.")
   }
   await announce(context, [["primary.changed", { orgId: publicOrg(orgId), domain: summary(updated) }]])
-  return { primary: toDomain(updated) }
+  return toDomain(updated)
 }
 
 async function lookup(context: Context, input: { hostname: string }): Promise<HostnameMatch | null> {
@@ -463,26 +485,88 @@ export function domains<const Options extends DomainsOptions>(options: Options) 
       } satisfies EventHandlers<DomainsEventData>
     },
     options,
+    http: domainsHttp,
     actions: {
+      /**
+       * Lists the organization's domains in the order they were added, with what it can add.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       */
       list: defineAction({
         input: inputs.list,
         handler: (context): Promise<DomainList> => list(config, context, context.input ?? {})
       }),
+      /**
+       * Adds a subdomain of the app, or a domain the organization owns.
+       *
+       * A subdomain works at once. A domain of its own starts as `pending`, and works once its DNS records are found.
+       * When the organization has no primary domain, the first one to work becomes that.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller can't manage the organization's domains.
+       * @throws TAKEN Another organization has the subdomain, or this one already added the domain.
+       * @throws LIMIT_EXCEEDED The organization has as many domains or subdomains as it can.
+       * @throws INVALID_INPUT The app doesn't offer that kind of domain, or the `label` or `hostname` can't be used. The
+       * message says why.
+       */
       add: defineAction({
         input: inputs.add,
-        handler: (context): Promise<Domain> => add(config, context, context.input)
+        handler: async (context): Promise<{ domain: Domain }> => ({
+          domain: await add(config, context, context.input)
+        })
       }),
-      check: defineAction({
+      /**
+       * Reads a domain, with its DNS records and what's wrong with them.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws NOT_FOUND The organization has no such domain.
+       */
+      get: defineAction({
         input: inputs.domain,
-        handler: (context): Promise<Domain> => check(config, context, context.input)
+        handler: async (context): Promise<{ domain: Domain }> => ({ domain: await get(context, context.input) })
       }),
-      remove: defineAction({
-        input: inputs.domain,
-        handler: (context): Promise<{ removed: boolean }> => remove(config, context, context.input)
-      }),
+      /**
+       * Makes a domain the organization's primary one, or stops it from being that.
+       *
+       * It takes the place of the current one. Links that an organization shares are on its primary domain.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller can't manage the organization's domains.
+       * @throws NOT_FOUND The organization has no such domain.
+       * @throws CONFLICT The domain isn't active, or it changed meanwhile. Read it again to see its status.
+       */
       setPrimary: defineAction({
         input: inputs.setPrimary,
-        handler: (context): Promise<{ primary: Domain | null }> => setPrimary(config, context, context.input)
+        handler: async (context): Promise<{ domain: Domain }> => ({
+          domain: await setPrimary(config, context, context.input)
+        })
+      }),
+      /**
+       * Removes a domain, which stops working for the organization at once.
+       *
+       * When it was the primary domain, the organization has none until another is made that, or another starts to work.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller can't manage the organization's domains.
+       * @throws NOT_FOUND The organization has no such domain.
+       * @throws PROVIDER_ERROR The service that hosts the app's custom domains failed. The domain is still there.
+       */
+      remove: defineAction({
+        input: inputs.domain,
+        handler: (context): Promise<void> => remove(config, context, context.input)
+      }),
+      /**
+       * Looks up a domain's DNS records now, instead of at its next scheduled check.
+       *
+       * It answers with what it found. A subdomain has no records to look up, so it stays as it is. A domain that starts
+       * to work becomes the organization's primary one when it has none.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller can't manage the organization's domains.
+       * @throws NOT_FOUND The organization has no such domain.
+       * @throws RATE_LIMITED It was checked less than 10 seconds ago.
+       * @throws PROVIDER_ERROR The service that hosts the app's custom domains failed.
+       * @throws INVALID_INPUT The app doesn't offer custom domains anymore.
+       */
+      check: defineAction({
+        input: inputs.domain,
+        handler: async (context): Promise<{ domain: Domain }> => ({
+          domain: await check(config, context, context.input)
+        })
       }),
       lookup: defineAction({
         input: inputs.lookup,

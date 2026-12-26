@@ -1,4 +1,5 @@
 import type { ActionDefinition, CallInput, CallOutput } from "./action.js"
+import { featureSegment } from "./address.js"
 import { createDatabaseAdapter, type DatabaseAdapter } from "./database.js"
 import { BetterAppsError } from "./errors.js"
 import type { BetterAppsEvent, EventDefinition } from "./events.js"
@@ -165,7 +166,9 @@ async function handOff(
 
 function errorResponse(error: BetterAppsError, headers: Record<string, string> = {}): Response {
   const body = { error: { code: error.code, message: error.message, ...(error.issues && { issues: error.issues }) } }
-  return Response.json(body, { status: error.status, headers })
+  const { retryAfter } = error
+  const wait = retryAfter === undefined ? {} : { "retry-after": String(Math.max(1, Math.ceil(retryAfter))) }
+  return Response.json(body, { status: error.status, headers: { ...wait, ...headers } })
 }
 
 function methodNotAllowed(allowed: readonly string[]): Response {
@@ -262,7 +265,16 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
       }
     }
   }
-  const actionEndpoints = new Map(features.map((feature) => [feature.id, compileActions(feature)]))
+  // By each feature's part of its address.
+  const actionEndpoints = new Map<string, { feature: BetterAppsFeature; endpoints: Endpoint<ActionTarget>[] }>()
+  for (const feature of features) {
+    const segment = featureSegment(feature.id)
+    const taken = actionEndpoints.get(segment)
+    if (taken) {
+      throw new Error(`The "${taken.feature.id}" and "${feature.id}" features would both answer at /${segment}.`)
+    }
+    actionEndpoints.set(segment, { feature, endpoints: compileActions(feature) })
+  }
   const routes = compileEndpoints(
     features.flatMap((feature) =>
       Object.entries(feature.routes ?? {}).map(([name, route]) => ({
@@ -278,13 +290,11 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
     .slice(1)
     .map((literal) => ({ literal }))
   for (const { target, segments } of routes) {
-    for (const [featureId, endpoints] of actionEndpoints) {
-      const hidden = endpoints.find((action) =>
-        overlap(segments, [...base, { literal: featureId }, ...action.segments])
-      )
+    for (const [literal, { feature, endpoints }] of actionEndpoints) {
+      const hidden = endpoints.find((action) => overlap(segments, [...base, { literal }, ...action.segments]))
       if (hidden) {
         throw new Error(
-          `The "${target.feature.id}" route "${target.name}" could match the address of the "${featureId}" action "${hidden.target.name}".`
+          `The "${target.feature.id}" route "${target.name}" could match the address of the "${feature.id}" action "${hidden.target.name}".`
         )
       }
     }
@@ -450,17 +460,17 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
     url: URL,
     waitUntil: ((promise: Promise<unknown>) => void) | undefined
   ): Promise<Response> {
-    const [featureId = "", ...parts] = url.pathname.startsWith(`${basePath}/`)
+    const [segment = "", ...parts] = url.pathname.startsWith(`${basePath}/`)
       ? url.pathname.slice(basePath.length + 1).split("/")
       : []
-    const match = matchEndpoint(actionEndpoints.get(featureId) ?? [], request.method, parts)
+    const match = matchEndpoint(actionEndpoints.get(segment)?.endpoints ?? [], request.method, parts)
     if (!match.found) {
       return match.allowed.length > 0
         ? methodNotAllowed(match.allowed)
         : errorResponse(new BetterAppsError("NOT_FOUND", "There is no such action."))
     }
     const { target } = match.found
-    const response = await answerAction(match.found, match.params, featureId, request, url, waitUntil)
+    const response = await answerAction(match.found, match.params, request, url, waitUntil)
     if (target.http) {
       // What someone may see changes with who they are, so a cache between them and the app never keeps an answer.
       response.headers.set("cache-control", "private, no-store")
@@ -471,7 +481,6 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
   async function answerAction(
     endpoint: Endpoint<ActionTarget>,
     params: Record<string, string>,
-    featureId: string,
     request: Request,
     url: URL,
     waitUntil: ((promise: Promise<unknown>) => void) | undefined
@@ -490,12 +499,12 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
         trusted: false,
         waitUntil
       })
-      return answer(output, target.http, `${basePath}/${featureId}`)
+      return answer(output, target.http, `${basePath}/${featureSegment(target.feature.id)}`)
     } catch (error) {
       if (error instanceof BetterAppsError) {
         return errorResponse(error)
       }
-      onError(error, { feature: featureId, action: target.name }, waitUntil)
+      onError(error, { feature: target.feature.id, action: target.name }, waitUntil)
       return internalError()
     }
   }
