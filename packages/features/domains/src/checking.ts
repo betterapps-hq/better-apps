@@ -48,42 +48,11 @@ export async function announce(writer: Writer, events: readonly Announcement[]):
   await writer.db.batch([])
 }
 
-/**
- * Makes an active domain its organization's primary one when the organization has none. Another domain becoming primary
- * at the same moment wins, through the unique `primaryOf`.
- */
-export async function claimPrimary(writer: Writer, row: DomainRow): Promise<DomainRow> {
-  if (row.status !== "active" || row.primaryOf !== null) {
-    return row
-  }
-  const { db } = writer
-  const current = await db.findOne<DomainRow>({ model: domainModel, where: [{ field: "primaryOf", value: row.orgId }] })
-  if (current) {
-    return row
-  }
-  let primary: DomainRow | null
-  try {
-    const [updated] = await db.batch([
-      {
-        type: "update",
-        model: domainModel,
-        where: [
-          { field: "id", value: row.id },
-          { field: "status", value: "active" },
-          { field: "primaryOf", value: null }
-        ],
-        update: { primaryOf: row.orgId }
-      }
-    ])
-    primary = updated as DomainRow | null
-  } catch {
-    return row
-  }
-  if (!primary) {
-    return row
-  }
-  await announce(writer, [["primary.changed", { orgId: publicOrg(row.orgId), domain: summary(primary) }]])
-  return primary
+/** Whether an organization has a primary domain. One that starts to work takes the place when it has none. */
+export async function hasPrimary(db: Writer["db"], orgId: string): Promise<boolean> {
+  return (
+    (await db.findOne({ model: domainModel, where: [{ field: "primaryOf", value: orgId }], select: ["id"] })) !== null
+  )
 }
 
 async function removeAtProvider(config: Config, providerId: string | null): Promise<void> {
@@ -149,6 +118,8 @@ export interface Schedule {
   attempts: number
   checkingSince: Date
   token: string
+  /** Whether the next check's event waits until this one is done, as in a subscriber, or is written with the save. */
+  waits: boolean
 }
 
 /** What a check of a custom domain found. */
@@ -423,39 +394,67 @@ export async function runCheck(
     lastCheckedAt: now,
     verifiedAt: finding.status === "active" && row.status !== "active" ? now : row.verifiedAt
   }
-  if (update.checkToken && update.nextCheckAt) {
-    // Not read before it's due. From an action, it's written with the save. In a scheduled check, the outbox writes it
-    // as it removes the event being handled, and a run that stops before then gets that event again. Either way, the
-    // schedule never stops.
-    writer.emit("check.scheduled", { domainId: row.id, token: update.checkToken }, { availableAt: update.nextCheckAt })
-  }
-  const [updated] = await writer.db.batch([
-    {
-      type: "update",
-      model: domainModel,
-      where: [
-        { field: "id", value: row.id },
-        { field: "claimedHostname", value: claimed ? row.hostname : null },
-        ...where
-      ],
-      update
+  // Not read before it's due. From an action, it's written with the save. In a scheduled check, the outbox writes it as
+  // it removes the event being handled, and a run that stops before then gets that event again. Either way, the schedule
+  // never stops.
+  const scheduleNext = () => {
+    if (update.checkToken && update.nextCheckAt) {
+      writer.emit(
+        "check.scheduled",
+        { domainId: row.id, token: update.checkToken },
+        { availableAt: update.nextCheckAt }
+      )
     }
-  ])
-  if (!updated) {
+  }
+  const save = async (changes: Partial<DomainRow>) => {
+    const [updated] = await writer.db.batch([
+      {
+        type: "update",
+        model: domainModel,
+        where: [
+          { field: "id", value: row.id },
+          { field: "claimedHostname", value: claimed ? row.hostname : null },
+          ...where
+        ],
+        update: changes
+      }
+    ])
+    return updated as DomainRow | null
+  }
+  // Only a domain that just started to work takes an empty place, so an organization can choose to have none. The place
+  // is saved with the status, since no later check would take it.
+  const starts = finding.status === "active" && row.status !== "active" && row.primaryOf === null
+  let takesPlace = starts && !(await hasPrimary(writer.db, row.orgId))
+  scheduleNext()
+  let saved: DomainRow | null
+  try {
+    saved = await save(takesPlace ? { ...update, primaryOf: row.orgId } : update)
+  } catch (caught) {
+    // Another domain became the primary one after that was read. Anything else is the database's.
+    if (!takesPlace || !(await hasPrimary(writer.db, row.orgId))) {
+      throw caught
+    }
+    // A write that fails takes the next check's event with it, unless that one waits.
+    if (!schedule.waits) {
+      scheduleNext()
+    }
+    takesPlace = false
+    saved = await save(update)
+  }
+  if (!saved) {
     if (registered !== null) {
       await release(config, writer, row.hostname, registered)
     }
     return null
   }
-  const saved = updated as DomainRow
   if (saved.status !== row.status) {
     await announce(writer, [
       ["domain.status.changed", { domain: summary(saved), from: row.status }],
-      ...(saved.status === "active" ? [["domain.verified", { domain: summary(saved) }] as const] : [])
+      ...(saved.status === "active" ? [["domain.verified", { domain: summary(saved) }] as const] : []),
+      ...(takesPlace ? [["primary.changed", { orgId: publicOrg(saved.orgId), domain: summary(saved) }] as const] : [])
     ])
   }
-  // Only a domain that just started to work takes an empty place, so an organization can choose to have none.
-  return row.status === "active" ? saved : claimPrimary(writer, saved)
+  return saved
 }
 
 /**
@@ -491,7 +490,8 @@ export async function scheduledCheck(
     {
       attempts: resumed ? 0 : row.attempts + 1,
       checkingSince: resumed ? now : (row.checkingSince ?? now),
-      token: data.token
+      token: data.token,
+      waits: true
     },
     [{ field: "checkToken", value: data.token }]
   )

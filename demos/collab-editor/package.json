@@ -10,8 +10,8 @@
   "scripts": {
     "dev": "dev-domains run pages",
     "build": "vp build",
-    "test": "vp test run",
-    "test:coverage": "vp test run --coverage",
+    "test": "void db migrate && vp test run",
+    "test:coverage": "void db migrate && vp test run --coverage",
     "db:generate": "better-apps generate --output db/betterAppsSchema.ts && void db generate && vp fmt db",
     "postinstall": "shadcn-sync sync --base base --icons lucide --style vega --theme neutral && void prepare"
   },

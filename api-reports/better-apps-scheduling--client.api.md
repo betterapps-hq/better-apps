@@ -65,6 +65,18 @@ export type OutputOf<App, Name extends CallName> = ApiOf<App> extends {
 export type PagedName = "listBookings" | "listEvents" | "listAttendees" | "listSeriesAttendees" | "listSeries" | "listEventTypes";
 
 // @public
+export function previewDates(input: PreviewDatesInput): Date[];
+
+// @public (undocumented)
+export type PreviewDatesInput = {
+    recurrence: string;
+    startTime: When;
+    timeZone: string;
+    excludedDates?: readonly string[] | undefined;
+    limit?: number | undefined;
+};
+
+// @public
 export type Read<Answer = unknown> = {
     state: "loading" | "ready" | "error";
     data: Answer | null;
@@ -144,6 +156,9 @@ export type SlotDay<Slot> = {
     date: string;
     slots: Slot[];
 };
+
+// @public
+export type When = Date | string;
 
 // @public
 export type WriteName = Exclude<CallName, ReadName>;

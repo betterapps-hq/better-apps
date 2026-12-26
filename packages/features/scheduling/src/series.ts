@@ -4,13 +4,13 @@ import { membersAmong, unique, type Engine } from "./engine.js"
 import { refuseInput } from "./errors.js"
 import { setSeriesResources } from "./eventResources.js"
 import { emptyCrowd, loadSeries, readDirectory, type LoadedEvent, type LoadedSeries } from "./load.js"
-import { addDays, asPicked, dateAt, localTimeAt, minute } from "./localTime.js"
+import { addDays, dateAt, minute } from "./localTime.js"
 import { makeChange } from "./makeChange.js"
 import { addEvent } from "./newEvent.js"
 import { readNumbers } from "./numbers.js"
 import { overlaps } from "./ranges.js"
 import type { Overlap } from "./records.js"
-import { hasNoEnd, plannedDates, readRule, writeRule, type Planned } from "./recurrence.js"
+import { hasNoEnd, plannedDates, type Planned } from "./recurrence.js"
 import {
   eventModel,
   seriesHostModel,
@@ -20,6 +20,7 @@ import {
   type SeriesRow
 } from "./schema.js"
 import { tellExtended } from "./seriesDates.js"
+import { readRepeat } from "./seriesStart.js"
 import { settleResources } from "./settleResources.js"
 import { lastToPlan, setSeriesTimer, settleSeries } from "./settleSeries.js"
 import { setTimer } from "./timers.js"
@@ -36,39 +37,25 @@ export const horizonOf = ({ config, now }: Engine, timeZone: string) =>
 
 /** Works out a series and its first dates from what someone typed, or refuses a rule that doesn't fit. */
 export function planSeries(engine: Engine, { recurrence, startTime, excludedDates, ...fields }: NewSeries) {
-  const read = readRule(recurrence)
-  if ("problem" in read) {
-    return refuseInput(read.problem, ["recurrence"])
-  }
   const { timeZone } = fields
   const { datesPerSeries, daysPlannedAhead } = engine.config.limits
-  const localStart = localTimeAt(startTime, timeZone)
-  if (excludedDates?.includes(localStart.slice(0, 10))) {
-    return refuseInput("The first date can't be left out. Start on a later one.", ["excludedDates"])
-  }
-  const repeat = { recurrence: writeRule(read.rule), startTime: localStart, timeZone, excludedDates }
-  const [first] = plannedDates(repeat, { most: 1 })
-  if (!first || first.date !== repeat.startTime.slice(0, 10)) {
-    return refuseInput("The `recurrence` has to include the day of the `startTime`.", ["recurrence"])
-  }
+  const { repeat, first, datesOf } = readRepeat({ recurrence, startTime, timeZone, excludedDates })
+  const isEndless = hasNoEnd(repeat.recurrence)
   // One that starts later than that has its first date only, until the next one comes near.
   const to = [horizonOf(engine, timeZone), first.date].sort()[1]
-  const found = hasNoEnd(repeat.recurrence)
-    ? plannedDates(repeat, { to, most: daysPlannedAhead + 1 })
-    : plannedDates(repeat, { most: datesPerSeries + 1 })
-  const planned = found.map((one) => ({ ...one, startTime: asPicked(one.startTime, startTime, timeZone) }))
-  if (!hasNoEnd(repeat.recurrence) && planned.length > datesPerSeries) {
+  const planned = datesOf(isEndless ? { to, most: daysPlannedAhead + 1 } : { most: datesPerSeries + 1 })
+  if (!isEndless && planned.length > datesPerSeries) {
     refuseInput(`A series that ends can have up to ${datesPerSeries} dates.`, ["recurrence"])
   }
   const last = planned.at(-1) ?? first
-  const firstStartTime = asPicked(first.startTime, startTime, timeZone)
   const series: SeriesRow = {
     id: crypto.randomUUID(),
     ...fields,
     ...repeat,
+    excludedDates,
     status: "scheduled",
     plannedUntil: last.date,
-    firstStartTime,
+    firstStartTime: first.startTime,
     lastStartTime: last.startTime,
     nextDueAt: null,
     lastNumber: 0,
