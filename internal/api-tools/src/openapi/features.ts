@@ -1,3 +1,4 @@
+import { attachments, AttachmentsError, type AttachmentsFeature, type StorageAdapter } from "@better-apps/attachments"
 import { domains, DomainsError, type DomainsFeature } from "@better-apps/domains"
 import { mentions, type MentionsFeature } from "@better-apps/mentions"
 import { presence, PresenceError, type PresenceAdapter, type PresenceFeature } from "@better-apps/presence"
@@ -20,6 +21,10 @@ const rooms: PresenceAdapter = {
  * what any app can have.
  */
 export const features = {
+  "@better-apps/attachments": {
+    feature: attachments({ storage: {} as StorageAdapter, subjects: { record: {} } }) as AttachmentsFeature,
+    error: AttachmentsError
+  },
   "@better-apps/domains": {
     feature: domains({ subdomains: { zone: "example.com" } }) as DomainsFeature,
     error: DomainsError
@@ -41,7 +46,7 @@ export const features = {
 }
 
 /** The features whose calls have no addresses of their own yet, so they have no spec. */
-export const waiting = ["@better-apps/approval-workflows", "@better-apps/attachments", "@better-apps/comments"]
+export const waiting = ["@better-apps/approval-workflows", "@better-apps/comments"]
 
 /** Packages next to the features that answer no requests. */
 export const withoutCalls = ["@better-apps/anchors"]

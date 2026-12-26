@@ -1,6 +1,6 @@
-// The routes that move bytes: `PUT {path}/uploads/:fileId` takes an upload through the server, and
-// `GET {path}/files/:fileId/:name` serves a download, checked against the file's records each time.
-import { defineRoute, type RouteContext, type RouteDefinition } from "better-apps"
+// The routes that move a file's bytes, both at `{path}/files/:fileId/content`: `PUT` takes an upload through the server,
+// and `GET` serves a download, checked against the file's records each time.
+import type { RouteContext } from "better-apps"
 import { canSeeFiles } from "./access.js"
 import type { Config } from "./config.js"
 import { AttachmentsError } from "./errors.js"
@@ -16,8 +16,8 @@ const changed = () =>
   new AttachmentsError("CONFLICT", "This file changed after it was uploaded, so it can't be downloaded.")
 
 /** Takes an upload's bytes, checked against its token, its expiry, and the type and size it was declared with. */
-async function upload(config: Config, { request, url, params, db, now }: RouteContext): Promise<Response> {
-  const token = url.searchParams.get("token") ?? ""
+export async function upload(config: Config, { request, params, db, now }: RouteContext): Promise<Response> {
+  const token = request.headers.get("upload-token") ?? ""
   const file = await db.findOne<AttachmentFile>({ model: fileModel, where: [{ field: "id", value: params.fileId }] })
   if (
     !file ||
@@ -33,7 +33,15 @@ async function upload(config: Config, { request, url, params, db, now }: RouteCo
     throw new AttachmentsError("INVALID_INPUT", `Send the file as ${file.contentType}, as the upload said.`)
   }
   const exactly = `Send exactly ${file.size} bytes, as the upload said.`
+  const tooLarge = () =>
+    new AttachmentsError(
+      "PAYLOAD_TOO_LARGE",
+      `That's more than the ${file.size} bytes the upload said. Send exactly that many.`
+    )
   const length = request.headers.get("content-length")
+  if (length !== null && Number(length) > file.size) {
+    throw tooLarge()
+  }
   if (length !== null && length !== String(file.size)) {
     throw new AttachmentsError("INVALID_INPUT", exactly)
   }
@@ -61,10 +69,7 @@ async function upload(config: Config, { request, url, params, db, now }: RouteCo
     await config.storage.put(file.storageKey, counted, { size: file.size, contentType: file.contentType })
   } catch (error) {
     if (count.bytes > file.size) {
-      throw new AttachmentsError(
-        "PAYLOAD_TOO_LARGE",
-        `That's more than the ${file.size} bytes the upload said. Send exactly that many.`
-      )
+      throw tooLarge()
     }
     if (count.ended && count.bytes < file.size) {
       throw new AttachmentsError("INVALID_INPUT", exactly)
@@ -94,6 +99,26 @@ export function parseRange(header: string | null, size: number): StorageRange | 
   }
   const end = Number(to)
   return end < offset ? "all" : { offset, length: Math.min(end, size - 1) - offset + 1 }
+}
+
+/** How an address asks for a file: as a download rather than a page, and an image at a width. */
+interface DownloadQuery {
+  download: boolean
+  /** Pixels, or `null` for the original. */
+  width: number | null
+}
+
+/** Reads `download` and `width`. Other fields are left alone, since what passes a link on may add its own. */
+function readQuery(query: URLSearchParams): DownloadQuery {
+  const download = query.get("download") ?? "false"
+  if (download !== "true" && download !== "false") {
+    throw new AttachmentsError("INVALID_INPUT", "Send `download` as `true` or `false`.")
+  }
+  const width = query.has("width") ? Number(query.get("width")) : null
+  if (width !== null && !(width > 0 && Number.isFinite(width))) {
+    throw new AttachmentsError("INVALID_INPUT", "Send `width` as a number of pixels above 0.")
+  }
+  return { download: download === "true", width }
 }
 
 /** An etag as `If-None-Match` sends it, without quotes or a weak marker. */
@@ -129,12 +154,11 @@ async function downloadAccess(
 function downloadHeaders(
   file: AttachmentFile,
   etag: string,
-  url: URL,
+  { download }: DownloadQuery,
   access: { signedUntil: number } | "request",
   now: Date
 ): Headers {
-  const query = url.searchParams
-  const inline = isInline(file.contentType) && query.get("download") !== "1"
+  const inline = isInline(file.contentType) && !download
   const signedFor = access === "request" ? 0 : Math.max(0, Math.floor(access.signedUntil - now.getTime() / 1000))
   const headers = new Headers({
     "content-type": file.contentType,
@@ -162,20 +186,23 @@ function snapWidth(widths: readonly number[], asked: number): number {
  * Serves a file, part of it, a preview, or 304 when the browser has it. Only the bytes confirmed at upload are served:
  * the 304 comes from the row, and storage is read on condition its etag still matches.
  */
-async function download(config: Config, context: RouteContext): Promise<Response> {
-  const { request, url, params, db } = context
+export async function download(config: Config, context: RouteContext): Promise<Response> {
+  const { request, params, db } = context
+  const query = readQuery(context.url.searchParams)
   const file = await db.findOne<AttachmentFile>({ model: fileModel, where: [{ field: "id", value: params.fileId }] })
-  const access = file && file.status === "ready" ? await downloadAccess(config, context, file) : null
-  if (!file || !access) {
+  if (!file || file.status !== "ready") {
     throw notFound()
+  }
+  const access = await downloadAccess(config, context, file)
+  if (!access) {
+    throw (await context.getActor()) ? notFound() : new AttachmentsError("UNAUTHENTICATED", "Sign in to see this file.")
   }
   const confirmed = file.etag ?? undefined
   const cached = bareEtag(request.headers.get("if-none-match"))
   const head = request.method === "HEAD"
-  const width = Number(url.searchParams.get("w"))
-  if (config.previews && previewTypes.has(file.contentType) && Number.isInteger(width) && width > 0) {
-    const snapped = snapWidth(config.previews.widths, width)
-    const headers = downloadHeaders(file, `${file.etag}-w${snapped}`, url, access, context.now)
+  if (config.previews && previewTypes.has(file.contentType) && query.width !== null) {
+    const snapped = snapWidth(config.previews.widths, query.width)
+    const headers = downloadHeaders(file, `${file.etag}-w${snapped}`, query, access, context.now)
     headers.delete("accept-ranges")
     if (cached === `${file.etag}-w${snapped}`) {
       return new Response(null, { status: 304, headers })
@@ -212,7 +239,7 @@ async function download(config: Config, context: RouteContext): Promise<Response
       headers: { "content-range": `bytes */${file.size}`, "x-content-type-options": "nosniff" }
     })
   }
-  const headers = downloadHeaders(file, file.etag ?? "", url, access, context.now)
+  const headers = downloadHeaders(file, file.etag ?? "", query, access, context.now)
   if (cached !== undefined && cached === file.etag) {
     return new Response(null, { status: 304, headers })
   }
@@ -236,20 +263,4 @@ async function download(config: Config, context: RouteContext): Promise<Response
   }
   headers.set("content-length", String(object.size))
   return new Response(hasBody(object) ? object.body : null, { status: 200, headers })
-}
-
-/** The upload and download routes, at the feature's `path`. Core answers `HEAD` with the download route. */
-export function attachmentRoutes(config: Config): Record<"upload" | "download", RouteDefinition> {
-  return {
-    upload: defineRoute({
-      path: `${config.path}/uploads/:fileId`,
-      method: "PUT",
-      handler: async (context) => upload(config, context)
-    }),
-    download: defineRoute({
-      path: `${config.path}/files/:fileId/:name`,
-      method: "GET",
-      handler: async (context) => download(config, context)
-    })
-  }
 }

@@ -79,8 +79,8 @@ export function isUnderWay(item: Pick<UploadItem, "status">): boolean {
 /**
  * An attachments error in UploadCN's shape, with attachments' message. Refusals that won't change, such as a type the
  * record doesn't take, are `rejected` and never retried. A full record or too many drafts fail without an automatic
- * retry, so they can be tried again by hand once there's room. An upload that expired, a server error, rate limiting and
- * a lost connection are retried.
+ * retry, so they can be tried again by hand once there's room. Bytes that never arrived, a server error, rate limiting
+ * and a lost connection are retried.
  */
 export function uploadErrorOf(error: unknown): UploadError {
   if (error instanceof UploadError) {
@@ -231,13 +231,13 @@ export function attachmentsAdapter<SubjectType extends string = string>(
         if (!state || !(error instanceof BetterAppsClientError)) {
           throw uploadErrorOf(error)
         }
-        // An upload that expired, or bytes that didn't arrive, start over with a new address.
+        // The bytes never arrived, so the next attempt sends them again.
         if (error.code === "CONFLICT") {
-          drop(state)
+          saveResumeState({ ...state, sent: false })
           throw uploadErrorOf(error)
         }
         // A finish the server refused leaves nothing to finish, so the pending file goes and trying again by hand starts
-        // over. One the server found gone, such as after the sweep, starts over at once.
+        // over. One that expired, or that the server found gone, starts over at once.
         if (state.sent && error.status >= 400 && error.status < 500 && error.status !== 429) {
           drop(state)
           if (error.code === "NOT_FOUND") {
@@ -263,7 +263,7 @@ export function attachmentsAdapter<SubjectType extends string = string>(
       try {
         await client.deleteFile(fileId)
       } catch (error) {
-        const onRecord = error instanceof BetterAppsClientError && error.code === "INVALID_INPUT"
+        const onRecord = error instanceof BetterAppsClientError && error.code === "CONFLICT"
         if (onRecord && target.subjectType !== undefined && target.subjectId !== undefined) {
           const subject = { subjectType: target.subjectType as SubjectType, subjectId: target.subjectId }
           await quietly(client.detach(subject, fileId))

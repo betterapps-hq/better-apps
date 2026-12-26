@@ -1,4 +1,5 @@
 import { createWorkflowsClient } from "@better-apps/approval-workflows/client"
+import { attachmentsHttp } from "@better-apps/attachments/http"
 import { createCommentsClient } from "@better-apps/comments/client"
 import { domainsHttp } from "@better-apps/domains/http"
 import { BetterAppsProvider } from "@better-apps/react"
@@ -15,6 +16,7 @@ export function getRouter() {
   // viewer sees never reaches another viewer's page.
   const client = createBetterAppsClient<App>({
     http: {
+      attachments: attachmentsHttp,
       domains: domainsHttp,
       reactions: reactionsHttp,
       shortLinks: shortLinksHttp

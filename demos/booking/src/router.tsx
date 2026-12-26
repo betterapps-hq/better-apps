@@ -1,3 +1,4 @@
+import { attachmentsHttp } from "@better-apps/attachments/http"
 import { domainsHttp } from "@better-apps/domains/http"
 import { BetterAppsProvider } from "@better-apps/react"
 import { schedulingHttp } from "@better-apps/scheduling/http"
@@ -14,6 +15,7 @@ export function getRouter() {
   // A client per router. The server makes a router for each request, so what one person sees never reaches another.
   const client = createBetterAppsClient<App>({
     http: {
+      attachments: attachmentsHttp,
       domains: domainsHttp,
       scheduling: schedulingHttp,
       shortLinks: shortLinksHttp

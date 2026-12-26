@@ -3,6 +3,7 @@
 // that sends bytes where the server said. A test can fail or stall sends, hold an action's answer, or count calls.
 import { attachments, memoryStorage, type AttachmentsOptions } from "@better-apps/attachments"
 import { createAttachmentsClient } from "@better-apps/attachments/client"
+import { attachmentsHttp } from "@better-apps/attachments/http"
 import { createTestApp, type TestUser } from "@better-apps/testing"
 import type { Transport } from "@uploadcn/core"
 import type { SubjectDefinition } from "better-apps"
@@ -37,6 +38,15 @@ export function pick(body: string, name = "notes.txt", type = "text/plain"): Fil
   return new File([body], name, { type })
 }
 
+/** The action a request calls, so a test can name it as the code does. */
+function actionAt(method: string, url: string): string {
+  const path = new URL(url).pathname.replace("/api/apps/attachments", "") || "/"
+  const found = Object.entries(attachmentsHttp).find(
+    ([, http]) => http.method === method && new RegExp(`^${http.path.replace(/:\w+/g, "[^/]+")}$`).test(path)
+  )
+  return found?.[0] ?? `${method} ${path}`
+}
+
 export function setup({
   extra = {},
   signedUploads = false
@@ -59,8 +69,9 @@ export function setup({
   const failures = new Map<string, { status: number; code: string }[]>()
   const client = createBetterAppsClient<typeof app>({
     baseURL: "https://app.test",
+    http: { attachments: attachmentsHttp },
     fetch: async (url, init) => {
-      const action = url.slice(url.lastIndexOf("/") + 1)
+      const action = actionAt(init.method ?? "GET", url)
       calls.push(action)
       const failure = failures.get(action)?.shift()
       if (failure !== undefined) {

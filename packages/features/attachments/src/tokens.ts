@@ -13,7 +13,8 @@ export function base64url(bytes: Uint8Array): string {
 
 /** Bytes from unpadded base64url, or `null` when it isn't. */
 function fromBase64url(value: string): Uint8Array<ArrayBuffer> | null {
-  if (!/^[\w-]*$/.test(value)) {
+  // Four characters hold three bytes, so one left over holds none.
+  if (!/^[\w-]*$/.test(value) || value.length % 4 === 1) {
     return null
   }
   const binary = atob(value.replace(/-/g, "+").replace(/_/g, "/"))

@@ -86,7 +86,7 @@ export interface RouteDefinition {
   /**
    * The path it answers, from the site's root, such as `/s/:code`. A segment that starts with `:` matches any one
    * segment and reaches the handler in `params`. It may sit under the app's `basePath`, such as
-   * `/api/apps/attachments/files/:fileId/:name`, when it can't match an action's address.
+   * `/api/apps/attachments/files/:fileId/content`, when it can't match an action's address.
    */
   path: string
   method: RouteMethod

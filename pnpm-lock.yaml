@@ -714,6 +714,9 @@ importers:
 
   internal/api-tools:
     devDependencies:
+      '@better-apps/attachments':
+        specifier: workspace:*
+        version: link:../../packages/features/attachments
       '@better-apps/domains':
         specifier: workspace:*
         version: link:../../packages/features/domains

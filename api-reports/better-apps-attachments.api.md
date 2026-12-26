@@ -20,12 +20,9 @@ import { SubjectDefinition } from 'better-apps';
 
 // @public
 export interface AttachedFile extends FileInfo {
-    // (undocumented)
     attachedAt: Date;
-    attachedBy: string;
-    // (undocumented)
+    attachedBy: string | null;
     attachmentId: string;
-    // (undocumented)
     position: number;
 }
 
@@ -153,6 +150,55 @@ export interface AttachmentRules extends FileLimits {
 // @public
 export function attachments<const Options extends AttachmentsOptions>(options: Options): {
     readonly id: "attachments";
+    readonly http: {
+        readonly listFiles: {
+            readonly method: "GET";
+            readonly path: "/";
+            readonly query: {
+                readonly subjectIds: "list";
+            };
+        };
+        readonly listOwnFiles: {
+            readonly method: "GET";
+            readonly path: "/files";
+            readonly query: {
+                readonly limit: "number";
+            };
+        };
+        readonly createUpload: {
+            readonly method: "POST";
+            readonly path: "/files";
+            readonly created: "/files/:file.id";
+        };
+        readonly getFile: {
+            readonly method: "GET";
+            readonly path: "/files/:fileId";
+        };
+        readonly deleteFile: {
+            readonly method: "DELETE";
+            readonly path: "/files/:fileId";
+        };
+        readonly completeUpload: {
+            readonly method: "PUT";
+            readonly path: "/files/:fileId/completion";
+        };
+        readonly attach: {
+            readonly method: "POST";
+            readonly path: "/subjects/:subjectType/:subjectId/files";
+        };
+        readonly detach: {
+            readonly method: "DELETE";
+            readonly path: "/subjects/:subjectType/:subjectId/files/:fileId";
+        };
+        readonly reorder: {
+            readonly method: "PUT";
+            readonly path: "/subjects/:subjectType/:subjectId/file-order";
+        };
+        readonly getSettings: {
+            readonly method: "GET";
+            readonly path: "/settings";
+        };
+    };
     readonly schema: FeatureSchema;
     readonly events: {
         "file.uploaded": EventDefinition<    {
@@ -236,62 +282,40 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
             }>, context: EventContext) => Promise<void>;
         };
     } | undefined;
-    readonly routes: Record<"download" | "upload", RouteDefinition>;
+    readonly routes: {
+        upload: RouteDefinition;
+        download: RouteDefinition;
+    };
     readonly options: Options;
     readonly actions: {
+        listFiles: ActionDefinition<StandardSchemaV1<ListFilesInput<keyof NonNullable<Options["subjects"]> & string>, ListFilesInput<keyof NonNullable<Options["subjects"]> & string>>, ListFilesResult> & {
+            serverOnly?: false | undefined;
+        };
+        listOwnFiles: ActionDefinition<StandardSchemaV1<ListOwnFilesInput, ListOwnFilesInput>, ListOwnFilesResult> & {
+            serverOnly?: false | undefined;
+        };
         createUpload: ActionDefinition<StandardSchemaV1<CreateUploadInput<keyof NonNullable<Options["subjects"]> & string>, CreateUploadInput<keyof NonNullable<Options["subjects"]> & string>>, CreateUploadResult> & {
             serverOnly?: false | undefined;
         };
-        completeUpload: ActionDefinition<StandardSchemaV1<{
-        fileId: string;
-        }, {
-        fileId: string;
-        }>, CompleteUploadResult> & {
+        completeUpload: ActionDefinition<StandardSchemaV1<FileInput, FileInput>, CompleteUploadResult> & {
             serverOnly?: false | undefined;
         };
-        attach: ActionDefinition<StandardSchemaV1<AttachInput<keyof NonNullable<Options["subjects"]> & string>, AttachInput<keyof NonNullable<Options["subjects"]> & string>>, {
-        files: AttachedFile[];
-        }> & {
+        getFile: ActionDefinition<StandardSchemaV1<FileInput, FileInput>, GetFileResult> & {
             serverOnly?: false | undefined;
         };
-        detach: ActionDefinition<StandardSchemaV1<DetachInput<keyof NonNullable<Options["subjects"]> & string>, DetachInput<keyof NonNullable<Options["subjects"]> & string>>, {
-        removed: boolean;
-        }> & {
+        deleteFile: ActionDefinition<StandardSchemaV1<FileInput, FileInput>, void> & {
+            serverOnly?: false | undefined;
+        };
+        attach: ActionDefinition<StandardSchemaV1<AttachInput<keyof NonNullable<Options["subjects"]> & string>, AttachInput<keyof NonNullable<Options["subjects"]> & string>>, AttachResult> & {
+            serverOnly?: false | undefined;
+        };
+        detach: ActionDefinition<StandardSchemaV1<DetachInput<keyof NonNullable<Options["subjects"]> & string>, DetachInput<keyof NonNullable<Options["subjects"]> & string>>, void> & {
             serverOnly?: false | undefined;
         };
         reorder: ActionDefinition<StandardSchemaV1<ReorderInput<keyof NonNullable<Options["subjects"]> & string>, ReorderInput<keyof NonNullable<Options["subjects"]> & string>>, void> & {
             serverOnly?: false | undefined;
         };
-        deleteFile: ActionDefinition<StandardSchemaV1<{
-        fileId: string;
-        }, {
-        fileId: string;
-        }>, {
-        deleted: boolean;
-        }> & {
-            serverOnly?: false | undefined;
-        };
-        listFiles: ActionDefinition<StandardSchemaV1<ListFilesInput<keyof NonNullable<Options["subjects"]> & string>, ListFilesInput<keyof NonNullable<Options["subjects"]> & string>>, Record<string, AttachedFile[]>> & {
-            serverOnly?: false | undefined;
-        };
-        getFile: ActionDefinition<StandardSchemaV1<{
-        fileId: string;
-        }, {
-        fileId: string;
-        }>, FileInfo> & {
-            serverOnly?: false | undefined;
-        };
-        listOwnFiles: ActionDefinition<StandardSchemaV1<ListOwnFilesInput, ListOwnFilesInput>, {
-        files: FileInfo[];
-        cursor: string | null;
-        }> & {
-            serverOnly?: false | undefined;
-        };
-        getSettings: ActionDefinition<StandardSchemaV1<{
-        subjectType?: (keyof NonNullable<Options["subjects"]> & string) | undefined;
-        }, {
-        subjectType?: (keyof NonNullable<Options["subjects"]> & string) | undefined;
-        }>, AttachmentSettings> & {
+        getSettings: ActionDefinition<StandardSchemaV1<SettingsInput<keyof NonNullable<Options["subjects"]> & string>, SettingsInput<keyof NonNullable<Options["subjects"]> & string>>, AttachmentSettings> & {
             serverOnly?: false | undefined;
         };
         sweep: ActionDefinition<StandardSchemaV1<void, void>, SweepResult> & {
@@ -370,7 +394,6 @@ export type AttachmentsErrorCode = "UNAUTHENTICATED" | "NOT_FOUND" | "FORBIDDEN"
 export interface AttachmentSettings {
     contentTypes: string[] | null;
     maxFiles: number | null;
-    // (undocumented)
     maxSize: number;
 }
 
@@ -412,10 +435,13 @@ export interface AttachmentsTypes {
 
 // @public
 export interface AttachmentSubject<SubjectType extends string = string> {
-    // (undocumented)
     subjectId: string;
-    // (undocumented)
     subjectType: SubjectType;
+}
+
+// @public
+export interface AttachResult {
+    files: AttachedFile[];
 }
 
 // @public
@@ -438,9 +464,7 @@ export interface ClientAttachmentEvent {
 
 // @public
 export interface CompleteUploadResult {
-    // (undocumented)
     attachment: AttachedFile | null;
-    // (undocumented)
     file: FileInfo;
 }
 
@@ -453,15 +477,12 @@ export type CreateUploadInput<SubjectType extends string = string> = UploadTarge
 
 // @public
 export interface CreateUploadResult {
-    // (undocumented)
     file: FileInfo;
-    // (undocumented)
     upload: UploadRequest;
 }
 
 // @public
 export interface DetachInput<SubjectType extends string = string> extends AttachmentSubject<SubjectType> {
-    // (undocumented)
     fileId: string;
 }
 
@@ -480,23 +501,24 @@ export interface FileInfo {
     contentType: string;
     // (undocumented)
     createdAt: Date;
-    // (undocumented)
-    createdBy: string;
+    createdBy: string | null;
     expiresAt: Date | null;
     // (undocumented)
     id: string;
     // (undocumented)
     name: string;
-    // (undocumented)
-    orgId: string;
-    owner: string | null;
+    orgId: string | null;
+    owner: FileOwner | null;
     size: number;
-    // (undocumented)
-    status: FileStatus;
-    // (undocumented)
+    status: "pending" | "ready";
     uploadedAt: Date | null;
     url: string | null;
     urlExpiresAt: Date | null;
+}
+
+// @public
+export interface FileInput {
+    fileId: string;
 }
 
 // @public
@@ -509,10 +531,24 @@ export interface FileLimits {
 export const fileModel = "attachmentFile";
 
 // @public
+export interface FileOwner {
+    // (undocumented)
+    id: string;
+    // (undocumented)
+    type: "user" | "org";
+}
+
+// @public
 export type FileStatus = "pending" | "ready" | "deleted";
 
 // @public
 export const fileSubjectType = "attachments.file";
+
+// @public
+export interface GetFileResult {
+    // (undocumented)
+    file: FileInfo;
+}
 
 // @public
 export const limits: {
@@ -528,16 +564,26 @@ export const limits: {
 // @public
 export interface ListFilesInput<SubjectType extends string = string> {
     subjectIds: readonly string[];
-    // (undocumented)
     subjectType: SubjectType;
 }
 
 // @public
+export interface ListFilesResult {
+    files: Record<string, AttachedFile[] | null>;
+}
+
+// @public
 export interface ListOwnFilesInput {
-    // (undocumented)
     cursor?: string | undefined;
     limit?: number | undefined;
     owner: "user" | "org";
+}
+
+// @public
+export interface ListOwnFilesResult {
+    cursor: string | null;
+    // (undocumented)
+    files: FileInfo[];
 }
 
 // @public
@@ -593,8 +639,12 @@ export const removalModel = "attachmentRemoval";
 
 // @public
 export interface ReorderInput<SubjectType extends string = string> extends AttachmentSubject<SubjectType> {
-    // (undocumented)
     fileIds: readonly string[];
+}
+
+// @public
+export interface SettingsInput<SubjectType extends string = string> {
+    subjectType?: SubjectType | undefined;
 }
 
 // @public
@@ -679,17 +729,18 @@ export interface TypesOf<Options extends AttachmentsOptions> {
 
 // @public
 export interface UploadRequest {
-    // (undocumented)
     expiresAt: Date;
     headers: Record<string, string>;
     // (undocumented)
     method: "PUT";
-    // (undocumented)
     url: string;
 }
 
 // @public
-export type UploadTarget<SubjectType extends string = string> = AttachmentSubject<SubjectType> | {
+export type UploadTarget<SubjectType extends string = string> = {
+    subjectType: SubjectType;
+    subjectId: string;
+} | {
     subjectType: SubjectType;
     subjectId?: undefined;
 } | {

@@ -1,12 +1,12 @@
 // Uploads: `createUpload` checks and writes a pending row and says where to send the bytes, the bytes go straight to
 // storage or through the upload route, and `completeUpload` checks what arrived and marks the file ready.
 import type { Actor, SubjectRef, WriteOperation } from "better-apps"
-import { canSeeFiles, orgOf, orgOwner, requireActor, userOwner, type Context } from "./access.js"
+import { attachmentsOfFiles, canSeeFiles, orgOf, orgOwner, requireActor, userOwner, type Context } from "./access.js"
 import { checkLimits, settingsOf, type Config, type Limits } from "./config.js"
 import { AttachmentsError } from "./errors.js"
 import { cleanContentType, cleanName } from "./files.js"
-import type { CreateUploadInput } from "./options.js"
-import { eventFile, present, type AttachedFile, type FileInfo } from "./present.js"
+import type { CreateUploadInput, FileInput } from "./options.js"
+import { eventFile, present, presentAttached, type AttachedFile, type FileInfo } from "./present.js"
 import { addLinks, requireUploader } from "./records.js"
 import { deleteFiles } from "./removals.js"
 import { fileModel, type AttachmentFile } from "./schema.js"
@@ -14,25 +14,34 @@ import { randomToken, sha256Hex } from "./tokens.js"
 
 /** Where and how to send an upload's bytes. */
 export interface UploadRequest {
+  /**
+   * The storage's own address when it signs uploads, or the `upload` route's. Without a host, it's a path on the host
+   * that answered.
+   */
   url: string
   method: "PUT"
   /**
-   * Headers to send. Browsers set `content-length` from the body themselves, so clients skip it when the platform
-   * refuses to set it.
+   * Headers to send, with what lets the upload in. Browsers set `content-length` from the body themselves, so clients
+   * skip it when the platform refuses to set it.
    */
   headers: Record<string, string>
+  /** When the address stops taking the bytes. */
   expiresAt: Date
 }
 
-/** What `createUpload` returns: the pending file, and where to send its bytes. */
+/** What `createUpload` returns. */
 export interface CreateUploadResult {
+  /** The pending file. */
   file: FileInfo
+  /** Where to send its bytes. */
   upload: UploadRequest
 }
 
-/** What `completeUpload` returns: the ready file, and its place on the record when it was uploaded onto one. */
+/** What `completeUpload` returns. */
 export interface CompleteUploadResult {
+  /** The ready file. */
   file: FileInfo
+  /** The file with its place on its record, or `null` for a draft and for a file on its own. */
   attachment: AttachedFile | null
 }
 
@@ -160,54 +169,57 @@ export async function createUpload(config: Config, context: Context): Promise<Cr
       `You can have up to ${config.maxDrafts} files uploading or waiting to be added. Add or remove some first.`
     )
   }
-  const url = signed?.url ?? `${config.baseUrl}${config.path}/uploads/${encodeURIComponent(id)}?token=${token}`
-  return {
-    file: await present(config, file, now),
-    upload: { url, method: "PUT", headers: signed?.headers ?? { "content-type": contentType }, expiresAt }
+  const request = signed ?? {
+    url: `${config.baseUrl}${config.path}/files/${encodeURIComponent(id)}/content`,
+    headers: { "content-type": contentType, "upload-token": token as string }
   }
+  return { file: await present(config, file, now), upload: { ...request, method: "PUT", expiresAt } }
 }
 
-const expiredUpload = () => new AttachmentsError("CONFLICT", "That upload expired. Upload the file again.")
+const noUpload = () => new AttachmentsError("NOT_FOUND", "That upload doesn't exist, or it expired.")
 
 /** The caller's own upload, or `NOT_FOUND`. Trusted server code can finish anyone's. */
 async function ownUpload(context: Context, fileId: string): Promise<AttachmentFile> {
   const file = await context.db.findOne<AttachmentFile>({ model: fileModel, where: [{ field: "id", value: fileId }] })
   const mine = file !== null && (context.trusted || file.createdBy === context.actor?.userId)
   if (!file || !mine || file.status === "deleted") {
-    throw new AttachmentsError("NOT_FOUND", "That upload doesn't exist, or it expired.")
+    throw noUpload()
   }
   return file
 }
 
 /**
- * A finished file for whoever finishes it again, or `NOT_FOUND` once they can't see it, such as after losing access to
- * its record, so finishing again never renews a signed URL. Trusted server code sees every file.
+ * What finishing a finished file again answers: the file and its place on the record that keeps it, as the first time.
+ * It's `NOT_FOUND` for someone who can't see the file anymore, such as after losing access to its record, so finishing
+ * again never renews a signed URL. Trusted server code sees every file.
  */
-async function presentFinished(config: Config, context: Context, file: AttachmentFile): Promise<FileInfo> {
+async function finishedAlready(config: Config, context: Context, file: AttachmentFile): Promise<CompleteUploadResult> {
   if (!context.trusted && !(await canSeeFiles(context, context.actor, [file]))[0]) {
-    throw new AttachmentsError("NOT_FOUND", "That upload doesn't exist, or it expired.")
+    throw noUpload()
   }
-  return present(config, file)
+  // A file a record keeps is on that record only.
+  const [link] = file.owner === null ? await attachmentsOfFiles(context.db, [file.id]) : []
+  return { file: await present(config, file), attachment: link ? await presentAttached(config, file, link) : null }
 }
 
 /**
  * Checks what storage holds against the pending row and marks the file ready. A file aimed at a record is attached in
- * the same batch. Finishing a file that's already ready returns it again, to someone who can still see it.
+ * the same batch. Finishing a file that's already ready answers the same again, to someone who can still see it.
  */
 export async function completeUpload(config: Config, context: Context): Promise<CompleteUploadResult> {
-  const { fileId } = context.input as { fileId: string }
+  const { fileId } = context.input as FileInput
   if (!context.trusted) {
     requireActor(context, "Sign in to upload files.")
   }
   const file = await ownUpload(context, fileId)
   if (file.status === "ready") {
-    return { file: await presentFinished(config, context, file), attachment: null }
+    return finishedAlready(config, context, file)
   }
   // An expired upload no longer counts toward `maxDrafts` and waits for the sweep, so finishing it late can't make a
   // draft past the cap.
   const now = new Date()
   if (file.expiresAt !== null && file.expiresAt.getTime() <= now.getTime()) {
-    throw expiredUpload()
+    throw noUpload()
   }
   const stored = await config.storage.head(file.storageKey)
   if (!stored) {
@@ -256,43 +268,44 @@ export async function completeUpload(config: Config, context: Context): Promise<
     }
   }
   // Emitted once the update matched, and written after it, so an upload that expired or lost a race isn't reported.
-  const announce = () => context.emit("file.uploaded", { file: eventFile(ready) })
+  let isFirst = false
+  const announce = () => {
+    isFirst = true
+    context.emit("file.uploaded", { file: eventFile(ready) })
+  }
+  /** Another call finished it meanwhile, such as a retry whose first answer was lost, or it was deleted or expired. */
+  const finishedElsewhere = async () => {
+    const current = await ownUpload(context, file.id)
+    if (current.status !== "ready") {
+      throw noUpload()
+    }
+    return finishedAlready(config, context, current)
+  }
   if (!ref) {
     const [updated] = await context.db.batch([markReady])
     if (!updated) {
-      // Another call finished it meanwhile, or it was deleted, which `ownUpload` reports, or it expired.
-      const current = await ownUpload(context, file.id)
-      if (current.status !== "ready") {
-        throw expiredUpload()
-      }
-      return { file: await presentFinished(config, context, current), attachment: null }
+      return finishedElsewhere()
     }
     announce()
     return { file: await present(config, ready), attachment: null }
   }
+  let attached: AttachedFile | undefined
   try {
     // Who can add files may have changed since the upload started, such as on a record that's locked now.
     if (!context.trusted) {
       await requireUploader(settingsOf(config, ref.subjectType), context, ref)
     }
-    const [attached] = await addLinks(config, context, ref, [ready], {
+    ;[attached] = await addLinks(config, context, ref, [ready], {
       orgId,
       attachedBy: file.createdBy,
       before: [markReady],
       guarded: [file.id],
-      conflict: expiredUpload().message,
+      conflict: "That upload was finished somewhere else, or it expired.",
       committed: announce
     })
-    return { file: await present(config, ready), attachment: attached ?? null }
   } catch (error) {
     if (error instanceof AttachmentsError && error.code === "CONFLICT") {
-      // Another call finished it meanwhile, such as a retry whose first answer was lost, which `ownUpload` reports if
-      // it was deleted instead. Otherwise it expired.
-      const current = await ownUpload(context, file.id)
-      if (current.status === "ready") {
-        return { file: await presentFinished(config, context, current), attachment: null }
-      }
-      throw error
+      return finishedElsewhere()
     }
     // A record that went away, filled up or stopped taking the person's files leaves the upload with nowhere to go.
     if (error instanceof AttachmentsError) {
@@ -300,4 +313,6 @@ export async function completeUpload(config: Config, context: Context): Promise<
     }
     throw error
   }
+  // A finish that found the file on its record already answers with what the other one saved.
+  return isFirst && attached ? { file: await present(config, ready), attachment: attached } : finishedElsewhere()
 }
