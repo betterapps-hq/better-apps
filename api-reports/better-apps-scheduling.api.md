@@ -227,7 +227,11 @@ export type BookingFilter<Data extends MaybeSchema = MaybeSchema, Fields extends
 
 // @public (undocumented)
 export type BookingPage<Data extends MaybeSchema, Fields extends MaybeSchema> = {
-    bookings: BookingAnswer<Data, Fields>[];
+    bookings: {
+        booking: Booking<DataOf<Fields>>;
+        events: BookingEvent<DataOf<Data>>[];
+        viewer: Viewer;
+    }[];
     cursor: string | null;
 };
 
@@ -1181,7 +1185,8 @@ export type UpdateSeriesInput<Data = {
     fromEventId?: string | undefined;
     recurrence?: string | undefined;
     reason?: string | undefined;
-} & Partial<EventInput<Time> & Data>;
+    startTime?: Time | undefined;
+} & Partial<Omit<EventInput<Time>, "startTime"> & Data>;
 
 // @public
 export type Viewer = {
@@ -1220,8 +1225,8 @@ export type When = Date | string;
 
 // Warnings were encountered during analysis:
 //
-// dist/callInputs.d.ts:359:5 - (ae-forgotten-export) The symbol "TimeInput" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:125:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
+// dist/callInputs.d.ts:365:5 - (ae-forgotten-export) The symbol "TimeInput" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:139:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
 // dist/groupByDay.d.ts:12:5 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:33:5 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:112:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts

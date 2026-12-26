@@ -93,7 +93,7 @@ describe("a feature's document", () => {
       }
     ])
     expect(responses).toEqual({
-      200: { description: "It's done.", content: json(ref("NotePage")) },
+      200: { description: "What was asked for.", content: json(ref("NotePage")) },
       400: response("InvalidInput"),
       default: response("UnexpectedError")
     })
@@ -177,7 +177,8 @@ describe("a feature's document", () => {
           author: ref("Author"),
           createdAt: { type: "string", format: "date-time", description: "When it was made." },
           parent: ref("Note"),
-          data: {}
+          data: {},
+          draft: {}
         },
         required: ["id", "text", "color", "author", "createdAt", "data"]
       }

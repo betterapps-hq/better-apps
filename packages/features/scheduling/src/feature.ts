@@ -121,6 +121,9 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       getEventType: action("getEventType", inputs.eventType, getEventType),
       /**
        * Changes the settings of an event type, or archives it. What's already booked stays as it is.
+       *
+       * A field that's left out doesn't change: the defaults that fields name are for a new event type. A list, `hours`
+       * and `data` are replaced as a whole.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN Only its managers can change it, and only to hosts they could make one for.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
@@ -134,7 +137,8 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * Ask about an `eventTypeId`, or about `userIds`, `resourceIds` or both. `durationMinutes` only goes without an
        * `eventTypeId`, and `hostId`, `attendeeIds`, `bookingId` and `eventId` only with one. With a `bookingId`, leave
        * out `resourceIds` and `attendeeIds`.
-       * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't book the event type.
+       * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't book the event type, or it asks about
+       * people, or about resources without an `eventTypeId`.
        * @throws FORBIDDEN They can't book it, or can't ask about those people or resources.
        * @throws NOT_FOUND The event type or the booking doesn't exist, or the caller can't see it.
        */
@@ -149,7 +153,8 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * with its first date.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN The app's rules don't let them make one, or not with these hosts.
-       * @throws TAKEN Another event has a resource then, or it's closed. `allowConflicts` makes it anyway.
+       * @throws TAKEN Another event has a resource then, or it's closed. In `issues`, each `path` has the start of the
+       * date and the resource's id. `allowConflicts` makes it anyway.
        * @throws CLOSED The time has passed.
        * @throws CONFLICT Too many people are changing the same thing at once. Try again.
        */
@@ -162,10 +167,16 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       /**
        * Changes or moves an event for everyone in it, or brings a cancelled one back. In a series, only this date
        * changes.
+       *
+       * A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `data` and a
+       * `waitlist` are replaced as a whole, and what's left out of a `waitlist` gets its default again. In a series
+       * that's booked as a whole, the settings for signing up and cancelling, such as `capacity` and `closesAt`, only
+       * change with `updateSeries`.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN Only its hosts and managers can change it, and only a manager can add a host.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
-       * @throws TAKEN Another event has a resource then, or it's closed. `allowConflicts` changes it anyway.
+       * @throws TAKEN Another event has a resource then, or it's closed. In `issues`, each `path` has the event's id and
+       * the resource's. `allowConflicts` changes it anyway.
        * @throws CLOSED It has started, or the new time has passed.
        * @throws CONFLICT It was cancelled, nobody has a place in it any more, or too many people are changing it at
        * once.
@@ -193,7 +204,8 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * Lists the people in an event. Hosts and managers also see how many gave each answer, and everyone's details.
        * Others see names, when the event shows them.
        * @throws UNAUTHENTICATED The caller isn't signed in, and sent no `Booking-Key` of a booking for it.
-       * @throws FORBIDDEN They can't see who's in it, or can't pick people by their status or answer.
+       * @throws FORBIDDEN They can't see who's in it, or can't pick people by their status, their answer or whether they
+       * came.
        * @throws NOT_FOUND The event doesn't exist, or the caller can't see it.
        */
       listAttendees: action("listAttendees", inputs.listAttendees, listAttendees),
@@ -218,11 +230,18 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        */
       getSeries: action("getSeries", inputs.getSeries, getSeries),
       /**
-       * Changes every date of a series that's still ahead, or those from one date on.
+       * Changes every date of a series that's still ahead, or those from one date on. What was changed on one date alone
+       * stays, and so does a date that was moved or cancelled alone.
+       *
+       * A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `data` and a
+       * `waitlist` are replaced as a whole, and what's left out of a `waitlist` gets its default again. When it's booked
+       * as a whole, the settings for signing up and cancelling, such as `capacity` and `closesAt`, can't change from one
+       * date on.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN Only its hosts and managers can change it, and only a manager can add a host.
        * @throws NOT_FOUND The series or the date doesn't exist, or the caller can't see it.
-       * @throws TAKEN Another event has a resource then, or it's closed. `allowConflicts` changes it anyway.
+       * @throws TAKEN Another event has a resource then, or it's closed. In `issues`, each `path` has the id of the date,
+       * or the start of a new one, and the resource's id. `allowConflicts` changes it anyway.
        * @throws CLOSED Every date has started, the date to start from has, or the new time has passed.
        * @throws CONFLICT The dates ahead all have times of their own, or too many people are changing it at once.
        */
@@ -239,10 +258,13 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       /**
        * Invites people to every date of a series that's still ahead, or to those from one date on. Whoever is in it
        * already isn't told again.
+       *
+       * A long series takes fewer people in one call: the people times the dates can be 1,000 at most, unless the app
+       * changes that. With 50 dates, that's 20 people.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN Only its hosts and managers can invite people.
        * @throws NOT_FOUND The series or the date doesn't exist, or the caller can't see it.
-       * @throws CLOSED Every date has started.
+       * @throws CLOSED Every date has started, or the date to start from has.
        * @throws CONFLICT Every date ahead was cancelled, it's booked as a whole and this names a date to start from, or
        * too many people are changing it at once.
        */
@@ -258,6 +280,9 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       /**
        * Gives a list of people a place on every date of a series that's still ahead. Whoever doesn't fit comes back in
        * `noRoom`.
+       *
+       * A long series takes fewer people in one call: the people times the dates can be 1,000 at most, unless the app
+       * changes that. With 50 dates, that's 20 people.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN Only its hosts and managers can add people.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
@@ -268,6 +293,8 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       /**
        * Lists the bookings someone made, hosts or can see by the app's rules, by when they start: the ones ahead,
        * unless it asks for another time.
+       *
+       * Each has up to 10 of its dates. `getBooking` has them all.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        */
       listBookings: action("listBookings", inputs.listBookings, listBookings),
@@ -280,6 +307,14 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * `resourceIds`, `attendeeIds` and `recurrenceCount` only go with an `eventTypeId`, and `waitlist: true` doesn't.
        *
        * Send the same `Idempotency-Key` to try again safely: it answers with the first booking.
+       *
+       * Someone with an account who has the place already keeps the booking they have, unchanged, and that's the answer.
+       * When they were invited, or a place is held for them from the waitlist, this takes it. In a series that's booked by
+       * the date, a new booking has the dates they didn't have yet.
+       *
+       * When some dates can't be booked, or a resource is in the way, the error's `issues` has one for each. Its `path`
+       * has the id of the date, or the start of a new one, and the resource's id when it's about a resource. `skipTaken`
+       * books the other dates.
        * @throws UNAUTHENTICATED The caller isn't signed in, and the app doesn't let visitors book.
        * @throws FORBIDDEN They can't book it, or it's for a host or manager, such as to book for someone else.
        * @throws NOT_FOUND What it books doesn't exist, or the caller can't see it.
@@ -298,9 +333,12 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        */
       getBooking: action("getBooking", inputs.getBooking, getBooking),
       /**
-       * Changes the name, address, time zone or answers of whoever booked. A new address makes a new `key` when the old
-       * one was sent.
-       * @throws FORBIDDEN Only whoever booked it and its hosts can change it.
+       * Changes the name, address, time zone or answers of whoever booked. A new address replaces the booking's `key`,
+       * whoever changes it, and the old one stops working.
+       *
+       * A field that's left out doesn't change, and `additionalFields` are replaced as a whole. The answer has the new
+       * `key` when the old one was sent. Without an account, the same call sent again with the old one is `NOT_FOUND`.
+       * @throws FORBIDDEN Only whoever booked it, its hosts and its managers can change it.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it. Someone who isn't signed in needs its
        * `Booking-Key`.
        * @throws CONFLICT Too many people are changing it at once. Try again.
@@ -309,7 +347,8 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       /**
        * Cancels every date of a booking that can still be cancelled, or those from one date on. It can still be read,
        * with the reason.
-       * @throws FORBIDDEN Only whoever booked it and its hosts can cancel it, and for some events only the hosts.
+       * @throws FORBIDDEN Only whoever booked it, its hosts and its managers can cancel it, and for some events only the
+       * hosts and managers.
        * @throws NOT_FOUND The booking or the date doesn't exist, or the caller can't see it. Someone who isn't signed
        * in needs its `Booking-Key`.
        * @throws CLOSED Every date has started, or it's too late to cancel.
@@ -322,14 +361,20 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        *
        * Send a `startTime`, or a `toEventId` for another date of the same series. A date of a series that a host made
        * needs the `toEventId`, and `startTime` is then the start that was shown, and optional.
-       * @throws FORBIDDEN Only whoever booked it and its hosts can move it, and for some events only the hosts.
+       *
+       * The date can have another `eventId` afterwards, so read it from the answer's `events` before the next call about
+       * it. The same move sent again to the old address changes nothing.
+       * @throws FORBIDDEN Only whoever booked it, its hosts and its managers can move it, and for some events only the
+       * hosts and managers. Someone who was invited proposes another time with `answerBookingEvent`.
        * @throws NOT_FOUND The booking or one of the dates doesn't exist, or the caller can't see it. Someone who isn't
        * signed in needs its `Booking-Key`.
-       * @throws TAKEN The time was just taken, or a host or a resource isn't free then.
+       * @throws TAKEN The time was just taken, or a host or a resource isn't free then. When it's a resource, the `path` in
+       * `issues` has the id of the date, or its new start, and the resource's id.
        * @throws FULL Every place at the new time is taken.
        * @throws CLOSED It has started, the new time has passed or isn't open, or it's too late to move.
-       * @throws CONFLICT It was cancelled or declined, it has no other date to move to, they have a place at the new
-       * time already, or too many people are changing it at once.
+       * @throws CONFLICT It was cancelled or declined, it's still on the waitlist, its series is booked as a whole or has
+       * no other date to move to, the other date isn't of the same series or was moved since it was shown, they have a
+       * place at the new time already, or too many people are changing it at once.
        */
       rescheduleBooking: action("rescheduleBooking", inputs.rescheduleBooking, rescheduleBooking),
       /**
@@ -339,12 +384,14 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * @throws NOT_FOUND The booking or the date doesn't exist, or the caller can't see it.
        * @throws TAKEN The time it proposes isn't free.
        * @throws CLOSED It has started.
-       * @throws CONFLICT It was cancelled, it isn't one person's to move, or too many people are changing it at once.
+       * @throws CONFLICT It was cancelled, it isn't one person's to move, a `no` has freed the time already, or too many
+       * people are changing it at once.
        */
       requestReschedule: action("requestReschedule", inputs.requestReschedule, requestReschedule),
       /**
        * Cancels one date of a booking, and leaves its others.
-       * @throws FORBIDDEN Only whoever booked it and its hosts can cancel it, and for some events only the hosts.
+       * @throws FORBIDDEN Only whoever booked it, its hosts and its managers can cancel it, and for some events only the
+       * hosts and managers.
        * @throws NOT_FOUND The booking or the date doesn't exist, or the caller can't see it. Someone who isn't signed
        * in needs its `Booking-Key`.
        * @throws CLOSED It has started, or it's too late to cancel.
@@ -352,18 +399,28 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        */
       cancelBookingEvent: action("cancelBookingEvent", inputs.cancelBookingEvent, cancelBookingEvent),
       /**
-       * Says whether they're coming on one date: `yes`, `no` or `maybe`. Someone who was invited can propose another
-       * time.
+       * Says whether they're coming on one date.
+       *
+       * Someone who was invited can answer `yes`, `no` or `maybe`, and propose another time. Someone who booked can only
+       * say `yes`, which keeps the time when a host asked for another. To give it up, they use `cancelBookingEvent`. In a
+       * series that's booked as a whole, anyone with a place can give any answer for one date, and keeps their place in
+       * the series. For a place that's held from the waitlist, `yes` takes it and `no` gives it up.
        * @throws FORBIDDEN Only whoever the booking is for can answer.
        * @throws NOT_FOUND The booking or the date doesn't exist, or the caller can't see it. Someone who isn't signed
        * in needs its `Booking-Key`.
        * @throws FULL Every place is taken.
-       * @throws CLOSED It has started, or the place wasn't confirmed in time.
-       * @throws CONFLICT It was cancelled, a host hasn't let them in yet, or too many people are changing it at once.
+       * @throws CLOSED It has started.
+       * @throws CONFLICT It was cancelled, the place wasn't confirmed in time, they have no place yet in a series that's
+       * booked as a whole, or too many people are changing it at once. `answerInvitation` answers an invitation to all of
+       * that series.
        */
       answerBookingEvent: action("answerBookingEvent", inputs.answerBookingEvent, answerBookingEvent),
       /**
        * Answers an invitation, or the offer of a place from the waitlist, for every date ahead that it's about.
+       *
+       * For a place that's held from the waitlist, `yes` takes it and `no` gives it up. Only someone who was invited can
+       * answer `maybe`. A `proposedTime` only goes with an invitation that has one date left. For one of several, use
+       * `answerBookingEvent`.
        * @throws FORBIDDEN Only whoever the booking is for can answer.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it. Someone who isn't signed in needs its
        * `Booking-Key`.
@@ -398,7 +455,8 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * @throws NOT_FOUND The booking or the date doesn't exist, or the caller can't see it.
        * @throws FULL Every place is taken, the extra ones for hosts too.
        * @throws CLOSED Their time on the waitlist is up.
-       * @throws CONFLICT They aren't on the waitlist, it was cancelled, or too many people are changing it at once.
+       * @throws CONFLICT They aren't on the waitlist, it was cancelled, its series is booked as a whole, or too many people
+       * are changing it at once. In such a series, `promoteBooking` gives them all of it.
        */
       promoteBookingEvent: action("promoteBookingEvent", inputs.promoteBookingEvent, promoteBookingEvent),
       /**
@@ -424,16 +482,20 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       getSchedule: action("getSchedule", inputs.schedule, getSchedule),
       /**
        * Changes a schedule. What's already booked stays, even outside the new hours.
+       *
+       * A field that's left out doesn't change. `hours` and `overrides` are replaced as a whole.
        * @throws FORBIDDEN They can see these hours but can't change them.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
        * @throws CONFLICT Too many people are changing it at once. Try again.
        */
       updateSchedule: action("updateSchedule", inputs.updateSchedule, updateSchedule),
       /**
-       * Deletes a schedule that nothing goes by any more.
+       * Deletes a schedule. What's already booked stays.
+       *
+       * A host whom an event type books by it goes back to their default one. Without one, they have no open times there.
        * @throws FORBIDDEN They can see these hours but can't change them.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
-       * @throws CONFLICT It's the default one, or an event type or a resource goes by it.
+       * @throws CONFLICT It's someone's default one, or a location's that an event type or a resource goes by.
        */
       deleteSchedule: action("deleteSchedule", inputs.schedule, deleteSchedule),
       createResource: serverAction("createResource", inputs.createResource, createResource),

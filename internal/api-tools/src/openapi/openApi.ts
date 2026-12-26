@@ -63,7 +63,7 @@ export const components = {
             message: { type: "string", description: "Says what went wrong, for a person to read." },
             issues: {
               type: "array",
-              description: "What's wrong with the input, one for each problem.",
+              description: "What's wrong, one for each problem, such as a field of the input.",
               items: {
                 type: "object",
                 properties: {

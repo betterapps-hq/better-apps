@@ -8,7 +8,7 @@ export type WeeklyHours = {
 
 /** Other hours on one date, or on every date from one to another. Without any, it's a day off. */
 export type DateOverride = {
-  /** The hours on those dates. An empty list is a day off. */
+  /** The hours on those dates, such as `[["10:00", "14:00"]]`. An empty list is a day off. */
   hours: readonly (readonly [from: string, to: string])[]
   /** What it's for, such as a holiday's name. */
   note?: string | null | undefined
@@ -121,9 +121,9 @@ export type SharedSettings = {
   minimumRescheduleNotice: number
   /** Minutes before the start until which whoever booked can cancel it. */
   minimumCancellationNotice: number
-  /** Whether whoever booked can't move it. Its hosts still can. */
+  /** Whether whoever booked can't move it. Its hosts and managers still can. */
   disableRescheduling: boolean
-  /** Whether whoever booked can't cancel it. Its hosts still can. */
+  /** Whether whoever booked can't cancel it. Its hosts and managers still can. */
   disableCancelling: boolean
   /** When its hosts and the people in it are reminded. */
   reminders: readonly Reminder[]
@@ -416,7 +416,10 @@ export type BookingEvent<Data = unknown> = EventRecord<Data> & {
   proposedTime: ProposedTime | null
   /** Whether they came. `null` until a host says. */
   attended: boolean | null
-  /** A host asks them to move it. A `maybe` keeps the old time, and a `no` has freed it. */
+  /**
+   * A host asks them to move it. A `maybe` keeps the old time, and a `no` has freed it. After a `maybe`, a `yes` with
+   * `answerBookingEvent` keeps the time for good.
+   */
   rescheduleRequest: {
     /** Whether they keep the old time until they move it. */
     answer: "maybe" | "no"

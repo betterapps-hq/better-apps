@@ -136,6 +136,7 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
   function toAnswers(http: ActionHttp, output: Type): Record<string, Response> {
     const schema = reader.read(output)
     const answers: Record<string, Response> = {}
+    const done = http.method === "GET" ? "What was asked for." : "It's done."
     if (schema && http.created !== undefined) {
       answers[201] = {
         description: "It's made. `Location` has its address.",
@@ -145,7 +146,7 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
     }
     if (schema && (http.created === undefined || !isAlwaysNamed(output, http.created))) {
       answers[200] = {
-        description: http.created === undefined ? "It's done." : "It's done, and nothing new was made.",
+        description: http.created === undefined ? done : "It's done, and nothing new was made.",
         content: jsonOf(schema)
       }
     }

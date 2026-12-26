@@ -301,7 +301,8 @@ export const events = defineFeature({
 - A `@throws` names one of the feature's error codes, and says when it comes. Its status comes from the feature's error
   class. What core answers for any call, such as `INVALID_INPUT` for input that doesn't fit, needs no line.
 - What a call takes comes from its `input` schema, with the doc comments of its type's fields, and what it answers comes
-  from the type its handler returns.
+  from the type its handler returns. A field that only the app's server can send, such as an `orgId`, is left out when
+  its schema has `.meta({ serverOnly: true })`. The handler still has to refuse it.
 
 ## Routes
 

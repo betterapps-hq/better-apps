@@ -118,16 +118,21 @@ export type SeriesPage<Data extends MaybeSchema> = {
 export type AddSeriesAttendeesAnswer<Fields extends MaybeSchema> = {
   /** The bookings of whoever got a place. */
   bookings: Booking<DataOf<Fields>>[]
-  /** Who was in it, had asked to be, or was invited, as they were sent. They aren't told again. */
+  /**
+   * Who was in it, had asked to be, or was invited, as they were sent, with the `email` in lower case. They aren't told
+   * again.
+   */
   alreadyIn: AddedPerson[]
-  /** Who didn't fit, as they were sent. */
+  /** Who didn't fit, as they were sent, with the `email` in lower case. */
   noRoom: AddedPerson[]
 }
 
 export type InviteAnswer<Fields extends MaybeSchema> = {
   /** The bookings of whoever was invited. */
   bookings: Booking<DataOf<Fields>>[]
-  /** Who had a place or an invitation before, as they were sent. They aren't told again. */
+  /**
+   * Who had a place or an invitation before, as they were sent, with the `email` in lower case. They aren't told again.
+   */
   alreadyIn: InviteInput["people"][number][]
 }
 
@@ -149,7 +154,16 @@ export type EventTypePage<TypeData extends MaybeSchema> = {
 }
 
 export type BookingPage<Data extends MaybeSchema, Fields extends MaybeSchema> = {
-  bookings: BookingAnswer<Data, Fields>[]
+  bookings: {
+    booking: Booking<DataOf<Fields>>
+    /**
+     * Up to 10 of the booking's dates: the one it's listed by, the ones after it in the list's order, and then its
+     * others. `getBooking` has them all.
+     */
+    events: BookingEvent<DataOf<Data>>[]
+    /** What the caller can do with it. */
+    viewer: Viewer
+  }[]
   /** Asks for the next page. `null` on the last one. */
   cursor: string | null
 }

@@ -26,6 +26,7 @@ export type Note = {
   createdAt: Date
   parent?: Note
   data: unknown
+  draft?: unknown
 }
 
 /** Some of the notes. */

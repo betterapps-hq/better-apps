@@ -1,5 +1,5 @@
 // Reads what a call answers from its TypeScript type, as JSON carries it: a `Date` is text, and a function is left out.
-import type { Checker, Symbol, Type } from "typescript/sync"
+import { SymbolFlags, type Checker, type Symbol, type Type } from "typescript/sync"
 import { anyOf, textIn, type JsonSchema } from "./jsonSchema.ts"
 
 /** What a doc comment says: its text by paragraph, and the errors its `@throws` tags name. */
@@ -27,6 +27,10 @@ export const optionsOf = (type: Type): readonly Type[] =>
 /** Whether a value can be left out. */
 export const isOptional = (type: Type): boolean =>
   isNothing(type) || (type.isUnionType() && type.getTypes().some(isNothing))
+
+/** Whether a field has a `?`. When it's `unknown`, that's the only sign that it can be left out. */
+// oxlint-disable-next-line no-bitwise -- A symbol's flags are bits.
+const isMarkedOptional = ({ flags }: Symbol) => (flags & SymbolFlags.Optional) !== 0
 
 const oneLine = (text: string) =>
   text
@@ -151,7 +155,7 @@ export function createTypeReader(checker: Checker): TypeReader {
       const schema = read(value)
       if (schema) {
         properties[property.name] = { ...schema, ...describe(property, checker) }
-        if (!isOptional(value)) {
+        if (!isOptional(value) && !isMarkedOptional(property)) {
           required.push(property.name)
         }
       }

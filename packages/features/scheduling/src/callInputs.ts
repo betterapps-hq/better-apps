@@ -19,7 +19,10 @@ type HoursInput = {
   name: string
   /** The time zone the hours are in, such as `Europe/London`. */
   timeZone: string
-  /** The hours on each day of the week. A day that's left out has none. */
+  /**
+   * The hours on each day of the week, as local times from `00:00` to `24:00`, such as
+   * `{ "MO": [["09:00", "12:00"], ["13:00", "17:00"]] }`. A day that's left out has none.
+   */
   hours: WeeklyHours
   /** Other hours on some dates, or days off. */
   overrides?: readonly DateOverride[] | undefined
@@ -102,7 +105,10 @@ type EventTypeInput<Time> = {
   availableDaysInFuture?: number | undefined
   /** How many of these a host takes in a day. There's no limit, unless it's given. */
   maxPerDay?: number | null | undefined
-  /** When it can be booked, inside each host's own hours. All of those, unless it's given. */
+  /**
+   * When it can be booked, inside each host's own hours, such as `{ "MO": [["09:00", "12:00"]] }`. All of those, unless
+   * it's given.
+   */
   hours?: WeeklyHours | null | undefined
   /** How someone's own appointments repeat, by an `RRULE` with no end, such as `FREQ=WEEKLY`. */
   recurrence?: string | null | undefined
@@ -122,9 +128,9 @@ type EventTypeInput<Time> = {
   minimumRescheduleNotice?: number | undefined
   /** Minutes before the start until which whoever booked can cancel it. 0 by default. */
   minimumCancellationNotice?: number | undefined
-  /** Whether whoever booked can't move it. Its hosts still can. */
+  /** Whether whoever booked can't move it. Its hosts and managers still can. */
   disableRescheduling?: boolean | undefined
-  /** Whether whoever booked can't cancel it. Its hosts still can. */
+  /** Whether whoever booked can't cancel it. Its hosts and managers still can. */
   disableCancelling?: boolean | undefined
   /** When its hosts and the people in it are reminded. */
   reminders?: readonly Reminder[] | undefined
@@ -329,7 +335,7 @@ export type BookingRef = {
 export type UpdateBookingInput<Fields = { additionalFields?: Record<string, unknown> }> = BookingRef & {
   /** The name of whoever booked. */
   name?: string | undefined
-  /** Their email address. A new one makes a new `key` when the old one was sent. */
+  /** Their email address. A new one replaces the booking's `key`, and the old one stops working. */
   email?: string | undefined
   /** Their time zone, such as `Europe/London`. */
   timeZone?: string | undefined
@@ -478,9 +484,9 @@ type EventInput<Time> = {
   minimumRescheduleNotice?: number | undefined
   /** Minutes before the start until which whoever booked can cancel it. 0 by default. */
   minimumCancellationNotice?: number | undefined
-  /** Whether whoever booked can't move it. Its hosts still can. */
+  /** Whether whoever booked can't move it. Its hosts and managers still can. */
   disableRescheduling?: boolean | undefined
-  /** Whether whoever booked can't cancel it. Its hosts still can. */
+  /** Whether whoever booked can't cancel it. Its hosts and managers still can. */
   disableCancelling?: boolean | undefined
   /** When its hosts and the people in it are reminded. */
   reminders?: readonly Reminder[] | undefined
@@ -536,7 +542,13 @@ export type UpdateSeriesInput<Data = { data?: Record<string, unknown> }, Time = 
   recurrence?: string | undefined
   /** Why, for the people in it to read. */
   reason?: string | undefined
-} & Partial<EventInput<Time> & Data>
+  /**
+   * The new start of the first date this changes: a moment, or local time such as `2027-01-12T18:00`, which is read in
+   * the series' `timeZone`. The others move by as many days, to the same time of day. It isn't the series' own
+   * `startTime`, which can have passed. A series that goes by the month or the year only changes its time of day.
+   */
+  startTime?: Time | undefined
+} & Partial<Omit<EventInput<Time>, "startTime"> & Data>
 
 export type CancelEventInput = EventRef & {
   /** Why, for the people in it to read. */
@@ -605,7 +617,9 @@ export type AddedPerson<Fields = { additionalFields?: unknown }> = (
 } & Partial<Fields>
 
 export type AddSeriesAttendeesInput<Fields = { additionalFields?: Record<string, unknown> }> = SeriesRef & {
-  /** Who gets a place, in this order while there are seats. */
+  /**
+   * Who gets a place, in this order while there are seats. Someone without a `userId` needs a `name` or an `email`.
+   */
   people: readonly AddedPerson<Fields>[]
 }
 
@@ -614,11 +628,19 @@ export type ListAttendeesInput = PageInput & {
   eventId: string
   /** The booking's `key`, from `book` or from a link the app sent, for whoever has no account. */
   key?: string | undefined
-  /** Everyone who's in it or was invited, unless it's given. For hosts and managers, as is what follows. */
+  /**
+   * Only who has one of these, for hosts and managers. Unless it's given, they get everyone but who's waiting for a
+   * place or is out, and others get who's `confirmed`.
+   */
   status?: OneOrMore<BookingStatus> | undefined
-  /** Only who gave one of these answers. `none` finds whoever was invited and hasn't said anything. */
+  /**
+   * Only who gave one of these answers, for hosts and managers. `none`, on its own, finds whoever was invited and hasn't
+   * said anything.
+   */
   answer?: OneOrMore<Answer> | "none" | undefined
-  /** Only who came, or with `false` who didn't. `none` finds whoever nobody has marked. */
+  /**
+   * Only who came, or with `false` who didn't, for hosts and managers. `none` finds whoever nobody has marked.
+   */
   attended?: boolean | "none" | undefined
   /** Text in a name, or in an address for hosts and managers. */
   search?: string | undefined
@@ -683,7 +705,7 @@ export type ListBookingsInput<
   eventId?: string | undefined
   /** Only bookings that have one of these on any of their dates. All of them, unless it's given. */
   status?: OneOrMore<BookingStatus> | undefined
-  /** Only bookings with one of these answers. `none` finds the invitations that nobody has answered. */
+  /** Only bookings with one of these answers. `none`, on its own, finds the invitations that nobody has answered. */
   answer?: OneOrMore<Answer> | "none" | undefined
   /** Only bookings with these values in their `additionalFields`, as with `data`. */
   additionalFields?: DataFilter<Fields> | undefined

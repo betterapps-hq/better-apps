@@ -307,7 +307,8 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     }),
     getAvailability: z
       .strictObject({
-        eventTypeId: z.union([id, z.array(id).min(1)]).optional(),
+        // Its limit is checked below, where it gets a message of its own, and is only noted here for the spec.
+        eventTypeId: z.union([id, z.array(id).min(1).meta({ maxItems: limits.eventTypesPerSearch })]).optional(),
         userIds: z
           .array(id)
           .min(1)
