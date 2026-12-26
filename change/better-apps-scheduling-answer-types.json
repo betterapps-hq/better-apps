@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Names and exports the type of every call's answer, such as `BookAnswer`, and describes every field",
+  "packageName": "@better-apps/scheduling",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

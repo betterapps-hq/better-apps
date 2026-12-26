@@ -1,5 +1,4 @@
 // What each call takes and answers, typed by the app's own schemas.
-import type { ShownBooking } from "./access.js"
 import type { AttendeePage, SeriesAttendeePage } from "./attendees.js"
 import type {
   AddedPerson,
@@ -11,11 +10,14 @@ import type {
   BookInput,
   CancelBookingEventInput,
   CancelBookingInput,
+  CancelEventInput,
   CancelSeriesInput,
   CreateEventInput,
   CreateEventTypeInput,
   CreateResourceInput,
   CreateScheduleInput,
+  EventRef,
+  EventTypeRef,
   GetAvailabilityInput,
   InviteInput,
   InviteToSeriesInput,
@@ -24,12 +26,15 @@ import type {
   ListEventsInput,
   ListEventTypesInput,
   ListSeriesAttendeesInput,
+  ListSchedulesInput,
   ListSeriesInput,
   MarkAttendanceInput,
   PromoteBookingEventInput,
   PromoteBookingInput,
   RequestRescheduleInput,
   RescheduleBookingInput,
+  ScheduleRef,
+  SeriesRef,
   UpdateBookingInput,
   UpdateEventInput,
   UpdateEventTypeInput,
@@ -53,26 +58,140 @@ import type {
 } from "./records.js"
 import type { RemovalStep } from "./removePeople.js"
 
-type BookingAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = Omit<ShownBooking, "booking" | "events"> & {
+export type BookingAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = {
   booking: Booking<DataOf<Fields>>
   /** The booking's dates, the soonest first. */
   events: BookingEvent<DataOf<Data>>[]
-}
-
-type EventAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = {
-  event: ScheduledEvent<DataOf<Data>, DataOf<Fields>>
+  /** What the caller can do with it. */
   viewer: Viewer
 }
 
-type SeriesAnswer<Data extends MaybeSchema> = { series: EventSeries<DataOf<Data>>; viewer: Viewer }
+export type EventAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+  event: ScheduledEvent<DataOf<Data>, DataOf<Fields>>
+  /** What the caller can do with it. */
+  viewer: Viewer
+}
 
-type InviteAnswer<Fields extends MaybeSchema> = {
+export type CreateEventAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = EventAnswer<Data, Fields> & {
+  /** What it's the first date of, when it repeats. */
+  seriesId: string | null
+  /** What its hosts and resources already have at that time, on every date of it. */
+  overlaps: Overlap[]
+}
+
+export type UpdateEventAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = EventAnswer<Data, Fields> & {
+  /** What its hosts and resources already have at the time it has now. */
+  overlaps: Overlap[]
+}
+
+export type EventPage<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+  events: (ScheduledEvent<DataOf<Data>, DataOf<Fields>> & {
+    /** What the caller can do with it. */
+    viewer: Viewer
+  })[]
+  /** Whether the caller can make an event that they host themselves. */
+  canCreate: boolean
+  /** Asks for the next page. `null` on the last one. */
+  cursor: string | null
+}
+
+export type SeriesAnswer<Data extends MaybeSchema> = {
+  series: EventSeries<DataOf<Data>>
+  /** What the caller can do with it. */
+  viewer: Viewer
+}
+
+export type UpdateSeriesAnswer<Data extends MaybeSchema> = SeriesAnswer<Data> & {
+  /** What its hosts and resources already have at the new times, on every date that changed. */
+  overlaps: Overlap[]
+}
+
+export type SeriesPage<Data extends MaybeSchema> = {
+  series: (EventSeries<DataOf<Data>> & {
+    /** What the caller can do with it. */
+    viewer: Viewer
+  })[]
+  /** Asks for the next page. `null` on the last one. */
+  cursor: string | null
+}
+
+export type AddSeriesAttendeesAnswer<Fields extends MaybeSchema> = {
+  /** The bookings of whoever got a place. */
+  bookings: Booking<DataOf<Fields>>[]
+  /** Who was in it, had asked to be, or was invited, as they were sent. They aren't told again. */
+  alreadyIn: AddedPerson[]
+  /** Who didn't fit, as they were sent. */
+  noRoom: AddedPerson[]
+}
+
+export type InviteAnswer<Fields extends MaybeSchema> = {
+  /** The bookings of whoever was invited. */
   bookings: Booking<DataOf<Fields>>[]
   /** Who had a place or an invitation before, as they were sent. They aren't told again. */
   alreadyIn: InviteInput["people"][number][]
 }
 
-type EventTypeAnswer<TypeData extends MaybeSchema> = { eventType: EventType<DataOf<TypeData>>; viewer: Viewer }
+export type EventTypeAnswer<TypeData extends MaybeSchema> = {
+  eventType: EventType<DataOf<TypeData>>
+  /** What the caller can do with it. */
+  viewer: Viewer
+}
+
+export type EventTypePage<TypeData extends MaybeSchema> = {
+  eventTypes: (EventType<DataOf<TypeData>> & {
+    /** What the caller can do with it. */
+    viewer: Viewer
+  })[]
+  /** Whether the caller can make one that they host themselves. */
+  canCreate: boolean
+  /** Asks for the next page. `null` on the last one. */
+  cursor: string | null
+}
+
+export type BookingPage<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+  bookings: BookingAnswer<Data, Fields>[]
+  /** Asks for the next page. `null` on the last one. */
+  cursor: string | null
+}
+
+export type BookAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+  booking: Booking<DataOf<Fields>>
+  /** The booking's dates, the soonest first. */
+  events: BookingEvent<DataOf<Data>>[]
+  /**
+   * Opens the booking without an account, in the `Booking-Key` header. `null` when a host or manager booked for someone
+   * else.
+   */
+  key: string | null
+  /** What a host or manager booked over. */
+  overlaps: Overlap[]
+}
+
+export type UpdateBookingAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = BookingAnswer<Data, Fields> & {
+  /** The new one, when another address replaced the key that was sent. */
+  key?: string
+}
+
+export type RescheduleBookingAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = BookingAnswer<
+  Data,
+  Fields
+> & {
+  /** What a host or manager moved it over. */
+  overlaps: Overlap[]
+}
+
+export type ScheduleAnswer = {
+  schedule: Schedule
+  /** Whether the caller can change it. */
+  canManage: boolean
+}
+
+export type ListSchedulesAnswer = {
+  /** The default one first. */
+  schedules: Schedule[]
+  /** Whether the caller can change them, and add others. */
+  canManage: boolean
+}
 
 type Call<Input, Output> = { input: Input; output: Output }
 
@@ -81,93 +200,35 @@ export type SchedulingCalls<
   Data extends MaybeSchema = MaybeSchema,
   Fields extends MaybeSchema = MaybeSchema
 > = {
-  listEventTypes: Call<
-    ListEventTypesInput | undefined,
-    {
-      eventTypes: (EventType<DataOf<TypeData>> & { viewer: Viewer })[]
-      /** Whether the caller can make one that they host themselves. */
-      canCreate: boolean
-      cursor: string | null
-    }
-  >
+  listEventTypes: Call<ListEventTypesInput | undefined, EventTypePage<TypeData>>
   createEventType: Call<CreateEventTypeInput<DataInput<TypeData, "data">>, { eventType: EventType<DataOf<TypeData>> }>
-  getEventType: Call<{ eventTypeId: string }, EventTypeAnswer<TypeData>>
+  getEventType: Call<EventTypeRef, EventTypeAnswer<TypeData>>
   updateEventType: Call<UpdateEventTypeInput<DataInput<TypeData, "data">>, EventTypeAnswer<TypeData>>
   getAvailability: Call<GetAvailabilityInput, { slots: Slot[] }>
-  listEvents: Call<
-    ListEventsInput<Data> | undefined,
-    {
-      events: (ScheduledEvent<DataOf<Data>, DataOf<Fields>> & { viewer: Viewer })[]
-      /** Whether the caller can make an event that they host themselves. */
-      canCreate: boolean
-      cursor: string | null
-    }
-  >
-  createEvent: Call<
-    CreateEventInput<DataInput<Data, "data">>,
-    EventAnswer<Data, Fields> & {
-      /** What it's the first date of, when it repeats. */
-      seriesId: string | null
-      /** What its hosts and resources already have at that time, on every date of it. */
-      overlaps: Overlap[]
-    }
-  >
-  getEvent: Call<{ eventId: string }, EventAnswer<Data, Fields>>
-  updateEvent: Call<UpdateEventInput<DataInput<Data, "data">>, EventAnswer<Data, Fields> & { overlaps: Overlap[] }>
-  cancelEvent: Call<{ eventId: string; reason?: string | undefined }, EventAnswer<Data, Fields>>
+  listEvents: Call<ListEventsInput<Data> | undefined, EventPage<Data, Fields>>
+  createEvent: Call<CreateEventInput<DataInput<Data, "data">>, CreateEventAnswer<Data, Fields>>
+  getEvent: Call<EventRef, EventAnswer<Data, Fields>>
+  updateEvent: Call<UpdateEventInput<DataInput<Data, "data">>, UpdateEventAnswer<Data, Fields>>
+  cancelEvent: Call<CancelEventInput, EventAnswer<Data, Fields>>
   invite: Call<InviteInput, InviteAnswer<Fields>>
   listAttendees: Call<ListAttendeesInput, AttendeePage<DataOf<Fields>>>
   markAttendance: Call<MarkAttendanceInput, { attendees: Attendee<DataOf<Fields>>[] }>
-  listSeries: Call<
-    ListSeriesInput<Data> | undefined,
-    { series: (EventSeries<DataOf<Data>> & { viewer: Viewer })[]; cursor: string | null }
-  >
-  getSeries: Call<{ seriesId: string }, SeriesAnswer<Data>>
-  updateSeries: Call<
-    UpdateSeriesInput<DataInput<Data, "data">>,
-    SeriesAnswer<Data> & {
-      /** What its hosts and resources already have at the new times, on every date that changed. */
-      overlaps: Overlap[]
-    }
-  >
+  listSeries: Call<ListSeriesInput<Data> | undefined, SeriesPage<Data>>
+  getSeries: Call<SeriesRef, SeriesAnswer<Data>>
+  updateSeries: Call<UpdateSeriesInput<DataInput<Data, "data">>, UpdateSeriesAnswer<Data>>
   cancelSeries: Call<CancelSeriesInput, SeriesAnswer<Data>>
   inviteToSeries: Call<InviteToSeriesInput, InviteAnswer<Fields>>
   listSeriesAttendees: Call<ListSeriesAttendeesInput, SeriesAttendeePage<DataOf<Fields>>>
   addSeriesAttendees: Call<
     AddSeriesAttendeesInput<DataInput<Fields, "additionalFields">>,
-    {
-      bookings: Booking<DataOf<Fields>>[]
-      /** Who was in it, had asked to be, or was invited, as they were sent. They aren't told again. */
-      alreadyIn: AddedPerson[]
-      /** Who didn't fit, as they were sent. */
-      noRoom: AddedPerson[]
-    }
+    AddSeriesAttendeesAnswer<Fields>
   >
-  listBookings: Call<
-    ListBookingsInput<Data, Fields> | undefined,
-    { bookings: BookingAnswer<Data, Fields>[]; cursor: string | null }
-  >
-  book: Call<
-    BookInput<DataInput<Fields, "additionalFields">>,
-    {
-      booking: Booking<DataOf<Fields>>
-      events: BookingEvent<DataOf<Data>>[]
-      /** Opens the booking without an account. `null` when a host or manager booked for someone else. */
-      key: string | null
-      /** What a host or manager booked over. */
-      overlaps: Overlap[]
-    }
-  >
+  listBookings: Call<ListBookingsInput<Data, Fields> | undefined, BookingPage<Data, Fields>>
+  book: Call<BookInput<DataInput<Fields, "additionalFields">>, BookAnswer<Data, Fields>>
   getBooking: Call<BookingRef, BookingAnswer<Data, Fields>>
-  updateBooking: Call<
-    UpdateBookingInput<DataInput<Fields, "additionalFields">>,
-    BookingAnswer<Data, Fields> & {
-      /** The new one, when another address replaced the key that was sent. */
-      key?: string
-    }
-  >
+  updateBooking: Call<UpdateBookingInput<DataInput<Fields, "additionalFields">>, UpdateBookingAnswer<Data, Fields>>
   cancelBooking: Call<CancelBookingInput, BookingAnswer<Data, Fields>>
-  rescheduleBooking: Call<RescheduleBookingInput, BookingAnswer<Data, Fields> & { overlaps: Overlap[] }>
+  rescheduleBooking: Call<RescheduleBookingInput, RescheduleBookingAnswer<Data, Fields>>
   requestReschedule: Call<RequestRescheduleInput, BookingAnswer<Data, Fields>>
   cancelBookingEvent: Call<CancelBookingEventInput, BookingAnswer<Data, Fields>>
   answerBookingEvent: Call<AnswerBookingEventInput, BookingAnswer<Data, Fields>>
@@ -175,11 +236,11 @@ export type SchedulingCalls<
   answerRequest: Call<AnswerRequestInput, BookingAnswer<Data, Fields>>
   promoteBooking: Call<PromoteBookingInput, BookingAnswer<Data, Fields>>
   promoteBookingEvent: Call<PromoteBookingEventInput, BookingAnswer<Data, Fields>>
-  listSchedules: Call<{ userId?: string | undefined } | undefined, { schedules: Schedule[]; canManage: boolean }>
+  listSchedules: Call<ListSchedulesInput | undefined, ListSchedulesAnswer>
   createSchedule: Call<CreateScheduleInput, { schedule: Schedule }>
-  getSchedule: Call<{ scheduleId: string }, { schedule: Schedule; canManage: boolean }>
+  getSchedule: Call<ScheduleRef, ScheduleAnswer>
   updateSchedule: Call<UpdateScheduleInput, { schedule: Schedule }>
-  deleteSchedule: Call<{ scheduleId: string }, void>
+  deleteSchedule: Call<ScheduleRef, void>
   createResource: Call<CreateResourceInput | undefined, { resource: Resource }>
   updateResource: Call<UpdateResourceInput, { resource: Resource }>
   deleteResource: Call<{ resourceId: string }, void>

@@ -43,10 +43,16 @@ export type AddedPerson<Fields = {
 } & Partial<Fields>;
 
 // @public (undocumented)
+export type AddSeriesAttendeesAnswer<Fields extends MaybeSchema> = {
+    bookings: Booking<DataOf<Fields>>[];
+    alreadyIn: AddedPerson[];
+    noRoom: AddedPerson[];
+};
+
+// @public (undocumented)
 export type AddSeriesAttendeesInput<Fields = {
     additionalFields?: Record<string, unknown>;
-}> = {
-    seriesId: string;
+}> = SeriesRef & {
     people: readonly AddedPerson<Fields>[];
 };
 
@@ -62,10 +68,7 @@ export type AnswerBookingEventInput<Time = When> = AnswerInvitationInput<Time> &
 export type AnswerInvitationInput<Time = When> = BookingRef & {
     answer: Answer;
     comment?: string | undefined;
-    proposedTime?: {
-        startTime: Time;
-        endTime?: Time | undefined;
-    } | undefined;
+    proposedTime?: TimeInput<Time> | undefined;
     timeZone?: string | undefined;
 };
 
@@ -159,6 +162,14 @@ export type BeforeHooks<TypeData extends MaybeSchema = MaybeSchema, Data extends
     promoteBookingEvent?: Hook<PromoteBookingEventInput, AboutBooking<Data, Fields>> | undefined;
 };
 
+// @public (undocumented)
+export type BookAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+    booking: Booking<DataOf<Fields>>;
+    events: BookingEvent<DataOf<Data>>[];
+    key: string | null;
+    overlaps: Overlap[];
+};
+
 // @public
 export type Booking<AdditionalFields = unknown> = {
     id: string;
@@ -178,6 +189,13 @@ export type Booking<AdditionalFields = unknown> = {
     additionalFields: AdditionalFields | null;
     createdAt: Date;
     updatedAt: Date;
+};
+
+// @public (undocumented)
+export type BookingAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+    booking: Booking<DataOf<Fields>>;
+    events: BookingEvent<DataOf<Data>>[];
+    viewer: Viewer;
 };
 
 // Warning: (ae-forgotten-export) The symbol "EventRecord" needs to be exported by the entry point index.d.ts
@@ -205,6 +223,12 @@ export type BookingEvent<Data = unknown> = EventRecord<Data> & {
 // @public (undocumented)
 export type BookingFilter<Data extends MaybeSchema = MaybeSchema, Fields extends MaybeSchema = MaybeSchema> = EventFilter<Data> & {
     additionalFields?: DataFilter<Fields>;
+};
+
+// @public (undocumented)
+export type BookingPage<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+    bookings: BookingAnswer<Data, Fields>[];
+    cursor: string | null;
 };
 
 // @public
@@ -254,8 +278,12 @@ export type CancelBookingInput = BookingRef & {
 };
 
 // @public (undocumented)
-export type CancelSeriesInput = {
-    seriesId: string;
+export type CancelEventInput = EventRef & {
+    reason?: string | undefined;
+};
+
+// @public (undocumented)
+export type CancelSeriesInput = SeriesRef & {
     fromEventId?: string | undefined;
     reason?: string | undefined;
 };
@@ -269,6 +297,12 @@ export type ChangedBy = "attendee" | "user" | "app" | EndingRule;
 // @public
 export type CheckedData<Schema extends MaybeSchema, Key extends string> = {
     [Name in Key]?: (undefined extends Schema ? Record<string, unknown> : DataOf<Schema>) | undefined;
+};
+
+// @public (undocumented)
+export type CreateEventAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = EventAnswer<Data, Fields> & {
+    seriesId: string | null;
+    overlaps: Overlap[];
 };
 
 // Warning: (ae-forgotten-export) The symbol "EventInput" needs to be exported by the entry point index.d.ts
@@ -334,7 +368,7 @@ export type DateOverride = {
     from?: undefined;
     to?: undefined;
 } | {
-    date?: undefined; /** Both days are part of it. */
+    date?: undefined;
     from: string;
     to: string;
 });
@@ -353,6 +387,12 @@ export type EndedBy = {
 // @public
 export type EndingRule = "noAnswer" | "notConfirmed" | "waitlistClosed" | "removed";
 
+// @public (undocumented)
+export type EventAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+    event: ScheduledEvent<DataOf<Data>, DataOf<Fields>>;
+    viewer: Viewer;
+};
+
 // @public
 export type EventDefaults = SharedDefaults & {
     waitlist?: WaitlistInput | null | undefined;
@@ -366,6 +406,20 @@ export type EventFilter<Data extends MaybeSchema = MaybeSchema> = {
     seriesId?: OneOrMore<string>;
     resourceId?: OneOrMore<string>;
     data?: DataFilter<Data>;
+};
+
+// @public (undocumented)
+export type EventPage<Data extends MaybeSchema, Fields extends MaybeSchema> = {
+    events: (ScheduledEvent<DataOf<Data>, DataOf<Fields>> & {
+        viewer: Viewer;
+    })[];
+    canCreate: boolean;
+    cursor: string | null;
+};
+
+// @public
+export type EventRef = {
+    eventId: string;
 };
 
 // @public
@@ -425,6 +479,12 @@ export type EventType<Data = unknown> = SharedSettings & {
     updatedAt: Date;
 };
 
+// @public (undocumented)
+export type EventTypeAnswer<TypeData extends MaybeSchema> = {
+    eventType: EventType<DataOf<TypeData>>;
+    viewer: Viewer;
+};
+
 // @public
 export type EventTypeDefaults = SharedDefaults & {
     availabilityMethod?: AvailabilityMethod | undefined;
@@ -450,6 +510,20 @@ export type EventTypeHostInput = {
     scheduleId?: string | null | undefined;
     isFixed?: boolean | undefined;
     group?: string | null | undefined;
+};
+
+// @public (undocumented)
+export type EventTypePage<TypeData extends MaybeSchema> = {
+    eventTypes: (EventType<DataOf<TypeData>> & {
+        viewer: Viewer;
+    })[];
+    canCreate: boolean;
+    cursor: string | null;
+};
+
+// @public
+export type EventTypeRef = {
+    eventTypeId: string;
 };
 
 // @public
@@ -488,16 +562,19 @@ export type Host = {
     timeZone: string | null;
 };
 
+// @public (undocumented)
+export type InviteAnswer<Fields extends MaybeSchema> = {
+    bookings: Booking<DataOf<Fields>>[];
+    alreadyIn: InviteInput["people"][number][];
+};
+
 // Warning: (ae-forgotten-export) The symbol "Invitation" needs to be exported by the entry point index.d.ts
 //
 // @public (undocumented)
-export type InviteInput = Invitation & {
-    eventId: string;
-};
+export type InviteInput = Invitation & EventRef;
 
 // @public
-export type InviteToSeriesInput = Invitation & {
-    seriesId: string;
+export type InviteToSeriesInput = Invitation & SeriesRef & {
     fromEventId?: string | undefined;
 };
 
@@ -533,9 +610,18 @@ export type ListEventTypesInput = PageInput & {
 };
 
 // @public (undocumented)
-export type ListSeriesAttendeesInput = Omit<ListAttendeesInput, "eventId" | "key" | "attended"> & {
-    seriesId: string;
+export type ListSchedulesAnswer = {
+    schedules: Schedule[];
+    canManage: boolean;
 };
+
+// @public (undocumented)
+export type ListSchedulesInput = {
+    userId?: string | undefined;
+};
+
+// @public (undocumented)
+export type ListSeriesAttendeesInput = Omit<ListAttendeesInput, "eventId" | "key" | "attended"> & SeriesRef;
 
 // @public (undocumented)
 export type ListSeriesInput<Data extends MaybeSchema = MaybeSchema> = ListEventsInput<Data>;
@@ -551,8 +637,7 @@ export type LocationScheduleInput = HoursInput & {
 };
 
 // @public (undocumented)
-export type MarkAttendanceInput = {
-    eventId: string;
+export type MarkAttendanceInput = EventRef & {
     attendees: readonly {
         bookingId: string;
         attended: boolean | null;
@@ -658,7 +743,7 @@ export type PromoteBookingInput = {
     bookingId: string;
 };
 
-// @public (undocumented)
+// @public
 export type ProposedTime = {
     startTime: Date;
     endTime: Date;
@@ -686,10 +771,12 @@ export type RequestRescheduleInput<Time = When> = {
     eventId: string;
     answer: Answer;
     comment?: string | undefined;
-    proposedTime?: {
-        startTime: Time;
-        endTime?: Time | undefined;
-    } | undefined;
+    proposedTime?: TimeInput<Time> | undefined;
+};
+
+// @public (undocumented)
+export type RescheduleBookingAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = BookingAnswer<Data, Fields> & {
+    overlaps: Overlap[];
 };
 
 // @public (undocumented)
@@ -720,6 +807,12 @@ export type Schedule = {
     createdAt: Date;
 };
 
+// @public (undocumented)
+export type ScheduleAnswer = {
+    schedule: Schedule;
+    canManage: boolean;
+};
+
 // @public
 export type ScheduledEvent<Data = unknown, AdditionalFields = unknown> = EventRecord<Data> & {
     status: EventStatus;
@@ -729,91 +822,47 @@ export type ScheduledEvent<Data = unknown, AdditionalFields = unknown> = EventRe
 };
 
 // @public
+export type ScheduleRef = {
+    scheduleId: string;
+};
+
+// @public
 export function scheduling<TypeData extends MaybeSchema = undefined, Data extends MaybeSchema = undefined, Fields extends MaybeSchema = undefined>(options?: SchedulingOptions<TypeData, Data, Fields>): SchedulingFeature<NoInfer<TypeData>, NoInfer<Data>, NoInfer<Fields>>;
 
 // @public (undocumented)
 export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data extends MaybeSchema = MaybeSchema, Fields extends MaybeSchema = MaybeSchema> = {
-    listEventTypes: Call<ListEventTypesInput | undefined, {
-        eventTypes: (EventType<DataOf<TypeData>> & {
-            viewer: Viewer;
-        })[];
-        canCreate: boolean;
-        cursor: string | null;
-    }>;
+    listEventTypes: Call<ListEventTypesInput | undefined, EventTypePage<TypeData>>;
     createEventType: Call<CreateEventTypeInput<DataInput<TypeData, "data">>, {
         eventType: EventType<DataOf<TypeData>>;
     }>;
-    getEventType: Call<{
-        eventTypeId: string;
-    }, EventTypeAnswer<TypeData>>;
+    getEventType: Call<EventTypeRef, EventTypeAnswer<TypeData>>;
     updateEventType: Call<UpdateEventTypeInput<DataInput<TypeData, "data">>, EventTypeAnswer<TypeData>>;
     getAvailability: Call<GetAvailabilityInput, {
         slots: Slot[];
     }>;
-    listEvents: Call<ListEventsInput<Data> | undefined, {
-        events: (ScheduledEvent<DataOf<Data>, DataOf<Fields>> & {
-            viewer: Viewer;
-        })[];
-        canCreate: boolean;
-        cursor: string | null;
-    }>;
-    createEvent: Call<CreateEventInput<DataInput<Data, "data">>, EventAnswer<Data, Fields> & {
-        seriesId: string | null;
-        overlaps: Overlap[];
-    }>;
-    getEvent: Call<{
-        eventId: string;
-    }, EventAnswer<Data, Fields>>;
-    updateEvent: Call<UpdateEventInput<DataInput<Data, "data">>, EventAnswer<Data, Fields> & {
-        overlaps: Overlap[];
-    }>;
-    cancelEvent: Call<{
-        eventId: string;
-        reason?: string | undefined;
-    }, EventAnswer<Data, Fields>>;
+    listEvents: Call<ListEventsInput<Data> | undefined, EventPage<Data, Fields>>;
+    createEvent: Call<CreateEventInput<DataInput<Data, "data">>, CreateEventAnswer<Data, Fields>>;
+    getEvent: Call<EventRef, EventAnswer<Data, Fields>>;
+    updateEvent: Call<UpdateEventInput<DataInput<Data, "data">>, UpdateEventAnswer<Data, Fields>>;
+    cancelEvent: Call<CancelEventInput, EventAnswer<Data, Fields>>;
     invite: Call<InviteInput, InviteAnswer<Fields>>;
     listAttendees: Call<ListAttendeesInput, AttendeePage<DataOf<Fields>>>;
     markAttendance: Call<MarkAttendanceInput, {
         attendees: Attendee<DataOf<Fields>>[];
     }>;
-    listSeries: Call<ListSeriesInput<Data> | undefined, {
-        series: (EventSeries<DataOf<Data>> & {
-            viewer: Viewer;
-        })[];
-        cursor: string | null;
-    }>;
-    getSeries: Call<{
-        seriesId: string;
-    }, SeriesAnswer<Data>>;
-    updateSeries: Call<UpdateSeriesInput<DataInput<Data, "data">>, SeriesAnswer<Data> & {
-        overlaps: Overlap[];
-    }>;
+    listSeries: Call<ListSeriesInput<Data> | undefined, SeriesPage<Data>>;
+    getSeries: Call<SeriesRef, SeriesAnswer<Data>>;
+    updateSeries: Call<UpdateSeriesInput<DataInput<Data, "data">>, UpdateSeriesAnswer<Data>>;
     cancelSeries: Call<CancelSeriesInput, SeriesAnswer<Data>>;
     inviteToSeries: Call<InviteToSeriesInput, InviteAnswer<Fields>>;
     listSeriesAttendees: Call<ListSeriesAttendeesInput, SeriesAttendeePage<DataOf<Fields>>>;
-    addSeriesAttendees: Call<AddSeriesAttendeesInput<DataInput<Fields, "additionalFields">>, {
-        bookings: Booking<DataOf<Fields>>[];
-        alreadyIn: AddedPerson[];
-        noRoom: AddedPerson[];
-    }>;
-    listBookings: Call<ListBookingsInput<Data, Fields> | undefined, {
-        bookings: BookingAnswer<Data, Fields>[];
-        cursor: string | null;
-    }>;
-    book: Call<BookInput<DataInput<Fields, "additionalFields">>, {
-        booking: Booking<DataOf<Fields>>;
-        events: BookingEvent<DataOf<Data>>[];
-        key: string | null;
-        overlaps: Overlap[];
-    }>;
+    addSeriesAttendees: Call<AddSeriesAttendeesInput<DataInput<Fields, "additionalFields">>, AddSeriesAttendeesAnswer<Fields>>;
+    listBookings: Call<ListBookingsInput<Data, Fields> | undefined, BookingPage<Data, Fields>>;
+    book: Call<BookInput<DataInput<Fields, "additionalFields">>, BookAnswer<Data, Fields>>;
     getBooking: Call<BookingRef, BookingAnswer<Data, Fields>>;
-    updateBooking: Call<UpdateBookingInput<DataInput<Fields, "additionalFields">>, BookingAnswer<Data, Fields> & {
-        key?: string;
-    }>;
+    updateBooking: Call<UpdateBookingInput<DataInput<Fields, "additionalFields">>, UpdateBookingAnswer<Data, Fields>>;
     cancelBooking: Call<CancelBookingInput, BookingAnswer<Data, Fields>>;
-    rescheduleBooking: Call<RescheduleBookingInput, BookingAnswer<Data, Fields> & {
-        overlaps: Overlap[];
-    }>;
+    rescheduleBooking: Call<RescheduleBookingInput, RescheduleBookingAnswer<Data, Fields>>;
     requestReschedule: Call<RequestRescheduleInput, BookingAnswer<Data, Fields>>;
     cancelBookingEvent: Call<CancelBookingEventInput, BookingAnswer<Data, Fields>>;
     answerBookingEvent: Call<AnswerBookingEventInput, BookingAnswer<Data, Fields>>;
@@ -821,27 +870,15 @@ export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data ext
     answerRequest: Call<AnswerRequestInput, BookingAnswer<Data, Fields>>;
     promoteBooking: Call<PromoteBookingInput, BookingAnswer<Data, Fields>>;
     promoteBookingEvent: Call<PromoteBookingEventInput, BookingAnswer<Data, Fields>>;
-    listSchedules: Call<{
-        userId?: string | undefined;
-    } | undefined, {
-        schedules: Schedule[];
-        canManage: boolean;
-    }>;
+    listSchedules: Call<ListSchedulesInput | undefined, ListSchedulesAnswer>;
     createSchedule: Call<CreateScheduleInput, {
         schedule: Schedule;
     }>;
-    getSchedule: Call<{
-        scheduleId: string;
-    }, {
-        schedule: Schedule;
-        canManage: boolean;
-    }>;
+    getSchedule: Call<ScheduleRef, ScheduleAnswer>;
     updateSchedule: Call<UpdateScheduleInput, {
         schedule: Schedule;
     }>;
-    deleteSchedule: Call<{
-        scheduleId: string;
-    }, void>;
+    deleteSchedule: Call<ScheduleRef, void>;
     createResource: Call<CreateResourceInput | undefined, {
         resource: Resource;
     }>;
@@ -1002,6 +1039,12 @@ export const schedulingSubjectTypes: {
 export type Seen<Filter> = boolean | Filter | readonly Filter[];
 
 // @public (undocumented)
+export type SeriesAnswer<Data extends MaybeSchema> = {
+    series: EventSeries<DataOf<Data>>;
+    viewer: Viewer;
+};
+
+// @public (undocumented)
 export type SeriesAttendeeCounts = Pick<AttendeeCounts, "status" | "answer">;
 
 // @public (undocumented)
@@ -1009,6 +1052,19 @@ export type SeriesAttendeePage<AdditionalFields = unknown> = {
     attendees: Attendee<AdditionalFields>[];
     counts: SeriesAttendeeCounts | null;
     cursor: string | null;
+};
+
+// @public (undocumented)
+export type SeriesPage<Data extends MaybeSchema> = {
+    series: (EventSeries<DataOf<Data>> & {
+        viewer: Viewer;
+    })[];
+    cursor: string | null;
+};
+
+// @public
+export type SeriesRef = {
+    seriesId: string;
 };
 
 // @public
@@ -1071,6 +1127,11 @@ export type SlotDay<Slot> = {
 };
 
 // @public (undocumented)
+export type UpdateBookingAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = BookingAnswer<Data, Fields> & {
+    key?: string;
+};
+
+// @public (undocumented)
 export type UpdateBookingInput<Fields = {
     additionalFields?: Record<string, unknown>;
 }> = BookingRef & {
@@ -1080,10 +1141,14 @@ export type UpdateBookingInput<Fields = {
 } & Partial<Fields>;
 
 // @public (undocumented)
+export type UpdateEventAnswer<Data extends MaybeSchema, Fields extends MaybeSchema> = EventAnswer<Data, Fields> & {
+    overlaps: Overlap[];
+};
+
+// @public (undocumented)
 export type UpdateEventInput<Data = {
     data?: Record<string, unknown>;
-}, Time = When> = {
-    eventId: string;
+}, Time = When> = EventRef & {
     status?: "scheduled" | undefined;
     reason?: string | undefined;
 } & Partial<EventInput<Time> & Data>;
@@ -1091,8 +1156,7 @@ export type UpdateEventInput<Data = {
 // @public (undocumented)
 export type UpdateEventTypeInput<Data = {
     data?: Record<string, unknown>;
-}, Time = When> = {
-    eventTypeId: string;
+}, Time = When> = EventTypeRef & {
     isArchived?: boolean | undefined;
 } & Partial<EventTypeInput<Time> & Data>;
 
@@ -1103,15 +1167,17 @@ export type UpdateResourceInput = {
 };
 
 // @public
-export type UpdateScheduleInput = {
-    scheduleId: string;
-} & Partial<Omit<PersonScheduleInput, "userId" | "orgId">>;
+export type UpdateScheduleInput = ScheduleRef & Partial<Omit<PersonScheduleInput, "userId" | "orgId">>;
+
+// @public (undocumented)
+export type UpdateSeriesAnswer<Data extends MaybeSchema> = SeriesAnswer<Data> & {
+    overlaps: Overlap[];
+};
 
 // @public (undocumented)
 export type UpdateSeriesInput<Data = {
     data?: Record<string, unknown>;
-}, Time = When> = {
-    seriesId: string;
+}, Time = When> = SeriesRef & {
     fromEventId?: string | undefined;
     recurrence?: string | undefined;
     reason?: string | undefined;
@@ -1154,12 +1220,8 @@ export type When = Date | string;
 
 // Warnings were encountered during analysis:
 //
-// dist/calls.d.ts:34:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:45:5 - (ae-forgotten-export) The symbol "EventTypeAnswer" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:60:5 - (ae-forgotten-export) The symbol "EventAnswer" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:76:5 - (ae-forgotten-export) The symbol "InviteAnswer" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:87:5 - (ae-forgotten-export) The symbol "SeriesAnswer" needs to be exported by the entry point index.d.ts
-// dist/calls.d.ts:105:9 - (ae-forgotten-export) The symbol "BookingAnswer" needs to be exported by the entry point index.d.ts
+// dist/callInputs.d.ts:359:5 - (ae-forgotten-export) The symbol "TimeInput" needs to be exported by the entry point index.d.ts
+// dist/calls.d.ts:125:5 - (ae-forgotten-export) The symbol "Call" needs to be exported by the entry point index.d.ts
 // dist/groupByDay.d.ts:12:5 - (ae-forgotten-export) The symbol "Moment" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:33:5 - (ae-forgotten-export) The symbol "OrNew" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:112:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts

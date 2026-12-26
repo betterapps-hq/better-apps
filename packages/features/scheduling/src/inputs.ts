@@ -38,6 +38,11 @@ export const dataFilter = z.record(
 /** An `RRULE` value. What it says is checked where it's read. */
 const recurrence = z.string().trim().min(1).max(1000)
 
+/** Which organization something is for, when the app's own server says so. */
+const serverOrgId = id.nullish().meta({ serverOnly: true })
+// Their types come from the app's own schemas, which leave no room for a comment, so the spec's text is here.
+const data = z.unknown().optional().describe("The app's own data, as its schema takes it.")
+const additionalFields = z.unknown().optional().describe("What the app's own form asks, as its schema takes it.")
 const booking = { bookingId: id, key: z.string().max(200).optional() }
 const page = {
   cursor: z.string().max(500).optional(),
@@ -189,7 +194,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     opensAt: moment.nullish(),
     closesAt: moment.nullish(),
     isPaused: z.boolean().optional(),
-    data: z.unknown().optional()
+    data
   }
   const allowConflicts = z.boolean().optional()
   /** What an event is, for the call that makes one and the one that changes it. */
@@ -210,7 +215,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     timeZone: timeZone.optional(),
     opensAt: moment.nullish(),
     closesAt: moment.nullish(),
-    data: z.unknown().optional()
+    data
   }
   const reason = note.optional()
   const proposedTime = z.strictObject({ startTime: eventTime, endTime: eventTime.optional() }).optional()
@@ -224,7 +229,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     z.strictObject({ userId: id }),
     z.strictObject({ name: personName, email: email.optional() })
   ])
-  const added = { timeZone: timeZone.optional(), additionalFields: z.unknown().optional() }
+  const added = { timeZone: timeZone.optional(), additionalFields }
   // Nobody is picked yet when a page sends an empty list.
   const attendeeIds = z
     .array(id)
@@ -281,7 +286,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         ...schedule,
         isDefault: z.boolean().optional(),
         userId: id.nullish(),
-        orgId: id.nullish()
+        orgId: serverOrgId
       })
       .refine(({ userId, isDefault }) => userId === null || isDefault !== undefined, {
         message: "Say whether it's their default schedule.",
@@ -294,7 +299,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     updateSchedule: z.strictObject({ ...z.object(schedule).partial().shape, scheduleId: id }),
     listEventTypes: z.strictObject({ ...page, isArchived: z.boolean().optional(), orgId: id.optional() }).default({}),
     eventType: z.strictObject({ eventTypeId: id }),
-    createEventType: z.strictObject({ ...eventType, orgId: id.nullish() }),
+    createEventType: z.strictObject({ ...eventType, orgId: serverOrgId }),
     updateEventType: z.strictObject({
       ...z.object(eventType).partial().shape,
       eventTypeId: id,
@@ -368,7 +373,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         email: email.optional(),
         timeZone: timeZone.optional(),
         person: person.optional(),
-        additionalFields: z.unknown().optional(),
+        additionalFields,
         waitlist: z.boolean().optional(),
         allowConflicts,
         idempotencyKey: z.string().min(16, "Use a random key, such as a UUID.").max(200).optional()
@@ -409,7 +414,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       name: personName.optional(),
       email: email.optional(),
       timeZone: timeZone.optional(),
-      additionalFields: z.unknown().optional()
+      additionalFields
     }),
     rescheduleBooking: z
       .strictObject({
@@ -456,7 +461,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         .transform((dates) => [...new Set(dates)].sort())
         .optional(),
       bookedAsWhole: z.boolean().optional(),
-      orgId: id.nullish()
+      orgId: serverOrgId
     }),
     updateEvent: z.strictObject({
       ...z.object(event).partial().shape,
