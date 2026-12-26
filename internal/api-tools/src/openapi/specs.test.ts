@@ -11,11 +11,11 @@ afterAll(() => rmSync(folder, { recursive: true }))
 
 it("writes a spec for each feature, and finds one that's out of date or left over", () => {
   expect(writeSpecs({ root, folder, isUpdate: true })).toEqual([])
-  expect(writeSpecs({ root, folder, isUpdate: false })).toEqual([])
   const [name = ""] = readdirSync(folder)
   const path = join(folder, name)
   writeFileSync(path, readFileSync(path, "utf8").replace("3.1.1", "3.1.0"))
   writeFileSync(join(folder, "better-apps-gone.openapi.json"), "{}")
+  // Working the specs out takes a while, so one check covers both: every other spec is up to date.
   expect(writeSpecs({ root, folder, isUpdate: false })).toEqual([
     `api-reports/${name} is out of date.`,
     "Remove the obsolete spec after reviewing its deletion: api-reports/better-apps-gone.openapi.json"
