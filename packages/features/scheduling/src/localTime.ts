@@ -128,6 +128,16 @@ export function minutesOf(time: string): number | null {
 export const momentOfLocal = (text: string, timeZone: string): Date =>
   new Date(momentOf(text.slice(0, 10), minutesOf(text.slice(11, 16)) ?? 0, timeZone).time)
 
+/** A moment as ISO text, with its offset. Without one it would be another moment in each browser. */
+const momentPattern =
+  /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/
+
+/** The moment in ISO text, or `null` for anything else. A `Date` alone takes February 30 for March 2. */
+export function readMoment(text: string): Date | null {
+  const date = momentPattern.exec(text)?.[1]
+  return date !== undefined && isDate(date) ? new Date(text) : null
+}
+
 /** A local date and time without a zone, such as `2027-01-12T18:00`. */
 export const localTimePattern = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::00(?:\.0+)?)?$/
 

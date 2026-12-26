@@ -1,6 +1,6 @@
 import type { When } from "./callInputs.js"
 import { refuseInput } from "./errors.js"
-import { isDate, isInCalendar, isTimeZone, localTimePattern } from "./localTime.js"
+import { isDate, isInCalendar, isTimeZone, localTimePattern, readMoment } from "./localTime.js"
 import { readRepeat, readStart } from "./seriesStart.js"
 
 export type PreviewDatesInput = {
@@ -15,16 +15,12 @@ export type PreviewDatesInput = {
   limit?: number | undefined
 }
 
-/** A moment has its offset, so the browser's own time zone is never used for one that doesn't. */
-const momentPattern = /T.+(?:Z|[+-]\d{2}:\d{2})$/
-
 function startOf(startTime: When, timeZone: string): Date {
   if (typeof startTime === "string" && localTimePattern.test(startTime)) {
     return readStart(startTime, timeZone)
   }
-  const isMoment = startTime instanceof Date || momentPattern.test(startTime)
-  const moment = new Date(isMoment ? startTime : NaN)
-  return isInCalendar(moment)
+  const moment = startTime instanceof Date ? startTime : readMoment(startTime)
+  return moment && isInCalendar(moment)
     ? moment
     : refuseInput("Use a moment, or a local time such as 2027-01-12T18:00.", ["startTime"])
 }

@@ -67,8 +67,7 @@ describe("previewDates", () => {
     })
     expect(refusalOf({ timeZone: "London" }).issues).toMatchObject([{ path: ["timeZone"] }])
     expect(refusalOf({ excludedDates: ["25 December"] }).issues).toMatchObject([{ path: ["excludedDates"] }])
-    // The last one has no offset, so it would be another moment in each browser.
-    for (const startTime of ["", "2027-03-09", "2027-03-09T", "tomorrow", new Date(NaN), "2027-03-09T18:00:30"]) {
+    for (const startTime of ["tomorrow", "2027-02-30T18:00:00Z", new Date(NaN)]) {
       expect(refusalOf({ startTime }).issues).toMatchObject([{ path: ["startTime"] }])
     }
   })
@@ -95,7 +94,69 @@ function someRule({ pick, isLikely, below }: Chance, first: string): string {
   return [...days, ...(isLikely(0.4) ? [`INTERVAL=${1 + below(3)}`] : []), ...end].join(";")
 }
 
+/** The moments that `createEvent` and the preview both have to take, and what looks like one and isn't. */
+const written = [
+  "2027-03-09T18:00",
+  "2027-03-09T18:00:00",
+  "2027-03-09T18:00:00.000",
+  "2028-02-29T18:00",
+  "2027-02-29T18:00",
+  "2027-02-30T18:00",
+  "2027-03-09T24:00",
+  "2027-03-09T18:60",
+  "2027-03-09T18:00:30",
+  "2027-3-9T18:00",
+  "2027-03-09T18:00:00Z",
+  "2027-03-09T18:00:30.5Z",
+  "2027-03-09T18:00:00+05:30",
+  "2028-02-29T18:00:00Z",
+  "2027-02-29T18:00:00Z",
+  "2027-02-30T18:00:00Z",
+  "2027-04-31T18:00:00+02:00",
+  "2027-13-01T18:00:00Z",
+  "2027-03-09T24:00:00Z",
+  "2027-03-09T18:60:00Z",
+  "2027-03-09T18:00:60Z",
+  "2027-03-09T18:00:00+24:00",
+  "2027-03-09T18:00Z",
+  "2027-03-09T18:00:00z",
+  "2027-03-09t18:00:00Z",
+  "2027-03-09 18:00:00Z",
+  "2027-03-09T18:00:00+0530",
+  "2027-03-09T18:00:00+05",
+  "2027-03-09T18:00:00+05:3",
+  "2027-03-09T18Z",
+  "+002027-03-09T18:00:00Z",
+  "0020-03-09T18:00:00Z",
+  "9500-03-09T18:00:00Z",
+  "2027-03-09",
+  "20270309T180000Z",
+  " 2027-03-09T18:00:00Z",
+  "2027-03-09T18:00:00Z ",
+  "2027-03-09T18:00:00Z\n",
+  "Tue, 09 Mar 2027 18:00:00Z",
+  ""
+]
+
 describe("a preview", () => {
+  it.each(written)("reads %j as saving it does", async (startTime) => {
+    const { api, as } = setup()
+    const input = { recurrence: "FREQ=DAILY;COUNT=2", startTime, timeZone: "Europe/London" }
+    const saved = await api.createEvent({ title: "Epee", ...input }, as("maya")).then(
+      ({ event }) => event.startTime,
+      ({ code, issues }: SchedulingError) => ({ code, path: issues?.[0]?.path })
+    )
+    const previewed = () => {
+      try {
+        return previewDates(input)[0]
+      } catch (error) {
+        const { code, issues } = saidBy(error)
+        return { code, path: issues?.[0]?.path }
+      }
+    }
+    expect(previewed()).toEqual(saved)
+  })
+
   it("has the dates that the series gets, and refuses what can't be saved", { timeout: 120_000 }, async () => {
     const { first, seeds, tooRare } = seedsFor(400)
     const happened: Record<string, number> = {}
