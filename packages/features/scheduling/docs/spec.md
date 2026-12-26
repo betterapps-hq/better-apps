@@ -964,7 +964,7 @@ const dates = previewDates({
 - **It doesn't know who's free, what time it is now, or the app's own limits.** Those are checked when it's saved.
 - **For an appointment that repeats**, give it the event type's `recurrence`, the slot's `startTime`, the time zone of
   the host's schedule, and how many someone books as the `limit`.
-- It adds about 65 kB to a page after compression, which is what it takes to work out any rule. A page that doesn't use
+- It adds about 63 kB to a page after compression, which is what it takes to work out any rule. A page that doesn't use
   it loads none of that.
 
 ### Changing a series
