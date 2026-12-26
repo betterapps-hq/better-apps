@@ -531,7 +531,7 @@ async function makeDates(draft: Draft, slot: WantedSlot, { hosts, timeZone, date
     { hostIds: hosts.map(({ userId }) => userId), resourceIds: slot.resourceIds }
   )
   logSeries(draft, made.loaded.series, "created")
-  giveTurns(draft, hosts)
+  giveTurns(draft, made.dates, hosts)
   return made.dates
 }
 

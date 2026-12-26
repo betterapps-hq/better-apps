@@ -287,7 +287,7 @@ async function bookSlot(
           { hostIds: hosts.map(({ userId }) => userId), resourceIds }
         )
       // The ones who attend every time had a turn too, for when that changes.
-      giveTurns(draft, hosts)
+      giveTurns(draft, [event], hosts)
       // A host who books for someone else has agreed by doing that.
       const isRequest = event.event.settings.requiresConfirmation && !isForPerson
       const [placed] = placeBooker(draft, [{ loaded: event, isNew: hosts.length > 0, isRequest }], wanted)

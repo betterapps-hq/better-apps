@@ -209,11 +209,13 @@ erDiagram
   `userId` and no `orgId`. A location's has an `orgId` and no `userId`, and that's how the two are told apart. In an app
   without organizations, its `orgId` is empty text.
 - **`lastTurnAt` is when a host was last picked.** Round robin reads it for turns, `maxFairness` for who shows no slots,
-  and groups for their own turns. When a call is cancelled or goes to another host, it's set back to when the host got
-  the newest one they still have of that type, which is one lookup in `eventAttendee`. That happens right after the
-  cancellation is saved, so when two are cancelled at the same moment, neither goes back to the other. It's only saved
-  when it hasn't changed since it was read, so a booking at that moment still counts. An event type's
-  `availabilityMethod`, `hideHostEmail` and `showAttendees` are in its `settings`.
+  and groups for their own turns. It's the `createdAt` of their row in that event, to the millisecond. Everyone in a
+  booking gets the same moment, which is later than the last turn of each, also when servers' clocks differ. When a call
+  is cancelled or goes to another host, it's set back to when the host got the newest one they still have of that type,
+  which is one lookup in `eventAttendee`. That happens right after the cancellation is saved, so when two are cancelled
+  at the same moment, neither goes back to the other. It's only saved when it hasn't changed since it was read, so a
+  booking at that moment still counts. An event type's `availabilityMethod`, `hideHostEmail` and `showAttendees` are in
+  its `settings`.
 - **When a host asks to move a call, their `answer`, `comment` and proposed time are in their own `eventAttendee` row**,
   as an attendee's are in theirs. When a manager asks, they're in the first host's.
 - **`answeredAt` says which time an answer was about.** When an event moves, earlier answers are shown as

@@ -454,17 +454,31 @@ async function readTurns({ db }: Engine, eventTypeId: string, userIds: readonly 
   return found
 }
 
-type HasTurns = Pick<EventTypeHostRow, "id" | "lastTurnAt">
+type HasTurns = Pick<EventTypeHostRow, "id" | "userId" | "lastTurnAt">
 
 /**
- * Gives some hosts a turn. They each took a number in this change, so another one that gives them a turn is worked out
- * again. It's always later than their last one, so nobody who's taking that one back can miss this.
+ * Counts events of one type as a turn for some of their hosts. They each took a number in this change, so another one
+ * that gives them a turn is worked out again.
+ *
+ * All of them have it at one moment, which their rows in the events say as well. It's later than the last turn of each,
+ * also when that was given by a change that started after this one. So nobody who's taking that one back can miss this.
  */
-export function giveTurns(draft: Draft, rows: readonly HasTurns[]): void {
-  const { now } = draft.engine
+export function giveTurns(
+  draft: Draft,
+  events: readonly Pick<LoadedEvent, "hosts">[],
+  rows: readonly HasTurns[],
+  userIds: readonly string[] = rows.map(({ userId }) => userId)
+): void {
+  const turns = rows.map(({ lastTurnAt }) => (lastTurnAt?.getTime() ?? 0) + 1)
+  const turn = new Date(Math.max(draft.engine.now.getTime(), ...turns))
   for (const row of rows) {
-    const isLater = row.lastTurnAt === null || row.lastTurnAt < now
-    change(draft, eventTypeHostModel, row, { lastTurnAt: isLater ? now : new Date(row.lastTurnAt!.getTime() + 1) })
+    change(draft, eventTypeHostModel, row, { lastTurnAt: turn })
+  }
+  for (const host of events.flatMap(({ hosts }) => hosts)) {
+    const isAnother = host.createdAt.getTime() !== turn.getTime()
+    if (isAnother && host.userId !== null && userIds.includes(host.userId)) {
+      changePlace(draft, host, { createdAt: turn })
+    }
   }
 }
 
@@ -483,13 +497,8 @@ export async function giveTurnsFor(
   events: readonly Pick<LoadedEvent, "event" | "hosts">[],
   userIds: readonly string[]
 ): Promise<void> {
-  const { now } = draft.engine
-  for (const host of events.flatMap(({ hosts }) => hosts).filter(({ createdAt }) => createdAt < now)) {
-    if (host.userId !== null && userIds.includes(host.userId)) {
-      changePlace(draft, host, { createdAt: now })
-    }
-  }
-  giveTurns(draft, await readTurnRows(draft.engine, events[0]?.event.eventTypeId ?? null, userIds))
+  const rows = await readTurnRows(draft.engine, events[0]?.event.eventTypeId ?? null, userIds)
+  giveTurns(draft, events, rows, userIds)
 }
 
 /**
