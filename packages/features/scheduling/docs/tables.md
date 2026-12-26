@@ -420,11 +420,12 @@ Two people can pick the same time at the same moment. D1 has no transactions to 
   a change sets, whether they're picked, named, moved, swapped in, on a date that's added to a series, or on one that
   comes back, the people in `attendeeIds`, and a signed-in person who books or says yes. `book` looks at every host's
   day in one query, picks, reads the numbers of those it picked, and then their days again. If one is no longer free, it
-  starts over.
+  starts over. With up to four hosts it reads all their numbers first, and their days once.
 - **A host who's [booked over a conflict](spec.md#booking-over-a-conflict) takes a number too.** Only the check is left
   out, so anyone who books an open slot at that moment still sees it.
-- **Time that was only held, and is kept for longer, takes one too**, such as when a host says yes to a request. From
-  its `answerBy` on, others count on that time being free, so they have to notice when it isn't.
+- **Time that was only held, and is kept for longer, takes one too, in an event that goes on without them.** From its
+  `answerBy` on, others count on that time being free, so they have to notice when it isn't. A host's yes to a request
+  takes only the event's number: whoever counts on the time ends that event with it, which takes the same one.
 - **Other people's times change in one write, without a number**: attendees when a host moves an event or brings one
   back, and whoever gets a place from the waitlist. That can overlap something else of theirs, as signing up can. So
   moving an event of 1,000 doesn't need 1,000 reads.
