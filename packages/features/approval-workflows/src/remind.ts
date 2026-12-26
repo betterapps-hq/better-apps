@@ -5,7 +5,7 @@ import { inputs } from "./inputs.js"
 import { engineOf, type Context } from "./loadRun.js"
 import { loadStep, requireOpen } from "./respond.js"
 import { requireManager, runHook } from "./rules.js"
-import { logModel } from "./schema.js"
+import { logModel, type LogRow } from "./schema.js"
 import { eventStep, eventWaiting, note, tell, updateRun } from "./updateRun.js"
 import { viewRun, type RunAndViewer } from "./viewRuns.js"
 
@@ -19,22 +19,25 @@ export async function remind(config: Config, context: Context, input: { stepId: 
   await runHook(
     config.options.hooks?.before?.remind,
     { input, author: context.author, context, loaded, step },
-    inputs.remind
+    inputs.step
   )
   const { db, identity, now } = context
   await updateRun(engineOf(config, context), run.id, async (draft) => {
     const open = await requireOpen(draft, step.id)
-    const recent = await db.count({
+    const [last] = await db.findMany<LogRow>({
       model: logModel,
       where: [
         { field: "runId", value: run.id },
         { field: "stepId", value: open.id },
         { field: "type", value: "assignment.reminded" },
         { field: "createdAt", operator: "gt", value: new Date(now.getTime() - restMs) }
-      ]
+      ],
+      sortBy: { field: "createdAt", direction: "desc" },
+      limit: 1
     })
-    if (recent > 0) {
-      throw new WorkflowsError("CONFLICT", "They were reminded less than an hour ago.")
+    if (last) {
+      const retryAfter = Math.ceil((last.createdAt.getTime() + restMs - now.getTime()) / 1000)
+      throw new WorkflowsError("RATE_LIMITED", "They were reminded less than an hour ago.", { retryAfter })
     }
     const waiting = await findWaiting(identity, { ...draft, step: open })
     if (waiting.length === 0) {

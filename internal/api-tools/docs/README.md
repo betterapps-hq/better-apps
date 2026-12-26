@@ -16,8 +16,8 @@ checks. Missing prose remains visible as `(undocumented)` in API reports without
 as the API reports.
 
 - `features.ts` lists the features, each made with the least it needs and typed so that the app's choices stay open. To
-  add one, put its package there with its error class, which knows its codes and their statuses. A feature whose calls
-  don't have addresses yet is in `waiting`, and has no spec. A package that's in neither list fails the check.
+  add one, put its package there with its error class, which knows its codes and their statuses. A package without
+  calls, such as anchors, is in `withoutCalls`. A package that's in neither list fails the check.
 - `specs.ts` opens `features.ts` with the repository's own TypeScript, and writes or compares the files.
 - `document.ts` makes a feature's document. `inputReader.ts` reads what a call takes, from its schema and the comments
   on its type. `typeReader.ts` reads what a call returns, from its type.

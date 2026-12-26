@@ -11,6 +11,7 @@ import type { App } from "./appTypes"
 import { ErrorMessage } from "./components/ErrorMessage"
 import { NotFound } from "./components/NotFound"
 import { routeTree } from "./routeTree.gen"
+import { textsHttp } from "./text/textsHttp"
 
 export function getRouter() {
   // A client per router. The server makes a router for each request, so what one person sees never reaches another.
@@ -21,7 +22,8 @@ export function getRouter() {
       mentions: mentionsHttp,
       presence: presenceHttp,
       reactions: reactionsHttp,
-      shortLinks: shortLinksHttp
+      shortLinks: shortLinksHttp,
+      texts: textsHttp
     }
   })
   return createRouter({

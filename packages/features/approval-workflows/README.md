@@ -67,7 +67,7 @@ const { run } = await app.api.workflows.start(
 )
 
 // Whoever the open step is waiting on responds to that step, by the `id` a read gave them.
-await app.api.workflows.approve({ stepId }, { request })
+await app.api.workflows.respond({ stepId, decision: "approve" }, { request })
 
 // Before publishing.
 await app.api.workflows.requireApproval({ ...design, flow: "design-approval", version: "rev_8" })
@@ -88,6 +88,48 @@ Deadlines, reminders and approvals that run out need `app.deliverEvents()`
 **Workflows never do an app's work.** A step waits, and whoever it asks responds. For work that a program does, such as
 a payment or a release, it waits on a [check](docs/checks.md). So nothing here retries, polls or cancels a job.
 
+## Actions
+
+Paths start at `/api/apps/workflows`. Server code calls the same actions as `app.api.workflows.<action>`. The
+[OpenAPI file](../../../api-reports/better-apps-approval-workflows.openapi.json) has every field, answer and error.
+
+| Action                | Address                                                         | Returns                |
+| --------------------- | --------------------------------------------------------------- | ---------------------- |
+| `start`               | `POST /runs`                                                    | 201 `{ run, viewer }`  |
+| `startMany`           | `POST /run-batches`                                             | `{ batch, results }`   |
+| `preview`             | `POST /previews`                                                | `{ steps, state }`     |
+| `list`                | `GET /runs`                                                     | `{ runs, cursor }`     |
+| `listCheckRuns`       | `GET /checks/:check/runs`                                       | `{ runs, cursor }`     |
+| `get`                 | `GET /runs/:runId`                                              | `{ run, viewer }`      |
+| `getLatest`           | `GET /subjects/:subjectType/:subjectId/flows/:flow/runs/latest` | `{ run, viewer }`      |
+| `status`              | `GET /subjects/:subjectType/:subjectId/flows/:flow/status`      | `{ approved, latest }` |
+| `statusMany`          | `POST /status-queries`                                          | `{ statuses }`         |
+| `history`             | `GET /runs/:runId/history`                                      | `{ entries, cursor }`  |
+| `renew`               | `POST /runs/:runId/renewals`                                    | 201 `{ run, viewer }`  |
+| `extend`              | `PATCH /runs/:runId`                                            | `{ run, viewer }`      |
+| `cancel`              | `PUT /runs/:runId/cancellation`                                 | `{ run, viewer }`      |
+| `respond`             | `PUT /steps/:stepId/responses/me`                               | `{ run, viewer }`      |
+| `retract`             | `DELETE /steps/:stepId/responses/me`                            | `{ run, viewer }`      |
+| `approveMany`         | `POST /approval-batches`                                        | `{ results }`          |
+| `reassign`            | `POST /steps/:stepId/reassignments`                             | `{ run, viewer }`      |
+| `override`            | `POST /steps/:stepId/overrides`                                 | `{ run, viewer }`      |
+| `remind`              | `POST /steps/:stepId/reminders`                                 | `{ run, viewer }`      |
+| `inbox`               | `GET /inbox`                                                    | `{ items, cursor }`    |
+| `inboxCount`          | `GET /inbox-count`                                              | `{ count }`            |
+| `organizationHistory` | `GET /history`                                                  | `{ entries, cursor }`  |
+| `listFlows`           | `GET /flows`                                                    | `{ flows }`            |
+| `createFlow`          | `POST /flows`                                                   | 201 `{ flow }`         |
+| `getFlow`             | `GET /flows/:flow`                                              | `{ flow }`             |
+| `updateFlow`          | `PATCH /flows/:flow`                                            | `{ flow }`             |
+| `removeFlow`          | `DELETE /flows/:flow`                                           | 204, nothing           |
+
+- Programs that answer a check have [two addresses of their own](docs/checks.md#programs-outside-the-app).
+- Server only: `requireApproval`, `changed`, `moveSpot`, `respondForCheck`, `retractForCheck` and `respondUrl`, and
+  `removeSubject`, `moveSubject`, `removeUser`, `removePerson` and `removeOrganization` for upkeep.
+- Errors are `WorkflowsError`s. Those that only this feature has are `NOT_APPROVED`, from `requireApproval`, and
+  `REJECTED_BY_HOOK`. `CLOSED` says that a step, a run or an approval has ended, so trying again won't help. `CONFLICT`
+  says that something else is in the way for now.
+
 ## Starting a run
 
 `start({ subjectType, subjectId, flow, spot?, anchor?, version?, title?, data?, approvers? })` is for whoever `canStart`
@@ -101,9 +143,10 @@ allows, of those who can see the record by the app's own rules. **Without `canSt
   16 KB. Both are typed from the flow. A run keeps what the schema returns as JSON, so the app's code always sees a date
   as text. It also saves the `data` as it was given, with anything the schema leaves out, to
   [renew](#approvals-that-run-out) from.
-- `startMany({ runs })` starts up to 50 and returns a result for each. They share a `batch`, which their events carry.
-  When the app's own code fails for one, its result says `INTERNAL_ERROR`, the error goes to `onError`, and the others
-  still start.
+- `startMany({ runs })` starts up to 50 and returns a result for each, in the same order: `{ ok: true, run, viewer }`,
+  or `{ ok: false, error }` with the `code`, `message` and `issues` that `start` would have refused it with. They share
+  a `batch`, which their events carry. When the app's own code fails for one, its result says `INTERNAL_ERROR`, the
+  error goes to `onError`, and the others still start.
 - `preview` takes the same as `start` and returns the steps a run would go through, with who each would ask. It supposes
   that everyone approves, unless `responses` says otherwise, such as `[{ step: "reviews", decision: "changes" }]`. In a
   [`separate`](docs/flows.md#options) flow it leaves out anyone an earlier step couldn't be decided without. When any of
@@ -115,21 +158,24 @@ condition that guards money is safer reading the app's own record.
 
 ## Responding
 
-| Action           | Does                                                                     |
-| ---------------- | ------------------------------------------------------------------------ |
-| `approve`        | Counts toward every requirement the person is in                         |
-| `reject`         | Ends the step, or counts as a vote against                               |
-| `requestChanges` | Ends the step and sends the run back, to whoever started it by default   |
-| `abstain`        | Takes them out of the step                                               |
-| `retract`        | Takes back their response, until the step is decided                     |
-| `approveMany`    | Approves up to 50 steps, and says which couldn't be, as `startMany` does |
+`respond({ stepId, decision, note?, data? })` saves what someone says at a step that asks them:
 
-- **Each takes the `stepId` the person was shown**, with an optional `note` and `data`. A step has a new id each time it
-  opens and returns `CONFLICT` once it has ended, so nobody approves a new version from a page they left open.
-- The same response again changes nothing and succeeds. A different one returns `CONFLICT` until they `retract` the
-  first.
-- The response and what follows from it are saved together, so `approve` returns the run with its next step open.
-- `cancel({ id, note? })` ends a run with nothing decided. It's for the signed-in person who started it and for admins.
+| `decision` | Does                                                                   |
+| ---------- | ---------------------------------------------------------------------- |
+| `approve`  | Counts toward every requirement the person is in                       |
+| `reject`   | Ends the step, or counts as a vote against                             |
+| `changes`  | Ends the step and sends the run back, to whoever started it by default |
+| `abstain`  | Takes them out of the step                                             |
+
+- **It takes the `stepId` the person was shown.** A step has a new id each time it opens and returns `CLOSED` once it
+  has ended, so nobody approves a new version from a page they left open.
+- The same decision, `note` and `data` again change nothing and succeed, also after the step has ended, so a page can
+  send a response again when it never heard back. A different one returns `CONFLICT` until they `retract({ stepId })`
+  the first.
+- The response and what follows from it are saved together, so `respond` returns the run with its next step open.
+- `approveMany({ stepIds, note? })` approves up to 50 steps, and says which couldn't be, as `startMany` does.
+- `cancel({ runId, note? })` ends a run with nothing decided. It's for the signed-in person who started it and for
+  admins. The first one counts, and cancelling again changes nothing.
 
 ### People without an account
 
@@ -142,7 +188,9 @@ cookies of their own. They ask core who's [visiting](../../core/better-apps/docs
   allows one of their shares. Nobody can by default.
 - A guest can't respond, since nobody knows who they are.
 
-A call from someone who isn't signed in must include the `author` its page showed, from the read's `viewer.author`.
+A call from someone who isn't signed in must include the `author` its page showed: the read's `viewer.author`, as it was
+read. Over HTTP it's JSON in the `Shown-Author` header, as in
+`Shown-Author: {"type":"external","name":"Alex","id":"kX3vT9"}`.
 
 ## Spots in a record
 
@@ -169,10 +217,10 @@ await app.api.workflows.start(
   client at once. Whether a design is approved once all its frames are is the app's call.
 - **Without a `spot`, a call is about the whole record's own run.** Only `changed` differs: it reaches every run on the
   record.
-- **`anchor` only says where to draw it**, with the kinds from [`@better-apps/anchors`](../anchors/README.md). A run has
-  the `anchorKind`, `anchor` and `anchorVersion` that `useAnchorPosition` takes. The pin counts as made on the run's
-  `version`, unless the anchor has a `version` of its own.
-- `moveSpot({ id, anchor?, anchorVersion? })`, for server code, moves a pin and changes nothing else. `anchorVersion`
+- **`anchor` only says where to draw it**, with the kinds from [`@better-apps/anchors`](../anchors/README.md). A run
+  answers its `anchor` as `{ kind, value, version }`, or `null` without one, and `useAnchorPosition` takes the run. The
+  pin counts as made on the run's `version`, unless the anchor has a `version` of its own.
+- `moveSpot({ runId, anchor?, anchorVersion? })`, for server code, moves a pin and changes nothing else. `anchorVersion`
   alone says that it's still right for a new version, and `anchor: null` takes it away.
 - `list({ ...record, latest: true })` returns the latest run for each spot and flow.
 
@@ -201,14 +249,14 @@ await app.api.workflows.changed({ ...design, version: "rev_9" })
 A flow's `valid`, or `start({ validUntil })` from server code, gives an approval an end. It becomes `lapsed` at that
 moment, even before `run.lapsed` is delivered.
 
-- **`renew({ id })`** starts a run like one that was approved, for whoever `canStart` allows. Everyone is asked again,
-  and the old approval stands until the new run is decided or its time runs out.
+- **`renew({ runId })`** starts a run like one that was approved, for whoever `canStart` allows. Everyone is asked
+  again, and the old approval stands until the new run is decided or its time runs out.
   - The new run starts with the `data` the old one was given, which the flow's schema gets again as JSON. So a schema
     that takes a date must take it as text. `hooks.before.start` runs too, so an app that sets the `data` there sets it
     again.
   - Without `valid`, it lasts as long as `validUntil` gave the first run when that started.
-- **`extend({ id, validUntil })`** moves the end of an approval that hasn't run out, with nobody asked. It's for admins,
-  and a renewal doesn't keep the new end.
+- **`extend({ runId, validUntil })`** moves the end of an approval that hasn't run out, with nobody asked. It's for
+  admins, and a renewal doesn't keep the new end.
 - **An approval that a newer run has replaced runs out without an event.** A run replaces it by being decided for the
   same version, as a renewal is. A renewal can also be approved while `run.lapsed` is on its way, so ask `status` before
   undoing anything.
@@ -225,7 +273,7 @@ These are for the people `canManage` allows, and `list({ blocked: true })` has t
   everything it can. At a decided step that the run is stuck after, `to` sends it on, and leaving `to` out tries the
   usual way again. What was decided there stays.
 - **`remind({ stepId })`** emits `assignment.reminded` with whoever hasn't responded, at most once an hour.
-- **`cancel({ id, note? })`** ends a run with nothing decided.
+- **`cancel({ runId, note? })`** ends a run with nothing decided.
 
 The history says which admin did each of them.
 
@@ -245,19 +293,24 @@ changes nothing, so asking again doesn't take an approval away, and a rejection 
 
 ## Reading
 
-`get`, `list`, `inbox` and every write return each run as `{ run, viewer }`. The `run` is what the caller can see, or
-`null`. The `viewer` says who they'd respond as and whether they can start, respond or manage.
+Reads and writes return each run as `{ run, viewer }`. The `run` is what the caller can see. The `viewer` says who
+they'd respond as and whether they can start, respond or manage.
 
-- `get` takes a run's `id`, or a record and `flow` for its newest run.
+- `get({ runId })` reads one run.
+- `getLatest({ ...record, flow, spot? })` reads a record's newest run of a flow. The `run` is `null` when there's none
+  the caller can see, and the `viewer` still says whether they can start one. A flow this type of record can't have
+  returns `NOT_FOUND`.
 - `list` takes a record, or no record for admins and server code. `flow`, `spot`, `open`, `blocked` and `latest` narrow
-  it, and `check` lists what waits on a [check](docs/checks.md).
+  it.
+- `listCheckRuns({ check })` has the open runs that wait on a [check](docs/checks.md), for admins and server code.
 - `inbox` has what's waiting on the caller, the soonest deadline first, and `inboxCount` how much, up to 100. Server
   code that names a user as the `author` also passes `orgId`, the organization whose roles count, or `null` for none.
-- `history({ id })` pages through everything that happened to a run, the latest first.
+- `history({ runId })` pages through everything that happened to a run, the latest first.
 - `organizationHistory({ from?, to? })` does the same for all of an organization's runs, for admins, such as for an
   export. `from` is the first moment it includes, and `to` the first it leaves out.
 
-Over HTTP, dates are ISO strings. The hooks turn them back into dates.
+A moment, such as `from` or `validUntil`, is a `Date` or ISO text with a time and an offset, such as
+`2027-01-05T09:00:00Z`. Over HTTP, dates are always such text. The hooks turn them back into dates.
 
 | Who                                                             | Sees                                                                                 |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -274,6 +327,16 @@ Over HTTP, dates are ISO strings. The hooks turn them back into dates.
   sees its `data` can see it.
 
 ## In the browser
+
+The app's client needs `workflowsHttp`, the addresses of the calls:
+
+```ts
+import { workflowsHttp } from "@better-apps/approval-workflows/http"
+import { createBetterAppsClient } from "better-apps/client"
+import type { app } from "./better-apps.server"
+
+const client = createBetterAppsClient<typeof app>({ http: { workflows: workflowsHttp } })
+```
 
 `@better-apps/approval-workflows/react` has hooks, and no UI. The app makes them once, from its own type, so nothing
 from its configuration reaches the page:
@@ -352,13 +415,13 @@ const { preview } = useFlowPreview(client ? { ...design, flow: "design-approval"
 // An admin's list of what needs them.
 const { runs: stuck, reassign, override, remind, cancel } = useManagedRuns({ blocked: true })
 await reassign({ stepId: run.step.id, from: { userId: "user_7" }, to: { userId: "user_9" } })
-await cancel({ id: run.id, note: "Started twice." })
+await cancel({ runId: run.id, note: "Started twice." })
 
 // A page where admins make flows. `writeError.issues` says what's wrong with one that's refused.
 const { flows, get, create, update, writeError } = useOrganizationFlows()
 const flow = await get("two-lawyers")
 if (flow) {
-  await update({ key: flow.key, ifVersion: flow.version, definition: { ...flow.definition, name: "Legal" } })
+  await update({ flow: flow.key, ifVersion: flow.version, definition: { ...flow.definition, name: "Legal" } })
 }
 
 // Everything since a date. Keep the date the same between renders, or it never stops loading.
@@ -370,8 +433,9 @@ const { entries: thisYear } = useOrganizationHistory({ from: startOfYear })
   read before stays, unless the server says the viewer can't see it.
 - **A write returns `null` when it's refused**, with the reason in `writeError` until the hook's next one. Nothing
   throws.
-- **A response is about the step the page showed, from the person it showed.** It's refused when that step has ended, or
-  when someone else has signed in since. The hook then reads again.
+- **`approve`, `reject`, `requestChanges` and `abstain` each send `respond` with their decision**, for the step the page
+  showed and from the person it showed. It's refused when that step has ended, or when someone else has signed in since.
+  The hook then reads again.
 - **After a write, whatever it changed is read again**, and so is anything that comes back on screen. For everyone
   else's changes, call `refresh()`, or `createWorkflowsClient(client).refresh()` for all of it, such as from a live
   update. When a list is read again, the `useWorkflow` of each run in it is brought up to date too.
@@ -389,8 +453,8 @@ import { createWorkflowsClient } from "@better-apps/approval-workflows/client"
 
 const workflows = createWorkflowsClient<typeof app>(client)
 
-await workflows.load("get", { ...design, flow: "design-approval" })
-const { run } = workflows.find("get", { ...design, flow: "design-approval" })?.data ?? {}
+await workflows.load("getLatest", { ...design, flow: "design-approval" })
+const { run } = workflows.find("getLatest", { ...design, flow: "design-approval" })?.data ?? {}
 if (run?.step) {
   await workflows.write("approve", { stepId: run.step.id })
 }
@@ -425,8 +489,9 @@ hooks: {
 }
 ```
 
-A hook runs once for each call, after the access check. It can't change which record, run or step the call is about. A
-`WorkflowsError` keeps its code, and any other error becomes `REJECTED_BY_HOOK`. The start hook also runs for `preview`.
+`respond` has a hook for each decision instead: `approve`, `reject`, `requestChanges` and `abstain`. A hook runs once
+for each call, after the access check. It can't change which record, run or step the call is about. A `WorkflowsError`
+keeps its code, and any other error becomes `REJECTED_BY_HOOK`. The start hook also runs for `preview`.
 
 `groups`, `conditions` and `dueAt` can be asked again when two changes meet, so they mustn't change anything.
 

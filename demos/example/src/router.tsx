@@ -1,4 +1,5 @@
 import { createWorkflowsClient } from "@better-apps/approval-workflows/client"
+import { workflowsHttp } from "@better-apps/approval-workflows/http"
 import { attachmentsHttp } from "@better-apps/attachments/http"
 import { createCommentsClient } from "@better-apps/comments/client"
 import { commentsHttp } from "@better-apps/comments/http"
@@ -10,6 +11,7 @@ import { createRouter } from "@tanstack/react-router"
 import { createBetterAppsClient } from "better-apps/client"
 import type { App } from "./app-types"
 import { ErrorMessage, NotFound } from "./components"
+import { notesHttp } from "./notes-http"
 import { routeTree } from "./routeTree.gen"
 
 export function getRouter() {
@@ -20,8 +22,10 @@ export function getRouter() {
       attachments: attachmentsHttp,
       comments: commentsHttp,
       domains: domainsHttp,
+      notes: notesHttp,
       reactions: reactionsHttp,
-      shortLinks: shortLinksHttp
+      shortLinks: shortLinksHttp,
+      workflows: workflowsHttp
     }
   })
   const comments = createCommentsClient(client)

@@ -27,7 +27,12 @@ export type KnownNames = {
 }
 
 /** Something wrong with a flow, and the step it's about when there's one. */
-export type FlowProblem = { step: string | null; message: string }
+export type FlowProblem = {
+  /** The step's key. */
+  step: string | null
+  /** What's wrong, in words. */
+  message: string
+}
 
 export const flowLimits = { steps: 50, requirements: 10, people: 100, routeMax: 20 } as const
 

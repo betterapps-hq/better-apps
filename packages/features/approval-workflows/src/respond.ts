@@ -13,8 +13,9 @@ import { countStep } from "./countStep.js"
 import { isEndedByDeadline, isPastDue } from "./deadlines.js"
 import { WorkflowsError, refuseInput } from "./errors.js"
 import { keyOf } from "./flow.js"
+import { hashOf } from "./ids.js"
 import { inputs } from "./inputs.js"
-import { jsonBytes } from "./json.js"
+import { jsonBytes, sortedJson } from "./json.js"
 import { limits } from "./limits.js"
 import {
   askedAt,
@@ -28,7 +29,7 @@ import {
   type LoadedRun
 } from "./loadRun.js"
 import { oneOfMany, type OneOfMany } from "./oneOfMany.js"
-import type { ResponseInput } from "./options.js"
+import type { RespondInput } from "./options.js"
 import { addressesAmong, isSamePerson, isSomeone, nobody, partyColumns, partyOf, type Party } from "./people.js"
 import { runHook } from "./rules.js"
 import {
@@ -46,7 +47,8 @@ const hookNames = { approve: "approve", reject: "reject", changes: "requestChang
 
 type OpenRun = LoadedRun & { step: StepRow }
 
-export const stepEnded = () => new WorkflowsError("CONFLICT", "That step has ended. Look at what's happened since.")
+export const stepEnded = () => new WorkflowsError("CLOSED", "That step has ended. Look at what's happened since.")
+const alreadyResponded = () => new WorkflowsError("CONFLICT", "You've already responded. Take that back first.")
 
 /** The caller's response at a step, whether or not the step has ended. */
 async function findOwnResponse(context: Context, stepId: string, party: Party): Promise<ResponseRow | null> {
@@ -97,7 +99,7 @@ function newResponse(
   draft: Draft,
   step: StepRow,
   who: { party: Party } | { check: string },
-  said: Said,
+  { said, sentHash }: Answered,
   isVote: boolean
 ): ResponseRow {
   // A user's name and address come from the identity provider whenever they're shown.
@@ -114,6 +116,7 @@ function newResponse(
     note: said.note || null,
     data: said.data ?? null,
     private: isVote,
+    sentHash,
     createdAt: draft.engine.now,
     retractedAt: null
   }
@@ -130,15 +133,27 @@ function isPrivate({ plan }: Draft, step: StepRow, decision: Decision, rows: rea
 
 type Said = { decision: Decision; note?: string | undefined; data?: Record<string, unknown> | undefined }
 
+/** What someone says, once a hook has had its say, with the hash of what they sent. */
+export type Answered = { said: Said; sentHash: string }
+
+/**
+ * A hash of what someone sends, before a hook can change it, so a repeat of it is known. An empty note is the same as
+ * none, and so are the same facts in another order.
+ */
+export async function hashSent({ decision, note: said, data }: Said): Promise<string> {
+  return hashOf([decision, said ?? "", sortedJson(data ?? null)])
+}
+
 /** Adds a response to an open step, and does what follows from it. `rows` are the ones it answers. */
 export async function addResponse(
   draft: Draft,
   step: StepRow,
   who: { party: Party } | { check: string },
-  said: Said,
+  answered: Answered,
   rows: readonly AssignmentRow[]
 ): Promise<void> {
-  const response = newResponse(draft, step, who, said, isPrivate(draft, step, said.decision, rows))
+  const { decision } = answered.said
+  const response = newResponse(draft, step, who, answered, isPrivate(draft, step, decision, rows))
   draft.isPrivate = response.private
   draft.by = "party" in who ? who.party : nobody
   draft.newResponses.push(response)
@@ -148,7 +163,7 @@ export async function addResponse(
   if (!draft.isPrivate) {
     tell(draft, "response.recorded", { step: eventStep(draft, step), response: eventResponse(response) })
   }
-  if (said.decision === "changes") {
+  if (decision === "changes") {
     const { votes } = await countStep(draft.engine.identity, { ...draft, step })
     await decide(draft, step, { outcome: "changes", response, votes })
     return
@@ -201,18 +216,20 @@ export function requireSmall(data: Record<string, unknown> | undefined): void {
   }
 }
 
-export async function respondAs(
+/** Saves what the caller says at a step. The same again changes nothing, whenever it comes. */
+export async function respond(
   config: Config,
   context: Context,
-  decision: Decision,
-  input: ResponseInput & { author?: ShownAuthor | undefined }
+  input: RespondInput & { author?: ShownAuthor | undefined }
 ): Promise<RunAndViewer> {
+  const { author, decision, ...said } = input
+  const sentHash = await hashSent(input)
   const loaded = await loadStep(context, input.stepId)
   const { run, step } = loaded
   const caller = await identifyCaller(context, run)
-  await requireShownAuthor(context, caller, run, input.author)
+  await requireShownAuthor(context, caller, run, author)
   const given = await findOwnResponse(context, step.id, caller.party)
-  if (given?.decision === decision) {
+  if (given?.sentHash === sentHash) {
     return viewRun(config, context, run.id)
   }
   if (step.state !== "open" || run.stepId !== step.id) {
@@ -223,9 +240,8 @@ export async function respondAs(
   }
   await requireAsked(config, context, loaded, caller, decision)
   if (given) {
-    throw new WorkflowsError("CONFLICT", "You've already responded. Take that back first.")
+    throw alreadyResponded()
   }
-  const { author: _author, ...said } = input
   const changed = await runHook(
     config.options.hooks?.before?.[hookNames[decision]],
     { input: said, author: caller.author, context, loaded, step },
@@ -233,16 +249,16 @@ export async function respondAs(
   )
   requireSmall(changed.data)
   await updateRun({ ...engineOf(config, context), author: caller.author }, run.id, async (draft) => {
+    const now = await findOwnResponse(context, step.id, caller.party)
+    if (now?.sentHash === sentHash) {
+      return
+    }
     const open = await requireOpen(draft, step.id)
-    const now = await findOwnResponse(context, open.id, caller.party)
     if (now) {
-      if (now.decision === decision) {
-        return
-      }
-      throw new WorkflowsError("CONFLICT", "You've already responded. Take that back first.")
+      throw alreadyResponded()
     }
     const rows = await requireAsked(config, context, { ...draft, step: open }, caller, decision)
-    await addResponse(draft, open, { party: caller.party }, { ...changed, decision }, rows)
+    await addResponse(draft, open, { party: caller.party }, { said: { ...changed, decision }, sentHash }, rows)
   })
   return viewRun(config, context, run.id)
 }
@@ -258,7 +274,8 @@ async function wasAsked(context: Context, loaded: OpenRun, caller: Caller): Prom
   return (await rowsAsking(context, { ...loaded, assignments }, caller, roles)).length > 0
 }
 
-export async function retractAs(
+/** Takes the caller's response back, so an open step waits on them again. */
+export async function retract(
   config: Config,
   context: Context,
   input: { stepId: string; author?: ShownAuthor | undefined }
@@ -277,7 +294,7 @@ export async function retractAs(
   await runHook(
     config.options.hooks?.before?.retract,
     { input: { stepId: step.id }, author: caller.author, context, loaded, step },
-    inputs.retract
+    inputs.step
   )
   await updateRun({ ...engineOf(config, context), author: caller.author }, run.id, async (draft) => {
     const open = await requireOpen(draft, step.id)
@@ -327,13 +344,17 @@ export async function takeBack(draft: Draft, step: StepRow, response: ResponseRo
 export async function approveMany(
   config: Config,
   context: Context,
-  { stepIds, note: said, author }: { stepIds: readonly string[]; note?: string | undefined; author?: ShownAuthor }
+  {
+    stepIds,
+    note: said,
+    author
+  }: { stepIds: readonly string[]; note?: string | undefined; author?: ShownAuthor | undefined }
 ): Promise<{ results: ({ stepId: string } & OneOfMany<RunAndViewer>)[] }> {
   const results: ({ stepId: string } & OneOfMany<RunAndViewer>)[] = []
   // One after another, since several can be steps of one run's record and each writes a batch of its own.
   for (const stepId of new Set(stepIds)) {
     const result = await oneOfMany(context, async () =>
-      respondAs(config, context, "approve", { stepId, note: said, author })
+      respond(config, context, { stepId, decision: "approve", note: said, author })
     )
     results.push({ stepId, ...result })
   }

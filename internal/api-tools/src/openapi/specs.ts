@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 import type { BetterAppsError } from "better-apps"
 import { API, type Checker, type Type } from "typescript/sync"
 import { createDocument } from "./document.ts"
-import { features, waiting, withoutCalls } from "./features.ts"
+import { features, withoutCalls } from "./features.ts"
 import { optionsOf } from "./typeReader.ts"
 
 const suffix = ".openapi.json"
@@ -52,7 +52,7 @@ export function writeSpecs({ root, folder, isUpdate }: { root: string; folder: s
     .sort()
     .map((path) => JSON.parse(readFileSync(resolve(root, path), "utf8")) as { name: string; description: string })
   for (const { name } of packages) {
-    if (!Object.hasOwn(features, name) && !waiting.includes(name) && !withoutCalls.includes(name)) {
+    if (!Object.hasOwn(features, name) && !withoutCalls.includes(name)) {
       problems.push(`${name} has no OpenAPI spec. Add it to internal/api-tools/src/openapi/features.ts.`)
     }
   }

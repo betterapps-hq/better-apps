@@ -40,12 +40,12 @@ describe("removeSubject", () => {
     const kept = await api.start({ ...record, subjectId: "acme-shop" }, as("dana"))
     const before = await rowsIn(made)
     const { run } = await api.start(record, as("dana"))
-    await api.approve({ stepId: stepOf({ run }) }, as("lea"))
+    await api.respond({ decision: "approve", stepId: stepOf({ run }) }, as("lea"))
     await api.start({ ...record, spot: "hero" }, as("dana"))
     expect(await api.removeSubject(site)).toEqual({ done: true })
     expect(await rowsIn(made)).toEqual(before)
-    expect((await api.get(record, as("dana"))).run).toBeNull()
-    expect((await api.get({ id: kept.run.id }, as("dana"))).run?.state).toBe("running")
+    expect((await api.getLatest(record, as("dana"))).run).toBeNull()
+    expect((await api.get({ runId: kept.run.id }, as("dana"))).run?.state).toBe("running")
     expect(events("run.removed").map(({ data }) => data)).toMatchObject([{ run: site }, { run: site }])
     expect(events("subject.removed")).toMatchObject([{ data: site }])
     // Its deadlines find nothing to do.
@@ -71,8 +71,8 @@ describe("removeSubject", () => {
     ["removeUser", { userId: "lea" }],
     ["removePerson", { id: "sam@client.test" }]
   ])("can't be reached from a browser, like %s", async (action, input) => {
-    const { post, identity } = app()
-    expect((await post(action, input, identity.headers("ada"))).status).toBe(404)
+    const { send, identity } = app()
+    expect((await send(`POST /${action}`, input, identity.headers("ada"))).status).toBe(404)
   })
 
   it("refuses a kind of record the app doesn't have", async () => {
@@ -119,8 +119,8 @@ describe("moveSubject", () => {
   it("moves its runs to the new organization, and cancels the open one", async () => {
     const { api, as, events, after, moved, app: created } = app()
     const { run: old } = await api.start({ ...record, version: "v1" }, as("dana"))
-    await api.approve({ stepId: stepOf({ run: old }) }, as("lea"))
-    await api.approve({ stepId: stepOf(await api.get({ id: old.id }, as("mia"))) }, as("mia"))
+    await api.respond({ decision: "approve", stepId: stepOf({ run: old }) }, as("lea"))
+    await api.respond({ decision: "approve", stepId: stepOf(await api.get({ runId: old.id }, as("mia"))) }, as("mia"))
     await after(60)
     const { run: open } = await api.start({ ...record, version: "v2" }, as("dana"))
     moved.set(site.subjectId, "globex")
@@ -132,8 +132,8 @@ describe("moveSubject", () => {
     expect((await api.organizationHistory({ orgId: "globex" })).entries.map(({ type }) => type)).toContain("run.moved")
     // The approval stands, for the people who have the record now.
     expect((await api.status({ ...record, version: "v1" }, as("gus"))).approved).toBe(true)
-    expect((await api.get(record, as("gus"))).run).toMatchObject({ id: open.id, state: "cancelled" })
-    expect(await refusal(api.get({ id: old.id }, as("ada")))).toMatchObject({ code: "NOT_FOUND" })
+    expect((await api.getLatest(record, as("gus"))).run).toMatchObject({ id: open.id, state: "cancelled" })
+    expect(await refusal(api.get({ runId: old.id }, as("ada")))).toMatchObject({ code: "NOT_FOUND" })
     expect((await api.inbox(undefined, as("lea"))).items).toEqual([])
     await after(2 * day)
     expect(events("step.overdue")).toEqual([])
@@ -143,7 +143,7 @@ describe("moveSubject", () => {
     const { api, as, after, app: created } = app()
     for (const version of ["v1", "v2", "v3"]) {
       const { run } = await api.start({ ...record, version }, as("dana"))
-      await api.cancel({ id: run.id }, as("dana"))
+      await api.cancel({ runId: run.id }, as("dana"))
       await after(60)
     }
     await api.moveSubject(toGlobex)
@@ -167,7 +167,7 @@ describe("moveSubject", () => {
     const versions = ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]
     for (const version of versions) {
       const { run } = await api.start({ ...record, version }, as("dana"))
-      await api.cancel({ id: run.id }, as("dana"))
+      await api.cancel({ runId: run.id }, as("dana"))
     }
     await callsFor(async () => api.moveSubject(toGlobex))
     const rows = await created.db.findMany<{ version: string; latestKey: string | null }>({
@@ -198,20 +198,20 @@ describe("moveSubject", () => {
     })
     const { run: current } = await api.start(record, as("dana"))
     await api.moveSubject({ ...site, toOrgId: "acme" })
-    expect((await api.get(record, as("dana"))).run?.id).toBe(current.id)
-    expect((await api.get({ id: old.id }, as("dana"))).run?.state).toBe("cancelled")
+    expect((await api.getLatest(record, as("dana"))).run?.id).toBe(current.id)
+    expect((await api.get({ runId: old.id }, as("dana"))).run?.state).toBe("cancelled")
   })
 
   it("never lets an approval it brings outrank what the new organization has decided since", async () => {
     const { api, as, app: created } = app()
     for (let count = 0; count < 2; count += 1) {
       const { run } = await api.start({ ...record, version: "v1" }, as("dana"))
-      const next = await api.approve({ stepId: stepOf({ run }) }, as("lea"))
-      await api.approve({ stepId: stepOf(next) }, as("mia"))
+      const next = await api.respond({ decision: "approve", stepId: stepOf({ run }) }, as("lea"))
+      await api.respond({ decision: "approve", stepId: stepOf(next) }, as("mia"))
     }
     await created.db.updateMany({ model: runModel, where: [], update: { orgId: "elsewhere", latestKey: null } })
     const { run } = await api.start({ ...record, version: "v1" }, as("dana"))
-    await api.reject({ stepId: stepOf({ run }) }, as("lea"))
+    await api.respond({ decision: "reject", stepId: stepOf({ run }) }, as("lea"))
     await api.moveSubject({ ...site, toOrgId: "acme" })
     expect(await api.status({ ...record, version: "v1" })).toMatchObject({ approved: false, latest: { id: run.id } })
   })
@@ -231,6 +231,7 @@ describe("with comments", () => {
       events: { "comment.deleted": defineEvent(), "thread.deleted": defineEvent(), "thread.moved": defineEvent() },
       actions: {
         emit: defineAction({
+          serverOnly: true,
           handler: async ({ input, emit }) => {
             const { type, data } = input as { type: string; data: unknown }
             emit(type, data)

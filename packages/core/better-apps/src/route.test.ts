@@ -284,24 +284,27 @@ describe("routes", () => {
 
   it("may sit under basePath when they can't match an action's URL, beside the actions", async () => {
     const files = defineRoute({
-      path: "/api/apps/attachments/files/:fileId/:name",
+      path: "/api/apps/attachments/files/:fileId/content",
       method: "GET",
-      handler: ({ params }) => new Response(`${params.fileId} ${params.name}`)
+      handler: ({ params }) => new Response(`The bytes of ${params.fileId}`)
     })
     const upload = defineRoute({
-      path: "/api/apps/attachments/uploads/:fileId",
+      path: "/api/apps/attachments/files/:fileId/content",
       method: "PUT",
       handler: ({ params }) => new Response(params.fileId, { status: 201 })
     })
-    const ping = defineAction({ handler: () => "pong" })
-    const { app } = setup([defineFeature({ id: "attachments", routes: { files, upload }, actions: { ping } })])
-    expect(await (await app.handler(get("/api/apps/attachments/files/f-1/report.pdf"))).text()).toBe("f-1 report.pdf")
-    const uploaded = await app.handler(get("/api/apps/attachments/uploads/f-2", { method: "PUT", body: "data" }))
+    const list = defineAction({ handler: () => [] })
+    const attachments = defineFeature({
+      id: "attachments",
+      routes: { files, upload },
+      http: { list: { method: "GET", path: "/" } },
+      actions: { list }
+    })
+    const { app } = setup([attachments])
+    expect(await (await app.handler(get("/api/apps/attachments/files/f-1/content"))).text()).toBe("The bytes of f-1")
+    const uploaded = await app.handler(get("/api/apps/attachments/files/f-2/content", { method: "PUT", body: "data" }))
     expect([uploaded.status, await uploaded.text()]).toEqual([201, "f-2"])
-    const action = await app.handler(
-      get("/api/apps/attachments/ping", { method: "POST", headers: { "content-type": "application/json" } })
-    )
-    expect(await action.json()).toBe("pong")
+    expect(await (await app.handler(get("/api/apps/attachments"))).json()).toEqual([])
   })
 
   it("get the request body unread, whatever its type or size", async () => {
@@ -393,7 +396,7 @@ describe("routes", () => {
     const app = (path: string, basePath?: string) => {
       const notes = defineFeature({
         id: "notes",
-        http: { get: { method: "GET", path: "/notes/:id" } },
+        http: { get: { method: "GET", path: "/notes/:id" }, add: { method: "POST", path: "/drafts" } },
         actions: { get: defineAction({ handler: () => null }), add: defineAction({ handler: () => null }) }
       })
       return setup([defineFeature({ id: "links", routes: { open: route(path) } }), notes], basePath)
@@ -406,7 +409,7 @@ describe("routes", () => {
     expect(() => app("/api/apps/:feature")).not.toThrow()
     expect(() => app("/api/:x/:feature/:action")).toThrow('could match the address of the "notes" action "add"')
     expect(() => app("/api/apps/notes/notes/latest")).toThrow('could match the address of the "notes" action "get"')
-    expect(() => app("/notes/add", "/")).toThrow('The "links" route "open" could match the address')
+    expect(() => app("/notes/drafts", "/")).toThrow('The "links" route "open" could match the address')
     expect(() => app("/api/apps/links/open")).not.toThrow()
     expect(() =>
       setup([
