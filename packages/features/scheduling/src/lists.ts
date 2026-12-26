@@ -289,7 +289,10 @@ async function whereStatus(
   const inClass = (of: Where) => ofBooking(of, { anyOf: asWhole })
   if (isNamed) {
     const ways = [...ofDates, [inClass({ field: "seriesId", operator: "in", value: asList(seriesId) })]]
-    return { where: inSeries, anyWay: ways, isSplit: !status.includes("confirmed") }
+    // The series goes with each way then. Someone's own bookings are found by who they are, and not by the class.
+    return status.includes("confirmed")
+      ? { where: inSeries, anyWay: ways }
+      : { where: [], anyWay: ways.map((way) => [...inSeries, ...way]), isSplit: true }
   }
   const isInAny = inClass({ field: "seriesId", operator: "ne", value: null })
   // Nothing but the event says that it's cancelled, so for a whole organization that's no faster on its own.

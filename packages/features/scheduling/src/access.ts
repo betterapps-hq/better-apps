@@ -147,8 +147,15 @@ export function ownPlacesIn(
 /** What the lists are made of. */
 export type SeenRows = Exclude<FilteredRows, "eventType">
 
-/** Each way in which someone can see the events or series that hosts made in an organization, besides being in one. */
-async function waysToSeeOpen({ actor, config }: Engine, rows: "event" | "series", orgId: string): Promise<Where[][]> {
+/**
+ * Each way in which someone can see the events or series that hosts made in an organization, besides being in one, and
+ * whether they can see all of those.
+ */
+async function waysToSeeOpen(
+  { actor, config }: Engine,
+  rows: "event" | "series",
+  orgId: string
+): Promise<{ ways: Where[][]; isAll: boolean }> {
   const isInOrg = orgId !== "" && orgOf(actor) === orgId
   const rule = config.options.canView
   const seen = rule ? await rule({ actor, orgId: orgId || null, type: rows }) : isInOrg
@@ -156,11 +163,12 @@ async function waysToSeeOpen({ actor, config }: Engine, rows: "event" | "series"
     { field: "orgId", value: orgId },
     { field: "eventTypeId", value: null }
   ]
-  return [
+  const ways: Where[][] = [
     ...(seen === true ? [] : [[...byHost, { field: "settings", path: "isPublic", value: true }]]),
     ...(actor && orgId === "" ? [[...byHost, { field: "createdBy", value: actor.userId }]] : []),
     ...waysOf(seen, rows).map((where) => [...byHost, ...where])
   ]
+  return { ways, isAll: seen === true }
 }
 
 /**
@@ -214,8 +222,9 @@ type Looking = {
  * Each way in which the caller can see an event, a series, or someone's place: they host it, they're in it, or the
  * app's rules let them. What a booking made is only for the people in it, and whoever can see the booking. The answer
  * takes conditions on when the events start, which are the same for every way. It also takes conditions of which one
- * has to match: the ways that go through a whole organization are looked up once for each of those, since they'd read
- * all of its rows otherwise.
+ * has to match: the ways that go through a whole organization, or everyone in a class that's named, are looked up once
+ * for each of those, since they'd read all of its rows otherwise. Someone who can see everything there needs no other
+ * way to see it.
  */
 export async function waysToSee(
   engine: Engine,
@@ -229,20 +238,22 @@ export async function waysToSee(
     return (_starts, split = [[]]) => (isMine ? [] : split.map((part) => [...ofPlace, ofOrg(orgId ?? ""), ...part]))
   }
   const org = orgId ?? orgOf(actor)
-  const open = rows !== "place" && !isMine ? await waysToSeeOpen(engine, rows, org) : []
+  const open = rows !== "place" && !isMine ? await waysToSeeOpen(engine, rows, org) : { ways: [], isAll: true }
   if (!actor) {
-    return (starts = []) => open.map((where) => startingAt(rows, where, starts))
+    return (starts = []) => open.ways.map((where) => startingAt(rows, where, starts))
   }
   const isMember = (await membersAmong(engine, [actor.userId], org)).has(actor.userId)
-  const own = await ownPlaces(engine, orgId, isMember)
   const rule = config.options.canViewBooking
   const seen = !isMine && rule && org === orgOf(actor) ? await rule({ actor, orgId: org || null }) : false
-  const few = [
-    ...(isMember ? hostedRows(actor.userId, rows, { orgId: org, isMine }) : []),
-    ...own.map((matches) => rowsWith(matches, rows))
-  ]
+  const seesAll = seen === true && open.isAll
+  const hosted = isMember && !seesAll ? hostedRows(actor.userId, rows, { orgId: org, isMine }) : []
+  // Without an organization to look in, it's about their own places in any.
+  const own = seesAll && orgId !== undefined ? [] : await ownPlaces(engine, orgId, isMember)
   const waysWith = (split: readonly Where[][]) => [
-    ...few.map((where) => [...where, ...together(split)]),
+    ...(isNamed
+      ? hosted.flatMap((where) => split.map((part) => [...where, ...part]))
+      : hosted.map((where) => [...where, ...together(split)])),
+    ...own.map((matches) => [...rowsWith(matches, rows), ...together(split)]),
     ...waysOf(seen, rows).flatMap((where) =>
       split.map((part): Where[] => [
         ...ofPlace,
@@ -252,7 +263,7 @@ export async function waysToSee(
         ...part
       ])
     ),
-    ...open
+    ...open.ways
   ]
   return (starts = [], split = [[]]) => waysWith(split).map((where) => startingAt(rows, where, starts))
 }
