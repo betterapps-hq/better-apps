@@ -315,8 +315,8 @@ export const events = defineFeature({
 ## Routes
 
 Features serve public pages and endpoints from `app.handler` besides actions, such as a short link's redirect at
-`GET /s/:code` or a file upload at `PUT /api/apps/attachments/uploads/:fileId`. Each is declared with `defineRoute`
-under the feature's `routes`, keyed by name:
+`GET /s/:code` or a file upload at `PUT /api/apps/attachments/files/:fileId/content`. Each is declared with
+`defineRoute` under the feature's `routes`, keyed by name:
 
 ```ts
 const links = defineFeature({
@@ -346,7 +346,7 @@ const links = defineFeature({
 - `path` starts at the site's root. A segment starting with `:` matches any one segment and reaches the handler in
   `params`, decoded. A literal segment wins over a parameter, so `/s/new` is matched before `/s/:code`.
 - A route may sit under `basePath` when it can't match an action's address, such as
-  `GET /api/apps/attachments/files/:fileId/:name`. The app's catch-all route at the base path then serves it too.
+  `GET /api/apps/attachments/files/:fileId/content`. The app's catch-all route at the base path then serves it too.
 - The handler gets the `request` as it arrived, its body unread, so an upload can stream straight to storage. Actions'
   `maxBodySize` and JSON checks don't apply; a route checks what it accepts itself.
 - The response goes out as the handler returns it: streamed bodies, statuses such as 206 and 304, and headers.

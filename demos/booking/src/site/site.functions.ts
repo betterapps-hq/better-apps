@@ -86,9 +86,9 @@ export const getBookingPage = createServerFn({ method: "POST" })
     const [first] = events
     // Files are for people with a seat, and not for everyone waiting for one.
     const classId = events.find(({ status, eventTypeId }) => status === "confirmed" && eventTypeId === null)?.seriesId
-    const handouts = classId
+    const { files: handouts } = classId
       ? await app.api.attachments.listFiles({ subjectType: handoutsType, subjectIds: [classId] })
-      : {}
+      : { files: {} }
     const { eventType } = first?.eventTypeId
       ? await app.api.scheduling.getEventType({ eventTypeId: first.eventTypeId })
       : { eventType: null }

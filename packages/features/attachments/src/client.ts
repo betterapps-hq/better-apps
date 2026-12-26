@@ -4,6 +4,8 @@ import type { BetterApp } from "better-apps"
 import {
   BetterAppsClientError,
   createStore,
+  splitForAddress,
+  untilRemoved,
   type BetterAppsClient,
   type CallOptions,
   type Serialized,
@@ -13,12 +15,12 @@ import type { ClientAttachmentEvent } from "./feature.js"
 import { allowsType, cleanContentType } from "./files.js"
 import type { AttachmentsOptions, AttachmentsTypes, TypesOf, UploadTarget } from "./options.js"
 import type { AttachedFile, FileInfo } from "./present.js"
-import type { AttachmentSettings } from "./records.js"
+import type { AttachmentSettings, AttachResult, ListFilesResult } from "./records.js"
 import type { CompleteUploadResult, CreateUploadResult, UploadRequest } from "./uploads.js"
 
 export type { ClientAttachmentEvent } from "./feature.js"
 export type { AttachmentsOptions, AttachmentsTypes, TypesOf, UploadTarget } from "./options.js"
-export type { AttachedFile, FileInfo } from "./present.js"
+export type { AttachedFile, FileInfo, FileOwner } from "./present.js"
 export type { AttachmentSettings } from "./records.js"
 
 type AttachmentsFeatureOf<App> =
@@ -59,7 +61,7 @@ export interface Upload {
   id: string
   name: string
   contentType: string
-  /** Bytes. */
+  /** How many bytes it has. */
   size: number
   /** Bytes sent so far. */
   loaded: number
@@ -115,6 +117,18 @@ export interface AttachmentsClientOptions {
 /** Keys a record's files. */
 export function subjectKey(subjectType: string, subjectId: string): string {
   return JSON.stringify([subjectType, subjectId])
+}
+
+/**
+ * A file's `url` for downloading it rather than showing it, or for a preview of an image at a width in pixels, which an
+ * app with `previews` makes.
+ */
+export function fileUrl(url: string, { download, width }: { download?: boolean; width?: number }): string {
+  const query = new URLSearchParams({
+    ...(download === undefined ? {} : { download: String(download) }),
+    ...(width === undefined ? {} : { width: String(width) })
+  }).toString()
+  return query === "" ? url : `${url}${url.includes("?") ? "&" : "?"}${query}`
 }
 
 const empty: AttachmentsState = { subjects: {}, uploads: {}, settings: {} }
@@ -292,7 +306,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       setSubject(subjectKey(subjectType, id), (current) => ({ ...current, state: "loading", error: null }))
     }
     try {
-      const answer = await run<Record<string, Serialized<AttachedFile>[]>>("listFiles", { subjectType, subjectIds })
+      const { files } = await run<Serialized<ListFilesResult>>("listFiles", { subjectType, subjectIds })
       if (!current()) {
         return
       }
@@ -305,7 +319,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
         }
         setBase(
           key,
-          (answer[id] ?? []).map((file) => reviveFile<AttachedFile>(file))
+          (files[id] ?? []).map((file) => reviveFile<AttachedFile>(file))
         )
         refresh(key, () => ({ state: "ready", error: null }))
       }
@@ -322,17 +336,15 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     }
   }
 
-  /** Sends the loads asked for in this tick, 20 records a call per subject type. */
+  /** Sends the loads asked for in this tick, up to 20 records a call per subject type. */
   async function flush() {
     await Promise.resolve()
     flushing = null
     const batches = [...queued]
     queued.clear()
     await Promise.all(
-      batches.flatMap(([subjectType, waiting]) => {
-        const ids = [...waiting.keys()]
-        return Array.from({ length: Math.ceil(ids.length / pageSize) }, async (_, index) => {
-          const page = ids.slice(index * pageSize, (index + 1) * pageSize)
+      batches.flatMap(([subjectType, waiting]) =>
+        splitForAddress([...waiting.keys()], "subjectIds", pageSize).map(async (page) => {
           const settle = (outcome: "resolve" | "reject", error?: unknown) => {
             for (const id of page) {
               for (const waiter of waiting.get(id) ?? []) {
@@ -349,7 +361,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
             (error: unknown) => settle("reject", error)
           )
         })
-      })
+      )
     )
   }
 
@@ -409,11 +421,13 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   ): Promise<PreparedUpload> {
     const contentType = cleanContentType(file.type) ?? "application/octet-stream"
     checkLocally(target, contentType, file.size)
+    const { subjectType, subjectId } = target
+    const owner = "owner" in target ? target.owner : undefined
     // So an upload the previous person started never goes on as the next one's.
     const created = await (call(
       "attachments",
       "createUpload",
-      { ...target, name, contentType, size: file.size },
+      { subjectType, subjectId, owner, name, contentType, size: file.size },
       { signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal }
     ) as Promise<Serialized<CreateUploadResult>>)
     const upload = { ...created.upload, expiresAt: new Date(created.upload.expiresAt) }
@@ -436,11 +450,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     const completed = await (call("attachments", "completeUpload", { fileId: prepared.file.id }, { signal }) as Promise<
       Serialized<CompleteUploadResult>
     >)
-    if (current() && !completed.attachment && key !== null && subjectId !== undefined) {
-      // Finished by an earlier call whose answer was lost, so the answer has no place on the record, and it loads again.
-      bump(key)
-      await load(subjectType as Types["subjectType"], [subjectId]).catch(() => undefined)
-    } else if (current() && completed.attachment && key !== null && subjectId !== undefined) {
+    if (current() && completed.attachment && key !== null && subjectId !== undefined) {
       const changed = (versions.get(key) ?? 0) !== started
       bump(key)
       if (changed) {
@@ -534,7 +544,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       // A cancelled upload the server knows of is deleted, so its row and any bytes don't wait for the sweep.
       const fileId = store.getSnapshot().uploads[id]?.file?.id
       if (cancelled && fileId && current()) {
-        run("deleteFile", { fileId }).catch(() => undefined)
+        untilRemoved(run("deleteFile", { fileId })).catch(() => undefined)
       }
       throw cancelled ? aborted() : error
     } finally {
@@ -561,30 +571,33 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   }
 
   /** Puts drafts or files on their own on a record, then loads the record again. */
-  async function attach(subject: Subject<Types["subjectType"]>, fileIds: readonly string[]) {
-    const key = subjectKey(subject.subjectType, subject.subjectId)
+  async function attach({ subjectType, subjectId }: Subject<Types["subjectType"]>, fileIds: readonly string[]) {
+    const key = subjectKey(subjectType, subjectId)
     const current = scoped()
     bump(key)
     try {
-      const { files } = await run<{ files: Serialized<AttachedFile>[] }>("attach", { ...subject, fileIds })
+      const { files } = await run<Serialized<AttachResult>>("attach", { subjectType, subjectId, fileIds })
       return files.map((file) => reviveFile<AttachedFile>(file))
     } finally {
       if (current()) {
         bump(key)
-        await load(subject.subjectType, [subject.subjectId]).catch(() => undefined)
+        await load(subjectType, [subjectId]).catch(() => undefined)
       }
     }
   }
 
-  /** Takes a file off a record. It goes at once, and comes back when the server refuses. */
-  async function detach(subject: Subject<Types["subjectType"]>, fileId: string) {
-    const key = subjectKey(subject.subjectType, subject.subjectId)
+  /**
+   * Takes a file off a record. It goes at once, and comes back when the server refuses. One that was taken off already,
+   * such as in another tab, stays off.
+   */
+  async function detach({ subjectType, subjectId }: Subject<Types["subjectType"]>, fileId: string) {
+    const key = subjectKey(subjectType, subjectId)
     const current = scoped()
     const settled = (entry: SubjectFiles) => ({ pending: entry.pending.filter((id) => id !== fileId) })
     bump(key)
     refresh(key, (entry) => ({ pending: [...entry.pending, fileId] }))
     try {
-      await run("detach", { ...subject, fileId })
+      await untilRemoved(run("detach", { subjectType, subjectId, fileId }))
       if (current()) {
         setBase(
           key,
@@ -605,8 +618,8 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
   }
 
   /** Puts a record's files in a new order at once, and back when the server refuses. */
-  async function reorder(subject: Subject<Types["subjectType"]>, fileIds: readonly string[]) {
-    const key = subjectKey(subject.subjectType, subject.subjectId)
+  async function reorder({ subjectType, subjectId }: Subject<Types["subjectType"]>, fileIds: readonly string[]) {
+    const key = subjectKey(subjectType, subjectId)
     const current = scoped()
     reordering.set(key, { order: [...fileIds], count: (reordering.get(key)?.count ?? 0) + 1 })
     const settle = () => {
@@ -623,7 +636,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     const { signal } = controller
     const write = (reorderChains.get(key) ?? Promise.resolve())
       .catch(() => undefined)
-      .then(() => call("attachments", "reorder", { ...subject, fileIds }, { signal }))
+      .then(() => call("attachments", "reorder", { subjectType, subjectId, fileIds }, { signal }))
     reorderChains.set(key, write)
     try {
       await write
@@ -642,7 +655,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
         settle()
         bump(key)
         refresh(key)
-        await load(subject.subjectType, [subject.subjectId]).catch(() => undefined)
+        await load(subjectType, [subjectId]).catch(() => undefined)
       }
       throw error
     } finally {
@@ -652,10 +665,13 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
     }
   }
 
-  /** Deletes a file: a draft or upload of the caller's, or a file on its own, which comes off every record too. */
+  /**
+   * Deletes a file: a draft or upload of the caller's, or a file on its own, which comes off every record too. One
+   * that's gone already is done.
+   */
   async function deleteFile(fileId: string) {
     const current = scoped()
-    await run("deleteFile", { fileId })
+    await untilRemoved(run("deleteFile", { fileId }))
     if (!current()) {
       return
     }

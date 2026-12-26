@@ -26,7 +26,7 @@ export type AttachmentFile = {
   createdBy: string
   name: string
   contentType: string
-  /** Bytes. */
+  /** How many bytes it has. */
   size: number
   storageKey: string
   status: FileStatus

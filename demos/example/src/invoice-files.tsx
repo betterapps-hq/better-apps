@@ -1,4 +1,5 @@
 import {
+  fileUrl,
   useAttachments,
   useAttachmentsClient,
   useAttachmentSettings,
@@ -98,13 +99,6 @@ function limitsOf(settings: AttachmentSettings | null) {
   const size = `up to ${formatSize(settings.maxSize)} each`
   const sentence = `${kinds.charAt(0).toUpperCase()}${kinds.slice(1)}, ${size}`
   return settings.maxFiles === null ? `${sentence}.` : `${sentence}. No more than ${settings.maxFiles} files.`
-}
-
-/** A file's download address, asking for a download rather than a page. */
-function downloadUrl(url: string) {
-  const address = new URL(url, window.location.href)
-  address.searchParams.set("download", "1")
-  return address.href
 }
 
 /** A polite live region's text, and a function that says something in it. The same words twice are said twice. */
@@ -394,7 +388,7 @@ function FileCard({ file, index, count, canDelete, onMove, onDelete }: FileCardP
             <EllipsisIcon />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" style={{ width: "auto" }}>
-            <DropdownMenuItem onClick={() => file.url && window.location.assign(downloadUrl(file.url))}>
+            <DropdownMenuItem onClick={() => file.url && window.location.assign(fileUrl(file.url, { download: true }))}>
               <DownloadIcon />
               Download
             </DropdownMenuItem>

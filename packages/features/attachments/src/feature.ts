@@ -1,6 +1,7 @@
 import {
   defineAction,
   defineFeature,
+  defineRoute,
   type Actor,
   type BetterAppsEvent,
   type EventHandlers,
@@ -22,18 +23,20 @@ import {
 } from "./cleanup.js"
 import { limits, resolve, type Config } from "./config.js"
 import { attachmentEvents, type AttachmentsEventData } from "./events.js"
+import { attachmentsHttp } from "./http.js"
 import type {
   AttachInput,
   AttachmentsOptions,
   AttachmentSubject,
   CreateUploadInput,
   DetachInput,
+  FileInput,
   ListFilesInput,
   ListOwnFilesInput,
   ReorderInput,
+  SettingsInput,
   TypesOf
 } from "./options.js"
-import type { AttachedFile, FileInfo } from "./present.js"
 import {
   attach,
   deleteFile,
@@ -43,10 +46,14 @@ import {
   listFiles,
   listOwnFiles,
   reorder,
-  type AttachmentSettings
+  type AttachmentSettings,
+  type AttachResult,
+  type GetFileResult,
+  type ListFilesResult,
+  type ListOwnFilesResult
 } from "./records.js"
 import { filesById, type BulkStep } from "./removals.js"
-import { attachmentRoutes } from "./routes.js"
+import { download, upload } from "./routes.js"
 import { attachmentsSchema } from "./schema.js"
 import { completeUpload, createUpload, type CompleteUploadResult, type CreateUploadResult } from "./uploads.js"
 
@@ -67,10 +74,28 @@ export const fileSubjectType = "attachments.file"
 const subjectType = z.string().min(1).max(255)
 const subjectId = z.string().min(1).max(255)
 const fileId = z.string().min(1).max(255)
-const record = z.object({ subjectType, subjectId })
-const inputs = {
+const userId = z.string().min(1).max(255)
+const record = z.strictObject({ subjectType, subjectId })
+
+interface Inputs {
+  createUpload: z.ZodType<CreateUploadInput, CreateUploadInput>
+  file: z.ZodType<FileInput, FileInput>
+  attach: z.ZodType<AttachInput, AttachInput>
+  detach: z.ZodType<DetachInput, DetachInput>
+  reorder: z.ZodType<ReorderInput, ReorderInput>
+  listFiles: z.ZodType<ListFilesInput, ListFilesInput>
+  listOwnFiles: z.ZodType<ListOwnFilesInput, ListOwnFilesInput>
+  settings: z.ZodType<SettingsInput, SettingsInput>
+  record: z.ZodType<AttachmentSubject, AttachmentSubject>
+  moveSubject: z.ZodType<AttachmentSubject & { toOrgId: string | null }>
+  removeUser: z.ZodType<{ userId: string }>
+  moveUser: z.ZodType<{ userId: string; toUserId: string }>
+}
+
+const inputs: Inputs = {
+  // Its checks leave only the shapes of `UploadTarget`.
   createUpload: z
-    .object({
+    .strictObject({
       name: z.string().min(1).max(limits.nameLength),
       contentType: z.string().min(1).max(255),
       size: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
@@ -85,22 +110,22 @@ const inputs = {
     .refine((input) => input.owner === undefined || input.subjectType === undefined, {
       message: "Only files on their own have an owner.",
       path: ["owner"]
-    }),
-  file: z.object({ fileId }),
+    }) as z.ZodType<CreateUploadInput, CreateUploadInput>,
+  file: z.strictObject({ fileId }),
   attach: record.extend({ fileIds: z.array(fileId).min(1).max(limits.maxFilesLimit) }),
   detach: record.extend({ fileId }),
   reorder: record.extend({ fileIds: z.array(fileId).max(limits.maxFilesLimit) }),
-  listFiles: z.object({ subjectType, subjectIds: z.array(subjectId).max(limits.subjectsPerList) }),
-  listOwnFiles: z.object({
+  listFiles: z.strictObject({ subjectType, subjectIds: z.array(subjectId).max(limits.subjectsPerList) }),
+  listOwnFiles: z.strictObject({
     owner: z.enum(["user", "org"]),
     cursor: z.string().min(1).max(512).optional(),
     limit: z.number().int().min(1).max(limits.maxOwnFilesPerPage).optional()
   }),
-  settings: z.object({ subjectType: subjectType.optional() }),
+  settings: z.strictObject({ subjectType: subjectType.optional() }),
   record,
   moveSubject: record.extend({ toOrgId: z.string().max(255).nullable() }),
-  removeUser: z.object({ userId: z.string().min(1).max(255) }),
-  moveUser: z.object({ userId: z.string().min(1).max(255), toUserId: z.string().min(1).max(255) })
+  removeUser: z.strictObject({ userId }),
+  moveUser: z.strictObject({ userId, toUserId: userId })
 }
 
 /** Which records an event changed, for browsers: added, removed, reordered or changed in bulk. */
@@ -207,9 +232,12 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
     run: (config: Config, context: Context) => Promise<Output>
   ) => action<Input, Output, true>(schema, run, true)
   const comments = commentHandlers(config)
+  // Core answers `HEAD` with the download route.
+  const contentPath = `${config.path}/files/:fileId/content`
 
   return defineFeature({
     id: "attachments",
+    http: attachmentsHttp,
     schema: attachmentsSchema,
     events: attachmentEvents,
     subjects: { [fileSubjectType]: fileSubject() },
@@ -223,31 +251,191 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
           } satisfies EventHandlers<AttachmentsEventData>
         }
       : undefined,
-    routes: attachmentRoutes(config),
+    // Declared here, since a type loses its doc comments on its way through another file.
+    routes: {
+      /**
+       * Takes a file's bytes, in an app whose storage doesn't sign uploads.
+       *
+       * Send them as `createUpload`'s `upload` says, then call `completeUpload`. Sending them again before that
+       * replaces them.
+       * @throws INVALID_INPUT The content type isn't what `createUpload` was told, or fewer bytes arrived.
+       * @throws NOT_FOUND There's no such upload, its token is wrong, or it expired or is finished.
+       * @throws PAYLOAD_TOO_LARGE The body has more bytes than `createUpload` was told.
+       */
+      upload: defineRoute({
+        path: contentPath,
+        method: "PUT",
+        docs: {
+          params: { fileId: { description: "The file's id, from `createUpload`." } },
+          headers: { "Upload-Token": { description: "The token in `upload.headers`.", required: true } },
+          body: { type: "*/*", description: "The file, with the content type `createUpload` was told." },
+          answers: { 204: { description: "The bytes are stored." } }
+        },
+        handler: async (context) => upload(config, context)
+      }),
+      /**
+       * Downloads a file, or shows it in the browser when its type is safe to show.
+       *
+       * Use a file's `url`, which has `token` and `expires` when the app signs downloads. A signed address works for
+       * anyone until it expires. Without a signature, the caller has to be able to see the file.
+       * @throws INVALID_INPUT `download` or `width` isn't what it takes.
+       * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't see the file. Or a signed address stopped
+       * working.
+       * @throws NOT_FOUND The file doesn't exist, isn't uploaded yet, or the caller can't see it.
+       * @throws CONFLICT The stored bytes changed after the upload was checked.
+       */
+      download: defineRoute({
+        path: contentPath,
+        method: "GET",
+        docs: {
+          params: { fileId: { description: "The file's id." } },
+          query: {
+            token: { description: "The signature of a signed address." },
+            expires: {
+              description: "When a signed address stops working, in seconds since 1970.",
+              schema: z.number().int()
+            },
+            download: {
+              description: "Whether to save the file rather than show it. `false` by default.",
+              schema: z.boolean()
+            },
+            width: {
+              description:
+                "The width to show an image at, in pixels, rounded up to the next one the app makes previews at. Without previews, and for a file that isn't an image, the original comes back.",
+              schema: z.number().positive()
+            }
+          },
+          headers: {
+            Range: { description: "One range of bytes, such as `bytes=0-1023`. Previews ignore it." },
+            "If-None-Match": { description: "The `ETag` of the copy the browser has." }
+          },
+          answers: {
+            200: {
+              description: "The file, or an image's preview.",
+              headers: {
+                "Content-Disposition": "Whether to show or save it, with the file's name.",
+                ETag: "The version of the bytes."
+              },
+              body: { type: "*/*" }
+            },
+            206: {
+              description: "The range of bytes that was asked for.",
+              headers: {
+                "Content-Range": "Which bytes these are, and how many there are, such as `bytes 0-1023/4096`."
+              },
+              body: { type: "*/*" }
+            },
+            304: { description: "The browser's copy is up to date." },
+            416: {
+              description: "The range starts past the end of the file.",
+              headers: { "Content-Range": "How many bytes there are, such as `bytes */4096`." }
+            }
+          }
+        },
+        handler: async (context) => download(config, context)
+      })
+    },
     options,
     actions: {
+      /**
+       * Lists the files on several records of one kind at once, each record's in order.
+       * @throws INVALID_INPUT The app takes no files on that kind of record.
+       */
+      listFiles: action<ListFilesInput<Types["subjectType"]>, ListFilesResult>(inputs.listFiles, listFiles),
+      /**
+       * Lists files that are on their own, the caller's or their organization's, the newest first.
+       *
+       * They may be on records too. Files uploaded onto a record aren't in it.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws INVALID_INPUT The `cursor` isn't one this call answered.
+       */
+      listOwnFiles: action<ListOwnFilesInput, ListOwnFilesResult>(inputs.listOwnFiles, listOwnFiles),
+      /**
+       * Starts an upload: makes a `pending` file, and says where to send its bytes, how, and until when.
+       *
+       * With a `subjectId`, the file goes on that record once the upload is finished. With only a `subjectType`, it's a
+       * draft, which `attach` puts on a record later. With neither, it's a file on its own. After sending the bytes,
+       * call `completeUpload`.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller can't add files there.
+       * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
+       * @throws INVALID_INPUT The app doesn't take that type of file there, or files there at all, or the caller asks
+       * for an organization's file and has none.
+       * @throws PAYLOAD_TOO_LARGE The file is larger than files there can be. `getSettings` says how large, in
+       * `maxSize`.
+       * @throws LIMIT_EXCEEDED The caller has too many files uploading or waiting to be put on a record.
+       */
       createUpload: action<CreateUploadInput<Types["subjectType"]>, CreateUploadResult>(
         inputs.createUpload,
         createUpload
       ),
-      completeUpload: action<{ fileId: string }, CompleteUploadResult>(inputs.file, completeUpload),
-      attach: action<AttachInput<Types["subjectType"]>, { files: AttachedFile[] }>(inputs.attach, attach),
-      detach: action<DetachInput<Types["subjectType"]>, { removed: boolean }>(inputs.detach, detach),
+      /**
+       * Finishes an upload once its bytes have arrived: checks them, makes the file `ready`, and puts it on the record
+       * it was started for.
+       *
+       * Finishing it again answers the same. An upload its record no longer takes is deleted.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller can no longer add files to the record.
+       * @throws NOT_FOUND There's no such upload, it isn't the caller's, or it expired. Or its record is gone, or the
+       * caller can no longer see it.
+       * @throws CONFLICT The bytes haven't arrived. Send them, then finish it again.
+       * @throws INVALID_INPUT The bytes that arrived don't have the size or content type the upload said. Send them
+       * again.
+       * @throws LIMIT_EXCEEDED The record has as many files as it can.
+       */
+      completeUpload: action<FileInput, CompleteUploadResult>(inputs.file, completeUpload),
+      /**
+       * Reads a file, with the address to download it from.
+       * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't see the file.
+       * @throws NOT_FOUND The file doesn't exist, or the caller can't see it.
+       */
+      getFile: action<FileInput, GetFileResult>(inputs.file, getFile),
+      /**
+       * Deletes a draft, an unfinished upload or a file on its own, which comes off every record it's on.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The file is someone else's, or the caller can't delete their organization's files.
+       * @throws NOT_FOUND The file doesn't exist, or the caller can't see it.
+       * @throws CONFLICT A record keeps the file. Remove it from the record with `detach` instead.
+       */
+      deleteFile: action<FileInput, void>(inputs.file, deleteFile),
+      /**
+       * Puts drafts, and files on their own, on a record after its files.
+       *
+       * Files that are on it already stay where they are.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller can't add files to the record.
+       * @throws NOT_FOUND The record or a file doesn't exist, or the caller can't see it.
+       * @throws INVALID_INPUT The app takes no files on that kind of record, the record doesn't take that type of file, or a
+       * file is on another record or can't go on records in this organization.
+       * @throws PAYLOAD_TOO_LARGE A file is larger than files there can be. `getSettings` says how large, in `maxSize`.
+       * @throws CONFLICT A draft expired, or was put on another record meanwhile.
+       * @throws LIMIT_EXCEEDED The record can't hold that many files.
+       */
+      attach: action<AttachInput<Types["subjectType"]>, AttachResult>(inputs.attach, attach),
+      /**
+       * Takes a file off a record. The file is deleted too, unless it's one kept on its own.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller can't remove files from the record, or can't remove other people's.
+       * @throws NOT_FOUND The file isn't on the record, or the record doesn't exist, or the caller can't see it.
+       * @throws INVALID_INPUT The app takes no files on that kind of record.
+       */
+      detach: action<DetachInput<Types["subjectType"]>, void>(inputs.detach, detach),
+      /**
+       * Puts a record's files in another order.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws FORBIDDEN The caller can't add files to the record, so can't reorder them either.
+       * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
+       * @throws INVALID_INPUT The app takes no files on that kind of record.
+       * @throws CONFLICT `fileIds` doesn't name every file on the record, such as after one was added. List them again.
+       */
       reorder: action<ReorderInput<Types["subjectType"]>, void>(inputs.reorder, reorder),
-      deleteFile: action<{ fileId: string }, { deleted: boolean }>(inputs.file, deleteFile),
-      listFiles: action<ListFilesInput<Types["subjectType"]>, Record<string, AttachedFile[]>>(
-        inputs.listFiles,
-        listFiles
-      ),
-      getFile: action<{ fileId: string }, FileInfo>(inputs.file, getFile),
-      listOwnFiles: action<ListOwnFilesInput, { files: FileInfo[]; cursor: string | null }>(
-        inputs.listOwnFiles,
-        listOwnFiles
-      ),
-      getSettings: action<{ subjectType?: Types["subjectType"] | undefined }, AttachmentSettings>(
-        inputs.settings,
-        getSettings
-      ),
+      /**
+       * Reads which types of files a record of one kind takes, how large they can be, and how many it holds.
+       *
+       * Without a `subjectType`, it answers for files on their own.
+       * @throws INVALID_INPUT The app takes no files on that kind of record, or none on their own.
+       */
+      getSettings: action<SettingsInput<Types["subjectType"]>, AttachmentSettings>(inputs.settings, getSettings),
       sweep: serverAction<void, SweepResult>(null, async (config, context) => sweep(config, context)),
       removeSubject: serverAction<AttachmentSubject<Types["subjectType"]>, { removed: number } & BulkStep>(
         inputs.record,
