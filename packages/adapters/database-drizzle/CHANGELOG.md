@@ -1,8 +1,18 @@
 # Change Log - @better-apps/database-drizzle
 
-<!-- This log was last generated on Sat, 26 Dec 2026 01:06:28 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 26 Dec 2026 06:00:20 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.10.2
+
+Sat, 26 Dec 2026 06:00:20 GMT
+
+### Patches
+
+- On MySQL, findMany with distinct finds the rows with the same value first, so conditions on other rows no longer make
+  it read far more than it needs (ajcraswell@gmail.com)
+- Bump better-apps to v0.10.2
 
 ## 0.10.1
 
