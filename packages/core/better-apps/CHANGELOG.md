@@ -1,8 +1,18 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Sat, 26 Dec 2026 19:46:20 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 26 Dec 2026 23:24:49 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.13.0
+
+Sat, 26 Dec 2026 23:24:49 GMT
+
+### Minor changes
+
+- Every action that isn't `serverOnly` needs a method and path in its feature's `http`, or creating the app fails. The
+  default `POST /{action}` is gone. A client without a feature's `http` throws an error that says which one to pass
+  (ajcraswell@gmail.com)
 
 ## 0.12.0
 

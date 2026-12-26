@@ -2,6 +2,21 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Sat, 26 Dec 2026 23:24:49 GMT",
+      "version": "0.13.0",
+      "tag": "better-apps_v0.13.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "39be6cab0e25fdfebab26ebdb5d2f752fbeb0ba3",
+            "comment": "Every action that isn't `serverOnly` needs a method and path in its feature's `http`, or creating the app fails. The default `POST /{action}` is gone. A client without a feature's `http` throws an error that says which one to pass"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 26 Dec 2026 22:47:00 GMT",
       "version": "0.12.0",
       "tag": "better-apps_v0.12.0",
