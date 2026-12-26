@@ -258,6 +258,12 @@ describe("Serialized", () => {
     }>()
   })
 
+  it("keeps the length of a pair, such as the hours of a day", () => {
+    expectTypeOf<
+      Serialized<{ hours: readonly (readonly [from: string, to: string])[]; shift: [starts: Date, breaks?: number] }>
+    >().toEqualTypeOf<{ hours: [from: string, to: string][]; shift: [starts: string, breaks?: number] }>()
+  })
+
   it("types unknown values as JSON", () => {
     expectTypeOf<Serialized<{ body: unknown; meta: Record<string, unknown> | null }>>().toEqualTypeOf<{
       body: JsonValue

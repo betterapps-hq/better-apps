@@ -1,4 +1,4 @@
-import { defineAction, defineFeature, type StandardSchemaV1 } from "better-apps"
+import { defineAction, defineFeature, type EventHandlers, type StandardSchemaV1 } from "better-apps"
 import { addSeriesAttendees } from "./addAttendees.js"
 import { answerRequest } from "./answerRequest.js"
 import { answerBookingEvent, answerInvitation } from "./answers.js"
@@ -81,33 +81,27 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
     on: {
       scheduling: {
         "event.due": async (event, context) => {
-          await runTimer(engineFor(config, event, context), event.data as SchedulingEventData["event.due"])
+          await runTimer(engineFor(config, event, context), event.data)
         },
         "series.due": async (event, context) => {
-          await runSeriesTimer(engineFor(config, event, context), event.data as SchedulingEventData["series.due"])
+          await runSeriesTimer(engineFor(config, event, context), event.data)
         },
         "request.expire": async (event, context) => {
-          await expireRequest(engineFor(config, event, context), event.data as SchedulingEventData["request.expire"])
+          await expireRequest(engineFor(config, event, context), event.data)
         },
         "offer.expire": async (event, context) => {
-          await expireOffer(engineFor(config, event, context), event.data as SchedulingEventData["offer.expire"])
+          await expireOffer(engineFor(config, event, context), event.data)
         },
         "waitlist.continue": async (event, context) => {
-          await continueWaitlist(
-            engineFor(config, event, context),
-            event.data as SchedulingEventData["waitlist.continue"]
-          )
+          await continueWaitlist(engineFor(config, event, context), event.data)
         },
         "change.continue": async (event, context) => {
-          await continueChange(engineFor(config, event, context), event.data as SchedulingEventData["change.continue"])
+          await continueChange(engineFor(config, event, context), event.data)
         },
         "removal.continue": async (event, context) => {
-          await continueRemoval(
-            engineFor(config, event, context),
-            event.data as SchedulingEventData["removal.continue"]
-          )
+          await continueRemoval(engineFor(config, event, context), event.data)
         }
-      }
+      } satisfies EventHandlers<SchedulingEventData>
     },
     actions: {
       listEventTypes: action("listEventTypes", inputs.listEventTypes, listEventTypes),

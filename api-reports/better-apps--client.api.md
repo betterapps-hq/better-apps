@@ -91,7 +91,9 @@ export type JsonValue = string | number | boolean | null | JsonValue[] | {
 };
 
 // @public
-export type Serialized<Value> = unknown extends Value ? JsonValue : Value extends Date ? string : Value extends (...args: never[]) => unknown ? never : Value extends readonly (infer Item)[] ? Serialized<Item>[] : Value extends object ? {
+export type Serialized<Value> = unknown extends Value ? JsonValue : Value extends Date ? string : Value extends (...args: never[]) => unknown ? never : Value extends readonly unknown[] ? {
+    -readonly [Index in keyof Value]: Serialized<Value[Index]>;
+} : Value extends object ? {
     [Key in keyof Value]: Serialized<Value[Key]>;
 } : Value;
 
@@ -105,7 +107,7 @@ export interface Store<State> {
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:49:5 - (ae-forgotten-export) The symbol "FeatureHttp" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:51:5 - (ae-forgotten-export) The symbol "FeatureHttp" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

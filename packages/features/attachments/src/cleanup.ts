@@ -1,6 +1,6 @@
 // Bulk jobs: the sweep of expired and deleted files, removing and moving a record's files, removing a person's files, and
 // following comments' threads and comments. Each call or delivery does one page, so no request outgrows D1's limits.
-import type { EventHandler, SubjectRef, WriteOperation } from "better-apps"
+import type { EventHandlers, SubjectRef, WriteOperation } from "better-apps"
 import { chunks, orgsOf, userOwner, type Context } from "./access.js"
 import { settingsOf, type Config } from "./config.js"
 import { eventFile } from "./present.js"
@@ -584,16 +584,24 @@ export async function cleanUp(config: Config, writer: Writer, job: Cleanup, turn
 /** The subject types comments declares for its own records, which attachments clean up after. */
 const commentTypes = { thread: "comments.thread", comment: "comments.comment" } as const
 
+type ThreadData = { thread: { id: string; orgId: string }; commentIds?: string[] }
+
+/** What files need from comments' events. Attachments never import comments. */
+type CommentsData = {
+  "comment.deleted": { comment: { id: string } }
+  "thread.deleted": ThreadData
+  "thread.moved": ThreadData
+}
+
 /**
  * Cleans up after comments when files can be on its threads or comments: a deleted comment or thread loses its files,
  * and a thread that moves takes them along.
  */
-export function commentHandlers(config: Config): Record<string, EventHandler> | null {
+export function commentHandlers(config: Config): EventHandlers<CommentsData> | null {
   const withFiles = (type: string) => Object.hasOwn(config.subjects, type)
   if (!withFiles(commentTypes.thread) && !withFiles(commentTypes.comment)) {
     return null
   }
-  type ThreadData = { thread: { id: string; orgId: string }; commentIds?: string[] }
   const threadRecords = (threadIds: string[], commentIds: string[]): Cleanup["records"] =>
     [
       { subjectType: commentTypes.thread, subjectIds: threadIds },
@@ -601,18 +609,18 @@ export function commentHandlers(config: Config): Record<string, EventHandler> | 
     ].filter((record) => withFiles(record.subjectType))
   return {
     "comment.deleted": async (event, context) => {
-      const { comment } = event.data as { comment: { id: string } }
+      const { comment } = event.data
       await cleanUp(config, context, { records: threadRecords([], [comment.id]) })
     },
     "thread.deleted": async (event, context) => {
-      const data = event.data as ThreadData
+      const { data } = event
       // Stops a move of the thread that's still running, even one to no organization, which can't tell a deleted thread
       // from one without an organization.
       await endTurns(context.db, { subjectType: commentTypes.thread, subjectId: data.thread.id })
       await cleanUp(config, context, { records: threadRecords([data.thread.id], data.commentIds ?? []) })
     },
     "thread.moved": async (event, context) => {
-      const data = event.data as ThreadData
+      const { data } = event
       const subject = { subjectType: commentTypes.thread, subjectId: data.thread.id }
       if (!(await takeTurn(context.db, context.subjects, { subject, toOrgId: data.thread.orgId }))) {
         return

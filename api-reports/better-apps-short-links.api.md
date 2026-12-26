@@ -494,7 +494,10 @@ export function shortLinks<const Options extends ShortLinksOptions>(options?: Op
     };
     readonly on: {
         readonly shortLinks: {
-            readonly "expiry.scheduled": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
+            "expiry.scheduled": (input: BetterAppsEvent<    {
+            linkId: string;
+            token: string;
+            }>, context: EventContext) => Promise<void>;
         };
     };
     readonly grants: SubjectGrants;

@@ -11,7 +11,7 @@ export type JsonValue = string | number | boolean | null | JsonValue[] | { [key:
 
 /**
  * A value as JSON carries it to the browser: dates become ISO strings, and a value typed `unknown`, such as a comment's
- * body, is whatever JSON can carry.
+ * body, is whatever JSON can carry. A tuple, such as the start and end of a range, keeps its length.
  */
 export type Serialized<Value> = unknown extends Value
   ? JsonValue
@@ -19,8 +19,8 @@ export type Serialized<Value> = unknown extends Value
     ? string
     : Value extends (...args: never[]) => unknown
       ? never
-      : Value extends readonly (infer Item)[]
-        ? Serialized<Item>[]
+      : Value extends readonly unknown[]
+        ? { -readonly [Index in keyof Value]: Serialized<Value[Index]> }
         : Value extends object
           ? { [Key in keyof Value]: Serialized<Value[Key]> }
           : Value

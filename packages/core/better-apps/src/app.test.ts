@@ -12,6 +12,7 @@ import {
   type BetterAppsEvent,
   type BetterAppsFeature,
   type ErrorContext,
+  type EventHandlers,
   type Identity,
   type Row,
   type StandardSchemaV1
@@ -410,6 +411,27 @@ describe("events", () => {
       }
     ])
     expect(memory.tables.get(eventModel)).toEqual([])
+  })
+
+  it("types the data each handler receives by the event it's for", async () => {
+    type NotesEventData = { "note.added": { noteId: string; text: string }; "note.removed": { noteId: string } }
+    const received: string[] = []
+    const audit = defineFeature({
+      id: "audit",
+      on: {
+        notes: {
+          "note.added": ({ data }) => {
+            expectTypeOf(data).toEqualTypeOf<{ noteId: string; text: string }>()
+            received.push(data.text)
+          }
+        } satisfies EventHandlers<NotesEventData>
+      }
+    })
+    const { app } = setup({ features: [audit] })
+    await app.api.notes.add({ text: "Hi" })
+    expect(received).toEqual(["Hi"])
+    // @ts-expect-error -- Notes have no such event.
+    expectTypeOf<{ "note.renamed": () => void }>().toExtend<EventHandlers<NotesEventData>>()
   })
 
   it("doesn't write events nobody subscribes to", async () => {

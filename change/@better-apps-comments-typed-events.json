@@ -1,0 +1,7 @@
+{
+  "type": "none",
+  "comment": "Types the events it listens to",
+  "packageName": "@better-apps/comments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

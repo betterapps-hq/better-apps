@@ -12,6 +12,7 @@ import { BetterAppsError } from 'better-apps';
 import { BetterAppsEvent } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
+import { EventHandlers } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
@@ -954,13 +955,44 @@ export function workflows<const Options extends WorkflowsOptions>(options: Optio
     readonly routes: Record<"check" | "respond", RouteDefinition>;
     readonly on: {
         readonly workflows: {
-            readonly "run.check": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
-            readonly "step.due": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
-            readonly "run.lapse": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
-            readonly "person.forget": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
-            readonly "comments.follow": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
+            "run.check": (event: BetterAppsEvent<    {
+            runId: string;
+            stepId: string;
+            isLast: boolean;
+            }>, context: EventContext) => Promise<void>;
+            "step.due": (event: BetterAppsEvent<    {
+            runId: string;
+            stepId: string;
+            dueAt: string;
+            reminder: number;
+            }>, context: EventContext) => Promise<void>;
+            "run.lapse": (event: BetterAppsEvent<    {
+            runId: string;
+            validUntil: string;
+            isReminder: boolean;
+            }>, context: EventContext) => Promise<void>;
+            "person.forget": (event: BetterAppsEvent<ForgetData>, context: EventContext) => Promise<void>;
+            "comments.follow": (event: BetterAppsEvent<FollowData>, context: EventContext) => Promise<void>;
         };
-        readonly comments?: Record<string, (event: BetterAppsEvent, context: EventContext) => void | Promise<void>> | undefined;
+        readonly comments?: EventHandlers<{
+            "comment.deleted": {
+                comment: {
+                    id: string;
+                };
+            };
+            "thread.deleted": {
+                thread: {
+                    id: string;
+                };
+                commentIds?: string[];
+            };
+            "thread.moved": {
+                thread: {
+                    id: string;
+                };
+                commentIds?: string[];
+            };
+        }> | undefined;
     };
     readonly actions: {
         start: ActionDefinition<StandardSchemaV1<StartInputOf<Options>, {
@@ -1687,9 +1719,9 @@ export const workflowSubjectTypes: {
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:126:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:203:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:229:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:157:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:234:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
+// dist/feature.d.ts:260:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:80:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:177:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:355:5 - (ae-forgotten-export) The symbol "RunFlowKeyOf" needs to be exported by the entry point index.d.ts
