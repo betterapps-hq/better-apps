@@ -334,7 +334,7 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
         removeUserReactions: ActionDefinition<StandardSchemaV1<ReactorTarget<keyof Options["subjects"] & string>, ReactorTarget<keyof Options["subjects"] & string>>, RemovalStep> & {
             serverOnly?: false | undefined;
         };
-        removeReaction: ActionDefinition<StandardSchemaV1<UserReactionTarget<TypesOf<Options>>, UserReactionTarget<TypesOf<Options>>>, void> & {
+        removeReaction: ActionDefinition<StandardSchemaV1<UserReactionTarget<TypesOf<Options>>, UserReactionTarget<TypesOf<Options>>>, RemovalStep> & {
             serverOnly?: false | undefined;
         };
         removeSubject: ActionDefinition<StandardSchemaV1<ReactionSubject<keyof Options["subjects"] & string>, ReactionSubject<keyof Options["subjects"] & string>>, RemovalStep> & {

@@ -96,10 +96,10 @@ field, answer and error.
   `added: false` when the person had already reacted, and `unreact` returns `removed: false` when they hadn't, or when
   another removal, such as from another tab, got there first.
 - Callers `canModerate` allows, and server code, remove anyone's reactions.
-  `removeReactions({ subjectType, subjectId })` removes all of a record's, `removeEmojiReactions` one `emoji`'s and
-  `removeUserReactions` one `userId`'s. Each call removes up to 100 and returns `{ removed, done }`; call it again until
-  `done` is `true`. The browser client does that for you. `removeReaction` removes the one reaction of a `userId` with
-  an `emoji`. It returns nothing, and is `NOT_FOUND` when that person hasn't reacted with it.
+  `removeReactions({ subjectType, subjectId })` removes all of a record's, `removeEmojiReactions` one `emoji`'s,
+  `removeUserReactions` one `userId`'s, and `removeReaction` the one reaction of a `userId` with an `emoji`. Each call
+  removes up to 100 and returns `{ removed, done }`; call it again until `done` is `true`. The browser client does that
+  for you. `removed` is 0 when there was nothing to remove.
 - Server code calls them for a user by passing `actor`, or for a signed-out visitor with `actor: null`. Server code that
   passes neither an actor nor a request is [trusted](../../core/better-apps/README.md#trusted-calls): it reads and
   removes without access checks, but can't react, since a reaction is always someone's.
