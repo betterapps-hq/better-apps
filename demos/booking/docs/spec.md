@@ -97,10 +97,10 @@ can pick another on the booking page. Emails use the one they booked in.
 
 ## Classes
 
-A class repeats on days of the week until a date, without the days off that the host picks when making it. It has a
-host, a place, a number of seats and, if the host likes, a question for people to answer. The host sees each person's
-answer beside their name. The place shows on the booking page when the host says so, and otherwise once people have a
-seat.
+A class repeats on days of the week until a date, without the days off that the host picks when making it. The form
+shows every date it gets, before anything is saved. It has a host, a place, a number of seats and, if the host likes, a
+question for people to answer. The host sees each person's answer beside their name. The place shows on the booking page
+when the host says so, and otherwise once people have a seat.
 
 - People sign up for any of its dates, or for the whole class. The host picks which when making it.
 - A date that someone can't sign up for says why, such as that sign-up has closed or that they're already in it.

@@ -938,6 +938,35 @@ await client.scheduling.createEvent({
   stays as it is, so next Christmas is still left out.
 - The app keeps its own list of holidays. Scheduling has none, since they differ for each country and club.
 
+### Dates before it's saved
+
+`previewDates` gives a rule's next dates, so a form can show them while someone is still picking. It's a plain function,
+from `@better-apps/scheduling` or `@better-apps/scheduling/client`, and it asks nothing of the server:
+
+```ts
+import { previewDates } from "@better-apps/scheduling/client"
+
+const dates = previewDates({
+  recurrence: "FREQ=WEEKLY;BYDAY=TU,TH",
+  startTime: "2027-01-12T18:00",
+  timeZone: "Europe/London",
+  excludedDates: ["2027-01-19"],
+  limit: 4
+})
+// 12, 14, 21 and 26 January at 18:00 in London, each as a `Date`
+```
+
+- **They're the dates that `createEvent` puts on the calendar** for the same `recurrence`, `startTime`, `timeZone` and
+  `excludedDates`, since both work them out with the same code.
+- **It gives up to 10**, or as many as `limit` says. A rule that ends sooner has fewer.
+- **What `createEvent` refuses about a rule, this does too**, with the same `INVALID_INPUT` and `issues`, such as a
+  `startTime` that isn't on one of its days. So a form shows the `message` of what it throws.
+- **It doesn't know who's free, what time it is now, or the app's own limits.** Those are checked when it's saved.
+- **For an appointment that repeats**, give it the event type's `recurrence`, the slot's `startTime`, the time zone of
+  the host's schedule, and how many someone books as the `limit`.
+- It adds about 63 kB to a page after compression, which is what it takes to work out any rule. A page that doesn't use
+  it loads none of that.
+
 ### Changing a series
 
 **One date changes at the event, and all of them at the series.** `updateEvent`, `cancelEvent` and `invite` only ever
