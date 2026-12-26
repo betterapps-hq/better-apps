@@ -10,7 +10,6 @@ import {
   ofEvent,
   seriesHostedBy,
   startingAt,
-  together,
   waysOf,
   withDate,
   type FilteredRows
@@ -222,9 +221,9 @@ type Looking = {
  * Each way in which the caller can see an event, a series, or someone's place: they host it, they're in it, or the
  * app's rules let them. What a booking made is only for the people in it, and whoever can see the booking. The answer
  * takes conditions on when the events start, which are the same for every way. It also takes conditions of which one
- * has to match: the ways that go through a whole organization, or everyone in a class that's named, are looked up once
- * for each of those, since they'd read all of its rows otherwise. Someone who can see everything there needs no other
- * way to see it.
+ * has to match: the ways that go through a whole organization are looked up once for each of those, since they'd read
+ * all of its rows otherwise. Someone who can see everything there needs no other way to see it, which keeps the query
+ * short for an admin.
  */
 export async function waysToSee(
   engine: Engine,
@@ -235,7 +234,7 @@ export async function waysToSee(
   const ofPlace = rows === "place" ? [isPlace] : []
   const ofOrg = (value: string): Where => (rows === "place" && isNamed ? inOrgOf(value) : { field: "orgId", value })
   if (trusted) {
-    return (_starts, split = [[]]) => (isMine ? [] : split.map((part) => [...ofPlace, ofOrg(orgId ?? ""), ...part]))
+    return (_starts, split = [[]]) => (isMine ? [] : split.map((where) => [...ofPlace, ofOrg(orgId ?? ""), ...where]))
   }
   const org = orgId ?? orgOf(actor)
   const open = rows !== "place" && !isMine ? await waysToSeeOpen(engine, rows, org) : { ways: [], isAll: true }
@@ -246,14 +245,11 @@ export async function waysToSee(
   const rule = config.options.canViewBooking
   const seen = !isMine && rule && org === orgOf(actor) ? await rule({ actor, orgId: org || null }) : false
   const seesAll = seen === true && open.isAll
-  const hosted = isMember && !seesAll ? hostedRows(actor.userId, rows, { orgId: org, isMine }) : []
   // Without an organization to look in, it's about their own places in any.
   const own = seesAll && orgId !== undefined ? [] : await ownPlaces(engine, orgId, isMember)
   const waysWith = (split: readonly Where[][]) => [
-    ...(isNamed
-      ? hosted.flatMap((where) => split.map((part) => [...where, ...part]))
-      : hosted.map((where) => [...where, ...together(split)])),
-    ...own.map((matches) => [...rowsWith(matches, rows), ...together(split)]),
+    ...(isMember && !seesAll ? hostedRows(actor.userId, rows, { orgId: org, isMine }) : []),
+    ...own.map((matches) => rowsWith(matches, rows)),
     ...waysOf(seen, rows).flatMap((where) =>
       split.map((part): Where[] => [
         ...ofPlace,
