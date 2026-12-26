@@ -77,6 +77,10 @@ function toErrors(docs: Docs, statuses: ReadonlyMap<string, number>): Record<str
   )
 }
 
+/** An answer that many calls share, with what this call says about it added. */
+const withShared = (name: keyof typeof components.responses, own: Response | undefined) =>
+  own ? { ...own, description: `${components.responses[name].description}\n\n${own.description}` } : error(name)
+
 /** Makes the document, or lists what's missing from the feature's code. */
 export function createDocument(source: DocumentSource): { document: OpenApiDocument; problems: string[] } {
   const { title, description, feature, type, statuses, checker } = source
@@ -187,7 +191,7 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
     const sent = body ?? (http.method === "POST" ? { type: "object" } : null)
     const isBodyNeeded =
       http.method === "POST" || (sent !== null && !(sent.anyOf ?? [sent]).some((one) => !one.required))
-    const { 400: invalid, ...errors } = toErrors(docs, statuses)
+    const errors = toErrors(docs, statuses)
     return {
       operationId: name,
       tags: [tagOf(http.path)],
@@ -196,13 +200,9 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
       ...(sent && { requestBody: { required: isBodyNeeded, content: jsonOf(sent) } }),
       responses: {
         ...toAnswers(http, output),
-        ...(fields.size > 0 && {
-          400: invalid
-            ? { ...invalid, description: `${components.responses.InvalidInput.description}\n\n${invalid.description}` }
-            : error("InvalidInput")
-        }),
         ...errors,
-        ...(sent && { 413: error("PayloadTooLarge"), 415: error("UnsupportedMediaType") }),
+        ...(fields.size > 0 && { 400: withShared("InvalidInput", errors[400]) }),
+        ...(sent && { 413: withShared("PayloadTooLarge", errors[413]), 415: error("UnsupportedMediaType") }),
         default: error("UnexpectedError")
       }
     }

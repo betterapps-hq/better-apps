@@ -38,6 +38,10 @@ export function toJsonSchema(schema: StandardSchemaV1): JsonSchema {
   return sent
 }
 
+/** The one value a type such as `"person"` stands for, or `undefined` for one with more. */
+const literalOf = (type: Type) =>
+  type.isStringLiteralType() || type.isNumberLiteralType() || type.isBooleanLiteralType() ? type.value : undefined
+
 /** Adds what the doc comments of a type say to a schema's fields. `types` is what the schema's value can be. */
 export function addDocs(schema: JsonSchema, types: readonly Type[], checker: Checker): JsonSchema {
   const options = types.flatMap(optionsOf)
@@ -47,11 +51,17 @@ export function addDocs(schema: JsonSchema, types: readonly Type[], checker: Che
       .flatMap((type) => type.getProperty(name) ?? [])
       .map((symbol) => ({ symbol, type: checker.getTypeOfSymbol(symbol) }))
       .filter(({ type }) => optionsOf(type).length > 0)
+  /** Whether a type's field can have the value a schema's field always has, such as the `type` in a choice. */
+  const canBe = (type: Type, name: string, { const: value }: JsonSchema) => {
+    const values = fieldsOf(name, [type]).flatMap((field) => optionsOf(field.type).map(literalOf))
+    return value === undefined || values.length === 0 || values.some((one) => one === undefined || one === value)
+  }
   /** The types an option of a choice can be: those with all the fields it needs, when that says it. */
   const fitting = ({ required = [], properties = {} }: JsonSchema) => {
     const fits = options.filter(
       (type) =>
         required.every((name) => fieldsOf(name, [type]).length > 0) &&
+        Object.entries(properties).every(([name, field]) => canBe(type, name, field)) &&
         type
           .getProperties()
           .every((field) => Object.hasOwn(properties, field.name) || isOptional(checker.getTypeOfSymbol(field)))

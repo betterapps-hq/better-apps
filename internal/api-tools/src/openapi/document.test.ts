@@ -65,7 +65,9 @@ describe("a feature's document", () => {
       content: json({
         anyOf: [
           shape("person", "userId", "Who to share it with."),
-          shape("team", "teamId", "The team that can see it.")
+          shape("team", "teamId", "The team that can see it."),
+          // It has the same fields as a person, and its own text.
+          shape("guest", "userId", "Their id among the guests.")
         ]
       })
     })
@@ -148,6 +150,12 @@ describe("a feature's document", () => {
     expect(patch).toMatchObject({ parameters: [{ name: "noteId", in: "path", required: true }] })
     expect(patch!.requestBody).toMatchObject({ required: false })
     expect(Object.keys(patch!.responses)).toEqual(["200", "204", "400", "404", "409", "413", "415", "default"])
+    // The body itself can be too large, and so can what's in it.
+    expect(patch!.responses[413]).toMatchObject({
+      description: expect.stringMatching(
+        /^`PAYLOAD_TOO_LARGE`: The body is larger[^]*\n\n`PAYLOAD_TOO_LARGE`: The text is longer than the notebook takes\.$/
+      )
+    })
     expect(remove!.requestBody).toBeUndefined()
     expect(Object.keys(remove!.responses)).toEqual(["204", "400", "404", "default"])
     expect(paths["/api/apps/notes/notes/{noteId}/pin"]!["put"]!.requestBody).toBeUndefined()

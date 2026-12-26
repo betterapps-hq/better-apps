@@ -26,6 +26,7 @@ export type Author =
        * or the person a link was made for.
        */
       type: "external"
+      /** What the app or the share calls them. */
       name: string
       /** One the app assigns, such as an email address, so features can tell that author's writes apart. */
       id?: string | undefined
@@ -41,6 +42,7 @@ export type Author =
   | {
       /** `system`: the app itself, such as a sync job. */
       type: "system"
+      /** What the app calls it. */
       name: string
       /** One the app assigns. */
       id?: string | undefined

@@ -3,10 +3,10 @@ import { BetterAppsError, defineAction, defineFeature, defineRoute, type Feature
 import { z } from "zod"
 
 export class NotesError extends BetterAppsError {
-  declare readonly code: "INVALID_INPUT" | "NOT_FOUND" | "LOCKED" | "CONFLICT"
+  declare readonly code: "INVALID_INPUT" | "NOT_FOUND" | "LOCKED" | "CONFLICT" | "PAYLOAD_TOO_LARGE"
 
   constructor(code: NotesError["code"]) {
-    super(code, code, { status: code === "LOCKED" ? 423 : undefined })
+    super(code, code, { status: { LOCKED: 423, PAYLOAD_TOO_LARGE: 413 }[code as string] })
   }
 }
 
@@ -31,7 +31,7 @@ export type Note = {
 /** A note on its own. */
 type Found<Kind extends Note | null> = { note: Kind }
 
-/** Who gets to see a note: one person, or a whole team. */
+/** Who gets to see a note: one person, a whole team, or someone without an account. */
 export type ShareInput = { noteId: string } & (
   | {
       kind: "person"
@@ -42,6 +42,11 @@ export type ShareInput = { noteId: string } & (
       kind: "team"
       /** The team that can see it. */
       teamId: string
+    }
+  | {
+      kind: "guest"
+      /** Their id among the guests. */
+      userId: string
     }
 )
 
@@ -110,7 +115,8 @@ export const notes = defineFeature({
     shareNote: defineAction({
       input: z.discriminatedUnion("kind", [
         z.object({ noteId: text, kind: z.literal("person"), userId: text }),
-        z.object({ noteId: text, kind: z.literal("team"), teamId: text })
+        z.object({ noteId: text, kind: z.literal("team"), teamId: text }),
+        z.object({ noteId: text, kind: z.literal("guest"), userId: text })
       ]) as z.ZodType<ShareInput, ShareInput>,
       handler: none as () => Promise<void>
     }),
@@ -118,6 +124,7 @@ export const notes = defineFeature({
      * Changes a note.
      * @throws NOT_FOUND It isn't there.
      * @throws CONFLICT It changed meanwhile.
+     * @throws PAYLOAD_TOO_LARGE The text is longer than the notebook takes.
      */
     updateNote: defineAction({
       input: noteId.extend({ text: text.optional() }),
