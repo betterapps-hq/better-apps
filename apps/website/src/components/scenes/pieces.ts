@@ -17,7 +17,7 @@ const outlines = (pieces: Placed, size: Parameters<typeof pieceOutline>[1]): Pie
     outline: pieceOutline(piece, size)
   }))
 
-/** All eleven pieces of the hero. Approvals fills the last gap. */
+/** The hero's pieces, one for each feature. Approvals fills the last gap. */
 export const heroPieces = outlines(
   {
     anchors: { x: 0, y: 0, width: 200, height: 560, right: [tab(250), tab(450)] },
