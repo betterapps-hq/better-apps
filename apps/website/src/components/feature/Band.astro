@@ -1,6 +1,7 @@
 ---
 /** One thing a feature does, on a tinted band with its picture across the whole width. */
 import Art from "../art/Art.astro"
+import Later from "../site/Later.astro"
 
 interface Props {
   /** Line breaks apply on wide screens only. */
@@ -12,19 +13,21 @@ interface Props {
 const { title, label } = Astro.props
 ---
 
-<section>
-  <div class="wrap">
-    <div class="intro">
-      <h2 class="title-small">{title}</h2>
-      <p class="lead">
-        <slot name="text" />
-      </p>
+<Later heights={[1140, 1210, 880]}>
+  <section>
+    <div class="wrap">
+      <div class="intro">
+        <h2 class="title-small">{title}</h2>
+        <p class="lead">
+          <slot name="text" />
+        </p>
+      </div>
+      <Art label={label}>
+        <slot />
+      </Art>
     </div>
-    <Art label={label}>
-      <slot />
-    </Art>
-  </div>
-</section>
+  </section>
+</Later>
 
 <style>
   section {

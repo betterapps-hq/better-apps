@@ -38,7 +38,7 @@ const source = pictures[emoji].src
   <img src={source} alt="" width={size} height={size} />
 ) : (
   <span class:list={["chip", look]} style={`--size:${size}px`}>
-    <img src={source} alt="" />
+    <img src={source} alt="" width={size} height={size} />
     {count}
   </span>
 )}

@@ -48,50 +48,115 @@ export interface Wall {
 
 interface WallOptions {
   thickness: number
-  /** How far below the top the walls begin, for drawing them in layers. */
-  depth?: number
   color: string
-  /** Keeps only the walls for which this is true. Gets the middle of the wall's top edge, on the flat surface. */
-  where?: (middle: Point) => boolean
+}
+
+interface Edge {
+  start: Point
+  end: Point
+  /** How much light it gets, as a share of what the top gets. */
+  tone: number
 }
 
 const shadeSteps = 0.03
 
-/** The sides of a block that face the viewer, each running straight down from the edge of its top. */
-export function walls(outline: Outline, view: Projection, { thickness, depth = 0, color, where }: WallOptions): Wall[] {
+/** The edges of a block's top that face the viewer, as unbroken rows that each run from right to left on screen. */
+function facingEdges(outline: Outline, view: Projection): Edge[][] {
   const points = toPoints(outline)
-  const runs: { tone: number; top: Point[] }[] = []
-  let joined = false
+  const rows: Edge[][] = []
+  let isJoined = false
 
   for (const [index, from] of points.entries()) {
     const to = points[(index + 1) % points.length] ?? from
     const length = Math.hypot(to.x - from.x, to.y - from.y)
-    const start = project(view, from)
-    const end = project(view, to)
-    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
     if (length < 0.01) {
       continue
     }
-    if (end.x >= start.x || (where && !where(middle))) {
-      joined = false
+    const start = project(view, from)
+    const end = project(view, to)
+    if (end.x >= start.x) {
+      isJoined = false
       continue
     }
     const normal = { x: (to.y - from.y) / length, y: (from.x - to.x) / length }
     const light = 0.76 + 0.12 * Math.max(normal.y, 0) - 0.1 * Math.max(normal.x, 0)
-    const tone = Math.round(light / shadeSteps) * shadeSteps
+    const edge = { start, end, tone: Math.round(light / shadeSteps) * shadeSteps }
+    if (isJoined) {
+      rows.at(-1)?.push(edge)
+    } else {
+      rows.push([edge])
+    }
+    isJoined = true
+  }
+  return rows
+}
+
+function rowWalls(row: Edge[], { thickness, color }: WallOptions): Wall[] {
+  const runs: { tone: number; top: Point[] }[] = []
+  for (const { start, end, tone } of row) {
     const last = runs.at(-1)
-    if (joined && last?.tone === tone) {
+    if (last?.tone === tone) {
       last.top.push(end)
     } else {
       runs.push({ tone, top: [start, end] })
     }
-    joined = true
   }
-
   return runs.map(({ tone, top }) => {
-    const upper = top.map(({ x, y }) => ({ x, y: y + depth }))
     const lower = top.toReversed().map(({ x, y }) => ({ x, y: y + thickness }))
-    const corners = [...upper, ...lower].map(({ x, y }) => `${round(x)} ${round(y)}`)
-    return { path: `M${corners.join("L")}Z`, fill: shade(color, tone) }
+    return { path: toPolygon([...top, ...lower]), fill: shade(color, tone) }
   })
+}
+
+const toPolygon = (corners: Point[]) => `M${corners.map(({ x, y }) => `${round(x)} ${round(y)}`).join("L")}Z`
+
+/** The sides of a block that face the viewer, each running straight down from the edge of its top. */
+export const walls = (outline: Outline, view: Projection, options: WallOptions): Wall[] =>
+  facingEdges(outline, view).flatMap((row) => rowWalls(row, options))
+
+export interface CutWalls {
+  walls: Wall[]
+  /** The part of the screen above the surface, as SVG path data. */
+  above: string
+}
+
+/** Higher than any piece is lifted. */
+const sky = 300
+
+/** Room beside a row for the line around its walls. */
+const margin = 0.5
+
+/**
+ * The sides of a block that sinks into the surface it lies on, with the area that each shows in. While the block is up,
+ * its sides hide what's behind them. Once they go down, the surface in front hides them. The line between the two is
+ * the edge the block had before it was lifted, so clipping to `above` is exact at any height. Rows that are above one
+ * another on screen need an area each.
+ */
+export function cutWalls(outline: Outline, view: Projection, options: WallOptions): CutWalls[] {
+  const groups: { rows: Edge[][]; spans: Pair[] }[] = []
+  for (const row of facingEdges(outline, view)) {
+    const [right, left] = [row[0]?.start.x ?? 0, row.at(-1)?.end.x ?? 0]
+    const span = [left - margin, right + margin] as const
+    const group = groups.find(({ spans }) => spans.every(([from, to]) => span[1] <= from || span[0] >= to))
+    if (group) {
+      group.rows.push(row)
+      group.spans.push(span)
+    } else {
+      groups.push({ rows: [row], spans: [span] })
+    }
+  }
+  return groups.map(({ rows }) => ({
+    walls: rows.flatMap((row) => rowWalls(row, options)),
+    above: rows.map(areaAbove).join("")
+  }))
+}
+
+function areaAbove(row: Edge[]): string {
+  const [first, last] = [row[0], row.at(-1)]
+  if (!first || !last) {
+    return ""
+  }
+  const right = { x: first.start.x + margin, y: first.start.y }
+  const left = { x: last.end.x - margin, y: last.end.y }
+  const edge = [right, first.start, ...row.map(({ end }) => end), left]
+  return toPolygon([...edge, { x: left.x, y: left.y - sky }, { x: right.x, y: right.y - sky }])
 }

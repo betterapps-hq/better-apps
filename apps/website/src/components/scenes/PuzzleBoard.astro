@@ -3,7 +3,10 @@ import { getFeature } from "../../data/features.ts"
 import { rectOutline } from "../../lib/geometry.ts"
 import { type Projection, raise } from "../../lib/iso.ts"
 import Blocks from "./Blocks.astro"
-/** The board of features from the front page: all eleven on a wide screen, five on a phone. */
+/**
+ * The board of features from the front page: all eleven on a wide screen, five on a phone. The page sets `--board-room`
+ * to the width it gives the board.
+ */
 import ApprovalsSteps from "./board/ApprovalsSteps.astro"
 import CompactScreens from "./board/CompactScreens.astro"
 import WideScreens from "./board/WideScreens.astro"
@@ -48,8 +51,7 @@ const motion = isWide
       lift: 56,
       slide: [12, 146] as const,
       tilt: [0.045, -0.03] as const,
-      pivot: { x: 596, y: 676 },
-      thickness
+      pivot: { x: 596, y: 676 }
     }
   : {
       view: board,
@@ -59,11 +61,8 @@ const motion = isWide
       lift: 29.4,
       slide: [2, 74] as const,
       tilt: [0.03, -0.02] as const,
-      pivot: { x: 496, y: 495 },
-      thickness
+      pivot: { x: 496, y: 495 }
     }
-const frontEdge = isWide ? 752 : 582
-const isCovered = (middle: { x: number; y: number }) => middle.y < frontEdge
 
 const card = (x: number, y: number, width: number, height: number, corner: number) => ({
   outline: rectOutline(x - 40, y - 40, width, height, corner),
@@ -100,7 +99,7 @@ const stepsCard = isWide ? card(494, 684, 316, 112, 12) : card(430, 518, 236, 92
 const falling = { outline: approvals.outline, color: getFeature("approvals").color }
 ---
 
-<Canvas width={isWide ? 1250 : 390} height={isWide ? 836 : 372} class={layout}>
+<Canvas width={isWide ? 1250 : 390} height={isWide ? 836 : 372} room="var(--board-room)" class={layout}>
   <Blocks
     view={plateView}
     thickness={isWide ? 16 : 8.4}
@@ -113,8 +112,14 @@ const falling = { outline: approvals.outline, color: getFeature("approvals").col
   </Surface>
   <Blocks view={board} thickness={thickness} blocks={colored} only="sides" />
   {snapping && (
-    <Sunken name={`snap-${layout}`} motion={motion}>
-      <Blocks view={board} thickness={thickness} blocks={[falling]} only="sides" />
+    <Sunken name={`snap-${layout}`} motion={motion} piece={falling} thickness={thickness}>
+      <Blocks
+        view={plateView}
+        thickness={0}
+        blocks={[{ outline: approvals.outline, color: "#15172b" }]}
+        shadowOnly
+        shadow={{ drop: isWide ? 14 : 7, blur: isWide ? 26 : 14, opacity: 0.26 }}
+      />
     </Sunken>
   )}
   <Blocks view={board} thickness={thickness} blocks={colored} only="tops" />
@@ -130,21 +135,7 @@ const falling = { outline: approvals.outline, color: getFeature("approvals").col
     <CompactScreens board={framed(board)} cards={framed(cardView)} />
   )}
   {snapping ? (
-    <Snapping name={`snap-${layout}`} motion={motion}>
-      <Blocks
-        slot="shadow"
-        view={plateView}
-        thickness={0}
-        blocks={[{ outline: approvals.outline, color: "#15172b" }]}
-        shadowOnly
-        shadow={{ drop: isWide ? 14 : 7, blur: isWide ? 26 : 14, opacity: 0.26 }}
-      />
-      <Blocks
-        view={board}
-        thickness={thickness}
-        blocks={[falling]}
-        covered={{ where: isCovered, snap: `snap-${layout}` }}
-      />
+    <Snapping name={`snap-${layout}`} motion={motion} piece={falling} thickness={thickness}>
       <Blocks view={cardView} thickness={cardThickness} blocks={[stepsCard]} />
       <ApprovalsSteps board={framed(board)} cards={framed(cardView)} layout={layout} />
     </Snapping>

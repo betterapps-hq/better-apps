@@ -2,14 +2,21 @@
 import { Font } from "astro:assets"
 import Footer from "../components/site/Footer.astro"
 import Header from "../components/site/Header.astro"
+import Later from "../components/site/Later.astro"
+import { type StructuredData, toScript } from "../lib/structured-data.ts"
+import pausedMotion from "../scripts/inline/paused-motion.js?raw"
 import "../styles/global.css"
 
 interface Props {
   title: string
   description: string
+  /** Facts about the page for search engines. */
+  facts?: StructuredData
+  /** Keeps the page out of search results. */
+  unlisted?: boolean
 }
 
-const { title, description } = Astro.props
+const { title, description, facts, unlisted = false } = Astro.props
 const address = new URL(Astro.url.pathname, Astro.site)
 const picture = new URL("/share.jpg", Astro.site)
 ---
@@ -27,8 +34,15 @@ const picture = new URL("/share.jpg", Astro.site)
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="canonical" href={address} />
-    <meta property="og:url" content={address} />
+    {unlisted ? (
+      <meta name="robots" content="noindex" />
+    ) : (
+      <>
+        <link rel="canonical" href={address} />
+        <meta property="og:url" content={address} />
+      </>
+    )}
+    {facts && <script is:inline type="application/ld+json" set:html={toScript(facts)} />}
     <meta property="og:image" content={picture} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -39,16 +53,7 @@ const picture = new URL("/share.jpg", Astro.site)
     <Font cssVariable="--font-text" preload />
     <Font cssVariable="--font-code" />
     <Font cssVariable="--font-flowers" />
-    <script is:inline>
-      // Runs before anything is drawn, so nothing moves for someone who paused it on another page.
-      try {
-        if (localStorage.getItem("motion") === "paused") {
-          document.documentElement.dataset.motion = "paused"
-        }
-      } catch {
-        // The browser blocks storage, so there's no choice to remember.
-      }
-    </script>
+    <script is:inline set:html={pausedMotion} />
   </head>
   <body>
     <a href="#content" class="skip-link">
@@ -58,7 +63,9 @@ const picture = new URL("/share.jpg", Astro.site)
     <main id="content" tabindex="-1">
       <slot />
     </main>
-    <Footer />
+    <Later heights={[1000, 820, 570]}>
+      <Footer />
+    </Later>
   </body>
 </html>
 

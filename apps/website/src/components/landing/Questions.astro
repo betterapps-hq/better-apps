@@ -88,8 +88,10 @@ const questions: { feature: FeatureSlug; question: string; answer: string }[] = 
   <dl>
     {questions.map(({ feature, question, answer }) => (
       <div>
-        <FeatureIcon feature={feature} size={44} />
-        <dt>{question}</dt>
+        <dt>
+          <FeatureIcon feature={feature} size={44} />
+          {question}
+        </dt>
         <dd>{answer}</dd>
       </div>
     ))}
@@ -194,12 +196,14 @@ const questions: { feature: FeatureSlug; question: string; answer: string }[] = 
     border-top: 1px solid var(--line);
   }
 
-  dl > div > :global(.icon) {
+  dt > :global(.icon) {
     grid-row: 1 / 3;
     align-self: center;
   }
 
+  /* The icon sits beside both the question and its answer. */
   dt {
+    display: contents;
     font-size: 1.25rem;
     font-weight: 600;
     line-height: 1.35;
@@ -237,7 +241,7 @@ const questions: { feature: FeatureSlug; question: string; answer: string }[] = 
       display: none;
     }
 
-    dl > div > :global(.icon) {
+    dt > :global(.icon) {
       align-self: start;
       margin-top: 2px;
     }

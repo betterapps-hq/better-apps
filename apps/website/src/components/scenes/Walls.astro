@@ -1,0 +1,22 @@
+---
+/** The sides of blocks, for inside an SVG. */
+import type { Wall } from "../../lib/iso.ts"
+
+interface Props {
+  walls: Wall[]
+}
+
+const { walls } = Astro.props
+---
+
+{walls.map(({ path, fill }) => (
+  <path d={path} fill={fill} stroke={fill} />
+))}
+
+<style>
+  /* A hairline in the same color closes the gaps that smoothing leaves between two sides. */
+  path {
+    stroke-width: 0.7;
+    stroke-linejoin: round;
+  }
+</style>

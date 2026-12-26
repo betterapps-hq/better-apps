@@ -53,6 +53,15 @@ svg {
   max-width: 100%;
 }
 
+/* A photo is laid out as if its image were on its own, with nothing around it or beside it. */
+picture {
+  display: contents;
+}
+
+source {
+  display: none;
+}
+
 svg {
   flex: none;
 }

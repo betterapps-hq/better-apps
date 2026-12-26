@@ -1,41 +1,42 @@
 ---
 /**
- * The sides of a snapping piece once they're below the tops of its neighbors, where they show through the gaps. Goes
- * between the sides and the tops of the pieces around it, and follows the `Snapping` with the same name.
+ * What a snapping piece has below the tops of its neighbors: its shadow, which goes in the slot, and the sides that show
+ * through the gaps. Goes between the sides and the tops of the pieces around it, and follows the `Snapping` with the
+ * same name.
  */
+import type { Outline } from "../../lib/geometry.ts"
 import { type SnapOptions, snapKeyframes } from "../../lib/motion.ts"
+import Blocks from "./Blocks.astro"
 
 interface Props {
   name: string
   motion: SnapOptions
+  piece: { outline: Outline; color: string }
+  thickness: number
 }
 
-const { name, motion } = Astro.props
+const { name, motion, piece, thickness } = Astro.props
 const { resting } = snapKeyframes(name, motion)
 ---
 
-<div class="sunken" style={`--loop:${motion.loop}s;animation-name:${name}-sunken`}>
-  <div style={`${resting};animation-name:${name}`}>
+<div class="moving" style={`--loop:${motion.loop}s;${resting.slide};animation-name:${name}-slide`}>
+  <div class="moving" style={`animation-name:${name}-shadow`}>
     <slot />
+  </div>
+  <div class="moving" style={`${resting.lift};animation-name:${name}-lift`}>
+    <Blocks view={motion.view} thickness={thickness} blocks={[piece]} only="sides" />
   </div>
 </div>
 
 <style>
-  .sunken,
-  .sunken > div {
+  .moving {
     position: absolute;
     top: 0;
     left: 0;
     width: 1px;
     height: 1px;
     transform-origin: 0 0;
-    animation-duration: var(--loop);
-    animation-timing-function: linear;
-    animation-iteration-count: infinite;
-  }
-
-  .sunken {
-    opacity: 0;
-    animation-timing-function: step-end;
+    animation: linear var(--loop) infinite;
+    will-change: transform;
   }
 </style>

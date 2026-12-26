@@ -3,13 +3,21 @@
 interface Props {
   width: number
   height: number
+  /**
+   * The width it gets, as a CSS length, where the page around it knows. Without one the browser has to lay the page out
+   * to measure the space, then lay the drawing out again.
+   */
+  room?: string
   class?: string
 }
 
-const { width, height, class: className } = Astro.props
+const { width, height, room, class: className } = Astro.props
 ---
 
-<div class:list={["fit", className]} style={`--w:${width};--h:${height}`}>
+<div
+  class:list={["fit", className, { measured: !room }]}
+  style={`--w:${width};--h:${height}${room ? `;--room:${room}` : ""}`}
+>
   <div class="canvas">
     <slot />
   </div>
@@ -18,10 +26,14 @@ const { width, height, class: className } = Astro.props
 <style>
   .fit {
     position: relative;
-    container-type: inline-size;
     width: 100%;
     max-width: calc(var(--w) * 1px);
     aspect-ratio: var(--w) / var(--h);
+  }
+
+  .measured {
+    --room: 100cqw;
+    container-type: inline-size;
   }
 
   .canvas {
@@ -32,6 +44,6 @@ const { width, height, class: className } = Astro.props
     height: calc(var(--h) * 1px);
     transform-origin: 0 0;
     /* The tangent of the angle is one length divided by the other, as a plain number. */
-    transform: scale(min(1, tan(atan2(100cqw, calc(var(--w) * 1px)))));
+    transform: scale(min(1, tan(atan2(var(--room), calc(var(--w) * 1px)))));
   }
 </style>

@@ -9,7 +9,10 @@ import Stack from "../components/landing/Stack.astro"
 import WorksWith from "../components/landing/WorksWith.astro"
 import YourData from "../components/landing/YourData.astro"
 import Faq from "../components/site/Faq.astro"
+import Later from "../components/site/Later.astro"
+import { links } from "../data/links.ts"
 import Page from "../layouts/Page.astro"
+import { siteFacts } from "../lib/structured-data.ts"
 
 const questions = [
   {
@@ -56,17 +59,34 @@ const questions = [
 ---
 
 <Page
-  title="Better Apps: comments, approvals, scheduling and more for your TypeScript app"
-  description="Eleven features every app ends up needing, from comments to webhooks. Snap them into the TypeScript app you already have. Open source, with your data in your own database."
+  title="Better Apps: comments, approvals and more for TypeScript apps"
+  description="Eleven features every app ends up needing, from comments to webhooks. Open source TypeScript packages that keep your data in your own database."
+  facts={siteFacts(new URL("/", Astro.site), [links.github])}
 >
   <Hero />
   <WorksWith />
-  <Questions />
-  <FeatureGrid />
-  <OneScreen />
-  <SetUp />
-  <Stack />
-  <YourData />
-  <Faq title="Before you install it" questions={questions} />
-  <GetStarted />
+  <Later heights={[1420, 1460, 960]}>
+    <Questions />
+  </Later>
+  <Later heights={[2460, 4060, 2790]}>
+    <FeatureGrid />
+  </Later>
+  <Later heights={[1990, 1810, 1500]}>
+    <OneScreen />
+  </Later>
+  <Later heights={[2160, 2310, 1910]}>
+    <SetUp />
+  </Later>
+  <Later heights={[1080, 1380, 930]}>
+    <Stack />
+  </Later>
+  <Later heights={[900, 1040, 770]}>
+    <YourData />
+  </Later>
+  <Later heights={[1580, 1420, 1420]}>
+    <Faq title="Before you install it" questions={questions} />
+  </Later>
+  <Later heights={[460, 860, 700]}>
+    <GetStarted />
+  </Later>
 </Page>

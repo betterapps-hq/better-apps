@@ -1,5 +1,5 @@
 ---
-import { Image } from "astro:assets"
+import { Picture } from "astro:assets"
 import flowerShop from "../../assets/images/flower-shop.png"
 import potteryStudio from "../../assets/images/pottery-studio.png"
 import terrace from "../../assets/images/terrace.png"
@@ -17,8 +17,10 @@ interface Props {
 const { of, width, first = false } = Astro.props
 ---
 
-<Image
+<Picture
   src={photos[of]}
+  formats={["avif"]}
+  fallbackFormat="webp"
   alt=""
   widths={[width, Math.min(width * 2, 1376)]}
   sizes={`${width}px`}

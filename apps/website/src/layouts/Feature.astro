@@ -8,10 +8,12 @@ import Steps from "../components/code/Steps.astro"
 import SnapIn from "../components/scenes/SnapIn.astro"
 import Button from "../components/site/Button.astro"
 import InstallCommand from "../components/site/InstallCommand.astro"
+import Later from "../components/site/Later.astro"
 import PuzzleRow from "../components/site/PuzzleRow.astro"
 import { featureContent } from "../data/feature-content.ts"
 import { type FeatureSlug, getFeature, installCommand } from "../data/features.ts"
 import { featureDocs, featurePage, links } from "../data/links.ts"
+import { breadcrumbs } from "../lib/structured-data.ts"
 import Page from "./Page.astro"
 
 interface Props {
@@ -34,7 +36,11 @@ const [left, right, below] = content.pairs.map((pair) => pair.feature)
 const primary = isDark ? "white" : "ink"
 ---
 
-<Page title={`${feature.name} for your TypeScript app | Better Apps`} description={content.subtitle}>
+<Page
+  title={`${feature.name} for your TypeScript app | Better Apps`}
+  description={content.subtitle}
+  facts={breadcrumbs(new URL("/", Astro.site), { name: feature.name, path: featurePage(slug) })}
+>
   <div
     class:list={["feature", feature.text]}
     style={`--color:${feature.color};--tint:${feature.tint};--on-feature:var(--${feature.text})`}
@@ -60,70 +66,78 @@ const primary = isDark ? "white" : "ink"
 
     <slot />
 
-    <section class="handles">
-      <div class="wrap">
-        <h2 class="title-small">{content.handles.title}</h2>
-        <ul style={`--rows:${Math.ceil(content.handles.points.length / 2)}`}>
-          {content.handles.points.map(({ name, detail }) => (
+    <Later heights={[1190, 950, 770]}>
+      <section class="handles">
+        <div class="wrap">
+          <h2 class="title-small">{content.handles.title}</h2>
+          <ul style={`--rows:${Math.ceil(content.handles.points.length / 2)}`}>
+            {content.handles.points.map(({ name, detail }) => (
+              <li>
+                <span class="check">
+                  <Check size={17} aria-hidden="true" />
+                </span>
+                <h3>{name}</h3>
+                <p>{detail}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    </Later>
+
+    <Later heights={[1530, 1730, 1430]}>
+      <section id="set-up" class="on-ink on-color set-up">
+        <div class="wrap">
+          <h2 class="title-small">{feature.name} in three steps</h2>
+          <Steps color="var(--color)" text="var(--on-feature)">
+            {content.steps.map(({ name, detail, file, code, highlight }) => (
+              <Step name={name}>
+                {detail}
+                <CodePanel
+                  slot="code"
+                  file={file}
+                  code={code}
+                  lang={file.endsWith(".tsx") ? "tsx" : "ts"}
+                  highlights={highlight ? { [highlight]: slug } : {}}
+                />
+              </Step>
+            ))}
+          </Steps>
+        </div>
+      </section>
+    </Later>
+
+    <Later heights={[850, 570, 530]}>
+      <section class="wrap pairs">
+        <h2 class="title-small">Snaps onto</h2>
+        <ul>
+          {content.pairs.map(({ feature: other, detail }) => (
             <li>
-              <span class="check">
-                <Check size={17} aria-hidden="true" />
-              </span>
-              <h3>{name}</h3>
+              <PuzzleRow features={[slug, other]} size={88} />
+              <h3>
+                <a href={featurePage(other)}>With {getFeature(other).name}</a>
+              </h3>
               <p>{detail}</p>
             </li>
           ))}
         </ul>
-      </div>
-    </section>
+      </section>
+    </Later>
 
-    <section id="set-up" class="on-ink on-color set-up">
-      <div class="wrap">
-        <h2 class="title-small">{feature.name} in three steps</h2>
-        <Steps color="var(--color)" text="var(--on-feature)">
-          {content.steps.map(({ name, detail, file, code, highlight }) => (
-            <Step name={name}>
-              {detail}
-              <CodePanel
-                slot="code"
-                file={file}
-                code={code}
-                lang={file.endsWith(".tsx") ? "tsx" : "ts"}
-                highlights={highlight ? { [highlight]: slug } : {}}
-              />
-            </Step>
-          ))}
-        </Steps>
-      </div>
-    </section>
-
-    <section class="wrap pairs">
-      <h2 class="title-small">Snaps onto</h2>
-      <ul>
-        {content.pairs.map(({ feature: other, detail }) => (
-          <li>
-            <PuzzleRow features={[slug, other]} size={88} />
-            <h3>
-              <a href={featurePage(other)}>With {getFeature(other).name}</a>
-            </h3>
-            <p>{detail}</p>
-          </li>
-        ))}
-      </ul>
-    </section>
-
-    <section class:list={["start", "on-color", { flip }]}>
-      <div class="wrap">
-        <div class="copy">
-          <h2>Add {feature.name.toLowerCase()} to your app</h2>
-          <InstallCommand command={installCommand(feature)} look="color" />
-          <Button href={links.guide} look={primary} size="large" arrow>Get started</Button>
+    <Later heights={[620, 800, 510]}>
+      <section class:list={["start", "on-color", { flip }]}>
+        <div class="wrap">
+          <div class="copy">
+            <h2>Add {feature.name.toLowerCase()} to your app</h2>
+            <InstallCommand command={installCommand(feature)} look="color" />
+            <Button href={links.guide} look={primary} size="large" arrow>Get started</Button>
+          </div>
+          <div class="scene" aria-hidden="true">
+            {left && right && below && <SnapIn name="snap-start" pieces={[left, right, below, slug]} />}
+          </div>
         </div>
-        <div class="scene" aria-hidden="true">
-          {left && right && below && <SnapIn name="snap-start" pieces={[left, right, below, slug]} />}
-        </div>
-      </div>
-    </section>
+      </section>
+    </Later>
   </div>
 </Page>
 

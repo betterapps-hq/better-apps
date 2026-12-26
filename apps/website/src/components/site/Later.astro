@@ -1,0 +1,44 @@
+---
+/**
+ * A part of a page below the first screen. The browser lays it out and draws it once it comes near, so the page opens
+ * sooner. Goes around a section instead of being one, because it cuts off anything that hangs over its edge.
+ */
+interface Props {
+  /**
+   * About how tall it is on a phone, a tablet and a wide screen, in pixels. The page keeps this much space for it until
+   * it's drawn. Guess high: accessibility checkers misread what doesn't fit.
+   */
+  heights: readonly [phone: number, tablet: number, wide: number]
+}
+
+const { heights } = Astro.props
+const [phone, tablet, wide] = heights
+---
+
+<div class="later" style={`--phone:${phone}px;--tablet:${tablet}px;--wide:${wide}px`}>
+  <slot />
+</div>
+
+<style>
+  .later {
+    content-visibility: auto;
+    contain-intrinsic-height: auto var(--wide);
+  }
+
+  /* A link to a part of the page only lands right when everything above it has its real height. */
+  :global(:root:has(:target)) .later {
+    content-visibility: visible;
+  }
+
+  @media (width < 1180px) {
+    .later {
+      contain-intrinsic-height: auto var(--tablet);
+    }
+  }
+
+  @media (width < 720px) {
+    .later {
+      contain-intrinsic-height: auto var(--phone);
+    }
+  }
+</style>

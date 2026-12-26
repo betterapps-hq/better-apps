@@ -1,6 +1,7 @@
 ---
 /** One thing a feature does: a few words beside a picture of it. */
 import Art from "../art/Art.astro"
+import Later from "../site/Later.astro"
 
 interface Props {
   /** Line breaks apply on wide screens only. */
@@ -14,17 +15,19 @@ interface Props {
 const { title, label, flip = false } = Astro.props
 ---
 
-<section class:list={["wrap", { flip }]}>
-  <div class="copy">
-    <h2>{title}</h2>
-    <p class="lead">
-      <slot name="text" />
-    </p>
-  </div>
-  <Art label={label} class="picture">
-    <slot />
-  </Art>
-</section>
+<Later heights={[1070, 870, 710]}>
+  <section class:list={["wrap", { flip }]}>
+    <div class="copy">
+      <h2>{title}</h2>
+      <p class="lead">
+        <slot name="text" />
+      </p>
+    </div>
+    <Art label={label} class="picture">
+      <slot />
+    </Art>
+  </section>
+</Later>
 
 <style>
   section {
@@ -35,7 +38,7 @@ const { title, label, flip = false } = Astro.props
     padding-block: 120px 40px;
   }
 
-  section + :global(section.wrap) {
+  :global(.later + .later) > section {
     padding-block: 80px 120px;
   }
 
@@ -95,7 +98,7 @@ const { title, label, flip = false } = Astro.props
       padding-block: 72px 0;
     }
 
-    section + :global(section.wrap) {
+    :global(.later + .later) > section {
       padding-block: 72px;
     }
 

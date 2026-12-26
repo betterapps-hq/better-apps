@@ -1,8 +1,7 @@
 ---
-import { type Outline, type Point, toPath } from "../../lib/geometry.ts"
-import { toPoints } from "../../lib/geometry.ts"
+import { type Outline, toPath, toPoints } from "../../lib/geometry.ts"
 import { type Projection, project, toMatrix, walls } from "../../lib/iso.ts"
-import { sideLayers } from "../../lib/motion.ts"
+import Walls from "./Walls.astro"
 
 interface Block {
   outline: Outline
@@ -20,23 +19,12 @@ interface Props {
   shadowOnly?: boolean
   /** Draws only the sides or only the tops, so something can go between them. */
   only?: "sides" | "tops"
-  /** The sides that neighbors cover once the piece is in place, and the snap that hides them layer by layer. */
-  covered?: { where: (middle: Point) => boolean; snap: string }
 }
 
-const { view, thickness, blocks, marks = [], shadow, shadowOnly = false, only, covered } = Astro.props
+const { view, thickness, blocks, marks = [], shadow, shadowOnly = false, only } = Astro.props
 
 const solid = shadowOnly ? [] : blocks
-const sidesOf = (where?: (middle: Point) => boolean, layer = { depth: 0, end: thickness }) =>
-  solid.flatMap(({ outline, color }) =>
-    walls(outline, view, { thickness: layer.end, depth: layer.depth, color, where })
-  )
-const open = only === "tops" ? [] : sidesOf(covered && ((middle) => !covered.where(middle)))
-// Each layer reaches up behind the one above it, or a line would show where they meet while the piece moves.
-const overlap = 2
-const layers = covered
-  ? sideLayers(thickness).map(({ depth, end }) => sidesOf(covered.where, { depth: Math.max(depth - overlap, 0), end }))
-  : []
+const sides = only === "tops" ? [] : solid.flatMap(({ outline, color }) => walls(outline, view, { thickness, color }))
 
 const silhouette = ({ outline }: Block) => {
   const points = toPoints(outline).map((point) => project(view, point))
@@ -58,18 +46,7 @@ const silhouette = ({ outline }: Block) => {
       ))}
     </g>
   )}
-  {layers
-    .map((sides, index) => (
-      <g class="side" style={index > 0 && `animation-name:${covered?.snap}-side-${index}`}>
-        {sides.map(({ path, fill }) => (
-          <path d={path} fill={fill} stroke={fill} />
-        ))}
-      </g>
-    ))
-    .toReversed()}
-  {open.map(({ path, fill }) => (
-    <path d={path} fill={fill} stroke={fill} />
-  ))}
+  <Walls walls={sides} />
   {only !== "sides" && (
     <g transform={toMatrix(view)}>
       {[...solid, ...marks].map(({ outline, color }) => (
@@ -86,11 +63,5 @@ const silhouette = ({ outline }: Block) => {
     left: 0;
     max-width: none;
     overflow: visible;
-  }
-
-  /* A hairline in the same color closes the gaps that smoothing leaves between two sides. */
-  .blocks path[stroke] {
-    stroke-width: 0.7;
-    stroke-linejoin: round;
   }
 </style>

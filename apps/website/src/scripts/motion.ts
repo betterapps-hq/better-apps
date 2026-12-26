@@ -1,10 +1,6 @@
 /** Lets a visitor pause every moving picture, and remembers the choice on the next page. */
 const key = "motion"
 
-for (const button of document.querySelectorAll<HTMLButtonElement>("[data-motion-toggle]")) {
-  button.hidden = false
-}
-
 document.addEventListener("click", (event) => {
   if (!(event.target instanceof Element) || !event.target.closest("[data-motion-toggle]")) {
     return
