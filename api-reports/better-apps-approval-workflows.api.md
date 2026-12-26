@@ -98,8 +98,6 @@ export type ChangedInput = RecordInput & {
     data?: Record<string, unknown> | undefined;
 };
 
-// Warning: (ae-forgotten-export) The symbol "SubjectTypeOf" needs to be exported by the entry point index.d.ts
-// Warning: (ae-forgotten-export) The symbol "FlowKeyOf" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "DataInput" needs to be exported by the entry point index.d.ts
 // Warning: (ae-forgotten-export) The symbol "OrgFlowRecord" needs to be exported by the entry point index.d.ts
 //
@@ -267,6 +265,9 @@ export type Flow = {
 };
 
 // @public
+export type FlowKeyOf<Options extends WorkflowsOptions> = keyof Options["flows"] & string;
+
+// @public
 export type FlowPreview = {
     steps: PreviewStep[];
     state: "approved" | "rejected" | null;
@@ -310,6 +311,13 @@ export type ForgetData = {
         after: string | null;
     };
 };
+
+// @public
+export type GetInput = {
+    id: string;
+} | (RecordInput & {
+    flow: string;
+});
 
 // @public
 export type HistoryEntry = {
@@ -503,6 +511,14 @@ export type PreviewInput = Omit<StartInput, "anchor" | "starter" | "validUntil">
 };
 
 // @public
+export type PreviewInputOf<Options extends WorkflowsOptions> = {
+    [Key in FlowKeyOf<Options>]: RecordInput<SubjectTypeOf<Options>> & {
+        flow: Key;
+        responses?: readonly PreviewResponse<StepKeyOf<Options["flows"][Key]>>[] | undefined;
+    } & Omit<FlowStart<Options["flows"][Key]>, "starter" | "validUntil">;
+}[FlowKeyOf<Options>] | (OrgFlowRecord<Options> & Omit<PreviewInput, keyof RecordInput | "flow">);
+
+// @public
 export type PreviewResponse<StepKey extends string = string> = {
     step: StepKey;
     decision: Outcome;
@@ -628,6 +644,9 @@ export type RunEndedData = {
 };
 
 // @public
+export type RunFlowKeyOf<Options extends WorkflowsOptions> = FlowKeyOf<Options> | ([OrgSubjectTypeOf<Options>] extends [never] ? never : string & Record<never, never>);
+
+// @public
 export type RunInfo = {
     id: string;
     orgId: string | null;
@@ -743,6 +762,19 @@ export type StartInput = RecordInput & {
     validUntil?: Date | undefined;
 };
 
+// Warning: (ae-forgotten-export) The symbol "OwnStartInputOf" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type StartInputOf<Options extends WorkflowsOptions> = OwnStartInputOf<Options, FlowKeyOf<Options>> | (OrgFlowRecord<Options> & {
+    anchor?: AnchorOf<Options["anchors"]> | undefined;
+} & Omit<StartInput, keyof RecordInput | "flow" | "anchor">);
+
+// @public
+export type StatusInput = RecordInput & {
+    flow: string;
+    version?: string | undefined;
+};
+
 // @public
 export type Step = {
     key: string;
@@ -788,6 +820,9 @@ export type SubjectRules = {
         step: StepInfo;
     }> | undefined;
 };
+
+// @public
+export type SubjectTypeOf<Options extends WorkflowsOptions> = keyof Options["subjects"] & string;
 
 // @public
 export type UpdateFlowInput = FlowRef & Partial<Pick<CreateFlowInput, "subjectTypes" | "definition" | "enabled">> & {
@@ -1719,12 +1754,9 @@ export const workflowSubjectTypes: {
 
 // Warnings were encountered during analysis:
 //
-// dist/feature.d.ts:157:9 - (ae-forgotten-export) The symbol "StartInputOf" needs to be exported by the entry point index.d.ts
-// dist/feature.d.ts:234:9 - (ae-forgotten-export) The symbol "PreviewInputOf" needs to be exported by the entry point index.d.ts
 // dist/feature.d.ts:260:9 - (ae-forgotten-export) The symbol "Shown" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:80:5 - (ae-forgotten-export) The symbol "Check" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:177:5 - (ae-forgotten-export) The symbol "Hook" needs to be exported by the entry point index.d.ts
-// dist/options.d.ts:355:5 - (ae-forgotten-export) The symbol "RunFlowKeyOf" needs to be exported by the entry point index.d.ts
 // dist/options.d.ts:419:5 - (ae-forgotten-export) The symbol "OrgSubjectTypeOf" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)

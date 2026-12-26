@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Exports `ChangedBy`, who or what changed or ended something",
+  "packageName": "@better-apps/scheduling",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

@@ -8,15 +8,15 @@ import {
   countKey,
   createCommentsClient,
   listKey,
+  type CommentOf,
   type CommentsClient,
   type CommentsState,
   type ListOptions,
   type LoadState,
-  type Subject
+  type Subject,
+  type ThreadOf
 } from "./client.js"
 import type { CommentsTypes } from "./options.js"
-import type { Comment, CommentThread } from "./schema.js"
-import type { ShownComment } from "./shown.js"
 
 export * from "./client.js"
 
@@ -28,9 +28,6 @@ export * from "./client.js"
 export function useComments<App = BetterApp>() {
   return createCommentsClient(useBetterApps<BetterAppsClient<App>>())
 }
-
-type ThreadOf<Types extends CommentsTypes> = CommentThread & Types["threadFields"]
-type MessageOf<Types extends CommentsTypes> = ShownComment<Comment & Types["commentFields"]>
 
 function useCommentsState<Selected>(
   select: (state: CommentsState) => Selected,
@@ -113,7 +110,7 @@ export function useThread<Types extends CommentsTypes = CommentsTypes>(threadId:
         state.comments[id] ? [state.comments[id]] : []
       ),
     sameItems
-  ) as MessageOf<Types>[]
+  ) as CommentOf<Types>[]
   const users = useCommentsState((state) => state.users)
   const pending = useCommentsState((state) => state.pending)
   const loadedState = loaded?.state

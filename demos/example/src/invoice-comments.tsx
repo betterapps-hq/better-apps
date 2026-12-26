@@ -9,6 +9,7 @@ import {
   useThread,
   useThreads,
   type Subject,
+  type ThreadOf,
   type Viewer
 } from "@better-apps/comments/react"
 import type { DraftHandoff } from "@better-apps/uploadcn/react"
@@ -65,7 +66,7 @@ import { Stop, type StopProps } from "./stop"
 import { alerts, modals } from "./ui"
 import { useViewer } from "./viewer"
 
-export type Thread = ReturnType<typeof useThreads<CommentTypes>>["threads"][number]
+export type Thread = ThreadOf<CommentTypes>
 
 /** Where alerts about comments show, above the comment box. */
 const alertRegion = "comments"

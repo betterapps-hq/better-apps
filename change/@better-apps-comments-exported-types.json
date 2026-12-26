@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Exports `ThreadOf` and `CommentOf`, the types of a thread and a comment as the hooks return them",
+  "packageName": "@better-apps/comments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

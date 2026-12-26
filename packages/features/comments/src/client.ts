@@ -41,6 +41,12 @@ type CommentsFeatureOf<App> =
 export type AppCommentsTypes<App> =
   CommentsFeatureOf<App> extends { options: infer Options extends CommentsOptions } ? TypesOf<Options> : CommentsTypes
 
+/** A thread as an app's hooks and store have it, with the fields that the app added. */
+export type ThreadOf<Types extends CommentsTypes = CommentsTypes> = CommentThread & Types["threadFields"]
+
+/** A comment as an app's hooks and store have it, with the fields that the app added. */
+export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Comment & Types["commentFields"]>
+
 /** Which record a list of threads is about. */
 export interface Subject<SubjectType extends string = string> {
   subjectType: SubjectType
@@ -196,8 +202,8 @@ export function createCommentsClient<App = BetterApp>(client: BetterAppsClient<A
 function createCommentsClientFor<Types extends CommentsTypes>(
   call: (feature: string, action: string, input: unknown, options: CallOptions) => Promise<unknown>
 ) {
-  type Thread = CommentThread & Types["threadFields"]
-  type Message = ShownComment<Comment & Types["commentFields"]>
+  type Thread = ThreadOf<Types>
+  type Message = CommentOf<Types>
   type State = CommentsState<Thread, Comment & Types["commentFields"]>
   const store: Store<State> = createStore(empty as State)
   // reset() cancels calls still under way, so one waiting on its headers never goes out as the next person.
