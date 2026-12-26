@@ -255,7 +255,7 @@ type Hosted = { hostId?: UserId | (string & {}); hours?: WeeklyHours; timeZone?:
 
 type EventTypeInput = Parameters<TestApp["api"]["createEventType"]>[0]
 
-/** An app whose event types have no data of their own, whatever else it keeps. */
+/** An app whose event types have no metadata, whatever else it keeps. */
 type WithEventTypes = Pick<TestApp, "as"> & {
   api: Pick<TestApp["api"], "listSchedules" | "createSchedule" | "createEventType">
 }

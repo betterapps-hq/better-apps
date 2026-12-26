@@ -201,7 +201,7 @@ export type EventType<Data = unknown> = SharedSettings & {
   /** Whether it takes no new bookings and is out of the list. */
   isArchived: boolean
   /** The app's own data. */
-  data: Data
+  metadata: Data
   /** When it was made. */
   createdAt: Date
   /** When it was last changed. */
@@ -330,7 +330,7 @@ type EventRecord<Data> = SharedSettings & {
   /** Goes up with every change, for a calendar file. */
   sequence: number
   /** The app's own data. */
-  data: Data | null
+  metadata: Data | null
   /** When it was made. */
   createdAt: Date
   /** When it was last changed. */
@@ -392,7 +392,7 @@ export type EventSeries<Data = unknown> = SharedSettings & {
   /** The start of its last date that's on. One with no end has its dates a year ahead. */
   lastStartTime: Date
   /** The app's own data. */
-  data: Data | null
+  metadata: Data | null
   /** When it was made. */
   createdAt: Date
   /** When it was last changed. */

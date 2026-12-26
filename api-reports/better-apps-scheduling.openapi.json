@@ -544,7 +544,7 @@
                     "description": "Whether it takes no new bookings for now.",
                     "type": "boolean"
                   },
-                  "data": {
+                  "metadata": {
                     "description": "The app's own data, as its schema takes it."
                   }
                 },
@@ -682,7 +682,7 @@
           "Event types"
         ],
         "summary": "Changes the settings of an event type, or archives it. What's already booked stays as it is.",
-        "description": "A field that's left out doesn't change: the defaults that fields name are for a new event type. A list, `hours` and `data` are replaced as a whole.",
+        "description": "A field that's left out doesn't change: the defaults that fields name are for a new event type. A list, `hours` and `metadata` are replaced as a whole.",
         "parameters": [
           {
             "name": "eventTypeId",
@@ -1131,7 +1131,7 @@
                     "description": "Whether it takes no new bookings for now.",
                     "type": "boolean"
                   },
-                  "data": {
+                  "metadata": {
                     "description": "The app's own data, as its schema takes it."
                   },
                   "isArchived": {
@@ -1462,9 +1462,9 @@
             }
           },
           {
-            "name": "data",
+            "name": "metadata",
             "in": "query",
-            "description": "Only what has these values in the app's own `data`, such as `{ \"level\": \"beginner\" }`.",
+            "description": "Only what has these values in the app's own `metadata`, such as `{ \"level\": \"beginner\" }`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1936,7 +1936,7 @@
                     ],
                     "format": "date-time"
                   },
-                  "data": {
+                  "metadata": {
                     "description": "The app's own data, as its schema takes it."
                   },
                   "recurrence": {
@@ -2095,7 +2095,7 @@
           "Events"
         ],
         "summary": "Changes or moves an event for everyone in it, or brings a cancelled one back. In a series, only this date changes.",
-        "description": "A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `data` and a `waitlist` are replaced as a whole, and what's left out of a `waitlist` gets its default again.\n\nIn a series that's booked as a whole, some settings are for all of it and can't be sent here, also when they stay the same: `capacity`, `waitlist`, `isPublic`, `opensAt`, `closesAt`, `minimumBookingNotice`, `requiresConfirmation`, `confirmWithin`, `minimumCancellationNotice` and `disableCancelling`. Change those with `updateSeries`.",
+        "description": "A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `metadata` and a `waitlist` are replaced as a whole, and what's left out of a `waitlist` gets its default again.\n\nIn a series that's booked as a whole, some settings are for all of it and can't be sent here, also when they stay the same: `capacity`, `waitlist`, `isPublic`, `opensAt`, `closesAt`, `minimumBookingNotice`, `requiresConfirmation`, `confirmWithin`, `minimumCancellationNotice` and `disableCancelling`. Change those with `updateSeries`.",
         "parameters": [
           {
             "name": "eventId",
@@ -2371,7 +2371,7 @@
                     ],
                     "format": "date-time"
                   },
-                  "data": {
+                  "metadata": {
                     "description": "The app's own data, as its schema takes it."
                   },
                   "status": {
@@ -3081,9 +3081,9 @@
             }
           },
           {
-            "name": "data",
+            "name": "metadata",
             "in": "query",
-            "description": "Only what has these values in the app's own `data`, such as `{ \"level\": \"beginner\" }`.",
+            "description": "Only what has these values in the app's own `metadata`, such as `{ \"level\": \"beginner\" }`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3353,7 +3353,7 @@
           "Series"
         ],
         "summary": "Changes every date of a series that's still ahead, or those from one date on. What was changed on one date alone stays, and so does a date that was moved or cancelled alone.",
-        "description": "A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `data` and a `waitlist` are replaced as a whole, and what's left out of a `waitlist` gets its default again.\n\nWhen it's booked as a whole, these can't be sent with a `fromEventId`, also when they stay the same: `capacity`, `waitlist`, `isPublic`, `opensAt`, `closesAt`, `minimumBookingNotice`, `requiresConfirmation`, `confirmWithin`, `minimumCancellationNotice` and `disableCancelling`.",
+        "description": "A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `metadata` and a `waitlist` are replaced as a whole, and what's left out of a `waitlist` gets its default again.\n\nWhen it's booked as a whole, these can't be sent with a `fromEventId`, also when they stay the same: `capacity`, `waitlist`, `isPublic`, `opensAt`, `closesAt`, `minimumBookingNotice`, `requiresConfirmation`, `confirmWithin`, `minimumCancellationNotice` and `disableCancelling`.",
         "parameters": [
           {
             "name": "seriesId",
@@ -3629,7 +3629,7 @@
                     ],
                     "format": "date-time"
                   },
-                  "data": {
+                  "metadata": {
                     "description": "The app's own data, as its schema takes it."
                   },
                   "fromEventId": {
@@ -4370,9 +4370,9 @@
             }
           },
           {
-            "name": "data",
+            "name": "metadata",
             "in": "query",
-            "description": "Only what has these values in the app's own `data`, such as `{ \"level\": \"beginner\" }`.",
+            "description": "Only what has these values in the app's own `metadata`, such as `{ \"level\": \"beginner\" }`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4594,7 +4594,7 @@
           {
             "name": "additionalFields",
             "in": "query",
-            "description": "Only bookings with these values in their `additionalFields`, as with `data`.",
+            "description": "Only bookings with these values in their `additionalFields`, as with `metadata`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7792,7 +7792,7 @@
             "type": "number",
             "description": "Goes up with every change, for a calendar file."
           },
-          "data": {
+          "metadata": {
             "description": "The app's own data."
           },
           "createdAt": {
@@ -7964,7 +7964,7 @@
           "seatsLeft",
           "waitlisted",
           "sequence",
-          "data",
+          "metadata",
           "createdAt",
           "updatedAt",
           "status",
@@ -8511,7 +8511,7 @@
             "format": "date-time",
             "description": "The start of its last date that's on. One with no end has its dates a year ahead."
           },
-          "data": {
+          "metadata": {
             "description": "The app's own data."
           },
           "createdAt": {
@@ -8561,7 +8561,7 @@
           "waitlisted",
           "firstStartTime",
           "lastStartTime",
-          "data",
+          "metadata",
           "createdAt",
           "updatedAt"
         ]
@@ -8768,7 +8768,7 @@
             "type": "boolean",
             "description": "Whether it takes no new bookings and is out of the list."
           },
-          "data": {
+          "metadata": {
             "description": "The app's own data."
           },
           "createdAt": {
@@ -8818,7 +8818,7 @@
           "maxOccurrences",
           "isPaused",
           "isArchived",
-          "data",
+          "metadata",
           "createdAt",
           "updatedAt"
         ]
@@ -9462,7 +9462,7 @@
             "type": "number",
             "description": "Goes up with every change, for a calendar file."
           },
-          "data": {
+          "metadata": {
             "description": "The app's own data."
           },
           "createdAt": {
@@ -9544,7 +9544,7 @@
           "seatsLeft",
           "waitlisted",
           "sequence",
-          "data",
+          "metadata",
           "createdAt",
           "updatedAt",
           "status",
