@@ -2,6 +2,21 @@
   "name": "@better-apps/comments",
   "entries": [
     {
+      "date": "Sat, 26 Dec 2026 08:40:38 GMT",
+      "version": "0.4.0",
+      "tag": "@better-apps/comments_v0.4.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/comments",
+            "commit": "b7a0727606676d5862ead8f93bd38e41fec77881",
+            "comment": "Exports `ThreadOf` and `CommentOf`, the types of a thread and a comment as the hooks return them"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 26 Dec 2026 00:31:45 GMT",
       "version": "0.3.13",
       "tag": "@better-apps/comments_v0.3.13",
