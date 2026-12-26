@@ -151,6 +151,9 @@ it.skipIf(!isSqlite)("takes as few queries and trips as it can", async () => {
     )
   )
   await measure("someone joins the series", sam, async (context) => test.api.book({ seriesId: seriesId! }, context))
+  await measure("the series moves", ada, async (context) =>
+    test.api.updateSeries({ seriesId: seriesId!, startTime: at("2027-01-07T15:00") }, context)
+  )
   await measure("a list of events", ada, async (context) => test.api.listEvents({}, context))
   await measure("a list of bookings", sam, async (context) => test.api.listBookings({}, context))
 
@@ -175,8 +178,9 @@ it.skipIf(!isSqlite)("takes as few queries and trips as it can", async () => {
     "it's cancelled": "16 queries in 5 trips",
     "a host makes a series": "9 queries in 4 trips",
     "someone joins the series": "19 queries in 7 trips",
-    "a list of events": "13 queries in 6 trips",
-    "a list of bookings": "14 queries in 9 trips"
+    "the series moves": "33 queries in 13 trips",
+    "a list of events": "13 queries in 5 trips",
+    "a list of bookings": "15 queries in 8 trips"
   })
 })
 

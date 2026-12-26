@@ -193,18 +193,23 @@ function wholeRights(
 /** Shows some series as the caller sees them, in as many queries as for one. */
 async function showAll(engine: Engine, orgId: string | undefined, all: readonly OpenSeries[]): Promise<ShownSeries[]> {
   const { now } = engine
-  const own = await readOwnDates(
-    engine,
-    orgId,
-    all.map(({ loaded }) => loaded)
-  )
+  const countIn = async (some: readonly OpenSeries[]) =>
+    countAhead(
+      engine,
+      some.map(({ loaded }) => loaded.series.id)
+    )
+  const isOpenAsWhole = ({ loaded: { series }, canBook }: OpenSeries) => canBook && series.bookedAsWhole
+  const [own, aheadInWhole] = await Promise.all([
+    readOwnDates(
+      engine,
+      orgId,
+      all.map(({ loaded }) => loaded)
+    ),
+    countIn(all.filter(isOpenAsWhole))
+  ])
   const ownIn = ({ id }: SeriesRow) => own.filter(({ event }) => event.seriesId === id)
-  const ahead = await countAhead(
-    engine,
-    all
-      .filter(({ loaded: { series }, canBook }) => (canBook && series.bookedAsWhole) || ownIn(series).length > 0)
-      .map(({ loaded }) => loaded.series.id)
-  )
+  // For the others it only matters to someone who's in one of their dates.
+  const aheadInOthers = await countIn(all.filter((one) => !isOpenAsWhole(one) && ownIn(one.loaded.series).length > 0))
   return all.map((opened) => {
     const { loaded, directory, standing } = opened
     const { series } = loaded
@@ -224,7 +229,12 @@ async function showAll(engine: Engine, orgId: string | undefined, all: readonly 
         canCancel: rights.some(({ canCancel }) => canCancel),
         canDecide: false,
         mustAnswer: dates.some((date) => mustAnswer(engine, date, { isBooker })),
-        ...(series.bookedAsWhole ? wholeRights : dateRights)(engine, opened, dates, ahead(series.id))
+        ...(series.bookedAsWhole ? wholeRights : dateRights)(
+          engine,
+          opened,
+          dates,
+          (isOpenAsWhole(opened) ? aheadInWhole : aheadInOthers)(series.id)
+        )
       }
     }
   })

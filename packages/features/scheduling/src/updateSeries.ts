@@ -234,7 +234,11 @@ async function changeHosts(draft: Draft, changes: readonly DateChange[]): Promis
   const joining = changes.filter(({ added }) => added.length > 0)
   const joiners = unique(joining.flatMap(({ added }) => added))
   const moved = changes.filter(({ isMoved }) => isMoved)
-  await readNumbers(draft, [...joiners, ...moved.flatMap(({ date }) => hostIds(date))])
+  const placed = [...joiners, ...moved.flatMap(({ date }) => hostIds(date))]
+  await readNumbers(
+    draft,
+    placed.filter((userId) => !draft.numbers.has(userId))
+  )
   const earlier = await findIn<AttendeeRow>(
     engine.db,
     attendeeModel,
@@ -372,7 +376,12 @@ export async function updateSeries(
     if (series.bookedAsWhole && fromEventId !== undefined) {
       refuseSeriesSettings(input)
     }
-    const reached = await readReached(engine, series, fromEventId)
+    // Most dates have the hosts of the series, so their numbers are read along with those.
+    const isTimed = [startTime, timeZone, durationMinutes].some((value) => value !== undefined)
+    const [reached] = await Promise.all([
+      readReached(engine, series, fromEventId),
+      readNumbers(draft, isTimed ? loaded.hostIds : [])
+    ])
     const { dates, ahead } = reached
     if (dates.length === 0 && recurrence === undefined) {
       refuse({ code: "CLOSED", message: "Every date of this has started, so it can't be changed." })
