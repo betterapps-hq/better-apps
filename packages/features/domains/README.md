@@ -50,23 +50,27 @@ again. Call `app.api.domains.removeAll({ orgId })` when an organization is delet
 
 ## Actions
 
+Each action answers at [an address of its own](docs/spec.md#actions), such as `GET /api/apps/domains`.
+
 - `list()` returns the organization's domains and what a settings screen needs: `canManage`, `subdomainZone`,
   `customDomains` and `maxPerOrg`.
 - `add({ kind: "subdomain", label })` or `add({ kind: "custom", hostname })`. A subdomain is taken at once. A custom
   domain is `pending` until a check finds its ownership record, so any organization may add a hostname, and the one that
   proves it owns it takes it.
+- `get({ domainId })` reads one domain.
 - `check({ domainId })` checks the records now and starts the schedule over. It waits 10 seconds between checks of one
   domain.
 - `remove({ domainId })` removes the domain from the provider, then from the app.
-- `setPrimary({ domainId })` makes an active domain the primary one; `null` clears it. The first domain to become active
-  in an organization without one becomes primary.
+- `setPrimary({ domainId, primary })` makes an active domain the primary one, or with `false`, leaves the organization
+  without one. The first domain to become active in an organization without one becomes primary.
+- `add`, `get`, `check` and `setPrimary` return the domain as `{ domain }`.
 - `lookup({ hostname })`, server only, returns the domain holding a hostname as
   `{ domainId, orgId, hostname, kind, status, verified, primary }`, or `null`, ignoring case, a trailing dot and a port.
   `getPrimary({ orgId })`, server only, returns an organization's primary domain. `removeAll({ orgId })`, server only,
   removes an organization's domains, from the provider too.
 - Server code that passes neither an actor nor a request is [trusted](../../core/better-apps/README.md#trusted-calls),
   and names the organization with `orgId`. With `actor: null`, it gets `UNAUTHENTICATED`, like a signed-out visitor.
-- Errors are `DomainsError`s: `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `CONFLICT`,
+- Errors are `DomainsError`s: `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `INVALID_INPUT`, `TAKEN`, `CONFLICT`,
   `LIMIT_EXCEEDED`, `RATE_LIMITED` and `PROVIDER_ERROR`, which answers 502.
 
 ## Hosts for other features
@@ -131,7 +135,10 @@ Events are emitted once the change they describe is saved.
 
 ```ts
 import { createDomainsClient } from "@better-apps/domains/client"
+import { domainsHttp } from "@better-apps/domains/http"
+import { createBetterAppsClient } from "better-apps/client"
 
+const client = createBetterAppsClient<App>({ http: { domains: domainsHttp } })
 const domains = createDomainsClient(client)
 await domains.load()
 await domains.add({ kind: "custom", hostname: "links.acme.com" })

@@ -1,5 +1,6 @@
 import { createWorkflowsClient } from "@better-apps/approval-workflows/client"
 import { createCommentsClient } from "@better-apps/comments/client"
+import { domainsHttp } from "@better-apps/domains/http"
 import { BetterAppsProvider } from "@better-apps/react"
 import { createRouter } from "@tanstack/react-router"
 import { createBetterAppsClient } from "better-apps/client"
@@ -10,7 +11,11 @@ import { routeTree } from "./routeTree.gen"
 export function getRouter() {
   // A client per router, with its comments and approvals stores. The server makes a router for each request, so what one
   // viewer sees never reaches another viewer's page.
-  const client = createBetterAppsClient<App>()
+  const client = createBetterAppsClient<App>({
+    http: {
+      domains: domainsHttp
+    }
+  })
   const comments = createCommentsClient(client)
   const workflows = createWorkflowsClient(client)
   const router = createRouter({

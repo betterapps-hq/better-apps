@@ -7,6 +7,7 @@ import {
   mentions,
   mentionToken,
   type Mention,
+  type MentionPage,
   type MentionHandlers
 } from "./index.js"
 
@@ -236,6 +237,21 @@ describe("mentions", () => {
     await write("acme/n1", "x", ["ada"])
     await app.api.mentions.removeUser({ userId: "bob" })
     expect(await rows()).toEqual([])
+  })
+
+  it("answers at the feature's own address, and refuses filters it doesn't have", async () => {
+    const { app, identity, write } = setup()
+    await write("acme/n1", "x", ["ada"])
+    await write("acme/n2", "x", ["ada"])
+    const get = async (query: string) =>
+      app.handler(new Request(`https://app.test/api/apps/mentions${query}`, { headers: identity.headers("ada") }))
+    const page = (await (await get("?limit=1")).json()) as MentionPage
+    expect(page.mentions.map(({ orgId, subjectId }) => [orgId, subjectId])).toEqual([["acme", "acme/n2"]])
+    expect(await (await get(`?cursor=${page.cursor}`)).json()).toMatchObject({
+      mentions: [{ subjectId: "acme/n1" }],
+      cursor: null
+    })
+    expect((await get("?userId=gus")).status).toBe(400)
   })
 
   it("needs the app to declare its sources' subject types", () => {

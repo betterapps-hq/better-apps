@@ -8,23 +8,17 @@ import type { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { Store } from 'better-apps/client';
 
+// Warning: (ae-forgotten-export) The symbol "AddSubdomainInput" needs to be exported by the entry point client.d.ts
+// Warning: (ae-forgotten-export) The symbol "AddCustomDomainInput" needs to be exported by the entry point client.d.ts
+//
 // @public
-export type AddDomainInput = {
-    kind: "subdomain";
-    label: string;
-    orgId?: string | null | undefined;
-} | {
-    kind: "custom";
-    hostname: string;
-    orgId?: string | null | undefined;
-};
+export type AddDomainInput = AddSubdomainInput | AddCustomDomainInput;
 
 // @public
 export type CertificateStatus = "pending" | "active" | "stalled" | "failed";
 
 // @public
 export interface CheckedRecord extends DnsRecord {
-    // (undocumented)
     found: boolean | null;
 }
 
@@ -48,20 +42,17 @@ export interface Domain {
     // (undocumented)
     createdAt: Date;
     error: string | null;
-    // (undocumented)
     hostname: string;
     // (undocumented)
     id: string;
     // (undocumented)
     kind: DomainKind;
-    // (undocumented)
     lastCheckedAt: Date | null;
     nextCheckAt: Date | null;
     primary: boolean;
     records: CheckedRecord[];
     // (undocumented)
     status: DomainStatus;
-    // (undocumented)
     verifiedAt: Date | null;
 }
 
@@ -85,11 +76,9 @@ export interface DomainsClient {
     add(input: NewDomain): Promise<Domain>;
     check(domainId: string): Promise<Domain>;
     load(): Promise<void>;
-    remove(domainId: string): Promise<{
-        removed: boolean;
-    }>;
+    remove(domainId: string): Promise<void>;
     reset(): void;
-    setPrimary(domainId: string | null): Promise<Domain | null>;
+    setPrimary(domainId: string, primary?: boolean): Promise<Domain>;
     // (undocumented)
     store: Store<DomainsState>;
 }

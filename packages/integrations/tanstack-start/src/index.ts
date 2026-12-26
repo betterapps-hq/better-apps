@@ -118,7 +118,9 @@ export function createStartBindings<const Features extends readonly BetterAppsFe
     "content-encoding",
     "transfer-encoding",
     ...Object.values(http).flatMap((actions) =>
-      Object.values(actions).flatMap(({ headers }) => Object.values(headers ?? {}))
+      Object.values(actions).flatMap(({ headers }) =>
+        Object.values(headers ?? {}).map((header) => (typeof header === "string" ? header : header.name))
+      )
     )
   ]
 

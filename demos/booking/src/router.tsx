@@ -1,3 +1,4 @@
+import { domainsHttp } from "@better-apps/domains/http"
 import { BetterAppsProvider } from "@better-apps/react"
 import { schedulingHttp } from "@better-apps/scheduling/http"
 import { createRouter } from "@tanstack/react-router"
@@ -10,7 +11,12 @@ import { routeTree } from "./routeTree.gen"
 
 export function getRouter() {
   // A client per router. The server makes a router for each request, so what one person sees never reaches another.
-  const client = createBetterAppsClient<App>({ http: { scheduling: schedulingHttp } })
+  const client = createBetterAppsClient<App>({
+    http: {
+      domains: domainsHttp,
+      scheduling: schedulingHttp
+    }
+  })
   return createRouter({
     routeTree,
     rewrite: ownDomainRewrite,

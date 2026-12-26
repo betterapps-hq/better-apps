@@ -113,14 +113,16 @@ export function setup(
     ...(userId ? identity.headers(userId) : {}),
     ...(guest === undefined ? {} : { cookie: `better-apps-guest=${guest.repeat(64)}` })
   })
-  const ask = async (visitor: Visitor, input: object = {}) =>
-    app.handler(
-      new Request("https://app.test/api/apps/presence/connect", {
+  const ask = async (visitor: Visitor, input: object = {}) => {
+    const { subjectType, subjectId, ...body } = { ...invoice, ...input }
+    return app.handler(
+      new Request(`https://app.test/api/apps/presence/subjects/${subjectType}/${subjectId}/tickets`, {
         method: "POST",
         headers: { "content-type": "application/json", ...headersOf(visitor) },
-        body: JSON.stringify({ ...invoice, ...input })
+        body: JSON.stringify(body)
       })
     )
+  }
   /** Asks to join, and returns the code the app refused with, or `null` when it didn't. */
   const refusal = async (visitor: Visitor, input: object = {}): Promise<string | null> => {
     const response = await ask(visitor, input)

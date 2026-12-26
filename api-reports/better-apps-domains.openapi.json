@@ -1,0 +1,878 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Domains API",
+    "description": "Subdomains and custom domains for an app's organizations, with DNS checks, verification and a hostname lookup.\n\nA call acts for whoever the app finds in the request, such as by its session cookie. Without anyone, it acts for a visitor who isn't signed in.\n\nDates are ISO 8601 text, such as `2027-01-05T09:00:00Z`. In a query, repeat a field to send a list.\n\nEvery error has the same body, with a `code` for programs and a `message` for people. An address that doesn't take a method answers 405 `METHOD_NOT_ALLOWED`, with the ones it does take in `Allow`.\n\nThe id of an operation is its name in code, such as `client.domains` in a browser and `app.api.domains` on the server.",
+    "version": "latest"
+  },
+  "servers": [
+    {
+      "url": "https://{app}",
+      "description": "An app that uses the feature. Its calls are under `/api/apps`, unless the app sets another `basePath`.",
+      "variables": {
+        "app": {
+          "default": "app.example.com",
+          "description": "The app's own host."
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "Domains"
+    }
+  ],
+  "paths": {
+    "/api/apps/domains": {
+      "get": {
+        "operationId": "list",
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Lists the organization's domains in the order they were added, with what it can add.",
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "add",
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Adds a subdomain of the app, or a domain the organization owns.",
+        "description": "A subdomain works at once. A domain of its own starts as `pending`, and works once its DNS records are found. When the organization has no primary domain, the first one to work becomes that.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "description": "A subdomain of the app, such as `acme.yourapp.com`.",
+                        "type": "string",
+                        "const": "subdomain"
+                      },
+                      "label": {
+                        "description": "The part before the app's own zone, such as `acme`.",
+                        "type": "string",
+                        "maxLength": 100
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "label"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "description": "A domain the organization owns, such as `links.acme.com`.",
+                        "type": "string",
+                        "const": "custom"
+                      },
+                      "hostname": {
+                        "description": "The domain, such as `links.acme.com`.",
+                        "type": "string",
+                        "maxLength": 303
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "hostname"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "It's made. `Location` has its address.",
+            "headers": {
+              "Location": {
+                "description": "Where to read what was made.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "domain": {
+                      "$ref": "#/components/schemas/Domain"
+                    }
+                  },
+                  "required": [
+                    "domain"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`LIMIT_EXCEEDED`: The organization has as many domains or subdomains as it can.\n\n`INVALID_INPUT`: The app doesn't offer that kind of domain, or the `label` or `hostname` can't be used. The message says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't manage the organization's domains.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`TAKEN`: Another organization has the subdomain, or this one already added the domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/domains/{domainId}": {
+      "get": {
+        "operationId": "get",
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Reads a domain, with its DNS records and what's wrong with them.",
+        "parameters": [
+          {
+            "name": "domainId",
+            "in": "path",
+            "description": "The domain's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "domain": {
+                      "$ref": "#/components/schemas/Domain"
+                    }
+                  },
+                  "required": [
+                    "domain"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The organization has no such domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "setPrimary",
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Makes a domain the organization's primary one, or stops it from being that.",
+        "description": "It takes the place of the current one. Links that an organization shares are on its primary domain.",
+        "parameters": [
+          {
+            "name": "domainId",
+            "in": "path",
+            "description": "The domain's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "primary": {
+                    "description": "`true` makes it the primary domain, in place of any other. `false` stops it from being that, which leaves the organization without one, and changes nothing when it isn't.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "primary"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "domain": {
+                      "$ref": "#/components/schemas/Domain"
+                    }
+                  },
+                  "required": [
+                    "domain"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't manage the organization's domains.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The organization has no such domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`CONFLICT`: The domain isn't active, or it changed meanwhile. Read it again to see its status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "remove",
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Removes a domain, which stops working for the organization at once.",
+        "description": "When it was the primary domain, the organization has none until another is made that, or another starts to work.",
+        "parameters": [
+          {
+            "name": "domainId",
+            "in": "path",
+            "description": "The domain's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done, and there's nothing to return."
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't manage the organization's domains.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The organization has no such domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`PROVIDER_ERROR`: The service that hosts the app's custom domains failed. The domain is still there.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/domains/{domainId}/checks": {
+      "post": {
+        "operationId": "check",
+        "tags": [
+          "Domains"
+        ],
+        "summary": "Looks up a domain's DNS records now, instead of at its next scheduled check.",
+        "description": "It answers with what it found. A subdomain has no records to look up, so it stays as it is. A domain that starts to work becomes the organization's primary one when it has none.",
+        "parameters": [
+          {
+            "name": "domainId",
+            "in": "path",
+            "description": "The domain's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "domain": {
+                      "$ref": "#/components/schemas/Domain"
+                    }
+                  },
+                  "required": [
+                    "domain"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app doesn't offer custom domains anymore.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't manage the organization's domains.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The organization has no such domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: It was checked less than 10 seconds ago.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait, when the app knows.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`PROVIDER_ERROR`: The service that hosts the app's custom domains failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CertificateStatus": {
+        "description": "Where a hostname's certificate stands. `active` once issued. `stalled` when a new one wasn't issued in time, such as a renewal a CAA record blocks: one issued before still serves until it expires. `failed` when none serves, such as once it expired.",
+        "type": "string",
+        "enum": [
+          "active",
+          "failed",
+          "pending",
+          "stalled"
+        ]
+      },
+      "CheckedRecord": {
+        "description": "A record the customer adds, with what the last check found.",
+        "type": "object",
+        "properties": {
+          "found": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the last check found it, or `null` before one, or when the lookup failed."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "A",
+              "AAAA",
+              "CNAME",
+              "TXT"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The full name, such as `links.acme.com` or `_verify.links.acme.com`."
+          },
+          "value": {
+            "type": "string",
+            "description": "A CNAME's target, an A or AAAA record's address, or a TXT record's text."
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/RecordPurpose"
+          }
+        },
+        "required": [
+          "found",
+          "type",
+          "name",
+          "value",
+          "purpose"
+        ]
+      },
+      "Domain": {
+        "description": "A domain as actions return it.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string",
+            "description": "The domain, such as `links.acme.com`."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DomainKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DomainStatus"
+          },
+          "certificate": {
+            "$ref": "#/components/schemas/CertificateStatus"
+          },
+          "primary": {
+            "type": "boolean",
+            "description": "Whether it's the organization's primary domain."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckedRecord"
+            },
+            "description": "The DNS records the customer adds, with what the last check found. None for subdomains."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it isn't ready, in words to show, or `null`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When its DNS records were last looked up, or `null` when they never were."
+          },
+          "nextCheckAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the next scheduled check is due, or `null` when none is."
+          },
+          "verifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it last became active, or `null` when it never was."
+          }
+        },
+        "required": [
+          "id",
+          "hostname",
+          "kind",
+          "status",
+          "certificate",
+          "primary",
+          "records",
+          "error",
+          "createdAt",
+          "lastCheckedAt",
+          "nextCheckAt",
+          "verifiedAt"
+        ]
+      },
+      "DomainKind": {
+        "description": "What kind of domain: a subdomain of the app's zone, or a domain the organization owns.",
+        "type": "string",
+        "enum": [
+          "custom",
+          "subdomain"
+        ]
+      },
+      "DomainList": {
+        "description": "What `list` returns: an organization's domains and everything a settings screen needs to manage them.",
+        "type": "object",
+        "properties": {
+          "domains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Domain"
+            },
+            "description": "In the order they were added."
+          },
+          "canManage": {
+            "type": "boolean",
+            "description": "Whether the caller can add, check and remove domains and choose the primary one."
+          },
+          "subdomainZone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The zone subdomains go under, or `null` when the app doesn't offer them."
+          },
+          "customDomains": {
+            "type": "boolean",
+            "description": "Whether the app offers custom domains."
+          },
+          "maxPerOrg": {
+            "type": "number",
+            "description": "How many domains of both kinds one organization can have."
+          }
+        },
+        "required": [
+          "domains",
+          "canManage",
+          "subdomainZone",
+          "customDomains",
+          "maxPerOrg"
+        ]
+      },
+      "DomainStatus": {
+        "description": "Whether a domain is ready for traffic: `pending` until it is, `failed` when the provider blocks it, time ran out, or another organization proved it owns the hostname.",
+        "type": "string",
+        "enum": [
+          "active",
+          "failed",
+          "pending"
+        ]
+      },
+      "Error": {
+        "description": "What every error answers with.",
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Says what went wrong, for code to act on, such as `NOT_FOUND`."
+              },
+              "message": {
+                "type": "string",
+                "description": "Says what went wrong, for a person to read."
+              },
+              "issues": {
+                "type": "array",
+                "description": "What's wrong, one for each problem, such as a field of the input.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "array",
+                      "description": "Where the problem is, such as `[\"hosts\", 0, \"userId\"]`.",
+                      "items": {
+                        "type": [
+                          "string",
+                          "integer"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "RecordPurpose": {
+        "description": "Why a customer adds a record: to route traffic, to prove they own the hostname, to let the provider verify it before traffic moves, or to validate its certificate.",
+        "type": "string",
+        "enum": [
+          "certificate",
+          "ownership",
+          "prevalidation",
+          "routing"
+        ]
+      }
+    },
+    "responses": {
+      "InvalidInput": {
+        "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "`PAYLOAD_TOO_LARGE`: The body is larger than the app allows, which is 1 MiB unless it says otherwise.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "`UNSUPPORTED_MEDIA_TYPE`: The body isn't sent as `application/json`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnexpectedError": {
+        "description": "Any other error, such as `INTERNAL_ERROR` with status 500, or `REJECTED_BY_HOOK` or a code of its own when the app's own rules refuse the call.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

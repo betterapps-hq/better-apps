@@ -30,7 +30,7 @@ describe("useDomains", () => {
     const { result } = renderHook(() => useDomains(), { wrapper })
     expect(result.current.state).toBe("loading")
     await waitFor(() => expect(result.current.state).toBe("ready"))
-    expect(requests).toEqual(["list"])
+    expect(requests).toEqual(["GET /api/apps/domains"])
     expect(result.current.list?.subdomainZone).toBe("yourapp.com")
     await act(() => result.current.add({ kind: "subdomain", label: "acme" }))
     expect(result.current.domains.map((domain) => domain.hostname)).toEqual(["acme.yourapp.com"])

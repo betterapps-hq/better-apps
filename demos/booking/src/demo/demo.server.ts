@@ -123,7 +123,7 @@ async function addSampleStudio(): Promise<void> {
 async function addDomains(orgId: string): Promise<void> {
   const { domains } = app.api
   for (const { hostname, label, isPrimary } of sample.domains) {
-    const added = await domains.add(
+    const { domain: added } = await domains.add(
       label ? { kind: "subdomain", label, orgId } : { kind: "custom", hostname: hostname!, orgId }
     )
     if (added.kind === "custom") {
@@ -135,7 +135,7 @@ async function addDomains(orgId: string): Promise<void> {
       await domains.check({ domainId: added.id, orgId })
     }
     if (isPrimary) {
-      await domains.setPrimary({ domainId: added.id, orgId })
+      await domains.setPrimary({ domainId: added.id, primary: true, orgId })
     }
   }
 }

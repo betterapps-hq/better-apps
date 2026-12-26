@@ -60,7 +60,7 @@ function requestWith(headers: Record<string, string> = {}) {
 
 /** A browser's call to the notes feature's action. */
 function addNote(headers: Record<string, string>) {
-  return new Request("https://app.test/api/apps/notes/add", {
+  return new Request("https://app.test/api/apps/notes", {
     method: "POST",
     headers: { "content-type": "application/json", ...headers }
   })
@@ -315,6 +315,7 @@ describe("what stays closed", () => {
     const seen: unknown[] = []
     const notes = defineFeature({
       id: "notes",
+      http: { add: { method: "POST", path: "/" } },
       actions: {
         add: defineAction({
           handler: ({ actor, author, trusted }) => {
@@ -363,6 +364,7 @@ describe("events about visitors", () => {
     const notes = defineFeature({
       id: "notes",
       events: { added: {} },
+      http: { add: { method: "POST", path: "/" } },
       actions: {
         add: defineAction({
           handler: async ({ actor, emit, request, subjects }) => {

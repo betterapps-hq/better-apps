@@ -3,6 +3,7 @@ export {
   mentionModel,
   mentions,
   mentionsSchema,
+  type ListedMention,
   type ListMentionsInput,
   type Mention,
   type MentionChanges,

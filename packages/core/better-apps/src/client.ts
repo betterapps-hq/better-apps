@@ -1,6 +1,7 @@
 // The browser half of Better Apps: a framework-free client that calls `app.handler`, typed from the server's features,
 // and a small store framework layers bind to. It imports only types from the server code, so bundles stay small.
 import type { CallInput, CallOutput } from "./action.js"
+import { featureSegment, toHeaderJson } from "./address.js"
 import type { BetterApp } from "./app.js"
 import type { InputIssue } from "./errors.js"
 import type { BetterAppsFeature } from "./feature.js"
@@ -205,7 +206,7 @@ function describeCall(action: string, input: unknown, http: ActionHttp | undefin
     fields.delete(field)
     return value
   }
-  const path = http.path.replace(/:([^/]+)/g, (_, field: string) => {
+  const path = (http.path === "/" ? "" : http.path).replace(/:([^/]+)/g, (_, field: string) => {
     const text = toText(field, take(field) ?? "")
     // The browser would read "." and ".." as steps to another address, and send the call there.
     if (["", ".", ".."].includes(text)) {
@@ -216,7 +217,9 @@ function describeCall(action: string, input: unknown, http: ActionHttp | undefin
   const headers: Record<string, string> = {}
   for (const [field, header] of Object.entries(http.headers ?? {})) {
     const value = take(field)
-    if (value !== undefined) {
+    if (value !== undefined && typeof header !== "string") {
+      headers[header.name] = toHeaderJson(value)
+    } else if (value !== undefined && typeof header === "string") {
       const text = toText(field, value)
       // Spaces around a value are dropped on the way, so it would arrive as another one.
       if (!/^[\x20-\x7e]+$/.test(text) || text !== text.trim()) {
@@ -275,7 +278,7 @@ export function createBetterAppsClient<App = BetterApp>(
     for (const [name, value] of Object.entries(sent.headers)) {
       headers.set(name, value)
     }
-    const url = `${baseURL}${basePath}/${encodeURIComponent(feature)}${sent.path}`
+    const url = `${baseURL}${basePath}/${encodeURIComponent(featureSegment(feature))}${sent.path}`
     const init: RequestInit = {
       method: sent.method,
       headers,
@@ -341,6 +344,38 @@ export function createBetterAppsClient<App = BetterApp>(
       return feature
     }
   }) as BetterAppsClient<App>
+}
+
+/** Waits for a call that removes something. It's also done when the thing was gone already, such as in another tab. */
+export async function untilRemoved(call: Promise<unknown>): Promise<void> {
+  try {
+    await call
+  } catch (error) {
+    if (!(error instanceof BetterAppsClientError && error.code === "NOT_FOUND")) {
+      throw error
+    }
+  }
+}
+
+// Servers and proxies commonly take 8,000 characters for an address, which also holds the rest of the call.
+const maxListLength = 6000
+
+/** Splits a list that travels in an address, such as record ids, into ones of at most `max` items that each fit. */
+export function splitForAddress(items: readonly string[], field: string, max: number): string[][] {
+  const pages: string[][] = []
+  let length = 0
+  for (const item of items) {
+    const added = `&${field}=${encodeURIComponent(item)}`.length
+    const page = pages.at(-1)
+    if (!page || page.length >= max || length + added > maxListLength) {
+      pages.push([item])
+      length = added
+    } else {
+      page.push(item)
+      length += added
+    }
+  }
+  return pages
 }
 
 /** State that framework layers bind to: React through `useSyncExternalStore`, others through `subscribe`. */

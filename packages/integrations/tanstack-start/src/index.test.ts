@@ -17,6 +17,7 @@ const tasks = defineFeature({
   id: "tasks",
   schema: { task: { fields: { title: { type: "string" }, ownerId: { type: "string", required: false } } } },
   events: { "task.added": defineEvent<{ taskId: string }>() },
+  http: { add: { method: "POST", path: "/" }, whoami: { method: "GET", path: "/caller" } },
   actions: {
     add: defineAction({
       input: z.object({ title: z.string().min(1) }),
@@ -82,11 +83,14 @@ describe("handlers", () => {
   it("serves actions over HTTP as the request's user", async () => {
     const { app, identity, delivered } = setup()
     const { handlers } = createStartBindings(app)
-    const response = await handlers.ANY({ request: post(identity, "/api/apps/tasks/whoami", {}), context: {} })
+    const response = await handlers.ANY({
+      request: new Request("https://app.test/api/apps/tasks/caller", { headers: identity.headers("ada") }),
+      context: {}
+    })
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
       userId: "ada",
-      url: "https://app.test/api/apps/tasks/whoami",
+      url: "https://app.test/api/apps/tasks/caller",
       silent: false
     })
     expect(delivered).toEqual([])
@@ -95,7 +99,7 @@ describe("handlers", () => {
   it("answers other methods and unknown actions the way app.handler does", async () => {
     const { app } = setup()
     const { handlers } = createStartBindings(app)
-    const get = await handlers.ANY({ request: new Request("https://app.test/api/apps/tasks/add"), context: {} })
+    const get = await handlers.ANY({ request: new Request("https://app.test/api/apps/tasks"), context: {} })
     expect(get.status).toBe(405)
     expect(get.headers.get("allow")).toBe("POST")
     const missing = await handlers.ANY({
@@ -109,7 +113,7 @@ describe("handlers", () => {
     const { app, identity, delivered } = setup()
     const { handlers } = createStartBindings(app)
     const response = await handlers.ANY({
-      request: post(identity, "/api/apps/tasks/add", { title: "Ship" }),
+      request: post(identity, "/api/apps/tasks", { title: "Ship" }),
       context: {}
     })
     expect(response.status).toBe(200)
@@ -122,7 +126,7 @@ describe("handlers", () => {
     const read = vi.fn<(context: StartRequestContext) => WaitUntil | undefined>((context) => context.waitUntil)
     const { handlers } = createStartBindings(app, { waitUntil: read })
     const context = { waitUntil }
-    const response = await handlers.ANY({ request: post(identity, "/api/apps/tasks/add", { title: "Ship" }), context })
+    const response = await handlers.ANY({ request: post(identity, "/api/apps/tasks", { title: "Ship" }), context })
     expect(response.status).toBe(200)
     expect(read).toHaveBeenCalledWith(context)
     expect(waitUntil).toHaveBeenCalledOnce()
@@ -133,7 +137,7 @@ describe("handlers", () => {
   it("waits for delivery when the reader finds no waitUntil", async () => {
     const { app, identity, delivered } = setup()
     const { handlers } = createStartBindings(app, { waitUntil: () => undefined })
-    await handlers.ANY({ request: post(identity, "/api/apps/tasks/add", { title: "Ship" }), context: {} })
+    await handlers.ANY({ request: post(identity, "/api/apps/tasks", { title: "Ship" }), context: {} })
     expect(delivered).toHaveLength(1)
   })
 })
@@ -234,7 +238,7 @@ describe("client", () => {
     })
     expect(await serve(request, undefined, () => client().tasks.whoami())).toEqual({
       userId: "ada",
-      url: "https://app.test/rpc/tasks/whoami",
+      url: "https://app.test/rpc/tasks/caller",
       silent: false
     })
     expect(await serve(request, undefined, () => client().tasks.add({ title: "Ship" }))).toHaveProperty("id")

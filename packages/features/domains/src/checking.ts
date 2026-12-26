@@ -454,7 +454,8 @@ export async function runCheck(
       ...(saved.status === "active" ? [["domain.verified", { domain: summary(saved) }] as const] : [])
     ])
   }
-  return claimPrimary(writer, saved)
+  // Only a domain that just started to work takes an empty place, so an organization can choose to have none.
+  return row.status === "active" ? saved : claimPrimary(writer, saved)
 }
 
 /**

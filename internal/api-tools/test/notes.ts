@@ -3,7 +3,14 @@ import { BetterAppsError, defineAction, defineFeature, defineRoute, type Feature
 import { z } from "zod"
 
 export class NotesError extends BetterAppsError {
-  declare readonly code: "INVALID_INPUT" | "NOT_FOUND" | "LOCKED" | "CONFLICT" | "PAYLOAD_TOO_LARGE"
+  declare readonly code:
+    | "INVALID_INPUT"
+    | "NOT_FOUND"
+    | "LOCKED"
+    | "CONFLICT"
+    | "PAYLOAD_TOO_LARGE"
+    | "RATE_LIMITED"
+    | "UNAUTHENTICATED"
 
   constructor(code: NotesError["code"]) {
     super(code, code, { status: { LOCKED: 423, PAYLOAD_TOO_LARGE: 413 }[code as string] })
@@ -79,7 +86,11 @@ const http = {
   shareNote: { method: "POST", path: "/notes/:noteId/shares" },
   updateNote: { method: "PATCH", path: "/notes/:noteId" },
   pinNote: { method: "PUT", path: "/notes/:noteId/pin" },
-  deleteNote: { method: "DELETE", path: "/notes/:noteId" }
+  deleteNote: {
+    method: "DELETE",
+    path: "/notes/:noteId",
+    headers: { author: { name: "shown-author", kind: "json" } }
+  }
 } as const satisfies FeatureHttp
 
 const noteId = z.object({ noteId: text })
@@ -148,8 +159,12 @@ export const notes = defineFeature({
     /**
      * Deletes a note.
      * @throws NOT_FOUND It isn't there.
+     * @throws RATE_LIMITED Too many were deleted at once.
      */
-    deleteNote: defineAction({ input: noteId, handler: none as () => Promise<void> }),
+    deleteNote: defineAction({
+      input: noteId.extend({ author: z.object({ name: text }).optional() }),
+      handler: none as () => Promise<void>
+    }),
     importNotes: defineAction({ serverOnly: true, handler: none as () => Promise<void> })
   },
   routes: {
@@ -175,7 +190,10 @@ export const notes = defineFeature({
       },
       handler: () => new Response()
     }),
-    /** Takes a note from another program. */
+    /**
+     * Takes a note from another program.
+     * @throws UNAUTHENTICATED The token is missing or wrong.
+     */
     receive: defineRoute({
       method: "POST",
       path: "/inbox",
@@ -213,5 +231,36 @@ export const unfinished = defineFeature({
   routes: {
     /** Says nothing about what it answers. */
     bare: defineRoute({ method: "GET", path: "/bare", handler: () => new Response() })
+  }
+})
+
+/** A feature named after its one main thing. */
+export const pinBoards = defineFeature({
+  id: "pinBoards",
+  schema: {},
+  http: {
+    list: { method: "GET", path: "/" },
+    get: { method: "GET", path: "/:boardId" },
+    listPins: { method: "GET", path: "/subjects/:subjectType/:subjectId/top-pins" }
+  },
+  actions: {
+    /** Lists the boards. */
+    list: defineAction({ handler: none as () => Promise<{ boards: string[] }> }),
+    /** Reads a board. */
+    get: defineAction({ input: z.object({ boardId: text }), handler: none as () => Promise<{ board: string }> }),
+    /** Lists what's pinned to a record. */
+    listPins: defineAction({
+      input: z.object({ subjectType: text, subjectId: text }),
+      handler: none as () => Promise<{ pins: string[] }>
+    })
+  },
+  routes: {
+    /** Shows a board to visitors. */
+    get: defineRoute({
+      method: "GET",
+      path: "/boards/:boardId",
+      docs: { answers: { 200: { description: "The board." } } },
+      handler: () => new Response()
+    })
   }
 })

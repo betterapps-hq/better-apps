@@ -9,6 +9,9 @@
     "test:coverage": "vp test run --coverage"
   },
   "devDependencies": {
+    "@better-apps/domains": "workspace:*",
+    "@better-apps/mentions": "workspace:*",
+    "@better-apps/presence": "workspace:*",
     "@better-apps/scheduling": "workspace:*",
     "@microsoft/api-extractor": "^7.61.1",
     "@repo/typescript-config": "workspace:*",

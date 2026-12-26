@@ -76,7 +76,7 @@ carry the store to the browser with its own state. Loaders fill the store from t
 ```tsx
 // src/router.tsx
 export function getRouter() {
-  const client = createBetterAppsClient<typeof app>()
+  const client = createBetterAppsClient<typeof app>({ http: { comments: commentsHttp } })
   const comments = createCommentsClient(client)
   return createRouter({
     routeTree,

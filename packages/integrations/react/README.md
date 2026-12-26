@@ -9,9 +9,10 @@ data-fetching library; feature packages build their hooks on it, such as
 ```tsx
 import { BetterAppsProvider, useBetterApps, useStore } from "@better-apps/react"
 import { createBetterAppsClient, type BetterAppsClient } from "better-apps/client"
+import { notesHttp } from "./notes/http"
 import type { app } from "./server/app"
 
-const client = createBetterAppsClient<typeof app>()
+const client = createBetterAppsClient<typeof app>({ http: { notes: notesHttp } })
 
 export function App() {
   return (

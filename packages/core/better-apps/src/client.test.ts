@@ -4,6 +4,8 @@ import {
   BetterAppsClientError,
   createBetterAppsClient,
   createStore,
+  splitForAddress,
+  untilRemoved,
   type CallOptions,
   type JsonValue,
   type Serialized
@@ -287,5 +289,29 @@ describe("createStore", () => {
     store.setState({ count: 5 })
     expect(listener).toHaveBeenCalledTimes(1)
     expect(store.getSnapshot()).toEqual({ count: 5 })
+  })
+})
+
+describe("untilRemoved", () => {
+  const refuse = (code: string) => Promise.reject(new BetterAppsClientError(code, code, { status: 400 }))
+
+  it("is done when the thing was gone already, and fails for anything else", async () => {
+    await expect(untilRemoved(Promise.resolve(null))).resolves.toBeUndefined()
+    await expect(untilRemoved(refuse("NOT_FOUND"))).resolves.toBeUndefined()
+    await expect(untilRemoved(refuse("FORBIDDEN"))).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await expect(untilRemoved(Promise.reject(new Error("NOT_FOUND")))).rejects.toThrow("NOT_FOUND")
+  })
+})
+
+describe("splitForAddress", () => {
+  it("splits by count, and by how long the items are once they're encoded", () => {
+    expect(splitForAddress([], "ids", 2)).toEqual([])
+    expect(splitForAddress(["a", "b", "c"], "ids", 2)).toEqual([["a", "b"], ["c"]])
+    // Each of these takes 9 characters for every one of its own.
+    const long = Array.from({ length: 5 }, (_, index) => `${"李".repeat(200)}${index}`)
+    const pages = splitForAddress(long, "ids", 100)
+    expect(pages.map((page) => page.length)).toEqual([3, 2])
+    expect(pages.flat()).toEqual(long)
+    expect(splitForAddress(["x".repeat(9000), "y"], "ids", 100).map((page) => page.length)).toEqual([1, 1])
   })
 })

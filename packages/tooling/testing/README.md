@@ -17,7 +17,7 @@ const { app, identity, database } = createTestApp({
 await app.api.notes.add({ text: "Hi" }, { actor: identity.actor("ada") })
 
 const response = await app.handler(
-  new Request("https://app.test/api/apps/notes/add", {
+  new Request("https://app.test/api/apps/notes", {
     method: "POST",
     headers: { "content-type": "application/json", ...identity.headers("ada") },
     body: JSON.stringify({ text: "Hi" })

@@ -1,3 +1,5 @@
+import { mentionsHttp } from "@better-apps/mentions/http"
+import { presenceHttp } from "@better-apps/presence/http"
 import { BetterAppsProvider } from "@better-apps/react"
 import { createRouter } from "@tanstack/react-router"
 import { createBetterAppsClient } from "better-apps/client"
@@ -8,7 +10,12 @@ import { routeTree } from "./routeTree.gen"
 
 export function getRouter() {
   // A client per router. The server makes a router for each request, so what one person sees never reaches another.
-  const client = createBetterAppsClient<App>()
+  const client = createBetterAppsClient<App>({
+    http: {
+      mentions: mentionsHttp,
+      presence: presenceHttp
+    }
+  })
   return createRouter({
     routeTree,
     scrollRestoration: true,
