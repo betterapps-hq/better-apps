@@ -1,6 +1,6 @@
 // The line that people wait in when they want to change the same thing, without a database.
 import { describe, expect, it } from "vite-plus/test"
-import { newTurn, whatIsClaimed } from "./turns.js"
+import { countPlaces, newTurn, whatIsClaimed } from "./turns.js"
 
 const soon = () => performance.now() + 5000
 const sleep = async (time: number) => new Promise((resolve) => setTimeout(resolve, time))
@@ -102,11 +102,12 @@ describe("a line", () => {
   })
 
   it(
-    "goes on without someone whose request was cut off, and ends when the time is up",
+    "goes on without someone whose request was cut off, forgets them, and ends when the time is up",
     { timeout: 10_000 },
     async () => {
       const { join } = openLine()
       await join("ann", ["class"]).waiting
+      await join("eli", ["another class"]).waiting
       const began = performance.now()
       const ben = join("ben", ["class"])
       const cat = join("cat", ["class"], began + 200)
@@ -115,6 +116,9 @@ describe("a line", () => {
       expect(await ben.waiting).toBe(true)
       expect(performance.now() - began).toBeGreaterThan(1500)
       ben.leave()
+      cat.leave()
+      // Neither of the two who never left is still there, also not the one nobody waited for.
+      expect(countPlaces()).toBe(0)
     }
   )
 })
