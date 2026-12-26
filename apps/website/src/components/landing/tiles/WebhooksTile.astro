@@ -1,0 +1,148 @@
+---
+import ArrowRight from "@lucide/astro/icons/arrow-right"
+import type { FeatureSlug } from "../../../data/features.ts"
+import Art from "../../art/Art.astro"
+import FeatureIcon from "../../site/FeatureIcon.astro"
+import Tile from "../Tile.astro"
+
+const deliveries: { feature: FeatureSlug; event: string; target: string; time: string; failed?: boolean }[] = [
+  { feature: "scheduling", event: "booking.confirmed", target: "calendar-sync", time: "84 ms" },
+  { feature: "approvals", event: "run.approved", target: "billing", time: "112 ms" },
+  { feature: "comments", event: "comment.created", target: "team-chat", time: "67 ms" },
+  { feature: "attachments", event: "attachment.added", target: "file-scanner", time: "Next try in 30 s", failed: true },
+  { feature: "short-links", event: "link.milestone", target: "marketing", time: "91 ms" },
+  { feature: "domains", event: "domain.verified", target: "status-page", time: "73 ms" }
+]
+---
+
+<Tile
+  feature="webhooks"
+  background="ink"
+  measure={370}
+  description="Everything that happens in the other ten features, sent to any service you like. Signed, retried and logged."
+  short="Every event, sent anywhere"
+>
+  <Art label="A log of six deliveries. Five arrived, and one failed and will be sent again in 30 seconds." class="log">
+    <div class="request">
+      POST /hooks/billing
+      <br />
+      <b>run.approved</b>
+      <br />
+      <small>signature: v1,9f2c…</small>
+    </div>
+    <div class="deliveries">
+      {deliveries.map(({ feature, event, target, time, failed }) => (
+        <div class="delivery">
+          <FeatureIcon feature={feature} size={30} />
+          <code>{event}</code>
+          <ArrowRight size={17} />
+          <span class="target">{target}</span>
+          <b class:list={[{ failed }]}>{failed ? 503 : 200}</b>
+          <span class="time">{time}</span>
+        </div>
+      ))}
+    </div>
+  </Art>
+</Tile>
+
+<style>
+  @media (width >= 1180px) {
+    :global(.tile):has(.deliveries) {
+      min-height: 424px;
+    }
+  }
+
+  .request {
+    width: 370px;
+    margin-top: 42px;
+    padding: 18px 20px;
+    border-radius: 12px;
+    background: var(--ink-2);
+    font: 500 16px/34px var(--code);
+  }
+
+  .request b {
+    color: #ff8fc0;
+    font-weight: 500;
+  }
+
+  .request small {
+    color: var(--on-ink);
+    font-size: 15px;
+  }
+
+  .deliveries {
+    position: absolute;
+    top: 88px;
+    right: 32px;
+    width: min(746px, 100% - 494px);
+  }
+
+  .delivery {
+    display: grid;
+    grid-template-columns: 30px 210px 17px 1fr 60px 118px;
+    align-items: center;
+    gap: 16px;
+    height: 50px;
+    border-bottom: 1px solid var(--ink-line);
+    color: var(--on-ink);
+    font-size: 16px;
+    white-space: nowrap;
+  }
+
+  .delivery:last-child {
+    border: 0;
+  }
+
+  .delivery code {
+    color: var(--white);
+    font: 500 16px var(--code);
+  }
+
+  .delivery b {
+    color: #7fe3b8;
+    font-weight: 600;
+  }
+
+  .delivery .failed {
+    color: #ffb26b;
+  }
+
+  .target {
+    font-size: 17px;
+  }
+
+  @media (1180px <= width < 1400px) {
+    :global(.tile):has(.deliveries) > :global(.description) {
+      max-width: 330px;
+    }
+
+    .request {
+      width: 330px;
+      margin-top: 24px;
+    }
+
+    .deliveries {
+      width: calc(100% - 436px);
+    }
+  }
+
+  @media (width < 1180px) {
+    .request {
+      display: none;
+    }
+
+    .deliveries {
+      position: static;
+      width: auto;
+      margin-top: 24px;
+    }
+  }
+
+  @media (width < 900px), (1180px <= width < 1400px) {
+    .delivery {
+      grid-template-columns: 30px 180px 17px minmax(0, 1fr) 40px 116px;
+      gap: 12px;
+    }
+  }
+</style>

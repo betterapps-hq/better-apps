@@ -1,0 +1,28 @@
+---
+/** A person's name inside a message, the way a mention shows it. */
+interface Props {
+  gone?: boolean
+}
+
+const { gone = false } = Astro.props
+---
+
+<span class:list={["name", { gone }]}>
+  <slot />
+</span>
+
+<style>
+  .name {
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: #d9ecff;
+    color: #17539e;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .gone {
+    background: #e9edf5;
+    color: var(--body);
+  }
+</style>

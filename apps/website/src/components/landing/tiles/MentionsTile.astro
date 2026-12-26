@@ -1,0 +1,84 @@
+---
+import Art from "../../art/Art.astro"
+import Avatar from "../../art/Avatar.astro"
+import Caret from "../../art/Caret.astro"
+import Tile from "../Tile.astro"
+
+const choices = [
+  { name: "Grace Kim", first: "Grace", team: "Design" },
+  { name: "Gus Navarro", first: "Gus", team: "Client" },
+  { name: "Gwen Moss", first: "Gwen", team: "Finance" }
+] as const
+---
+
+<Tile
+  feature="mentions"
+  background="tint"
+  description="Tag a person who can see the record. Names stay current."
+  short="Tag anyone who can see it"
+>
+  <Art label="Typing @g in a comment lists Grace Kim, Gus Navarro and Gwen Moss.">
+    <div class="picker">
+      <p>
+        Thanks <b>@g</b>
+        <Caret color="#1b5fb8" />
+      </p>
+      {choices.map(({ name, first, team }) => (
+        <div class="choice">
+          <Avatar name={first} size={34} />
+          <b>{name}</b>
+          <span>{team}</span>
+        </div>
+      ))}
+    </div>
+  </Art>
+</Tile>
+
+<style>
+  .picker {
+    margin-top: 24px;
+    padding: 0 8px 12px;
+    border-radius: 14px;
+    background: var(--white);
+    box-shadow: var(--shadow-1);
+  }
+
+  p {
+    margin: 0 -8px 8px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--line);
+    font-size: 18px;
+    line-height: 57px;
+  }
+
+  p b {
+    color: #1b5fb8;
+    font-weight: 600;
+  }
+
+  .choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 50px;
+    margin-top: 4px;
+    padding: 0 10px;
+    border-radius: 9px;
+    font-size: 17px;
+  }
+
+  .choice:nth-of-type(1) {
+    background: #e3f1ff;
+  }
+
+  .choice b {
+    flex: 1;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .choice span:last-child {
+    color: var(--body);
+    font-size: 15px;
+  }
+</style>

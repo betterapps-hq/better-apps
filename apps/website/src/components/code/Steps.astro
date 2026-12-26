@@ -1,0 +1,36 @@
+---
+/** A numbered list of steps, each with code beside it. */
+interface Props {
+  color?: string
+  /** Color of the numbers. */
+  text?: string
+}
+
+const { color = "var(--white)", text = "var(--ink)" } = Astro.props
+---
+
+<ol style={`--step:${color};--step-text:${text}`}>
+  <slot />
+</ol>
+
+<style>
+  ol {
+    display: grid;
+    gap: 28px;
+    margin-top: 64px;
+    counter-reset: step;
+  }
+
+  @media (width < 1080px) {
+    ol {
+      gap: 44px;
+    }
+  }
+
+  @media (width < 720px) {
+    ol {
+      gap: 36px;
+      margin-top: 36px;
+    }
+  }
+</style>

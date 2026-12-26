@@ -1,0 +1,85 @@
+---
+/** Rows of clouds along the bottom of a section, the near ones drifting faster than the far ones. */
+import { cloudRow, mix } from "../../lib/clouds.ts"
+
+interface Props {
+  /** Width of the biggest puffs. */
+  size: number
+  /** Where the top of the back row is, measured from the bottom, and the space between rows. */
+  top: number
+  gap: number
+  /** Pixels a second. */
+  speed: number
+  seed: number
+  lit: string
+  shade: string
+  /** The color of the nearest row where it meets the next section. */
+  near: string
+}
+
+const { size, top, gap, speed, seed, lit, shade, near } = Astro.props
+
+const rows = [0, 1, 2, 3].map((index) => {
+  const nearness = index / 3
+  const puff = Math.round(size * (0.72 + 0.62 * nearness))
+  const fromBottom = top - gap * index
+  const height = Math.round(Math.max(fromBottom, gap * 1.6) + puff * 1.15)
+  const { svg, width } = cloudRow({
+    size: puff,
+    height,
+    seed: seed + index * 5,
+    lit: mix(lit, shade, 0.3 * (1 - nearness)),
+    shade,
+    low: mix(mix(shade, lit, 0.12), near, nearness ** 2 * 0.9)
+  })
+  return {
+    image: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
+    width,
+    height,
+    bottom: fromBottom + puff * 1.15 - height,
+    seconds: Math.round(width / (speed * (0.35 + 1.1 * nearness)))
+  }
+})
+---
+
+<div class="clouds" aria-hidden="true">
+  {rows.map(({ image, width, height, bottom, seconds }) => (
+    <i
+      style={`--width:${width};--height:${height};--bottom:${Math.round(bottom)};background-image:${image};animation-duration:${seconds}s`}
+    />
+  ))}
+</div>
+
+<style>
+  .clouds {
+    --scale: 1;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  i {
+    --tile: calc(var(--width) * var(--scale) * 1px);
+    position: absolute;
+    bottom: calc(var(--bottom) * var(--scale) * 1px);
+    left: 0;
+    width: calc(100% + var(--tile));
+    height: calc(var(--height) * var(--scale) * 1px);
+    background-repeat: repeat-x;
+    background-size: var(--tile) 100%;
+    animation: drift linear infinite;
+  }
+
+  @keyframes drift {
+    to {
+      transform: translateX(calc(-1 * var(--tile)));
+    }
+  }
+
+  @media (width < 720px) {
+    .clouds {
+      --scale: 0.62;
+    }
+  }
+</style>

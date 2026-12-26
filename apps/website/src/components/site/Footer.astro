@@ -1,0 +1,180 @@
+---
+import { footerColumns } from "../../data/navigation.ts"
+import Logo from "./Logo.astro"
+import MotionToggle from "./MotionToggle.astro"
+import PuzzleRow from "./PuzzleRow.astro"
+import SoonPill from "./SoonPill.astro"
+---
+
+<footer class="on-ink on-color">
+  <div class="wrap columns">
+    <div class="about">
+      <a href="/" aria-label="Better Apps, home">
+        <Logo />
+      </a>
+      <p class="summary">The features every app ends up needing, for the TypeScript app you already have.</p>
+      <p class="license">
+        © {new Date().getFullYear()} Better Apps
+        <br />
+        Free and open source under the MIT license
+      </p>
+      <MotionToggle />
+    </div>
+    {footerColumns.map(({ title, links }) => (
+      <nav aria-label={title}>
+        <h2>{title}</h2>
+        <ul>
+          {links.map(({ label, href, soon }) => (
+            <li>
+              <a href={href}>{label}</a>
+              {soon && <SoonPill />}
+            </li>
+          ))}
+        </ul>
+      </nav>
+    ))}
+  </div>
+  <div class="pieces">
+    <PuzzleRow
+      size={128}
+      features={[
+        "comments",
+        "reactions",
+        "approvals",
+        "presence",
+        "scheduling",
+        "short-links",
+        "attachments",
+        "anchors",
+        "mentions",
+        "webhooks",
+        "domains"
+      ]}
+    />
+  </div>
+</footer>
+
+<style>
+  footer {
+    --pill: #2b2f50;
+    border-top: 1px solid var(--ink-line);
+    overflow: hidden;
+  }
+
+  .columns {
+    display: grid;
+    grid-template-columns: 2.6fr 1fr 1fr 1fr 1.35fr;
+    gap: 48px;
+    padding-block: 70px 80px;
+  }
+
+  .about {
+    display: grid;
+    justify-items: start;
+    align-content: start;
+    gap: 22px;
+    max-width: 330px;
+    color: var(--on-ink);
+  }
+
+  .about a {
+    color: var(--white);
+  }
+
+  .summary {
+    font-size: 1.0625rem;
+    line-height: 1.55;
+  }
+
+  h2 {
+    margin-bottom: 14px;
+    font: 700 1.0625rem/1.4 var(--text);
+  }
+
+  ul {
+    display: grid;
+    gap: 14px;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.0625rem;
+    line-height: 1.4;
+  }
+
+  li a {
+    color: var(--on-ink);
+  }
+
+  li a:hover {
+    color: var(--white);
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+
+  .pieces :global(svg.row) {
+    width: max(100%, 1453px);
+    height: auto;
+    margin-inline: calc(50% - max(50%, 726.5px));
+    margin-bottom: -8px;
+  }
+
+  @media (width < 1080px) {
+    .columns {
+      grid-template-columns: repeat(4, auto);
+    }
+
+    .about {
+      grid-column: 1 / -1;
+      max-width: 520px;
+    }
+  }
+
+  @media (width < 720px) {
+    .columns {
+      grid-template-columns: 1fr 1fr;
+      gap: 36px 24px;
+      padding-block: 44px 48px;
+    }
+
+    .summary {
+      display: none;
+    }
+
+    .about {
+      display: contents;
+    }
+
+    .about > a {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+
+    .about > .license,
+    .about > :global(.motion-toggle) {
+      order: 1;
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+
+    .license {
+      margin-bottom: -16px;
+      color: var(--on-ink);
+    }
+
+    ul {
+      gap: 0;
+    }
+
+    li a {
+      padding-block: 10px;
+    }
+
+    .pieces :global(svg.row) {
+      width: 863px;
+      margin-inline: 0;
+    }
+  }
+</style>

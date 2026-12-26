@@ -1,0 +1,108 @@
+---
+/** One thing a feature does: a few words beside a picture of it. */
+import Art from "../art/Art.astro"
+
+interface Props {
+  /** Line breaks apply on wide screens only. */
+  title: string
+  /** Describes the picture. */
+  label: string
+  /** Puts the picture first on wide screens. */
+  flip?: boolean
+}
+
+const { title, label, flip = false } = Astro.props
+---
+
+<section class:list={["wrap", { flip }]}>
+  <div class="copy">
+    <h2>{title}</h2>
+    <p class="lead">
+      <slot name="text" />
+    </p>
+  </div>
+  <Art label={label} class="picture">
+    <slot />
+  </Art>
+</section>
+
+<style>
+  section {
+    display: grid;
+    grid-template-columns: minmax(0, 440px) minmax(0, 720px);
+    gap: 80px;
+    align-items: center;
+    padding-block: 120px 40px;
+  }
+
+  section + :global(section.wrap) {
+    padding-block: 80px 120px;
+  }
+
+  .flip {
+    grid-template-columns: minmax(0, 720px) minmax(0, 440px);
+  }
+
+  .flip .copy {
+    order: 1;
+  }
+
+  h2 {
+    margin-bottom: 22px;
+    font-size: clamp(2.25rem, 1.75rem + 1.7vw, 3.25rem);
+    font-weight: 700;
+    line-height: 1.06;
+    letter-spacing: -0.026em;
+  }
+
+  section > :global(.picture) {
+    position: relative;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    min-height: 500px;
+    padding: 24px;
+    border-radius: 24px;
+    background: var(--tint);
+    overflow: hidden;
+  }
+
+  @media (width >= 1180px) {
+    h2 {
+      white-space: pre-line;
+    }
+  }
+
+  @media (width < 1180px) {
+    section,
+    .flip {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
+    }
+
+    .flip .copy {
+      order: 0;
+    }
+
+    .lead {
+      max-width: 620px;
+    }
+  }
+
+  @media (width < 720px) {
+    section {
+      gap: 28px;
+      padding-block: 72px 0;
+    }
+
+    section + :global(section.wrap) {
+      padding-block: 72px;
+    }
+
+    section > :global(.picture) {
+      min-height: 0;
+      padding: 20px 16px;
+      border-radius: 20px;
+    }
+  }
+</style>

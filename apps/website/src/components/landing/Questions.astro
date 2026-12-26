@@ -1,0 +1,254 @@
+---
+import AtSign from "@lucide/astro/icons/at-sign"
+import Smile from "@lucide/astro/icons/face-slightly-smiling"
+import Paperclip from "@lucide/astro/icons/paperclip"
+import type { FeatureSlug } from "../../data/features.ts"
+import Art from "../art/Art.astro"
+import Avatar from "../art/Avatar.astro"
+import Caret from "../art/Caret.astro"
+import FeatureIcon from "../site/FeatureIcon.astro"
+
+const columns = [
+  ["body", "text", ""],
+  ["guest_name", "text", "for the client"],
+  ["pinned_to", "json", "for the design"],
+  ["mentioned", "json", "for name changes"],
+  ["staff_only", "boolean", "for the team’s notes"],
+  ["resolved_at", "date", "for tidying up"]
+]
+
+const questions: { feature: FeatureSlug; question: string; answer: string }[] = [
+  {
+    feature: "comments",
+    question: "Who can see this thread?",
+    answer: "Your own rule decides, and it’s checked on every read."
+  },
+  {
+    feature: "short-links",
+    question: "The client has no account. Can they still reply?",
+    answer: "Yes, with a link that says they can."
+  },
+  {
+    feature: "anchors",
+    question: "The design changed. Where does the pin go now?",
+    answer: "It’s marked as outdated, so it never points at the wrong thing."
+  },
+  {
+    feature: "mentions",
+    question: "Grace changed her name. What do old mentions say?",
+    answer: "Her new name. A mention stores the person, not the text."
+  },
+  {
+    feature: "scheduling",
+    question: "Two people take the last seat at the same moment.",
+    answer: "One gets it. The other sees it’s taken, and what’s still open."
+  },
+  {
+    feature: "attachments",
+    question: "Someone picks a file, then closes the tab.",
+    answer: "The next cleanup deletes the leftover."
+  },
+  {
+    feature: "webhooks",
+    question: "The server stops halfway through a save.",
+    answer: "The comment and its event are saved together, or not at all."
+  }
+]
+---
+
+<section class="wrap">
+  <div class="left">
+    <h2 class="title-small">The comment box is the easy part</h2>
+    <p class="lead">Someone asks for comments on invoices. You add a box and a table. Then the questions start.</p>
+    <Art label="A comment box with one line of text in it, and the table behind it a month later, with new columns for clients, designs, name changes, team notes and tidying up.">
+      <div class="box">
+        <div class="typed">
+          <Avatar name="Alex" size={34} />
+          Is this total right? <Caret />
+        </div>
+        <div class="tools">
+          <AtSign size={19} />
+          <Paperclip size={19} />
+          <Smile size={19} />
+          <b>Send</b>
+        </div>
+      </div>
+      <div class="table">
+        <b>The comments table, a month later</b>
+        {columns.map(([name, type, reason]) => (
+          <div>
+            <span>{name}</span>
+            <span>{type}</span>
+            <i>{reason}</i>
+          </div>
+        ))}
+      </div>
+    </Art>
+  </div>
+  <dl>
+    {questions.map(({ feature, question, answer }) => (
+      <div>
+        <FeatureIcon feature={feature} size={44} />
+        <dt>{question}</dt>
+        <dd>{answer}</dd>
+      </div>
+    ))}
+  </dl>
+</section>
+
+<style>
+  section {
+    display: grid;
+    grid-template-columns: minmax(0, 470fr) minmax(0, 680fr);
+    gap: 48px 90px;
+    padding-block: 110px var(--section);
+  }
+
+  .lead {
+    margin: 26px 0;
+  }
+
+  .box {
+    padding: 18px 18px 14px;
+    border-radius: 16px;
+    background: var(--white);
+    box-shadow: var(--shadow-2);
+  }
+
+  .typed {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 18px;
+  }
+
+  .typed > :global(i) {
+    margin-left: -4px;
+  }
+
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 22px;
+    color: var(--body);
+  }
+
+  .tools b {
+    margin-left: auto;
+    padding: 0 18px;
+    border-radius: 9px;
+    background: var(--blue);
+    color: var(--white);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 38px;
+  }
+
+  .table {
+    margin-top: 26px;
+    padding-bottom: 14px;
+    border-radius: 16px;
+    background: var(--ink);
+    color: var(--white);
+    box-shadow: var(--shadow-2);
+    overflow: hidden;
+  }
+
+  .table b {
+    display: block;
+    padding: 0 22px;
+    background: #1f2240;
+    color: #c9cfea;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 46px;
+  }
+
+  .table div {
+    display: grid;
+    grid-template-columns: 150px 100px 1fr;
+    padding: 0 22px;
+    font: 500 15px/36px var(--code);
+  }
+
+  .table span + span {
+    color: #a9b0d4;
+  }
+
+  .table i {
+    color: #9db6ff;
+    font-family: var(--text);
+    font-style: normal;
+  }
+
+  dl > div {
+    display: grid;
+    grid-template-columns: 44px 1fr;
+    column-gap: 20px;
+    align-content: center;
+    padding-block: 20px;
+  }
+
+  dl > div + div {
+    border-top: 1px solid var(--line);
+  }
+
+  dl > div > :global(.icon) {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+
+  dt {
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  dd {
+    margin-top: 3px;
+    color: var(--body);
+    font-size: 1.0625rem;
+    line-height: 1.45;
+  }
+
+  @media (1080px <= width < 1400px) {
+    .table div {
+      grid-template-columns: 112px 74px 1fr;
+      font-size: 14px;
+      white-space: nowrap;
+    }
+  }
+
+  @media (width < 1080px) {
+    section {
+      grid-template-columns: minmax(0, 1fr);
+      padding-top: 76px;
+    }
+  }
+
+  @media (width < 720px) {
+    section {
+      padding-top: 56px;
+      gap: 28px;
+    }
+
+    .table {
+      display: none;
+    }
+
+    dl > div > :global(.icon) {
+      align-self: start;
+      margin-top: 2px;
+    }
+
+    dl > div {
+      column-gap: 14px;
+      padding-block: 18px;
+    }
+
+    dt {
+      font-size: 1.125rem;
+    }
+  }
+</style>

@@ -1,0 +1,427 @@
+---
+import Braces from "@lucide/astro/icons/braces"
+import CalendarDays from "@lucide/astro/icons/calendar-days"
+import Check from "@lucide/astro/icons/check"
+import MessagesSquare from "@lucide/astro/icons/messages-square"
+import Receipt from "@lucide/astro/icons/receipt"
+import RotateCw from "@lucide/astro/icons/rotate-cw"
+import WebhookGlyph from "@lucide/astro/icons/webhook"
+import X from "@lucide/astro/icons/x"
+import FlowLines from "../../components/art/FlowLines.astro"
+import Band from "../../components/feature/Band.astro"
+import Panel from "../../components/feature/Panel.astro"
+import Canvas from "../../components/scenes/Canvas.astro"
+import FeatureIcon from "../../components/site/FeatureIcon.astro"
+import type { FeatureSlug } from "../../data/features.ts"
+import Feature from "../../layouts/Feature.astro"
+
+const sources: FeatureSlug[] = ["scheduling", "approvals", "comments", "short-links", "attachments"]
+const services = [
+  { name: "Billing", Icon: Receipt },
+  { name: "Team chat", Icon: MessagesSquare },
+  { name: "Calendar", Icon: CalendarDays },
+  { name: "Your own API", Icon: Braces }
+]
+const busy = { color: "#ffcb2e", width: 4 }
+const lines = [
+  { path: "M110 104h60q60 0 80 128 20 128 70 128", run: [0.5, 0.75] as const },
+  { path: "M110 232h60q60 0 80 64 20 64 70 64", run: [0, 0.4] as const, ...busy },
+  { path: "M110 360h60q60 0 80 0 20 0 70 0" },
+  { path: "M110 488h60q60 0 80-64 20-64 70-64" },
+  { path: "M110 616h60q60 0 80-128 20-128 70-128" },
+  { path: "M400 360q40 0 55-114 15-114 65-114" },
+  { path: "M400 360q40 0 55-38 15-38 65-38", run: [0.42, 0.62] as const, ...busy },
+  { path: "M400 360q40 0 55 38 15 38 65 38", run: [0.77, 0.97] as const },
+  { path: "M400 360q40 0 55 114 15 114 65 114" }
+]
+
+const deliveries: { feature: FeatureSlug; event: string; time?: string }[] = [
+  { feature: "approvals", event: "run.approved", time: "84 ms" },
+  { feature: "scheduling", event: "booking.confirmed", time: "112 ms" },
+  { feature: "attachments", event: "file.uploaded" },
+  { feature: "scheduling", event: "booking.confirmed", time: "67 ms" },
+  { feature: "approvals", event: "run.approved", time: "91 ms" }
+]
+
+const tries = [
+  { at: 7.26, narrow: 8, when: "Now", result: "503" },
+  { at: 20.16, narrow: 28, when: "30 s", result: "503" },
+  { at: 38.7, narrow: 48, when: "5 min", result: "503" },
+  { at: 62.9, narrow: 68, when: "1 hour", result: "503" },
+  { at: 91.13, narrow: 89, when: "3 hours", result: "Delivered" }
+]
+---
+
+<Feature
+  feature="webhooks"
+  pictureLabel="Events from scheduling, approvals, comments, short links and attachments pass through webhooks to billing, team chat, a calendar and your own API."
+>
+  <div slot="hero" class="scene">
+    <Canvas width={740} height={720}>
+      <FlowLines id="event" width={740} height={720} lines={lines} loop={4} />
+      <div class="sources">
+        {sources.map((feature) => (
+          <FeatureIcon feature={feature} size={84} />
+        ))}
+      </div>
+      <div class="hub">
+        <WebhookGlyph size={68} />
+      </div>
+      <div class="services">
+        {services.map(({ name, Icon }) => (
+          <b class="service">
+            <Icon size={27} />
+            {name}
+          </b>
+        ))}
+      </div>
+      <code class="event">run.approved</code>
+    </Canvas>
+  </div>
+
+  <Panel
+    title="Every delivery, on the record"
+    label="The delivery log for a billing service. Four events arrived, and one failed with a 503 and has a Retry button."
+  >
+    <Fragment slot="text">
+      See what was sent, what came back and how long it took. Fix the other end, then send it again with one click.
+    </Fragment>
+    <div class="sheet raised log">
+      <p class="heading">
+        <b>Billing</b>
+        <code>billing.harbor.example/hooks</code>
+      </p>
+      {deliveries.map(({ feature, event, time }) => (
+        <div class:list={["delivery", { failed: !time }]}>
+          <FeatureIcon feature={feature} size={34} />
+          <code>{event}</code>
+          <b>{time ? 200 : 503}</b>
+          {time ? (
+            <span class="time">{time}</span>
+          ) : (
+            <span class="retry">
+              <RotateCw size={15} />
+              Retry
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  </Panel>
+
+  <Band
+    title="Their server is down. Yours keeps trying."
+    label="Five tries at one delivery. Four fail with a 503, now, after 30 seconds, 5 minutes and 1 hour, and the last one arrives after 3 hours."
+  >
+    <Fragment slot="text">
+      Failed deliveries wait a little longer each time, then go through when the other side is back. Each event keeps
+      its id, so a repeat is easy to skip.
+    </Fragment>
+    <div class="sheet raised retries">
+      <p>
+        <FeatureIcon feature="approvals" size={42} />
+        <code>run.approved</code>
+      </p>
+      <div class="line">
+        {tries.map(({ at, narrow, when, result }) => (
+          <div class:list={["try", { delivered: result === "Delivered" }]} style={`--at:${at}%;--narrow:${narrow}%`}>
+            <span>{result === "Delivered" ? <Check size={28} /> : <X size={18} />}</span>
+            <b>{when}</b>
+            {result}
+          </div>
+        ))}
+      </div>
+    </div>
+  </Band>
+</Feature>
+
+<style>
+  .scene {
+    width: 740px;
+    margin-left: 50px;
+  }
+
+  .sources {
+    position: absolute;
+    top: 62px;
+    left: 36px;
+    display: grid;
+    gap: 44px;
+  }
+
+  .hub {
+    position: absolute;
+    top: 290px;
+    left: 290px;
+    display: grid;
+    place-items: center;
+    width: 140px;
+    height: 140px;
+    border-radius: 34px;
+    background: var(--white);
+    color: var(--color);
+    box-shadow: 0 16px 44px #3d041f80;
+  }
+
+  .services {
+    position: absolute;
+    top: 90px;
+    left: 508px;
+    display: grid;
+    gap: 68px;
+  }
+
+  .service {
+    display: flex;
+    gap: 13px;
+    align-items: center;
+    width: 212px;
+    height: 84px;
+    padding: 0 18px;
+    border-radius: 18px;
+    background: var(--white);
+    font-size: 19px;
+    white-space: nowrap;
+    box-shadow: var(--shadow-2);
+  }
+
+  .event {
+    position: absolute;
+    top: 212px;
+    left: 134px;
+    padding: 0 15px;
+    border-radius: 11px;
+    background: #ffcb2e;
+    font: 700 17px/40px var(--code);
+    box-shadow: var(--shadow-1);
+  }
+
+  .log {
+    width: min(632px, 100%);
+    overflow: hidden;
+  }
+
+  .heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 24px 28px 21px;
+    font-size: 22px;
+  }
+
+  .heading code {
+    color: var(--body);
+    font: 500 15px var(--code);
+  }
+
+  .delivery {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+    height: 66px;
+    padding: 0 28px;
+    border-top: 1px solid var(--line);
+    font-size: 17px;
+  }
+
+  .delivery code {
+    flex: 1;
+    font: 500 17px var(--code);
+  }
+
+  .delivery b {
+    color: #0b7a5a;
+  }
+
+  .failed {
+    background: #fff3e4;
+  }
+
+  .failed b {
+    color: #a84300;
+  }
+
+  .time,
+  .retry {
+    width: 92px;
+    color: var(--body);
+    font-size: 16px;
+    text-align: right;
+  }
+
+  .retry {
+    display: flex;
+    gap: 7px;
+    align-items: center;
+    justify-content: center;
+    height: 38px;
+    border-radius: 9px;
+    background: var(--ink);
+    color: var(--white);
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .retries {
+    height: 286px;
+    padding-top: 32px;
+  }
+
+  .retries p {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    padding-left: 36px;
+  }
+
+  .retries p code {
+    font: 700 20px var(--code);
+  }
+
+  .line {
+    position: relative;
+    margin-top: 76px;
+  }
+
+  .line::before {
+    content: "";
+    position: absolute;
+    right: 8.87%;
+    left: 7.26%;
+    height: 4px;
+    background: #f0b8d1;
+  }
+
+  .try {
+    position: absolute;
+    top: 2px;
+    left: var(--at);
+    display: grid;
+    justify-items: center;
+    width: 100px;
+    margin-left: -50px;
+    color: var(--body);
+    font-size: 16px;
+  }
+
+  .try span {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    margin: -19px 0 23px;
+    border: 3px solid var(--color);
+    border-radius: 50%;
+    background: var(--white);
+    color: var(--color);
+  }
+
+  .try b {
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .try.delivered span {
+    width: 56px;
+    height: 56px;
+    margin: -28px 0 14px;
+    border: 0;
+    background: #0b7a5a;
+    color: var(--white);
+  }
+
+  @media (width < 1440px) {
+    .scene {
+      width: min(740px, 100% + 40px);
+      margin: auto 0 auto 20px;
+    }
+  }
+
+  @media (width < 1180px) {
+    .scene {
+      width: min(740px, 100%);
+      margin: -40px auto;
+    }
+  }
+
+  @media (width < 720px) {
+    .scene {
+      margin-block: -20px;
+    }
+
+    .service {
+      justify-content: center;
+      padding: 0;
+      font-size: 28px;
+    }
+
+    .service > :global(svg) {
+      display: none;
+    }
+
+    .event {
+      font-size: 24px;
+    }
+
+    .heading,
+    .delivery {
+      padding-inline: 16px;
+    }
+
+    .heading {
+      font-size: 19px;
+    }
+
+    .heading code {
+      font-size: 11px;
+    }
+
+    .delivery {
+      gap: 10px;
+      height: 58px;
+    }
+
+    .delivery code {
+      font-size: 13px;
+    }
+
+    .delivery b {
+      font-size: 15px;
+    }
+
+    .time {
+      width: 54px;
+      font-size: 14px;
+    }
+
+    .retry {
+      width: 82px;
+      margin-right: -4px;
+    }
+
+    .retries {
+      height: 250px;
+      padding-top: 24px;
+    }
+
+    .retries p {
+      padding-left: 20px;
+    }
+
+    .try {
+      left: var(--narrow);
+      font-size: 14px;
+    }
+
+    .try b {
+      font-size: 15px;
+    }
+
+    .try.delivered span {
+      width: 48px;
+      height: 48px;
+      margin: -24px 0 18px;
+    }
+  }
+</style>

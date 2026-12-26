@@ -1,0 +1,423 @@
+---
+import Check from "@lucide/astro/icons/check"
+import CircleCheck from "@lucide/astro/icons/circle-check"
+import Download from "@lucide/astro/icons/download"
+import FileText from "@lucide/astro/icons/file-text"
+import LinkIcon from "@lucide/astro/icons/link"
+import type { FeatureSlug } from "../../data/features.ts"
+import Art from "../art/Art.astro"
+import Browser from "../art/Browser.astro"
+import Message from "../art/Message.astro"
+import Name from "../art/Name.astro"
+import PeopleHere from "../art/PeopleHere.astro"
+import PersonCursor from "../art/PersonCursor.astro"
+import Photo from "../art/Photo.astro"
+import Pin from "../art/Pin.astro"
+import Reaction from "../art/Reaction.astro"
+import Canvas from "../scenes/Canvas.astro"
+import FeatureTag from "../site/FeatureTag.astro"
+
+const tags: [FeatureSlug, number, number][] = [
+  ["domains", 70, 25],
+  ["short-links", 1008, 0],
+  ["presence", 1244, 80],
+  ["anchors", 84, 256],
+  ["scheduling", 62, 690],
+  ["comments", 1244, 188],
+  ["reactions", 1244, 248],
+  ["mentions", 1244, 322],
+  ["attachments", 1244, 438],
+  ["approvals", 1244, 618]
+]
+---
+
+<Art label="A page where a flower shop’s website is reviewed by its client. Ten labels show which feature is behind each part, from the pins on the design to the sign-off at the bottom.">
+  <Canvas width={1440} height={770}>
+    <div class="app">
+      <Browser address="review.harborstudio.example/northside">
+        <div class="bar">
+          <b>Northside Flowers</b>
+          <span class="round">Round 3</span>
+          <span class="link">
+            <LinkIcon size={16} />
+            btap.app/s/northside
+          </span>
+          <PeopleHere people={["Mia", "Sam", "Tom"]} still />
+        </div>
+        <div class="design">
+          <div class="site">
+            <div class="nav">
+              <b>Northside</b>
+              <span>Shop</span>
+              <span>Visit</span>
+              <span>Classes</span>
+            </div>
+            <p class="headline">
+              Flowers for an
+              <br />
+              ordinary Tuesday
+            </p>
+            <span class="shop">See today’s stems</span>
+            <div class="photo">
+              <Photo of="flower-shop" width={568} />
+            </div>
+          </div>
+          <div style="top: 132px; left: 452px">
+            <Pin number={1} />
+          </div>
+          <div style="top: 392px; left: 560px">
+            <Pin number={2} />
+          </div>
+          <div style="top: 178px; left: 520px">
+            <PersonCursor
+              name="Tom"
+              stops={[
+                [40, -30],
+                [-74, 129],
+                [60, 8]
+              ]}
+              phase={3}
+            />
+          </div>
+          <div class="call">
+            <span>
+              Thu<b>12</b>
+            </span>
+            <p>
+              <b>Walkthrough with Sam</b>
+              <br />
+              14:00, your time
+            </p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="heading">
+            <b>Pin 1</b>
+            <span>
+              <CircleCheck size={19} />
+              Resolve
+            </span>
+          </div>
+          <Message name="Tom" time="10:02">
+            Can the headline feel warmer?
+            <div slot="after" class="reactions">
+              <Reaction emoji="thumbs-up" count={2} look="chosen" />
+              <Reaction emoji="heart" count={1} />
+            </div>
+          </Message>
+          <Message name="Sam" time="10:15"><Name>@Mia</Name> could you try three?</Message>
+          <Message name="Mia" time="11:40">
+            Here they are.
+            <div slot="after" class="file">
+              <span>
+                <FileText size={20} />
+              </span>
+              <b>headlines.pdf</b>
+              <Download size={18} />
+            </div>
+          </Message>
+          <div class="approval">
+            <b class="title">Sign off round 3</b>
+            <div class="step">
+              <i class="done">
+                <Check size={16} />
+              </i>
+              Mia, design <b>Approved</b>
+            </div>
+            <div class="step">
+              <i></i>Tom, client <b>Your turn</b>
+            </div>
+            <div class="answers">
+              <b class="approve">Approve</b>
+              <b>Ask for changes</b>
+            </div>
+          </div>
+        </div>
+      </Browser>
+    </div>
+    {tags.map(([feature, x, y]) => (
+      <div class="tag-place" style={`left:${x}px;top:${y}px`}>
+        <FeatureTag feature={feature} />
+      </div>
+    ))}
+  </Canvas>
+</Art>
+
+<style>
+  .app {
+    position: absolute;
+    top: 22px;
+    left: 180px;
+    width: 1080px;
+  }
+
+  .tag-place {
+    position: absolute;
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 62px;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .bar > b {
+    font-size: 19px;
+  }
+
+  .round {
+    padding: 6px 12px;
+    border-radius: 20px;
+    background: var(--mist);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 18px;
+  }
+
+  .link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    margin-left: auto;
+    padding: 0 12px;
+    border-radius: 9px;
+    background: #f1ecfd;
+    color: #4b1fa8;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .design {
+    position: relative;
+    width: 712px;
+    height: 634px;
+    background: #e9edf5;
+    overflow: hidden;
+  }
+
+  .design > * {
+    position: absolute;
+  }
+
+  .site {
+    top: 36px;
+    left: 44px;
+    width: 624px;
+    height: 640px;
+    padding: 20px 28px;
+    border-radius: 6px;
+    background: #fbf7f1;
+    color: #3b2a22;
+  }
+
+  .nav {
+    display: flex;
+    gap: 22px;
+    font-size: 15px;
+    line-height: 31px;
+  }
+
+  .nav b {
+    margin-right: auto;
+    font: 600 22px/31px var(--flowers);
+  }
+
+  .headline {
+    margin: 31px 0 18px;
+    font: 500 50px/1.06 var(--flowers);
+    letter-spacing: -1px;
+  }
+
+  .shop {
+    display: inline-block;
+    padding: 0 20px;
+    border-radius: 22px;
+    background: #3b2a22;
+    color: #fbf7f1;
+    font-size: 16px;
+    line-height: 44px;
+  }
+
+  .photo {
+    height: 380px;
+    margin-top: 26px;
+  }
+
+  .photo :global(img) {
+    border-radius: 6px;
+  }
+
+  .call {
+    top: 532px;
+    left: 24px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 330px;
+    height: 82px;
+    padding: 0 12px;
+    border-radius: 14px;
+    background: var(--white);
+    box-shadow: var(--shadow-2);
+    color: var(--body);
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  .call b {
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .call span {
+    display: grid;
+    place-content: center;
+    width: 58px;
+    height: 58px;
+    border-radius: 10px;
+    background: #ff9a2e;
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 1.1;
+    text-align: center;
+  }
+
+  .call span b {
+    font-size: 23px;
+    font-weight: 700;
+  }
+
+  .panel {
+    position: absolute;
+    top: 62px;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    width: 368px;
+    height: 634px;
+    padding: 18px 22px 0;
+    border-left: 1px solid var(--line);
+    background: var(--white);
+  }
+
+  .heading {
+    display: flex;
+    justify-content: space-between;
+    font-size: 18px;
+    line-height: 25px;
+  }
+
+  .heading span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--blue);
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .reactions {
+    display: flex;
+    gap: 8px;
+    margin-top: 11px;
+  }
+
+  .file {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 58px;
+    margin-top: 9px;
+    padding: 0 14px 0 9px;
+    border-radius: 10px;
+    background: #f1f9de;
+    color: var(--body);
+    font-size: 16px;
+  }
+
+  .file span {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background: #b4e34d;
+    color: var(--ink);
+  }
+
+  .file b {
+    flex: 1;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .approval {
+    display: grid;
+    gap: 14px;
+    margin: auto -22px 0;
+    padding: 20px 22px 47px;
+    border-top: 1px solid #d3e6dd;
+    background: #eff7f3;
+    font-size: 17px;
+  }
+
+  .title {
+    font-size: 18px;
+  }
+
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    line-height: 28px;
+  }
+
+  .step b {
+    margin-left: auto;
+    color: #08794e;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .step i {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 2px solid #08794e;
+    border-radius: 50%;
+    background: var(--white);
+    color: var(--white);
+  }
+
+  .step .done {
+    background: #08794e;
+  }
+
+  .answers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    text-align: center;
+  }
+
+  .answers b {
+    border: 1.5px solid #c9dfd4;
+    border-radius: 11px;
+    background: var(--white);
+    font-weight: 600;
+    line-height: 47px;
+  }
+
+  .answers .approve {
+    border-color: #08794e;
+    background: #08794e;
+    color: var(--white);
+  }
+</style>

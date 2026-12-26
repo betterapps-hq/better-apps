@@ -1,0 +1,20 @@
+---
+/** A picture made of HTML. Screen readers get the description instead of its parts. */
+interface Props {
+  label: string
+  class?: string
+  style?: string
+}
+
+const { label, class: className, style } = Astro.props
+---
+
+<div role="img" aria-label={label} class:list={["art", className]} style={style}>
+  <slot />
+</div>
+
+<style>
+  .art {
+    user-select: none;
+  }
+</style>

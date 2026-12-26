@@ -1,0 +1,114 @@
+---
+import { Code } from "astro:components"
+import { type FeatureSlug, getFeature } from "../../data/features.ts"
+import CopyButton from "../site/CopyButton.astro"
+import { theme, tintLines } from "./theme.ts"
+
+interface Props {
+  file: string
+  code: string
+  /** What the copy button copies, when that isn't all of the code. */
+  copy?: string
+  lang?: "ts" | "tsx" | "sh" | "prisma"
+  /** Tints the lines that belong to a feature, counted from 1. */
+  highlights?: Record<number, FeatureSlug>
+  /** Lines to point out that don’t belong to a feature, counted from 1. */
+  marked?: number[]
+}
+
+const { file, code, copy = code, lang = "ts", highlights = {}, marked = [] } = Astro.props
+
+const tints = Object.fromEntries([
+  ...Object.entries(highlights).map(([line, feature]) => [line, `${getFeature(feature).color}33`]),
+  ...marked.map((line) => [line, "#7f93ff2e"])
+])
+---
+
+<figure class:list={["panel", { numbered: lang !== "sh" }]}>
+  <figcaption>
+    {file}
+    <CopyButton text={copy} label={`Copy the code in ${file}`} />
+  </figcaption>
+  <Code code={code} lang={lang} theme={theme} transformers={[tintLines(tints)]} />
+</figure>
+
+<style>
+  .panel {
+    min-width: 0;
+    border-radius: 16px;
+    background: #1d2038;
+    color: #e4e8f8;
+    overflow: hidden;
+  }
+
+  figcaption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 44px;
+    padding: 0 12px 0 24px;
+    background: var(--ink-2);
+    color: var(--on-ink);
+    font: 500 0.9375rem/1.6 var(--code);
+  }
+
+  .panel :global(pre) {
+    padding: 16px 0 18px;
+    font: 500 1rem/28px var(--code);
+    overflow-x: auto;
+    scrollbar-color: #5a6294 transparent;
+    scrollbar-width: thin;
+  }
+
+  .panel :global(pre:focus-visible) {
+    outline-color: var(--white);
+    outline-offset: -4px;
+  }
+
+  .panel :global(code) {
+    display: grid;
+    width: max-content;
+    min-width: 100%;
+    font: inherit;
+    counter-reset: line;
+  }
+
+  .panel :global(.line) {
+    min-height: 28px;
+    padding: 0 24px;
+  }
+
+  .numbered :global(.line)::before {
+    content: counter(line);
+    counter-increment: line;
+    display: inline-block;
+    width: 42px;
+    color: #6e759e;
+  }
+
+  @media (width < 720px) {
+    .panel {
+      border-radius: 14px;
+    }
+
+    figcaption {
+      padding: 0 8px 0 16px;
+      font-size: 0.875rem;
+    }
+
+    .panel :global(pre) {
+      padding: 12px 0 14px;
+      font-size: 0.875rem;
+      line-height: 25px;
+    }
+
+    .panel :global(.line) {
+      min-height: 25px;
+      padding: 0 16px;
+    }
+
+    .numbered :global(.line)::before {
+      display: none;
+    }
+  }
+</style>

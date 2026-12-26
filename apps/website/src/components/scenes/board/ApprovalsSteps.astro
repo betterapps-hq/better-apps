@@ -1,0 +1,113 @@
+---
+import Check from "@lucide/astro/icons/check"
+import Hourglass from "@lucide/astro/icons/hourglass"
+import type { Projection } from "../../../lib/iso.ts"
+import Surface from "../Surface.astro"
+import PieceLabel from "./PieceLabel.astro"
+
+interface Props {
+  board: Projection
+  cards: Projection
+  layout: "wide" | "compact"
+}
+
+const { board, cards, layout } = Astro.props
+---
+
+{layout === "wide" ? (
+  <>
+    <Surface view={board}>
+      <PieceLabel feature="approvals" x={474} y={626} size={32} />
+    </Surface>
+    <Surface view={cards}>
+      <div class="steps">
+        <span class="who">
+          <i class="done">
+            <Check size={18} />
+          </i>
+          Designer
+        </span>
+        <span class="who">
+          <i>
+            <Hourglass size={16} />
+          </i>
+          Client
+        </span>
+        <b>Approve</b>
+      </div>
+    </Surface>
+  </>
+) : (
+  <>
+    <Surface view={board}>
+      <PieceLabel feature="approvals" x={388} y={444} size={40} />
+    </Surface>
+    <Surface view={cards}>
+      <div class="approve">
+        <Check size={40} />
+        Approve
+      </div>
+    </Surface>
+  </>
+)}
+
+<style>
+  .steps {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    gap: 12px 14px;
+    align-content: center;
+    top: 684px;
+    left: 510px;
+    width: 284px;
+    height: 112px;
+  }
+
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 28px;
+  }
+
+  i {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #ddf0e6;
+    color: #08794e;
+  }
+
+  .done {
+    background: #08794e;
+    color: var(--white);
+  }
+
+  .steps b {
+    grid-column: 1 / -1;
+    border-radius: 10px;
+    background: #08794e;
+    color: var(--white);
+    font-size: 21px;
+    line-height: 44px;
+    text-align: center;
+  }
+
+  .approve {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    top: 518px;
+    left: 430px;
+    width: 236px;
+    height: 92px;
+    color: #08794e;
+    font-size: 38px;
+    font-weight: 700;
+  }
+</style>

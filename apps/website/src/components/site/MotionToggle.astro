@@ -1,0 +1,49 @@
+---
+import Pause from "@lucide/astro/icons/pause"
+import Play from "@lucide/astro/icons/play"
+---
+
+<button type="button" class="motion-toggle" data-motion-toggle hidden>
+  <span class="pause">
+    <Pause size={16} aria-hidden="true" />
+    Pause motion
+  </span>
+  <span class="play">
+    <Play size={16} aria-hidden="true" />
+    Play motion
+  </span>
+</button>
+
+<script>
+  import "../../scripts/motion.ts"
+</script>
+
+<style>
+  .motion-toggle {
+    min-height: 40px;
+    font-size: 1rem;
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .play,
+  :global([data-motion="paused"]) .pause {
+    display: none;
+  }
+
+  :global([data-motion="paused"]) .play {
+    display: inline-flex;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .motion-toggle {
+      display: none;
+    }
+  }
+</style>

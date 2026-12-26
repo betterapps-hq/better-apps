@@ -1,0 +1,50 @@
+---
+/**
+ * A piece that hovers beside its place, slides over it and drops in. The first slot is the piece's shadow, which stays
+ * on the ground, and the default slot is the piece.
+ */
+import { type SnapOptions, snapKeyframes } from "../../lib/motion.ts"
+import Keyframes from "./Keyframes.astro"
+
+interface Props {
+  /** A name for the keyframes, used once per page. */
+  name: string
+  motion: SnapOptions
+}
+
+const { name, motion } = Astro.props
+const { css, resting } = snapKeyframes(name, motion)
+const [x, y] = motion.slide
+---
+
+<Keyframes css={css} />
+<div class="snapping" style={`--loop:${motion.loop}s`}>
+  <div class="ground" style={`transform:translate(${x}px,${y}px);animation-name:${name}-shadow`}>
+    <slot name="shadow" />
+  </div>
+  <div class="piece" style={`${resting};animation-name:${name}`}>
+    <slot />
+  </div>
+</div>
+
+<style>
+  .ground,
+  .piece {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    transform-origin: 0 0;
+    animation-duration: var(--loop);
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    will-change: transform;
+  }
+
+  .piece :global(.side) {
+    animation-duration: var(--loop);
+    animation-timing-function: step-end;
+    animation-iteration-count: infinite;
+  }
+</style>

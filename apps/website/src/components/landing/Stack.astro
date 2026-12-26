@@ -1,0 +1,122 @@
+---
+import Art from "../art/Art.astro"
+import StackDiagram from "../scenes/StackDiagram.astro"
+
+const choices = [
+  { kind: "Database", options: ["Drizzle", "Prisma", "Your own"] },
+  { kind: "Sign-in", options: ["Better Auth", "Clerk", "WorkOS"] },
+  { kind: "Hosting", options: ["Cloudflare", "AWS", "Azure"] }
+]
+---
+
+<section class="wrap">
+  <h2 class="title">Keep the stack you have</h2>
+  <p class="lead">
+    Better Apps sits between your app and the services under it. Swap a service and the features don’t notice. It works
+    with Postgres, MySQL and SQLite.
+  </p>
+  <dl>
+    {choices.map(({ kind, options }) => (
+      <div>
+        <dt>{kind}</dt>
+        {options.map((name) => (
+          <dd>{name}</dd>
+        ))}
+      </div>
+    ))}
+  </dl>
+  <Art
+    class="stack"
+    label="Three layers. Your app is on top, the eleven features sit under it, and your database, sign-in and hosting are at the bottom."
+  >
+    <StackDiagram />
+  </Art>
+</section>
+
+<style>
+  section {
+    display: grid;
+    grid-template-columns: minmax(0, 520px) minmax(0, 720px);
+    grid-template-rows: 1fr auto auto auto 1fr;
+    gap: 26px 50px;
+    padding-block: 20px 10px;
+  }
+
+  h2 {
+    grid-row: 2;
+  }
+
+  .lead {
+    grid-row: 3;
+  }
+
+  section > :global(.stack) {
+    grid-area: 1 / 2 / 6 / 3;
+    align-self: center;
+  }
+
+  dl {
+    grid-row: 4;
+    margin-top: 14px;
+  }
+
+  dl div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 26px;
+    min-height: 72px;
+    padding-block: 12px;
+    font-size: 1.125rem;
+    line-height: 1.4;
+  }
+
+  dl div + div {
+    border-top: 1px solid var(--line);
+  }
+
+  dt {
+    width: 84px;
+    font-weight: 600;
+  }
+
+  @media (width < 1080px) {
+    section {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
+      padding-block: 72px;
+    }
+
+    h2,
+    .lead,
+    dl {
+      grid-row: auto;
+    }
+
+    section > :global(.stack) {
+      grid-area: 3 / 1;
+      width: min(100% + 40px, 600px);
+      margin-inline: auto;
+    }
+  }
+
+  @media (width < 720px) {
+    section {
+      gap: 18px;
+    }
+
+    section > :global(.stack) {
+      margin-inline: -20px;
+    }
+
+    dl {
+      margin: 0;
+    }
+
+    dl div {
+      min-height: 60px;
+      gap: 6px 14px;
+      font-size: 1.0625rem;
+    }
+  }
+</style>

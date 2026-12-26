@@ -1,5 +1,5 @@
 /// <reference types="node" />
-// Where the demos answer on your machine. See docs/demo-addresses.md.
+// Where the demos and the website answer on your machine. See docs/demo-addresses.md.
 import { defineConfig } from "@buildkitgg/dev-domains"
 
 // Short links on `btap.app` and customers' own domains open under a demo's name, such as `btap.app.booking.localhost`.
@@ -25,6 +25,13 @@ export default defineConfig({
     example: demo("better-invoices", "example", "BETTER_AUTH_URL"),
     "example-preview": demo("better-invoices-preview", "example", "BETTER_AUTH_URL", "preview"),
     pages: demo("pages", "collab-editor", "VITE_PAGES_URL"),
-    booking: demo("booking", "booking", "VITE_BOOKING_URL")
+    booking: demo("booking", "booking", "VITE_BOOKING_URL"),
+    website: {
+      cwd: "apps/website",
+      command: ["astro", "dev"],
+      framework: "vite",
+      primaryName: "better-apps",
+      name: "better-apps-{worktree}"
+    }
   }
 })

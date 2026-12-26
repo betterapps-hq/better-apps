@@ -1,0 +1,35 @@
+{
+  "name": "@better-apps/website",
+  "private": true,
+  "description": "The Better Apps website: the landing page, a page for each feature and Better Apps Cloud, as static pages built with Astro.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "dev-domains run website",
+    "build": "astro build",
+    "preview": "astro preview",
+    "test": "vp test run",
+    "test:coverage": "vp test run --coverage"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "15.0.0",
+    "@astrojs/sitemap": "3.7.8",
+    "@fontsource-variable/fraunces": "^5.2.9",
+    "@fontsource-variable/gabarito": "^5.2.8",
+    "@fontsource-variable/instrument-sans": "^5.2.8",
+    "@fontsource-variable/jetbrains-mono": "^5.2.8",
+    "@lucide/astro": "1.94.0",
+    "astro": "7.5.3"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "24.19.5",
+    "@vitest/coverage-v8": "catalog:",
+    "cf": "1.4.0",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

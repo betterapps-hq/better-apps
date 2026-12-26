@@ -1,0 +1,36 @@
+---
+import { Image } from "astro:assets"
+import flowerShop from "../../assets/images/flower-shop.png"
+import potteryStudio from "../../assets/images/pottery-studio.png"
+import terrace from "../../assets/images/terrace.png"
+
+const photos = { "flower-shop": flowerShop, "pottery-studio": potteryStudio, terrace }
+
+interface Props {
+  of: keyof typeof photos
+  /** The widest it is shown, in pixels. */
+  width: number
+  /** Loads it right away, for photos at the top of a page. */
+  first?: boolean
+}
+
+const { of, width, first = false } = Astro.props
+---
+
+<Image
+  src={photos[of]}
+  alt=""
+  widths={[width, Math.min(width * 2, 1376)]}
+  sizes={`${width}px`}
+  loading={first ? "eager" : "lazy"}
+  fetchpriority={first ? "high" : "auto"}
+  class="photo"
+/>
+
+<style>
+  .photo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+</style>

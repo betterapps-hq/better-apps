@@ -1,0 +1,422 @@
+---
+import AtSign from "@lucide/astro/icons/at-sign"
+import CornerDownLeft from "@lucide/astro/icons/corner-down-left"
+import Eye from "@lucide/astro/icons/eye"
+import FaceSlightlySmiling from "@lucide/astro/icons/face-slightly-smiling"
+import Paperclip from "@lucide/astro/icons/paperclip"
+import Avatar from "../../components/art/Avatar.astro"
+import Caret from "../../components/art/Caret.astro"
+import Name from "../../components/art/Name.astro"
+import Band from "../../components/feature/Band.astro"
+import Panel from "../../components/feature/Panel.astro"
+import Feature from "../../layouts/Feature.astro"
+
+const suggestions = [
+  { name: "Grace", surname: "Kim", role: "Design" },
+  { name: "Gus", surname: "Navarro", role: "Harbor Studio, client" },
+  { name: "Gwen", surname: "Moss", role: "Finance" }
+] as const
+
+const inbox = [
+  { name: "Sam", record: "Invoice 42", before: "Can", after: "check the travel line?", time: "9:20" },
+  { name: "Mia", record: "Homepage, round 3", before: "", after: "three headlines attached", time: "Mon" },
+  { name: "Alex", record: "Spring launch plan", before: "Doors at ten", after: "", time: "Fri" },
+  { name: "Tom", record: "Shelf photo", before: "Love the new set", after: "", time: "Thu" }
+] as const
+
+const moments = [
+  { when: "In March", name: "@Grace Kim", gone: false },
+  { when: "After the wedding", name: "@Grace Park", gone: false },
+  { when: "After she left", name: "Former user", gone: true }
+]
+---
+
+<Feature
+  feature="mentions"
+  pictureLabel="A comment being typed. After @g, a list suggests Grace Kim, Gus Navarro and Gwen Moss, who can all open the invoice."
+  flip
+>
+  <div slot="hero" class="scene">
+    <div class="sheet raised composer">
+      <p>
+        Can <Name>@Sam Reyes</Name> ask <b>@g</b>
+        <Caret color="#17539e" />
+      </p>
+      <div class="tools">
+        <AtSign size={22} />
+        <Paperclip size={22} />
+        <FaceSlightlySmiling size={22} />
+        <b>Send</b>
+      </div>
+    </div>
+    <div class="list">
+      {suggestions.map(({ name, surname, role }, index) => (
+        <div class:list={["person", { picked: index === 0 }]}>
+          <Avatar name={name} size={46} />
+          <p>
+            <b>
+              {name} {surname}
+            </b>
+            {role}
+          </p>
+          {index === 0 && <CornerDownLeft size={20} />}
+        </div>
+      ))}
+      <p class="access">
+        <Eye size={22} />
+        Only people who can open Invoice 42 are listed. Nobody gets pinged about something they can’t see.
+      </p>
+    </div>
+  </div>
+
+  <Panel
+    title="One inbox for the whole app"
+    label="Grace’s mentions, newest first, from an invoice, a homepage design, a launch plan and a photo."
+  >
+    <Fragment slot="text">
+      Mentions in comments on invoices, designs or anything else land in the same list, newest first, with enough of the
+      message to act on.
+    </Fragment>
+    <div class="sheet raised inbox">
+      <p class="heading">
+        Mentions <span>4</span>
+      </p>
+      {inbox.map(({ name, record, before, after, time }) => (
+        <div class="mention">
+          <Avatar name={name} size={44} />
+          <div>
+            <p class="where">
+              <b>{name}</b> in <b>{record}</b>
+            </p>
+            <p class="excerpt">
+              {before} <b>@Grace</b> {after}
+            </p>
+          </div>
+          <span class="time">{time}</span>
+        </div>
+      ))}
+    </div>
+  </Panel>
+
+  <Band
+    title="People change names. Mentions keep up."
+    label="One stored message, shown three ways: @Grace Kim in March, @Grace Park after the wedding, and Former user after she left."
+  >
+    <Fragment slot="text">
+      A mention stores who, not what they were called. Old messages show today’s name, and people who left stay
+      readable.
+    </Fragment>
+    <p class="stored">Thanks @[user:usr_grace] for the fix</p>
+    <div class="moments">
+      {moments.map(({ when, name, gone }) => (
+        <div class="moment">
+          <div class="sheet">
+            <span>{when}</span>
+            <p>
+              Thanks <Name gone={gone}>{name}</Name> for the fix
+            </p>
+          </div>
+        </div>
+      ))}
+    </div>
+  </Band>
+</Feature>
+
+<style>
+  .scene {
+    width: min(620px, 100%);
+    margin: 96px 0 0 auto;
+  }
+
+  .composer {
+    padding: 30px 28px 16px;
+    font-size: 22px;
+    font-weight: 500;
+  }
+
+  .composer p {
+    line-height: 34px;
+  }
+
+  .composer p b {
+    margin-right: 5px;
+    color: #17539e;
+    font-weight: 600;
+  }
+
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-top: 28px;
+    color: var(--body);
+  }
+
+  .tools > :global(svg:first-child) {
+    color: #17539e;
+  }
+
+  .tools b {
+    margin-left: auto;
+    padding: 0 20px;
+    border-radius: 10px;
+    background: var(--ink);
+    color: var(--white);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 42px;
+  }
+
+  .list {
+    position: relative;
+    width: 440px;
+    margin: -78px 0 0 auto;
+    padding: 12px 12px 0;
+    border-radius: 18px;
+    background: var(--white);
+    box-shadow: 0 24px 60px #17395c52;
+  }
+
+  .person {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 74px;
+    margin-bottom: 4px;
+    padding: 0 16px;
+    border-radius: 12px;
+    color: #17539e;
+  }
+
+  .picked {
+    background: #e3f1ff;
+  }
+
+  .person p {
+    flex: 1;
+    color: var(--body);
+    font-size: 16px;
+    line-height: 1.35;
+  }
+
+  .person b {
+    display: block;
+    color: var(--ink);
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .access {
+    display: flex;
+    gap: 14px;
+    margin: 12px -12px 0;
+    padding: 20px 28px 24px;
+    border-top: 1px solid var(--line);
+    color: var(--body);
+    font-size: 17px;
+  }
+
+  .access > :global(svg) {
+    flex: none;
+    margin-top: 2px;
+  }
+
+  .inbox {
+    width: min(580px, 100%);
+    overflow: hidden;
+  }
+
+  .heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 24px 28px 18px;
+    font: 700 27px/1.06 var(--display);
+    letter-spacing: -0.675px;
+  }
+
+  .heading span {
+    padding: 6px 12px;
+    border-radius: 20px;
+    background: #e3f1ff;
+    color: #17539e;
+    font: 600 16px/1.3 var(--text);
+    letter-spacing: 0;
+  }
+
+  .mention {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 20px 28px;
+    border-top: 1px solid var(--line);
+    font-size: 17px;
+    line-height: 24px;
+  }
+
+  .mention div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .where {
+    margin-bottom: 4px;
+    color: var(--body);
+    font-size: 16px;
+  }
+
+  .where b {
+    margin: 0 3px;
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .where b:first-child {
+    margin-left: 0;
+  }
+
+  .excerpt,
+  .time {
+    color: var(--body);
+  }
+
+  .excerpt {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .excerpt b {
+    color: #17539e;
+    font-weight: 600;
+  }
+
+  .time {
+    font-size: 15px;
+  }
+
+  .stored {
+    padding: 27px 28px;
+    border-radius: 14px;
+    background: var(--ink);
+    color: var(--white);
+    font: 500 19px/1.6 var(--code);
+  }
+
+  .moments {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 32px;
+  }
+
+  .moment {
+    position: relative;
+    padding-top: 74px;
+  }
+
+  .moment::before,
+  .moment::after {
+    content: "";
+    position: absolute;
+    left: 44px;
+    background: #a9cff5;
+  }
+
+  .moment::before {
+    top: 0;
+    width: 3px;
+    height: 74px;
+  }
+
+  .moment::after {
+    top: 28px;
+    width: 18px;
+    height: 18px;
+    margin-left: -7.5px;
+    border: 3px solid var(--white);
+    border-radius: 50%;
+  }
+
+  .moment .sheet {
+    padding: 22px 28px 24px;
+    border-radius: 14px;
+    font-size: 18px;
+    font-weight: 500;
+  }
+
+  .moment p {
+    margin-top: 10px;
+  }
+
+  .moment span:first-child {
+    color: var(--body);
+    font-size: 16px;
+  }
+
+  @media (width < 1180px) {
+    .scene {
+      margin: 0 auto;
+    }
+
+    .moment .sheet {
+      padding-inline: 20px;
+    }
+  }
+
+  @media (width < 900px) {
+    .moments {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+
+    .moment {
+      padding-top: 28px;
+    }
+
+    .moment::before {
+      height: 28px;
+    }
+
+    .moment::after {
+      display: none;
+    }
+  }
+
+  @media (width < 720px) {
+    .composer {
+      padding: 20px 18px 14px;
+      font-size: 19px;
+    }
+
+    .list {
+      width: calc(100% - 16px);
+      margin-top: -14px;
+    }
+
+    .person {
+      height: 66px;
+      padding: 0 10px;
+    }
+
+    .access {
+      padding: 16px 20px 20px;
+      font-size: 16px;
+    }
+
+    .heading,
+    .mention {
+      padding-inline: 18px;
+    }
+
+    .mention {
+      gap: 12px;
+    }
+
+    .stored {
+      padding: 20px;
+      font-size: 15px;
+    }
+  }
+</style>

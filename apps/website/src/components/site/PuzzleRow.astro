@@ -1,0 +1,43 @@
+---
+/** Features joined in a line. Purely decorative: the text beside it says which features they are. */
+import { type FeatureSlug, getFeature } from "../../data/features.ts"
+import { round, toPath } from "../../lib/geometry.ts"
+import { rowPieces } from "../scenes/pieces.ts"
+import FeatureGlyph from "./FeatureGlyph.astro"
+
+interface Props {
+  features: readonly FeatureSlug[]
+  /** Side of each piece, in pixels. */
+  size?: number
+}
+
+const { features, size = 76 } = Astro.props
+const width = round(features.length * size * 1.035 - size * 0.035)
+const glyph = round(size * 0.355)
+---
+
+<svg class="row" viewBox={`0 0 ${width} ${size}`} width={width} height={size} aria-hidden="true">
+  {rowPieces(features, size).map(({ feature, outline }, index) => {
+    const { color, text } = getFeature(feature)
+    // Joined pieces cover part of their neighbor, so the picture sits in the middle of what's left.
+    const nudge = index > 0 ? size * 0.05 : -size * 0.005
+    return (
+      <g style={`color:var(--${text})`}>
+        <path d={toPath(outline)} fill={color} />
+        <FeatureGlyph
+          feature={feature}
+          size={glyph}
+          x={round(index * size * 1.035 + (size - glyph) / 2 + nudge)}
+          y={round((size - glyph) / 2)}
+        />
+      </g>
+    )
+  })}
+</svg>
+
+<style>
+  .row {
+    flex: none;
+    max-width: none;
+  }
+</style>

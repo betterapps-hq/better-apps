@@ -1,0 +1,382 @@
+---
+import PeopleHere from "../../components/art/PeopleHere.astro"
+import PersonCursor from "../../components/art/PersonCursor.astro"
+import Photo from "../../components/art/Photo.astro"
+import TypedText from "../../components/art/TypedText.astro"
+import Panel from "../../components/feature/Panel.astro"
+import Feature from "../../layouts/Feature.astro"
+---
+
+<Feature
+  feature="presence"
+  stacked
+  pictureLabel="Five people on one campaign board. Sam has picked a photo, Mia and Jo are pointing at things, and Grace is typing a headline."
+  flip
+>
+  <div slot="hero" class="sheet raised campaign">
+    <div class="bar">
+      <b>Spring campaign</b>
+      <PeopleHere people={["Alex", "Sam", "Grace", "Mia", "Jo"]} size={36} />
+    </div>
+    <div class="board">
+      <div class="picked">
+        <Photo of="flower-shop" width={430} first />
+        <div class="cursor" style="top: 42%; left: 59%">
+          <PersonCursor
+            name="Sam"
+            size={29}
+            stops={[
+              [-96, -74],
+              [-40, -128],
+              [-210, -40]
+            ]}
+            loop={12}
+            phase={7}
+          />
+        </div>
+      </div>
+      <div class="note">
+        Lead with the window light. No posed bouquets, just the shop on a normal day.
+        <div class="cursor" style="top: 74%; left: 72%">
+          <PersonCursor
+            name="Mia"
+            size={29}
+            stops={[
+              [-90, 14],
+              [-140, 6],
+              [-40, -2]
+            ]}
+            loop={8.5}
+          />
+        </div>
+      </div>
+      <div class="studio">
+        <Photo of="pottery-studio" width={340} first />
+        <div class="cursor" style="top: 36%; left: 69%">
+          <PersonCursor
+            name="Jo"
+            size={29}
+            stops={[
+              [-150, 60],
+              [-196, -34],
+              [-60, -52]
+            ]}
+            loop={10}
+            phase={4}
+          />
+        </div>
+      </div>
+      <div class="headline">
+        <p>
+          <TypedText id="headline" before="Flowers for an ordinary " typed="Tuesday" loop={9} color="#0b7a5a" />
+          <b>Grace</b>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <Panel
+    title="See who’s in a field before you edit it"
+    label="An invoice form with three people on it. The due date has a green outline and a tag that says Grace is here."
+  >
+    <Fragment slot="text">
+      Share whatever helps: the field someone is in, the rows they picked, the slide they’re on. People see it before
+      they start typing over it.
+    </Fragment>
+    <div class="sheet raised invoice">
+      <div class="heading">
+        <b>Invoice 42</b>
+        <PeopleHere people={["Grace", "Alex", "Sam"]} still />
+      </div>
+      <p>
+        Client <span>Harbor Studio</span>
+      </p>
+      <p class="taken">
+        Due date <span>14 March</span>
+        <b>Grace is here</b>
+      </p>
+      <p>
+        Notes <span>Travel was agreed on the phone</span>
+      </p>
+    </div>
+  </Panel>
+
+  <Panel
+    title="Clients don’t see your team at work"
+    label="The same page twice. The team sees four people on it, and the client sees no one else."
+    flip
+  >
+    <Fragment slot="text">
+      Anyone with a share link stays out of the room unless you let them in. You choose what each kind of page sends.
+    </Fragment>
+    <div class="views">
+      <b>Your team</b>
+      <div class="sheet">
+        <p>
+          <b>Homepage, round 3</b>
+          <PeopleHere people={["Alex", "Sam", "Grace", "Mia"]} size={35} still />
+        </p>
+        Four people on this page
+      </div>
+      <b>Your client, by link</b>
+      <div class="sheet">
+        <p>
+          <b>Homepage, round 3</b>
+        </p>
+        No one else is shown
+      </div>
+    </div>
+  </Panel>
+</Feature>
+
+<style>
+  .sheet.campaign {
+    border-radius: 22px;
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 72px;
+    padding: 0 28px;
+    font-size: 21px;
+  }
+
+  .board {
+    display: grid;
+    grid-template-columns: 430fr 290fr 340fr;
+    grid-template-rows: 222px 150px;
+    gap: 28px 46px;
+    align-items: start;
+    padding: 40px 44px 36px;
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 22px 22px;
+    background: var(--soft);
+  }
+
+  .board > * {
+    position: relative;
+  }
+
+  .picked {
+    grid-row: 1 / 3;
+    height: 300px;
+    border-radius: 10px;
+    outline: 3px solid #6a35d9;
+    outline-offset: 4px;
+  }
+
+  .board :global(img) {
+    border-radius: 10px;
+  }
+
+  .studio {
+    height: 100%;
+  }
+
+  .cursor {
+    position: absolute;
+    z-index: 1;
+  }
+
+  .note {
+    min-height: 210px;
+    padding: 26px;
+    border-radius: 10px;
+    background: #fff1c2;
+    font-size: 21px;
+    font-weight: 500;
+    line-height: 1.45;
+  }
+
+  .headline {
+    grid-column: 2 / 4;
+    height: 100%;
+    padding: 30px 34px;
+    border-radius: 10px;
+    background: var(--white);
+    box-shadow: var(--shadow-1);
+    font: 500 clamp(28px, 2.64vw, 38px) / 1.4 var(--flowers);
+    white-space: nowrap;
+  }
+
+  .headline p {
+    position: relative;
+    width: fit-content;
+  }
+
+  .headline b {
+    position: absolute;
+    top: calc(100% + 2px);
+    right: -14px;
+    padding: 6px 13px;
+    border-radius: 9px;
+    background: #0b7a5a;
+    color: var(--white);
+    font: 600 18px/1.3 var(--text);
+  }
+
+  .invoice {
+    width: min(560px, 100%);
+    padding: 26px 32px 34px;
+  }
+
+  .heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .heading b {
+    font: 700 28px/1.06 var(--display);
+    letter-spacing: -0.7px;
+  }
+
+  .invoice p {
+    position: relative;
+    margin-top: 26px;
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .invoice span:not(.people *) {
+    display: block;
+    margin-top: 6px;
+    padding: 0 18px;
+    border: 1.5px solid #cfd6e6;
+    border-radius: 12px;
+    font-size: 19px;
+    font-weight: 500;
+    line-height: 53px;
+    white-space: nowrap;
+  }
+
+  .invoice .taken span {
+    border: 3px solid #0b7a5a;
+    line-height: 50px;
+  }
+
+  .taken b {
+    position: absolute;
+    top: 16px;
+    right: 14px;
+    padding: 5px 12px;
+    border-radius: 8px;
+    background: #0b7a5a;
+    color: var(--white);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .views {
+    display: grid;
+    gap: 12px;
+    width: min(608px, 100%);
+    font-size: 18px;
+  }
+
+  .views > .sheet {
+    margin-bottom: 26px;
+    padding: 22px 26px 28px;
+    color: var(--body);
+    font-size: 17px;
+  }
+
+  .views > .sheet:last-child {
+    margin-bottom: 0;
+  }
+
+  .views p {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 40px;
+    margin-bottom: 12px;
+    color: var(--ink);
+    font-size: 20px;
+  }
+
+  @media (width < 1000px) {
+    .board {
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: auto;
+      gap: 26px;
+      padding: 28px;
+    }
+
+    .picked {
+      grid-row: auto;
+      height: 240px;
+    }
+
+    .note {
+      min-height: 240px;
+    }
+
+    .studio {
+      display: none;
+    }
+
+    .headline {
+      grid-column: 1 / 3;
+      height: 130px;
+      padding: 24px 28px;
+    }
+  }
+
+  @media (width < 720px) {
+    .bar {
+      height: 62px;
+      padding: 0 16px;
+      font-size: 18px;
+    }
+
+    .board {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+      padding: 20px 18px;
+    }
+
+    .picked {
+      height: 210px;
+    }
+
+    .note {
+      min-height: 150px;
+      padding: 20px;
+      font-size: 18px;
+    }
+
+    .headline {
+      grid-column: 1;
+      height: 104px;
+      padding: 20px;
+      font-size: clamp(15px, 4.9vw, 22px);
+    }
+
+    .headline b {
+      right: -12px;
+      font-size: 15px;
+    }
+
+    .invoice {
+      padding: 20px 18px 22px;
+    }
+
+    .invoice span:not(.people *) {
+      padding: 0 14px;
+      font-size: 17px;
+    }
+
+    .views > .sheet {
+      padding: 16px 18px 20px;
+    }
+
+    .views p {
+      gap: 12px;
+      font-size: 17px;
+    }
+  }
+</style>

@@ -1,0 +1,269 @@
+---
+import Art from "../art/Art.astro"
+import Message from "../art/Message.astro"
+import Checklist from "../site/Checklist.astro"
+
+const tables = [
+  ["invoice", "#c6cee0"],
+  ["user", "#c6cee0"],
+  ["commentThread", "#2a5bff"],
+  ["comment", "#2a5bff"],
+  ["mention", "#9ccbff"],
+  ["reaction", "#ffcb2e"],
+  ["attachment", "#b4e34d"],
+  ["booking", "#ff9a2e"],
+  ["shortLink", "#6a35d9"]
+]
+
+const rows = [
+  ["01JQ8V…", "usr_alex", "Is this total right?", "09:14"],
+  ["01JQ8W…", "usr_sam", "@[user:usr_grace] added the travel line", "09:20"],
+  ["01JQ90…", "usr_grace", "Yes, the client agreed to it.", "09:31"],
+  ["01JQA4…", "guest_tom", "Thanks, paid this morning.", "14:02"],
+  ["01JQB1…", "usr_alex", "Closing this one.", "14:10"]
+]
+---
+
+<section>
+  <div class="wrap">
+    <div class="copy">
+      <h2 class="title-small">
+        It all stays in
+        <br />
+        your database
+      </h2>
+      <p class="lead">
+        Every comment, booking and approval is a row you can query, export or delete. Host it yourself and nothing
+        passes through us.
+      </p>
+      <Checklist
+        items={[
+          "One permission rule per record type",
+          "Changes and their events save together",
+          "MIT licensed, so you can read it, change it and ship it"
+        ]}
+      />
+    </div>
+    <Art
+      class="window"
+      label="The comment table in your own database, next to your invoice and user tables. Its last row is the comment Alex just wrote in the app."
+    >
+      <div class="tables">
+        <span>app_production</span>
+        {tables.map(([name, color]) => (
+          <b class:list={[{ open: name === "comment" }]}>
+            <i style={`background:${color}`} />
+            {name}
+          </b>
+        ))}
+      </div>
+      <div class="rows">
+        <p>
+          select * from comment <span>order by "createdAt"</span>
+        </p>
+        <div class="row head">
+          <span>id</span>
+          <span>author</span>
+          <span>body</span>
+          <span>createdAt</span>
+        </div>
+        {rows.map(([id, author, body, time]) => (
+          <div class="row">
+            <span>{id}</span>
+            <span>{author}</span>
+            <b>{body}</b>
+            <span>{time}</span>
+          </div>
+        ))}
+      </div>
+      <div class="comment">
+        <Message name="Alex" time="Invoice 42">Closing this one.</Message>
+      </div>
+    </Art>
+  </div>
+</section>
+
+<style>
+  section {
+    background: var(--soft);
+    overflow: clip;
+  }
+
+  .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 472px) minmax(0, 1fr);
+    gap: 68px;
+    align-items: center;
+    padding-block: 120px;
+  }
+
+  .copy {
+    display: grid;
+    gap: 26px;
+  }
+
+  .copy > :global(ul) {
+    margin-top: 6px;
+  }
+
+  .wrap > :global(.window) {
+    position: relative;
+    display: grid;
+    grid-template-columns: 230px 1fr;
+    width: calc(50vw + 160px);
+    height: 520px;
+    border-radius: 16px;
+    background: var(--white);
+    box-shadow: var(--shadow-2);
+    font: 500 15px/24px var(--code);
+    white-space: nowrap;
+  }
+
+  .tables {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 22px 14px;
+    border-radius: 16px 0 0 16px;
+    background: #f1f3f9;
+  }
+
+  .tables span {
+    margin-bottom: 10px;
+    color: var(--body);
+    font: 600 15px/21px var(--text);
+  }
+
+  .tables b {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 42px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-weight: 500;
+  }
+
+  .tables .open {
+    background: var(--white);
+    font-weight: 700;
+  }
+
+  .tables i {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+
+  .rows {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .rows p {
+    padding: 0 24px;
+    border-bottom: 1px solid var(--line);
+    line-height: 65px;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 110px 90px 300px 80px;
+    gap: 20px;
+    align-items: center;
+    height: 58px;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--line);
+    color: var(--body);
+  }
+
+  .row > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .row b {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .row:last-child {
+    background: #e9efff;
+  }
+
+  .head {
+    height: 44px;
+    background: #fafbfd;
+    font: 600 15px/21px var(--text);
+  }
+
+  .comment {
+    position: absolute;
+    top: 436px;
+    left: 370px;
+    width: 340px;
+    height: 92px;
+    padding: 22px 20px 0;
+    border-radius: 16px;
+    background: var(--white);
+    box-shadow: 0 20px 48px #1a20453d;
+    font-family: var(--text);
+  }
+
+  @media (width < 1080px) {
+    .wrap {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 48px;
+      padding-block: 72px;
+    }
+
+    .wrap > :global(.window) {
+      width: 900px;
+    }
+  }
+
+  @media (width < 720px) {
+    .wrap {
+      gap: 28px;
+    }
+
+    .copy {
+      gap: 28px;
+    }
+
+    .wrap > :global(.window) {
+      grid-template-columns: minmax(0, 1fr);
+      width: auto;
+      height: auto;
+      overflow: hidden;
+    }
+
+    .tables,
+    .comment,
+    .rows p span,
+    .head,
+    .row span:first-child,
+    .row span:last-child {
+      display: none;
+    }
+
+    .rows p {
+      padding: 0 16px;
+      background: #f1f3f9;
+      font-size: 14px;
+      line-height: 49px;
+    }
+
+    .row {
+      grid-template-columns: 96px 1fr;
+      gap: 16px;
+      height: 50px;
+      padding: 0 16px;
+      font-size: 14px;
+    }
+
+    .row:last-child {
+      border: 0;
+    }
+  }
+</style>

@@ -1,0 +1,72 @@
+---
+import FeatureGrid from "../components/landing/FeatureGrid.astro"
+import GetStarted from "../components/landing/GetStarted.astro"
+import Hero from "../components/landing/Hero.astro"
+import OneScreen from "../components/landing/OneScreen.astro"
+import Questions from "../components/landing/Questions.astro"
+import SetUp from "../components/landing/SetUp.astro"
+import Stack from "../components/landing/Stack.astro"
+import WorksWith from "../components/landing/WorksWith.astro"
+import YourData from "../components/landing/YourData.astro"
+import Faq from "../components/site/Faq.astro"
+import Page from "../layouts/Page.astro"
+
+const questions = [
+  {
+    question: "Can I add just one feature?",
+    answer: "Yes. Each is its own package with its own tables. Install Comments today and Approvals next year.",
+    open: true
+  },
+  {
+    question: "Do I get a ready-made interface?",
+    answer:
+      "No. You get the data, rules and React hooks, and build the screens from your own components. There’s nothing to restyle."
+  },
+  {
+    question: "What if a feature doesn’t do quite what we need?",
+    answer:
+      "Change or refuse any action with a hook before it runs, listen to its events after, and add your own fields to its tables."
+  },
+  {
+    question: "Does it send the emails and reminders?",
+    answer:
+      "No. It tells your app what happened and what’s due, and you send the message with the service you already use."
+  },
+  {
+    question: "Can people outside our company use it?",
+    answer: "Yes. A share link can let a client comment, approve or book without making an account."
+  },
+  {
+    question: "What does it cost?",
+    answer:
+      "Nothing when you host it yourself. It’s MIT licensed and runs on the server and database you already pay for.",
+    open: true
+  },
+  {
+    question: "Can you host it for us?",
+    answer:
+      "Soon. Better Apps Cloud will run the same eleven features for you. Until it opens, they run on your own server."
+  },
+  {
+    question: "What if you stop working on it?",
+    answer:
+      "Your data is in your database and the code is MIT licensed. You can keep running it and change it yourself."
+  }
+]
+---
+
+<Page
+  title="Better Apps: comments, approvals, scheduling and more for your TypeScript app"
+  description="Eleven features every app ends up needing, from comments to webhooks. Snap them into the TypeScript app you already have. Open source, with your data in your own database."
+>
+  <Hero />
+  <WorksWith />
+  <Questions />
+  <FeatureGrid />
+  <OneScreen />
+  <SetUp />
+  <Stack />
+  <YourData />
+  <Faq title="Before you install it" questions={questions} />
+  <GetStarted />
+</Page>

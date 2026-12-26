@@ -1,0 +1,33 @@
+---
+/** Lays ordinary HTML on a tilted surface. */
+import { type Projection, toMatrix } from "../../lib/iso.ts"
+
+interface Props {
+  view: Projection
+}
+
+const { view } = Astro.props
+---
+
+<div class="surface" style={`transform:${toMatrix(view)}`}>
+  <slot />
+</div>
+
+<style>
+  .surface {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+    white-space: nowrap;
+  }
+
+  .surface > :global(*) {
+    position: absolute;
+  }
+
+  .surface :global(svg) {
+    flex: none;
+    max-width: none;
+  }
+</style>

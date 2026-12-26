@@ -1,0 +1,569 @@
+---
+import Bell from "@lucide/astro/icons/bell"
+import Check from "@lucide/astro/icons/check"
+import Hourglass from "@lucide/astro/icons/hourglass"
+import Lock from "@lucide/astro/icons/lock"
+import Send from "@lucide/astro/icons/send"
+import TriangleExclamationPoint from "@lucide/astro/icons/triangle-exclamation-point"
+import UserRoundCheck from "@lucide/astro/icons/user-round-check"
+import Avatar from "../../components/art/Avatar.astro"
+import FlowLines from "../../components/art/FlowLines.astro"
+import Photo from "../../components/art/Photo.astro"
+import Band from "../../components/feature/Band.astro"
+import Panel from "../../components/feature/Panel.astro"
+import Feature from "../../layouts/Feature.astro"
+
+const answered = "#7fe3b8"
+const lines = [
+  { path: "M340 158v32q0 20-20 20h-130q-20 0-20 20v32", color: answered, width: 4, run: [0, 0.25] as const },
+  { path: "M340 158v32q0 20 20 20h150q20 0 20 20v32", color: answered, width: 4, run: [0, 0.25] as const },
+  { path: "M170 404v36q0 20 20 20h130q20 0 20 20v40", color: answered, width: 4, run: [0.4, 0.65] as const },
+  { path: "M530 404v36q0 20-20 20h-150q-20 0-20 20v40", color: "#ffffff66", width: 4 },
+  { path: "M660 332h24q16 0 16-16v-186q0-16-16-16h-172", color: "#ffffff80" }
+]
+
+const moments = [
+  { day: "Mon", what: "Sent to Grace", detail: "Due Friday at noon", Icon: Send },
+  { day: "Wed", what: "First reminder", detail: "Two days left", Icon: Bell },
+  {
+    day: "Fri",
+    what: "Overdue",
+    detail: "Sam, who runs the project, is told",
+    Icon: TriangleExclamationPoint,
+    look: "late"
+  },
+  { day: "Fri", what: "Passed to Jo", detail: "Grace is on leave this week", Icon: UserRoundCheck },
+  { day: "Fri", what: "Approved", detail: "Forty minutes later", Icon: Check, look: "done" }
+]
+---
+
+<Feature
+  feature="approvals"
+  pictureLabel="An approval flow. Mia shares round 3, two of three people in legal have said yes, the client’s answer is still to come, and Sam signs off last."
+>
+  <div slot="hero" class="flow">
+    <FlowLines id="flow" width={720} height={720} lines={lines} loop={5} />
+    <div class="step share">
+      <span class="state done">
+        <Check size={21} />
+      </span>
+      <p>
+        <b>Mia shares round 3</b>
+        <span class="yes">Version 8, today at 9:12</span>
+      </p>
+    </div>
+    <div class="step legal">
+      <span class="state done">
+        <Check size={21} />
+      </span>
+      <p>
+        <b>Legal</b>
+        <span class="yes">2 of 3 said yes</span>
+      </p>
+      <div class="people">
+        <span class="answered">
+          <Avatar name="Jo" size={40} />
+          <i>
+            <Check size={12} />
+          </i>
+        </span>
+        <span class="answered">
+          <Avatar name="Leo" size={40} />
+          <i>
+            <Check size={12} />
+          </i>
+        </span>
+        <Avatar name="Nina" size={40} />
+      </div>
+    </div>
+    <div class="step client">
+      <span class="state waiting">
+        <Hourglass size={21} />
+      </span>
+      <p>
+        <b>Client</b>Waiting for Tom
+      </p>
+      <div class="people">
+        <Avatar name="Tom" size={40} />
+      </div>
+    </div>
+    <div class="step sign-off">
+      <span class="state">
+        <Lock size={21} />
+      </span>
+      <p>
+        <b>Sam signs off</b>Opens when everyone’s done
+      </p>
+    </div>
+    <span class="changes">Asks for changes</span>
+  </div>
+
+  <Panel
+    title="A yes from anyone, account or not"
+    label="A phone showing a homepage design with an Approve button, and the answer it records: Tom Weaver approved version 8 on Thursday at 16:40."
+  >
+    <Fragment slot="text">
+      Clients open a link, look at the exact version you sent, and tap Approve. You get their name, the time and what
+      they saw.
+    </Fragment>
+    <div class="by-link">
+      <div class="phone">
+        <div class="screen">
+          <b>Homepage, round 3</b>
+          <p>From Harbor Studio</p>
+          <div class="preview">
+            <Photo of="flower-shop" width={232} />
+          </div>
+          <b class="answer yes-button">
+            <Check size={20} />
+            Approve
+          </b>
+          <b class="answer">Ask for changes</b>
+        </div>
+      </div>
+      <div class="sheet raised recorded">
+        <div class="who">
+          <Avatar name="Tom" size={42} />
+          <p>
+            <b>Tom Weaver</b>By link
+          </p>
+        </div>
+        <p>
+          Answer <b class="yes">Approved</b>
+        </p>
+        <p>
+          Saw <b>Version 8</b>
+        </p>
+        <p>
+          When <b>Thursday, 16:40</b>
+        </p>
+      </div>
+    </div>
+  </Panel>
+
+  <Band
+    title={"Nobody has\nto chase"}
+    label="A week of one approval. It goes to Grace on Monday with a reminder on Wednesday. On Friday it’s overdue, passes to Jo because Grace is away, and is approved."
+  >
+    <Fragment slot="text">
+      Set a deadline once. Your app hears when a reminder is due and when time runs out, and someone else can step in
+      for a person who’s away.
+    </Fragment>
+    <div class="moments">
+      {moments.map(({ day, what, detail, Icon, look }) => (
+        <div class="moment">
+          <span class:list={["mark", look]}>
+            <Icon size={21} />
+          </span>
+          <div class="sheet">
+            <span>{day}</span>
+            <b>{what}</b>
+            <span>{detail}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  </Band>
+</Feature>
+
+<style>
+  .flow {
+    position: relative;
+    width: 720px;
+    height: 720px;
+    margin-left: 60px;
+  }
+
+  .step {
+    position: absolute;
+    display: grid;
+    grid-template-columns: 44px 1fr;
+    gap: 14px;
+    align-content: start;
+    padding: 18px;
+    border-radius: 16px;
+    background: var(--white);
+    box-shadow: 0 14px 34px #02291a66;
+  }
+
+  .step p {
+    color: var(--body);
+    font-size: 16px;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+
+  .step b {
+    display: block;
+    color: var(--ink);
+    font-size: 20px;
+  }
+
+  .step .yes,
+  .recorded .yes {
+    color: var(--color);
+  }
+
+  .share {
+    top: 74px;
+    left: 170px;
+    width: 340px;
+  }
+
+  .legal {
+    top: 262px;
+    left: 30px;
+    width: 284px;
+  }
+
+  .client {
+    top: 262px;
+    left: 376px;
+    width: 284px;
+  }
+
+  .sign-off {
+    top: 520px;
+    left: 170px;
+    width: 340px;
+  }
+
+  .state {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #e9edf5;
+    color: var(--body);
+  }
+
+  .state.done {
+    background: var(--color);
+    color: var(--white);
+  }
+
+  .state.waiting {
+    background: #ffebd3;
+    color: #8f4700;
+  }
+
+  .people {
+    display: flex;
+    grid-column: 1 / 3;
+    gap: 16px;
+    padding-top: 6px;
+  }
+
+  .answered {
+    position: relative;
+  }
+
+  .answered i {
+    position: absolute;
+    right: -8px;
+    bottom: -4px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border: 2px solid var(--white);
+    border-radius: 50%;
+    background: var(--color);
+    color: var(--white);
+  }
+
+  .changes {
+    position: absolute;
+    top: 96px;
+    left: 560px;
+    padding: 0 13px;
+    border-radius: 9px;
+    background: #0b5c3d;
+    color: var(--white);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 36px;
+    white-space: nowrap;
+  }
+
+  .by-link {
+    position: relative;
+    align-self: end;
+    width: min(610px, 100%);
+    height: 450px;
+    margin-bottom: -24px;
+  }
+
+  .phone {
+    width: 290px;
+    height: 560px;
+    padding: 9px;
+    border-radius: 44px;
+    background: var(--ink);
+    box-shadow: var(--shadow-2);
+  }
+
+  .screen {
+    height: 100%;
+    padding: 46px 20px;
+    border-radius: 36px;
+    background: var(--white);
+    font-size: 20px;
+  }
+
+  .screen p {
+    color: var(--body);
+    font-size: 16px;
+    line-height: 1.4;
+  }
+
+  .preview {
+    height: 176px;
+    margin: 16px 0 20px;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .answer {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    height: 56px;
+    margin-bottom: 10px;
+    border-radius: 14px;
+    background: #edf2f0;
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .yes-button {
+    background: var(--color);
+    color: var(--white);
+  }
+
+  .recorded {
+    position: absolute;
+    top: 200px;
+    right: 0;
+    display: grid;
+    gap: 8px;
+    width: 294px;
+    padding: 22px 22px 24px;
+    color: var(--body);
+    font-size: 17px;
+  }
+
+  .recorded > p b {
+    position: absolute;
+    left: 110px;
+    font-weight: 600;
+  }
+
+  .recorded b {
+    color: var(--ink);
+  }
+
+  .who {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 16px;
+    line-height: 1.3;
+  }
+
+  .who b {
+    display: block;
+    font-size: 19px;
+  }
+
+  .moments {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .moment {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: 22px;
+  }
+
+  .moment:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    top: 21.5px;
+    left: 46px;
+    width: calc(100% - 26px);
+    height: 3px;
+    background: #9ccdb9;
+  }
+
+  .mark {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border: 2.5px solid #9ccdb9;
+    border-radius: 50%;
+    background: var(--white);
+    color: var(--color);
+  }
+
+  .late {
+    border-color: #ffb26b;
+    background: #ffb26b;
+    color: var(--ink);
+  }
+
+  .done {
+    border-color: var(--color);
+    background: var(--color);
+    color: var(--white);
+  }
+
+  .moment .sheet {
+    display: grid;
+    gap: 3px;
+    align-content: start;
+    min-height: 138px;
+    padding: 20px 22px;
+    border-radius: 14px;
+    color: var(--body);
+    font-size: 16px;
+    line-height: 1.35;
+  }
+
+  .moment b {
+    color: var(--ink);
+    font-size: 18px;
+  }
+
+  @media (width < 1440px) {
+    .flow {
+      margin-left: 20px;
+    }
+
+    .changes {
+      left: 540px;
+    }
+  }
+
+  @media (width < 1180px) {
+    .flow {
+      width: 720px;
+      height: 580px;
+      margin: -40px auto 0;
+    }
+  }
+
+  @media (width < 1000px) {
+    .moments {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+
+    .moment {
+      grid-template-rows: none;
+      grid-template-columns: auto 1fr;
+      gap: 16px;
+    }
+
+    .moment:not(:last-child)::before {
+      top: 46px;
+      left: 21.5px;
+      width: 3px;
+      height: calc(100% - 32px);
+    }
+
+    .moment .sheet {
+      min-height: 0;
+      padding: 14px 18px 16px;
+    }
+  }
+
+  @media (width < 820px) {
+    .flow {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px 12px;
+      width: min(100%, 480px);
+      height: auto;
+      margin: 0 auto;
+    }
+
+    .flow > :global(svg),
+    .changes {
+      display: none;
+    }
+
+    .step {
+      position: relative;
+      inset: auto;
+      gap: 10px 12px;
+      width: auto;
+      padding: 14px;
+    }
+
+    .share,
+    .sign-off {
+      grid-column: 1 / 3;
+    }
+
+    .legal,
+    .client {
+      grid-template-columns: 1fr;
+    }
+
+    .step::before {
+      content: "";
+      position: absolute;
+      bottom: 100%;
+      left: 50%;
+      width: 4px;
+      height: 28px;
+      background: #7fe3b8;
+    }
+
+    .share::before {
+      display: none;
+    }
+
+    .people {
+      grid-column: 1;
+      padding-top: 0;
+    }
+
+    .step p {
+      white-space: normal;
+    }
+  }
+
+  @media (width < 720px) {
+    .by-link {
+      height: 520px;
+      margin-bottom: -20px;
+    }
+
+    .phone {
+      margin: 0 auto;
+      width: 270px;
+    }
+
+    .recorded {
+      top: auto;
+      right: 50%;
+      bottom: 14px;
+      translate: 50%;
+      width: 100%;
+      max-width: 300px;
+    }
+
+    .preview {
+      height: 120px;
+    }
+  }
+</style>

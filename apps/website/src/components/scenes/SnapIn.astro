@@ -1,0 +1,118 @@
+---
+/** A feature's piece hovering over the gap between three others, then dropping in. */
+import { type FeatureSlug, getFeature } from "../../data/features.ts"
+import { rectOutline } from "../../lib/geometry.ts"
+import { type Projection, raise } from "../../lib/iso.ts"
+import type { SnapOptions } from "../../lib/motion.ts"
+import FeatureGlyph from "../site/FeatureGlyph.astro"
+import Blocks from "./Blocks.astro"
+import Canvas from "./Canvas.astro"
+import { find, snapPieces } from "./pieces.ts"
+import Snapping from "./Snapping.astro"
+import Sunken from "./Sunken.astro"
+import Surface from "./Surface.astro"
+
+interface Props {
+  /** A name for the keyframes, used once per page. */
+  name: string
+  /** Left, right, below, and the one that drops in. */
+  pieces: readonly [FeatureSlug, FeatureSlug, FeatureSlug, FeatureSlug]
+  /** For a dark background. */
+  dark?: boolean
+}
+
+const { name, pieces, dark = false } = Astro.props
+const middle = pieces[3]
+const shapes = snapPieces(pieces)
+const falling = find(shapes, middle)
+const colors = dark
+  ? { plate: "#2c3152", place: "#171a30", line: "#474d74", label: "#c5cbe6" }
+  : { plate: "#eef1f8", place: "#cbd3e4", line: "#cbd3e4", label: "#5b6280" }
+
+const view: Projection = { origin: [170, 72], across: [0.98904, 0.23088], down: [-0.32136, 0.7124], flat: [0, 0] }
+const plateView = raise(view, -24)
+const thickness = 24
+const motion: SnapOptions = {
+  view,
+  loop: 7,
+  beat: 3.5,
+  bob: 5,
+  lift: 46,
+  slide: [0, 0],
+  tilt: [0.05, -0.03],
+  pivot: { x: 245, y: 126 },
+  thickness
+}
+const block = ({ feature, outline }: (typeof shapes)[number]) => ({ outline, color: getFeature(feature).color })
+const piece = block(falling)
+const neighbors = shapes.filter((shape) => shape !== falling).map(block)
+const centers = [
+  [100, 126],
+  [390, 126],
+  [245, 271]
+] as const
+const lines = [
+  [32, 226, 112],
+  [32, 252, 92],
+  [326, 226, 112],
+  [326, 252, 76]
+] as const
+---
+
+<Canvas width={760} height={500}>
+  <Blocks
+    view={plateView}
+    thickness={16}
+    blocks={[{ outline: rectOutline(0, -38, 490, 408, 26), color: colors.plate }]}
+    marks={[
+      { outline: falling.outline, color: colors.place },
+      ...lines.map(([x, y, width]) => ({ outline: rectOutline(x, y, width, 12, 6), color: colors.line }))
+    ]}
+    shadow={{ drop: 12, blur: 28, opacity: 0.3 }}
+  />
+  <Surface view={plateView}>
+    <span class="your-app" style={`color:${colors.label}`}>
+      Your app
+    </span>
+  </Surface>
+  <Blocks view={view} thickness={thickness} blocks={neighbors} only="sides" />
+  <Sunken name={name} motion={motion}>
+    <Blocks view={view} thickness={thickness} blocks={[piece]} only="sides" />
+  </Sunken>
+  <Blocks view={view} thickness={thickness} blocks={neighbors} only="tops" />
+  <Surface view={view}>
+    {centers.map(([x, y], index) => {
+      const feature = pieces[index] ?? middle
+      return (
+        <span style={`left:${x - 27}px;top:${y - 27}px;color:var(--${getFeature(feature).text})`}>
+          <FeatureGlyph feature={feature} size={54} />
+        </span>
+      )
+    })}
+  </Surface>
+  <Snapping name={name} motion={motion}>
+    <Blocks
+      slot="shadow"
+      view={plateView}
+      thickness={0}
+      blocks={[{ outline: falling.outline, color: "#15172b" }]}
+      shadowOnly
+      shadow={{ drop: 0, blur: 22, opacity: 0.34 }}
+    />
+    <Blocks view={view} thickness={thickness} blocks={[piece]} covered={{ where: () => true, snap: name }} />
+    <Surface view={view}>
+      <span style={`left:214px;top:95px;color:var(--${getFeature(middle).text})`}>
+        <FeatureGlyph feature={middle} size={62} />
+      </span>
+    </Surface>
+  </Snapping>
+</Canvas>
+
+<style>
+  .your-app {
+    top: 310px;
+    left: 32px;
+    font: 700 28px/1.06 var(--display);
+    letter-spacing: -0.65px;
+  }
+</style>

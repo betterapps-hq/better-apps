@@ -1,0 +1,174 @@
+---
+import { getFeature } from "../../data/features.ts"
+import { rectOutline } from "../../lib/geometry.ts"
+import { type Projection, raise } from "../../lib/iso.ts"
+import Blocks from "./Blocks.astro"
+/** The board of features from the front page: all eleven on a wide screen, five on a phone. */
+import ApprovalsSteps from "./board/ApprovalsSteps.astro"
+import CompactScreens from "./board/CompactScreens.astro"
+import WideScreens from "./board/WideScreens.astro"
+import Canvas from "./Canvas.astro"
+import { compactPieces, find, heroPieces } from "./pieces.ts"
+import Snapping from "./Snapping.astro"
+import Sunken from "./Sunken.astro"
+import Surface from "./Surface.astro"
+
+interface Props {
+  /** Shows Approvals hovering beside its place instead of already in it. */
+  snapping?: boolean
+  layout: "wide" | "compact"
+}
+
+const { snapping = false, layout } = Astro.props
+const isWide = layout === "wide"
+
+const pieces = isWide ? heroPieces : compactPieces
+const board: Projection = isWide
+  ? { origin: [332, 60], across: [0.77982, 0.18204], down: [-0.25338, 0.5617], flat: [0, 0] }
+  : { origin: [102, 34], across: [0.40893, 0.09546], down: [-0.13287, 0.29455], flat: [0, 0] }
+const thickness = isWide ? 26 : 13.6
+const cardThickness = isWide ? 5 : 2.6
+
+const approvals = find(pieces, "approvals")
+const locked = snapping ? pieces.filter((piece) => piece !== approvals) : pieces
+const colored = locked.map(({ feature, outline }) => ({ outline, color: getFeature(feature).color }))
+const plateView = raise(board, -thickness)
+const plate = isWide ? rectOutline(-24, -24, 948, 884, 26) : rectOutline(-26, -26, 712, 714, 32)
+const cardView = raise(board, cardThickness)
+
+// Cards are placed by the corner of the frame they were drawn in, 40 pixels up and left of the first piece.
+const framed = (view: Projection): Projection => ({ ...view, flat: [40, 40] })
+
+const motion = isWide
+  ? {
+      view: board,
+      loop: 8,
+      beat: 4,
+      bob: 5,
+      lift: 56,
+      slide: [12, 146] as const,
+      tilt: [0.045, -0.03] as const,
+      pivot: { x: 596, y: 676 },
+      thickness
+    }
+  : {
+      view: board,
+      loop: 8,
+      beat: 4,
+      bob: 3,
+      lift: 29.4,
+      slide: [2, 74] as const,
+      tilt: [0.03, -0.02] as const,
+      pivot: { x: 496, y: 495 },
+      thickness
+    }
+const frontEdge = isWide ? 752 : 582
+const isCovered = (middle: { x: number; y: number }) => middle.y < frontEdge
+
+const card = (x: number, y: number, width: number, height: number, corner: number) => ({
+  outline: rectOutline(x - 40, y - 40, width, height, corner),
+  color: "#ffffff"
+})
+const dark = (x: number, y: number, width: number, height: number, corner: number) => ({
+  outline: rectOutline(x - 40, y - 40, width, height, corner),
+  color: "#15172b"
+})
+
+const cards = isWide
+  ? [
+      card(62, 116, 156, 460, 12),
+      card(266, 110, 116, 46, 10),
+      card(464, 110, 66, 46, 23),
+      card(538, 110, 65, 46, 23),
+      card(654, 110, 146, 46, 10),
+      card(286, 284, 336, 74, 12),
+      card(688, 272, 134, 86, 12),
+      card(518, 464, 290, 112, 12),
+      card(62, 694, 78, 92, 12),
+      dark(150, 694, 78, 92, 12),
+      card(238, 694, 78, 92, 12),
+      card(326, 694, 78, 92, 12)
+    ]
+  : [
+      card(64, 116, 507, 78, 16),
+      card(336, 284, 340, 122, 16),
+      card(60, 508, 80, 112, 16),
+      dark(152, 508, 80, 112, 16),
+      card(244, 508, 80, 112, 16)
+    ]
+const stepsCard = isWide ? card(494, 684, 316, 112, 12) : card(430, 518, 236, 92, 16)
+const falling = { outline: approvals.outline, color: getFeature("approvals").color }
+---
+
+<Canvas width={isWide ? 1250 : 390} height={isWide ? 836 : 372} class={layout}>
+  <Blocks
+    view={plateView}
+    thickness={isWide ? 16 : 8.4}
+    blocks={[{ outline: plate, color: "#dce2ef" }]}
+    marks={snapping ? [{ outline: approvals.outline, color: "#b9c3d9" }] : []}
+    shadow={{ drop: isWide ? 10 : 5, blur: isWide ? 26 : 14, opacity: 0.22 }}
+  />
+  <Surface view={framed(plateView)}>
+    <span class:list={["your-app", layout]}>Your app</span>
+  </Surface>
+  <Blocks view={board} thickness={thickness} blocks={colored} only="sides" />
+  {snapping && (
+    <Sunken name={`snap-${layout}`} motion={motion}>
+      <Blocks view={board} thickness={thickness} blocks={[falling]} only="sides" />
+    </Sunken>
+  )}
+  <Blocks view={board} thickness={thickness} blocks={colored} only="tops" />
+  <Blocks
+    view={cardView}
+    thickness={cardThickness}
+    blocks={cards}
+    shadow={{ drop: 0, blur: isWide ? 5 : 3, opacity: 0.28 }}
+  />
+  {isWide ? (
+    <WideScreens board={framed(board)} cards={framed(cardView)} />
+  ) : (
+    <CompactScreens board={framed(board)} cards={framed(cardView)} />
+  )}
+  {snapping ? (
+    <Snapping name={`snap-${layout}`} motion={motion}>
+      <Blocks
+        slot="shadow"
+        view={plateView}
+        thickness={0}
+        blocks={[{ outline: approvals.outline, color: "#15172b" }]}
+        shadowOnly
+        shadow={{ drop: isWide ? 14 : 7, blur: isWide ? 26 : 14, opacity: 0.26 }}
+      />
+      <Blocks
+        view={board}
+        thickness={thickness}
+        blocks={[falling]}
+        covered={{ where: isCovered, snap: `snap-${layout}` }}
+      />
+      <Blocks view={cardView} thickness={cardThickness} blocks={[stepsCard]} />
+      <ApprovalsSteps board={framed(board)} cards={framed(cardView)} layout={layout} />
+    </Snapping>
+  ) : (
+    <>
+      <Blocks view={cardView} thickness={cardThickness} blocks={[stepsCard]} />
+      <ApprovalsSteps board={framed(board)} cards={framed(cardView)} layout={layout} />
+    </>
+  )}
+</Canvas>
+
+<style>
+  .your-app {
+    top: 838px;
+    left: 52px;
+    color: #5b6280;
+    font: 700 34px/1.06 var(--display);
+    letter-spacing: -0.85px;
+  }
+
+  .your-app.compact {
+    top: 658px;
+    left: 62px;
+    font-size: 42px;
+    letter-spacing: -1px;
+  }
+</style>

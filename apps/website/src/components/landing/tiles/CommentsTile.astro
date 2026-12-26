@@ -1,0 +1,163 @@
+---
+import CircleCheck from "@lucide/astro/icons/circle-check"
+import Art from "../../art/Art.astro"
+import Message from "../../art/Message.astro"
+import Name from "../../art/Name.astro"
+import Pin from "../../art/Pin.astro"
+import Tile from "../Tile.astro"
+
+const rows = [
+  ["Site design", "$2,400"],
+  ["Photography", "$1,120"],
+  ["Travel", "$660"]
+]
+---
+
+<Tile feature="comments" description="Threads on any record, with replies, pins and resolving." measure={240}>
+  <Art label="A thread pinned to the total of an invoice. Alex asks if it’s right, Sam mentions Grace, and Grace confirms it.">
+    <div class="invoice">
+      <b class="title">Invoice 42</b>
+      <p>Harbor Studio, due 14 March</p>
+      {rows.map(([item, amount]) => (
+        <div class="row">
+          {item}
+          <span>{amount}</span>
+        </div>
+      ))}
+      <div class="total">
+        Total <span>$4,180</span>
+      </div>
+      <div class="pin">
+        <Pin number={1} color="var(--blue)" text="var(--white)" points="right" />
+      </div>
+    </div>
+    <div class="thread">
+      <Message name="Alex" time="9:14">Is this total right?</Message>
+      <Message name="Sam" time="9:20"><Name>@Grace</Name> added the travel line</Message>
+      <Message name="Grace" time="9:31">Yes, the client agreed to it.</Message>
+      <div class="actions">
+        Reply{" "}
+        <b>
+          <CircleCheck size={19} />
+          Resolve
+        </b>
+      </div>
+    </div>
+  </Art>
+</Tile>
+
+<style>
+  .invoice {
+    position: absolute;
+    top: 84px;
+    right: 32px;
+    width: min(380px, 60%);
+    height: 396px;
+    padding: 30px 20px;
+    border-radius: 14px;
+    background: var(--white);
+    color: var(--ink);
+    box-shadow: var(--shadow-2);
+    font-size: 16px;
+  }
+
+  .title {
+    display: block;
+    padding: 0 12px;
+    font: 700 26px/1.06 var(--display);
+    letter-spacing: -0.65px;
+  }
+
+  p {
+    margin: 6px 12px 23px;
+    color: var(--body);
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .row,
+  .total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 44px;
+    margin: 0 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .total {
+    height: 48px;
+    margin: 10px 0;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    background: #e9efff;
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .pin {
+    position: absolute;
+    top: 234px;
+    right: -6px;
+  }
+
+  .thread {
+    position: absolute;
+    top: 224px;
+    left: clamp(32px, 16%, 120px);
+    display: grid;
+    gap: 17px;
+    width: 400px;
+    padding-top: 22px;
+    border-radius: 14px;
+    background: var(--white);
+    color: var(--ink);
+    box-shadow: 0 16px 40px #0b1a5c59;
+  }
+
+  .thread > :global(.message) {
+    padding: 0 22px;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 58px;
+    padding: 0 22px;
+    border-top: 1px solid var(--line);
+    color: var(--body);
+    font-size: 16px;
+  }
+
+  .actions b {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--blue);
+    font-weight: 600;
+  }
+
+  @media (1180px <= width < 1400px) {
+    :global(.tile):has(.invoice) > :global(.description) {
+      max-width: calc(40% - 52px);
+    }
+  }
+
+  @media (width < 720px) {
+    .invoice {
+      display: none;
+    }
+
+    .thread {
+      position: static;
+      width: auto;
+      margin-top: 22px;
+    }
+
+    .thread > :global(.message) {
+      padding: 0 18px;
+    }
+  }
+</style>

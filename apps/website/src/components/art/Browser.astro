@@ -1,0 +1,77 @@
+---
+import Lock from "@lucide/astro/icons/lock"
+
+interface Props {
+  address: string
+}
+
+const { address } = Astro.props
+---
+
+<div class="browser">
+  <div class="bar">
+    <span class="dots">
+      <i></i>
+      <i></i>
+      <i></i>
+    </span>
+    <span class="address">
+      <Lock size={12} />
+      {address}
+    </span>
+  </div>
+  <div class="screen">
+    <slot />
+  </div>
+</div>
+
+<style>
+  .browser {
+    border-radius: 16px;
+    background: var(--white);
+    box-shadow: var(--shadow-2);
+    overflow: hidden;
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 44px;
+    padding: 0 16px;
+    background: #f1f3f9;
+  }
+
+  .dots {
+    display: flex;
+    gap: 7px;
+  }
+
+  .dots i {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #cbd2e2;
+  }
+
+  .address {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 7px;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: var(--white);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .address :global(svg) {
+    color: var(--body);
+  }
+
+  .screen {
+    position: relative;
+  }
+</style>

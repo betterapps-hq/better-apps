@@ -1,0 +1,36 @@
+---
+interface Props {
+  number: number
+  size?: number
+  color?: string
+  /** Text color. */
+  text?: string
+  /** The corner that points at the spot. */
+  points?: "left" | "right"
+}
+
+const { number, size = 38, color = "#ff5b3a", text = "var(--ink)", points = "left" } = Astro.props
+---
+
+<span class:list={["pin", points]} style={`--size:${size}px;background:${color};color:${text}`}>
+  {number}
+</span>
+
+<style>
+  .pin {
+    display: grid;
+    place-items: center;
+    width: var(--size);
+    height: var(--size);
+    border: 3px solid var(--white);
+    border-radius: 50% 50% 50% 4px;
+    font-size: calc(var(--size) * 0.42);
+    font-weight: 700;
+    line-height: 1;
+    box-shadow: var(--shadow-1);
+  }
+
+  .right {
+    border-radius: 50% 50% 4px;
+  }
+</style>

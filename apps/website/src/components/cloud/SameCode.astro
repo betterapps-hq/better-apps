@@ -1,0 +1,192 @@
+---
+/** The same app twice: with its own database and storage, and with one key for Cloud. */
+import { Code } from "astro:components"
+import { theme, tintLines } from "../code/theme.ts"
+
+const hosted = `export const app = createBetterApps({
+  database: drizzleAdapter(db, { provider: "pg" }),
+  features: [
+    comments({ subjects }),
+    attachments({ storage: r2Storage({ bucket }), subjects }),
+    presence({ adapter: cloudflarePresence(), subjects })
+  ]
+})`
+
+const cloud = `export const app = createBetterApps({
+  cloud: { key: env.BETTER_APPS_KEY },
+  features: [
+    comments({ subjects }),
+    attachments({ subjects }),
+    presence({ subjects })
+  ]
+})`
+
+const swapped = "#424a80"
+---
+
+<section>
+  <div class="wrap">
+    <div class="copy">
+      <h2>Swap the settings. Keep the code.</h2>
+      <p class="lead">
+        Your features, rules and screens stay as they are. Moving to Cloud will replace your database, storage and
+        presence settings with one key.
+      </p>
+    </div>
+    <div class="files">
+      <figure class="hosted">
+        <figcaption>
+          <b>app.ts</b>You host it
+        </figcaption>
+        <Code
+          code={hosted}
+          lang="ts"
+          theme={theme}
+          transformers={[tintLines({ 2: swapped, 5: swapped, 6: swapped })]}
+        />
+      </figure>
+      <figure class="cloud">
+        <figcaption>
+          <b>app.ts</b>Better Apps Cloud
+        </figcaption>
+        <Code code={cloud} lang="ts" theme={theme} transformers={[tintLines({ 2: "#2a5bff55" })]} />
+      </figure>
+    </div>
+  </div>
+</section>
+
+<style>
+  section {
+    background: var(--soft);
+    overflow: clip;
+  }
+
+  .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 440px) minmax(0, 770px);
+    gap: 70px;
+    align-items: center;
+    padding-block: 96px 74px;
+  }
+
+  h2 {
+    margin-bottom: 22px;
+    font-size: clamp(2.25rem, 1.5rem + 2.4vw, 3.5rem);
+    font-weight: 700;
+    line-height: 1.06;
+    letter-spacing: -0.027em;
+  }
+
+  figure {
+    width: 680px;
+    max-width: calc(100% - 50px);
+    border-radius: 18px;
+    background: var(--ink);
+    color: #e4e8f8;
+    overflow: hidden;
+    box-shadow: 0 26px 60px #1a204559;
+  }
+
+  figcaption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 52px;
+    padding: 0 22px;
+    background: #1d2038;
+    color: #c9d0ec;
+    font-size: 0.9375rem;
+  }
+
+  figcaption b {
+    color: var(--white);
+    font-weight: 600;
+  }
+
+  .hosted {
+    padding-bottom: 82px;
+    background: #2a2f50;
+    box-shadow: 0 14px 36px #1a204533;
+  }
+
+  .hosted figcaption {
+    background: #333960;
+  }
+
+  .cloud {
+    position: relative;
+    margin: -142px 0 0 auto;
+  }
+
+  figure :global(pre) {
+    padding: 18px 0;
+    background: none !important;
+    font: 500 1rem/28px var(--code);
+    overflow-x: auto;
+    scrollbar-color: #5a6294 transparent;
+    scrollbar-width: thin;
+  }
+
+  figure :global(pre:focus-visible) {
+    outline-color: var(--white);
+    outline-offset: -4px;
+  }
+
+  figure :global(code) {
+    display: grid;
+    width: max-content;
+    min-width: 100%;
+  }
+
+  figure :global(.line) {
+    padding: 0 22px;
+  }
+
+  @media (width < 1180px) {
+    .wrap {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 44px;
+    }
+
+    .files {
+      max-width: 770px;
+    }
+
+    .lead {
+      max-width: 620px;
+    }
+  }
+
+  @media (width < 720px) {
+    .wrap {
+      gap: 32px;
+      padding-block: 64px;
+    }
+
+    figure {
+      max-width: calc(100% - 20px);
+    }
+
+    .hosted {
+      padding-bottom: 54px;
+    }
+
+    .cloud {
+      margin-top: -62px;
+    }
+
+    figcaption {
+      height: 46px;
+      padding: 0 18px;
+    }
+
+    figure :global(pre) {
+      font-size: 0.8125rem;
+      line-height: 25px;
+    }
+
+    figure :global(.line) {
+      padding: 0 18px;
+    }
+  }
+</style>
