@@ -36,10 +36,10 @@ export interface RouteContext {
   emit(type: string, data: unknown, options?: EmitOptions): void
 }
 
-/** A field of a route's query, or one of its headers, for its documentation. */
+/** A field of a route's path or query, or one of its headers, for its documentation. */
 export interface RouteField {
   description: string
-  /** Whether the route needs it. */
+  /** Whether the route needs it. One in the path always is. */
   required?: boolean | undefined
   /** What it can be. The default is any text. */
   schema?: StandardSchemaV1 | undefined
@@ -67,6 +67,8 @@ export interface RouteAnswer {
  * reads the request by itself. What the route is for, and the errors it throws, go in its doc comment.
  */
 export interface RouteDocs {
+  /** The path's parameters, such as `code` for `/s/:code`. */
+  params?: Readonly<Record<string, RouteField>> | undefined
   query?: Readonly<Record<string, RouteField>> | undefined
   headers?: Readonly<Record<string, RouteField>> | undefined
   /** What the token is, for a route that needs an `Authorization: Bearer` header. */

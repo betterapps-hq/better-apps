@@ -218,9 +218,9 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
     if (!contract) {
       problems.add(`${what} has no docs. Say what it takes and answers in its \`docs\`.`)
     }
-    const { query = {}, headers = {}, body, answers = {} } = contract ?? {}
+    const { params = {}, query = {}, headers = {}, body, answers = {} } = contract ?? {}
     const toField =
-      (place: "query" | "header") =>
+      (place: Parameter["in"]) =>
       ([field, given]: [string, NonNullable<typeof query>[string]]) =>
         toParameter(field, place, {
           schema: {
@@ -233,7 +233,11 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
       [media]: { schema: schema ? toJsonSchema(schema) : {} }
     })
     const parameters = [
-      ...paramsOf(path).map((field) => toParameter(field, "path", { schema: { type: "string" }, isRequired: true })),
+      ...paramsOf(path).map((field) =>
+        Object.hasOwn(params, field)
+          ? toField("path")([field, params[field]!])
+          : toParameter(field, "path", { schema: { type: "string" }, isRequired: true })
+      ),
       ...Object.entries(query).map(toField("query")),
       ...Object.entries(headers).map(toField("header"))
     ]

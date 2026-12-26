@@ -141,6 +141,7 @@ export const notes = defineFeature({
       method: "GET",
       path: "/api/apps/notes/pictures/:noteId",
       docs: {
+        params: { noteId: { description: "The note's id." } },
         query: { width: { description: "How wide, in pixels.", schema: z.coerce.number().int() } },
         headers: { "If-None-Match": { description: "The `ETag` of the one it has." } },
         answers: {

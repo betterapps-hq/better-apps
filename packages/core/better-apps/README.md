@@ -354,8 +354,8 @@ const links = defineFeature({
   lookup. Events not yet written when the handler throws are dropped.
 - A `BetterAppsError` answers as actions' errors do. Any other error answers 500 and goes to `onError`.
 - A route's doc comment says what it's for and what it throws, [as on an action](#describing-calls). Its `docs` say what
-  it takes and answers, since the handler reads the request by itself: its `query`, `headers`, `bearer` token, `body`
-  and `answers` by status. They describe the route and check nothing.
+  it takes and answers, since the handler reads the request by itself: its `params` in the path, `query`, `headers`,
+  `bearer` token, `body` and `answers` by status. They describe the route and check nothing.
 - Creating the app fails for a malformed path, one that could match an action's address, or two routes with the same
   method and path.
 - Frameworks route paths outside the base path to `app.handler` the way they route the base path, such as with a

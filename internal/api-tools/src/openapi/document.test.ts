@@ -191,7 +191,7 @@ describe("a feature's document", () => {
       tags: ["Pictures"],
       summary: "Sends a note's picture.",
       parameters: [
-        { name: "noteId", in: "path", required: true, schema: { type: "string" } },
+        { name: "noteId", in: "path", description: "The note's id.", required: true, schema: { type: "string" } },
         { name: "width", in: "query", description: "How wide, in pixels.", schema: { type: "integer" } },
         {
           name: "If-None-Match",

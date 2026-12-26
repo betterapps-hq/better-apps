@@ -623,6 +623,7 @@ export interface RouteDocs {
     body?: RouteBody | undefined;
     // (undocumented)
     headers?: Readonly<Record<string, RouteField>> | undefined;
+    params?: Readonly<Record<string, RouteField>> | undefined;
     // (undocumented)
     query?: Readonly<Record<string, RouteField>> | undefined;
 }
