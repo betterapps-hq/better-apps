@@ -55,14 +55,14 @@ import { setTimer } from "./timers.js"
 import { toEndedBy, toHost, toSeries } from "./views.js"
 
 /** What a series and its dates both have, by name. */
-type Fields = Pick<EventRow, "title" | "description" | "timeZone" | "data"> & EventSettings
+type Fields = Pick<EventRow, "title" | "description" | "timeZone" | "metadata"> & EventSettings
 
-const fieldsOf = ({ title, description, timeZone, data, settings }: EventRow | SeriesRow): Fields => ({
+const fieldsOf = ({ title, description, timeZone, metadata, settings }: EventRow | SeriesRow): Fields => ({
   ...settings,
   title,
   description,
   timeZone,
-  data
+  metadata
 })
 
 /** How the dates of a series move together, from some moment on: by how many days, and to which time of day. */
@@ -147,7 +147,7 @@ function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: 
   // A date that moves gets its time by the clock of the series, which can be another one than when it was planned.
   const wantedNames = isWithRule ? unique([...names, "timeZone" as const]) : names
   const taken = wantedNames.filter((name) => !isItsOwn(name, !isSame(current[name], before[name])))
-  const { title, description, timeZone, data, ...settings }: Fields = {
+  const { title, description, timeZone, metadata, ...settings }: Fields = {
     ...current,
     ...Object.fromEntries(taken.map((name) => [name, after[name]]))
   }
@@ -193,7 +193,7 @@ function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: 
     title,
     description,
     timeZone,
-    data,
+    metadata,
     // It can have one of its own `opensAt` and `closesAt`, and the other one still has to fit.
     settings: withSettings<EventSettings>(settings, {}),
     startTime,
@@ -374,7 +374,7 @@ export async function updateSeries(
     const { series } = loaded
     const { seriesId: _, fromEventId, reason = null, recurrence, startTime, durationMinutes, hosts, ...rest } = input
     const { resourceIds, allowConflicts, ...fields } = rest
-    const { title, description, timeZone, data, ...typed } = fields
+    const { title, description, timeZone, metadata, ...typed } = fields
     if (recurrence !== undefined && series.eventTypeId !== null) {
       refuseInput("Whoever booked these dates said how many there are. They can book more, or cancel some.", [
         "recurrence"
@@ -394,7 +394,7 @@ export async function updateSeries(
       title,
       description,
       timeZone,
-      data: data === undefined ? undefined : keptData(config.options.data?.event, data, "data")
+      metadata: metadata === undefined ? undefined : keptData(config.options.metadata?.event, metadata, "metadata")
     })
     const before = fieldsOf(series)
     const shift = readShift(engine, series, reached, { startTime, timeZone })
@@ -544,8 +544,9 @@ export async function updateSeries(
     return { overlaps: [...(await overlapsOf(engine, series, changes, { added: more, ended })), ...taken] }
   }
   const check = async (input: typeof asked) => {
-    const data = input.data === undefined ? null : await checkData(config.options.data?.event, input.data, "data")
-    return { ...input, data: data ?? undefined }
+    const metadata =
+      input.metadata === undefined ? null : await checkData(config.options.metadata?.event, input.metadata, "metadata")
+    return { ...input, metadata: metadata ?? undefined }
   }
   return changeOpened(engine, "updateSeries", asked, config.inputs.updateSeries, work, check)
 }

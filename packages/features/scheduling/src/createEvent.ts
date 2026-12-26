@@ -36,7 +36,7 @@ type Wanted = {
 async function prepare(engine: Engine, input: Parsed<"createEvent">, actor: Actor | null): Promise<Wanted> {
   const { config, now } = engine
   const { durationMinutes: usual, ...defaults } = config.eventSettings
-  const { title, description, hosts, startTime, durationMinutes = usual, timeZone, data, orgId, ...others } = input
+  const { title, description, hosts, startTime, durationMinutes = usual, timeZone, metadata, orgId, ...others } = input
   const {
     recurrence,
     excludedDates = [],
@@ -67,7 +67,7 @@ async function prepare(engine: Engine, input: Parsed<"createEvent">, actor: Acto
     description: description ?? null,
     startTime: start,
     timeZone: zone,
-    data: keptData(config.options.data?.event, data, "data"),
+    metadata: keptData(config.options.metadata?.event, metadata, "metadata"),
     createdBy: actor?.userId ?? null
   }
   return {
@@ -115,7 +115,7 @@ export async function canCreateEvent(engine: Engine, orgId: string): Promise<boo
     endTime: new Date(now.getTime() + durationMinutes * minute),
     timeZone: "UTC",
     settings,
-    data: config.options.data?.event ? {} : null,
+    metadata: config.options.metadata?.event ? {} : null,
     createdBy: actor.userId
   }
   const directory: Directory = { users: new Map(), schedules: new Map() }
@@ -150,8 +150,8 @@ export async function createEvent(
   if (!engine.trusted && asked.orgId !== undefined) {
     refuseInput("Only the app's server can say which organization it's for.", ["orgId"])
   }
-  const data = await checkData(config.options.data?.event, asked.data, "data")
-  const checked = { ...asked, data: data ?? undefined }
+  const metadata = await checkData(config.options.metadata?.event, asked.metadata, "metadata")
+  const checked = { ...asked, metadata: metadata ?? undefined }
   if (!(await canMake(engine, await prepare(engine, checked, actor)))) {
     forbid("You can't make this event.")
   }

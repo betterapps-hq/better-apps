@@ -36,7 +36,7 @@ export function valuesOf(series: Series | null, ownId: string): ClassValues {
     location: series?.location ?? "",
     isLocationPublic: series?.isLocationPublic ?? false,
     capacity: String(series?.capacity ?? 10),
-    question: series?.data?.question ?? "",
+    question: series?.metadata?.question ?? "",
     hasWaitlist: series ? series.waitlist !== null : true,
     confirmWithin: series?.waitlist?.confirmWithin ?? 60,
     first: addDays(today, 7),
@@ -62,7 +62,7 @@ export function settingsOf(values: ClassValues) {
     capacity: Number(capacity),
     // Whoever gets a seat hears it by email, and has a while to take it.
     waitlist: hasWaitlist ? { mustConfirm: true, confirmWithin } : null,
-    data: { question }
+    metadata: { question }
   }
 }
 

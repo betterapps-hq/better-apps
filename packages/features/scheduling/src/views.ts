@@ -69,7 +69,7 @@ export function toHost({ users, schedules }: Directory, userId: string): Host {
 }
 
 export function toEventType(
-  { id, orgId, title, scheduleId, settings, data, archivedAt, createdAt, updatedAt }: EventTypeRow,
+  { id, orgId, title, scheduleId, settings, metadata, archivedAt, createdAt, updatedAt }: EventTypeRow,
   { hosts, resourceIds }: { hosts: readonly EventTypeHostRow[]; resourceIds: readonly string[] },
   directory: Directory
 ): EventType {
@@ -89,7 +89,7 @@ export function toEventType(
       group: host.group
     })),
     isArchived: archivedAt !== null,
-    data,
+    metadata,
     createdAt,
     updatedAt
   }
@@ -198,7 +198,7 @@ export function toSeries({ series, hostIds, resourceIds, crowd }: LoadedSeries, 
     waitlisted: crowd && (series.status === "cancelled" ? 0 : crowd.waiting),
     firstStartTime: series.firstStartTime,
     lastStartTime: series.lastStartTime,
-    data: series.data,
+    metadata: series.metadata,
     createdAt: series.createdAt,
     updatedAt: series.updatedAt
   }
@@ -206,7 +206,7 @@ export function toSeries({ series, hostIds, resourceIds, crowd }: LoadedSeries, 
 
 function toEventRecord(loaded: LoadedEvent, directory: Directory) {
   const { event, series, hosts, resourceIds, crowd } = loaded
-  const { id, orgId, eventTypeId, title, description, startTime, endTime, timeZone, settings, data } = event
+  const { id, orgId, eventTypeId, title, description, startTime, endTime, timeZone, settings, metadata } = event
   return {
     id,
     orgId: orgId || null,
@@ -228,7 +228,7 @@ function toEventRecord(loaded: LoadedEvent, directory: Directory) {
     waitlist: settings.waitlist,
     waitlisted: event.status === "cancelled" ? 0 : crowd.waiting,
     sequence: event.lastNumber,
-    data,
+    metadata,
     createdAt: event.createdAt,
     updatedAt: event.updatedAt
   }

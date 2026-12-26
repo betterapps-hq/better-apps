@@ -43,7 +43,7 @@ erDiagram
     string title
     string scheduleId FK "a location's hours"
     json settings
-    json data
+    json metadata
     string createdBy
     date archivedAt
     date updatedAt
@@ -71,7 +71,7 @@ erDiagram
     string plannedUntil "the rule's last day so far"
     boolean bookedAsWhole
     json settings
-    json data
+    json metadata
     string createdBy
     date firstStartTime
     date lastStartTime
@@ -98,7 +98,7 @@ erDiagram
     date endTime
     string timeZone "the one it was set in"
     json settings "its own copy"
-    json data
+    json metadata
     string createdBy "empty when a booking made it"
     string reason "what a host typed"
     string endedBy "attendee, user, app or a rule"
@@ -269,7 +269,7 @@ erDiagram
   next time in the same write as what it sends. So each reminder goes out once, also when an event is moved and moved
   back.
 - **What an event needs is copied into it.** Changing or archiving its event type never changes what's booked.
-- **Search uses columns, not a search engine.** `title` and `description` are compared as text, and `data` and
+- **Search uses columns, not a search engine.** `title` and `description` are compared as text, and `metadata` and
   `additionalFields` by their own values, always within one organization and a stretch of time, which is indexed.
 - **Cancelling an event leaves the rows of its people as they were**, without their busy times, so it can come back with
   the same people. In a series booked as a whole, it also leaves the bookings that have a place or an invitation, and
@@ -287,11 +287,11 @@ erDiagram
 
 [The settings](spec.md#settings) that have no column of their own:
 
-| Table            | Has every setting it can take, except                                                                                                                             |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `eventType`      | `title`, `scheduleId` and `data`, `hosts`, which are in `eventTypeHost`, `resourceIds`, which are in `eventTypeResource`, and `isArchived`, which is `archivedAt` |
-| `eventSeries`    | `title`, `description`, `hosts`, which are in `eventSeriesHost`, `resourceIds`, which are in `eventSeriesResource`, `recurrence`, `bookedAsWhole` and `data`      |
-| `scheduledEvent` | `title`, `description`, `data`, `hosts`, which are in `eventAttendee`, `resourceIds`, which are in `eventResource`, and `durationMinutes`, which its times say    |
+| Table            | Has every setting it can take, except                                                                                                                                 |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `eventType`      | `title`, `scheduleId` and `metadata`, `hosts`, which are in `eventTypeHost`, `resourceIds`, which are in `eventTypeResource`, and `isArchived`, which is `archivedAt` |
+| `eventSeries`    | `title`, `description`, `hosts`, which are in `eventSeriesHost`, `resourceIds`, which are in `eventSeriesResource`, `recurrence`, `bookedAsWhole` and `metadata`      |
+| `scheduledEvent` | `title`, `description`, `metadata`, `hosts`, which are in `eventAttendee`, `resourceIds`, which are in `eventResource`, and `durationMinutes`, which its times say    |
 
 An event that a booking made has a copy of its event type's settings, breaks included.
 

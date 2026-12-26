@@ -12,7 +12,7 @@ interface ClassActionsProps {
 
 /** What there is to do with a class in the list. */
 export function ClassActions({ series, list }: ClassActionsProps) {
-  const { id, title, isPublic, data, viewer } = series
+  const { id, title, isPublic, metadata, viewer } = series
   const { site } = useViewer().organization
 
   async function cancel() {
@@ -30,7 +30,7 @@ export function ClassActions({ series, list }: ClassActionsProps) {
   return (
     <PageActions
       title={title}
-      address={`${site}/${data?.slug}`}
+      address={`${site}/${metadata?.slug}`}
       isPublic={isPublic}
       canManage={viewer.canManage}
       isPending={list.isPending(id)}

@@ -17,7 +17,8 @@ const route = getRouteApi("/book/$org/$slug")
 
 /** Signs someone up for a class: for one of its dates, or for all of them. */
 export function JoinClass({ series: loaded }: { series: BookableClass }) {
-  const { id, orgId, title, description, location, bookedAsWhole, hosts, data, firstStartTime, lastStartTime } = loaded
+  const { id, orgId, title, description, location, bookedAsWhole, hosts, metadata, firstStartTime, lastStartTime } =
+    loaded
   const { org } = route.useParams()
   const { via } = route.useSearch()
   const navigate = route.useNavigate()
@@ -93,9 +94,9 @@ export function JoinClass({ series: loaded }: { series: BookableClass }) {
                   <Text label="Email" name="email" type="email" autoComplete="email" required maxLength={200} />
                 )}
               </form.AppField>
-              {data?.question && (
+              {metadata?.question && (
                 <form.AppField name="answer">
-                  {({ Text }) => <Text label={data.question} maxLength={500} />}
+                  {({ Text }) => <Text label={metadata.question} maxLength={500} />}
                 </form.AppField>
               )}
               {isClosed && <p className="muted">{whyNotBook(place.viewer.cannotBookReason)}.</p>}
