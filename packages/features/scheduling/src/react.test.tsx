@@ -895,6 +895,12 @@ describe("the other hooks", () => {
     expect(one.result.current).toMatchObject({ eventType: { title: "Long lesson" }, viewer: { canManage: true } })
     // Hooks that show the same thing say the same.
     expect(list.result.current.eventTypes[0]?.title).toBe("Long lesson")
+    // A row in the list can be changed right there, by who may.
+    const [row] = list.result.current.eventTypes
+    expect(row?.viewer).toMatchObject({ canManage: true, cannotBookReason: null })
+    await act(async () => list.result.current.update(row!, { isPaused: true }))
+    expect(one.result.current.eventType?.isPaused).toBe(true)
+    expect(list.result.current.eventTypes[0]?.viewer).toMatchObject({ canBook: false, cannotBookReason: "paused" })
     await act(async () => list.result.current.create({ title: "Trial" }))
     await waitFor(() => expect(list.result.current.eventTypes.map(({ title }) => title)).toContain("Trial"))
     expect(list.result.current.eventTypes).toHaveLength(2)
