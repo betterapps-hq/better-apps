@@ -8,7 +8,7 @@ import {
   type WriteOperation
 } from "better-apps"
 import { z } from "zod"
-import { announce, claimPrimary, removeDomain, runCheck, scheduledCheck } from "./checking.js"
+import { announce, hasPrimary, removeDomain, runCheck, scheduledCheck } from "./checking.js"
 import { checkCooldownMs, nextCheckAt, ownershipRecord, proveError, unchecked } from "./checks.js"
 import { limits, resolve, type Config } from "./config.js"
 import { DomainsError } from "./errors.js"
@@ -235,11 +235,12 @@ async function conflictOf(db: DatabaseAdapter, orgId: string, hostname: string, 
 }
 
 /** A domain before it has its places among its organization's domains. */
-type NewDomain = Omit<DomainRow, "slot" | "kindSlot">
+type NewDomain = Omit<DomainRow, "slot" | "kindSlot" | "primaryOf">
 
 /**
  * Writes a new domain in a free place, with its events, answering `TAKEN` when another add of the hostname got there
- * first. When another add took the place first, it looks again, up to three tries.
+ * first. One that works at once becomes the primary one when the organization has none. When another add took a place
+ * first, it looks again, up to three tries.
  */
 async function insert(config: Config, context: Context, row: NewDomain): Promise<DomainRow> {
   const { db } = context
@@ -249,10 +250,14 @@ async function insert(config: Config, context: Context, row: NewDomain): Promise
     if (conflict) {
       throw new DomainsError("TAKEN", conflict)
     }
-    const data: DomainRow = { ...row, ...place }
+    const takesPrimary = row.status === "active" && !(await hasPrimary(db, row.orgId))
+    const data: DomainRow = { ...row, ...place, primaryOf: takesPrimary ? row.orgId : null }
     // A create either commits with its events or fails without them, so each try emits them again. A custom domain's
     // first scheduled check is written with it, so it's never left without one.
     context.emit("domain.added", { domain: summary(data) })
+    if (takesPrimary) {
+      context.emit("primary.changed", { orgId: publicOrg(row.orgId), domain: summary(data) })
+    }
     if (data.checkToken !== null && data.nextCheckAt !== null) {
       context.emit("check.scheduled", { domainId: data.id, token: data.checkToken }, { availableAt: data.nextCheckAt })
     }
@@ -285,7 +290,7 @@ async function add(config: Config, context: Context, input: AddDomainInput): Pro
   const hostname = hostnameFor(config, input)
   const id = crypto.randomUUID()
   const createdBy = context.author?.type === "user" ? context.author.userId : null
-  const base = { id, orgId, hostname, kind: input.kind, primaryOf: null, attempts: 0, createdAt: now, createdBy }
+  const base = { id, orgId, hostname, kind: input.kind, attempts: 0, createdAt: now, createdBy }
   if (input.kind === "subdomain") {
     const row: NewDomain = {
       ...base,
@@ -303,7 +308,7 @@ async function add(config: Config, context: Context, input: AddDomainInput): Pro
       lastCheckedAt: null,
       verifiedAt: now
     }
-    return toDomain(await claimPrimary(context, await insert(config, context, row)))
+    return toDomain(await insert(config, context, row))
   }
   const provider = config.provider as HostnameProvider
   const ownership = ownershipRecord(config.ownershipLabel, hostname, ownershipToken())
@@ -349,7 +354,7 @@ async function check(config: Config, context: Context, input: DomainInput): Prom
     context,
     row,
     now,
-    { attempts: 0, checkingSince: now, token: crypto.randomUUID() },
+    { attempts: 0, checkingSince: now, token: crypto.randomUUID(), waits: false },
     []
   )
   if (saved) {
