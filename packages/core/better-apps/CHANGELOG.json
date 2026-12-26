@@ -2,6 +2,27 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Sat, 26 Dec 2026 19:46:20 GMT",
+      "version": "0.12.0",
+      "tag": "better-apps_v0.12.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "6fac83a88f07190801f747f1e28b33c971d7f85d",
+            "comment": "A feature answers at its id in kebab-case, a call can answer at the feature's own address with the path `/`, a header can carry a field as JSON, and an error's `retryAfter` is sent as `Retry-After`. Input that a call reads from its address gets 400 in a body, and the other way round. For features' own clients, `better-apps/client` has `untilRemoved` and `splitForAddress`"
+          },
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "6fac83a88f07190801f747f1e28b33c971d7f85d",
+            "comment": "`lookupProfiles` looks up the names and pictures of users for an answer that names them, as `UserProfile`, without their email addresses"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 26 Dec 2026 14:40:57 GMT",
       "version": "0.11.0",
       "tag": "better-apps_v0.11.0",

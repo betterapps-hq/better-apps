@@ -2,6 +2,27 @@
   "name": "@better-apps/mentions",
   "entries": [
     {
+      "date": "Sat, 26 Dec 2026 19:46:20 GMT",
+      "version": "0.4.0",
+      "tag": "@better-apps/mentions_v0.4.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/mentions",
+            "commit": "6fac83a88f07190801f747f1e28b33c971d7f85d",
+            "comment": "`listMentions` answers at `GET /api/apps/mentions`, with its address in `@better-apps/mentions/http` for the app's client. Mentions outside an organization have `orgId: null`. Mentions and suggestions name users without their email addresses"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/mentions",
+            "comment": "Bump better-apps to v0.12.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 26 Dec 2026 14:40:57 GMT",
       "version": "0.3.2",
       "tag": "@better-apps/mentions_v0.3.2",
