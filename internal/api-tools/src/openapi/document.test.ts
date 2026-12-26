@@ -93,27 +93,29 @@ describe("a feature's document", () => {
       }
     ])
     expect(responses).toEqual({
-      200: {
-        description: "It's done.",
-        content: json({
-          type: "object",
-          properties: {
-            notes: {
-              type: "array",
-              items: {
-                allOf: [
-                  ref("Note"),
-                  { type: "object", properties: { canEdit: { type: "boolean" } }, required: ["canEdit"] }
-                ]
-              }
-            },
-            cursor: { type: ["string", "null"] }
-          },
-          required: ["notes", "cursor"]
-        })
-      },
+      200: { description: "It's done.", content: json(ref("NotePage")) },
       400: response("InvalidInput"),
       default: response("UnexpectedError")
+    })
+  })
+
+  it("refers to a type that a list adds something to, also in a named page of them", () => {
+    expect(components.schemas).toHaveProperty("NotePage", {
+      description: "Some of the notes.",
+      type: "object",
+      properties: {
+        notes: {
+          type: "array",
+          items: {
+            allOf: [
+              ref("Note"),
+              { type: "object", properties: { canEdit: { type: "boolean" } }, required: ["canEdit"] }
+            ]
+          }
+        },
+        cursor: { type: ["string", "null"] }
+      },
+      required: ["notes", "cursor"]
     })
   })
 
@@ -166,7 +168,7 @@ describe("a feature's document", () => {
   })
 
   it("describes each named type once, as JSON carries it", () => {
-    expect(Object.keys(components.schemas as object)).toEqual(["Author", "Error", "Note"])
+    expect(Object.keys(components.schemas as object)).toEqual(["Author", "Error", "Note", "NotePage"])
     expect(components.schemas).toMatchObject({
       Note: {
         description: "Something someone wrote down.",
@@ -237,5 +239,10 @@ describe("a feature's document", () => {
       "unfinished.unmoved has no address. Give it a method and a path in the feature's `http`.",
       'The unfinished route "bare" has no docs. Say what it takes and answers in its `docs`.'
     ])
+  })
+  it("leaves out what only server code can send", () => {
+    const { requestBody } = paths["/api/apps/notes/notes"]!["post"]!
+    const { schema } = requestBody!.content["application/json"]!
+    expect(Object.keys(schema.properties ?? {})).toEqual(["text", "remindAt"])
   })
 })

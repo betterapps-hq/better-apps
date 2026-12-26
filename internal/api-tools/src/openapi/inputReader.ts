@@ -16,7 +16,23 @@ interface ZodOverride {
   jsonSchema: JsonSchema
 }
 
-/** A schema's JSON Schema, for what callers send. Dates travel as text. */
+/** Leaves out the fields only server code can send, which a schema marks with `.meta({ serverOnly: true })`. */
+function withoutServerOnly(schema: JsonSchema): JsonSchema {
+  const { properties, required, items, anyOf: choices } = schema
+  const kept = Object.entries(properties ?? {}).filter(([, field]) => !("serverOnly" in field))
+  const names = new Set(kept.map(([name]) => name))
+  return {
+    ...schema,
+    ...(properties && {
+      properties: Object.fromEntries(kept.map(([name, field]) => [name, withoutServerOnly(field)]))
+    }),
+    ...(properties && required && { required: required.filter((name) => names.has(name)) }),
+    ...(typeof items === "object" && { items: withoutServerOnly(items) }),
+    ...(choices && { anyOf: choices.map(withoutServerOnly) })
+  }
+}
+
+/** A schema's JSON Schema, for what browsers send. Dates travel as text. */
 export function toJsonSchema(schema: StandardSchemaV1): JsonSchema {
   const { jsonSchema } = (schema as unknown as JsonSchemaSource)["~standard"]
   if (!jsonSchema) {
@@ -35,7 +51,7 @@ export function toJsonSchema(schema: StandardSchemaV1): JsonSchema {
       }
     })
   )
-  return sent
+  return withoutServerOnly(sent)
 }
 
 /** The one value a type such as `"person"` stands for, or `undefined` for one with more. */

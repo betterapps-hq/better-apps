@@ -108,7 +108,13 @@ export function createTypeReader(checker: Checker): TypeReader {
    * it into a declaration without its comments.
    */
   function contentOf(part: Type): string {
-    const content = contents.get(part.id) ?? JSON.stringify(readObject(part), withoutText)
+    const known = contents.get(part.id)
+    if (known !== undefined) {
+      return known
+    }
+    // Until it's read, it's only the same as itself. A page of `Event & { viewer: Viewer }` gets here while it's read.
+    contents.set(part.id, `${part.id}`)
+    const content = JSON.stringify(readObject(part), withoutText)
     contents.set(part.id, content)
     return content
   }

@@ -28,6 +28,9 @@ export type Note = {
   data: unknown
 }
 
+/** Some of the notes. */
+export type NotePage = { notes: (Note & { canEdit: boolean })[]; cursor: string | null }
+
 /** A note on its own. */
 type Found<Kind extends Note | null> = { note: Kind }
 
@@ -98,7 +101,7 @@ export const notes = defineFeature({
           data: z.record(z.string(), z.string()).optional()
         })
         .optional() as unknown as z.ZodType<ListInput | undefined, ListInput | undefined>,
-      handler: none as () => Promise<{ notes: (Note & { canEdit: boolean })[]; cursor: string | null }>
+      handler: none as () => Promise<NotePage>
     }),
     /**
      * Makes a note.
@@ -106,7 +109,12 @@ export const notes = defineFeature({
      * @throws LOCKED The notebook is locked.
      */
     createNote: defineAction({
-      input: z.object({ text, idempotencyKey: text.optional(), remindAt: z.date().optional() }),
+      input: z.object({
+        text,
+        idempotencyKey: text.optional(),
+        remindAt: z.date().optional(),
+        orgId: text.optional().meta({ serverOnly: true })
+      }),
       handler: none as () => Promise<{ note: Note }>
     }),
     /** Copies a note, unless that was done before. */
