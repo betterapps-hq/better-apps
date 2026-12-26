@@ -243,7 +243,7 @@ async function eraseFrom({ db }: Store, runIds: readonly string[], who: Who, era
       type: "updateMany",
       model: responseModel,
       where: where(rowColumns),
-      update: { ...anonymous, personEmail: null, note: null }
+      update: { ...anonymous, personEmail: null, note: null, sentHash: null }
     },
     { type: "updateMany", model: logModel, where: where(byColumns), update: anonymous },
     {

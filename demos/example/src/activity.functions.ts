@@ -29,7 +29,7 @@ async function withdrawalOf(run: WorkflowRun, request: Request): Promise<Activit
   if (run.state !== "cancelled") {
     return []
   }
-  const { entries } = await app.api.workflows.history({ id: run.id }, { request })
+  const { entries } = await app.api.workflows.history({ runId: run.id }, { request })
   return entries
     .filter(({ type }) => type === "run.cancelled")
     .map(({ id, person, createdAt }) => ({ id, type: "withdrawn", person, at: createdAt }))

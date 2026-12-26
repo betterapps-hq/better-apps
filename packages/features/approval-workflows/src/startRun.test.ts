@@ -51,10 +51,10 @@ describe("start", () => {
   })
 
   it("lets only the server start one without `canStart`", async () => {
-    const { api, as, post, identity } = setup({ review }, { subjects: { design: { flows: ["review"] } } })
+    const { api, as, send, identity } = setup({ review }, { subjects: { design: { flows: ["review"] } } })
     expect(await refusal(api.start(record, as("ada")))).toMatchObject({ code: "FORBIDDEN" })
-    expect((await post("start", record, identity.headers("ada"))).status).toBe(403)
-    expect((await post("start", record)).status).toBe(401)
+    expect((await send("POST /runs", record, identity.headers("ada"))).status).toBe(403)
+    expect((await send("POST /runs", record)).status).toBe(401)
     expect((await api.start(record)).run).toMatchObject({ state: "running", starter: null })
   })
 
@@ -260,7 +260,7 @@ describe("a run's `data`", () => {
     const { api, as } = setup({ dated }, { conditions: { overLimit: ({ run }) => seen.push(run.data) > 0 } })
     const input = { ...record, flow: "dated", data: { due: "2026-03-01", note: undefined } } as const
     const started = await api.start(input, as("dana"))
-    await api.approve({ stepId: stepOf(started) }, as("mia"))
+    await api.respond({ decision: "approve", stepId: stepOf(started) }, as("mia"))
     const facts = { due: "2026-03-01T00:00:00.000Z" }
     expect(seen.length).toBeGreaterThan(1)
     for (const data of [started.run?.data, ...seen]) {

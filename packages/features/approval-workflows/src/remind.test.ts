@@ -18,7 +18,7 @@ async function started() {
 
 it("says who and what a step is still waiting on", async () => {
   const { api, as, stepId, events } = await started()
-  await api.approve({ stepId }, as("lea"))
+  await api.respond({ decision: "approve", stepId }, as("lea"))
   await api.remind({ stepId }, as("ada"))
   expect(events("assignment.reminded")).toMatchObject([
     { author: { userId: "ada" }, data: { step: { key: "all", people: [{ email: sam.email }], checks: ["brand"] } } }
@@ -27,11 +27,14 @@ it("says who and what a step is still waiting on", async () => {
 })
 
 it("does it at most once an hour", async () => {
-  const { api, as, after, stepId, events } = await started()
+  const { api, as, after, stepId, events, send, identity } = await started()
   await api.remind({ stepId }, as("ada"))
-  await after(hour - 1)
+  await after(hour - 90)
+  const soon = await send(`POST /steps/${stepId}/reminders`, {}, identity.headers("ada"))
+  expect([soon.status, soon.headers.get("retry-after")]).toEqual([429, "90"])
+  await after(89)
   expect(await refusal(api.remind({ stepId }, as("ada")))).toEqual({
-    code: "CONFLICT",
+    code: "RATE_LIMITED",
     message: "They were reminded less than an hour ago."
   })
   await after(1)
@@ -49,8 +52,8 @@ it("refuses a step with nobody to remind, or that has ended", async () => {
     code: "CONFLICT",
     message: "This step has nobody to remind."
   })
-  await api.cancel({ id: view.run.id }, as("dana"))
-  expect(await refusal(api.remind({ stepId: stepOf(view) }, as("ada")))).toMatchObject({ code: "CONFLICT" })
+  await api.cancel({ runId: view.run.id }, as("dana"))
+  expect(await refusal(api.remind({ stepId: stepOf(view) }, as("ada")))).toMatchObject({ code: "CLOSED" })
 })
 
 it("is for the organization's admins, as the app's hook allows", async () => {

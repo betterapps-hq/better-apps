@@ -30,7 +30,10 @@ async function placeFor(draft: Draft, to: string): Promise<NextPlace> {
   }
   const move = sendRun(draft.plan, to, draft.run.progress)
   if (move.at === "limit") {
-    throw new WorkflowsError("CONFLICT", `This has been through ${maxStepsPerRun} steps, so it can only be ended.`)
+    throw new WorkflowsError(
+      "LIMIT_EXCEEDED",
+      `This has been through ${maxStepsPerRun} steps, so it can only be ended.`
+    )
   }
   return preparePlace(draft, move)
 }

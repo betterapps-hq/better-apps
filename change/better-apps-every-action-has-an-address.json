@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Every action that isn't `serverOnly` needs a method and path in its feature's `http`, or creating the app fails. The default `POST /{action}` is gone. A client without a feature's `http` throws an error that says which one to pass",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

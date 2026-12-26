@@ -27,10 +27,10 @@ async function stuck() {
   const app = await started()
   const { api, as, given, stepId, app: created } = app
   given.conditions.overLimit = new Error("The ledger is down.")
-  await api.approve({ stepId }, as("mia"))
+  await api.respond({ decision: "approve", stepId }, as("mia"))
   await created.db.updateMany({ model: eventModel, where: [], update: { availableAt: new Date(0) } })
   await created.deliverEvents()
-  expect((await api.get(record, as("ada"))).run?.blocked).toBe(true)
+  expect((await api.getLatest(record, as("ada"))).run?.blocked).toBe(true)
   return app
 }
 
@@ -41,7 +41,7 @@ describe("override at an open step", () => {
     expect(pathOf({ run })).toBe("manager approved > finance open > running")
     expect(run.steps[0]?.responses).toEqual([])
     expect(events("step.ended")).toMatchObject([{ author: { userId: "ada" }, data: { to: "finance" } }])
-    const { entries } = await api.history({ id }, as("ada"))
+    const { entries } = await api.history({ runId: id }, as("ada"))
     expect(entries.find(({ type }) => type === "step.overridden")).toMatchObject({
       person: { userId: "ada" },
       step: { key: "manager" },
@@ -69,7 +69,7 @@ describe("override at an open step", () => {
     expect(pathOf(on)).toBe("manager approved > finance changesRequested > manager open > running")
     // The deadline of the step it left does nothing.
     await after(4 * day)
-    expect((await api.get(record, as("ada"))).run?.step?.key).toBe("manager")
+    expect((await api.getLatest(record, as("ada"))).run?.step?.key).toBe("manager")
   })
 
   it.each(["approved", "rejected"] as const)("ends the run as %s", async (to) => {
@@ -84,9 +84,9 @@ describe("override at an open step", () => {
     const vote = { subjectType: "application", subjectId: "hoa-fence", flow: "structure-application" } as const
     const { api, as, events } = setup(flows)
     const view = await api.start(vote, as("amy"))
-    const next = await api.approve({ stepId: stepOf(view) }, as("stan"))
-    await api.approve({ stepId: stepOf(next) }, as("cal"))
-    await api.reject({ stepId: stepOf(next) }, as("cam"))
+    const next = await api.respond({ decision: "approve", stepId: stepOf(view) }, as("stan"))
+    await api.respond({ decision: "approve", stepId: stepOf(next) }, as("cal"))
+    await api.respond({ decision: "reject", stepId: stepOf(next) }, as("cam"))
     await api.override({ stepId: stepOf(next), decision: "reject" }, as("stan"))
     const ended = events("step.ended").at(-1)
     expect(ended?.data).toMatchObject({ votes: [{ approved: 1, rejected: 1, abstained: 0 }], to: "appeal" })
@@ -98,7 +98,7 @@ describe("override at an open step", () => {
     expect(await refusal(api.override({ stepId }, as("ada")))).toMatchObject({ code: "INVALID_INPUT" })
     const nowhere = api.override({ stepId, decision: "approve", to: "nowhere" } as never, as("ada"))
     expect(await refusal(nowhere)).toMatchObject({ code: "INVALID_INPUT" })
-    expect((await api.get(record, as("ada"))).run?.steps).toMatchObject([{ state: "open" }])
+    expect((await api.getLatest(record, as("ada"))).run?.steps).toMatchObject([{ state: "open" }])
   })
 
   it("is for the organization's admins", async () => {
@@ -112,10 +112,10 @@ describe("override at an open step", () => {
     const { api, as, stepId, events } = await started()
     await Promise.allSettled([
       api.override({ stepId, decision: "approve" }, as("ada")),
-      api.approve({ stepId }, as("mia"))
+      api.respond({ decision: "approve", stepId }, as("mia"))
     ])
     expect(events("step.ended")).toHaveLength(1)
-    expect(pathOf(await api.get(record, as("ada")))).toBe("manager approved > finance open > running")
+    expect(pathOf(await api.getLatest(record, as("ada")))).toBe("manager approved > finance open > running")
   })
 })
 
@@ -145,9 +145,9 @@ describe("override at a step that's decided and stuck", () => {
 
   it("refuses a step the run has left", async () => {
     const { api, as, stepId } = await started()
-    await api.approve({ stepId }, as("mia"))
+    await api.respond({ decision: "approve", stepId }, as("mia"))
     const call = api.override({ stepId, decision: "approve", to: "approved" }, as("ada"))
-    expect(await refusal(call)).toMatchObject({ code: "CONFLICT" })
+    expect(await refusal(call)).toMatchObject({ code: "CLOSED" })
   })
 })
 
@@ -157,6 +157,6 @@ it("can only end a run that has been through 500 steps", async () => {
   const run = await app.db.findOne<RunRow>({ model: runModel, where })
   await app.db.updateMany({ model: runModel, where, update: { progress: { ...run?.progress, opened: 500 } } })
   const call = api.override({ stepId, decision: "approve", to: "legal" }, as("ada"))
-  expect(await refusal(call)).toMatchObject({ code: "CONFLICT" })
+  expect(await refusal(call)).toMatchObject({ code: "LIMIT_EXCEEDED" })
   expect((await api.override({ stepId, decision: "approve", to: "approved" }, as("ada"))).run.state).toBe("approved")
 })

@@ -6,8 +6,8 @@ import type { Flow, FlowPreview, Step } from "./index.js"
 /** A preview as a line, with passed over steps in brackets. */
 const lineOf = ({ steps, state }: FlowPreview) =>
   [
-    ...steps.map(({ key, isPassedOver, decision, isBlocked }) =>
-      isPassedOver ? `(${key})` : `${key} ${isBlocked ? "blocked" : (decision ?? "open")}`
+    ...steps.map(({ key, passedOver, decision, blocked }) =>
+      passedOver ? `(${key})` : `${key} ${blocked ? "blocked" : (decision ?? "open")}`
     ),
     state
   ].join(" > ")
@@ -137,16 +137,16 @@ describe("preview", () => {
     const { api, as } = setup({ "design-approval": flow }, { conditions: { fast } })
     expect(lineOf(await api.preview(design, as("dana")))).toBe("legal approve > approved")
     const started = await api.start(design, as("dana"))
-    const { run } = await api.approve({ stepId: stepOf(started) }, as("lea"))
+    const { run } = await api.respond({ decision: "approve", stepId: stepOf(started) }, as("lea"))
     expect(run.state).toBe("approved")
     expect(new Set(seen)).toEqual(new Set(["approve"]))
   })
 
   it("is for whoever can start the run, and never shows an address", async () => {
-    const { api, as, post } = setup(flows)
+    const { api, as, send } = setup(flows)
     const input = { ...design, approvers: { client: [sam] } }
     expect(await refusal(api.preview(input, as("gus")))).toMatchObject({ code: "NOT_FOUND" })
-    expect((await post("preview", input)).status).toBe(401)
+    expect((await send("POST /previews", input)).status).toBe(401)
     expect(JSON.stringify(await api.preview(input, as("dana")))).not.toContain("client.test")
   })
 
@@ -185,7 +185,10 @@ describe("a preview of a `separate` flow", () => {
     const { steps, state } = await api.preview(record, as("dana"))
     expect(lineOf({ steps, state })).toBe("first approve > second blocked > ")
     expect(steps[1]?.people).toEqual([])
-    const view = await api.approve({ stepId: stepOf(await api.start(record, as("dana"))) }, as("lea"))
+    const view = await api.respond(
+      { decision: "approve", stepId: stepOf(await api.start(record, as("dana"))) },
+      as("lea")
+    )
     expect(pathOf(view)).toBe("first approved > second open > running")
     expect(view.run?.blocked).toBe(true)
   })

@@ -29,7 +29,7 @@ describe("a change that another one beat", () => {
     const started = await app.api.start(record, app.as("dana"))
     const stepId = stepOf(started)
     interrupt = async () => meanwhile(app as never, stepId)
-    return { ...app, stepId, call: app.api.approve({ stepId, note: "Mine." }, app.as("lea")) }
+    return { ...app, stepId, call: app.api.respond({ decision: "approve", stepId, note: "Mine." }, app.as("lea")) }
   }
 
   it("is worked out again from how things are now", async () => {
@@ -37,11 +37,11 @@ describe("a change that another one beat", () => {
     const { api, as, call, events, app } = await approving(async ({ api: other, as: someone }, stepId) => {
       if (isFirst) {
         isFirst = false
-        await other.abstain({ stepId }, someone("lou"))
+        await other.respond({ decision: "abstain", stepId }, someone("lou"))
       }
     })
     expect(pathOf(await call)).toBe("legal approved > finance open > running")
-    const { run } = await api.get(record, as("dana"))
+    const { run } = await api.getLatest(record, as("dana"))
     expect(run?.steps[0]?.responses.map(({ decision }) => decision).sort()).toEqual(["abstain", "approve"])
     // The attempt that lost wrote nothing, and told nobody.
     expect(events("step.opened")).toHaveLength(2)
@@ -53,12 +53,12 @@ describe("a change that another one beat", () => {
     const { api, as, call, app } = await approving(async ({ api: other, as: someone }) => {
       if (isFirst) {
         isFirst = false
-        const { run } = await other.get(record, someone("dana"))
-        await other.cancel({ id: run?.id ?? "" }, someone("dana"))
+        const { run } = await other.getLatest(record, someone("dana"))
+        await other.cancel({ runId: run?.id ?? "" }, someone("dana"))
       }
     })
-    expect(await refusal(call)).toMatchObject({ code: "CONFLICT" })
-    expect(pathOf(await api.get(record, as("dana")))).toBe("legal cancelled > cancelled")
+    expect(await refusal(call)).toMatchObject({ code: "CLOSED" })
+    expect(pathOf(await api.getLatest(record, as("dana")))).toBe("legal cancelled > cancelled")
     expect(await app.db.count({ model: "workflowResponse" })).toBe(0)
   })
 
@@ -66,7 +66,9 @@ describe("a change that another one beat", () => {
     let tries = 0
     const { call } = await approving(async ({ api: other, as: someone }, stepId) => {
       tries += 1
-      await (tries % 2 === 1 ? other.abstain : other.retract)({ stepId }, someone("lou"))
+      await (tries % 2 === 1
+        ? other.respond({ decision: "abstain", stepId }, someone("lou"))
+        : other.retract({ stepId }, someone("lou")))
     })
     expect(await refusal(call)).toEqual({
       code: "CONFLICT",
@@ -98,7 +100,7 @@ describe("a change that another one beat", () => {
       message: "This is already waiting for approval."
     })
     expect(await app.db.count({ model: "workflowRun" })).toBe(1)
-    expect((await api.get(record, as("ada"))).run?.starter).toMatchObject({ userId: "mia" })
+    expect((await api.getLatest(record, as("ada"))).run?.starter).toMatchObject({ userId: "mia" })
   })
 })
 
@@ -109,7 +111,9 @@ describe("a database that fails", () => {
     database.sqlite.exec(
       "CREATE TRIGGER broken BEFORE INSERT ON workflowResponse BEGIN SELECT RAISE(ABORT, 'The disk is full'); END"
     )
-    await expect(api.approve({ stepId: stepOf(started) }, as("lea"))).rejects.toThrow("The disk is full")
+    await expect(api.respond({ decision: "approve", stepId: stepOf(started) }, as("lea"))).rejects.toThrow(
+      "The disk is full"
+    )
     expect(await app.db.count({ model: "workflowResponse" })).toBe(0)
   })
 })
@@ -137,8 +141,8 @@ describe("the app's own deadline", () => {
     const { run } = await api.start(record, { ...as("dana"), ...at("09") })
     expect(run?.step?.dueAt).toEqual(monday)
     const stepId = stepOf({ run })
-    await api.abstain({ stepId }, { ...as("lea"), ...at("10") })
-    await api.abstain({ stepId }, { ...as("lou"), ...at("11") })
+    await api.respond({ decision: "abstain", stepId }, { ...as("lea"), ...at("10") })
+    await api.respond({ decision: "abstain", stepId }, { ...as("lou"), ...at("11") })
     await api.retract({ stepId }, { ...as("lou"), ...at("12") })
     expect(asked).toEqual([
       ["legal", "2026-03-06T09:00:00.000Z", day],

@@ -25,13 +25,13 @@ import type {
   CreateFlowInputOf,
   ExtendInput,
   FlowKeyOf,
-  FlowRef,
   OrgSubjectTypeOf,
   OverrideInput,
   OverrideInputOf,
   OwnStartInputOf,
   PreviewInputOf,
   ReassignInput,
+  RemoveFlowInput,
   RunFlowKeyOf,
   StartInput,
   StartInputOf,
@@ -179,14 +179,15 @@ export type ManagedRunsResult<Options extends WorkflowsOptions> = PagedResult &
     cancel(input: CancelInput): Promise<AnyRun<Options> | null>
   }
 
-/** The flows of the organization the viewer is acting in. Each call returns the flow, or `null` when it was refused. */
+/** The flows of the organization the viewer is acting in. `get`, `create` and `update` return the flow, or `null` when they were refused. */
 export type OrganizationFlowsResult<Options extends WorkflowsOptions> = ReadResult & {
   flows: readonly OrganizationFlowSummary[]
   /** Reads a flow with its steps, to edit it. */
-  get(key: string): Promise<OrganizationFlow | null>
+  get(flow: string): Promise<OrganizationFlow | null>
   create(input: Omit<CreateFlowInputOf<Options>, "orgId">): Promise<OrganizationFlow | null>
   update(input: Omit<UpdateFlowInputOf<Options>, "orgId">): Promise<OrganizationFlow | null>
-  remove(input: Omit<FlowRef, "orgId"> & { ifVersion?: number | undefined }): Promise<OrganizationFlow | null>
+  /** Returns whether it's gone, which it also is when someone else has removed it. */
+  remove(input: Omit<RemoveFlowInput, "orgId">): Promise<boolean>
   /** Why this hook's latest `get` or write was refused, until its next one. Its `issues` say what's wrong with a flow. */
   writeError: Error | null
 }
@@ -351,12 +352,7 @@ function recordOf({ subjectType, subjectId, spot }: RecordTarget) {
 }
 
 /** Who a page showed the viewer they'd respond as. The server refuses the write when that's no longer who they are. */
-function authorOf({ author }: RunViewer) {
-  if (author?.type === "user") {
-    return { author: { type: author.type, userId: author.userId } }
-  }
-  return author?.type === "external" ? { author: { type: author.type, id: author.id } } : {}
-}
+const authorOf = ({ author }: RunViewer) => (author ? { author } : {})
 
 /** The writes that return one run. */
 type RunWriteName = { [Name in WriteName]: Writes[Name] extends RunAndViewer ? Name : never }[WriteName]
@@ -370,27 +366,29 @@ type StartFields = Said & { anchor?: unknown; version?: unknown; title?: unknown
 
 function useWorkflow({ flow, ...record }: RecordTarget & { flow: string }) {
   const { subjectType, subjectId, spot } = recordOf(record)
-  const { key, data, result } = useRead("get", { ...recordOf(record), flow })
+  const { key, data, result } = useRead("getLatest", { ...recordOf(record), flow })
   const { write, refuse, writeError } = useWrites(key)
   const view = data ?? nothing
   const writes = useMemo(() => {
     const { run, viewer } = view
     const send = async (name: RunWriteName, input: unknown) => (await write(name, input))?.run ?? null
     // Each names what the page showed, so nobody responds to a step that opened after they last looked.
-    const respond = (name: "approve" | "reject" | "requestChanges" | "abstain" | "retract") => async (said?: Said) => {
+    const atStep = async (name: "approve" | "reject" | "requestChanges" | "abstain" | "retract", said: Said = {}) => {
       if (!run?.step) {
-        refuse(new BetterAppsClientError("CONFLICT", "There's no open step to respond to.", { status: 0 }))
+        const code = run && run.state !== "running" ? "CLOSED" : "CONFLICT"
+        refuse(new BetterAppsClientError(code, "There's no open step to respond to.", { status: 0 }))
         return null
       }
-      const { note, data: facts } = said ?? {}
-      return send(name, { stepId: run.step.id, ...authorOf(viewer), note, data: facts })
+      return send(name, { stepId: run.step.id, ...authorOf(viewer), ...said })
     }
+    const respond = (name: "approve" | "reject" | "requestChanges" | "abstain") => async (said?: Said) =>
+      atStep(name, { note: said?.note, data: said?.data })
     const change = async (name: "renew" | "cancel", input: { note?: string | undefined } = {}) => {
       if (!run) {
         refuse(new BetterAppsClientError("NOT_FOUND", "There's no run here yet.", { status: 0 }))
         return null
       }
-      return send(name, name === "cancel" ? { id: run.id, note: input.note } : { id: run.id })
+      return send(name, name === "cancel" ? { runId: run.id, note: input.note } : { runId: run.id })
     }
     return {
       start: async ({ anchor, version, title, data: facts, approvers }: StartFields = {}) =>
@@ -399,7 +397,7 @@ function useWorkflow({ flow, ...record }: RecordTarget & { flow: string }) {
       reject: respond("reject"),
       requestChanges: respond("requestChanges"),
       abstain: respond("abstain"),
-      retract: respond("retract"),
+      retract: async () => atStep("retract"),
       renew: async () => change("renew"),
       cancel: async (input?: { note?: string | undefined }) => change("cancel", input)
     }
@@ -453,7 +451,7 @@ function useWorkflowInbox() {
 }
 
 function useRunHistory(run: { id: string } | null) {
-  const { items, result } = usePages("history", run && { id: run.id })
+  const { items, result } = usePages("history", run && { runId: run.id })
   return { entries: items, ...result }
 }
 
@@ -482,8 +480,13 @@ function useFlowPreview(input: Reads["preview"]["input"] | null) {
   return { preview: data, ...result }
 }
 
-function useManagedRuns({ open, blocked, flow, check }: Reads["list"]["input"] = {}) {
-  const { key, items, result } = usePages("list", { open, blocked, flow, check })
+type ManagedFilter = Pick<Reads["list"]["input"], "open" | "blocked" | "flow"> & { check?: string | undefined }
+
+function useManagedRuns({ open, blocked, flow, check }: ManagedFilter = {}) {
+  const { key, items, result } = usePages<"list" | "listCheckRuns">(
+    check === undefined ? "list" : "listCheckRuns",
+    check === undefined ? { open, blocked, flow } : { check }
+  )
   const { write, writeError } = useWrites(key)
   const writes = useMemo(() => {
     const send = async (name: RunWriteName, input: unknown) => (await write(name, input))?.run ?? null
@@ -493,8 +496,8 @@ function useManagedRuns({ open, blocked, flow, check }: Reads["list"]["input"] =
       override: async ({ stepId, decision, to, note }: OverrideInput) =>
         send("override", { stepId, decision, to, note }),
       remind: async ({ stepId }: { stepId: string }) => send("remind", { stepId }),
-      extend: async ({ id, validUntil }: ExtendInput) => send("extend", { id, validUntil }),
-      cancel: async ({ id, note }: CancelInput) => send("cancel", { id, note })
+      extend: async ({ runId, validUntil }: ExtendInput) => send("extend", { runId, validUntil }),
+      cancel: async ({ runId, note }: CancelInput) => send("cancel", { runId, note })
     }
   }, [write])
   return { runs: items, ...result, ...writes, writeError }
@@ -507,10 +510,10 @@ function useOrganizationFlows() {
   const { write, refuse, clear, writeError } = useWrites(about)
   const calls = useMemo(
     () => ({
-      get: async (key: string) => {
+      get: async (flow: string) => {
         clear()
         try {
-          const input = { key } as never
+          const input = { flow } as never
           await workflows.load("getFlow", input)
           return workflows.find("getFlow", input)?.data ?? null
         } catch (caught) {
@@ -520,10 +523,9 @@ function useOrganizationFlows() {
       },
       create: async ({ key, subjectTypes, definition, enabled }: CreateFlowInput) =>
         write("createFlow", { key, subjectTypes, definition, enabled }),
-      update: async ({ key, ifVersion, subjectTypes, definition, enabled }: UpdateFlowInput) =>
-        write("updateFlow", { key, ifVersion, subjectTypes, definition, enabled }),
-      remove: async ({ key, ifVersion }: { key: string; ifVersion?: number | undefined }) =>
-        write("removeFlow", { key, ifVersion })
+      update: async ({ flow, ifVersion, subjectTypes, definition, enabled }: UpdateFlowInput) =>
+        write("updateFlow", { flow, ifVersion, subjectTypes, definition, enabled }),
+      remove: async ({ flow, ifVersion }: RemoveFlowInput) => (await write("removeFlow", { flow, ifVersion })) !== null
     }),
     [workflows, write, refuse, clear]
   )

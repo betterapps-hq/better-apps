@@ -112,7 +112,7 @@ for worktrees.
   [`@better-apps/storage-r2`](../../packages/adapters/storage-r2/README.md). On start, the server sweeps away uploads
   that never finished and drafts that were never posted.
 - **Notes**, at `/notes`, is a tiny feature in `src/features.ts`. Its loader calls a server function that calls
-  `api.notes.list()` as the request's user, and the form posts to `/api/apps/notes/add` from the browser.
+  `api.notes.list()` as the request's user, and the form posts to `/api/apps/notes` from the browser.
 - **Domains** from [`@better-apps/domains`](../../packages/features/domains/README.md), at `/settings/domains`, give the
   workspace a subdomain of `better-invoices.localhost` and domains it owns. Better Auth here has no organizations, so
   the whole workspace shares one set, and only the owner, Ada, can change them. Custom domains run on

@@ -9,6 +9,7 @@ stopTheClock()
 
 const signOff = { name: "Sign-off", steps: [{ key: "legal", requires: [{ group: "legal" }] }] } as const satisfies Flow
 const design = { subjectType: "design", subjectId: "acme-site" } as const
+const invoice = { subjectType: "invoice", subjectId: "acme-1" } as const
 const twoSteps = {
   name: "Two steps",
   steps: [
@@ -34,7 +35,7 @@ function app(extra: Partial<Omit<WorkflowsOptions, "flows" | "subjects">> = {}) 
 /** An app where acme's admin has made a flow. */
 async function withFlow(extra: Parameters<typeof app>[0] = {}) {
   const made = app(extra)
-  const flow = await made.api.createFlow(input, made.as("ada"))
+  const { flow } = await made.api.createFlow(input, made.as("ada"))
   const start = async (who: UserId = "dana", more: object = {}) =>
     made.api.start({ ...design, flow: "two-steps", ...more }, made.as(who))
   const change = async (update: Partial<FlowRow>) =>
@@ -52,7 +53,7 @@ describe("a flow an organization makes", () => {
     given.conditions.overLimit = false
     const started = await start()
     expect(started.run).toMatchObject({ flow: "two-steps", name: "Two steps", step: { key: "legal" } })
-    const { run } = await api.approve({ stepId: stepOf(started) }, as("lea"))
+    const { run } = await api.respond({ decision: "approve", stepId: stepOf(started) }, as("lea"))
     expect(run.state).toBe("approved")
     expect((await api.status({ ...design, flow: "two-steps" }, as("dana"))).approved).toBe(true)
   })
@@ -70,14 +71,14 @@ describe("a flow an organization makes", () => {
   it("belongs to that organization alone", async () => {
     const { api, as, start } = await withFlow()
     expect((await api.listFlows(undefined, as("gus"))).flows).toEqual([])
-    expect(await refusal(api.getFlow({ key: "two-steps" }, as("gus")))).toMatchObject({ code: "NOT_FOUND" })
+    expect(await refusal(api.getFlow({ flow: "two-steps" }, as("gus")))).toMatchObject({ code: "NOT_FOUND" })
     const theirs = await refusal(start("gus", { subjectId: "globex-site" }))
     expect(theirs).toEqual({
       code: "INVALID_INPUT",
       message: 'The "design" subject type has no "two-steps" flow.'
     })
     await api.createFlow({ ...input, definition: signOff }, as("gus"))
-    expect((await api.getFlow({ key: "two-steps" }, as("ada"))).name).toBe("Two steps")
+    expect((await api.getFlow({ flow: "two-steps" }, as("ada"))).flow.name).toBe("Two steps")
   })
 
   it("isn't mentioned to someone who can't start a run on the record", async () => {
@@ -90,22 +91,25 @@ describe("a flow an organization makes", () => {
   it("keeps a run on the steps it started with, whatever happens to the flow", async () => {
     const { api, as, start } = await withFlow()
     const started = await start("dana", { version: "v1" })
-    await api.updateFlow({ key: "two-steps", definition: signOff }, as("ada"))
-    await api.removeFlow({ key: "two-steps" }, as("ada"))
+    await api.updateFlow({ flow: "two-steps", definition: signOff }, as("ada"))
+    await api.removeFlow({ flow: "two-steps" }, as("ada"))
     await api.changed({ ...design, flow: "two-steps", version: "v2", data: { total: 1 } })
-    const { run } = await api.get({ ...design, flow: "two-steps" }, as("lea"))
+    const { run } = await api.getLatest({ ...design, flow: "two-steps" }, as("lea"))
     expect(run).toMatchObject({ version: "v2", data: { total: 1 }, step: { key: "legal" } })
-    const next = await api.approve({ stepId: stepOf({ run }) }, as("lea"))
+    const next = await api.respond({ decision: "approve", stepId: stepOf({ run }) }, as("lea"))
     expect(next.run.step?.key).toBe("finance")
     expect(started.run.name).toBe("Two steps")
   })
 
   it("can only be started where the viewer could start it", async () => {
     const { api, as } = await withFlow()
-    const canStart = async (flow: string) => (await api.get({ ...design, flow }, as("dana"))).viewer.canStart
+    const canStart = async (flow: string) => (await api.getLatest({ ...design, flow }, as("dana"))).viewer.canStart
     expect(await canStart("two-steps")).toBe(true)
     expect(await canStart("no-such-flow")).toBe(false)
-    await api.updateFlow({ key: "two-steps", enabled: false }, as("ada"))
+    expect(await refusal(api.getLatest({ ...invoice, flow: "two-steps" } as never, as("dana")))).toMatchObject({
+      code: "NOT_FOUND"
+    })
+    await api.updateFlow({ flow: "two-steps", enabled: false }, as("ada"))
     expect(await canStart("two-steps")).toBe(false)
   })
 })
@@ -114,9 +118,9 @@ describe("who can change flows", () => {
   const calls = {
     createFlow: async ({ api }: ReturnType<typeof app>, by: object) => api.createFlow({ ...input, key: "other" }, by),
     updateFlow: async ({ api }: ReturnType<typeof app>, by: object) =>
-      api.updateFlow({ key: "two-steps", enabled: false }, by),
-    removeFlow: async ({ api }: ReturnType<typeof app>, by: object) => api.removeFlow({ key: "two-steps" }, by),
-    getFlow: async ({ api }: ReturnType<typeof app>, by: object) => api.getFlow({ key: "two-steps" }, by),
+      api.updateFlow({ flow: "two-steps", enabled: false }, by),
+    removeFlow: async ({ api }: ReturnType<typeof app>, by: object) => api.removeFlow({ flow: "two-steps" }, by),
+    getFlow: async ({ api }: ReturnType<typeof app>, by: object) => api.getFlow({ flow: "two-steps" }, by),
     listFlows: async ({ api }: ReturnType<typeof app>, by: object) => api.listFlows(undefined, by)
   }
 
@@ -128,10 +132,10 @@ describe("who can change flows", () => {
     expect(await refusal(call(made, {}))).toMatchObject({ code: "INVALID_INPUT" })
   })
 
-  it("lets server code name an organization, and an admin only their own", async () => {
+  it("lets only server code name an organization", async () => {
     const { api, as } = await withFlow()
-    expect(await refusal(api.listFlows({ orgId: "acme" }, as("gus")))).toMatchObject({ code: "FORBIDDEN" })
-    expect((await api.listFlows({ orgId: "acme" }, as("ada"))).flows).toHaveLength(1)
+    expect(await refusal(api.listFlows({ orgId: "acme" }, as("gus")))).toMatchObject({ code: "INVALID_INPUT" })
+    expect(await refusal(api.listFlows({ orgId: "acme" }, as("ada")))).toMatchObject({ code: "INVALID_INPUT" })
     expect((await api.listFlows({ orgId: "acme" })).flows).toHaveLength(1)
     expect((await api.listFlows({ orgId: null })).flows).toEqual([])
   })
@@ -192,13 +196,15 @@ describe("createFlow", () => {
     const call = api.createFlow({ ...input, definition: { name: "All", steps } }, as("ada"))
     expect(await refusal(call)).toMatchObject({ code: "INVALID_INPUT", message: expect.stringContaining("manager") })
     const some = [{ key: "all", requires: [{ role: "manager", count: 2 }] }]
-    expect((await api.createFlow({ ...input, definition: { name: "Two", steps: some } }, as("ada"))).version).toBe(1)
+    expect((await api.createFlow({ ...input, definition: { name: "Two", steps: some } }, as("ada"))).flow.version).toBe(
+      1
+    )
   })
 
   it("refuses a key that's taken, by the app or the organization", async () => {
     const { api, as } = await withFlow()
     for (const key of ["sign-off", "two-steps"]) {
-      expect(await refusal(api.createFlow({ ...input, key }, as("ada")))).toMatchObject({ code: "CONFLICT" })
+      expect(await refusal(api.createFlow({ ...input, key }, as("ada")))).toMatchObject({ code: "TAKEN" })
     }
   })
 
@@ -206,7 +212,7 @@ describe("createFlow", () => {
     const { api, as } = app()
     const made = await Promise.allSettled([api.createFlow(input, as("ada")), api.createFlow(input, as("ada"))])
     expect(made.filter(({ status }) => status === "fulfilled")).toHaveLength(1)
-    expect(made.find(({ status }) => status === "rejected")).toMatchObject({ reason: { code: "CONFLICT" } })
+    expect(made.find(({ status }) => status === "rejected")).toMatchObject({ reason: { code: "TAKEN" } })
   })
 
   it("stops at 100", async () => {
@@ -217,7 +223,7 @@ describe("createFlow", () => {
       model: flowModel,
       data: Array.from({ length: 100 }, (_, index) => ({ ...row, id: `flow-${index}`, key: `flow-n${index}` }))
     })
-    expect(await refusal(api.createFlow(input, as("ada")))).toMatchObject({ code: "CONFLICT" })
+    expect(await refusal(api.createFlow(input, as("ada")))).toMatchObject({ code: "LIMIT_EXCEEDED" })
   })
 })
 
@@ -225,16 +231,11 @@ describe("updateFlow", () => {
   it("changes only what it's given", async () => {
     const { api, as, events } = await withFlow()
     const renamed = { ...twoSteps, name: "Renamed" }
-    expect(await api.updateFlow({ key: "two-steps", definition: renamed }, as("ada"))).toMatchObject({
-      name: "Renamed",
-      definition: renamed,
-      enabled: true,
-      version: 2
+    expect(await api.updateFlow({ flow: "two-steps", definition: renamed }, as("ada"))).toMatchObject({
+      flow: { name: "Renamed", definition: renamed, enabled: true, version: 2 }
     })
-    expect(await api.updateFlow({ key: "two-steps", enabled: false }, as("ada"))).toMatchObject({
-      name: "Renamed",
-      enabled: false,
-      version: 3
+    expect(await api.updateFlow({ flow: "two-steps", enabled: false }, as("ada"))).toMatchObject({
+      flow: { name: "Renamed", enabled: false, version: 3 }
     })
     expect(events("flow.updated").map(({ data }) => data)).toMatchObject([
       { flow: { version: 2, name: "Renamed" } },
@@ -242,50 +243,76 @@ describe("updateFlow", () => {
     ])
   })
 
-  it("refuses a version that isn't the latest, and nothing to change", async () => {
-    const { api, as } = await withFlow()
-    await api.updateFlow({ key: "two-steps", ifVersion: 1, enabled: false }, as("ada"))
-    const late = api.updateFlow({ key: "two-steps", ifVersion: 1, enabled: true }, as("ada"))
+  it("saves nothing when it changes nothing, so the version stays as it was", async () => {
+    const { api, as, flow, events, app: made } = await withFlow()
+    const [before] = await made.db.findMany<FlowRow>({ model: flowModel })
+    const same = {
+      definition: { steps: twoSteps.steps, name: twoSteps.name },
+      subjectTypes: ["design"],
+      enabled: true
+    } as const
+    expect(await api.updateFlow({ flow: "two-steps", ifVersion: 1, ...same }, as("ada"))).toEqual({ flow })
+    expect(await made.db.findMany<FlowRow>({ model: flowModel })).toEqual([before])
+    expect(events("flow.updated")).toEqual([])
+    const late = api.updateFlow({ flow: "two-steps", ifVersion: 2, ...same }, as("ada"))
     expect(await refusal(late)).toMatchObject({ code: "CONFLICT" })
-    expect(await refusal(api.updateFlow({ key: "two-steps" }, as("ada")))).toMatchObject({ code: "INVALID_INPUT" })
-    expect(await refusal(api.updateFlow({ key: "nothing", enabled: true }, as("ada")))).toMatchObject({
+  })
+
+  it("refuses a version that isn't the latest, and changes nothing when nothing is sent", async () => {
+    const { api, as, events } = await withFlow()
+    await api.updateFlow({ flow: "two-steps", ifVersion: 1, enabled: false }, as("ada"))
+    const late = api.updateFlow({ flow: "two-steps", ifVersion: 1, enabled: true }, as("ada"))
+    expect(await refusal(late)).toMatchObject({ code: "CONFLICT" })
+    const before = events("flow.updated").length
+    expect(await api.updateFlow({ flow: "two-steps" }, as("ada"))).toMatchObject({
+      flow: { enabled: false, version: 2 }
+    })
+    expect(events("flow.updated")).toHaveLength(before)
+    expect(await refusal(api.updateFlow({ flow: "nothing", enabled: true }, as("ada")))).toMatchObject({
       code: "NOT_FOUND"
     })
-    expect(await api.getFlow({ key: "two-steps" }, as("ada"))).toMatchObject({ enabled: false, version: 2 })
+    expect(await api.getFlow({ flow: "two-steps" }, as("ada"))).toMatchObject({ flow: { enabled: false, version: 2 } })
   })
 
   it("keeps both of two changes made at once", async () => {
     const { api, as } = await withFlow()
     await Promise.all([
-      api.updateFlow({ key: "two-steps", enabled: false }, as("ada")),
-      api.updateFlow({ key: "two-steps", definition: { ...twoSteps, name: "Renamed" } }, as("ada"))
+      api.updateFlow({ flow: "two-steps", enabled: false }, as("ada")),
+      api.updateFlow({ flow: "two-steps", definition: { ...twoSteps, name: "Renamed" } }, as("ada"))
     ])
-    expect(await api.getFlow({ key: "two-steps" }, as("ada"))).toMatchObject({
-      name: "Renamed",
-      enabled: false,
-      version: 3
+    expect(await api.getFlow({ flow: "two-steps" }, as("ada"))).toMatchObject({
+      flow: { name: "Renamed", enabled: false, version: 3 }
     })
   })
 })
 
 describe("removeFlow", () => {
-  it("returns the flow it removed, and nothing starts with it since", async () => {
-    const { api, as, flow, start, events } = await withFlow()
-    const stale = api.removeFlow({ key: "two-steps", ifVersion: 7 }, as("ada"))
+  it("takes the flow away, and nothing starts with it since", async () => {
+    const { api, as, start, events } = await withFlow()
+    const stale = api.removeFlow({ flow: "two-steps", ifVersion: 7 }, as("ada"))
     expect(await refusal(stale)).toMatchObject({ code: "CONFLICT" })
-    expect(await api.removeFlow({ key: "two-steps", ifVersion: 1 }, as("ada"))).toEqual(flow)
+    expect(await api.removeFlow({ flow: "two-steps", ifVersion: 1 }, as("ada"))).toBeUndefined()
     expect(events("flow.removed")).toMatchObject([{ data: { flow: { key: "two-steps" } } }])
     expect(await refusal(start())).toMatchObject({ code: "INVALID_INPUT" })
-    expect(await refusal(api.removeFlow({ key: "two-steps" }, as("ada")))).toMatchObject({ code: "NOT_FOUND" })
+    expect(await refusal(api.removeFlow({ flow: "two-steps" }, as("ada")))).toMatchObject({ code: "NOT_FOUND" })
+  })
+
+  it("removes it once when two people do at the same moment, and says so to the other", async () => {
+    const { api, as, events } = await withFlow()
+    const remove = async () => api.removeFlow({ flow: "two-steps" }, as("ada"))
+    const removed = await Promise.allSettled([remove(), remove()])
+    expect(removed.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"])
+    expect(removed.find(({ status }) => status === "rejected")).toMatchObject({ reason: { code: "NOT_FOUND" } })
+    expect(events("flow.removed")).toHaveLength(1)
   })
 })
 
 describe("a flow that can't be used now", () => {
   it("starts nothing while it's off", async () => {
     const { api, as, start } = await withFlow()
-    await api.updateFlow({ key: "two-steps", enabled: false }, as("ada"))
+    await api.updateFlow({ flow: "two-steps", enabled: false }, as("ada"))
     expect(await refusal(start())).toEqual({ code: "INVALID_INPUT", message: 'The "Two steps" flow is turned off.' })
-    await api.updateFlow({ key: "two-steps", enabled: true }, as("ada"))
+    await api.updateFlow({ flow: "two-steps", enabled: true }, as("ada"))
     expect((await start()).run.state).toBe("running")
   })
 
@@ -296,7 +323,9 @@ describe("a flow that can't be used now", () => {
     expect(await refusal(start())).toMatchObject({ code: "INVALID_INPUT" })
     const { flows } = await api.listFlows(undefined, as("ada"))
     expect(flows).toMatchObject([{ problems: [{ step: "legal", message: expect.stringContaining("gone") }] }])
-    expect(await api.updateFlow({ key: "two-steps", enabled: false }, as("ada"))).toMatchObject({ enabled: false })
+    expect(await api.updateFlow({ flow: "two-steps", enabled: false }, as("ada"))).toMatchObject({
+      flow: { enabled: false }
+    })
   })
 
   it("gives way to a flow in code with its key", async () => {
@@ -322,11 +351,11 @@ describe("the app's hooks for flows", () => {
     } satisfies BeforeHooks
     const { api, as, flow } = await withFlow({ hooks: { before } })
     expect(flow.enabled).toBe(false)
-    expect(await refusal(api.updateFlow({ key: "two-steps", enabled: true }, as("ada")))).toEqual({
+    expect(await refusal(api.updateFlow({ flow: "two-steps", enabled: true }, as("ada")))).toEqual({
       code: "FORBIDDEN",
       message: "Your plan has no flow changes."
     })
-    expect(await refusal(api.removeFlow({ key: "two-steps" }, as("ada")))).toMatchObject({ code: "REJECTED_BY_HOOK" })
+    expect(await refusal(api.removeFlow({ flow: "two-steps" }, as("ada")))).toMatchObject({ code: "REJECTED_BY_HOOK" })
     expect((await api.listFlows(undefined, as("ada"))).flows).toMatchObject([{ version: 1 }])
   })
 })
@@ -340,9 +369,9 @@ describe("the types", () => {
     expectTypeOf<{ subjectType: "invoice"; subjectId: string; flow: string }>().not.toExtend<Start>()
     expectTypeOf<Parameters<typeof api.createFlow>[0]["subjectTypes"]>().toEqualTypeOf<readonly "design"[]>()
     const closed = setup({ "sign-off": signOff }).api
-    type Get = Parameters<typeof closed.get>[0]
-    expectTypeOf<{ subjectType: "design"; subjectId: string; flow: "sign-off" }>().toExtend<Get>()
-    expectTypeOf<{ subjectType: "design"; subjectId: string; flow: string }>().not.toExtend<Get>()
+    type Latest = Parameters<typeof closed.getLatest>[0]
+    expectTypeOf<{ subjectType: "design"; subjectId: string; flow: "sign-off" }>().toExtend<Latest>()
+    expectTypeOf<{ subjectType: "design"; subjectId: string; flow: string }>().not.toExtend<Latest>()
     type Subjects = { design: { orgFlows: boolean }; invoice: { orgFlows: false }; page: { flows: readonly string[] } }
     expectTypeOf<OrgSubjectTypeOf<{ flows: Record<never, never>; subjects: Subjects }>>().toEqualTypeOf<"design">()
     expectTypeOf<OrgSubjectTypeOf<WorkflowsOptions>>().toEqualTypeOf<string>()

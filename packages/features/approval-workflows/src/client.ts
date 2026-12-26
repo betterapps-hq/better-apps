@@ -4,6 +4,7 @@ import type { BetterApp } from "better-apps"
 import {
   BetterAppsClientError,
   createStore,
+  untilRemoved,
   type BetterAppsClient,
   type CallOptions,
   type JsonValue,
@@ -31,6 +32,7 @@ import {
   type ReadRef,
   type Reads
 } from "./reads.js"
+import type { Decision } from "./schema.js"
 import type { RunAndViewer } from "./viewRuns.js"
 
 export type { Loaded, PagedName, ReadName, Reads } from "./reads.js"
@@ -53,7 +55,7 @@ export type WorkflowsState = { reads: Readonly<Record<string, Read>> }
 /** What the store has read as JSON carries it, for server rendering. */
 export type DehydratedWorkflows = { reads: Record<string, JsonValue> }
 
-/** What each write returns. */
+/** What each write returns. `approve`, `reject`, `requestChanges` and `abstain` each call `respond` with their decision. */
 export type Writes = {
   start: RunAndViewer
   startMany: { batch: string; results: OneOfMany<RunAndViewer>[] }
@@ -71,11 +73,14 @@ export type Writes = {
   remind: RunAndViewer
   createFlow: OrganizationFlow
   updateFlow: OrganizationFlow
-  /** The flow as it was. */
-  removeFlow: OrganizationFlow
+  /** Nothing, also when someone else had already removed it. */
+  removeFlow: undefined
 }
 
 export type WriteName = keyof Writes
+
+/** The writes that save a response, one for each decision. */
+type ResponseName = "approve" | "reject" | "requestChanges" | "abstain"
 
 type Api = BetterAppsClient<BetterApp<readonly [WorkflowsFeature]>>["workflows"]
 
@@ -93,6 +98,11 @@ export type ReadInput<App, Name extends ReadName> = Name extends "inbox" | "inbo
     ? Omit<NonNullable<InputOf<App, Name>>, "cursor" | "limit" | "orgId">
     : InputOf<App, Name>
 
+/** What a write takes, from the app's own type. */
+export type WriteInput<App, Name extends WriteName> = Name extends ResponseName
+  ? Omit<InputOf<App, "respond">, "decision">
+  : InputOf<App, Name>
+
 /** The workflows client: a store, plus the reads and writes that fill it. */
 export type WorkflowsClient<App = BetterApp> = {
   store: Store<WorkflowsState>
@@ -106,7 +116,7 @@ export type WorkflowsClient<App = BetterApp> = {
    * Makes a change, then puts its answer in every read that shows the run or flow. Whatever else it may have changed is
    * stale, and after a change to an organization's flow that's everything.
    */
-  write<Name extends WriteName>(name: Name, input: InputOf<App, Name>): Promise<Writes[Name]>
+  write<Name extends WriteName>(name: Name, input: WriteInput<App, Name>): Promise<Writes[Name]>
   /** Says that anything may have changed, such as when a live update arrives. What's on screen loads again. */
   refresh(): void
   /** Says that some reads are on screen, by key, and returns a function that says they're gone. For bindings. */
@@ -179,10 +189,16 @@ async function readPages<Item>(
 function loadersFor(api: Api): Loaders {
   return {
     get: async (input, { signal }) => api.get(input, { signal }),
+    getLatest: async (input, { signal }) => api.getLatest(input, { signal }),
     list: async (input, options) =>
       // A record has one latest run for each spot and flow, and a page draws them all.
       readPages(input.latest ? { ...options, wanted: Number.POSITIVE_INFINITY } : options, async (page, call) => {
         const { runs, cursor } = await api.list({ ...input, ...page }, call)
+        return { items: runs, cursor }
+      }),
+    listCheckRuns: async (input, options) =>
+      readPages(options, async (page, call) => {
+        const { runs, cursor } = await api.listCheckRuns({ ...input, ...page }, call)
         return { items: runs, cursor }
       }),
     inbox: async (_input, options) => readPages(options, async (page, call) => api.inbox(page, call)),
@@ -196,7 +212,7 @@ function loadersFor(api: Api): Loaders {
     status: async (input, { signal }) => (await api.statusMany({ records: [input] }, { signal })).statuses[0] ?? null,
     preview: async (input, { signal }) => api.preview(input, { signal }),
     listFlows: async (_input, { signal }) => (await api.listFlows(undefined, { signal })).flows,
-    getFlow: async (input, { signal }) => api.getFlow(input, { signal }),
+    getFlow: async (input, { signal }) => (await api.getFlow(input, { signal })).flow,
     organizationHistory: async (input, options) =>
       readPages(options, async (page, call) => {
         const { entries, cursor } = await api.organizationHistory({ ...input, ...page }, call)
@@ -211,20 +227,24 @@ function writersFor(api: Api): Writers {
     <Input>(call: (input: Input, options: CallOptions) => Answer) =>
     async (input: Input, options: CallOptions) =>
       reviveView(await call(input, options))
+  const respond = (decision: Decision) =>
+    one(async (input: WriteInput<BetterApp<readonly [WorkflowsFeature]>, ResponseName>, options: CallOptions) =>
+      api.respond({ ...input, decision }, options)
+    )
   const flow =
-    <Input>(call: (input: Input, options: CallOptions) => Promise<Serialized<OrganizationFlow>>) =>
+    <Input>(call: (input: Input, options: CallOptions) => Promise<Serialized<{ flow: OrganizationFlow }>>) =>
     async (input: Input, options: CallOptions) =>
-      reviveFlow(await call(input, options))
+      reviveFlow((await call(input, options)).flow)
   return {
     start: one(api.start),
     startMany: async (input, options) => {
       const { batch, results } = await api.startMany(input, options)
       return { batch, results: results.map(reviveResult) }
     },
-    approve: one(api.approve),
-    reject: one(api.reject),
-    requestChanges: one(api.requestChanges),
-    abstain: one(api.abstain),
+    approve: respond("approve"),
+    reject: respond("reject"),
+    requestChanges: respond("changes"),
+    abstain: respond("abstain"),
     retract: one(api.retract),
     approveMany: async (input, options) => {
       const { results } = await api.approveMany(input, options)
@@ -238,12 +258,15 @@ function writersFor(api: Api): Writers {
     remind: one(api.remind),
     createFlow: flow(api.createFlow),
     updateFlow: flow(api.updateFlow),
-    removeFlow: flow(api.removeFlow)
+    removeFlow: async (input, options) => {
+      await untilRemoved(api.removeFlow(input, options))
+      return undefined
+    }
   }
 }
 
 /** Every run a write returned. */
-function viewsIn(output: Exclude<Writes[WriteName], OrganizationFlow>): RunAndViewer[] {
+function viewsIn(output: Exclude<Writes[WriteName], OrganizationFlow | undefined>): RunAndViewer[] {
   return "results" in output ? output.results.flatMap((result) => (result.ok ? [result] : [])) : [output]
 }
 
@@ -255,7 +278,7 @@ type Answer = {
 }
 
 /** Whether a call for many was refused for any of them. */
-function hasRefusal(output: Writes[WriteName]): boolean {
+function hasRefusal(output: Exclude<Writes[WriteName], OrganizationFlow | undefined>): boolean {
   return "results" in output && output.results.some(({ ok }) => !ok)
 }
 
@@ -305,13 +328,13 @@ function createClientFor(api: Api): WorkflowsClient {
   /** What each list says of the run that a read of its own is about, unless the list may be out of date. */
   function findListed(key: string): { listKey: string; view: RunAndViewer }[] {
     const ref = refOf(key)
-    if (ref.name !== "get") {
+    if (ref.name !== "get" && ref.name !== "getLatest") {
       return []
     }
     return Object.entries(store.getSnapshot().reads).flatMap(([listKey, { state, stale, error, data }]) => {
       const list = refOf(listKey)
       const isCurrent = state === "ready" && !stale && !error && !latestCalls.has(listKey)
-      const view = isCurrent ? findRun(ref.input, list, runsIn(list, data)) : undefined
+      const view = isCurrent ? findRun(ref, list, runsIn(list, data)) : undefined
       return view ? [{ listKey, view }] : []
     })
   }
@@ -324,9 +347,8 @@ function createClientFor(api: Api): WorkflowsClient {
     const list = refOf(listKey)
     const changes = new Map<string, Read>()
     for (const [key, read] of runs.length > 0 ? Object.entries(store.getSnapshot().reads) : []) {
-      const ref = refOf(key)
       // One still on its way is compared when it lands.
-      const view = ref.name === "get" && !latestCalls.has(key) ? findRun(ref.input, list, runs) : undefined
+      const view = latestCalls.has(key) ? undefined : findRun(refOf(key), list, runs)
       if (view && !isSameView(read.data, view)) {
         const isOverlapped = changedSince(key, beganAt)
         changes.set(key, isOverlapped ? { ...read, stale: true } : { ...read, state: "ready", data: view, error: null })
@@ -471,13 +493,13 @@ function createClientFor(api: Api): WorkflowsClient {
   }
 
   /** A flow decides who can start what, so a change to one can show in any read. */
-  function putFlow(flow: OrganizationFlow, isRemoved: boolean) {
+  function putFlow(flow: OrganizationFlow) {
     outdateAll()
-    const key = readKey("getFlow", { key: flow.key })
+    const key = readKey("getFlow", { flow: flow.key })
     const read = readAt(key) as Read<OrganizationFlow> | undefined
     // A newer version may have been read since this change was made.
     const isOlder = read?.data ? read.data.version > flow.version : false
-    if (read && !isRemoved && !isOlder) {
+    if (read && !isOlder) {
       put(new Map([[key, { state: "ready", data: flow, error: null, stale: false }]]))
     }
   }
@@ -523,8 +545,10 @@ function createClientFor(api: Api): WorkflowsClient {
         if (signal.aborted) {
           return output
         }
-        if ("definition" in output) {
-          putFlow(output, name === "removeFlow")
+        if (output === undefined) {
+          outdateAll()
+        } else if ("definition" in output) {
+          putFlow(output)
         } else {
           putViews(viewsIn(output), beganAt)
           if (hasRefusal(output)) {

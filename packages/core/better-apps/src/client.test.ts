@@ -30,8 +30,17 @@ const text: StandardSchemaV1<{ text: string }> = {
   }
 }
 
+const http = {
+  notes: {
+    echo: { method: "POST", path: "/echoes" },
+    ping: { method: "GET", path: "/ping" },
+    refuse: { method: "POST", path: "/refusals" }
+  }
+} as const
+
 const notes = defineFeature({
   id: "notes",
+  http: http.notes,
   actions: {
     echo: defineAction({
       input: text,
@@ -61,11 +70,11 @@ function setup() {
 describe("createBetterAppsClient", () => {
   it("calls actions through app.handler, typed from the server's features", async () => {
     const { app, fetch, requests } = setup()
-    const client = createBetterAppsClient<typeof app>({ baseURL: "https://app.test/", fetch })
+    const client = createBetterAppsClient<typeof app>({ baseURL: "https://app.test/", fetch, http })
     const echoed = await client.notes.echo({ text: "Hi" })
     expect(echoed).toEqual({ text: "Hi", by: "local", at: expect.any(String), tags: [expect.any(String)] })
     expect(await client.notes.ping()).toBe("pong")
-    expect(requests[0]?.url).toBe("https://app.test/api/apps/notes/echo")
+    expect(requests[0]?.url).toBe("https://app.test/api/apps/notes/echoes")
     expect(requests[0]?.headers.get("content-type")).toBe("application/json")
     expect(await requests[1]?.text()).toBe("")
     expect(await client.$call("notes", "ping")).toBe("pong")
@@ -76,30 +85,28 @@ describe("createBetterAppsClient", () => {
 
   it("throws the server's code, status and issues", async () => {
     const { app, fetch } = setup()
-    const client = createBetterAppsClient<typeof app>({ baseURL: "https://app.test", fetch })
+    const client = createBetterAppsClient<typeof app>({ baseURL: "https://app.test", fetch, http })
     await expect(client.notes.refuse()).rejects.toMatchObject({ code: "FORBIDDEN", status: 403, message: "Not yours." })
     const invalid = await client.notes.echo({ text: 5 } as never).catch((error: unknown) => error)
     expect(invalid).toBeInstanceOf(BetterAppsClientError)
     expect(invalid).toMatchObject({ code: "INVALID_INPUT", issues: [{ message: "Text is required.", path: ["text"] }] })
-    const hidden = client as unknown as { notes: { purge(): Promise<unknown> } }
-    await expect(hidden.notes.purge()).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 })
   })
 
   it("reports network failures and answers that aren't JSON", async () => {
-    const down = createBetterAppsClient({ fetch: () => Promise.reject(new TypeError("offline")) })
+    const down = createBetterAppsClient({ http, fetch: () => Promise.reject(new TypeError("offline")) })
     await expect(down.$call("notes", "ping")).rejects.toMatchObject({ code: "NETWORK_ERROR", status: 0 })
     const html = (status: number) => () => Promise.resolve(new Response("<html>", { status }))
-    await expect(createBetterAppsClient({ fetch: html(502) }).$call("a", "b")).rejects.toMatchObject({
+    await expect(createBetterAppsClient({ http, fetch: html(502) }).$call("notes", "ping")).rejects.toMatchObject({
       code: "INTERNAL_ERROR",
       status: 502,
       message: "The server answered 502."
     })
-    await expect(createBetterAppsClient({ fetch: html(200) }).$call("a", "b")).rejects.toMatchObject({
+    await expect(createBetterAppsClient({ http, fetch: html(200) }).$call("notes", "ping")).rejects.toMatchObject({
       code: "INTERNAL_ERROR",
       message: "The server's answer isn't JSON."
     })
-    const empty = createBetterAppsClient({ fetch: () => Promise.resolve(new Response(null, { status: 204 })) })
-    expect(await empty.$call("a", "b")).toBeNull()
+    const empty = createBetterAppsClient({ http, fetch: () => Promise.resolve(new Response(null, { status: 204 })) })
+    expect(await empty.$call("notes", "ping")).toBeNull()
   })
 
   it("sends headers and cookies as configured, to the configured path", async () => {
@@ -110,16 +117,17 @@ describe("createBetterAppsClient", () => {
     }
     const client = createBetterAppsClient({
       basePath: "/rpc/",
+      http,
       fetch,
       headers: async () => ({ authorization: "Bearer t" }),
       credentials: "include"
     })
-    await client.$call("feature one", "do/it", { a: 1 })
-    expect(seen[0]?.url).toBe("/rpc/feature%20one/do%2Fit")
+    await client.$call("notes", "echo", { a: 1 })
+    expect(seen[0]?.url).toBe("/rpc/notes/echoes")
     expect(new Headers(seen[0]?.init.headers).get("authorization")).toBe("Bearer t")
     expect(seen[0]?.init).toMatchObject({ method: "POST", credentials: "include", body: '{"a":1}' })
-    await createBetterAppsClient({ basePath: "/", fetch, headers: { "x-a": "b" } }).$call("f", "a")
-    expect(seen[1]?.url).toBe("/f/a")
+    await createBetterAppsClient({ basePath: "/", http, fetch, headers: { "x-a": "b" } }).$call("notes", "ping")
+    expect(seen[1]?.url).toBe("/notes/ping")
     expect(seen[1]?.init.credentials).toBe("same-origin")
   })
 
@@ -127,6 +135,7 @@ describe("createBetterAppsClient", () => {
     const { app, fetch } = setup()
     let token = (_value: string) => undefined as void
     const client = createBetterAppsClient<typeof app>({
+      http,
       fetch,
       headers: () =>
         new Promise<Record<string, string>>((resolve) => (token = (value) => resolve({ authorization: value })))
@@ -146,6 +155,7 @@ describe("createBetterAppsClient", () => {
       Promise.resolve(Response.json(null))
     )
     const client = createBetterAppsClient({
+      http,
       fetch,
       headers: () => new Promise<Record<string, string>>(() => undefined)
     })
@@ -164,6 +174,7 @@ describe("createBetterAppsClient", () => {
     )
     let fail = (_error: Error) => undefined as void
     const client = createBetterAppsClient({
+      http,
       fetch,
       headers: () => new Promise<Record<string, string>>((_, reject) => (fail = reject))
     })
@@ -180,13 +191,14 @@ describe("createBetterAppsClient", () => {
 
   it("stops waiting on a fetch or a body that never finishes once the call is cancelled", async () => {
     const controller = new AbortController()
-    const never = createBetterAppsClient({ fetch: () => new Promise<Response>(() => undefined) })
+    const never = createBetterAppsClient({ http, fetch: () => new Promise<Response>(() => undefined) })
     const waiting = never.$call("notes", "ping", undefined, { signal: controller.signal })
     controller.abort()
     await expect(waiting).rejects.toMatchObject({ code: "ABORTED" })
 
     const later = new AbortController()
     const stalled = createBetterAppsClient({
+      http,
       fetch: () => Promise.resolve(new Response(new ReadableStream({ pull: () => new Promise<void>(() => undefined) })))
     })
     const reading = stalled.$call("notes", "ping", undefined, { signal: later.signal })
@@ -198,6 +210,7 @@ describe("createBetterAppsClient", () => {
   it("handles a fetch that rejects after cancelling its own call", async () => {
     const controller = new AbortController()
     const client = createBetterAppsClient({
+      http,
       fetch: () => {
         controller.abort()
         return Promise.reject(new TypeError("Aborted by the fetch"))
@@ -212,6 +225,7 @@ describe("createBetterAppsClient", () => {
   it("rejects a call cancelled under way, whether or not its fetch stops", async () => {
     const controller = new AbortController()
     const stops = createBetterAppsClient({
+      http,
       fetch: (_, init) =>
         new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)))
     })
@@ -222,6 +236,7 @@ describe("createBetterAppsClient", () => {
     const { fetch } = setup()
     const later = new AbortController()
     const ignores = createBetterAppsClient({
+      http,
       baseURL: "https://app.test",
       fetch: async (url, init) => {
         later.abort()

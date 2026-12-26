@@ -17,6 +17,7 @@ const notes = defineFeature({
   id: "notes",
   schema: { note: { fields: { text: { type: "string" }, authorId: { type: "string", required: false } } } },
   events: { "note.added": defineEvent<{ noteId: string }>() },
+  http: { add: { method: "POST", path: "/" } },
   actions: {
     add: defineAction({
       input: z.object({ text: z.string().min(1) }),
@@ -68,7 +69,7 @@ Run `better-apps generate` from `@better-apps/cli` to write the schema file that
   Auth, so Better Apps doesn't depend on it.
 - `actions` are server functions, declared with `defineAction`. An optional Standard Schema, such as a zod, Valibot or
   ArkType schema, checks the input. `serverOnly` actions are only reachable through `app.api`.
-- `http` gives actions a method and path of their own, such as `GET /events/:eventId`. See
+- `http` gives each action that browsers can call its method and path, such as `GET /events/:eventId`. See
   [RESTful calls](#restful-calls).
 - `events` declares the events it emits, with `defineEvent`. `on` handles other features' events, keyed by the emitting
   feature's id and the event type, so features never import each other.
@@ -228,9 +229,9 @@ unchecked. Optional `listMembers({ orgId, role, limit })` lists an organization'
 
 ## HTTP
 
-`app.handler` answers `POST {basePath}/{feature}/{action}` with the input as a JSON body and the output as JSON, unless
-the feature gives the action [a method and path of its own](#restful-calls). It also serves the features'
-[routes](#routes). The base path is `/api/apps` unless you set `basePath`. It works on any runtime with the Fetch API.
+`app.handler` answers the features' actions as JSON, each at [its own method and path](#restful-calls) below
+`{basePath}/{feature}`. It also serves the features' [routes](#routes). The base path is `/api/apps` unless you set
+`basePath`. It works on any runtime with the Fetch API.
 
 - Other methods get 405 with `Allow`, bodies that aren't `application/json` get 415, so cross-site forms can't call
   actions, and bodies over `maxBodySize` (1 MiB by default) get 413.
@@ -242,8 +243,8 @@ the feature gives the action [a method and path of its own](#restful-calls). It 
 
 ### RESTful calls
 
-A feature's `http` lists the method and path of its calls. Keep it in a module without server code, since the browser's
-[client](#client) takes the same list:
+A feature's `http` lists the method and path of every action that isn't `serverOnly`. Keep it in a module without server
+code, since the browser's [client](#client) takes the same list:
 
 ```ts
 // events/http.ts
@@ -278,10 +279,9 @@ export const events = defineFeature({ id: "events", http: eventsHttp, actions: {
   address in `Location`. A call that returns nothing answers 204.
 - A `GET` also answers `HEAD`. Only use it for a call that changes nothing, since a browser sends one from any link.
 - Every answer has `Cache-Control: private, no-store`, so no cache gives one person's answer to another.
-- An action the list leaves out keeps its `POST {basePath}/{feature}/{action}`.
 - `app.api` and the client call the action by its name, whatever its address.
-- Creating the app fails for two actions with the same method and path, a list that names an action browsers can't call,
-  a field in two places, and a `created` where no `GET` answers.
+- Creating the app fails for an action without an address, two actions with the same method and path, a list that names
+  an action browsers can't call, a field in two places, and a `created` where no `GET` answers.
 
 ### Describing calls
 
@@ -377,21 +377,23 @@ app's type for typed calls; the import is type-only.
 
 ```ts
 import { createBetterAppsClient } from "better-apps/client"
+import { eventsHttp } from "./events/http"
 import type { app } from "./server/app"
 
-const client = createBetterAppsClient<typeof app>()
-await client.notes.add({ text: "Hi" })
+const client = createBetterAppsClient<typeof app>({ http: { events: eventsHttp } })
+await client.events.cancel({ eventId: "e1" })
 ```
 
-- **A feature with [RESTful calls](#restful-calls) needs its list here too**, since the app's type can't tell the client
-  what the paths are: `createBetterAppsClient<typeof app>({ http: { events: eventsHttp } })`. TypeScript asks for it
-  when it's missing. Input an address can't carry, such as an empty id, is refused as `INVALID_INPUT` before it's sent.
+- **`http` has the [list of calls](#restful-calls) of each feature**, since the app's type can't tell the client what
+  the paths are. TypeScript asks for a list that's missing. Without type checks, the first call to that feature throws
+  an error that names it. Input an address can't carry, such as an empty id, is refused as `INVALID_INPUT` before it's
+  sent.
 - Server-only actions are left out of the client's types, and `app.handler` answers them with 404.
 - Outputs arrive as JSON, so dates are ISO strings, and the types say so. Feature clients, such as comments', turn the
   dates they know back into `Date`s.
 - A failed call throws a `BetterAppsClientError` with the server's `code`, `status` and `issues`, or `NETWORK_ERROR`
   when the server can't be reached.
-- Each call takes a `signal` as its last argument, such as `client.notes.add(input, { signal })`. A cancelled call
+- Each call takes a `signal` as its last argument, such as `client.events.list(input, { signal })`. A cancelled call
   throws `ABORTED`. One cancelled while `headers` resolve is never sent, so a sign-out can stop calls that would
   otherwise go out with the next person's token.
 - `baseURL`, `basePath`, `headers`, `credentials` and `fetch` change how calls are sent. Tests can pass a `fetch` that

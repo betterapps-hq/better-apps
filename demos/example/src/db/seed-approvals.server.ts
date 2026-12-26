@@ -9,18 +9,18 @@ import { findDemoPeople, type Person } from "./demo-people.server"
 interface SeedApproval {
   invoiceId: string
   /** What Grace says once Alan has asked. */
-  answer: "approve" | "requestChanges"
+  decision: "approve" | "changes"
   /** Why, which becomes a comment for the team. */
   note?: string
 }
 
 const approvals: SeedApproval[] = [
   // Over the owner's limit, so it now waits on Ada.
-  { invoiceId: "inv-1014", answer: "approve" },
+  { invoiceId: "inv-1014", decision: "approve" },
   // Back with Alan.
   {
     invoiceId: "inv-1005",
-    answer: "requestChanges",
+    decision: "changes",
     note: "The quote has 10 product photos, and this bills 12. Which is right?"
   }
 ]
@@ -36,15 +36,15 @@ export async function seedApprovals(app: typeof App) {
     return
   }
   const as = (person: Person) => ({ actor: { userId: people[person], orgId: null, roles: [] } })
-  for (const { invoiceId, answer, note } of approvals) {
+  for (const { invoiceId, decision, note } of approvals) {
     // Someone may have sent it already.
     if (!(await isDraft(invoiceId))) {
       continue
     }
     const { run } = await app.api.workflows.start(approvalOf(invoiceId), as("alan"))
     if (run?.step) {
-      await app.api.workflows[answer](
-        { stepId: run.step.id, note },
+      await app.api.workflows.respond(
+        { stepId: run.step.id, decision, note },
         // Her reason is posted by code that waits for the app to start, so starting can't wait for it.
         { ...as("grace"), waitUntil: () => undefined }
       )

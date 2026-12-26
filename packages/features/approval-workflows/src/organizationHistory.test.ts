@@ -16,7 +16,7 @@ async function twoDays() {
   await api.start({ ...design, subjectId: "globex-site" }, as("gus"))
   await after(day)
   await api.start({ ...design, subjectId: "acme-shop" }, as("dana"))
-  await api.approve({ stepId: stepOf(first), note: "Clear." }, as("lea"))
+  await api.respond({ decision: "approve", stepId: stepOf(first), note: "Clear." }, as("lea"))
   return app
 }
 
@@ -39,7 +39,7 @@ describe("organizationHistory", () => {
   })
 
   it("takes times, from the first and up to the second", async () => {
-    const { api, as, post, identity } = await twoDays()
+    const { api, as } = await twoDays()
     const start = new Date(Date.now() - day * 1000)
     const between = async (from: Date | undefined, to: Date | undefined) =>
       seen(await api.organizationHistory({ from, to }, as("ada"))).length
@@ -47,9 +47,20 @@ describe("organizationHistory", () => {
     expect(await between(undefined, new Date())).toBe(2)
     expect(await between(start, new Date(start.getTime() + 1))).toBe(2)
     expect(await between(new Date(start.getTime() + hour * 1000), new Date())).toBe(0)
-    // A browser sends them as strings.
-    const response = await post("organizationHistory", { from: new Date().toISOString() }, identity.headers("ada"))
-    expect(((await response.json()) as { entries: unknown[] }).entries).toHaveLength(5)
+  })
+
+  it("takes them over HTTP as ISO text with an offset, and nothing else", async () => {
+    const { send, identity } = await twoDays()
+    const read = async (from: string) =>
+      send(`GET /history?${new URLSearchParams({ from })}`, undefined, identity.headers("ada"))
+    for (const from of ["2026-03-03T09:00:00.000Z", "2026-03-03T10:00:00+01:00"]) {
+      const response = await read(from)
+      expect(((await response.json()) as OrganizationHistoryPage).entries).toHaveLength(5)
+    }
+    for (const from of ["2026-03-03", "2026-03-03T09:00:00", "1772528400000", "yesterday"]) {
+      const response = await read(from)
+      expect([response.status, await response.json()]).toMatchObject([400, { error: { code: "INVALID_INPUT" } }])
+    }
   })
 
   it("comes in pages that leave nothing out, whatever shares a time", async () => {
@@ -70,7 +81,11 @@ describe("organizationHistory", () => {
   it("is for that organization's admins, and server code that names it", async () => {
     const { api, as } = await twoDays()
     expect(await refusal(api.organizationHistory(undefined, as("dana")))).toMatchObject({ code: "FORBIDDEN" })
-    expect(await refusal(api.organizationHistory({ orgId: "acme" }, as("gus")))).toMatchObject({ code: "FORBIDDEN" })
+    // Only server code can name one.
+    for (const orgId of ["acme", "globex"]) {
+      const named = api.organizationHistory({ orgId }, as("gus"))
+      expect(await refusal(named)).toMatchObject({ code: "INVALID_INPUT" })
+    }
     expect(await refusal(api.organizationHistory(undefined, { actor: null }))).toMatchObject({
       code: "UNAUTHENTICATED"
     })
@@ -85,9 +100,9 @@ describe("organizationHistory", () => {
     const vote = { subjectType: "application", subjectId: "hoa-fence", flow: "structure-application" } as const
     const { api, as } = setup(flows)
     const started = await api.start(vote, as("amy"))
-    const next = await api.approve({ stepId: stepOf(started) }, as("stan"))
+    const next = await api.respond({ decision: "approve", stepId: stepOf(started) }, as("stan"))
     for (const voter of ["cal", "cam", "cat"] as const) {
-      await api.approve({ stepId: stepOf(next) }, as(voter))
+      await api.respond({ decision: "approve", stepId: stepOf(next) }, as(voter))
     }
     const first = await api.organizationHistory({ limit: 2 }, as("stan"))
     expect(first.entries).toHaveLength(2)

@@ -1,7 +1,7 @@
 import type { DatabaseAdapter, Identity } from "better-apps"
 import { checkFlow, type FlowProblem } from "./checkFlow.js"
 import { rulesFor, stepsOf, type Config, type StartableFlow } from "./config.js"
-import { refuseInput } from "./errors.js"
+import { WorkflowsError, refuseInput } from "./errors.js"
 import { countOf, keyOf } from "./flow.js"
 import { asSaved, jsonBytes } from "./json.js"
 import { limits } from "./limits.js"
@@ -14,14 +14,25 @@ type FlowName = { subjectType: string; flow: string }
 const unknownFlow = ({ subjectType, flow }: FlowName) =>
   refuseInput(`The "${subjectType}" subject type has no "${flow}" flow.`)
 
+/** Where a type of record gets a flow: the app's code, its organization if that has made one, or nowhere. */
+export function sourceOf(config: Config, { subjectType, flow }: FlowName): "code" | "organization" | null {
+  const { flows, orgFlows } = rulesFor(config, subjectType)
+  if (config.flows.has(flow)) {
+    return flows?.includes(flow) ? "code" : null
+  }
+  return orgFlows ? "organization" : null
+}
+
+/** Refuses a flow that a type of record can't have. One its organization just hasn't made can still come. */
+export function requirePossible(config: Config, name: FlowName): void {
+  if (sourceOf(config, name) === null) {
+    throw new WorkflowsError("NOT_FOUND", `The "${name.subjectType}" subject type has no "${name.flow}" flow.`)
+  }
+}
+
 /** The flow in code that a record can use, or `null` when it could only be its organization's. */
 export function findFlowInCode(config: Config, name: FlowName): StartableFlow | null {
-  const { flows, orgFlows } = rulesFor(config, name.subjectType)
-  const inCode = config.flows.get(name.flow)
-  if (inCode) {
-    return flows?.includes(name.flow) ? inCode : unknownFlow(name)
-  }
-  return orgFlows ? null : unknownFlow(name)
+  return sourceOf(config, name) === null ? unknownFlow(name) : (config.flows.get(name.flow) ?? null)
 }
 
 /** The requirements that count everyone with a role, when the identity provider can't say who that is. */
@@ -125,14 +136,8 @@ export async function canUseFlows(
   { db, identity }: Reader,
   uses: readonly (FlowName & { orgId: string })[]
 ): Promise<boolean[]> {
-  const places = uses.map(({ subjectType, flow }) => {
-    const { flows, orgFlows } = rulesFor(config, subjectType)
-    if (config.flows.has(flow)) {
-      return flows?.includes(flow) ? "code" : "none"
-    }
-    return orgFlows ? "organization" : "none"
-  })
-  const stored = uses.filter((_, index) => places[index] === "organization")
+  const sources = uses.map((use) => sourceOf(config, use))
+  const stored = uses.filter((_, index) => sources[index] === "organization")
   const found = await Promise.all(
     [...new Set(stored.map(({ orgId }) => orgId))].map(async (orgId) =>
       findIn<FlowRow>(
@@ -147,8 +152,8 @@ export async function canUseFlows(
   const usable = found.flat().filter((row) => row.enabled && problemsOf(config, identity, row).length === 0)
   return uses.map(
     ({ orgId, subjectType, flow }, index) =>
-      places[index] === "code" ||
-      (places[index] === "organization" &&
+      sources[index] === "code" ||
+      (sources[index] === "organization" &&
         usable.some((row) => row.orgId === orgId && row.key === flow && row.subjectTypes.includes(subjectType)))
   )
 }

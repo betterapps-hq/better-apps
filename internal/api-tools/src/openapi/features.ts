@@ -1,3 +1,4 @@
+import { workflows, WorkflowsError, type WorkflowsFeature } from "@better-apps/approval-workflows"
 import { attachments, AttachmentsError, type AttachmentsFeature, type StorageAdapter } from "@better-apps/attachments"
 import { comments, CommentsError, type CommentsFeature } from "@better-apps/comments"
 import { domains, DomainsError, type DomainsFeature } from "@better-apps/domains"
@@ -22,6 +23,13 @@ const rooms: PresenceAdapter = {
  * what any app can have.
  */
 export const features = {
+  "@better-apps/approval-workflows": {
+    feature: workflows({
+      flows: { flow: { name: "Flow", steps: [{ key: "step", requires: [{ starter: true }] }] } },
+      subjects: { record: { flows: ["flow"] } }
+    }) as WorkflowsFeature,
+    error: WorkflowsError
+  },
   "@better-apps/attachments": {
     feature: attachments({ storage: {} as StorageAdapter, subjects: { record: {} } }) as AttachmentsFeature,
     error: AttachmentsError
@@ -49,9 +57,6 @@ export const features = {
     error: ShortLinksError
   }
 }
-
-/** The features whose calls have no addresses of their own yet, so they have no spec. */
-export const waiting = ["@better-apps/approval-workflows"]
 
 /** Packages next to the features that answer no requests. */
 export const withoutCalls = ["@better-apps/anchors"]
