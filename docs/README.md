@@ -5,7 +5,7 @@
 - [Forked Better Auth source in the Drizzle adapter](../packages/adapters/database-drizzle/docs/fork.md)
 - [Visitors and shared access: users, named people and guests, and what's shared with them](../packages/core/better-apps/docs/visitors.md)
 - [Short links spec, with links and their own codes on organizations' domains](../packages/features/short-links/docs/spec.md)
-- [Public API reports](../api-reports/README.md)
+- [Public API reports, and an OpenAPI spec of each feature's calls](../api-reports/README.md)
 - [Releases](releases.md)
 - [Deploying on Void](deploy-plan.md)
 - [Approval flows: steps, who they ask, votes and where they lead](../packages/features/approval-workflows/docs/flows.md)

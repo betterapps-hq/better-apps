@@ -29,6 +29,7 @@ export default defineConfig({
       "**/node_modules/**",
       "pnpm-lock.yaml",
       "api-reports/*.api.md",
+      "api-reports/*.openapi.json",
       "**/src/vendor/**",
       "**/routeTree.gen.ts",
       "**/.astro/**"

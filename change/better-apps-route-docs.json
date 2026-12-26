@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Routes can say what they take and answer in `docs`, and a `PUT` or `PATCH` can leave out an empty body",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

@@ -1,6 +1,7 @@
 import type { DatabaseAdapter } from "./database.js"
 import type { EmitOptions } from "./events.js"
 import type { Actor, Identity } from "./identity.js"
+import type { StandardSchemaV1 } from "./standard-schema.js"
 import type { Subjects } from "./subjects.js"
 
 /** The methods a route answers. `GET` routes also answer `HEAD`. */
@@ -35,6 +36,46 @@ export interface RouteContext {
   emit(type: string, data: unknown, options?: EmitOptions): void
 }
 
+/** A field of a route's query, or one of its headers, for its documentation. */
+export interface RouteField {
+  description: string
+  /** Whether the route needs it. */
+  required?: boolean | undefined
+  /** What it can be. The default is any text. */
+  schema?: StandardSchemaV1 | undefined
+}
+
+/** A body a route takes or answers with, for its documentation. */
+export interface RouteBody {
+  /** Its media type, such as `application/json`. */
+  type: string
+  description?: string | undefined
+  /** What it can be, when it's JSON. */
+  schema?: StandardSchemaV1 | undefined
+}
+
+/** One of a route's answers, for its documentation. */
+export interface RouteAnswer {
+  description: string
+  /** What each header it sends is for, by name. */
+  headers?: Readonly<Record<string, string>> | undefined
+  body?: RouteBody | undefined
+}
+
+/**
+ * What a route takes and answers, for its OpenAPI spec. It documents the handler and checks nothing, since the handler
+ * reads the request by itself. What the route is for, and the errors it throws, go in its doc comment.
+ */
+export interface RouteDocs {
+  query?: Readonly<Record<string, RouteField>> | undefined
+  headers?: Readonly<Record<string, RouteField>> | undefined
+  /** What the token is, for a route that needs an `Authorization: Bearer` header. */
+  bearer?: string | undefined
+  body?: RouteBody | undefined
+  /** Its answers besides errors, by status. */
+  answers: Readonly<Record<number, RouteAnswer>>
+}
+
 /**
  * A public page or endpoint a feature serves besides its actions, such as a short link's redirect or a file upload. Its
  * handler gets the request as it arrived, body unread, and its response goes out as it is.
@@ -47,6 +88,7 @@ export interface RouteDefinition {
    */
   path: string
   method: RouteMethod
+  docs?: RouteDocs | undefined
   handler(context: RouteContext): Response | Promise<Response>
 }
 
