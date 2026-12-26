@@ -37,6 +37,24 @@ function requireOpen(loaded: BookedEvent, now: Date): void {
 const isHeldFor = ({ isInvited }: BookingRow, { status }: Pick<AttendeeRow | BookingRow, "status">) =>
   !isInvited && status === "offered"
 
+/**
+ * Whether someone who had a place held for them on a date gave this answer to that already. Nothing is held once they
+ * did, so without this the same answer sent again would be refused.
+ */
+function hasSaid({ by }: Draft, booking: BookingRow, { event, place }: BookedEvent, asked: Answered): boolean {
+  const { answer: said, comment = null, proposedTime, timeZone = booking.timeZone } = asked
+  if (booking.isInvited || place.waitNumber === null || proposedTime) {
+    return false
+  }
+  if (said === "no") {
+    const isTheirs = place.endedBy === by.changedBy && place.endedById === by.userId
+    return place.status === "cancelled" && isTheirs && place.reason === comment
+  }
+  const hasPlace = event.status === "scheduled" && (place.status === "confirmed" || place.status === "pending")
+  const isSame = place.answer === said && place.comment === comment && timeZone === booking.timeZone
+  return hasPlace && isSame && place.answeredAt !== null
+}
+
 /** Refuses anything but a yes or a no from someone who has a place held for them. */
 function requireYesOrNo({ answer: said, proposedTime }: Answered): void {
   if (said === "maybe") {
@@ -279,6 +297,9 @@ export async function answerBookingEvent(
     by: byForDate(engine),
     work: async (draft, opened, input) => {
       const { loaded } = dateIn(opened, input.eventId)
+      if (hasSaid(draft, opened.booking, loaded, input)) {
+        return
+      }
       requireOpen(loaded, engine.now)
       const inSeries = wholeSeriesOf(opened)
       await (inSeries ? answerOneDate(draft, opened, inSeries, loaded, input) : answer(draft, opened, [loaded], input))
@@ -302,6 +323,9 @@ export async function answerInvitation(
       // In a series as a whole their booking says what they have, and not a date that started before they had it.
       const has = inSeries ? [booking] : events.map(({ place }) => place)
       const isOffered = has.some((one) => isHeldFor(booking, one))
+      if (!isOffered && events.some((loaded) => hasSaid(draft, booking, loaded, input))) {
+        return
+      }
       if (!booking.isInvited && !isOffered) {
         const hadOne = has.some(({ endedBy }) => endedBy === "notConfirmed")
         refuse(
