@@ -44,7 +44,7 @@
         "tags": [
           "Event types"
         ],
-        "summary": "Lists the event types someone can see, the oldest first. Archived ones are left out, unless it asks for those.",
+        "summary": "Lists the event types someone can see, the oldest first, each with what they can do with it. Archived ones are left out, unless it asks for those.",
         "parameters": [
           {
             "name": "cursor",
@@ -5556,7 +5556,7 @@
           "Bookings"
         ],
         "summary": "Says whether they're coming on one date.",
-        "description": "Someone who was invited can answer `yes`, `no` or `maybe`, and propose another time. Someone who booked can only say `yes`, which keeps the time when a host asked for another. To give it up, they use `cancelBookingEvent`. In a series that's booked as a whole, anyone with a place can give any answer for one date, and keeps their place in the series. For a place that's held from the waitlist, `yes` takes it and `no` gives it up.",
+        "description": "Someone who was invited can answer `yes`, `no` or `maybe`, and propose another time. Someone who booked can only say `yes`, which keeps the time when a host asked for another. To give it up, they use `cancelBookingEvent`. In a series that's booked as a whole, anyone with a place can give any answer for one date, and keeps their place in the series. For a place that's held from the waitlist, `yes` takes it and `no` gives it up. Sending the same answer and `comment` again changes nothing.",
         "parameters": [
           {
             "name": "bookingId",
@@ -5708,7 +5708,7 @@
           "Bookings"
         ],
         "summary": "Answers an invitation, or the offer of a place from the waitlist, for every date ahead that it's about.",
-        "description": "For a place that's held from the waitlist, `yes` takes it and `no` gives it up. Only someone who was invited can answer `maybe`. A `proposedTime` only goes with an invitation that has one date left. For one of several, use `answerBookingEvent`.",
+        "description": "For a place that's held from the waitlist, `yes` takes it and `no` gives it up. Only someone who was invited can answer `maybe`. A `proposedTime` only goes with an invitation that has one date left. For one of several, use `answerBookingEvent`. Sending the same answer and `comment` again changes nothing.",
         "parameters": [
           {
             "name": "bookingId",

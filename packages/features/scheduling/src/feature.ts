@@ -105,7 +105,8 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
     },
     actions: {
       /**
-       * Lists the event types someone can see, the oldest first. Archived ones are left out, unless it asks for those.
+       * Lists the event types someone can see, the oldest first, each with what they can do with it. Archived ones are
+       * left out, unless it asks for those.
        */
       listEventTypes: action("listEventTypes", inputs.listEventTypes, listEventTypes),
       /**
@@ -444,7 +445,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * only say `yes`, which keeps the time when a host asked for another. To give it up, they use
        * `cancelBookingEvent`. In a series that's booked as a whole, anyone with a place can give any answer for one
        * date, and keeps their place in the series. For a place that's held from the waitlist, `yes` takes it and `no`
-       * gives it up.
+       * gives it up. Sending the same answer and `comment` again changes nothing.
        * @throws FORBIDDEN Only whoever the booking is for can answer.
        * @throws NOT_FOUND The booking or the date doesn't exist, or the caller can't see it. Someone who isn't signed
        * in needs its `Booking-Key`.
@@ -460,7 +461,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        *
        * For a place that's held from the waitlist, `yes` takes it and `no` gives it up. Only someone who was invited
        * can answer `maybe`. A `proposedTime` only goes with an invitation that has one date left. For one of several,
-       * use `answerBookingEvent`.
+       * use `answerBookingEvent`. Sending the same answer and `comment` again changes nothing.
        * @throws FORBIDDEN Only whoever the booking is for can answer.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it. Someone who isn't signed in needs its
        * `Booking-Key`.
