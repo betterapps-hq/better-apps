@@ -31,12 +31,16 @@ import { setTimer } from "./timers.js"
 import { toEvent } from "./views.js"
 import { givePlaces } from "./waitlist.js"
 
+/** Whether a booking is for the caller, and not for someone that a host or the app's hook named. */
+const isForCaller = ({ trusted }: Engine, { person }: Pick<BookInput, "person">): boolean =>
+  person === undefined && !trusted
+
 /** Reads the places that whoever a booking is for has in some events, by their account or their address. */
 export const readOwnOf = (
   engine: Engine,
-  { person }: Pick<BookInput, "person">,
+  input: Pick<BookInput, "person">,
   { userId, orgId }: { userId: string | null; orgId: string }
-): ReadOwn => (person !== undefined || engine.trusted ? placesOfOne(engine, userId) : ownPlacesIn(engine, orgId))
+): ReadOwn => (isForCaller(engine, input) ? ownPlacesIn(engine, orgId) : placesOfOne(engine, userId))
 
 /** What booking says for someone who was asked to come. */
 const plainYes = { answer: "yes", comment: null, proposedStartTime: null, proposedEndTime: null } as const
@@ -178,8 +182,9 @@ export async function joinEvent(
   const readOwn = readOwnOf(engine, input, { userId, orgId })
 
   let isRetry = false
-  // It was just read for the caller, so the first try goes by that. When something changed since, it isn't saved.
-  let first = isForPerson || engine.trusted ? null : opened.loaded
+  // It was just read with the caller's own place, so the first try goes by that when it's for them. When something
+  // changed since, it isn't saved.
+  let first = isForCaller(engine, input) ? opened.loaded : null
   // Very many people can sign up at the same moment, so each try reads as little as it can.
   return makeChange(
     engine,
