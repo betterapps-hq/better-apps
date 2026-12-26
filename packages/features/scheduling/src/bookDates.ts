@@ -36,7 +36,7 @@ import { findShared, hasSame, isInWindow, isStillWanted, roomIn, type Shared } f
 import { addSeries, planSeries } from "./series.js"
 import { overlapsOfResources } from "./settleResources.js"
 import {
-  fewHosts,
+  likelyHosts,
   notAmong,
   patientLooks,
   placeOthers,
@@ -164,9 +164,8 @@ async function readOutlook(
   const first = slot.startTime.getTime()
   const length = row.settings.durationMinutes * minute
   const time = { start: first, end: first + length }
-  const hosts = await readHostDays(engine, { orgId: row.orgId, hosts: await readHosts(engine, [row.id]) }, time, {
-    draft
-  })
+  const hosting = { orgId: row.orgId, hosts: opened.hosts, readAgain: async () => readHosts(engine, [row.id]) }
+  const hosts = await readHostDays(engine, hosting, time, { draft })
   const everyone = teamOf(row.settings.availabilityMethod, hosts)
   const team = hostId === undefined ? everyone : withHost(everyone, hostId)
   const zoneOf = ({ schedule }: PickedHost) => schedule?.timeZone ?? wanted.booker.timeZone ?? "UTC"
@@ -532,7 +531,7 @@ async function makeDates(draft: Draft, slot: WantedSlot, { hosts, timeZone, date
     { hostIds: hosts.map(({ userId }) => userId), resourceIds: slot.resourceIds }
   )
   logSeries(draft, made.loaded.series, "created")
-  giveTurns(draft, hosts)
+  giveTurns(draft, made.dates, hosts)
   return made.dates
 }
 
@@ -559,11 +558,8 @@ export async function bookDates(
         return { loaded: again, overlaps: [] }
       }
       requireOpen(opened, slot.startTime, engine.now)
-      const hosting = opened.hosts.map(({ userId }) => userId)
-      await readNumbers(
-        draft,
-        [wanted.booker.userId, ...others, ...(hosting.length <= fewHosts ? hosting : [])].filter(isPresent)
-      )
+      const hosting = likelyHosts(opened, slot.hostId)
+      await readNumbers(draft, [wanted.booker.userId, ...others, ...hosting].filter(isPresent))
       const { plan, joined } = await settle(draft, slot, datesIn, rush)
       const made = new Map((await makeDates(draft, slot, plan)).map((one) => [one.event.startTime.getTime(), one]))
       const kept = plan.dates.filter(({ refusal }) => refusal === null)

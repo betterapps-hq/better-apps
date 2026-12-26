@@ -12,7 +12,7 @@ import type {
 import type { Config } from "./config.js"
 import { notFound, SchedulingError, type Thing } from "./errors.js"
 import { pagesOf } from "./pagesOf.js"
-import type { ScheduleRow } from "./schema.js"
+import { scheduleModel, type ScheduleRow } from "./schema.js"
 
 export type Context = ActionContext<unknown>
 
@@ -33,10 +33,69 @@ export type Engine = {
   trusted: boolean
   /** Whether it handles an event, so that what's due later is sent after the change is saved. */
   isDelivery: boolean
-  /** The caller's address, when their provider has checked it. */
-  verifiedEmail: () => Promise<string | null>
-  /** Who was looked up already, by their id. A call shows everyone the same way throughout. */
-  people: Map<string, { user: IdentityUser | undefined; schedule: ScheduleRow | undefined }>
+  /** What was looked up already. */
+  known: Known
+}
+
+/** What was looked up of some things, by their ids. Each is looked up once, also when several ask at the same time. */
+type Lookup<Value> = Map<string, Promise<Value | undefined>>
+
+/** What a call looked up already of the people in it. So each part of it can ask for what it needs. */
+export type Known = {
+  users: Lookup<IdentityUser>
+  schedules: Lookup<ScheduleRow[]>
+  /** Who belongs to an organization, by its id. */
+  members: Map<string, Lookup<true>>
+}
+
+export const nothingKnown = (): Known => ({ users: new Map(), schedules: new Map(), members: new Map() })
+
+/** Forgets what decides a change, for when it's worked out again. Everyone's name can stay as it was. */
+export function lookAgain({ known }: Pick<Engine, "known">): void {
+  known.schedules.clear()
+  known.members.clear()
+}
+
+/** Looks some things up by their ids, besides the ones that are known already. */
+async function lookUp<Value>(
+  known: Lookup<Value>,
+  ids: Iterable<string>,
+  read: (missing: string[]) => Promise<ReadonlyMap<string, Value>>
+): Promise<Map<string, Value>> {
+  const all = unique(ids)
+  const missing = all.filter((id) => !known.has(id))
+  if (missing.length > 0) {
+    const reading = read(missing)
+    missing.forEach((id) =>
+      known.set(
+        id,
+        reading.then((found) => found.get(id))
+      )
+    )
+  }
+  const found = await Promise.all(all.map(async (id) => [id, await known.get(id)] as const))
+  return new Map(found.flatMap(([id, value]) => (value === undefined ? [] : [[id, value]])))
+}
+
+/** Looks up what an app's identity provider says of some people. */
+export async function readUsers(
+  { identity, known }: Pick<Engine, "identity" | "known">,
+  userIds: Iterable<string>
+): Promise<Map<string, IdentityUser>> {
+  return lookUp(known.users, userIds, async (missing) => {
+    const users = identity.getUsers ? await identity.getUsers(missing) : []
+    return new Map(users.map((user) => [user.id, user]))
+  })
+}
+
+/** Reads all the schedules of some people. */
+export async function readSchedulesOf(
+  { db, known }: Pick<Engine, "db" | "known">,
+  userIds: Iterable<string>
+): Promise<Map<string, ScheduleRow[]>> {
+  return lookUp(known.schedules, userIds, async (missing) =>
+    groupsOf(await findIn<ScheduleRow>(db, scheduleModel, "userId", missing), ({ userId }) => userId ?? "")
+  )
 }
 
 /** Runs a lookup when it's first needed, and once. */
@@ -46,17 +105,22 @@ export function once<Value>(read: () => Promise<Value>): () => Promise<Value> {
 }
 
 /** The addresses of some accounts that their provider has checked. Anyone can say they have one that it hasn't. */
-export async function readVerifiedEmails(identity: Identity, userIds: readonly string[]): Promise<Map<string, string>> {
-  const users = identity.getUsers && userIds.length > 0 ? await identity.getUsers([...userIds]) : []
+export async function readVerifiedEmails(
+  engine: Pick<Engine, "identity" | "known">,
+  userIds: Iterable<string>
+): Promise<Map<string, string>> {
+  const users = await readUsers(engine, userIds)
   return new Map(
-    users.flatMap(({ id, email, emailVerified }) =>
+    [...users].flatMap(([id, { email, emailVerified }]) =>
       email && emailVerified === true ? [[id, email.toLowerCase()] as const] : []
     )
   )
 }
 
-export async function readVerifiedEmail(identity: Identity, actor: Actor | null): Promise<string | null> {
-  const emails = await readVerifiedEmails(identity, actor && !actor.anonymous ? [actor.userId] : [])
+/** The caller's address, when their provider has checked it. */
+export async function readOwnEmail(engine: Pick<Engine, "identity" | "known" | "actor">): Promise<string | null> {
+  const { actor } = engine
+  const emails = await readVerifiedEmails(engine, actor && !actor.anonymous ? [actor.userId] : [])
   return emails.get(actor?.userId ?? "") ?? null
 }
 
@@ -74,8 +138,7 @@ export function engineOf(config: Config, context: Context): Engine {
     request,
     trusted,
     isDelivery: false,
-    verifiedEmail: once(async () => readVerifiedEmail(identity, actor)),
-    people: new Map()
+    known: nothingKnown()
   }
 }
 
@@ -97,8 +160,7 @@ export function engineFor(config: Config, _event: BetterAppsEvent, context: Even
     request: null,
     trusted: true,
     isDelivery: true,
-    verifiedEmail: async () => null,
-    people: new Map()
+    known: nothingKnown()
   }
 }
 
@@ -179,13 +241,18 @@ export async function findById<Row extends Record<string, unknown>>(
 
 /** Which of these people belong to an organization. Without one, there are no members to check, so they all count. */
 export async function membersAmong(
-  { identity, actor }: Pick<Engine, "identity" | "actor">,
+  { identity, actor, known }: Pick<Engine, "identity" | "actor" | "known">,
   userIds: Iterable<string>,
   orgId: string
 ): Promise<Set<string>> {
   const ids = unique(userIds)
-  const known = ids.filter((id) => orgId === "" || (actor?.userId === id && orgOf(actor) === orgId))
-  const others = ids.filter((id) => !known.includes(id))
-  const actors = others.length > 0 ? await identity.getActorsFor(others, orgId) : []
-  return new Set([...known, ...actors.map(({ userId }) => userId).filter((id) => others.includes(id))])
+  const sure = ids.filter((id) => orgId === "" || (actor?.userId === id && orgOf(actor) === orgId))
+  const others = ids.filter((id) => !sure.includes(id))
+  const inOrg: Lookup<true> = known.members.get(orgId) ?? new Map()
+  known.members.set(orgId, inOrg)
+  const found = await lookUp(inOrg, others, async (missing) => {
+    const actors = await identity.getActorsFor(missing, orgId)
+    return new Map(actors.map(({ userId }) => [userId, true]))
+  })
+  return new Set([...sure, ...found.keys()])
 }

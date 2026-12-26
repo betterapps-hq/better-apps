@@ -1,5 +1,5 @@
 import type { ApiCallOptions } from "better-apps"
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it, vi } from "vite-plus/test"
 import {
   adminSeesAll,
   at,
@@ -16,6 +16,7 @@ import {
   visitor,
   type TestApp
 } from "../test/app.js"
+import { checkEverything } from "../test/check.js"
 import { eventTypeHostModel } from "./schema.js"
 
 stopTheClock()
@@ -147,6 +148,32 @@ describe("hosts who take turns", () => {
     await test.goTo(new Date(Date.now() + 60_000))
     await test.api.updateEvent({ eventId: third.eventId, status: "scheduled" }, ada)
     expect((await next("14:00")).hosts).toEqual(["ben"])
+  })
+
+  it("counts each turn at one moment, also when an earlier call is saved later", async () => {
+    const test = await setupTeam()
+    const id = await openTeam(test, hostedBy("ann"))
+    const ada = test.as("ada")
+    // A call that started two seconds before the last one, or on a server whose clock is behind.
+    const earlier = () => void vi.setSystemTime(Date.now() - 2000)
+    const first = await bookAt(test, id, "09:00")
+    earlier()
+    const second = await bookAt(test, id, "10:00")
+    await checkEverything(test)
+    earlier()
+    await test.api.cancelEvent({ eventId: second.eventId }, ada)
+    await test.api.cancelEvent({ eventId: first.eventId }, ada)
+    await checkEverything(test)
+    earlier()
+    await test.api.updateEvent({ eventId: first.eventId, status: "scheduled" }, ada)
+    await checkEverything(test)
+    earlier()
+    const weekly = await openTeam(test, hostedBy("ann"), { recurrence: "FREQ=WEEKLY", maxOccurrences: 4 })
+    await bookAt(test, weekly, "11:00", { recurrenceCount: 2 })
+    earlier()
+    await bookAt(test, weekly, "13:00", { recurrenceCount: 2 })
+    await checkEverything(test)
+    expect(test.errors).toEqual([])
   })
 
   it("adds a fixed host to every booking, with one from each group", async () => {

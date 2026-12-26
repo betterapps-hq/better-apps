@@ -14,7 +14,7 @@ import {
 } from "./change.js"
 import { findIn, groupsOf, isPresent, unique } from "./engine.js"
 import { longestBreak, longestEvent } from "./limits.js"
-import { loadHosts, type BookedEvent, type HostedEvent, type LoadedBooking } from "./load.js"
+import { loadHosts, notRunOut, type BookedEvent, type HostedEvent, type LoadedBooking } from "./load.js"
 import { minute } from "./localTime.js"
 import { freeHosts, holdHosts, setPlace, type Hold } from "./places.js"
 import { isClear, isWithin, merge, type Range } from "./ranges.js"
@@ -111,7 +111,10 @@ export async function endUnanswered(draft: Draft, eventIds: readonly string[]): 
   return findIn<EventRow>(engine.db, eventModel, "id", others, [{ field: "status", value: "scheduled" }])
 }
 
-/** What nobody answered in time around the times of some people. Only those whose days this change didn't read are read. */
+/**
+ * What nobody answered in time around the times of some people. This change read that along with their days. Only what's
+ * further away than those is read now.
+ */
 async function readRanOut(
   { engine, ranOut }: Draft,
   timesOf: ReadonlyMap<string, readonly Range[]>
@@ -121,7 +124,7 @@ async function readRanOut(
   for (const [userId, times] of timesOf) {
     const time = around(times)
     const read = ranOut.get(userId)
-    if (time && read && isWithin([withBreak(read.time)], time)) {
+    if (read && time && isWithin([withBreak(read.time)], time)) {
       known.push(...read.rows)
     } else if (time) {
       others.push({ userId, time })
@@ -143,9 +146,22 @@ async function readRanOut(
       { field: "busyTo", operator: "gt", value: new Date(time.start) },
       { field: "answerBy", operator: "lte", value: engine.now }
     ],
-    ["userId", "eventId", "busyFrom", "busyTo"]
+    ["id", "userId", "eventId", "busyFrom", "busyTo"]
   )
   return [...known, ...found]
+}
+
+/** Whether someone's time is theirs for longer by now than these rows said. */
+async function hasMore({ engine }: Draft, rows: readonly RanOut[]): Promise<boolean> {
+  const kept = await findIn<Pick<AttendeeRow, "id">>(
+    engine.db,
+    attendeeModel,
+    "id",
+    rows.map(({ id }) => id),
+    [{ field: "busyTo", operator: "ne", value: null }, ...notRunOut(engine.now)],
+    ["id"]
+  )
+  return kept.length > 0
 }
 
 /**
@@ -153,12 +169,14 @@ async function readRanOut(
  * Whoever asked for one hears it from their own timer, which is due already. `makeChange` does this for every change.
  *
  * A yes can be on its way, from just before the time was up. When it's saved after this looks, it wants that event's next
- * number too. When it's saved before, but after this change read when they're busy, it took their number. So only one of
- * the two gets through, and the other looks again.
+ * number too, so only one of the two gets through. When it's saved before, but after this change read when they're busy,
+ * this returns `false`, and the change has to be worked out again.
  */
-export async function endInTheWay(draft: Draft): Promise<void> {
-  const { numbered } = draft
-  const placed = rowsIn<AttendeeRow>(draft, attendeeModel).filter(({ userId }) => numbered.has(userId ?? ""))
+export async function endInTheWay(draft: Draft): Promise<boolean> {
+  const { numbered, ranOut } = draft
+  // Whoever picks a time themselves doesn't have to be free then. So nobody looked, and nothing counts on it.
+  const isLookedAt = ({ userId }: AttendeeRow) => numbered.has(userId ?? "") && ranOut.has(userId ?? "")
+  const placed = rowsIn<AttendeeRow>(draft, attendeeModel).filter(isLookedAt)
   const busyOf = new Map(
     Array.from(
       groupsOf(placed, ({ userId }) => userId ?? ""),
@@ -172,5 +190,10 @@ export async function endInTheWay(draft: Draft): Promise<void> {
     const busy = busyRange(row)
     return busy !== null && !changed.has(row.eventId) && !isClear(busyOf.get(row.userId ?? "") ?? [], busy)
   })
-  await endUnanswered(draft, unique(inTheWay.map(({ eventId }) => eventId).filter(isPresent)))
+  if (inTheWay.length === 0) {
+    return true
+  }
+  const stillOn = await endUnanswered(draft, unique(inTheWay.map(({ eventId }) => eventId).filter(isPresent)))
+  const inThose = inTheWay.filter(({ eventId }) => stillOn.some(({ id }) => id === eventId))
+  return !(await hasMore(draft, inThose))
 }

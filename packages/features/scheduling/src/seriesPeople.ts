@@ -79,7 +79,8 @@ export type Reach = {
 /** How many parts are looked up at once. Finding the next booking reads every place in the dates. */
 const partsAhead = 20
 
-type Part = { part: AttendeeRow[]; next: Pick<Reach, "after" | "ahead"> | null }
+/** Some places, with their bookings when those were read first, and what comes after them. */
+type Part = { part: AttendeeRow[]; bookings?: BookingRow[]; next: Pick<Reach, "after" | "ahead"> | null }
 
 /**
  * Reads the next bookings of a series that's booked as a whole, with their places in some dates. Its bookings say who's
@@ -91,20 +92,21 @@ async function readMembers(
   { seriesId, after }: Pick<Reach, "seriesId" | "after">
 ): Promise<Part> {
   const most = Math.max(1, Math.floor(config.limits.rowsPerChange / Math.max(1, eventIds.length)))
-  const found = await db.findMany<Pick<BookingRow, "id">>({
+  const found = await db.findMany<BookingRow>({
     model: bookingModel,
     where: [
       { field: "seriesId", value: seriesId },
       ...(after === null ? [] : [{ field: "id", operator: "gt" as const, value: after }])
     ],
     sortBy: { field: "id", direction: "asc" },
-    limit: most + 1,
-    select: ["id"]
+    limit: most + 1
   })
-  const ids = found.slice(0, most).map(({ id }) => id)
+  const bookings = found.slice(0, most)
+  const ids = bookings.map(({ id }) => id)
   const theirs = await findIn<AttendeeRow>(db, attendeeModel, "bookingId", ids)
   return {
     part: theirs.filter(({ eventId }) => eventId !== null && eventIds.includes(eventId)),
+    bookings,
     next: found.length > most ? { after: ids.at(-1)!, ahead: [] } : null
   }
 }
@@ -446,10 +448,10 @@ export async function reachPeople(
   const isFirst = reach.after === null
   const byId = new Map(dates.map((date) => [date.event.id, date]))
   const eventIds = unique([...moved, ...messages.flatMap((message) => message.eventIds)]).filter((id) => byId.has(id))
-  const { part, next } =
+  const { part, bookings, next }: Part =
     eventIds.length === 0 ? { part: [], next: null } : await (isWhole ? readMembers : readPart)(engine, eventIds, reach)
   const isOld = ({ place }: Placed) => isFirst || place.createdAt <= new Date(reach.changedAt)
-  const places = (await withBookings(engine, part, isWhole ? loaded.series : null))
+  const places = (await withBookings(engine, part, isWhole ? loaded.series : null, bookings))
     .filter(isOld)
     .map((placed): OnDate => ({ date: byId.get(placed.place.eventId ?? "")!, placed }))
     .sort((a, b) => a.date.event.startTime.getTime() - b.date.event.startTime.getTime())

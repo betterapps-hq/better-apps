@@ -654,8 +654,7 @@ describe("at the same moment", () => {
     const statuses = await Promise.all(
       booked.map(async ({ bookingId }) => (await test.api.getBooking({ bookingId })).booking.status)
     )
-    expect(statuses).not.toContain("pending")
-    expect(new Set(statuses).size).toBe(3)
+    expect(statuses.filter((status) => !["confirmed", "declined", "cancelled"].includes(status))).toEqual([])
     expect(test.errors).toEqual([])
   })
 

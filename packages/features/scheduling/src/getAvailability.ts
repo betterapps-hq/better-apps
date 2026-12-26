@@ -42,20 +42,32 @@ import { toEventType } from "./views.js"
 /** Who hosts, by which of their schedules, and when they last had a turn. */
 export type HostRef = { userId: string; scheduleId: string | null; lastTurnAt: Date | null }
 
+type Hosting<Ref> = {
+  orgId: string
+  hosts: readonly Ref[]
+  /** Reads who they are by now, at the same time as the rest. */
+  readAgain?: () => Promise<Ref[]>
+}
+
 /** Adds each host's hours, what they have on around some time, and whether they're still in the organization. */
 export async function readHostDays<Ref extends HostRef>(
   engine: Engine,
-  { orgId, hosts }: { orgId: string; hosts: readonly Ref[] },
+  { orgId, hosts, readAgain }: Hosting<Ref>,
   time: Range,
   reading?: Reading
 ): Promise<(Ref & Host)[]> {
   const userIds = hosts.map(({ userId }) => userId)
-  const [members, schedulesOf, daysOf] = await Promise.all([
+  const [current, members, schedulesOf, daysOf] = await Promise.all([
+    readAgain ? readAgain() : hosts,
     membersAmong(engine, userIds, orgId),
-    readSchedules(engine, hosts),
+    readSchedules(engine, userIds),
     readDays(engine, userIds, time, reading)
   ])
-  return hosts.map((host) => ({
+  if (current.some(({ userId }) => !userIds.includes(userId))) {
+    // Someone was added since, so what they have on isn't known yet.
+    return readHostDays(engine, { orgId, hosts: current }, time, reading)
+  }
+  return current.map((host) => ({
     ...host,
     ...schedulesOf(host),
     ...daysOf(host.userId),
@@ -227,10 +239,7 @@ async function slotsToBook(
   const withSeats = open.filter(({ row }) => row.settings.capacity !== null).map(({ row }) => row.id)
   const others = attendeeIds.filter((userId) => userId !== engine.actor?.userId)
   const [schedulesOf, placesOf, daysOf, shared, freeAtFirst, ...members] = await Promise.all([
-    readSchedules(
-      engine,
-      open.flatMap(({ hosts }) => hosts)
-    ),
+    readSchedules(engine, userIds),
     readPlaces(
       engine,
       open.map((eventType) => whereaboutsOf(eventType, resourceIds)),
