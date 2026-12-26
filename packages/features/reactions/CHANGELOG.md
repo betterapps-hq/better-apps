@@ -1,8 +1,17 @@
 # Change Log - @better-apps/reactions
 
-<!-- This log was last generated on Sat, 26 Dec 2026 20:08:09 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 26 Dec 2026 23:24:49 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.2.1
+
+Sat, 26 Dec 2026 23:24:49 GMT
+
+### Patches
+
+- Bump @better-apps/react to v0.13.0
+- Bump better-apps to v0.13.0
 
 ## 0.2.0
 
