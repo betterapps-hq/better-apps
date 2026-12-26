@@ -994,13 +994,13 @@ describe("someone else signing in", () => {
 describe("an app with its own schemas", () => {
   it("types what goes in and what comes back", async () => {
     const test = setup({
-      data: { event: z.object({ level: z.string() }), eventType: z.object({ color: z.string() }) },
+      metadata: { event: z.object({ level: z.string() }), eventType: z.object({ color: z.string() }) },
       additionalFields: z.object({ topic: z.string(), seats: z.number().default(1) })
     })
     const own = createSchedulingHooks<typeof test.app>()
     const { id: eventTypeId } = await openForBooking(
       { as: test.as, api: test.api as never },
-      { data: { color: "red" } as never }
+      { metadata: { color: "red" } as never }
     )
     const { result } = await page(test).show(() => own.useAvailability({ eventTypeId, ...january }))
     const { book } = result.current
@@ -1012,11 +1012,11 @@ describe("an app with its own schemas", () => {
     expectTypeOf<Booked["additionalFields"]>().toEqualTypeOf<{ topic: string; seats: number } | null>()
     expectTypeOf<Booked["createdAt"]>().toEqualTypeOf<string>()
     type Listed = ReturnType<Hooks["useEvents"]>["events"][number]
-    expectTypeOf<Listed["data"]>().toEqualTypeOf<{ level: string } | null>()
+    expectTypeOf<Listed["metadata"]>().toEqualTypeOf<{ level: string } | null>()
     expectTypeOf<Listed["viewer"]["isHost"]>().toEqualTypeOf<boolean>()
     type Typed = NonNullable<ReturnType<Hooks["useEventType"]>["eventType"]>
-    expectTypeOf<Typed["data"]>().toEqualTypeOf<{ color: string }>()
-    type Filter = NonNullable<NonNullable<Parameters<Hooks["useEvents"]>[0]>["data"]>
+    expectTypeOf<Typed["metadata"]>().toEqualTypeOf<{ color: string }>()
+    type Filter = NonNullable<NonNullable<Parameters<Hooks["useEvents"]>[0]>["metadata"]>
     expectTypeOf<Filter["level"]>().toEqualTypeOf<string | readonly string[] | undefined>()
     type Plain = NonNullable<ReturnType<(typeof hooks)["useBooking"]>["booking"]>
     expectTypeOf<Plain["additionalFields"]>().toEqualTypeOf<null>()
@@ -1030,7 +1030,7 @@ describe("an app with its own schemas", () => {
       // @ts-expect-error With a list, it says which one was picked.
       twoTypes.current.book({ startTime: ten, additionalFields: { topic: "" } }),
       // @ts-expect-error A filter compares what the schema has.
-      own.useEvents({ data: { color: "red" } }),
+      own.useEvents({ metadata: { color: "red" } }),
       // @ts-expect-error This app keeps nothing with its bookings.
       hooks.useBooking(null).update({ additionalFields: { topic: "Epee" } })
     ]

@@ -48,7 +48,7 @@ export const schedulingHttp: {
             readonly limit: "number";
             readonly mine: "boolean";
             readonly hasEventType: "boolean";
-            readonly data: "json";
+            readonly metadata: "json";
             readonly hostId: "list";
             readonly eventTypeId: "list";
             readonly seriesId: "list";
@@ -101,7 +101,7 @@ export const schedulingHttp: {
             readonly limit: "number";
             readonly mine: "boolean";
             readonly hasEventType: "boolean";
-            readonly data: "json";
+            readonly metadata: "json";
             readonly hostId: "list";
             readonly eventTypeId: "list";
             readonly seriesId: "list";
@@ -145,7 +145,7 @@ export const schedulingHttp: {
             readonly limit: "number";
             readonly mine: "boolean";
             readonly hasEventType: "boolean";
-            readonly data: "json";
+            readonly metadata: "json";
             readonly hostId: "list";
             readonly eventTypeId: "list";
             readonly seriesId: "list";

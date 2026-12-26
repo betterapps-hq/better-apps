@@ -41,7 +41,7 @@ const recurrence = z.string().trim().min(1).max(1000)
 /** Which organization something is for, when the app's own server says so. */
 const serverOrgId = id.nullish().meta({ serverOnly: true })
 // Their types come from the app's own schemas, which leave no room for a comment, so the spec's text is here.
-const data = z.unknown().optional().describe("The app's own data, as its schema takes it.")
+const metadata = z.unknown().optional().describe("The app's own data, as its schema takes it.")
 const additionalFields = z.unknown().optional().describe("What the app's own form asks, as its schema takes it.")
 const booking = { bookingId: id, key: z.string().max(200).optional() }
 const page = {
@@ -194,7 +194,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     opensAt: moment.nullish(),
     closesAt: moment.nullish(),
     isPaused: z.boolean().optional(),
-    data
+    metadata
   }
   const allowConflicts = z.boolean().optional()
   /** What an event is, for the call that makes one and the one that changes it. */
@@ -215,7 +215,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     timeZone: timeZone.optional(),
     opensAt: moment.nullish(),
     closesAt: moment.nullish(),
-    data
+    metadata
   }
   const reason = note.optional()
   const proposedTime = z.strictObject({ startTime: eventTime, endTime: eventTime.optional() }).optional()
@@ -263,7 +263,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     from: moment.optional(),
     to: moment.optional(),
     search: z.string().trim().max(200).optional(),
-    data: dataFilter.optional(),
+    metadata: dataFilter.optional(),
     hostId: oneOrMore(id).optional(),
     eventTypeId: oneOrMore(id).optional(),
     hasEventType: z.boolean().optional(),

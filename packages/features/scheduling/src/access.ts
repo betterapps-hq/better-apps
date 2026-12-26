@@ -422,7 +422,7 @@ function showFor<Record extends Shown>(
 const isOut = (loaded: LoadedEvent, standing: Standing) =>
   standing.isBooker && !isStaff(standing) && isBooked(loaded) && !isStillOpen(loaded)
 
-const withoutDetails = { description: null, data: null }
+const withoutDetails = { description: null, metadata: null }
 
 /** Whether someone gets to know where it is: they have a place, one is held for them, or they were asked to come. */
 export const knowsWhere = ({ status }: Pick<AttendeeRow, "status">): boolean =>

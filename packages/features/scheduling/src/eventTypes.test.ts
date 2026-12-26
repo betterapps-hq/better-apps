@@ -18,7 +18,7 @@ describe("event types", () => {
       isPublic: false,
       isArchived: false,
       hosts: [{ userId: "maya", scheduleId: null }],
-      data: null
+      metadata: null
     })
     expect(await test.sent("eventType.created")).toMatchObject([{ data: { eventType: { id: eventType.id } } }])
   })
@@ -112,13 +112,13 @@ describe("event types", () => {
 
   it("goes by the app's rule for the private ones, and by a link", async () => {
     const test = setup({
-      data: { eventType: z.object({ level: z.enum(["beginner", "advanced"]) }) },
-      canView: ({ actor }) => (actor?.roles.includes("desk") ? { data: { level: "beginner" } } : false)
+      metadata: { eventType: z.object({ level: z.enum(["beginner", "advanced"]) }) },
+      canView: ({ actor }) => (actor?.roles.includes("desk") ? { metadata: { level: "beginner" } } : false)
     })
     const create = async (level: "beginner" | "advanced") =>
-      (await test.api.createEventType({ title: level, data: { level } }, test.as("maya"))).eventType
+      (await test.api.createEventType({ title: level, metadata: { level } }, test.as("maya"))).eventType
     const [beginner, advanced] = [await create("beginner"), await create("advanced")]
-    expectTypeOf(beginner.data).toEqualTypeOf<{ level: "beginner" | "advanced" }>()
+    expectTypeOf(beginner.metadata).toEqualTypeOf<{ level: "beginner" | "advanced" }>()
     const seen = async (userId: string) =>
       (await test.api.listEventTypes({}, test.as(userId))).eventTypes.map(({ title }) => title).sort()
     expect(await seen("priya")).toEqual(["beginner"])

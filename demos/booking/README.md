@@ -62,9 +62,9 @@ pnpm --filter @better-apps/booking exec void db reset --yes
 Dates in the samples move to the week you start in.
 
 After changing a feature's options or the app's own tables, run `pnpm --filter @better-apps/booking db:generate` for a
-migration. When it drops something, also an index, Void only applies it with `-- void:allow-destructive` on a line of
-its own. `pnpm --filter @better-apps/booking test` applies them all to your local database, and CI does that with an
-empty one.
+migration. When it drops or renames something, also an index, Void only applies it with `-- void:allow-destructive` on a
+line of its own. `pnpm --filter @better-apps/booking test` applies them all to your local database, and CI does that
+with an empty one.
 
 ## Timed jobs
 

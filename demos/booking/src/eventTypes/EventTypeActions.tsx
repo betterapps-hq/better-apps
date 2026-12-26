@@ -13,7 +13,7 @@ interface EventTypeActionsProps {
 
 /** What there is to do with an event type in the list. */
 export function EventTypeActions({ eventType, list }: EventTypeActionsProps) {
-  const { id, title, isPublic, isArchived, data, viewer } = eventType
+  const { id, title, isPublic, isArchived, metadata, viewer } = eventType
   const { site } = useViewer().organization
 
   async function archive() {
@@ -46,7 +46,7 @@ export function EventTypeActions({ eventType, list }: EventTypeActionsProps) {
   return (
     <PageActions
       title={title}
-      address={`${site}/${data.slug}`}
+      address={`${site}/${metadata.slug}`}
       isPublic={isPublic}
       canManage={viewer.canManage}
       isPending={list.isPending(id)}

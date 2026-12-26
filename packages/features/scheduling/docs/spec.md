@@ -1054,7 +1054,7 @@ const { bookings, alreadyIn, noRoom } = await client.scheduling.addSeriesAttende
 
 **There's no setting for the fewest people.** What happens to an event that's too small differs in every app, and a
 [reminder](#settings) is all it needs to decide. This one is a day before, for the hosts, and the app keeps the number
-in the event's own `data`:
+in the event's own `metadata`:
 
 ```ts
 export const smallClasses = defineFeature({
@@ -1063,7 +1063,7 @@ export const smallClasses = defineFeature({
     scheduling: {
       "event.reminder": async ({ data }) => {
         const { event, reminder } = data as SchedulingEventData["event.reminder"]
-        if (reminder.minutesBeforeEvent === 1440 && event.coming < (event.data?.fewest ?? 0)) {
+        if (reminder.minutesBeforeEvent === 1440 && event.coming < (event.metadata?.fewest ?? 0)) {
           await app.api.scheduling.cancelEvent({ eventId: event.id, reason: "Too few people signed up" })
         }
       }
@@ -1366,7 +1366,7 @@ its rule, its first and last date, and its seats when it's booked as a whole. Bo
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `from`, `to`                                      | What's on in that time. `from` is now unless it's given                                                                                  |
 | `search`                                          | Text anywhere in the title or description, in capitals or not                                                                            |
-| `data`                                            | The app's own data, such as `{ level: "beginner" }`                                                                                      |
+| `metadata`                                        | The app's own data, such as `{ level: "beginner" }`                                                                                      |
 | `hostId`, `eventTypeId`, `seriesId`, `resourceId` | One host's, one event type's, the dates of one series, or what's on in one [resource](#resources)                                        |
 | `hasEventType`                                    | With `true` only what's booked from an event type, and with `false` only what hosts made                                                 |
 | `status`                                          | `scheduled`, which is what it finds unless it's given, `cancelled`, or both as a list                                                    |
@@ -1386,23 +1386,23 @@ its rule, its first and last date, and its seats when it's booked as a whole. Bo
 - **What's cancelled is left out unless `status` asks for it**, as in Nylas, so a timetable shows what's on.
 - **`updatedAfter` finds what changed since a moment**, as `updated_after` does in Nylas, such as for an app that copies
   bookings to another system every night. It asks for both statuses, to hear of what was cancelled, and for a `from` as
-  far back as changes still matter. Everything in that time is compared, as with `data`.
+  far back as changes still matter. Everything in that time is compared, as with `metadata`.
 - **An event that a booking made has that `booking` in it**: who booked, with their account or their address, and what
   they answered in `additionalFields`. So a host's week says who each call is with, and what it's about. It's only there
   for someone who can see the booking: whoever booked, the hosts, and whom `canViewBooking` allows. When the event has a
   [`capacity`](#seats), such as office hours for 5, others can book the same time. `booking` is then `null`, and
   `listBookings({ eventId })` has them all.
-- **`data` matches whole values** at the top of what the app keeps: text, numbers, and yes or no. The app's schema types
-  it, so a filter on something that isn't there doesn't compile.
-- **`hostId`, `eventTypeId`, `seriesId`, `resourceId` and each value in `data` can be a list**, such as
-  `{ data: { studio: ["downtown", "harbour"] } }`, and finds what has any of them.
-- **`listBookings` takes the same, an `eventId`, and `additionalFields`**, which are compared as `data` is. Its `data`
-  is that of the booking's events. A booking with several dates is in the list once, at the first one that's found. It
-  also takes an `answer`. Its `status` is one of [a booking's statuses](api.md#what-comes-back), and finds a booking
-  when any of its dates has it, such as `pending` for everything a host still has to answer. Without one, it finds every
-  booking, so people still see what was cancelled. For a series booked as a whole, it's the booking's own status. Its
-  `search` looks in names and addresses, such as for a front desk. It finds the caller's own bookings, those they host,
-  and those `canViewBooking` allows. `mine` keeps it to their own.
+- **`metadata` matches whole values** at the top of what the app keeps: text, numbers, and yes or no. The app's schema
+  types it, so a filter on something that isn't there doesn't compile.
+- **`hostId`, `eventTypeId`, `seriesId`, `resourceId` and each value in `metadata` can be a list**, such as
+  `{ metadata: { studio: ["downtown", "harbour"] } }`, and finds what has any of them.
+- **`listBookings` takes the same, an `eventId`, and `additionalFields`**, which are compared as `metadata` is. Its
+  `metadata` is that of the booking's events. A booking with several dates is in the list once, at the first one that's
+  found. It also takes an `answer`. Its `status` is one of [a booking's statuses](api.md#what-comes-back), and finds a
+  booking when any of its dates has it, such as `pending` for everything a host still has to answer. Without one, it
+  finds every booking, so people still see what was cancelled. For a series booked as a whole, it's the booking's own
+  status. Its `search` looks in names and addresses, such as for a front desk. It finds the caller's own bookings, those
+  they host, and those `canViewBooking` allows. `mine` keeps it to their own.
 
 ## Settings
 
@@ -1426,7 +1426,7 @@ Lengths are in minutes, except `availableDaysInFuture`. `createEvent` takes the 
 | `reminders`                                            | `{ minutesBeforeEvent, recipient }` or `{ minutesAfterEvent, recipient }`, where `recipient` is `"hosts"` or `"attendees"`, up to 5 | None                  | Both        |
 | `isLocationPublic`                                     | Whether [everyone who can see it](#the-apps-rules) gets the `location` before they book                                             | `false`               | Both        |
 | `isPublic`                                             | Whether anyone can see and book it                                                                                                  | `false`               | Both        |
-| `data`                                                 | The app's own, checked by its schema                                                                                                | None                  | Both        |
+| `metadata`                                             | The app's own, checked by its schema                                                                                                | None                  | Both        |
 | `recurrence`                                           | [When it repeats](#repeating). On an event type, how someone's own appointments do                                                  | Once                  | Both        |
 | `excludedDates`                                        | [The days it leaves out](#days-to-leave-out)                                                                                        | None                  | Events      |
 | `bookedAsWhole`                                        | [Whether people sign up for the series](#a-series-booked-as-a-whole), not its dates                                                 | `false`               | Events      |
@@ -1498,7 +1498,7 @@ asked about people from anywhere, so one that goes by role also checks `actor.or
 | The `booking` and its `events`       | `updateBooking`, `cancelBooking`, `cancelBookingEvent`, `rescheduleBooking`, `requestReschedule`, `answerRequest`, `answerInvitation`, `answerBookingEvent`, `promoteBooking`, `promoteBookingEvent` |
 | The `schedule`                       | `updateSchedule`, `deleteSchedule`                                                                                                                                                                   |
 
-A hook gets `data` and `additionalFields` as the app's schemas returned them, so a default is filled in and a number
+A hook gets `metadata` and `additionalFields` as the app's schemas returned them, so a default is filled in and a number
 that was sent as text is a number. What it returns is saved as it is, without going through the schema a second time.
 
 For a studio where teachers add their own classes, and some meetings are only for the people invited:
@@ -1507,7 +1507,7 @@ For a studio where teachers add their own classes, and some meetings are only fo
 canManage: ({ actor, hosts }) =>
   actor.roles.includes("admin") || (actor.roles.includes("teacher") && hosts.length === 1 && hosts[0] === actor.userId),
 canView: ({ actor, orgId, type }) =>
-  orgId !== null && actor?.orgId === orgId && (type === "eventType" || { data: { inviteOnly: false } })
+  orgId !== null && actor?.orgId === orgId && (type === "eventType" || { metadata: { inviteOnly: false } })
 ```
 
 - **A manager is whoever `canManage` allows.** An event's hosts can always do what's marked "hosts and managers" for it.
@@ -1531,8 +1531,8 @@ canView: ({ actor, orgId, type }) =>
   for a yes doesn't get it, and neither does someone who cancelled. With `isLocationPublic: true`, everyone who can see
   it gets it before they book, such as for a club at one address.
 - **Someone whose place in a private event was cancelled or declined sees only its title and time in their booking**,
-  without its `description` or `data`. When the whole event is cancelled, the people in it still see all of it.
-- **`data` on an event type or event is for whoever can see it.** Notes for hosts go in
+  without its `description` or `metadata`. When the whole event is cancelled, the people in it still see all of it.
+- **`metadata` on an event type or event is for whoever can see it.** Notes for hosts go in
   [comments](#with-the-other-features).
 - **User ids in `hosts`, `attendeeIds`, `userIds`, `person` and `people` have to be members** of the event's
   organization, so nobody can learn when a stranger is busy. Anyone else is invited by address. Outside an organization,
@@ -1555,15 +1555,15 @@ bookings of its own studios:
 canViewBooking: async ({ actor }) => {
   if (actor.roles.includes("admin")) return true
   const studios = await studiosOf(actor.userId) // the app's own table
-  return { data: { studio: studios } }
+  return { metadata: { studio: studios } }
 }
 ```
 
 - **`true` is everything in that organization, and `false` nothing more than what's theirs anyway**: what they booked,
   host or are in, and for `canView` what's public.
 - **A filter has what [lists](#finding-events) filter by**: `hostId`, `eventTypeId`, `hasEventType`, `seriesId`,
-  `resourceId` and `data`, and for bookings `additionalFields`. All of it has to match. In a list of filters, one of
-  them does, such as `[{ hostId: team }, { data: { studio: "downtown" } }]`.
+  `resourceId` and `metadata`, and for bookings `additionalFields`. All of it has to match. In a list of filters, one of
+  them does, such as `[{ hostId: team }, { metadata: { studio: "downtown" } }]`.
 - **It goes by what scheduling has.** Which studios Priya works at is in the app's own table, so the app looks that up
   first, once.
 - **The same answer counts when someone opens one**, so a list and a page never disagree. What someone can't see is a
@@ -1876,7 +1876,7 @@ The user settled these on 2026-12-23 and 2026-12-24, and approved the spec as a 
 - **Some series can only be booked as a whole.**
 - **One date of anything that repeats can be moved or cancelled by itself**: a day of a workshop, a class on a snow day,
   which can be held again later, or one of several appointments.
-- **Events carry the app's own data**, and can be searched.
+- **Events carry the app's own data as `metadata`**, and can be searched.
 - **A cancellation or a move says who did it, as in Cal.com**, and the app decides what to call them. What a rule ends
   by itself says which rule.
 - **The first slot starts when the hours do**, and breaks next to each other add up.

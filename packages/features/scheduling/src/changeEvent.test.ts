@@ -117,19 +117,19 @@ describe("updateEvent", () => {
     expect(await refusal(test.api.updateEvent({ eventId, status: "scheduled" }, maya))).toBe("CONFLICT")
   })
 
-  it("keeps the app's own data, checked by its schema", async () => {
-    const test = setup({ data: { event: z.object({ room: z.enum(["A", "B"]) }) } })
+  it("keeps the app's own metadata, checked by its schema", async () => {
+    const test = setup({ metadata: { event: z.object({ room: z.enum(["A", "B"]) }) } })
     const { id: eventTypeId } = await openForBooking(test)
     const { events } = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
     const eventId = events[0]!.id
-    expect(events[0]?.data).toBeNull()
-    const { event } = await test.api.updateEvent({ eventId, data: { room: "A" } }, test.as("maya"))
-    expect(event.data).toEqual({ room: "A" })
-    expect(await refusal(test.api.updateEvent({ eventId, data: { room: "C" as "A" } }, test.as("maya")))).toBe(
+    expect(events[0]?.metadata).toBeNull()
+    const { event } = await test.api.updateEvent({ eventId, metadata: { room: "A" } }, test.as("maya"))
+    expect(event.metadata).toEqual({ room: "A" })
+    expect(await refusal(test.api.updateEvent({ eventId, metadata: { room: "C" as "A" } }, test.as("maya")))).toBe(
       "INVALID_INPUT"
     )
-    expect((await test.api.listEvents({ data: { room: "A" } }, test.as("maya"))).events).toHaveLength(1)
-    expect((await test.api.listEvents({ data: { room: ["B"] } }, test.as("maya"))).events).toEqual([])
+    expect((await test.api.listEvents({ metadata: { room: "A" } }, test.as("maya"))).events).toHaveLength(1)
+    expect((await test.api.listEvents({ metadata: { room: ["B"] } }, test.as("maya"))).events).toEqual([])
   })
 })
 

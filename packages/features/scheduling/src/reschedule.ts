@@ -190,12 +190,12 @@ async function moveEvent(draft: Draft, loaded: BookedEvent, move: Move): Promise
 async function moveOut(draft: Draft, loaded: BookedEvent, move: Move): Promise<BookedEvent> {
   const { event, booking } = loaded
   const { reason, toJoin, hold, people, isThere, invitations } = move
-  const { eventTypeId, orgId, title, description, timeZone, settings, data } = event
+  const { eventTypeId, orgId, title, description, timeZone, settings, metadata } = event
   let there = toJoin
   if (!there) {
     const time = { startTime: new Date(move.start), endTime: new Date(move.end) }
     const changedAlone = withStartTime(event.changedAlone, move.isByBooker)
-    const copy = { eventTypeId, orgId, title, description, timeZone, settings, data, changedAlone, ...time }
+    const copy = { eventTypeId, orgId, title, description, timeZone, settings, metadata, changedAlone, ...time }
     there = addEvent(draft, copy, { hostIds: hostIds(loaded), resourceIds: loaded.resourceIds })
     await giveTurnsFor(draft, [there], hostIds(there))
   }
