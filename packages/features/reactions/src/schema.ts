@@ -32,9 +32,11 @@ export type Reaction = {
   id: string
   /** The organization that owns the record, or `""` when the app has none. */
   orgId: string
-  /** The record reacted to, as a subject type, so access follows the record's. */
+  /** The type of the record reacted to, such as `invoice`. */
   subjectType: string
+  /** The record's id. */
   subjectId: string
+  /** The person who reacted. */
   userId: string
   /** An emoji, such as `👍`, or a name from the app's own list, such as `:shipit:`. */
   emoji: string

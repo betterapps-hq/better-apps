@@ -187,7 +187,7 @@ function LinkRow({ link }: { link: ShortLink }) {
 
   async function setEnabled(enabled: boolean) {
     try {
-      await client.update({ id: link.id, enabled })
+      await client.update({ linkId: link.id, enabled })
     } catch (caught) {
       toast.add({ title: "The link couldn’t be changed", description: messageOf(caught) })
     }

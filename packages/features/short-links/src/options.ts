@@ -196,7 +196,7 @@ export interface ShortLinksOptions {
   path?: string | undefined
   /**
    * Where the short URLs actions return start, such as `https://go.example.com`, without credentials, a query or a
-   * fragment. The request's, by default. Required with `hosts`.
+   * fragment. The request's, by default, and for server code without a request, the path alone. Required with `hosts`.
    */
   baseUrl?: string | undefined
   /**
@@ -223,17 +223,34 @@ export interface ShortLinksOptions {
 /** Who someone can make a link for: themselves, or their organization. */
 export type OwnerType = "user" | "org"
 
-/** Where a link goes: any URL, or one of the app's records. */
-export type LinkTarget<SubjectType extends string = string> = { url: string } | LinkSubject<SubjectType>
-
 /** A record links point to. */
 export interface LinkSubject<SubjectType extends string = string> {
+  /** What kind of record it is, such as `invoice`. */
   subjectType: SubjectType
+  /** The record's id in the app. */
   subjectId: string
 }
 
+/** Any URL, as where a link goes. */
+export interface UrlTarget {
+  /** Always `url`, as a link's `target` answers. It can be left out. */
+  type?: "url" | undefined
+  /** A full URL of up to 2048 characters, such as `https://example.com/pricing`. */
+  url: string
+}
+
+/** One of the app's records, as where a link goes. */
+export interface RecordTarget<SubjectType extends string = string> extends LinkSubject<SubjectType> {
+  /** Always `subject`, as a link's `target` answers. It can be left out. */
+  type?: "subject" | undefined
+}
+
+/** Where a link goes: any URL, or one of the app's records. */
+export type LinkTarget<SubjectType extends string = string> = UrlTarget | RecordTarget<SubjectType>
+
 /** The input of `create`. */
 export interface CreateLinkInput<SubjectType extends string = string> {
+  /** Where the link goes: any URL, or one of the app's records. */
   target: LinkTarget<SubjectType>
   /**
    * A code of 1 to 64 letters, digits, `-` and `_`, which isn't case-sensitive. A link that lets people see a record
@@ -241,8 +258,8 @@ export interface CreateLinkInput<SubjectType extends string = string> {
    */
   code?: string | undefined
   /**
-   * `org` for the actor's organization, `user` for the actor. Inside an organization, the organization's by default when
-   * the actor manages its links or the link grants access, and the actor's otherwise.
+   * `org` for the caller's organization, `user` for the caller. Inside an organization, it's the organization's by
+   * default when the caller manages its links or the link lets people see a record, and the caller's otherwise.
    */
   owner?: OwnerType | undefined
   /**
@@ -265,22 +282,33 @@ export interface CreateLinkInput<SubjectType extends string = string> {
    * someone, until they sign in with that verified address. `false` by default. It needs `grantsView`.
    */
   signIn?: boolean | undefined
-  /** When it stops opening. Never, by default. */
+  /** When it stops opening, later than now. Never, by default. */
   expiresAt?: Date | string | undefined
 }
 
-/** The input of `update`: the link's id and what to change. */
-export interface UpdateLinkInput {
-  id: string
-  /** A new target, for a URL link. */
-  url?: string | undefined
+/** The input of actions on one link. */
+export interface LinkInput {
+  /** The link's `id`, rather than its `code`. */
+  linkId: string
+}
+
+/** The input of `update`: which link, and what to change. */
+export interface UpdateLinkInput extends LinkInput {
+  /** Where the link goes instead. Only a link to a URL can change that. */
+  target?: UrlTarget | undefined
   /** `false` stops the link letting people see the record. To let people see one, make a new link. */
   grantsView?: false | undefined
-  /** Replaces the app's data for everyone who has the link. `null` clears it. */
+  /** Replaces the app's data for everyone who has the link, up to 4 KB as JSON. `null` clears it. */
   metadata?: Record<string, unknown> | null | undefined
+  /** Whether the link opens. One that's off keeps its code and counts. */
   enabled?: boolean | undefined
-  /** `null` to never expire. */
+  /** When it stops opening, later than now, or `null` for never. */
   expiresAt?: Date | string | null | undefined
+}
+
+/** The input of `removeOwner`: the user or organization whose links to remove. */
+export interface RemoveOwnerInput {
+  owner: { type: OwnerType; id: string }
 }
 
 /** The input of `removePerson`. */
@@ -295,54 +323,59 @@ export interface RemovePersonInput {
 export interface ListLinksInput<SubjectType extends string = string> {
   /** With `subjectId`, lists one record's links. */
   subjectType?: SubjectType | undefined
+  /** With `subjectType`, lists one record's links. */
   subjectId?: string | undefined
   /**
    * Only the caller's own links, `user`, or their organization's, `org`. By default, every link the caller manages: the
    * ones made in their current organization, and their own made outside any. One record's also include the ones the server
-   * made for itself outside any organization, when `canShare` allows them.
+   * made for itself outside any organization, when the caller could have made them. `org` lists
+   * none for someone who isn't in an organization.
    */
   owner?: OwnerType | undefined
   /**
-   * `newest`, the default, lists links newest first. `clicks` lists the most opened first, then the newest, such as for
-   * top links. Clicks keep coming while someone pages, so a link can move between pages.
+   * `createdAt`, the default, lists links newest first. `clicks` lists the most opened first, then the newest, such as
+   * for top links. Clicks keep coming while someone pages, so a link can move between pages.
    */
   sort?: LinkSort | undefined
+  /** The `cursor` of the page before, asked for with the same `sort`. */
   cursor?: string | undefined
-  /** 20 by default, at most 50. */
+  /** How many links a page has: 20 by default, at most 50. */
   limit?: number | undefined
 }
 
-/** The order of `list`: newest first, or most opened first. */
-export type LinkSort = "newest" | "clicks"
+/** The order of `list`, by a link's field: newest first, or most opened first. */
+export type LinkSort = "createdAt" | "clicks"
 
 /** A range of calendar days in a time zone, both days included, such as the last 30 days where the viewer is. */
 export interface DayRangeInput {
   /** The first day, as `YYYY-MM-DD`. */
   from: string
-  /** The last day, as `YYYY-MM-DD`. Up to 366 days after `from`, counting both. */
+  /** The last day, as `YYYY-MM-DD`. A range has at most 366 days, counting both `from` and `to`. */
   to: string
   /** The IANA time zone the days are in, such as `Europe/Paris`. `UTC` by default. */
   timeZone?: string | undefined
 }
 
-/** The input of `clicksByDay`: a link, by its `id`, and the days to count its clicks on. */
-export interface ClicksByDayInput extends DayRangeInput {
-  id: string
-}
+/** The input of `clicksByDay`: a link, and the days to count its clicks on. */
+export interface ClicksByDayInput extends LinkInput, DayRangeInput {}
 
-/** The input of `clickTotals`: links, by their `id`s, and the days to count their clicks over. */
+/** The input of `clickTotals`: links, and the days to count their clicks over. */
 export interface ClickTotalsInput extends DayRangeInput {
-  /** Up to 50 link ids, such as a page of `list`. */
-  ids: readonly string[]
+  /** The `id`s of up to 50 links, such as a page of `list`. */
+  linkIds: readonly string[]
 }
 
-/** What `clicksBy` counts clicks by: the host, the visitor's country, the site they came from, or how it went. */
+/** What `clicksBy` counts clicks by: the host, the visitor's country, the site they came from, or the outcome. */
 export type ClickDimension = "host" | "country" | "referrer" | "outcome"
 
-/** The input of `clicksBy`: links, by their `id`s, what to count their clicks by, and the days to count over. */
+/** The input of `clicksBy`: links, what to count their clicks by, and the days to count over. */
 export interface ClicksByInput extends DayRangeInput {
-  /** Up to 50 link ids, such as a page of `list`. */
-  ids: readonly string[]
+  /** The `id`s of up to 50 links, such as a page of `list`. Their clicks are counted together. */
+  linkIds: readonly string[]
+  /**
+   * What to count by: the host, the visitor's country, the site they came from, or the outcome, which is `granted` for a
+   * click on a link that lets people see its record and `opened` for any other.
+   */
   by: ClickDimension
   /** How many values to return, the most clicked first: 10 by default, at most 50. */
   limit?: number | undefined
@@ -360,9 +393,8 @@ export interface RecordedClick {
   referrer?: string | undefined
 }
 
-/** The input of `recordClicks`: a link, by its `id`, and up to 500 clicks on it. */
-export interface RecordClicksInput {
-  id: string
+/** The input of `recordClicks`: a link, and up to 500 clicks on it. */
+export interface RecordClicksInput extends LinkInput {
   clicks: readonly RecordedClick[]
 }
 

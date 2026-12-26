@@ -58,7 +58,7 @@ async function setup(guests: boolean) {
   /** Opens a new link for a role in a browser with these cookies, and returns the one it has after that. */
   async function openLink(role: Invitation["role"], cookie = "") {
     const metadata: Invitation = { role, guests }
-    const link = await app.api.shortLinks.create(
+    const { link } = await app.api.shortLinks.create(
       { target: spaceSubject("acme"), owner: "org", grantsView: true, metadata },
       { actor: identity.actor("ada") }
     )
@@ -121,7 +121,7 @@ it("only lets someone with an invite link watch, even when joining would let the
 it("shares invite links on btap.app, and lets whoever opens one watch in the app", async () => {
   const appUrl = new URL("https://pages.localhost")
   const { app, identity } = setupAt(appUrl)
-  const link = await app.api.shortLinks.create(
+  const { link } = await app.api.shortLinks.create(
     { target: spaceSubject("acme"), owner: "org", grantsView: true, metadata: { role: "viewer", guests: true } },
     { actor: identity.actor("ada") }
   )

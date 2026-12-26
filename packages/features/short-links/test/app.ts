@@ -91,12 +91,13 @@ export function setup(extra: Partial<ShortLinksOptions> = {}) {
     onError: (error, context) => void errors.push({ error, context })
   })
   const as = (userId: UserId) => ({ actor: identity.actor(userId) })
-  const post = (action: string, body: unknown, userId?: UserId) =>
+  /** Calls short links over HTTP, at a path below their address, as someone signed in or as nobody. */
+  const send = (method: string, path: string, body?: unknown, userId?: UserId) =>
     app.handler(
-      new Request(`https://app.test/api/apps/short-links/${action}`, {
-        method: "POST",
+      new Request(`https://app.test/api/apps/short-links${path}`, {
+        method,
         headers: { "content-type": "application/json", ...(userId ? identity.headers(userId) : {}) },
-        body: JSON.stringify(body)
+        body: body === undefined ? null : JSON.stringify(body)
       })
     )
   /** Opens a link the way a browser does, with the cookie it holds. */
@@ -109,7 +110,7 @@ export function setup(extra: Partial<ShortLinksOptions> = {}) {
     return { response, kept }
   }
   const events = (type?: string) => delivered.filter((event) => type === undefined || event.type === type)
-  return { app, database, identity, api: app.api.shortLinks, as, post, open, events, errors }
+  return { app, database, identity, api: app.api.shortLinks, as, send, open, events, errors }
 }
 
 /** Expects a call to fail with an error code. */

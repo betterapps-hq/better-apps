@@ -30,7 +30,7 @@ interface LinkSettingsProps {
   onPick(role: InvitedRole): void
 }
 
-type LinkChanges = Omit<Parameters<LinkSettingsProps["client"]["update"]>[0], "id">
+type LinkChanges = Omit<Parameters<LinkSettingsProps["client"]["update"]>[0], "linkId">
 
 const roleItems = invitedRoles.map((value) => ({ value, label: roleNames[value] }))
 
@@ -43,7 +43,7 @@ export function LinkSettings({ link, client, onPick }: LinkSettingsProps) {
   async function change(changes: LinkChanges) {
     alerts.dismiss("change")
     try {
-      await client.update({ id: link.id, ...changes })
+      await client.update({ linkId: link.id, ...changes })
     } catch (error) {
       console.error(error)
       alerts.error({ id: "change", title: "The link didn’t change. Check your connection and try again." })

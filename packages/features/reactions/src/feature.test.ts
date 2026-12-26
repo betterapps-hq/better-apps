@@ -78,7 +78,10 @@ describe("react and unreact", () => {
     expect(events("reaction.added")[0]?.data).toEqual({ ...inv1, emoji: "👍", orgId: "acme", userId: "ada", count: 1 })
     expect(events("reaction.added")[2]?.data).toMatchObject({ emoji: "👍", count: 2 })
 
-    const listed = await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1", "inv-2"] }, as("ada"))
+    const { reactions: listed } = await api.listReactions(
+      { subjectType: "invoice", subjectIds: ["inv-1", "inv-2"] },
+      as("ada")
+    )
     expect(listed).toEqual({
       "inv-1": [
         { emoji: "👍", count: 2, reacted: true },
@@ -91,7 +94,7 @@ describe("react and unreact", () => {
     expect(await api.unreact({ ...inv1, emoji: "👍" }, as("ada"))).toMatchObject({ removed: true })
     expect(await api.unreact({ ...inv1, emoji: "👍" }, as("ada"))).toEqual({ reaction: null, removed: false })
     expect(events("reaction.removed")).toHaveLength(1)
-    const after = await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("ada"))
+    const { reactions: after } = await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("ada"))
     // Chips keep the order their emoji were first used in, among the reactions still there.
     expect(after["inv-1"]?.map((reaction) => reaction.emoji)).toEqual(["🚀", "👍", "🎉"])
     expect(after["inv-1"]?.[1]).toEqual({ emoji: "👍", count: 1, reacted: false })
@@ -164,7 +167,7 @@ describe("react and unreact", () => {
     await api.getSettings(inv1, as("ada"))
     expect(calls).toBe(1)
     await api.forgetEmojis({ orgId: "acme" })
-    const found = await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("ada"))
+    const { reactions: found } = await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("ada"))
     expect(calls).toBe(2)
     expect(found["inv-1"]?.map((reaction) => reaction.emoji)).toEqual(["👍", "🚀", "🎉"])
     await api.forgetEmojis({})
@@ -178,7 +181,7 @@ describe("react and unreact", () => {
         throw new Error("The list is down.")
       }
     })
-    expect(await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("ada"))).toEqual({
+    expect((await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("ada"))).reactions).toEqual({
       "inv-1": []
     })
   })
@@ -201,7 +204,7 @@ describe("react and unreact", () => {
     await api.react({ ...inv1, emoji: "👍" }, as("bob"))
     const globex = { subjectType: "invoice", subjectId: "inv-globex" } as const
     await api.react({ ...globex, emoji: ":globex:" }, as("gus"))
-    expect(await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("ada"))).toEqual({
+    expect((await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("ada"))).reactions).toEqual({
       "inv-1": [
         { emoji: "👍", count: 1, reacted: false },
         { emoji: "🎉", count: 1, reacted: true }
@@ -266,7 +269,7 @@ describe("react and unreact", () => {
       reaction: { emoji: "❤️" }
     })
     expect((await api.react({ ...inv1, emoji: "❤️" }, as("ada"))).added).toBe(false)
-    const found = await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("ada"))
+    const { reactions: found } = await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("ada"))
     expect(found["inv-1"]).toEqual([{ emoji: "❤️", count: 2, reacted: true }])
     expect(await api.unreact({ ...inv1, emoji: "❤" }, as("ada"))).toMatchObject({ removed: true })
     const listed = setup({ emojis: ["❤"] })
@@ -274,7 +277,7 @@ describe("react and unreact", () => {
   })
 
   it("take settings per subject type", async () => {
-    const { api, as, post } = setup({
+    const { api, as, send } = setup({
       emojis: ["👍", "👎"],
       subjects: { invoice: {}, page: { emojis: ["⭐"], maxPerUser: 1, reactorVisibility: "public" } }
     })
@@ -284,7 +287,7 @@ describe("react and unreact", () => {
     await api.react({ ...inv1, emoji: "👍" }, as("ada"))
     await api.react({ ...inv1, emoji: "👎" }, as("ada"))
     await expectCode(api.react({ ...inv1, emoji: "⭐" }, as("ada")), "INVALID_INPUT")
-    const reactors = await post("listReactors", { ...home, emoji: "⭐" })
+    const reactors = await send("GET", `/subjects/page/home/reactions/${encodeURIComponent("⭐")}/reactors`)
     expect(await reactors.json()).toMatchObject({ userIds: ["ada"] })
   })
 
@@ -299,7 +302,10 @@ describe("react and unreact", () => {
     await listed.api.react({ ...inv1, emoji: "👍" }, listed.as("bob"))
     await listed.api.react({ ...inv1, emoji: ":shipit:" }, listed.as("ada"))
     await listed.api.react({ ...inv1, emoji: "🎉" }, listed.as("ada"))
-    const found = await listed.api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, listed.as("ada"))
+    const { reactions: found } = await listed.api.listReactions(
+      { subjectType: "invoice", subjectIds: ["inv-1"] },
+      listed.as("ada")
+    )
     expect(found["inv-1"]?.map((reaction) => reaction.emoji)).toEqual(["🎉", ":shipit:", "👍"])
     expect(await listed.api.unreact({ ...inv1, emoji: ":shipit:" }, listed.as("ada"))).toMatchObject({ removed: true })
   })
@@ -321,7 +327,7 @@ describe("react and unreact", () => {
     expect(second).toMatchObject({ added: true, replaced: [{ emoji: "👍", userId: "ada" }] })
     expect((await api.react({ ...inv1, emoji: "🎉" }, as("ada"))).added).toBe(false)
     await api.react({ ...inv1, emoji: "👍" }, as("bob"))
-    const found = await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("ada"))
+    const { reactions: found } = await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("ada"))
     expect(found["inv-1"]).toEqual([
       { emoji: "🎉", count: 1, reacted: true },
       { emoji: "👍", count: 1, reacted: false }
@@ -339,18 +345,25 @@ describe("react and unreact", () => {
     await api.react({ ...inv1, emoji: "🎉" }, as("bob"))
     await api.react({ ...inv1, emoji: "🎉" }, as("cy"))
     const target = { ...inv1, emoji: "👍", userId: "bob" }
-    await expectCode(api.removeReactions(target, as("cy")), "FORBIDDEN")
-    await expectCode(api.removeReactions(target, as("gus")), "NOT_FOUND")
+    await expectCode(api.removeReaction(target, as("cy")), "FORBIDDEN")
+    await expectCode(api.removeReaction(target, as("gus")), "NOT_FOUND")
     await expectCode(
-      api.removeReactions(target, { actor: null, request: new Request("https://app.test") }),
+      api.removeReaction(target, { actor: null, request: new Request("https://app.test") }),
       "UNAUTHENTICATED"
     )
-    await expectCode(api.removeReactions({ ...target, subjectType: "page", subjectId: "home" }, as("ada")), "FORBIDDEN")
-    expect(await api.removeReactions(target, as("ada"))).toEqual({ removed: 1, done: true })
-    expect(events("reaction.removed")[0]?.data).toMatchObject({ userId: "bob", reason: "moderated" })
-    expect(await api.removeReactions(target)).toEqual({ removed: 0, done: true })
-    expect(await api.removeReactions({ ...inv1, emoji: "🎉" }, as("ada"))).toEqual({ removed: 2, done: true })
+    await expectCode(api.removeReaction({ ...target, subjectType: "page", subjectId: "home" }, as("ada")), "FORBIDDEN")
+    await api.removeReaction(target, as("ada"))
+    expect(events("reaction.removed").map((event) => event.data)).toEqual([
+      expect.objectContaining({ emoji: "👍", userId: "bob", reason: "moderated" })
+    ])
+    await expectCode(api.removeReaction(target, as("ada")), "NOT_FOUND")
+    await expectCode(api.removeReaction(target), "NOT_FOUND")
+    expect(await api.removeEmojiReactions({ ...inv1, emoji: "🎉" }, as("ada"))).toEqual({ removed: 2, done: true })
+    await api.react({ ...inv1, emoji: "👍" }, as("bob"))
+    await api.react({ ...inv1, emoji: "🎉" }, as("bob"))
     await api.react({ ...inv1, emoji: "🚀" }, as("cy"))
+    await expectCode(api.removeUserReactions({ ...inv1, userId: "bob" }, as("cy")), "FORBIDDEN")
+    expect(await api.removeUserReactions({ ...inv1, userId: "bob" }, as("ada"))).toEqual({ removed: 2, done: true })
     expect(await api.removeReactions(inv1)).toEqual({ removed: 1, done: true })
   })
 
@@ -427,8 +440,7 @@ describe("react and unreact", () => {
   })
 
   it("check who can react", async () => {
-    const { api, as, post } = setup()
-    expect((await post("react", { ...inv1, emoji: "👍" })).status).toBe(401)
+    const { api, as } = setup()
     await expectCode(api.react({ ...inv1, emoji: "👍" }), "UNAUTHENTICATED")
     await expectCode(api.react({ ...inv1, emoji: "👍" }, as("gus")), "NOT_FOUND")
     await expectCode(
@@ -445,24 +457,83 @@ describe("react and unreact", () => {
       api.react({ subjectType: "ticket" as "page", subjectId: "t", emoji: "👍" }, as("ada")),
       "INVALID_INPUT"
     )
-    expect((await post("react", { ...inv1, emoji: "👍" }, "bob")).status).toBe(200)
+  })
+})
+
+describe("over HTTP", () => {
+  const moderated = { subjects: { invoice: { canModerate: () => true }, page: {} } }
+  const onInvoice = "/subjects/invoice/inv-1"
+  const thumbsUp = `${onInvoice}/reactions/${encodeURIComponent("👍")}`
+
+  it("react and take it back at the caller's own place among those who reacted", async () => {
+    const { send } = setup()
+    const mine = `${thumbsUp}/reactors/me`
+    expect((await send("PUT", mine)).status).toBe(401)
+    const added = await send("PUT", mine, "bob")
+    expect(added.status).toBe(200)
+    // The place a reaction takes is the table's own, so it isn't answered.
+    const reaction = {
+      id: expect.any(String),
+      ...inv1,
+      orgId: "acme",
+      userId: "bob",
+      emoji: "👍",
+      createdAt: expect.any(String)
+    }
+    expect(await added.json()).toEqual({ reaction, added: true, replaced: [] })
+    expect(await (await send("PUT", mine, "bob")).json()).toEqual({ reaction, added: false, replaced: [] })
+    const removed = await send("DELETE", mine, "bob")
+    expect(removed.status).toBe(200)
+    expect(await removed.json()).toEqual({ reaction, removed: true })
+    expect(await (await send("DELETE", mine, "bob")).json()).toEqual({ reaction: null, removed: false })
+    const onPage = `/subjects/page/home/reactions/${encodeURIComponent(":shipit:")}/reactors/me`
+    const open = setup({ emojis: [":shipit:"] })
+    expect(await (await open.send("PUT", onPage, "bob")).json()).toMatchObject({
+      reaction: { emoji: ":shipit:", orgId: null }
+    })
+  })
+
+  it("remove one reaction once, one emoji's, one person's or all of them", async () => {
+    const { api, as, send } = setup(moderated)
+    for (const userId of ["bob", "cy"] as const) {
+      await api.react({ ...inv1, emoji: "👍" }, as(userId))
+      await api.react({ ...inv1, emoji: "🎉" }, as(userId))
+      await api.react({ ...inv1, emoji: "🚀" }, as(userId))
+    }
+    const removed = await send("DELETE", `${thumbsUp}/reactors/bob`, "ada")
+    expect(removed.status).toBe(204)
+    expect(await removed.text()).toBe("")
+    expect((await send("DELETE", `${thumbsUp}/reactors/bob`, "ada")).status).toBe(404)
+    expect(await (await send("DELETE", thumbsUp, "ada")).json()).toEqual({ removed: 1, done: true })
+    expect(await (await send("DELETE", `${onInvoice}/reactors/bob`, "ada")).json()).toEqual({ removed: 2, done: true })
+    expect(await (await send("DELETE", `${onInvoice}/reactions`, "ada")).json()).toEqual({ removed: 2, done: true })
+  })
+
+  it("refuse a field a call doesn't take, so a lost filter never removes more", async () => {
+    const { api, as, send } = setup(moderated)
+    await api.react({ ...inv1, emoji: "👍" }, as("bob"))
+    expect((await send("DELETE", `${onInvoice}/reactions?userId=cy`, "ada")).status).toBe(400)
+    expect((await send("GET", "?subjectType=page&subjectIds=home&emoji=x")).status).toBe(400)
+    expect((await api.listReactors({ ...inv1, emoji: "👍" })).userIds).toEqual(["bob"])
   })
 })
 
 describe("listReactions", () => {
   it("show nothing on records the caller can't see, and public records to everyone", async () => {
-    const { api, as, post } = setup()
+    const { api, as, send } = setup()
     const page = { subjectType: "page", subjectId: "home" } as const
     await api.react({ ...inv1, emoji: "👍" }, as("ada"))
     await api.react({ ...page, emoji: "👍" }, as("ada"))
-    expect(await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("gus"))).toEqual({
-      "inv-1": []
+    expect((await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] }, as("gus"))).reactions).toEqual({
+      "inv-1": null
     })
-    const response = await post("listReactions", { subjectType: "invoice", subjectIds: ["inv-1"] })
-    expect(await response.json()).toEqual({ "inv-1": [] })
-    const pages = await post("listReactions", { subjectType: "page", subjectIds: ["home", "home"] })
-    expect(await pages.json()).toEqual({ home: [{ emoji: "👍", count: 1, reacted: false }] })
-    expect(await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] })).toEqual({
+    const response = await send("GET", "?subjectType=invoice&subjectIds=inv-1")
+    expect(await response.json()).toEqual({ reactions: { "inv-1": null } })
+    const pages = await send("GET", "?subjectType=page&subjectIds=home&subjectIds=home&subjectIds=about")
+    expect(await pages.json()).toEqual({
+      reactions: { home: [{ emoji: "👍", count: 1, reacted: false }], about: [] }
+    })
+    expect((await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1"] })).reactions).toEqual({
       "inv-1": [{ emoji: "👍", count: 1, reacted: false }]
     })
   })
@@ -474,8 +545,8 @@ describe("listReactions", () => {
     await api.react({ ...page, emoji: "👍" }, as("ada"))
     const signedOut = { actor: null }
     const onInvoice = { subjectType: "invoice", subjectIds: ["inv-1"] } as const
-    expect(await api.listReactions(onInvoice, signedOut)).toEqual({ "inv-1": [] })
-    expect(await api.listReactions({ subjectType: "page", subjectIds: ["home"] }, signedOut)).toEqual({
+    expect((await api.listReactions(onInvoice, signedOut)).reactions).toEqual({ "inv-1": null })
+    expect((await api.listReactions({ subjectType: "page", subjectIds: ["home"] }, signedOut)).reactions).toEqual({
       home: [{ emoji: "👍", count: 1, reacted: false }]
     })
     await expectCode(api.listReactors({ ...inv1, emoji: "👍" }, signedOut), "UNAUTHENTICATED")
@@ -487,9 +558,9 @@ describe("listReactions", () => {
   })
 
   it("take at most 50 records", async () => {
-    const { post } = setup()
-    const subjectIds = Array.from({ length: 51 }, (_, index) => `inv-${index}`)
-    expect((await post("listReactions", { subjectType: "invoice", subjectIds }, "ada")).status).toBe(400)
+    const { send } = setup()
+    const ids = Array.from({ length: 51 }, (_, index) => `&subjectIds=inv-${index}`)
+    expect((await send("GET", `?subjectType=invoice${ids.join("")}`, "ada")).status).toBe(400)
   })
 })
 
@@ -509,18 +580,25 @@ describe("listReactors", () => {
   })
 
   it("refuse records the caller can't see, and bad cursors", async () => {
-    const { api, as, post } = setup()
+    const { api, as, send } = setup()
+    const onPage = `/subjects/page/home/reactions/${encodeURIComponent("👍")}/reactors`
     await expectCode(api.listReactors({ ...inv1, emoji: "👍" }, as("gus")), "NOT_FOUND")
-    expect((await post("listReactors", { ...inv1, emoji: "👍" })).status).toBe(401)
+    expect((await send("GET", onPage.replace("page/home", "invoice/inv-1"))).status).toBe(401)
     await expectCode(api.listReactors({ ...inv1, emoji: "👍", cursor: "nope" }, as("ada")), "INVALID_INPUT")
     await expectCode(api.listReactors({ ...inv1, emoji: "👍", cursor: btoa("[1,2]") }, as("ada")), "INVALID_INPUT")
-    const page = await post("listReactors", { subjectType: "page", subjectId: "home", emoji: "👍" })
+    const page = await send("GET", onPage)
     expect(page.status).toBe(401)
-    const signedIn = await post("listReactors", { subjectType: "page", subjectId: "home", emoji: "👍" }, "gus")
+    const signedIn = await send("GET", onPage, "gus")
     expect(await signedIn.json()).toEqual({ userIds: [], cursor: null, users: {} })
     const open = setup({ reactorVisibility: "public" })
-    const shown = await open.post("listReactors", { subjectType: "page", subjectId: "home", emoji: "👍" })
-    expect(await shown.json()).toEqual({ userIds: [], cursor: null, users: {} })
+    await open.api.react({ subjectType: "page", subjectId: "home", emoji: "👍" }, open.as("bob"))
+    const shown = await open.send("GET", onPage)
+    // A visitor sees names and pictures, and never an email address.
+    expect(await shown.json()).toEqual({
+      userIds: ["bob"],
+      cursor: null,
+      users: { bob: { id: "bob", name: "Bob Babbage", image: null } }
+    })
   })
 
   it("keep who reacted private when reactions are anonymous, except from moderators", async () => {
@@ -536,7 +614,10 @@ describe("listReactors", () => {
     if (!event) {
       throw new Error("No event was delivered.")
     }
-    expect(await api.toClientEvent({ event, viewer: identity.actor("cy") })).toMatchObject({ userId: "", mine: false })
+    expect(await api.toClientEvent({ event, viewer: identity.actor("cy") })).toMatchObject({
+      userId: null,
+      mine: false
+    })
     expect(await api.toClientEvent({ event, viewer: identity.actor("bob") })).toMatchObject({
       userId: "bob",
       mine: true
@@ -547,17 +628,16 @@ describe("listReactors", () => {
 
 describe("upkeep", () => {
   it("hides reactions of a record that changed organization until they move with it", async () => {
-    const { api, as, events, post } = setup()
+    const { api, as, events } = setup()
     invoices.set("inv-moving", { orgId: "acme" })
     const moving = { subjectType: "invoice", subjectId: "inv-moving" } as const
     await api.react({ ...moving, emoji: "👍" }, as("ada"))
     invoices.set("inv-moving", { orgId: "globex" })
     const list = { subjectType: "invoice", subjectIds: ["inv-moving"] } as const
-    expect(await api.listReactions(list, as("gus"))).toEqual({ "inv-moving": [] })
-    expect((await post("moveSubject", { ...moving, toOrgId: "globex" }, "ada")).status).toBe(404)
+    expect((await api.listReactions(list, as("gus"))).reactions).toEqual({ "inv-moving": [] })
     expect(await api.moveSubject({ ...moving, toOrgId: "globex" })).toEqual({ moved: 1, done: true })
     expect(events("subject.moved")[0]?.data).toEqual({ ...moving, toOrgId: "globex" })
-    expect(await api.listReactions(list, as("gus"))).toEqual({
+    expect((await api.listReactions(list, as("gus"))).reactions).toEqual({
       "inv-moving": [{ emoji: "👍", count: 1, reacted: false }]
     })
     expect(await api.moveSubject({ ...moving, toOrgId: null })).toEqual({ moved: 1, done: true })
@@ -604,7 +684,7 @@ describe("upkeep", () => {
       expect.objectContaining({ userId: "bob", subjectId: "inv-2", reason: "userRemoved" }),
       expect.objectContaining({ userId: "ada", emoji: "👍", reason: "subjectRemoved" })
     ])
-    expect(await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1", "inv-2"] })).toEqual({
+    expect((await api.listReactions({ subjectType: "invoice", subjectIds: ["inv-1", "inv-2"] })).reactions).toEqual({
       "inv-1": [],
       "inv-2": []
     })
@@ -660,7 +740,7 @@ describe("toClientEvent", () => {
       throw new Error("No event was delivered.")
     }
     // Signed-out visitors see that someone reacted, and who only when the app shows them.
-    expect(await api.toClientEvent({ event: onPage, viewer: null })).toMatchObject({ userId: "", mine: false })
+    expect(await api.toClientEvent({ event: onPage, viewer: null })).toMatchObject({ userId: null, mine: false })
     const open = setup({ reactorVisibility: "public" })
     await open.api.react({ subjectType: "page", subjectId: "home", emoji: "🎉" }, open.as("bob"))
     const shown = open.events("reaction.added")[0]
@@ -716,6 +796,7 @@ describe("with comments", () => {
       },
       actions: {
         emit: defineAction({
+          serverOnly: true,
           handler: async ({ input, emit }) => {
             const { type, data } = input as { type: string; data: unknown }
             emit(type, data)
@@ -810,12 +891,14 @@ describe("with comments", () => {
     await api.react({ ...comment("c-1"), emoji: "👍" }, as("ada"))
     threads.set("t-1", { orgId: "globex", comments: new Set(["c-1", "c-2"]) })
     const list = { subjectType: "comments.comment", subjectIds: ["c-1"] } as const
-    expect(await api.listReactions(list, as("gus"))).toEqual({ "c-1": [] })
+    expect((await api.listReactions(list, as("gus"))).reactions).toEqual({ "c-1": [] })
     await emit(moved("t-1", "globex", ["c-1", "c-2"]))
     expect(events("subject.moved").map((event) => event.data)).toEqual([
       { subjectType: "comments.comment", subjectId: "c-1", toOrgId: "globex" }
     ])
-    expect(await api.listReactions(list, as("gus"))).toEqual({ "c-1": [{ emoji: "👍", count: 1, reacted: false }] })
+    expect((await api.listReactions(list, as("gus"))).reactions).toEqual({
+      "c-1": [{ emoji: "👍", count: 1, reacted: false }]
+    })
     // `move.finished` is written with the delivery's removal, so it reaches subscribers in the next run.
     expect(events("move.finished")).toEqual([])
     await deliver()

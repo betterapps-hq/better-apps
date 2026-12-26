@@ -62,10 +62,26 @@ export const app = createBetterApps({
 
 ## Actions
 
-- `listReactions({ subjectType, subjectIds })` returns each record's reactions, keyed by id:
-  `{ emoji, count, reacted }`, where `reacted` says whether the caller used that emoji. Up to 50 records per call.
-  Records the caller can't see come back with none. Reactions are in the `emojis` order, or in the order their emoji
-  were first used, so chips keep their places as counts change.
+Paths start at `/api/apps/reactions`, so `/` is that address itself. Server code calls the same actions as
+`app.api.reactions.<action>`. The [OpenAPI file](../../../api-reports/better-apps-reactions.openapi.json) has every
+field, answer and error.
+
+| Action                 | Address                                                                      |
+| ---------------------- | ---------------------------------------------------------------------------- |
+| `listReactions`        | `GET /`                                                                      |
+| `listReactors`         | `GET /subjects/:subjectType/:subjectId/reactions/:emoji/reactors`            |
+| `getSettings`          | `GET /subjects/:subjectType/:subjectId/settings`                             |
+| `react`                | `PUT /subjects/:subjectType/:subjectId/reactions/:emoji/reactors/me`         |
+| `unreact`              | `DELETE /subjects/:subjectType/:subjectId/reactions/:emoji/reactors/me`      |
+| `removeReactions`      | `DELETE /subjects/:subjectType/:subjectId/reactions`                         |
+| `removeEmojiReactions` | `DELETE /subjects/:subjectType/:subjectId/reactions/:emoji`                  |
+| `removeUserReactions`  | `DELETE /subjects/:subjectType/:subjectId/reactors/:userId`                  |
+| `removeReaction`       | `DELETE /subjects/:subjectType/:subjectId/reactions/:emoji/reactors/:userId` |
+
+- `listReactions({ subjectType, subjectIds })` returns `{ reactions }`, each record's list by its id:
+  `{ emoji, count, reacted }`, where `reacted` says whether the caller used that emoji. Up to 50 records per call. A
+  record that doesn't exist, or that the caller can't see, has `null` instead of a list. Reactions are in the `emojis`
+  order, or in the order their emoji were first used, so chips keep their places as counts change.
 - `listReactors({ subjectType, subjectId, emoji, cursor?, limit? })` pages through who reacted with one emoji, first
   reaction first, with names and avatars from the identity adapter. It follows `reactorVisibility`: `UNAUTHENTICATED`
   for signed-out visitors when only viewers see who reacted, and `FORBIDDEN` for non-moderators when that's hidden.
@@ -74,14 +90,16 @@ export const app = createBetterApps({
   for a picker.
 - These three reads count the [access grants](../../core/better-apps/README.md#access-grants) the request carries, such
   as a share link to the record. Someone who sees the record only through one isn't among its viewers and can't moderate
-  it, so they see who reacted only when that's `public`. `react`, `unreact` and `removeReactions` never count a grant,
-  so a link never lets anyone react.
+  it, so they see who reacted only when that's `public`. The other calls never count a grant, so a link never lets
+  anyone react.
 - `react` and `unreact` take `{ subjectType, subjectId, emoji }`. Both are safe to repeat: `react` returns
   `added: false` when the person had already reacted, and `unreact` returns `removed: false` when they hadn't, or when
   another removal, such as from another tab, got there first.
-- `removeReactions({ subjectType, subjectId, emoji?, userId? })` removes reactions on a record, for callers
-  `canModerate` allows and for server code: all of them, or one emoji's, one person's, or both. Each call removes up to
-  100 and returns `{ removed, done }`; call it again until `done` is `true`. The browser client does that for you.
+- Callers `canModerate` allows, and server code, remove anyone's reactions.
+  `removeReactions({ subjectType, subjectId })` removes all of a record's, `removeEmojiReactions` one `emoji`'s and
+  `removeUserReactions` one `userId`'s. Each call removes up to 100 and returns `{ removed, done }`; call it again until
+  `done` is `true`. The browser client does that for you. `removeReaction` removes the one reaction of a `userId` with
+  an `emoji`. It returns nothing, and is `NOT_FOUND` when that person hasn't reacted with it.
 - Server code calls them for a user by passing `actor`, or for a signed-out visitor with `actor: null`. Server code that
   passes neither an actor nor a request is [trusted](../../core/better-apps/README.md#trusted-calls): it reads and
   removes without access checks, but can't react, since a reaction is always someone's.
@@ -149,7 +167,7 @@ when no delivery run comes between the two moves, both moves run and report `mov
 
 `toClientEvent({ event, viewer, request? })`, a server-only action, turns a reaction event into one a viewer's browser
 may see, or `null` when they can't see the record. With the viewer's request, grants it carries count as they do for
-reads. Its `mine` says whether the viewer made the change, and its `userId` is `""` when `reactorVisibility` keeps who
+reads. Its `mine` says whether the viewer made the change, and its `userId` is `null` when `reactorVisibility` keeps who
 reacted from that viewer. Removals marked `bulk` aren't sent to browsers; instead `subject.changed` and `subject.moved`
 become one `subject.changed` client event for the record, so browsers load it again.
 `toClientEvents({ event, viewers })` does the same for many viewers, each `{ actor, request? }`, in order, for a live
@@ -162,14 +180,18 @@ refused viewers' requests carry, which each granting feature answers for all of 
 
 ```ts
 import { createReactionsClient } from "@better-apps/reactions/client"
+import { reactionsHttp } from "@better-apps/reactions/http"
+import { createBetterAppsClient } from "better-apps/client"
 
+const client = createBetterAppsClient<App>({ http: { reactions: reactionsHttp } })
 const reactions = createReactionsClient(client)
 await reactions.load("invoice", ["inv-1", "inv-2"])
 await reactions.toggle({ subjectType: "invoice", subjectId: "inv-1", emoji: "üëç" })
 ```
 
-- `load` batches: loads asked for in the same tick go out together, 50 records per call. The first load of a subject
-  type also loads its settings, so a swap shows at once when each person has one reaction.
+- The Better Apps client needs `reactionsHttp`, the addresses of the calls.
+- `load` batches: loads asked for in the same tick go out together, up to 50 records per call. The first load of a
+  subject type also loads its settings, so a swap shows at once when each person has one reaction.
 - `react`, `unreact` and `toggle` show the change at once. The store keeps what the server confirmed apart from this
   tab's writes still going, which show on top of it, so a load or live event that lands meanwhile keeps them, and a
   refused write simply stops showing. Writes to one record go to the server in order, so quick toggles end where the
@@ -186,7 +208,8 @@ await reactions.toggle({ subjectType: "invoice", subjectId: "inv-1", emoji: "üë
 - When the record's settings list its emoji, a new chip shows where a load will put it. Lists that depend on the
   organization are used per record, once `loadSettings` has loaded that record's. `loadReactors` and `isPending` take
   any spelling of an emoji.
-- `removeReactions` removes reactions for moderators, calling the server until it's done, then loads the record again.
+- `removeReactions({ subjectType, subjectId, emoji?, userId? })` removes reactions for moderators: all of them, or one
+  emoji's, one person's, or both. It calls the server until it's done, then loads the record again.
 - `loadReactors` and `loadMoreReactors` fill `reactors` and `users` for tooltips. Lists of who reacted aren't changed in
   place: any write, live event or removal on a record marks its lists `stale`, including one whose page was on its way
   meanwhile, and a stale list keeps showing until it loads again. `useReactors` loads a stale list again, one load at a

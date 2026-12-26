@@ -66,16 +66,15 @@ export function setup(extra: Partial<ReactionsOptions> = {}) {
   const feature = reactions({ ...options, ...extra } as typeof options)
   const { app, database, identity } = createTestApp({ subjects, features: [feature, feed, shares], users })
   const as = (userId: UserId) => ({ actor: identity.actor(userId) })
-  const post = (action: string, body: unknown, userId?: UserId) =>
+  const send = (method: string, path: string, userId?: UserId) =>
     app.handler(
-      new Request(`https://app.test/api/apps/reactions/${action}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...(userId ? identity.headers(userId) : {}) },
-        body: JSON.stringify(body)
+      new Request(`https://app.test/api/apps/reactions${path}`, {
+        method,
+        headers: userId ? identity.headers(userId) : {}
       })
     )
   const events = (type?: string) => delivered.filter((event) => type === undefined || event.type === type)
-  return { app, database, identity, api: app.api.reactions, as, post, events }
+  return { app, database, identity, api: app.api.reactions, as, send, events }
 }
 
 /** Expects a call to fail with a reactions error code. */

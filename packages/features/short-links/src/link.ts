@@ -1,8 +1,20 @@
 import type { LinkPerson, OwnerType, SharedLink } from "./options.js"
 import type { LinkRow } from "./schema.js"
 
-/** Where a link goes, as actions return it. */
-export type ShortLinkTarget = { type: "url"; url: string } | { type: "subject"; subjectType: string; subjectId: string }
+/** Where a link goes, as actions return it: any URL, or one of the app's records. */
+export type ShortLinkTarget =
+  | {
+      type: "url"
+      /** The full URL. */
+      url: string
+    }
+  | {
+      type: "subject"
+      /** What kind of record it is, such as `invoice`. */
+      subjectType: string
+      /** The record's id in the app. */
+      subjectId: string
+    }
 
 /** Who owns a link: a user, an organization, or the app, for one the server made for itself outside any organization. */
 export type LinkOwner = { type: OwnerType; id: string } | { type: "app"; id: null }
@@ -16,17 +28,17 @@ export interface ShortLink {
    */
   code: string | null
   /**
-   * The address to share: `baseUrl`, or the request's origin, with the path and code. For server code with neither,
-   * the path alone. With `hosts`, it's on a host that opens the link, and `null` for a link in an organization's scope
-   * while `hosts.origin` returns `null` for the organization, such as when it has no ready domain, or while the cookie
-   * wouldn't reach the record the link grants access to from the host `origin` gives. Also `null` whenever `code` is.
+   * The address to share, such as `https://links.acme.com/s/k3f9`. `null` for a link made on its organization's own
+   * domain while the organization has no domain that can open it, and whenever `code` is `null`.
    */
   shortUrl: string | null
+  /** Whose it is: a user's, an organization's, or the app's own. */
   owner: LinkOwner
   /** The organization the link was made in, or `null` outside any. */
   orgId: string | null
   /** The user who made it, or `null` for one the server made for itself. */
   createdBy: string | null
+  /** Where it goes: any URL, or one of the app's records. */
   target: ShortLinkTarget
   /** Whether opening it lets people see the record: anyone who has it, unless `for` or `signIn` says otherwise. */
   grantsView: boolean
@@ -38,9 +50,11 @@ export interface ShortLink {
   signIn: boolean
   /** Whether it opens. A link that's off keeps its code and counts. */
   enabled: boolean
+  /** When it stops opening, or `null` for never. */
   expiresAt: Date | null
   /** How many times it was opened. */
   clicks: number
+  /** When it was last opened, or `null` when it never was. */
   lastClickedAt: Date | null
   createdAt: Date
   updatedAt: Date

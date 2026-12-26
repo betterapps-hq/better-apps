@@ -2,6 +2,8 @@ import { createWorkflowsClient } from "@better-apps/approval-workflows/client"
 import { createCommentsClient } from "@better-apps/comments/client"
 import { domainsHttp } from "@better-apps/domains/http"
 import { BetterAppsProvider } from "@better-apps/react"
+import { reactionsHttp } from "@better-apps/reactions/http"
+import { shortLinksHttp } from "@better-apps/short-links/http"
 import { createRouter } from "@tanstack/react-router"
 import { createBetterAppsClient } from "better-apps/client"
 import type { App } from "./app-types"
@@ -13,7 +15,9 @@ export function getRouter() {
   // viewer sees never reaches another viewer's page.
   const client = createBetterAppsClient<App>({
     http: {
-      domains: domainsHttp
+      domains: domainsHttp,
+      reactions: reactionsHttp,
+      shortLinks: shortLinksHttp
     }
   })
   const comments = createCommentsClient(client)

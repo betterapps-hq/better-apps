@@ -1,0 +1,1542 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Short links API",
+    "description": "Short links to an app's records or any URL, owned by a user or an organization, with click counts and optional access to the record.\n\nA call acts for whoever the app finds in the request, such as by its session cookie. Without anyone, it acts for a visitor who isn't signed in.\n\nDates are ISO 8601 text, such as `2027-01-05T09:00:00Z`. In a query, repeat a field to send a list.\n\nEvery error has the same body, with a `code` for programs and a `message` for people. An address that doesn't take a method answers 405 `METHOD_NOT_ALLOWED`, with the ones it does take in `Allow`.\n\nThe id of an operation is its name in code, such as `client.shortLinks` in a browser and `app.api.shortLinks` on the server.",
+    "version": "latest"
+  },
+  "servers": [
+    {
+      "url": "https://{app}",
+      "description": "An app that uses the feature. Its calls are under `/api/apps`, unless the app sets another `basePath`.",
+      "variables": {
+        "app": {
+          "default": "app.example.com",
+          "description": "The app's own host."
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "Short links"
+    },
+    {
+      "name": "Access"
+    },
+    {
+      "name": "Click totals"
+    },
+    {
+      "name": "Click breakdown"
+    }
+  ],
+  "paths": {
+    "/api/apps/short-links": {
+      "get": {
+        "operationId": "list",
+        "tags": [
+          "Short links"
+        ],
+        "summary": "Lists the links the caller manages, or the ones to one record, newest or most opened first.",
+        "description": "Those are the ones made in their current organization that they manage, and their own made outside any. One record's also include the app's own, when the caller could have made them, so a page can hold fewer than `limit`.",
+        "parameters": [
+          {
+            "name": "subjectType",
+            "in": "query",
+            "description": "With `subjectId`, lists one record's links.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "query",
+            "description": "With `subjectType`, lists one record's links.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "Only the caller's own links, `user`, or their organization's, `org`. By default, every link the caller manages: the ones made in their current organization, and their own made outside any. One record's also include the ones the server made for itself outside any organization, when the caller could have made them. `org` lists none for someone who isn't in an organization.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "user",
+                "org"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`createdAt`, the default, lists links newest first. `clicks` lists the most opened first, then the newest, such as for top links. Clicks keep coming while someone pages, so a link can move between pages.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createdAt",
+                "clicks"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `cursor` of the page before, asked for with the same `sort`.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many links a page has: 20 by default, at most 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: Only one of `subjectType` and `subjectId` was sent, links can't point to that type of record, or the `cursor` isn't valid or is from another `sort`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "create",
+        "tags": [
+          "Short links"
+        ],
+        "summary": "Makes a link to a URL or to one of the app's records.",
+        "description": "A link to a record can also let people see it, which `for` and `signIn` narrow to one person or to people who sign in. That can't be turned on later.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "target": {
+                    "description": "Where the link goes: any URL, or one of the app's records.",
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "description": "Always `url`, as a link's `target` answers. It can be left out.",
+                            "type": "string",
+                            "const": "url"
+                          },
+                          "url": {
+                            "description": "A full URL of up to 2048 characters, such as `https://example.com/pricing`.",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2048
+                          }
+                        },
+                        "required": [
+                          "url"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "description": "Always `subject`, as a link's `target` answers. It can be left out.",
+                            "type": "string",
+                            "const": "subject"
+                          },
+                          "subjectType": {
+                            "description": "What kind of record it is, such as `invoice`.",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          },
+                          "subjectId": {
+                            "description": "The record's id in the app.",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          }
+                        },
+                        "required": [
+                          "subjectType",
+                          "subjectId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "code": {
+                    "description": "A code of 1 to 64 letters, digits, `-` and `_`, which isn't case-sensitive. A link that lets people see a record adds a random part to it, so it can be up to 51. A random code, by default.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "owner": {
+                    "description": "`org` for the caller's organization, `user` for the caller. Inside an organization, it's the organization's by default when the caller manages its links or the link lets people see a record, and the caller's otherwise.",
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "org"
+                    ]
+                  },
+                  "grantsView": {
+                    "description": "Whether opening the link lets people see the record: anyone who has it, unless `for` or `signIn` says otherwise. `false` by default. A link to an organization's record that does is the organization's.",
+                    "type": "boolean"
+                  },
+                  "metadata": {
+                    "description": "The app's own data, up to 4 KB as JSON, such as whether the link lets people comment. Short links never act on it. The app's rules read it from the link's share. A browser can only write it to a record type with a `metadata` schema.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "for": {
+                    "description": "The one person the link is for. It needs `grantsView`. Without `signIn`, having the link is all it takes to be that person, so only server code can make one, and nobody but that code sees its address.",
+                    "type": "object",
+                    "properties": {
+                      "email": {
+                        "description": "Their email address, which links keep in lowercase.",
+                        "type": "string",
+                        "maxLength": 254
+                      },
+                      "name": {
+                        "description": "What features call them, up to 100 characters.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      }
+                    },
+                    "required": [
+                      "email",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "signIn": {
+                    "description": "Whether the link gives nothing, not even a look at the record, until the visitor signs in, and for a link made `for` someone, until they sign in with that verified address. `false` by default. It needs `grantsView`.",
+                    "type": "boolean"
+                  },
+                  "expiresAt": {
+                    "description": "When it stops opening, later than now. Never, by default.",
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "target"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "It's made. `Location` has its address.",
+            "headers": {
+              "Location": {
+                "description": "Where to read what was made.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "link": {
+                      "$ref": "#/components/schemas/NewShortLink"
+                    }
+                  },
+                  "required": [
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app doesn't take the URL or the `metadata`, links can't point to that type of record or can't let people see it, `expiresAt` has passed, or two fields don't go together.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't share the record that way, or can't make links to URLs for their organization. Or they sent what only the app's server can: `metadata` the app has no schema for, or `for` without `signIn`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The record doesn't exist, or the caller can't see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`TAKEN`: Another link has the `code`, or none was free.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/short-links/{linkId}": {
+      "get": {
+        "operationId": "get",
+        "tags": [
+          "Short links"
+        ],
+        "summary": "Reads a link, with how often it was opened.",
+        "parameters": [
+          {
+            "name": "linkId",
+            "in": "path",
+            "description": "The link's `id`, rather than its `code`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "link": {
+                      "$ref": "#/components/schemas/ShortLink"
+                    }
+                  },
+                  "required": [
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The link doesn't exist, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "update",
+        "tags": [
+          "Short links"
+        ],
+        "summary": "Changes where a link goes, what it lets people do, when it expires, or whether it opens.",
+        "description": "Only the fields that are sent change, for everyone who has the link, from their next request on.",
+        "parameters": [
+          {
+            "name": "linkId",
+            "in": "path",
+            "description": "The link's `id`, rather than its `code`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "target": {
+                    "description": "Where the link goes instead. Only a link to a URL can change that.",
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "description": "Always `url`, as a link's `target` answers. It can be left out.",
+                        "type": "string",
+                        "const": "url"
+                      },
+                      "url": {
+                        "description": "A full URL of up to 2048 characters, such as `https://example.com/pricing`.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      }
+                    },
+                    "required": [
+                      "url"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "grantsView": {
+                    "description": "`false` stops the link letting people see the record. To let people see one, make a new link.",
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "metadata": {
+                    "description": "Replaces the app's data for everyone who has the link, up to 4 KB as JSON. `null` clears it.",
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "enabled": {
+                    "description": "Whether the link opens. One that's off keeps its code and counts.",
+                    "type": "boolean"
+                  },
+                  "expiresAt": {
+                    "description": "When it stops opening, later than now, or `null` for never.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It's done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "link": {
+                      "$ref": "#/components/schemas/ShortLink"
+                    }
+                  },
+                  "required": [
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The app doesn't take the URL or the `metadata`, a link to a record was given a `target`, `expiresAt` has passed, or the link can no longer let people see its record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`FORBIDDEN`: The caller can't share the record that way. Or only the app's server can make the change: to `metadata` the app has no schema for, or to a link made `for` someone who doesn't sign in, besides `enabled`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The link doesn't exist, or the caller can't manage it. Or its record doesn't, or the caller can no longer see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "remove",
+        "tags": [
+          "Short links"
+        ],
+        "summary": "Removes a link and its clicks. Its code is free again.",
+        "parameters": [
+          {
+            "name": "linkId",
+            "in": "path",
+            "description": "The link's `id`, rather than its `code`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It's done, and there's nothing to return."
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The link doesn't exist, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/short-links/subjects/{subjectType}/{subjectId}/access": {
+      "get": {
+        "operationId": "needsSignIn",
+        "tags": [
+          "Access"
+        ],
+        "summary": "Says whether a link this browser opened to a record is waiting for its visitor to sign in.",
+        "description": "A page that can't show the record can then ask them to. For someone who has signed in with an account, `true` means that the link is for another person, or that nobody checked that their email address is theirs.",
+        "parameters": [
+          {
+            "name": "subjectType",
+            "in": "path",
+            "description": "What kind of record it is, such as `invoice`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "path",
+            "description": "The record's id in the app.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "needsSignIn": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "needsSignIn"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: Links can't point to that type of record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/short-links/{linkId}/daily-clicks": {
+      "get": {
+        "operationId": "clicksByDay",
+        "tags": [
+          "Short links"
+        ],
+        "summary": "Counts a link's clicks on each day of a range.",
+        "parameters": [
+          {
+            "name": "linkId",
+            "in": "path",
+            "description": "The link's `id`, rather than its `code`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The first day, as `YYYY-MM-DD`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "The last day, as `YYYY-MM-DD`. A range has at most 366 days, counting both `from` and `to`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "description": "The IANA time zone the days are in, such as `Europe/Paris`. `UTC` by default.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClicksByDay"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The range isn't 1 to 366 days from 2011 on, or there's no such time zone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: The link doesn't exist, or the caller can't manage it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/short-links/click-totals": {
+      "get": {
+        "operationId": "clickTotals",
+        "tags": [
+          "Click totals"
+        ],
+        "summary": "Counts the clicks of each of several links over a range of days.",
+        "description": "Links that don't exist, or that the caller can't manage, are left out.",
+        "parameters": [
+          {
+            "name": "linkIds",
+            "in": "query",
+            "description": "The `id`s of up to 50 links, such as a page of `list`.",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "minItems": 1,
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The first day, as `YYYY-MM-DD`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "The last day, as `YYYY-MM-DD`. A range has at most 366 days, counting both `from` and `to`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "description": "The IANA time zone the days are in, such as `Europe/Paris`. `UTC` by default.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClickTotals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The range isn't 1 to 366 days from 2011 on, or there's no such time zone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/api/apps/short-links/click-breakdown": {
+      "get": {
+        "operationId": "clicksBy",
+        "tags": [
+          "Click breakdown"
+        ],
+        "summary": "Counts the clicks of several links together over a range of days, by host, country, referring site or outcome.",
+        "description": "Links that don't exist, or that the caller can't manage, are left out.",
+        "parameters": [
+          {
+            "name": "linkIds",
+            "in": "query",
+            "description": "The `id`s of up to 50 links, such as a page of `list`. Their clicks are counted together.",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "minItems": 1,
+              "maxItems": 50
+            }
+          },
+          {
+            "name": "by",
+            "in": "query",
+            "description": "What to count by: the host, the visitor's country, the site they came from, or the outcome, which is `granted` for a click on a link that lets people see its record and `opened` for any other.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "host",
+                "country",
+                "referrer",
+                "outcome"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many values to return, the most clicked first: 10 by default, at most 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The first day, as `YYYY-MM-DD`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "The last day, as `YYYY-MM-DD`. A range has at most 366 days, counting both `from` and `to`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "description": "The IANA time zone the days are in, such as `Europe/Paris`. `UTC` by default.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClicksBy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.\n\n`INVALID_INPUT`: The range isn't 1 to 366 days from 2011 on, or there's no such time zone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: The caller isn't signed in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    },
+    "/s/{code}": {
+      "get": {
+        "operationId": "open",
+        "tags": [
+          "Short links"
+        ],
+        "summary": "Opens a link, which sends whoever follows it to where it goes.",
+        "description": "It needs no sign-in, and counts as a click, but not with `HEAD`. The app chooses its path. With domains of their own, each organization has its own codes there.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "The link's code, in capitals or not.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "The link opened.",
+            "headers": {
+              "Location": {
+                "description": "Where the link goes, or the same link on another host, which can give access to its record.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Set-Cookie": {
+                "description": "For a link that lets people see its record: that this browser opened it, and for someone without an account, who they are.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link doesn't exist, is turned off or has expired. The answer doesn't say which, and the app can answer in its own way.",
+            "content": {
+              "text/plain": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/UnexpectedError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ClicksBy": {
+        "description": "Links' clicks over a range of days, counted by host, country, referring site or outcome.",
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "A host, a country, a site, or the outcome `opened` or `granted`. `null` for clicks without one."
+                },
+                "clicks": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "value",
+                "clicks"
+              ]
+            },
+            "description": "The most clicked values first, up to `limit`, such as `{ value: \"DE\", clicks: 31 }`. `null` counts clicks without one, such as visits with no `Referer`."
+          },
+          "total": {
+            "type": "number",
+            "description": "All the links' clicks over the range, including those of values past `limit`."
+          }
+        },
+        "required": [
+          "values",
+          "total"
+        ]
+      },
+      "ClicksByDay": {
+        "description": "One link's clicks on each day of a range, in a time zone.",
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "description": "The day, as `YYYY-MM-DD`."
+                },
+                "clicks": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "date",
+                "clicks"
+              ]
+            },
+            "description": "Every day of the range, in order, including days without clicks."
+          },
+          "total": {
+            "type": "number",
+            "description": "The clicks over the whole range."
+          }
+        },
+        "required": [
+          "days",
+          "total"
+        ]
+      },
+      "ClickTotals": {
+        "description": "Links' clicks over a range of days.",
+        "type": "object",
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The link's `id`."
+                },
+                "clicks": {
+                  "type": "number",
+                  "description": "Its clicks over the range."
+                }
+              },
+              "required": [
+                "id",
+                "clicks"
+              ]
+            },
+            "description": "The links asked for that the caller manages, in the order asked."
+          },
+          "total": {
+            "type": "number",
+            "description": "Their clicks together."
+          }
+        },
+        "required": [
+          "links",
+          "total"
+        ]
+      },
+      "Error": {
+        "description": "What every error answers with.",
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Says what went wrong, for code to act on, such as `NOT_FOUND`."
+              },
+              "message": {
+                "type": "string",
+                "description": "Says what went wrong, for a person to read."
+              },
+              "issues": {
+                "type": "array",
+                "description": "What's wrong, one for each problem, such as a field of the input.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "array",
+                      "description": "Where the problem is, such as `[\"hosts\", 0, \"userId\"]`.",
+                      "items": {
+                        "type": [
+                          "string",
+                          "integer"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "LinkOwner": {
+        "description": "Who owns a link: a user, an organization, or the app, for one the server made for itself outside any organization.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "$ref": "#/components/schemas/OwnerType"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "app"
+              },
+              "id": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ]
+          }
+        ]
+      },
+      "LinkPage": {
+        "description": "A page of links, in the order `list` was asked for: newest first, or most opened first with `sort: \"clicks\"`.",
+        "type": "object",
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShortLink"
+            },
+            "description": "The page's links, in order."
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The cursor for the next page, or `null` on the last one."
+          }
+        },
+        "required": [
+          "links",
+          "cursor"
+        ]
+      },
+      "LinkPerson": {
+        "description": "The person a link was made for.",
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Their email address, which links keep in lowercase."
+          },
+          "name": {
+            "type": "string",
+            "description": "What features call them, up to 100 characters."
+          }
+        },
+        "required": [
+          "email",
+          "name"
+        ]
+      },
+      "NewShortLink": {
+        "description": "A link as `create` returns it. Whoever makes a link gets its code, even one nobody else can read later.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ShortLink"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code"
+            ]
+          }
+        ]
+      },
+      "OwnerType": {
+        "description": "Who someone can make a link for: themselves, or their organization.",
+        "type": "string",
+        "enum": [
+          "org",
+          "user"
+        ]
+      },
+      "ShortLink": {
+        "description": "A short link as actions and events return it.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The code in its address. `null` for a link made for a person who doesn't sign in, whose code is all it takes to be them. Only the server code that makes such a link, and trusted calls, get it."
+          },
+          "shortUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address to share, such as `https://links.acme.com/s/k3f9`. `null` for a link made on its organization's own domain while the organization has no domain that can open it, and whenever `code` is `null`."
+          },
+          "owner": {
+            "$ref": "#/components/schemas/LinkOwner",
+            "description": "Whose it is: a user's, an organization's, or the app's own."
+          },
+          "orgId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organization the link was made in, or `null` outside any."
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The user who made it, or `null` for one the server made for itself."
+          },
+          "target": {
+            "$ref": "#/components/schemas/ShortLinkTarget",
+            "description": "Where it goes: any URL, or one of the app's records."
+          },
+          "grantsView": {
+            "type": "boolean",
+            "description": "Whether opening it lets people see the record: anyone who has it, unless `for` or `signIn` says otherwise."
+          },
+          "metadata": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {},
+            "description": "The app's own data on it, or `null`."
+          },
+          "for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinkPerson"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one person it's for, or `null` for anyone who has it."
+          },
+          "signIn": {
+            "type": "boolean",
+            "description": "Whether it gives nothing until the visitor signs in, and for a person, with their verified address."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether it opens. A link that's off keeps its code and counts."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it stops opening, or `null` for never."
+          },
+          "clicks": {
+            "type": "number",
+            "description": "How many times it was opened."
+          },
+          "lastClickedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was last opened, or `null` when it never was."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "shortUrl",
+          "owner",
+          "orgId",
+          "createdBy",
+          "target",
+          "grantsView",
+          "metadata",
+          "for",
+          "signIn",
+          "enabled",
+          "expiresAt",
+          "clicks",
+          "lastClickedAt",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "ShortLinkTarget": {
+        "description": "Where a link goes, as actions return it: any URL, or one of the app's records.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "url"
+              },
+              "url": {
+                "type": "string",
+                "description": "The full URL."
+              }
+            },
+            "required": [
+              "type",
+              "url"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "subject"
+              },
+              "subjectType": {
+                "type": "string",
+                "description": "What kind of record it is, such as `invoice`."
+              },
+              "subjectId": {
+                "type": "string",
+                "description": "The record's id in the app."
+              }
+            },
+            "required": [
+              "type",
+              "subjectType",
+              "subjectId"
+            ]
+          }
+        ]
+      }
+    },
+    "responses": {
+      "InvalidInput": {
+        "description": "`INVALID_INPUT`: Something is missing or wrong. When it's about a field, `issues` says which.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "`PAYLOAD_TOO_LARGE`: The body is larger than the app allows, which is 1 MiB unless it says otherwise.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "`UNSUPPORTED_MEDIA_TYPE`: The body isn't sent as `application/json`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "UnexpectedError": {
+        "description": "Any other error, such as `INTERNAL_ERROR` with status 500, or `REJECTED_BY_HOOK` or a code of its own when the app's own rules refuse the call.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

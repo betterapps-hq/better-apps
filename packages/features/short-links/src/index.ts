@@ -18,6 +18,7 @@ export {
   type LinkPage,
   type ShortLinksFeature
 } from "./feature.js"
+export { shortLinksHttp } from "./http.js"
 export type { LinkOwner, NewShortLink, ShortLink, ShortLinkTarget } from "./link.js"
 export type {
   ClickDimension,
@@ -30,6 +31,7 @@ export type {
   LinkEventOptions,
   LinkHost,
   LinkHosts,
+  LinkInput,
   LinkOriginArgs,
   LinkPerson,
   LinkRules,
@@ -44,6 +46,8 @@ export type {
   OwnerType,
   RecordClicksInput,
   RecordedClick,
+  RecordTarget,
+  RemoveOwnerInput,
   RemovePersonInput,
   ResolveHostArgs,
   ShareArgs,
@@ -52,6 +56,7 @@ export type {
   SourceUrlArgs,
   SubjectTypeOf,
   UpdateLinkInput,
+  UrlTarget,
   ValidateUrlArgs
 } from "./options.js"
 export { clickModel, linkModel, shortLinksSchema, type ClickRow, type LinkRow } from "./schema.js"

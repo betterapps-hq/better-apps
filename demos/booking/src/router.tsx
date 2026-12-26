@@ -1,6 +1,7 @@
 import { domainsHttp } from "@better-apps/domains/http"
 import { BetterAppsProvider } from "@better-apps/react"
 import { schedulingHttp } from "@better-apps/scheduling/http"
+import { shortLinksHttp } from "@better-apps/short-links/http"
 import { createRouter } from "@tanstack/react-router"
 import { createBetterAppsClient } from "better-apps/client"
 import type { App } from "./appTypes"
@@ -14,7 +15,8 @@ export function getRouter() {
   const client = createBetterAppsClient<App>({
     http: {
       domains: domainsHttp,
-      scheduling: schedulingHttp
+      scheduling: schedulingHttp,
+      shortLinks: shortLinksHttp
     }
   })
   return createRouter({

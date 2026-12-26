@@ -56,7 +56,7 @@ describe("organizations' domains", () => {
   it("open an organization's links, which are shared on its domain", async () => {
     const seen = { hosts: [] as string[], orgs: [] as (string | null)[] }
     const t = setup({ baseUrl: "https://app.test", hosts: hostsFor(seen) })
-    const link = await t.api.create({ target: docs }, t.as("ada"))
+    const { link } = await t.api.create({ target: docs }, t.as("ada"))
     expect(link).toMatchObject({
       owner: { type: "org", id: "acme" },
       shortUrl: `https://links.acme.test/s/${link.code}`
@@ -76,12 +76,12 @@ describe("organizations' domains", () => {
     const { links } = await t.api.list({}, t.as("ada"))
     expect(links.map((entry) => new URL(entry.shortUrl ?? "").host)).toEqual(["links.acme.test", "links.acme.test"])
     expect(seen.orgs).toEqual(["acme"])
-    expect((await t.api.get({ id: link.id }, t.as("ada"))).clicks).toBe(2)
+    expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link.clicks).toBe(2)
   })
 
   it("answer another organization's link, and any link on a host they don't know, as a missing one", async () => {
     const t = setup({ baseUrl: "https://app.test", hosts: hostsFor() })
-    const link = await t.api.create({ target: docs }, t.as("ada"))
+    const { link } = await t.api.create({ target: docs }, t.as("ada"))
     const missing = await openOn(t, "links.globex.test", "missing1")
     const wrongOrg = await openOn(t, "links.globex.test", link.code)
     const unknown = await openOn(t, "pending.acme.test", link.code)
@@ -89,17 +89,17 @@ describe("organizations' domains", () => {
       expect(response.status).toBe(404)
       expect(await response.text()).toBe(await missing.response.clone().text())
     }
-    expect((await t.api.get({ id: link.id }, t.as("ada"))).clicks).toBe(0)
+    expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link.clicks).toBe(0)
   })
 
   it("keep a person's links on the app's host, even when an action is called from a domain", async () => {
     const seen = { hosts: [] as string[], orgs: [] as (string | null)[] }
     const t = setup({ baseUrl: "https://app.test", hosts: hostsFor(seen) })
     // Cy is a member who doesn't manage Acme's links, so this one is Cy's own, and `origin` isn't asked about it.
-    const member = await t.api.create({ target: docs }, t.as("cy"))
+    const { link: member } = await t.api.create({ target: docs }, t.as("cy"))
     expect(seen.orgs).toEqual([])
     // Solo isn't in any organization, so `origin` is asked about links outside any.
-    const solo = await t.api.create({ target: docs }, t.as("solo"))
+    const { link: solo } = await t.api.create({ target: docs }, t.as("solo"))
     expect(seen.orgs).toEqual([null])
     for (const link of [member, solo]) {
       expect(link.owner.type).toBe("user")
@@ -110,15 +110,15 @@ describe("organizations' domains", () => {
     // Made through Acme's domain, Cy's link is still shared on the app's host, which opens it, and Ada's on the domain.
     const fromDomain = (userId: "cy" | "ada") =>
       t.app.handler(
-        new Request("https://links.acme.test/api/apps/short-links/create", {
+        new Request("https://links.acme.test/api/apps/short-links", {
           method: "POST",
           headers: { "content-type": "application/json", ...t.identity.headers(userId) },
           body: JSON.stringify({ target: docs })
         })
       )
-    const cys = (await (await fromDomain("cy")).json()) as ShortLink
+    const { link: cys } = (await (await fromDomain("cy")).json()) as { link: ShortLink }
     expect(cys.shortUrl).toBe(`https://app.test/s/${cys.code}`)
-    const adas = (await (await fromDomain("ada")).json()) as ShortLink
+    const { link: adas } = (await (await fromDomain("ada")).json()) as { link: ShortLink }
     expect(adas.shortUrl).toBe(`https://links.acme.test/s/${adas.code}`)
   })
 
@@ -128,7 +128,7 @@ describe("organizations' domains", () => {
       hosts: hostsFor(),
       subjects: { ...options.subjects, invoice: onApp }
     })
-    const link = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
+    const { link } = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
     expect(link.shortUrl).toBe(`https://app.test/s/${link.code}`)
     // Opened on Acme's domain anyway, it goes to the same link on the app's host, which sets the cookie there.
     const onDomain = await openOn(t, "links.acme.test", link.code)
@@ -136,12 +136,12 @@ describe("organizations' domains", () => {
     expect(onDomain.response.headers.get("set-cookie")).toBeNull()
     const onAppHost = await openOn(t, "app.test", link.code)
     // The click counts once, where the cookie was set.
-    expect((await t.api.get({ id: link.id }, t.as("ada"))).clicks).toBe(1)
+    expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link.clicks).toBe(1)
     expect(onAppHost.response.headers.get("location")).toBe("https://app.test/invoices/inv-1")
     expect(cookieOf(onAppHost.response)).toBe(`better-apps-links=${link.code}`)
     // Records the domain serves itself are reached from it, so such links are shared there.
     const local = setup({ baseUrl: "https://app.test", hosts: hostsFor() })
-    const there = await local.api.create({ target: inv1, grantsView: true }, local.as("ada"))
+    const { link: there } = await local.api.create({ target: inv1, grantsView: true }, local.as("ada"))
     expect(there.shortUrl).toBe(`https://links.acme.test/s/${there.code}`)
     const opened = await openOn(local, "links.acme.test", there.code)
     expect(opened.response.headers.get("location")).toBe("https://links.acme.test/invoices/inv-1")
@@ -159,7 +159,7 @@ describe("organizations' domains", () => {
         origin: ({ orgId }) => (orgId === "acme" ? "https://acme.app.test/ignored/path" : null)
       }
     })
-    const link = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
+    const { link } = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
     expect(link.shortUrl).toBe(`https://acme.app.test/s/${link.code}`)
     const opened = await openOn(t, "acme.app.test", link.code)
     expect(opened.response.headers.get("location")).toBe("https://app.test/invoices/inv-1")
@@ -169,7 +169,7 @@ describe("organizations' domains", () => {
   it("set the cookie for a domain outside the cookie domain on that host alone, without sending it in circles", async () => {
     const t = setup({ baseUrl: "https://app.test", cookie: { domain: "app.test" }, hosts: hostsFor() })
     // The invoice's page is a path, so Acme's own domain serves it, and the link is shared there.
-    const local = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
+    const { link: local } = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
     expect(local.shortUrl).toBe(`https://links.acme.test/s/${local.code}`)
     const onDomain = await openOn(t, "links.acme.test", local.code)
     expect(onDomain.response.headers.get("location")).toBe("https://links.acme.test/invoices/inv-1")
@@ -185,7 +185,7 @@ describe("organizations' domains", () => {
       subjects: { ...options.subjects, invoice: onApp },
       hosts: { resolve: ({ hostname }) => (["app.test", "go.workspace.test"].includes(hostname) ? "app" : null) }
     })
-    const link = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
+    const { link } = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
     expect(link.shortUrl).toBe(`https://app.test/s/${link.code}`)
     const hop = await openOn(t, "go.workspace.test", link.code)
     expect(hop.response.headers.get("location")).toBe(`https://app.test/s/${link.code}`)
@@ -217,7 +217,7 @@ describe("organizations' domains", () => {
         origin: ({ orgId }) => origins[orgId ?? ""] ?? null
       }
     })
-    const link = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
+    const { link } = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
     expect(link.shortUrl).toBe(`https://billing.acme.test/s/${link.code}`)
     const opened = await openOn(t, "billing.acme.test", link.code)
     expect(opened.response.headers.get("location")).toBe("https://billing.acme.test/invoices/inv-1")
@@ -251,7 +251,7 @@ describe("organizations' domains", () => {
           ({ "go.example.test": "app" as const, "go.workspace.test": "app" as const })[hostname] ?? null
       }
     })
-    const link = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
+    const { link } = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
     expect(link.shortUrl).toBe(`https://go.example.test/s/${link.code}`)
     const hop = await openOn(t, "go.workspace.test", link.code)
     expect(hop.response.headers.get("location")).toBe(`https://go.example.test/s/${link.code}`)
@@ -315,20 +315,22 @@ describe("organizations' domains", () => {
         origin: ({ orgId }) => (orgId === "acme" ? origin : null)
       }
     })
-    const link = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
+    const { link } = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
     expect(link.shortUrl).toBe(`https://acme.app.test/s/${link.code}`)
     origin = "https://links.acme.test"
-    expect((await t.api.get({ id: link.id }, t.as("ada"))).shortUrl).toBeNull()
+    expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link.shortUrl).toBeNull()
     // A link that doesn't grant access is shared on the new domain as usual.
-    const plain = await t.api.create({ target: docs }, t.as("ada"))
+    const { link: plain } = await t.api.create({ target: docs }, t.as("ada"))
     expect(plain.shortUrl).toBe(`https://links.acme.test/s/${plain.code}`)
     origin = "https://acme.app.test"
-    expect((await t.api.get({ id: link.id }, t.as("ada"))).shortUrl).toBe(`https://acme.app.test/s/${link.code}`)
+    expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link.shortUrl).toBe(
+      `https://acme.app.test/s/${link.code}`
+    )
   })
 
   it("open every link on every host without hosts", async () => {
     const t = setup({ baseUrl: "https://app.test" })
-    const link = await t.api.create({ target: docs }, t.as("ada"))
+    const { link } = await t.api.create({ target: docs }, t.as("ada"))
     expect(link.shortUrl).toBe(`https://app.test/s/${link.code}`)
     expect((await openOn(t, "links.acme.test", link.code)).response.status).toBe(302)
     expect((await openOn(t, "anything.test", link.code)).response.status).toBe(302)
@@ -374,8 +376,8 @@ const pricing = (url: string) => ({ target: { url }, code: "pricing" })
 describe("codes on organizations' domains", () => {
   it("let two organizations have the same code, each on its own domain", async () => {
     const t = setup({ baseUrl: "https://app.test", hosts: hostsFor() })
-    const acmes = await t.api.create(pricing("https://acme.test/pricing"), t.as("ada"))
-    const globexs = await t.api.create(pricing("https://globex.test/pricing"), t.as("gus"))
+    const { link: acmes } = await t.api.create(pricing("https://acme.test/pricing"), t.as("ada"))
+    const { link: globexs } = await t.api.create(pricing("https://globex.test/pricing"), t.as("gus"))
     expect([acmes.shortUrl, globexs.shortUrl]).toEqual([
       "https://links.acme.test/s/pricing",
       "https://links.globex.test/s/pricing"
@@ -384,22 +386,22 @@ describe("codes on organizations' domains", () => {
     expect(onAcme.response.headers.get("location")).toBe("https://acme.test/pricing")
     const onGlobex = await openOn(t, "links.globex.test", "pricing")
     expect(onGlobex.response.headers.get("location")).toBe("https://globex.test/pricing")
-    expect((await t.api.get({ id: acmes.id }, t.as("ada"))).clicks).toBe(1)
-    expect((await t.api.get({ id: globexs.id }, t.as("gus"))).clicks).toBe(1)
+    expect((await t.api.get({ linkId: acmes.id }, t.as("ada"))).link.clicks).toBe(1)
+    expect((await t.api.get({ linkId: globexs.id }, t.as("gus"))).link.clicks).toBe(1)
   })
 
   it("say a code is taken only within the caller's scope", async () => {
     const t = setup({ baseUrl: "https://app.test", hosts: hostsFor() })
     await t.api.create(pricing("https://acme.test/pricing"), t.as("ada"))
     // Taken among Acme's codes, in any case.
-    await expectCode(t.api.create(pricing("https://acme.test/again"), t.as("ada")), "CONFLICT")
-    await expectCode(t.api.create({ target: docs, code: "PRICING" }, t.as("ada")), "CONFLICT")
+    await expectCode(t.api.create(pricing("https://acme.test/again"), t.as("ada")), "TAKEN")
+    await expectCode(t.api.create({ target: docs, code: "PRICING" }, t.as("ada")), "TAKEN")
     // Acme's code tells Globex and the app's own scope nothing.
     await t.api.create(pricing("https://globex.test/pricing"), t.as("gus"))
-    const solos = await t.api.create(pricing("https://solo.test/pricing"), t.as("solo"))
+    const { link: solos } = await t.api.create(pricing("https://solo.test/pricing"), t.as("solo"))
     expect(solos.shortUrl).toBe("https://app.test/s/pricing")
     // A member's own link is in the app's scope, where Solo has the code.
-    await expectCode(t.api.create(pricing("https://acme.test/mine"), t.as("cy")), "CONFLICT")
+    await expectCode(t.api.create(pricing("https://acme.test/mine"), t.as("cy")), "TAKEN")
   })
 
   it("open only the app's codes on the app's host", async () => {
@@ -420,42 +422,45 @@ describe("codes on organizations' domains", () => {
   it("keep links made before an organization's domain was ready on the app's host", async () => {
     const domains: Record<string, string> = {}
     const t = setup({ baseUrl: "https://app.test", hosts: changingHosts(domains) })
-    const before = await t.api.create(pricing("https://acme.test/before"), t.as("ada"))
+    const { link: before } = await t.api.create(pricing("https://acme.test/before"), t.as("ada"))
     expect(before.shortUrl).toBe("https://app.test/s/pricing")
     domains.acme = "links.acme.test"
     // The link keeps its code and its short URL, and both the app's host and the new domain open it.
-    expect((await t.api.get({ id: before.id }, t.as("ada"))).shortUrl).toBe("https://app.test/s/pricing")
+    expect((await t.api.get({ linkId: before.id }, t.as("ada"))).link.shortUrl).toBe("https://app.test/s/pricing")
     expect((await openOn(t, "app.test", "pricing")).response.headers.get("location")).toBe("https://acme.test/before")
     expect((await openOn(t, "links.acme.test", "pricing")).response.headers.get("location")).toBe(
       "https://acme.test/before"
     )
     // A new link on the domain can't take the code and hide the older link there.
     await expect(t.api.create(pricing("https://acme.test/after"), t.as("ada"))).rejects.toMatchObject({
-      code: "CONFLICT"
+      code: "TAKEN"
     })
     expect((await openOn(t, "links.acme.test", "pricing")).response.headers.get("location")).toBe(
       "https://acme.test/before"
     )
     // A member's own link on the app's host doesn't hold its code on Acme's domain.
-    const own = await t.api.create({ target: { url: "https://ada.test" }, code: "mine", owner: "user" }, t.as("ada"))
+    const { link: own } = await t.api.create(
+      { target: { url: "https://ada.test" }, code: "mine", owner: "user" },
+      t.as("ada")
+    )
     expect(own.shortUrl).toBe("https://app.test/s/mine")
-    const acmes = await t.api.create({ target: { url: "https://acme.test/mine" }, code: "mine" }, t.as("ada"))
+    const { link: acmes } = await t.api.create({ target: { url: "https://acme.test/mine" }, code: "mine" }, t.as("ada"))
     expect(acmes.shortUrl).toBe("https://links.acme.test/s/mine")
   })
 
   it("open nothing on an organization's domain for its turned-off link, even with an older link of the app's code", async () => {
     const domains: Record<string, string> = { acme: "links.acme.test" }
     const t = setup({ baseUrl: "https://app.test", hosts: changingHosts(domains) })
-    const onDomain = await t.api.create(pricing("https://acme.test/domain"), t.as("ada"))
+    const { link: onDomain } = await t.api.create(pricing("https://acme.test/domain"), t.as("ada"))
     // While the domain is gone, a link with the same code goes in the app's scope.
     delete domains.acme
-    const onApp = await t.api.create(pricing("https://acme.test/app"), t.as("ada"))
+    const { link: onApp } = await t.api.create(pricing("https://acme.test/app"), t.as("ada"))
     expect(onApp.shortUrl).toBe("https://app.test/s/pricing")
     domains.acme = "links.acme.test"
     expect((await openOn(t, "links.acme.test", "pricing")).response.headers.get("location")).toBe(
       "https://acme.test/domain"
     )
-    await t.api.update({ id: onDomain.id, enabled: false }, t.as("ada"))
+    await t.api.update({ linkId: onDomain.id, enabled: false }, t.as("ada"))
     const off = await openOn(t, "links.acme.test", "pricing")
     expect(off.response.status).toBe(404)
     expect(off.clicks).toBe(0)
@@ -477,7 +482,7 @@ describe("codes on organizations' domains", () => {
       hosts: changingHosts(domains),
       subjects: { ...options.subjects, invoice }
     })
-    const link = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
+    const { link } = await t.api.create({ target: inv1, grantsView: true }, t.as("ada"))
     expect(link.shortUrl).toBe(`https://app.test/s/${link.code}`)
     domains.acme = "billing.acme.test"
     // The app's host can't give the billing domain the cookie, so it sends the visitor on, and the domain opens the link.
@@ -501,8 +506,8 @@ describe("codes on organizations' domains", () => {
       baseUrl: "https://app.test",
       hosts: { ...hostsFor(seen), origin: ({ orgId }) => (orgId === "acme" ? "https://app.test" : null) }
     })
-    const link = await t.api.create(pricing("https://acme.test/pricing"), t.as("ada"))
-    const again = await t.api.create({ target: docs }, t.as("ada"))
+    const { link } = await t.api.create(pricing("https://acme.test/pricing"), t.as("ada"))
+    const { link: again } = await t.api.create({ target: docs }, t.as("ada"))
     // Asked once for the call each link was made in.
     expect(seen.hosts).toEqual(["app.test", "app.test"])
     expect([link.shortUrl, again.shortUrl]).toEqual(["https://app.test/s/pricing", `https://app.test/s/${again.code}`])
@@ -519,7 +524,7 @@ describe("codes on organizations' domains", () => {
         }
       }
     })
-    const made = await server.api.create({ target: docs }, server.as("ada"))
+    const { link: made } = await server.api.create({ target: docs }, server.as("ada"))
     expect(made.shortUrl).toBe(`https://links.acme.test/s/${made.code}`)
     expect(resolved).toEqual([null])
   })
@@ -530,7 +535,7 @@ describe("codes on organizations' domains", () => {
         baseUrl: "https://app.test",
         hosts: { ...hostsFor(), origin: ({ orgId }) => (orgId === "acme" ? `https://${host}` : null) }
       })
-      const link = await t.api.create(pricing("https://acme.test/pricing"), t.as("ada"))
+      const { link } = await t.api.create(pricing("https://acme.test/pricing"), t.as("ada"))
       expect(link.shortUrl).toBe("https://app.test/s/pricing")
       expect((await openOn(t, "app.test", "pricing")).response.headers.get("location")).toBe(
         "https://acme.test/pricing"
@@ -542,16 +547,16 @@ describe("codes on organizations' domains", () => {
   it("open an organization's links nowhere while it has no ready domain, and on whichever it has next", async () => {
     const domains: Record<string, string> = { acme: "links.acme.test" }
     const t = setup({ baseUrl: "https://app.test", hosts: changingHosts(domains) })
-    const link = await t.api.create(pricing("https://acme.test/pricing"), t.as("ada"))
+    const { link } = await t.api.create(pricing("https://acme.test/pricing"), t.as("ada"))
     delete domains.acme
-    expect((await t.api.get({ id: link.id }, t.as("ada"))).shortUrl).toBeNull()
+    expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link.shortUrl).toBeNull()
     expect((await openOn(t, "links.acme.test", "pricing")).response.status).toBe(404)
     expect((await openOn(t, "app.test", "pricing")).response.status).toBe(404)
     // Meanwhile Acme's new links go in the app's scope, where the code is free too.
-    const meanwhile = await t.api.create(pricing("https://acme.test/meanwhile"), t.as("ada"))
+    const { link: meanwhile } = await t.api.create(pricing("https://acme.test/meanwhile"), t.as("ada"))
     expect(meanwhile.shortUrl).toBe("https://app.test/s/pricing")
     domains.acme = "go.acme.test"
-    expect((await t.api.get({ id: link.id }, t.as("ada"))).shortUrl).toBe("https://go.acme.test/s/pricing")
+    expect((await t.api.get({ linkId: link.id }, t.as("ada"))).link.shortUrl).toBe("https://go.acme.test/s/pricing")
     expect((await openOn(t, "go.acme.test", "pricing")).response.headers.get("location")).toBe(
       "https://acme.test/pricing"
     )
@@ -562,23 +567,23 @@ describe("codes on organizations' domains", () => {
 
   it("let one person manage two links with the same code, by their ids", async () => {
     const t = setup({ baseUrl: "https://app.test", hosts: hostsFor() })
-    const orgs = await t.api.create(pricing("https://acme.test/pricing"), t.as("ada"))
-    const own = await t.api.create({ ...pricing("https://ada.test/pricing"), owner: "user" }, t.as("ada"))
+    const { link: orgs } = await t.api.create(pricing("https://acme.test/pricing"), t.as("ada"))
+    const { link: own } = await t.api.create({ ...pricing("https://ada.test/pricing"), owner: "user" }, t.as("ada"))
     expect([orgs.shortUrl, own.shortUrl]).toEqual(["https://links.acme.test/s/pricing", "https://app.test/s/pricing"])
     expect((await t.api.list({}, t.as("ada"))).links.map((link) => link.id).sort()).toEqual([orgs.id, own.id].sort())
-    await t.api.update({ id: own.id, enabled: false }, t.as("ada"))
-    expect((await t.api.get({ id: orgs.id }, t.as("ada"))).enabled).toBe(true)
+    await t.api.update({ linkId: own.id, enabled: false }, t.as("ada"))
+    expect((await t.api.get({ linkId: orgs.id }, t.as("ada"))).link.enabled).toBe(true)
     expect((await openOn(t, "links.acme.test", "pricing")).response.status).toBe(302)
     expect((await openOn(t, "app.test", "pricing")).response.status).toBe(404)
-    expect(await t.api.remove({ id: orgs.id }, t.as("ada"))).toEqual({ removed: true })
-    expect((await t.api.get({ id: own.id }, t.as("ada"))).code).toBe("pricing")
+    await t.api.remove({ linkId: orgs.id }, t.as("ada"))
+    expect((await t.api.get({ linkId: own.id }, t.as("ada"))).link.code).toBe("pricing")
   })
 
   it("keep every code unique across the app, and open it on every host, without hosts", async () => {
     const t = setup({ baseUrl: "https://app.test" })
-    const acmes = await t.api.create(pricing("https://acme.test/pricing"), t.as("ada"))
+    const { link: acmes } = await t.api.create(pricing("https://acme.test/pricing"), t.as("ada"))
     expect(acmes.shortUrl).toBe("https://app.test/s/pricing")
-    await expectCode(t.api.create(pricing("https://globex.test/pricing"), t.as("gus")), "CONFLICT")
+    await expectCode(t.api.create(pricing("https://globex.test/pricing"), t.as("gus")), "TAKEN")
     for (const host of ["app.test", "links.acme.test", "links.globex.test"]) {
       expect((await openOn(t, host, "pricing")).response.headers.get("location")).toBe("https://acme.test/pricing")
     }
