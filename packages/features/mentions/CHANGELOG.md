@@ -1,8 +1,19 @@
 # Change Log - @better-apps/mentions
 
-<!-- This log was last generated on Sat, 26 Dec 2026 14:40:57 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 26 Dec 2026 19:46:20 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.4.0
+
+Sat, 26 Dec 2026 19:46:20 GMT
+
+### Minor changes
+
+- `listMentions` answers at `GET /api/apps/mentions`, with its address in `@better-apps/mentions/http` for the app's
+  client. Mentions outside an organization have `orgId: null`. Mentions and suggestions name users without their email
+  addresses (ajcraswell@gmail.com)
+- Bump better-apps to v0.12.0
 
 ## 0.3.2
 
