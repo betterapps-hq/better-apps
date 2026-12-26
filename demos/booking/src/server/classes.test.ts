@@ -171,6 +171,22 @@ describe("one date of a class", () => {
     expect(back[0]?.subject).toBe("Back on: Beginner guitar")
   })
 
+  it("tells people who wait for the whole class that they’re still waiting", async () => {
+    const studio = await openStudio()
+    const { seriesId, dates } = await studio.addClass({ bookedAsWhole: true, capacity: 1 })
+    for (const name of ["Kofi Mensah", "Julia Novak"]) {
+      await studio.scheduling.book({ seriesId, ...guestCalled(name), waitlist: true }, studio.as(null))
+    }
+    await studio.scheduling.cancelEvent({ eventId: dates[1]! }, studio.as("grace"))
+    await studio.readEmails()
+    await studio.scheduling.updateEvent({ eventId: dates[1]!, status: "scheduled" }, studio.as("grace"))
+    const back = await studio.readEmails()
+    expect(back.map((email) => [email.to, email.lines[1]])).toEqual([
+      ["kofi@example.com", "This date was cancelled. It’s back on, and you still have your seat."],
+      ["julia@example.com", "This date was cancelled. It’s back on, and you still have your place on the waitlist."]
+    ])
+  })
+
   it("tells everyone once when it moves, also when it was cancelled before", async () => {
     const { studio, eventId } = await withPeople()
     const saturday = at("2027-01-16T11:00")

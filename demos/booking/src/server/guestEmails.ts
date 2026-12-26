@@ -138,7 +138,12 @@ export function guestEmails(send: SendGuestEmail) {
             return
           }
           for (const person of people) {
-            const lines = [when(back, person), "This date was cancelled. It’s back on, and you still have your seat."]
+            // In a class that's booked as a whole, people who wait for a seat still do.
+            const kept = person.status === "confirmed" ? "seat" : "place on the waitlist"
+            const lines = [
+              when(back, person),
+              `This date was cancelled. It’s back on, and you still have your ${kept}.`
+            ]
             await tell(event, { ...person, orgId: back.orgId, person }, `Back on: ${back.title}`, lines)
           }
         },

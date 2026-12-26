@@ -108,7 +108,8 @@ when the host says so, and otherwise once people have a seat.
   has waited longest, and they get an email to take it in time. A host can also give someone a seat, even when that's
   more people than seats.
 - A host can move or cancel one date without changing the others, and bring a cancelled one back. Everyone on it gets an
-  email when it moves, is cancelled or comes back. Whoever was still waiting for a seat isn't on it when it comes back.
+  email when it moves, is cancelled or comes back. Whoever was still waiting for a seat on that date isn't on it when it
+  comes back. People waiting for a whole class still are.
 - Editing a class changes its details on every date ahead, and leaves the dates where they are.
 - Someone in the whole class can say that they can't make one of its dates, and keeps their seat.
 - On the day, a host marks who came and can add someone who walks in.
