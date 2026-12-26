@@ -1,8 +1,21 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Sat, 26 Dec 2026 14:40:57 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 26 Dec 2026 19:46:20 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.12.0
+
+Sat, 26 Dec 2026 19:46:20 GMT
+
+### Minor changes
+
+- A feature answers at its id in kebab-case, a call can answer at the feature's own address with the path `/`, a header
+  can carry a field as JSON, and an error's `retryAfter` is sent as `Retry-After`. Input that a call reads from its
+  address gets 400 in a body, and the other way round. For features' own clients, `better-apps/client` has
+  `untilRemoved` and `splitForAddress` (ajcraswell@gmail.com)
+- `lookupProfiles` looks up the names and pictures of users for an answer that names them, as `UserProfile`, without
+  their email addresses (ajcraswell@gmail.com)
 
 ## 0.11.0
 
