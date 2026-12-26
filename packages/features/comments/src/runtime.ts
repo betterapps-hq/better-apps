@@ -1,17 +1,11 @@
 import type { AnchorKind } from "@better-apps/anchors"
 import type { MentionScope } from "@better-apps/mentions"
-import {
-  BetterAppsError,
-  type ActionContext,
-  type FieldAttribute,
-  type IdentityUser,
-  type StandardSchemaV1
-} from "better-apps"
-import { accessTo, mentionable, nothing, orgOf, subjectOf, type Access } from "./access.js"
+import { BetterAppsError, type ActionContext, type FieldAttribute, type StandardSchemaV1 } from "better-apps"
+import { accessTo, mentionable, missing, nothing, orgOf, subjectOf, type Access } from "./access.js"
 import { CommentsError } from "./errors.js"
 import type { BodyFormat } from "./formats.js"
 import type { BeforeHooks, CommentRules, HookArgs } from "./options.js"
-import { threadModel, type CommentThread } from "./schema.js"
+import { commentModel, threadModel, type Comment, type CommentThread } from "./schema.js"
 
 /** The options, resolved once when the feature is created. */
 export interface Config {
@@ -32,9 +26,18 @@ export async function loadThread(context: Context, threadId: string): Promise<Co
     where: [{ field: "id", value: threadId }]
   })
   if (!thread) {
-    throw new CommentsError("NOT_FOUND", "That thread doesn't exist, or you can't see it.")
+    throw missing("thread")
   }
   return thread
+}
+
+/** A comment by id, or `NOT_FOUND`. */
+export async function loadComment(context: Context, commentId: string): Promise<Comment> {
+  const comment = await context.db.findOne<Comment>({ model: commentModel, where: [{ field: "id", value: commentId }] })
+  if (!comment) {
+    throw missing("comment")
+  }
+  return comment
 }
 
 /** What the caller may do with a thread. A thread outside its subject's current organization can't be seen. */
@@ -95,17 +98,6 @@ export function chunks<Item>(items: readonly Item[], size = 90): Item[][] {
     lists.push(items.slice(start, start + size))
   }
   return lists
-}
-
-/** Looks up users' names and avatars, keyed by id. Users the identity adapter can't find are left out. */
-export async function lookupUsers(context: Context, ids: Iterable<string>): Promise<Record<string, IdentityUser>> {
-  const unique = [...new Set(ids)].filter((id) => id !== "")
-  const { getUsers } = context.identity
-  if (!getUsers || unique.length === 0) {
-    return {}
-  }
-  const found = await Promise.all(chunks(unique).map(async (list) => getUsers.call(context.identity, list)))
-  return Object.fromEntries(found.flat().map((user) => [user.id, user]))
 }
 
 /** Where a thread's mentions are checked: its organization, and who may be mentioned there. */

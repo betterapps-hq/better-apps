@@ -6,18 +6,21 @@ import type { ReactNode } from "react"
 import { describe, expect, it } from "vite-plus/test"
 import { setup, whenShared } from "../test/app.js"
 import { browser } from "../test/browser.js"
+import { commentsHttp } from "./http.js"
 import type { CommentsOptions } from "./index.js"
 import {
   countKey,
   useComments,
   useCreateThread,
   useDeleteThread,
+  useRemoveAnchor,
   useReply,
   useResolveThread,
   useSuggestMentions,
   useThread,
   useThreadCounts,
-  useThreads
+  useThreads,
+  useUpdateAnchor
 } from "./react.js"
 
 // `waitFor` gives up after a second by default, and a busy computer can take longer. The limit only ends a wait that
@@ -43,7 +46,7 @@ describe("comments hooks", () => {
 
   it("load a subject's threads, and show a new one at once", async () => {
     const { api, as, wrapper } = rendered()
-    await api.createThread({ ...onInvoice, body: "Existing" }, as("ada"))
+    await api.createThread({ ...onInvoice, comment: { body: "Existing" } }, as("ada"))
     const { result } = renderHook(() => ({ list: useThreads(onInvoice), create: useCreateThread() }), { wrapper })
     expect(result.current.list.state).toBe("loading")
     await waitFor(() => expect(result.current.list.state).toBe("ready"))
@@ -52,7 +55,7 @@ describe("comments hooks", () => {
     expect(result.current.list.hasMore).toBe(false)
     let writing: Promise<unknown> = Promise.resolve()
     act(() => {
-      writing = result.current.create.mutate({ ...onInvoice, body: "New" })
+      writing = result.current.create.mutate({ ...onInvoice, comment: { body: "New" } })
     })
     expect(result.current.list.threads).toHaveLength(2)
     expect(result.current.create.status).toBe("pending")
@@ -72,7 +75,7 @@ describe("comments hooks", () => {
     const { result } = renderHook(() => useCreateThread(), { wrapper })
     await act(async () => {
       await result.current
-        .mutate({ subjectType: "invoice", subjectId: "inv-locked", body: "Hi" })
+        .mutate({ subjectType: "invoice", subjectId: "inv-locked", comment: { body: "Hi" } })
         .catch(() => undefined)
     })
     expect(result.current.status).toBe("error")
@@ -86,7 +89,7 @@ describe("comments hooks", () => {
     const { result } = renderHook(() => ({ create: useCreateThread(), comments: useComments() }), { wrapper })
     let writing: Promise<unknown> = Promise.resolve()
     act(() => {
-      writing = result.current.create.mutate({ ...onInvoice, body: "Hi" }).catch((error: unknown) => error)
+      writing = result.current.create.mutate({ ...onInvoice, comment: { body: "Hi" } }).catch((error: unknown) => error)
     })
     expect(result.current.create.status).toBe("pending")
     await act(async () => {
@@ -101,7 +104,7 @@ describe("comments hooks", () => {
     const { result } = renderHook(() => useCreateThread(), { wrapper })
     let writing: Promise<unknown> = Promise.resolve()
     act(() => {
-      writing = result.current.mutate({ ...onInvoice, body: "Hi" })
+      writing = result.current.mutate({ ...onInvoice, comment: { body: "Hi" } })
     })
     act(() => result.current.reset())
     await act(async () => {
@@ -115,6 +118,7 @@ describe("comments hooks", () => {
     const held: (() => void)[] = []
     const client = createBetterAppsClient<typeof app>({
       baseURL: "https://app.test",
+      http: { comments: commentsHttp },
       headers: identity.headers("bob"),
       fetch: async (url, init) => {
         await new Promise<void>((resolve) => held.push(resolve))
@@ -129,11 +133,11 @@ describe("comments hooks", () => {
     let newer: Promise<unknown> = Promise.resolve()
     act(() => {
       older = result.current
-        .mutate({ subjectType: "invoice", subjectId: "inv-locked", body: "Refused" })
+        .mutate({ subjectType: "invoice", subjectId: "inv-locked", comment: { body: "Refused" } })
         .catch((error: unknown) => error)
     })
     act(() => {
-      newer = result.current.mutate({ ...onInvoice, body: "Saved" })
+      newer = result.current.mutate({ ...onInvoice, comment: { body: "Saved" } })
     })
     await waitFor(() => expect(held).toHaveLength(2))
     await act(async () => {
@@ -150,7 +154,7 @@ describe("comments hooks", () => {
 
   it("load a thread with its comments, and reply", async () => {
     const { api, as, wrapper } = rendered()
-    const { thread } = await api.createThread({ ...onInvoice, body: "First" }, as("ada"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "First" } }, as("ada"))
     const { result } = renderHook(
       () => ({ view: useThread(thread.id), reply: useReply(), resolve: useResolveThread(), none: useThread(null) }),
       { wrapper }
@@ -176,9 +180,33 @@ describe("comments hooks", () => {
     expect(result.current.view.hasMore).toBe(false)
   })
 
+  it("move a thread, and take it off its spot", async () => {
+    const { api, as, wrapper } = rendered()
+    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "Here" } }, as("bob"))
+    const { result } = renderHook(
+      () => ({ view: useThread(thread.id), move: useUpdateAnchor(), unpin: useRemoveAnchor() }),
+      { wrapper }
+    )
+    await waitFor(() => expect(result.current.view.state).toBe("ready"))
+    await act(async () => {
+      await result.current.move.mutate({
+        threadId: thread.id,
+        anchor: { kind: "element", value: { selector: "#total" } }
+      })
+    })
+    expect(result.current.view.thread).toMatchObject({
+      anchor: { kind: "element", value: { selector: "#total" }, version: null }
+    })
+    await act(async () => {
+      await result.current.unpin.mutate({ threadId: thread.id })
+    })
+    expect(result.current.view.thread).toMatchObject({ anchor: null })
+    expect(result.current.unpin.status).toBe("success")
+  })
+
   it("count threads for many subjects and keep the counts current", async () => {
     const { api, as, wrapper } = rendered()
-    await api.createThread({ ...onInvoice, body: "Hi" }, as("bob"))
+    await api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("bob"))
     const { result } = renderHook(
       () => ({
         counts: useThreadCounts("invoice", ["inv-1", "inv-2"]),
@@ -191,14 +219,14 @@ describe("comments hooks", () => {
       expect(result.current.counts).toEqual({ "inv-1": { open: 1, total: 1 }, "inv-2": { open: 0, total: 0 } })
     )
     await act(async () => {
-      await result.current.create.mutate({ subjectType: "invoice", subjectId: "inv-2", body: "More" })
+      await result.current.create.mutate({ subjectType: "invoice", subjectId: "inv-2", comment: { body: "More" } })
     })
     expect(result.current.counts["inv-2"]).toEqual({ open: 1, total: 1 })
   })
 
   it("say who's reading and whose each comment is, and ask again once someone else is there", async () => {
     const { api, as, become, wrapper } = rendered("bob", whenShared)
-    const { thread } = await api.createThread({ ...onInvoice, body: "First" }, as("bob"))
+    const { thread } = await api.createThread({ ...onInvoice, comment: { body: "First" } }, as("bob"))
     await api.reply({ threadId: thread.id, body: "Second" }, as("ada"))
     const viewers: (string | null)[] = []
     const { result } = renderHook(
@@ -236,15 +264,15 @@ describe("comments hooks", () => {
 
   it("load counts again when a reset overtakes them", async () => {
     const { api, as, wrapper, requests } = rendered()
-    await api.createThread({ ...onInvoice, body: "Hi" }, as("bob"))
+    await api.createThread({ ...onInvoice, comment: { body: "Hi" } }, as("bob"))
     const { result } = renderHook(() => ({ counts: useThreadCounts("invoice", ["inv-1"]), comments: useComments() }), {
       wrapper
     })
     // The first request is still out when the reset comes, so its answer is ignored and a second one is made.
-    expect(requests).toEqual(["countThreads"])
+    expect(requests).toEqual(["GET /thread-counts"])
     act(() => result.current.comments.reset())
     await waitFor(() => expect(result.current.counts).toEqual({ "inv-1": { open: 1, total: 1 } }))
-    expect(requests).toEqual(["countThreads", "countThreads"])
+    expect(requests).toEqual(["GET /thread-counts", "GET /thread-counts"])
   })
 
   it("load failed counts again when the list mounts", async () => {

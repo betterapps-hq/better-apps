@@ -6,10 +6,8 @@
 
 // @public
 export interface Anchored {
-    // (undocumented)
-    anchor: unknown;
-    anchorKind: string | null;
-    anchorVersion: string | null;
+    // Warning: (ae-forgotten-export) The symbol "Anchor" needs to be exported by the entry point dom.d.ts
+    anchor: Anchor | null;
 }
 
 // @public
@@ -36,7 +34,7 @@ export function elementAnchorFor(element: Element, root: Element, point?: {
 export function onLayoutChange(root: Element, listener: () => void): () => void;
 
 // @public
-export function resolveAnchor(anchored: Anchored, root: Element, version?: string | null): AnchorResolution | null;
+export function resolveAnchor(input: Anchored, root: Element, version?: string | null): AnchorResolution | null;
 
 // @public
 export function resolveText(anchor: unknown, root: Element): TextResolution | null;

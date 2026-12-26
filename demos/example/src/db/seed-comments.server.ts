@@ -168,7 +168,7 @@ export async function seedComments(app: typeof App) {
   for (const thread of threads) {
     const [first, ...replies] = thread.comments as [SeedComment, ...SeedComment[]]
     const created = await app.api.comments.createThread(
-      { subjectType: "invoice", subjectId: thread.invoiceId, ...content(first) },
+      { subjectType: "invoice", subjectId: thread.invoiceId, comment: content(first) },
       { ...as(first.by), createdAt: sampleDate(first.at) }
     )
     const commentIds = [created.comment.id]

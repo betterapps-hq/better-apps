@@ -120,17 +120,22 @@ async function accessByRules(
   return { ...nothing, view: true, comment, moderate, asPublic: false }
 }
 
+/** The error for something that isn't there. It's the same for what's there and can't be seen. */
+export const missing = (what: "thread" | "comment") =>
+  new CommentsError("NOT_FOUND", `That ${what} doesn't exist, or you can't see it.`)
+
 /** Refuses a read the caller can't make: `UNAUTHENTICATED` when signing in might help, else `NOT_FOUND`. */
-export function requireView(access: Access): void {
+export function requireView(access: Access, what: "thread" | "comment" = "thread"): void {
   if (!access.view) {
-    throw access.signInMayHelp
-      ? new CommentsError("UNAUTHENTICATED", "Sign in to see these comments.")
-      : new CommentsError("NOT_FOUND", "That thread doesn't exist, or you can't see it.")
+    throw access.signInMayHelp ? new CommentsError("UNAUTHENTICATED", "Sign in to see these comments.") : missing(what)
   }
 }
 
 /** How someone who can see a thread sees it, and which comments in it are theirs. */
 export type ThreadView = Pick<Access, "asPublic" | "author">
+
+/** What decides who can see a thread. */
+type ThreadPlace = Pick<CommentThread, "orgId" | "subjectType" | "subjectId" | "visibility">
 
 /**
  * The one rule for whether people can see threads: a thread's organization must be its subject's current one, the
@@ -140,7 +145,7 @@ export type ThreadView = Pick<Access, "asPublic" | "author">
 export async function canViewThreads(
   rules: Readonly<Record<string, CommentRules>>,
   subjects: Subjects,
-  pairs: readonly { actor: Actor | null; thread: CommentThread }[]
+  pairs: readonly { actor: Actor | null; thread: ThreadPlace }[]
 ): Promise<boolean[]> {
   return viewThreadsByRules(rules, subjects, pairs, await inPlace(rules, subjects, pairs))
 }
@@ -153,7 +158,7 @@ export async function canViewThreads(
 export async function viewThreads(
   rules: Readonly<Record<string, CommentRules>>,
   subjects: Subjects,
-  pairs: readonly { actor: Actor | null; thread: CommentThread; request?: Request | null | undefined }[]
+  pairs: readonly { actor: Actor | null; thread: ThreadPlace; request?: Request | null | undefined }[]
 ): Promise<(ThreadView | null)[]> {
   const placed = await inPlace(rules, subjects, pairs)
   const allowed = await viewThreadsByRules(rules, subjects, pairs, placed)
@@ -186,7 +191,7 @@ export async function viewThreads(
 export async function sharesOfThreads(
   rules: Readonly<Record<string, CommentRules>>,
   subjects: Subjects,
-  pairs: readonly { actor: Actor | null; thread: CommentThread; request: Request }[]
+  pairs: readonly { actor: Actor | null; thread: ThreadPlace; request: Request }[]
 ): Promise<(readonly Share[])[]> {
   const shares = pairs.map((): readonly Share[] => [])
   const placed = await inPlace(
@@ -219,7 +224,7 @@ export async function sharesOfThreads(
 async function inPlace(
   rules: Readonly<Record<string, CommentRules>>,
   subjects: Subjects,
-  pairs: readonly { actor: Actor | null; thread: CommentThread }[]
+  pairs: readonly { actor: Actor | null; thread: ThreadPlace }[]
 ): Promise<boolean[]> {
   // Threads on a subject type comments are no longer set up for can't be seen.
   const known = pairs.map(({ thread }) => Object.hasOwn(rules, thread.subjectType) && subjects.has(thread.subjectType))
@@ -268,7 +273,7 @@ async function canViewDistinct(subjects: Subjects, checks: readonly SubjectCheck
 async function viewThreadsByRules(
   rules: Readonly<Record<string, CommentRules>>,
   subjects: Subjects,
-  pairs: readonly { actor: Actor | null; thread: CommentThread }[],
+  pairs: readonly { actor: Actor | null; thread: ThreadPlace }[],
   placed: readonly boolean[]
 ): Promise<boolean[]> {
   const candidates = pairs.flatMap((_, index) => (placed[index] ? [index] : []))
@@ -306,7 +311,7 @@ export async function canViewThread(
   rules: Readonly<Record<string, CommentRules>>,
   subjects: Subjects,
   actor: Actor | null,
-  thread: CommentThread
+  thread: ThreadPlace
 ): Promise<boolean> {
   const [allowed] = await canViewThreads(rules, subjects, [{ actor, thread }])
   return allowed === true

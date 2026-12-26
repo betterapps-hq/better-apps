@@ -1,37 +1,45 @@
 // The framework-free browser half of comments: a store of threads and comments that any framework binds to, with
 // optimistic writes under client-generated ids and live updates through `applyEvent`. It imports no server code.
-import type { Author, BetterApp, IdentityUser } from "better-apps"
-import { createStore, type BetterAppsClient, type CallOptions, type Serialized, type Store } from "better-apps/client"
+import type { Anchor } from "@better-apps/anchors"
+import type { Author, BetterApp, UserProfile } from "better-apps"
+import {
+  createStore,
+  splitForAddress,
+  untilRemoved,
+  type BetterAppsClient,
+  type CallOptions,
+  type Serialized,
+  type Store
+} from "better-apps/client"
 import type { Viewer } from "./authors.js"
-import type {
-  CountThreadsInput,
-  GetThreadInput,
-  ListThreadsInput,
-  SuggestMentionsInput,
-  ThreadCounts
-} from "./feature.js"
+import type { DeleteResult, EditResult, WriteResult } from "./feature.js"
 import { textFormat } from "./formats.js"
 import type {
+  AnchorInput,
   CommentTarget,
   CommentsOptions,
   CommentsTypes,
+  CountThreadsInput,
   CreateThreadInput,
   EditCommentInput,
+  ListCommentsInput,
+  ListThreadsInput,
   ReplyInput,
   ShownAuthor,
+  SuggestMentionsForNewThreadInput,
+  SuggestMentionsInput,
   ThreadTarget,
   TypesOf,
   UpdateAnchorInput,
   UpdateThreadInput
 } from "./options.js"
-import type { ClientEvent } from "./reads.js"
-import type { Comment, CommentThread } from "./schema.js"
-import type { ShownComment } from "./shown.js"
+import type { ClientEvent, CommentPage, ThreadCounts, ThreadPage } from "./reads.js"
+import type { ShownComment, ShownThread } from "./shown.js"
 import { ulid } from "./ulid.js"
 
 export type { Viewer } from "./authors.js"
 export { textFormat } from "./formats.js"
-export type { ShownComment } from "./shown.js"
+export type { ShownComment, ShownThread } from "./shown.js"
 export { isUlid, ulid } from "./ulid.js"
 
 type CommentsFeatureOf<App> =
@@ -42,10 +50,10 @@ export type AppCommentsTypes<App> =
   CommentsFeatureOf<App> extends { options: infer Options extends CommentsOptions } ? TypesOf<Options> : CommentsTypes
 
 /** A thread as an app's hooks and store have it, with the fields that the app added. */
-export type ThreadOf<Types extends CommentsTypes = CommentsTypes> = CommentThread & Types["threadFields"]
+export type ThreadOf<Types extends CommentsTypes = CommentsTypes> = ShownThread<Types["threadFields"]>
 
 /** A comment as an app's hooks and store have it, with the fields that the app added. */
-export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Comment & Types["commentFields"]>
+export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Types["commentFields"]>
 
 /** Which record a list of threads is about. */
 export interface Subject<SubjectType extends string = string> {
@@ -54,10 +62,7 @@ export interface Subject<SubjectType extends string = string> {
 }
 
 /** How a list of threads is filtered and ordered. */
-export interface ListOptions {
-  status?: "open" | "resolved" | undefined
-  order?: "activity" | "created" | undefined
-}
+export type ListOptions = Pick<ListThreadsInput, "status" | "sort">
 
 /** Where a load stands. `error` holds the client error when it failed. */
 export type LoadState = "idle" | "loading" | "ready" | "error"
@@ -67,7 +72,7 @@ export interface ThreadList {
   subjectType: string
   subjectId: string
   status: "open" | "resolved" | null
-  order: "activity" | "created"
+  sort: "lastActivityAt" | "createdAt"
   ids: string[]
   cursor: string | null
   state: LoadState
@@ -96,14 +101,14 @@ export interface GuestName {
 }
 
 /** Everything the store holds. Dates are `Date`s again, except in additional fields. */
-export interface CommentsState<Thread = CommentThread, Message = Comment> {
+export interface CommentsState<Thread = ShownThread, Message = ShownComment> {
   threads: Readonly<Record<string, Thread>>
-  comments: Readonly<Record<string, ShownComment<Message>>>
+  comments: Readonly<Record<string, Message>>
   threadComments: Readonly<Record<string, ThreadComments>>
   lists: Readonly<Record<string, ThreadList>>
   counts: Readonly<Record<string, ThreadCounts & { state: LoadState }>>
   /** Names and avatars by user id, from reads. */
-  users: Readonly<Record<string, IdentityUser>>
+  users: Readonly<Record<string, UserProfile>>
   /** Ids of threads and comments written here and not yet confirmed by the server. */
   pending: Readonly<Record<string, true>>
 }
@@ -113,7 +118,8 @@ export type DehydratedComments = Serialized<CommentsState>
 
 /** Keys a list by its subject and options. */
 export function listKey(subject: Subject, options: ListOptions = {}): string {
-  return JSON.stringify([subject.subjectType, subject.subjectId, options.status ?? null, options.order ?? "activity"])
+  const { status = null, sort = "lastActivityAt" } = options
+  return JSON.stringify([subject.subjectType, subject.subjectId, status, sort])
 }
 
 /** Keys a subject's counts. */
@@ -127,6 +133,9 @@ function isSamePerson(a: Author | null, b: Author | null): boolean {
   }
   return a.type === "user" || b.type === "user" ? userOf(a) === userOf(b) : a.type === b.type && a.id === b.id
 }
+
+/** Where a new pin goes, as reads show it. */
+const pinOf = ({ kind, value, version }: AnchorInput): Anchor => ({ kind, value, version: version ?? null })
 
 /** The user an author is, or `null` for anyone without an account. */
 const userOf = (author: Author | null | undefined) => (author?.type === "user" ? author.userId : null)
@@ -204,7 +213,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
 ) {
   type Thread = ThreadOf<Types>
   type Message = CommentOf<Types>
-  type State = CommentsState<Thread, Comment & Types["commentFields"]>
+  type State = CommentsState<Thread, Message>
   const store: Store<State> = createStore(empty as State)
   // reset() cancels calls still under way, so one waiting on its headers never goes out as the next person.
   let calls = new AbortController()
@@ -327,7 +336,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     update(named)
   }
 
-  const mergeUsers = (state: State, users: Record<string, IdentityUser> | undefined): State =>
+  const mergeUsers = (state: State, users: Record<string, UserProfile> | undefined): State =>
     users && Object.keys(users).length > 0 ? { ...state, users: { ...state.users, ...users } } : state
 
   /**
@@ -343,7 +352,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       }
       const present = list.ids.includes(thread.id)
       const rest = list.ids.filter((id) => id !== thread.id)
-      const toTop = change.isNew === true || (change.bump === true && list.order === "activity")
+      const toTop = change.isNew === true || (change.bump === true && list.sort === "lastActivityAt")
       if (list.status !== null && list.status !== thread.status) {
         lists[key] = present ? { ...list, ids: rest } : list
       } else if (toTop) {
@@ -422,9 +431,9 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     return { settle, undo }
   }
 
+  /** Shows a write's change while `send` is under way, and undoes it when the server refuses it. */
   async function write<Output>(
-    action: string,
-    input: unknown,
+    send: () => Promise<unknown>,
     change: (state: State) => State,
     ids: readonly string[],
     confirm: (state: State, output: Output) => State
@@ -433,7 +442,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     const { settle, undo } = optimistic(change, ids)
     let output: Output
     try {
-      output = (await run(action, input)) as Output
+      output = (await send()) as Output
     } catch (error) {
       undo()
       throw error
@@ -482,14 +491,13 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       }
     },
 
-    /** Loads open and total counts for many subjects, 50 per call. */
+    /**
+     * Loads open and total counts for many subjects, at most 50 per call. A subject the viewer can't see has none, so
+     * it counts as zero.
+     */
     async loadCounts(subjectType: Types["subjectType"], subjectIds: readonly string[]) {
       const apply = scoped()
       const unique = [...new Set(subjectIds)]
-      const pages: string[][] = []
-      for (let start = 0; start < unique.length; start += 50) {
-        pages.push(unique.slice(start, start + 50))
-      }
       // Counts not loaded yet are marked as loading, so a reset meanwhile shows they're missing again.
       const placeholders = (state: CommentsState["counts"], loadState: LoadState) =>
         Object.fromEntries(
@@ -502,9 +510,9 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       apply((state) => ({ ...state, counts: { ...state.counts, ...placeholders(state.counts, "loading") } }))
       try {
         await Promise.all(
-          pages.map(async (page) => {
+          splitForAddress(unique, "subjectIds", 50).map(async (page) => {
             const input: CountThreadsInput = { subjectType, subjectIds: page }
-            const counts = (await run("countThreads", input)) as Record<string, ThreadCounts>
+            const { counts } = (await run("countThreads", input)) as { counts: Record<string, ThreadCounts | null> }
             apply((state) => ({
               ...state,
               counts: {
@@ -526,38 +534,47 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     },
 
     /** Starts a thread. It shows at once under its final id, and is rolled back if the server refuses it. */
-    async createThread({ guestName: typed, ...input }: CreateThreadInput<Types> & ShownAuthor & GuestName) {
+    async createThread(input: CreateThreadInput<Types> & ShownAuthor & GuestName) {
+      const { subjectType, subjectId, visibility, anchor, metadata, additionalFields, guestName: typed } = input
+      const { format, body, additionalFields: commentFields } = input.comment
       const id = input.id ?? ulid()
+      const commentId = input.comment.id ?? ulid()
       const author = writerOf(input, undefined, input, typed)
       shown.set(id, author ?? null)
-      const commentId = input.commentId ?? ulid()
       const now = new Date()
-      const anchor = input.anchor ?? null
       const thread = {
         id,
-        orgId: "",
-        subjectType: input.subjectType,
-        subjectId: input.subjectId,
-        visibility: input.visibility ?? "default",
-        anchorKind: anchor?.kind ?? null,
-        anchor: anchor?.value ?? null,
-        anchorVersion: anchor?.version ?? null,
+        orgId: null,
+        subjectType,
+        subjectId,
+        visibility: visibility ?? "default",
+        anchor: anchor ? pinOf(anchor) : null,
         status: "open",
         resolvedAt: null,
         resolvedBy: null,
         resolvedByType: null,
-        createdBy: "",
+        createdBy: null,
         createdByType: author?.type ?? "user",
         createdAt: now,
         lastActivityAt: now,
         commentCount: 1,
-        metadata: input.metadata ?? null,
-        ...input.fields
-      } as Thread
-      const comment = draftComment(commentId, thread, input, now, input.commentFields, author)
-      const output = await write<{ thread: unknown; comment: unknown; droppedMentions: string[] }>(
-        "createThread",
-        { ...input, id, commentId, author },
+        metadata: metadata ?? null,
+        ...additionalFields
+      } as unknown as Thread
+      const comment = draftComment(commentId, thread, input.comment, now, author)
+      const sent = {
+        author,
+        id,
+        subjectType,
+        subjectId,
+        visibility,
+        anchor,
+        metadata,
+        additionalFields,
+        comment: { id: commentId, format, body, additionalFields: commentFields }
+      }
+      const output = await write<WriteResult<unknown, unknown>>(
+        () => run("createThread", sent),
         (state) => {
           let next = putComment(putThread(state, thread), comment, false)
           next = {
@@ -586,21 +603,20 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     },
 
     /** Replies to a thread, reopening it if it was resolved. */
-    async reply({ guestName: typed, ...input }: ReplyInput<Types> & ShownAuthor & GuestName) {
-      const { threadId } = input
+    async reply(input: ReplyInput<Types> & ShownAuthor & GuestName) {
+      const { threadId, format, body, additionalFields, guestName: typed } = input
       // A thread the store emptied by itself is still sent to, so the server says why whoever typed this can't post it.
       const thread = shown.has(threadId) ? store.getSnapshot().threads[threadId] : existing(threadId)
       const id = input.id ?? ulid()
       const now = new Date()
       const author = writerOf(input, threadId, thread, typed)
-      const output = await write<{ thread: unknown; comment: unknown; droppedMentions: string[] }>(
-        "reply",
-        { ...input, id, author },
+      const output = await write<WriteResult<unknown, unknown>>(
+        () => run("reply", { author, threadId, id, format, body, additionalFields }),
         (state) => {
           if (!thread) {
             return state
           }
-          const comment = draftComment(id, thread, input, now, input.fields, author)
+          const comment = draftComment(id, thread, input, now, author)
           const bumped = {
             ...thread,
             status: "open",
@@ -630,31 +646,32 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       }
     },
 
+    /** Changes what a comment says. Without a `format`, it keeps the one it has. */
     async editComment(input: EditCommentInput<Types> & ShownAuthor) {
+      const { commentId, format, body } = input
       const { comment, author } = writtenBy(input)
-      const format = input.format ?? "text"
+      const kept = format ?? comment?.format
       const edited = comment && {
         ...comment,
-        format,
-        body: input.body,
-        bodyText: format === "text" ? textFormat.toText(String(input.body)) : comment.bodyText,
+        format: kept,
+        body,
+        bodyText: kept === "text" ? textFormat.toText(String(body)) : comment.bodyText,
         editedAt: new Date()
       }
-      const output = await write<{ comment: unknown; droppedMentions: string[] }>(
-        "editComment",
-        { ...input, author },
-        (state) => (edited ? putComment(state, edited, false) : state),
-        [input.commentId],
+      const output = await write<EditResult<unknown>>(
+        () => run("editComment", { author, commentId, format, body }),
+        (state) => (edited ? putComment(state, edited as Message, false) : state),
+        [commentId],
         (state, result) => putComment(state, reviveComment(result.comment), false)
       )
       return { comment: reviveComment<Message>(output.comment), droppedMentions: output.droppedMentions }
     },
 
     async deleteComment(input: CommentTarget & ShownAuthor) {
+      const { commentId } = input
       const { comment, thread, author } = writtenBy(input)
-      const output = await write<{ comment: unknown; threadDeleted: boolean }>(
-        "deleteComment",
-        { ...input, author },
+      const output = await write<DeleteResult<unknown>>(
+        () => run("deleteComment", { author, commentId }),
         (state) => {
           if (!comment || !thread || comment.deletedAt) {
             return state
@@ -662,7 +679,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
           const deleted = { ...comment, body: null, bodyText: "", deletedAt: new Date() }
           return putThread(putComment(state, deleted, false), { ...thread, commentCount: thread.commentCount - 1 })
         },
-        [input.commentId],
+        [commentId],
         (state, result) => {
           const deleted = reviveComment<Message>(result.comment)
           return result.threadDeleted ? removeThread(state, deleted.threadId) : putComment(state, deleted, false)
@@ -675,34 +692,38 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     reopenThread: (input: ThreadTarget & ShownAuthor) => setStatus("reopenThread", input, "open"),
 
     async updateThread(input: UpdateThreadInput<Types> & ShownAuthor) {
-      const thread = existing(input.threadId)
+      const { threadId, metadata, visibility, additionalFields } = input
+      const thread = existing(threadId)
       const changed = {
         ...thread,
-        ...input.fields,
-        ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
-        ...(input.visibility === undefined ? {} : { visibility: input.visibility })
+        ...additionalFields,
+        ...(metadata === undefined ? {} : { metadata }),
+        ...(visibility === undefined ? {} : { visibility })
       } as Thread
-      return confirmThread("updateThread", input, changed)
+      return confirmThread("updateThread", input, { metadata, visibility, additionalFields }, changed)
     },
 
+    /** Pins a thread to a spot on its subject. */
     async updateAnchor(input: UpdateAnchorInput<Types> & ShownAuthor) {
-      const thread = existing(input.threadId)
-      const changed = {
-        ...thread,
-        anchorKind: input.anchor?.kind ?? null,
-        anchor: input.anchor?.value ?? null,
-        anchorVersion: input.anchor?.version ?? null
-      } as Thread
-      return confirmThread("updateAnchor", input, changed)
+      const { threadId, anchor } = input
+      const changed = { ...existing(threadId), anchor: pinOf(anchor) } as Thread
+      return confirmThread("updateAnchor", input, { anchor }, changed)
     },
 
-    async deleteThread(input: ThreadTarget & ShownAuthor) {
-      const thread = store.getSnapshot().threads[input.threadId]
-      return write<{ threadId: string }>(
-        "deleteThread",
-        { ...input, author: writerOf(input, input.threadId, thread) },
-        (state) => removeThread(state, input.threadId),
-        [input.threadId],
+    /** Takes a thread off its spot, so it's on the whole subject. */
+    async removeAnchor(input: ThreadTarget & ShownAuthor) {
+      const changed = { ...existing(input.threadId), anchor: null } as Thread
+      return confirmThread("removeAnchor", input, {}, changed)
+    },
+
+    /** Deletes a thread. One that's gone already, such as from another tab, is also done. */
+    async deleteThread(input: ThreadTarget & ShownAuthor): Promise<void> {
+      const { threadId } = input
+      const author = writerOf(input, threadId, store.getSnapshot().threads[threadId])
+      await write(
+        () => untilRemoved(run("deleteThread", { author, threadId })),
+        (state) => removeThread(state, threadId),
+        [threadId],
         (state) => state
       )
     },
@@ -711,10 +732,19 @@ function createCommentsClientFor<Types extends CommentsTypes>(
      * Suggests users to mention in a thread, or on a subject before its thread exists. A search that a `reset()`
      * overtakes suggests nobody, since it ran as the previous person.
      */
-    async suggestMentions(input: SuggestMentionsInput<Types["subjectType"]>): Promise<IdentityUser[]> {
+    async suggestMentions(
+      input: SuggestMentionsInput | SuggestMentionsForNewThreadInput<Types["subjectType"]>
+    ): Promise<UserProfile[]> {
+      const { query } = input
       const started = generation
       try {
-        const users = (await run("suggestMentions", input)) as IdentityUser[]
+        const { users } = (await ("threadId" in input
+          ? run("suggestMentions", { threadId: input.threadId, query })
+          : run("suggestMentionsForNewThread", {
+              subjectType: input.subjectType,
+              subjectId: input.subjectId,
+              query
+            }))) as { users: UserProfile[] }
         return started === generation ? users : []
       } catch (error) {
         if (started !== generation) {
@@ -726,7 +756,8 @@ function createCommentsClientFor<Types extends CommentsTypes>(
 
     /**
      * Applies a live update from `toClientEvent`. Events it has already applied, and comments it already has, are
-     * ignored, so an event that arrives before the server's own answer doesn't duplicate a comment.
+     * ignored, so an event that arrives before the server's own answer doesn't duplicate a comment. A deleted comment
+     * stays deleted when an older event about it arrives late.
      */
     applyEvent(event: ClientEvent | Serialized<ClientEvent>) {
       if (applied.includes(event.id)) {
@@ -739,10 +770,14 @@ function createCommentsClientFor<Types extends CommentsTypes>(
         if (event.type === "thread.deleted") {
           return removeThread(state, thread.id)
         }
+        const comment = "comment" in event ? reviveComment<Message>(event.comment) : null
+        // Events can come out of order, and an edit that arrives late mustn't bring back a deleted comment.
+        if (comment && !comment.deletedAt && state.comments[comment.id]?.deletedAt) {
+          return state
+        }
         const known = state.threads[thread.id]
         let next = putThread(state, thread)
-        if ("comment" in event) {
-          const comment = reviveComment<Message>(event.comment)
+        if (comment) {
           next = putComment(next, comment, true)
         }
         const isNew = event.type === "thread.created" && !known
@@ -832,7 +867,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
           ...state.counts,
           ...Object.fromEntries(Object.entries(snapshot.counts).filter(([, count]) => count.state === "ready"))
         },
-        users: { ...state.users, ...(snapshot.users as Record<string, IdentityUser>) },
+        users: { ...state.users, ...(snapshot.users as Record<string, UserProfile>) },
         pending: state.pending
       })
       // A server render never knows the name a guest typed.
@@ -843,9 +878,8 @@ function createCommentsClientFor<Types extends CommentsTypes>(
   function draftComment(
     id: string,
     thread: Thread,
-    input: { format?: string | undefined; body: unknown },
+    input: { format?: string | undefined; body: unknown; additionalFields?: object | undefined },
     now: Date,
-    fields: object | undefined,
     author: Author | null | undefined
   ): Message {
     const format = input.format ?? "text"
@@ -854,7 +888,7 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       threadId: thread.id,
       orgId: thread.orgId,
       authorType: author?.type ?? "user",
-      authorId: "",
+      authorId: null,
       authorName: author && author.type !== "user" ? author.name : null,
       format,
       body: input.body,
@@ -863,9 +897,9 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       editedAt: null,
       deletedAt: null,
       metadata: null,
-      ...fields,
+      ...input.additionalFields,
       mine: true
-    } as Message
+    } as unknown as Message
   }
 
   /** A comment a write targets, its thread, and who the write belongs to. */
@@ -887,11 +921,13 @@ function createCommentsClientFor<Types extends CommentsTypes>(
   /** Loads a page of a list: the first one, or the one after `cursor`. */
   async function loadPage(subject: Subject, options: ListOptions, cursor: string | null): Promise<void> {
     const key = listKey(subject, options)
+    const { subjectType, subjectId } = subject
+    const { status, sort } = options
     const blank: ThreadList = {
-      subjectType: subject.subjectType,
-      subjectId: subject.subjectId,
-      status: options.status ?? null,
-      order: options.order ?? "activity",
+      subjectType,
+      subjectId,
+      status: status ?? null,
+      sort: sort ?? "lastActivityAt",
       ids: [],
       cursor: null,
       state: "loading",
@@ -905,9 +941,9 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     const started = generation
     const apply = scoped()
     apply(change({ state: "loading", error: null }))
-    let page: { threads: unknown[]; cursor: string | null; users: Record<string, IdentityUser>; viewer: Viewer }
+    let page: ThreadPage<unknown>
     try {
-      const input: ListThreadsInput = { ...subject, ...options, ...(cursor === null ? {} : { cursor }) }
+      const input: ListThreadsInput = { subjectType, subjectId, status, sort, cursor: cursor ?? undefined }
       page = (await run("listThreads", input)) as typeof page
     } catch (error) {
       apply(change({ state: "error", error: error as Error }))
@@ -956,16 +992,14 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     const started = generation
     const apply = scoped()
     apply(change({ state: "loading", error: null }))
-    let page: {
-      thread: unknown
-      comments: unknown[]
-      cursor: string | null
-      users: Record<string, IdentityUser>
-      viewer: Viewer
-    }
+    let page: CommentPage<unknown> & { thread?: unknown }
     try {
-      const input: GetThreadInput = { threadId, ...(cursor === null ? {} : { cursor }) }
-      page = (await run("getThread", input)) as typeof page
+      if (cursor === null) {
+        page = (await run("getThread", { threadId })) as typeof page
+      } else {
+        const input: ListCommentsInput = { threadId, cursor }
+        page = (await run("listComments", input)) as typeof page
+      }
     } catch (error) {
       apply(change({ state: "error", error: error as Error }))
       throw error
@@ -973,7 +1007,11 @@ function createCommentsClientFor<Types extends CommentsTypes>(
     if (started !== generation) {
       return
     }
-    const thread = reviveThread<Thread>(page.thread)
+    // Later pages come without the thread, which the first one brought. It's gone when it was deleted meanwhile.
+    const thread = page.thread ? reviveThread<Thread>(page.thread) : store.getSnapshot().threads[threadId]
+    if (!thread) {
+      return
+    }
     if (isSomeoneElse(thread, page.viewer.author)) {
       clear()
       return loadComments(threadId, null)
@@ -1014,14 +1052,15 @@ function createCommentsClientFor<Types extends CommentsTypes>(
       resolvedBy: isResolved ? thread.resolvedBy : null,
       resolvedByType: isResolved ? (writerOf(input, thread.id, thread)?.type ?? "user") : null
     } as Thread
-    return confirmThread(action, input, changed)
+    return confirmThread(action, input, {}, changed)
   }
 
-  async function confirmThread(action: string, input: ShownAuthor, changed: Thread): Promise<Thread> {
+  /** Sends a write to a thread with the fields it changes, and shows what the thread becomes until it's saved. */
+  async function confirmThread(action: string, input: ShownAuthor, fields: object, changed: Thread): Promise<Thread> {
     const previous = store.getSnapshot().threads[changed.id]
-    const output = await write<unknown>(
-      action,
-      { ...input, author: writerOf(input, changed.id, changed) },
+    const author = writerOf(input, changed.id, changed)
+    const output = await write<{ thread: unknown }>(
+      () => run(action, { author, threadId: changed.id, ...fields }),
       (state) => {
         let next = putThread(state, changed)
         if (previous && previous.status !== changed.status) {
@@ -1030,8 +1069,8 @@ function createCommentsClientFor<Types extends CommentsTypes>(
         return placeThread(next, changed, {})
       },
       [changed.id],
-      (state, result) => putThread(state, reviveThread(result))
+      (state, result) => putThread(state, reviveThread(result.thread))
     )
-    return reviveThread<Thread>(output)
+    return reviveThread<Thread>(output.thread)
   }
 }

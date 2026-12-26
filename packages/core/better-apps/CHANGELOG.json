@@ -2,6 +2,21 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Sat, 26 Dec 2026 22:47:00 GMT",
+      "version": "0.12.0",
+      "tag": "better-apps_v0.12.0",
+      "comments": {
+        "none": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "782c151b0ba4217dc26dd17c0ce5d0e372eb9f0b",
+            "comment": "The example path in `RouteDefinition`'s comment is an address that attachments has"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 26 Dec 2026 19:46:20 GMT",
       "version": "0.12.0",
       "tag": "better-apps_v0.12.0",

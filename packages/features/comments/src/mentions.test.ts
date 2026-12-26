@@ -21,7 +21,10 @@ function setup() {
 describe("commentMentions", () => {
   it("lists the comments that mention a user, with the thread as the group", async () => {
     const { api, as, mentionsOf, app } = setup()
-    const { thread, comment } = await api.createThread({ ...onInvoice, body: `Hi ${mentionToken("ada")}` }, as("bob"))
+    const { thread, comment } = await api.createThread(
+      { ...onInvoice, comment: { body: `Hi ${mentionToken("ada")}` } },
+      as("bob")
+    )
     const page = await app.api.mentions.listMentions(undefined, as("ada"))
     expect(page.mentions).toMatchObject([
       {
@@ -41,7 +44,10 @@ describe("commentMentions", () => {
 
   it("follows edits, deleted comments and deleted threads", async () => {
     const { api, as, mentionsOf } = setup()
-    const { thread, comment } = await api.createThread({ ...onInvoice, body: `Hi ${mentionToken("ada")}` }, as("bob"))
+    const { thread, comment } = await api.createThread(
+      { ...onInvoice, comment: { body: `Hi ${mentionToken("ada")}` } },
+      as("bob")
+    )
     const reply = await api.reply({ threadId: thread.id, body: `And ${mentionToken("sam")}` }, as("bob"))
     await api.editComment({ commentId: comment.id, body: `Hi ${mentionToken("sam")}` }, as("bob"))
     expect(await mentionsOf("ada")).toEqual([])
@@ -55,7 +61,7 @@ describe("commentMentions", () => {
   it("hides a mention once its thread is out of the user's sight", async () => {
     const { api, as, mentionsOf } = setup()
     const { thread, comment } = await api.createThread(
-      { ...onInvoice, body: `Hi ${mentionToken("bob")} and ${mentionToken("sam")}` },
+      { ...onInvoice, comment: { body: `Hi ${mentionToken("bob")} and ${mentionToken("sam")}` } },
       as("ada")
     )
     expect(await mentionsOf("bob")).toEqual([comment.id])

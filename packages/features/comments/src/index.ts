@@ -11,36 +11,44 @@ export {
   type ThreadEventData,
   type ThreadMovedData
 } from "./events.js"
-export {
-  comments,
-  type CommentsFeature,
-  type CountThreadsInput,
-  type GetThreadInput,
-  type ListThreadsInput,
-  type SuggestMentionsInput,
-  type ThreadCounts,
-  type WriteResult
-} from "./feature.js"
+export { comments, type CommentsFeature, type DeleteResult, type EditResult, type WriteResult } from "./feature.js"
 export { defineFormat, textFormat, type BodyFormat } from "./formats.js"
 export { commentMentions } from "./mentions.js"
 export type {
+  AnchorInput,
   BeforeHooks,
   CommentRules,
   CommentTarget,
   CommentsOptions,
   CommentsTypes,
+  CountThreadsInput,
   CreateThreadInput,
   EditCommentInput,
+  FirstCommentInput,
+  FormattedInput,
   HookArgs,
+  ListCommentsInput,
+  ListThreadsInput,
   ReplyInput,
   SharedArgs,
   ShownAuthor,
+  SuggestMentionsForNewThreadInput,
+  SuggestMentionsInput,
+  TextInput,
   ThreadTarget,
   TypesOf,
   UpdateAnchorInput,
   UpdateThreadInput
 } from "./options.js"
-export type { ClientEvent, LiveViewer, ThreadPage, ThreadWithComments } from "./reads.js"
+export type {
+  ClientEvent,
+  CommentPage,
+  CommentWithUsers,
+  LiveViewer,
+  ThreadCounts,
+  ThreadPage,
+  ThreadWithComments
+} from "./reads.js"
 export {
   commentModel,
   commentsSchema,
@@ -50,7 +58,7 @@ export {
   type CommentThread,
   type InferFields
 } from "./schema.js"
-export type { ShownComment } from "./shown.js"
+export type { ShownComment, ShownThread } from "./shown.js"
 export { commentSubjectTypes } from "./subjects.js"
 export { isUlid, ulid } from "./ulid.js"
 export type { UpkeepStep } from "./upkeep.js"

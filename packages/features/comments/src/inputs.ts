@@ -1,5 +1,21 @@
+import type { Author } from "better-apps"
 import { z } from "zod"
 import { limits } from "./content.js"
+import type {
+  CommentTarget,
+  CountThreadsInput,
+  CreateThreadInput,
+  EditCommentInput,
+  ListCommentsInput,
+  ListThreadsInput,
+  ReplyInput,
+  ShownAuthor,
+  SuggestMentionsForNewThreadInput,
+  SuggestMentionsInput,
+  ThreadTarget,
+  UpdateAnchorInput,
+  UpdateThreadInput
+} from "./options.js"
 import { isUlid } from "./ulid.js"
 
 // Shapes only. Bodies, anchors, metadata and additional fields are checked by their format, anchor kind, schema or
@@ -9,77 +25,112 @@ const newId = z.string().refine(isUlid, "Ids are ULIDs.")
 const rowId = z.string().min(1).max(64)
 const subjectType = z.string().min(1).max(64)
 const subjectId = z.string().min(1).max(255)
-const cursor = z.string().min(1).max(512)
+const cursor = z.string().min(1).max(512).optional()
 const record = z.record(z.string(), z.unknown())
-const anchor = z.object({ kind: z.string().min(1).max(64), value: z.unknown(), version: z.string().max(255).nullish() })
-const authorId = z.string().min(1).max(255)
+const fields = record.optional()
+const visibility = z.string().min(1).max(64).optional()
+const anchor = z.strictObject({
+  kind: z.string().min(1).max(64),
+  value: z.unknown(),
+  version: z.string().max(255).nullish()
+})
+const personId = z.string().min(1).max(255)
 /** The author a read showed. Only a guest's name counts, since the server knows everyone else's. */
-const author = z
+const author: z.ZodType<Author | null | undefined, Author | null | undefined> = z
   .discriminatedUnion("type", [
-    z.object({ type: z.literal("user"), userId: z.string().min(1).max(255) }),
-    z.object({ type: z.literal("external"), id: authorId.optional() }),
-    z.object({ type: z.literal("guest"), id: authorId, name: z.string().trim().max(limits.guestName) }),
-    z.object({ type: z.literal("system"), id: authorId.optional() })
+    z.strictObject({ type: z.literal("user"), userId: personId }),
+    z.strictObject({ type: z.literal("external"), name: z.string(), id: personId.optional() }),
+    z.strictObject({ type: z.literal("guest"), name: z.string().trim().max(limits.guestName), id: personId }),
+    z.strictObject({ type: z.literal("system"), name: z.string(), id: personId.optional() })
   ])
   .nullish()
 const content = { format: z.string().min(1).max(64).optional(), body: z.unknown() }
+const query = z.string().max(100)
 
-export const inputs = {
-  listThreads: z.object({
+type Check<Input> = z.ZodType<Input, Input>
+
+interface Inputs {
+  listThreads: Check<ListThreadsInput>
+  listComments: Check<ListCommentsInput>
+  countThreads: Check<CountThreadsInput>
+  createThread: Check<CreateThreadInput & ShownAuthor>
+  updateThread: Check<UpdateThreadInput & ShownAuthor>
+  updateAnchor: Check<UpdateAnchorInput & ShownAuthor>
+  reply: Check<ReplyInput & ShownAuthor>
+  editComment: Check<EditCommentInput & ShownAuthor>
+  /** For reads of one thread. */
+  thread: Check<ThreadTarget>
+  /** For writes to a thread that take nothing else. */
+  threadWrite: Check<ThreadTarget & ShownAuthor>
+  /** For reads of one comment. */
+  comment: Check<CommentTarget>
+  /** For writes to a comment that take nothing else. */
+  commentWrite: Check<CommentTarget & ShownAuthor>
+  suggestMentions: Check<SuggestMentionsInput>
+  suggestMentionsForNewThread: Check<SuggestMentionsForNewThreadInput>
+  removeSubject: Check<{ subjectType: string; subjectId: string }>
+  moveSubject: Check<{ subjectType: string; subjectId: string; toOrgId: string | null }>
+  removeUser: Check<{ userId: string }>
+  removePerson: Check<{ id: string; orgId?: string | null | undefined }>
+  recountThreads: Check<
+    { threadIds: string[] } | { subjectType: string; subjectId: string; cursor?: string | undefined }
+  >
+}
+
+export const inputs: Inputs = {
+  listThreads: z.strictObject({
     subjectType,
     subjectId,
     status: z.enum(["open", "resolved"]).optional(),
-    anchorKind: z.string().min(1).max(64).nullable().optional(),
-    where: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
-    order: z.enum(["activity", "created"]).optional(),
-    cursor: cursor.optional(),
+    anchorKind: z.string().min(1).max(64).optional(),
+    hasAnchor: z.boolean().optional(),
+    additionalFields: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
+    sort: z.enum(["lastActivityAt", "createdAt"]).optional(),
+    cursor,
     limit: z.number().int().min(1).max(limits.maxThreadsPerPage).optional()
   }),
-  getThread: z.object({
+  listComments: z.strictObject({
     threadId: rowId,
-    cursor: cursor.optional(),
+    cursor,
     limit: z.number().int().min(1).max(limits.maxCommentsPerPage).optional()
   }),
-  countThreads: z.object({
+  countThreads: z.strictObject({
     subjectType,
-    subjectIds: z.array(subjectId).min(1).max(limits.subjectsPerCount),
-    status: z.enum(["open", "resolved"]).optional()
+    subjectIds: z.array(subjectId).min(1).max(limits.subjectsPerCount)
   }),
-  createThread: z.object({
+  createThread: z.strictObject({
     author,
     id: newId.optional(),
-    commentId: newId.optional(),
     subjectType,
     subjectId,
-    visibility: z.string().min(1).max(64).optional(),
+    visibility,
     anchor: anchor.nullish(),
     metadata: record.nullish(),
-    fields: record.optional(),
-    commentFields: record.optional(),
-    ...content
+    additionalFields: fields,
+    comment: z.strictObject({ id: newId.optional(), additionalFields: fields, ...content })
   }),
-  reply: z.object({ author, id: newId.optional(), threadId: rowId, fields: record.optional(), ...content }),
-  editComment: z.object({ author, commentId: rowId, ...content }),
-  deleteComment: z.object({ author, commentId: rowId }),
-  thread: z.object({ author, threadId: rowId }),
-  updateThread: z.object({
+  updateThread: z.strictObject({
     author,
     threadId: rowId,
     metadata: record.nullish(),
-    visibility: z.string().min(1).max(64).optional(),
-    fields: record.optional()
+    visibility,
+    additionalFields: fields
   }),
-  updateAnchor: z.object({ author, threadId: rowId, anchor: anchor.nullable() }),
-  suggestMentions: z.union([
-    z.object({ threadId: rowId, query: z.string().max(100) }),
-    z.object({ subjectType, subjectId, query: z.string().max(100) })
-  ]),
-  removeSubject: z.object({ subjectType, subjectId }),
-  moveSubject: z.object({ subjectType, subjectId, toOrgId: z.string().max(255).nullable() }),
-  removeUser: z.object({ userId: z.string().min(1).max(255) }),
-  removePerson: z.object({ id: authorId, orgId: z.string().max(255).nullish() }),
+  updateAnchor: z.strictObject({ author, threadId: rowId, anchor }),
+  reply: z.strictObject({ author, threadId: rowId, id: newId.optional(), additionalFields: fields, ...content }),
+  editComment: z.strictObject({ author, commentId: rowId, ...content }),
+  thread: z.strictObject({ threadId: rowId }),
+  threadWrite: z.strictObject({ author, threadId: rowId }),
+  comment: z.strictObject({ commentId: rowId }),
+  commentWrite: z.strictObject({ author, commentId: rowId }),
+  suggestMentions: z.strictObject({ threadId: rowId, query }),
+  suggestMentionsForNewThread: z.strictObject({ subjectType, subjectId, query }),
+  removeSubject: z.strictObject({ subjectType, subjectId }),
+  moveSubject: z.strictObject({ subjectType, subjectId, toOrgId: z.string().max(255).nullable() }),
+  removeUser: z.strictObject({ userId: personId }),
+  removePerson: z.strictObject({ id: personId, orgId: z.string().max(255).nullish() }),
   recountThreads: z.union([
-    z.object({ threadIds: z.array(rowId).min(1).max(limits.maxThreadsPerPage) }),
-    z.object({ subjectType, subjectId, cursor: cursor.optional() })
+    z.strictObject({ threadIds: z.array(rowId).min(1).max(limits.maxThreadsPerPage) }),
+    z.strictObject({ subjectType, subjectId, cursor })
   ])
 }

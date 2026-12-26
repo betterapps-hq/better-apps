@@ -5,19 +5,20 @@
 ```ts
 
 import type { Actor } from 'better-apps';
+import type { Anchor } from '@better-apps/anchors';
 import type { AnchorKind } from '@better-apps/anchors';
 import type { Author } from 'better-apps';
 import type { BetterApp } from 'better-apps';
 import { BetterAppsClient } from 'better-apps/client';
 import { CallOptions } from 'better-apps/client';
 import type { FieldAttribute } from 'better-apps';
-import type { IdentityUser } from 'better-apps';
 import { Serialized } from 'better-apps/client';
 import type { Share } from 'better-apps';
 import type { StandardSchemaV1 } from 'better-apps';
 import { Store } from 'better-apps/client';
 import type { SubjectArgs } from 'better-apps';
 import type { SubjectRef } from 'better-apps';
+import type { UserProfile } from 'better-apps';
 
 // Warning: (ae-forgotten-export) The symbol "CommentsFeatureOf" needs to be exported by the entry point client.d.ts
 // Warning: (ae-forgotten-export) The symbol "TypesOf" needs to be exported by the entry point client.d.ts
@@ -28,22 +29,18 @@ export type AppCommentsTypes<App> = CommentsFeatureOf<App> extends {
     options: infer Options extends CommentsOptions;
 } ? TypesOf<Options> : CommentsTypes;
 
-// Warning: (ae-forgotten-export) The symbol "Comment_2" needs to be exported by the entry point client.d.ts
-//
 // @public
-export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Comment_2 & Types["commentFields"]>;
+export type CommentOf<Types extends CommentsTypes = CommentsTypes> = ShownComment<Types["commentFields"]>;
 
 // Warning: (ae-forgotten-export) The symbol "createCommentsClientFor" needs to be exported by the entry point client.d.ts
 //
 // @public
 export type CommentsClient<Types extends CommentsTypes = CommentsTypes> = ReturnType<typeof createCommentsClientFor<Types>>;
 
-// Warning: (ae-forgotten-export) The symbol "CommentThread" needs to be exported by the entry point client.d.ts
-//
 // @public
-export interface CommentsState<Thread = CommentThread, Message = Comment_2> {
+export interface CommentsState<Thread = ShownThread, Message = ShownComment> {
     // (undocumented)
-    comments: Readonly<Record<string, ShownComment<Message>>>;
+    comments: Readonly<Record<string, Message>>;
     // Warning: (ae-forgotten-export) The symbol "ThreadCounts" needs to be exported by the entry point client.d.ts
     //
     // (undocumented)
@@ -57,7 +54,7 @@ export interface CommentsState<Thread = CommentThread, Message = Comment_2> {
     threadComments: Readonly<Record<string, ThreadComments>>;
     // (undocumented)
     threads: Readonly<Record<string, Thread>>;
-    users: Readonly<Record<string, IdentityUser>>;
+    users: Readonly<Record<string, UserProfile>>;
 }
 
 // @public
@@ -80,21 +77,31 @@ export function isUlid(value: unknown): value is string;
 // @public
 export function listKey(subject: Subject, options?: ListOptions): string;
 
+// Warning: (ae-forgotten-export) The symbol "ListThreadsInput" needs to be exported by the entry point client.d.ts
+//
 // @public
-export interface ListOptions {
-    // (undocumented)
-    order?: "activity" | "created" | undefined;
-    // (undocumented)
-    status?: "open" | "resolved" | undefined;
-}
+export type ListOptions = Pick<ListThreadsInput, "status" | "sort">;
 
 // @public
 export type LoadState = "idle" | "loading" | "ready" | "error";
 
+// Warning: (ae-forgotten-export) The symbol "Comment_2" needs to be exported by the entry point client.d.ts
+//
 // @public
-export type ShownComment<Message = Comment_2> = Message & {
+export type ShownComment<Fields = unknown> = Omit<Comment_2, "orgId" | "authorId"> & {
+    orgId: string | null;
+    authorId: string | null;
     mine: boolean;
-};
+} & Fields;
+
+// Warning: (ae-forgotten-export) The symbol "CommentThread" needs to be exported by the entry point client.d.ts
+//
+// @public
+export type ShownThread<Fields = unknown> = Omit<CommentThread, "orgId" | "anchorKind" | "anchor" | "anchorVersion" | "createdBy"> & {
+    orgId: string | null;
+    anchor: Anchor | null;
+    createdBy: string | null;
+} & Fields;
 
 // @public
 export interface Subject<SubjectType extends string = string> {
@@ -131,7 +138,7 @@ export interface ThreadList {
     // (undocumented)
     ids: string[];
     // (undocumented)
-    order: "activity" | "created";
+    sort: "lastActivityAt" | "createdAt";
     // (undocumented)
     state: LoadState;
     // (undocumented)
@@ -144,7 +151,7 @@ export interface ThreadList {
 }
 
 // @public
-export type ThreadOf<Types extends CommentsTypes = CommentsTypes> = CommentThread & Types["threadFields"];
+export type ThreadOf<Types extends CommentsTypes = CommentsTypes> = ShownThread<Types["threadFields"]>;
 
 // @public
 export function ulid(time?: number): string;
@@ -153,13 +160,12 @@ export function ulid(time?: number): string;
 export interface Viewer {
     author: Author | null;
     canComment: boolean;
-    // (undocumented)
     canModerate: boolean;
 }
 
 // Warnings were encountered during analysis:
 //
-// dist/client.d.ts:18:5 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point client.d.ts
+// dist/client.d.ts:16:5 - (ae-forgotten-export) The symbol "CommentsOptions" needs to be exported by the entry point client.d.ts
 
 // (No @packageDocumentation comment for this package)
 

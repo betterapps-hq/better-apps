@@ -2,6 +2,21 @@
   "name": "@better-apps/anchors",
   "entries": [
     {
+      "date": "Sat, 26 Dec 2026 22:47:00 GMT",
+      "version": "0.4.0",
+      "tag": "@better-apps/anchors_v0.4.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/anchors",
+            "commit": "10144d34fe2731a9ac0a3804707e1518a3a04c02",
+            "comment": "`resolveAnchor` and `useAnchorPosition` take a record with one `anchor` of `{ kind, value, version }`, or `null` without one, as comments answer it. Its type is `Anchor`"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 26 Dec 2026 19:46:20 GMT",
       "version": "0.3.12",
       "tag": "@better-apps/anchors_v0.3.12",

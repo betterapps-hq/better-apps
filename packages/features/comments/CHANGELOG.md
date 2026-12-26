@@ -1,8 +1,23 @@
 # Change Log - @better-apps/comments
 
-<!-- This log was last generated on Sat, 26 Dec 2026 19:46:20 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 26 Dec 2026 22:47:00 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.5.0
+
+Sat, 26 Dec 2026 22:47:00 GMT
+
+### Minor changes
+
+- Every comments call has an address of its own, such as `GET /api/apps/comments/threads/:threadId`, listed in
+  `@better-apps/comments/http` for the app's client. `createThread` takes its first comment as `comment`, `listThreads`
+  takes `sort`, `hasAnchor` and `additionalFields`, and thread writes answer `{ thread }`. A thread has one `anchor` of
+  `{ kind, value, version }`. New calls: `getComment`, `listComments`, `removeAnchor` and `suggestMentionsForNewThread`.
+  An edit without a `format` keeps the comment's, and what's missing is `null` instead of `""`, such as the `orgId` of a
+  record outside an organization. Answers name users without their email addresses. Two deletes of one comment that
+  overlap count once. Too much in one call is `INVALID_INPUT` instead of `LIMIT_EXCEEDED` (ajcraswell@gmail.com)
+- Bump @better-apps/anchors to v0.4.0
 
 ## 0.4.3
 

@@ -1,6 +1,6 @@
 // React hooks over the comments store, with no UI: apps bring their own composer, thread list and pin styles.
 import { useBetterApps, useStore } from "@better-apps/react"
-import type { BetterApp, IdentityUser } from "better-apps"
+import type { BetterApp, UserProfile } from "better-apps"
 import { BetterAppsClientError, type BetterAppsClient } from "better-apps/client"
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { Viewer } from "./authors.js"
@@ -48,7 +48,7 @@ export interface ThreadsResult<Thread> {
   hasMore: boolean
   loadMore(): Promise<void>
   refresh(): Promise<void>
-  users: Readonly<Record<string, IdentityUser>>
+  users: Readonly<Record<string, UserProfile>>
   /**
    * Who's reading, and whether they can comment and moderate, so a page shows the right buttons. `null` until it's
    * known, and again once someone else is reading, so nothing one person typed stays for the next.
@@ -63,8 +63,8 @@ export function useThreads<Types extends CommentsTypes = CommentsTypes>(
 ): ThreadsResult<ThreadOf<Types>> {
   const comments = useComments()
   const { subjectType, subjectId } = subject
-  const { status, order } = options
-  const key = listKey({ subjectType, subjectId }, { status, order })
+  const { status, sort } = options
+  const key = listKey({ subjectType, subjectId }, { status, sort })
   const list = useCommentsState((state) => state.lists[key])
   const threads = useCommentsState(
     (state) => (state.lists[key]?.ids ?? []).flatMap((id) => (state.threads[id] ? [state.threads[id]] : [])),
@@ -74,16 +74,16 @@ export function useThreads<Types extends CommentsTypes = CommentsTypes>(
   const listState = list?.state
   useEffect(() => {
     if (listState === undefined) {
-      comments.loadThreads({ subjectType, subjectId }, { status, order }).catch(() => undefined)
+      comments.loadThreads({ subjectType, subjectId }, { status, sort }).catch(() => undefined)
     }
-  }, [comments, subjectType, subjectId, status, order, listState])
+  }, [comments, subjectType, subjectId, status, sort, listState])
   const loadMore = useCallback(
-    () => comments.loadMoreThreads({ subjectType, subjectId }, { status, order }),
-    [comments, subjectType, subjectId, status, order]
+    () => comments.loadMoreThreads({ subjectType, subjectId }, { status, sort }),
+    [comments, subjectType, subjectId, status, sort]
   )
   const refresh = useCallback(
-    () => comments.loadThreads({ subjectType, subjectId }, { status, order }),
-    [comments, subjectType, subjectId, status, order]
+    () => comments.loadThreads({ subjectType, subjectId }, { status, sort }),
+    [comments, subjectType, subjectId, status, sort]
   )
   return {
     threads,
@@ -139,7 +139,7 @@ export function useThread<Types extends CommentsTypes = CommentsTypes>(threadId:
   }
 }
 
-/** Open and total thread counts for many records, such as badges in a table. Lists over 50 are split into calls. */
+/** Open and total thread counts for many records, such as badges in a table. Long lists are split into calls. */
 export function useThreadCounts<Types extends CommentsTypes = CommentsTypes>(
   subjectType: Types["subjectType"],
   subjectIds: readonly string[]
@@ -248,6 +248,8 @@ export const useResolveThread = () => useAction("resolveThread")
 export const useReopenThread = () => useAction("reopenThread")
 export const useUpdateThread = () => useAction("updateThread")
 export const useUpdateAnchor = () => useAction("updateAnchor")
+/** Takes a thread off its spot, so it's on the whole subject. */
+export const useRemoveAnchor = () => useAction("removeAnchor")
 export const useDeleteThread = () => useAction("deleteThread")
 
 /**
@@ -256,7 +258,7 @@ export const useDeleteThread = () => useAction("deleteThread")
  */
 export function useSuggestMentions(target: { threadId: string } | Subject) {
   const comments = useComments()
-  const [suggestions, setSuggestions] = useState<IdentityUser[]>([])
+  const [suggestions, setSuggestions] = useState<UserProfile[]>([])
   const [error, setError] = useState<Error | null>(null)
   const targetKey = JSON.stringify(target)
   // Suggestions are what one person could see, so they go when the store is emptied for someone else.

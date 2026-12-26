@@ -14,8 +14,8 @@ export function useReloadComments(pageId: string): () => void {
     const subject = pageSubject(pageId)
     const { threadComments } = comments.store.getSnapshot()
     await Promise.all([
-      comments.loadThreads(subject, { status: "open", order: "created" }),
-      comments.loadThreads(subject, { status: "resolved", order: "created" }),
+      comments.loadThreads(subject, { status: "open", sort: "createdAt" }),
+      comments.loadThreads(subject, { status: "resolved", sort: "createdAt" }),
       comments.loadCounts("page", [pageId]),
       ...Object.keys(threadComments).map(async (threadId) => comments.loadThread(threadId))
     ])

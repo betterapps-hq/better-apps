@@ -15,6 +15,7 @@ export interface Viewer {
   author: Author | null
   /** Whether they can create threads, reply, resolve and reopen threads, and change their own. */
   canComment: boolean
+  /** Whether they can delete any comment or thread, move any anchor and change who sees a thread. */
   canModerate: boolean
 }
 
