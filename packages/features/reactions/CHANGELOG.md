@@ -1,8 +1,29 @@
 # Change Log - @better-apps/reactions
 
-<!-- This log was last generated on Sat, 26 Dec 2026 14:40:57 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 26 Dec 2026 20:08:09 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.2.0
+
+Sat, 26 Dec 2026 20:08:09 GMT
+
+### Minor changes
+
+- Each call answers at its own address, such as
+  `PUT /api/apps/reactions/subjects/invoice/inv-1/reactions/👍/reactors/me`, listed in `@better-apps/reactions/http` for
+  the app's client. `listReactions` answers `{ reactions }`, with `null` for a record the caller can't see. Moderators
+  remove reactions with `removeReactions`, `removeEmojiReactions`, `removeUserReactions` or `removeReaction`. Who
+  reacted is named without an email address (ajcraswell@gmail.com)
+
+## 0.1.16
+
+Sat, 26 Dec 2026 19:46:20 GMT
+
+### Patches
+
+- Bump @better-apps/react to v0.12.0
+- Bump better-apps to v0.12.0
 
 ## 0.1.15
 
