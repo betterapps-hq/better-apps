@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "`EventHandlers` types the data of the events a feature listens to, and a tuple, such as the start and end of a range, keeps its length in the browser",
-  "packageName": "better-apps",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}

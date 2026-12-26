@@ -1,8 +1,17 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Fri, 25 Dec 2026 23:08:24 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sat, 26 Dec 2026 00:31:45 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.10.0
+
+Sat, 26 Dec 2026 00:31:45 GMT
+
+### Minor changes
+
+- `EventHandlers` types the data of the events a feature listens to, and a tuple, such as the start and end of a range,
+  keeps its length in the browser (ajcraswell@gmail.com)
 
 ## 0.9.0
 

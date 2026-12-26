@@ -1,7 +1,0 @@
-{
-  "type": "minor",
-  "comment": "`MentionHandlers` types the data of the events a mention source reads",
-  "packageName": "@better-apps/mentions",
-  "email": "ajcraswell@gmail.com",
-  "dependentChangeType": "patch"
-}
