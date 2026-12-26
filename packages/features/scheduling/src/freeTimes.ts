@@ -1,5 +1,6 @@
 // When people and resources are free, without an event type, such as to find a time and a room for a meeting.
 import { busyRange, readDays, readSchedules } from "./availability.js"
+import type { KnownDays } from "./change.js"
 import { findIn, isPresent, membersAmong, orgOf, readVerifiedEmails, requireActor, type Engine } from "./engine.js"
 import { forbid } from "./errors.js"
 import { openRanges } from "./hours.js"
@@ -49,14 +50,15 @@ async function readBookedByAddress({ db, identity, now }: Engine, userIds: reado
 export async function readFree(
   engine: Engine,
   userIds: readonly string[],
-  asked: Range
+  asked: Range,
+  draft?: KnownDays
 ): Promise<(userId: string) => Range[]> {
   const [schedulesOf, daysOf, bookedByAddress] = await Promise.all([
     readSchedules(
       engine,
       userIds.map((userId) => ({ userId, scheduleId: null }))
     ),
-    readDays(engine, userIds, asked),
+    readDays(engine, userIds, asked, { draft }),
     readBookedByAddress(engine, userIds, asked)
   ])
   const free = new Map(
@@ -73,8 +75,13 @@ export async function readFree(
 }
 
 /** When all of some people are free. */
-export async function freeRanges(engine: Engine, userIds: readonly string[], asked: Range): Promise<Range[]> {
-  const freeOf = await readFree(engine, userIds, asked)
+export async function freeRanges(
+  engine: Engine,
+  userIds: readonly string[],
+  asked: Range,
+  draft?: KnownDays
+): Promise<Range[]> {
+  const freeOf = await readFree(engine, userIds, asked, draft)
   return userIds.map(freeOf).reduce(intersect)
 }
 

@@ -173,7 +173,7 @@ export async function createEvent(
       // A host can put something on top of their own events, so this says what's there and refuses nothing.
       const refs = hostIds.map((userId) => ({ userId, scheduleId: null, lastTurnAt: null }))
       const time = { start: placings[0]!.time.start, end: placings.at(-1)!.time.end }
-      const days = await readHostDays(engine, { orgId, hosts: refs }, time)
+      const days = await readHostDays(engine, { orgId, hosts: refs }, time, { draft })
       const loaded = dates[0]!
       const [standing] = await standingsIn(engine, [loaded], directory)
       const opened = { loaded, directory, standing: standing! }
