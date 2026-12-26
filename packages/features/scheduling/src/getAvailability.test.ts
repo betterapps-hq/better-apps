@@ -217,7 +217,7 @@ describe("getAvailability", () => {
     // Also once nobody can book it any more.
     await test.api.updateEventType({ eventTypeId: id, isPublic: false, isArchived: true }, test.as("maya"))
     expect(await times(test, id, tuesday, moving)).toEqual(["09:00", "09:30", "10:00"])
-    expect(await refusal(times(test, id))).toBe("NOT_FOUND")
+    expect(await refusal(times(test, id))).toBe("UNAUTHENTICATED")
   })
 
   it("refuses too many days, too many event types, and someone who can't see it", async () => {

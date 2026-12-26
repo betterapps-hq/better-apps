@@ -2,6 +2,21 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Sat, 26 Dec 2026 14:40:57 GMT",
+      "version": "0.11.0",
+      "tag": "better-apps_v0.11.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "805703265ca163a6f24e6d1b59f3c0fa63e81ab4",
+            "comment": "Routes can say what they take and answer in `docs`, and a `PUT` or `PATCH` can leave out an empty body"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sat, 26 Dec 2026 11:09:16 GMT",
       "version": "0.10.3",
       "tag": "better-apps_v0.10.3",

@@ -182,7 +182,7 @@ describe("booking every date of a series", () => {
           (share.metadata as { canBook: boolean }).canBook && series?.title === mondays.title
       }
     )
-    expect(await refusal(join("Bo"))).toBe("NOT_FOUND")
+    expect(await refusal(join("Bo"))).toBe("UNAUTHENTICATED")
     const withLink = async (canBook: boolean) => {
       const links = [{ subjectType: "scheduling.series", subjectId: seriesId, canBook }]
       return test.api.book({ seriesId, ...typed("Bo") }, { request: visit(links) })
@@ -224,7 +224,7 @@ describe("booking every date of a series", () => {
     expect(await wrong({ startTime: mondays.startTime })).toBe("INVALID_INPUT")
     expect(await wrong({ hostId: "maya" })).toBe("INVALID_INPUT")
     expect(await wrong({ attendeeIds: ["theo"] })).toBe("INVALID_INPUT")
-    expect(await refusal(test.api.book({ seriesId: "nope", ...typed("Bo") }, guest))).toBe("NOT_FOUND")
+    expect(await refusal(test.api.book({ seriesId: "nope", ...typed("Bo") }, guest))).toBe("UNAUTHENTICATED")
     expect(await refusal(test.api.book({ seriesId, person: { name: "Lee" } }, test.as("theo")))).toBe("FORBIDDEN")
   })
 
@@ -319,7 +319,7 @@ describe("moving to another date of the series", () => {
     expect(await move(ids[3]!, { startTime: at("2027-02-01T19:00") })).toBe("CONFLICT")
     const { event } = await test.api.createEvent({ ...mondays, recurrence: undefined }, maya)
     expect(await move(event.id)).toBe("CONFLICT")
-    expect(await move("nope")).toBe("NOT_FOUND")
+    expect(await move("nope")).toBe("UNAUTHENTICATED")
     expect(
       await refusal(
         test.api.rescheduleBooking({ ...refOf(booked), eventId: ids[0]!, startTime: at("2027-02-01T18:00") }, guest)

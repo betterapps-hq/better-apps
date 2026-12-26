@@ -10,7 +10,7 @@ import type {
   Where
 } from "better-apps"
 import type { Config } from "./config.js"
-import { SchedulingError } from "./errors.js"
+import { notFound, SchedulingError, type Thing } from "./errors.js"
 import { pagesOf } from "./pagesOf.js"
 import type { ScheduleRow } from "./schema.js"
 
@@ -108,6 +108,17 @@ export function requireActor({ actor }: Pick<Engine, "actor">): Actor {
     throw new SchedulingError("UNAUTHENTICATED", "Sign in to do this.")
   }
   return actor
+}
+
+/**
+ * Refuses what the caller can't see, or that isn't there: neither says which it is. With nobody signed in it's
+ * `UNAUTHENTICATED`, since signing in could help, and else `NOT_FOUND`.
+ */
+export function refuseHidden({ actor, trusted }: Pick<Engine, "actor" | "trusted">, what: Thing): never {
+  if (!actor && !trusted) {
+    throw new SchedulingError("UNAUTHENTICATED", `That ${what} doesn't exist, or you need to sign in to see it.`)
+  }
+  return notFound(what)
 }
 
 /** The organization someone is acting in, as rows keep it: `""` for none. */

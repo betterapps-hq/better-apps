@@ -1,7 +1,7 @@
 import { change, claim, create, send } from "./change.js"
 import { changesIn } from "./changesIn.js"
 import { withoutUndefined, type Config } from "./config.js"
-import { engineOf, findById, orgOf, requireActor, type Context, type Engine } from "./engine.js"
+import { engineOf, findById, orgOf, refuseHidden, requireActor, type Context, type Engine } from "./engine.js"
 import { forbid, notFound, refuseInput, SchedulingError } from "./errors.js"
 import type { Parsed } from "./inputs.js"
 import { makeChange } from "./makeChange.js"
@@ -38,9 +38,9 @@ export async function listSchedules(
 }
 
 async function openSchedule(engine: Engine, scheduleId: string): Promise<{ row: ScheduleRow; canManage: boolean }> {
-  const row = (await findById<ScheduleRow>(engine.db, scheduleModel, scheduleId)) ?? notFound("schedule")
+  const row = (await findById<ScheduleRow>(engine.db, scheduleModel, scheduleId)) ?? refuseHidden(engine, "schedule")
   const { canView, canManage } = await scheduleStanding(engine, aboutSchedule(row))
-  return canView ? { row, canManage } : notFound("schedule")
+  return canView ? { row, canManage } : refuseHidden(engine, "schedule")
 }
 
 export async function getSchedule(
