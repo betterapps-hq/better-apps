@@ -41,7 +41,7 @@ export const eventType = sqliteTable(
       onDelete: "restrict"
     }),
     settings: text("settings", { mode: "json" }).notNull(),
-    data: text("data", { mode: "json" }),
+    metadata: text("metadata", { mode: "json" }),
     createdBy: text("created_by"),
     archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
     lastNumber: integer("last_number").notNull(),
@@ -112,7 +112,7 @@ export const eventSeries = sqliteTable(
     plannedUntil: text("planned_until").notNull(),
     bookedAsWhole: integer("booked_as_whole", { mode: "boolean" }).notNull(),
     settings: text("settings", { mode: "json" }).notNull(),
-    data: text("data", { mode: "json" }),
+    metadata: text("metadata", { mode: "json" }),
     createdBy: text("created_by"),
     firstStartTime: integer("first_start_time", {
       mode: "timestamp_ms"
@@ -184,7 +184,7 @@ export const scheduledEvent = sqliteTable(
     endTime: integer("end_time", { mode: "timestamp_ms" }).notNull(),
     timeZone: text("time_zone").notNull(),
     settings: text("settings", { mode: "json" }).notNull(),
-    data: text("data", { mode: "json" }),
+    metadata: text("metadata", { mode: "json" }),
     createdBy: text("created_by"),
     reason: text("reason"),
     endedBy: text("ended_by"),

@@ -125,7 +125,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * Changes the settings of an event type, or archives it. What's already booked stays as it is.
        *
        * A field that's left out doesn't change: the defaults that fields name are for a new event type. A list, `hours`
-       * and `data` are replaced as a whole.
+       * and `metadata` are replaced as a whole.
        * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN Only its managers can change it, and only to hosts they could make one for.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
@@ -174,7 +174,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * Changes or moves an event for everyone in it, or brings a cancelled one back. In a series, only this date
        * changes.
        *
-       * A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `data` and a
+       * A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `metadata` and a
        * `waitlist` are replaced as a whole, and what's left out of a `waitlist` gets its default again.
        *
        * In a series that's booked as a whole, some settings are for all of it and can't be sent here, also when they
@@ -247,7 +247,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * Changes every date of a series that's still ahead, or those from one date on. What was changed on one date
        * alone stays, and so does a date that was moved or cancelled alone.
        *
-       * A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `data` and a
+       * A field that's left out doesn't change: the defaults that fields name are for a new event. A list, `metadata` and a
        * `waitlist` are replaced as a whole, and what's left out of a `waitlist` gets its default again.
        *
        * When it's booked as a whole, these can't be sent with a `fromEventId`, also when they stay the same:

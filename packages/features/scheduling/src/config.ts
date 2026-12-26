@@ -126,7 +126,7 @@ const noData = (value: unknown, name: string) =>
 export async function checkData(
   schema: AppSchema,
   value: unknown,
-  name: "data" | "additionalFields",
+  name: "metadata" | "additionalFields",
   /** Where the input has it, when that isn't at the top. */
   inside: readonly (string | number)[] = []
 ): Promise<AppData> {
@@ -145,7 +145,7 @@ export async function checkData(
  * What the app's hook made of it. The hook has what the schema returned, which the schema may not take a second time,
  * such as a number it made of a text. So only the form is looked at.
  */
-export function keptData(schema: AppSchema, value: unknown, name: "data" | "additionalFields"): AppData {
+export function keptData(schema: AppSchema, value: unknown, name: "metadata" | "additionalFields"): AppData {
   if (!schema || value === undefined || value === null) {
     return noData(value, name)
   }

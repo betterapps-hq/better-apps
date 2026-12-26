@@ -128,8 +128,8 @@ const conditions: {
     const ids = asList(value)
     return [rows === "place" ? ofEvent(usesOneOf("event", ids)) : usesOneOf(rows, ids)]
   },
-  data: (value, rows) => {
-    const where = inJson("data", value, "data")
+  metadata: (value, rows) => {
+    const where = inJson("metadata", value, "metadata")
     return rows === "place" && where.length > 0 ? [ofEvent(...where)] : where
   },
   additionalFields: (value, rows) => {

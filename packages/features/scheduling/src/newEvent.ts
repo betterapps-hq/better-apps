@@ -11,7 +11,7 @@ export type NewEvent = Pick<
   EventRow,
   "orgId" | "eventTypeId" | "title" | "description" | "startTime" | "endTime" | "timeZone" | "settings"
 > &
-  Partial<Pick<EventRow, "data" | "createdBy" | "changedAlone" | "seriesId" | "position" | "originalStartTime">>
+  Partial<Pick<EventRow, "metadata" | "createdBy" | "changedAlone" | "seriesId" | "position" | "originalStartTime">>
 
 export function eventRow({ now }: Engine, fields: NewEvent): EventRow {
   return {
@@ -20,7 +20,7 @@ export function eventRow({ now }: Engine, fields: NewEvent): EventRow {
     position: null,
     originalStartTime: null,
     status: "scheduled",
-    data: null,
+    metadata: null,
     createdBy: null,
     reason: null,
     endedBy: null,
