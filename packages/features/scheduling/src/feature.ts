@@ -117,6 +117,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       createEventType: action("createEventType", inputs.createEventType, createEventType),
       /**
        * Reads an event type, and what the caller can do with it.
+       * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't see it.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
        */
       getEventType: action("getEventType", inputs.eventType, getEventType),
@@ -165,6 +166,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       createEvent: action("createEvent", inputs.createEvent, createEvent),
       /**
        * Reads an event, and what the caller can do with it.
+       * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't see it.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
        */
       getEvent: action("getEvent", inputs.getEvent, getEvent),
@@ -237,6 +239,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       listSeries: action("listSeries", inputs.listSeries, listSeries),
       /**
        * Reads a series, and what the caller can do with it. Its dates are in `listEvents`.
+       * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't see it.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
        */
       getSeries: action("getSeries", inputs.getSeries, getSeries),
@@ -338,8 +341,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * When some dates can't be booked, or a resource is in the way, the error's `issues` has one for each. Its `path`
        * has the id of the date, or the start of a new one, and the resource's id when it's about a resource.
        * `skipTaken` books the other dates.
-       * @throws UNAUTHENTICATED The caller isn't signed in, and the app doesn't let visitors book, or they name
-       * `attendeeIds`.
+       * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't book it, or they name `attendeeIds`.
        * @throws FORBIDDEN They can't book it, or it's for a host or manager, such as to book for someone else.
        * @throws NOT_FOUND What it books doesn't exist, or the caller can't see it.
        * @throws TAKEN The time was just taken, or a host, a resource or someone who comes along isn't free then.
@@ -527,6 +529,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
       createSchedule: action("createSchedule", inputs.createSchedule, createSchedule),
       /**
        * Reads a schedule, and whether the caller can change it.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
        */
       getSchedule: action("getSchedule", inputs.schedule, getSchedule),
@@ -534,6 +537,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * Changes a schedule. What's already booked stays, even outside the new hours.
        *
        * A field that's left out doesn't change. `hours` and `overrides` are replaced as a whole.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN They can see these hours but can't change them.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
        * @throws CONFLICT Too many people are changing it at once. Try again.
@@ -544,6 +548,7 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        *
        * A host whom an event type books by it goes back to their default one. Without one, they have no open times
        * there.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
        * @throws FORBIDDEN They can see these hours but can't change them.
        * @throws NOT_FOUND It doesn't exist, or the caller can't see it.
        * @throws CONFLICT It's someone's default one, or a location's that an event type or a resource goes by.

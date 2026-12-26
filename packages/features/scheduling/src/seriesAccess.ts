@@ -13,8 +13,7 @@ import {
   type Standing
 } from "./access.js"
 import type { Config } from "./config.js"
-import { engineOf, membersAmong, type Context, type Engine } from "./engine.js"
-import { notFound } from "./errors.js"
+import { engineOf, membersAmong, refuseHidden, type Context, type Engine } from "./engine.js"
 import { ofEvent } from "./filters.js"
 import {
   askingIn,
@@ -257,13 +256,13 @@ export async function openSeries(engine: Engine, seriesId: string): Promise<Open
   const { actor, config, trusted } = engine
   const [loaded] = await loadSeries(engine, [seriesId])
   if (!loaded) {
-    return notFound("series")
+    return refuseHidden(engine, "series")
   }
   const { orgId } = loaded.series
   const isSeen = trusted || (await seenSeries(engine, [seriesId], orgId)).has(seriesId)
   const shares = isSeen ? [] : await sharesOf(engine, "series", loaded.series)
   if (!isSeen && shares.length === 0) {
-    notFound("series")
+    refuseHidden(engine, "series")
   }
   const directory = await readDirectory(engine, [...loaded.hostIds, actor?.userId ?? null])
   const [opened] = await standOf(engine, [loaded], directory)

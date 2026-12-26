@@ -22,7 +22,7 @@ describe("getEvent", () => {
       viewer: { role: "host", canManage: true, bookingId: null }
     })
     expect(await refusal(test.api.getEvent({ eventId }, test.as("theo")))).toBe("NOT_FOUND")
-    expect(await refusal(test.api.getEvent({ eventId }, guest))).toBe("NOT_FOUND")
+    expect(await refusal(test.api.getEvent({ eventId }, guest))).toBe("UNAUTHENTICATED")
   })
 
   it("shows someone the app lets look the time, and not the room or the hosts' addresses", async () => {

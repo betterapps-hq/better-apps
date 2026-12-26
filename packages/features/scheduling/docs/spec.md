@@ -1567,7 +1567,7 @@ canViewBooking: async ({ actor }) => {
 - **It goes by what scheduling has.** Which studios Priya works at is in the app's own table, so the app looks that up
   first, once.
 - **The same answer counts when someone opens one**, so a list and a page never disagree. What someone can't see is a
-  `NOT_FOUND`.
+  `NOT_FOUND`, or an `UNAUTHENTICATED` when they aren't signed in, and so is what isn't there.
 - **An empty list finds nothing, and an `undefined` in a filter is an error.** So someone who has no studio yet sees no
   bookings, and never all of them.
 - **What was saved before the app added a field doesn't have it**, so `{ inviteOnly: false }` leaves it out until the
