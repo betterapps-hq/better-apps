@@ -39,6 +39,7 @@ describe("a feature's document", () => {
       "listNotes: get /api/apps/notes/notes",
       "createNote: post /api/apps/notes/notes",
       "copyNote: post /api/apps/notes/notes/{noteId}/copies",
+      "shareNote: post /api/apps/notes/notes/{noteId}/shares",
       "updateNote: patch /api/apps/notes/notes/{noteId}",
       "deleteNote: delete /api/apps/notes/notes/{noteId}",
       "pinNote: put /api/apps/notes/notes/{noteId}/pin",
@@ -47,6 +48,27 @@ describe("a feature's document", () => {
     ])
     expect(document).toMatchObject({ openapi: "3.1.1", info: { title: "Notes API", version: "latest" } })
     expect(document.tags).toEqual([{ name: "Notes" }, { name: "Pictures" }])
+  })
+
+  it("writes each shape of a call that takes one of several", () => {
+    const { requestBody } = paths["/api/apps/notes/notes/{noteId}/shares"]!["post"]!
+    const shape = (kind: string, field: string, description: string) => ({
+      type: "object",
+      properties: {
+        kind: { type: "string", const: kind },
+        [field]: { description, type: "string", minLength: 1, maxLength: 100 }
+      },
+      required: ["kind", field]
+    })
+    expect(requestBody).toEqual({
+      required: true,
+      content: json({
+        anyOf: [
+          shape("person", "userId", "Who to share it with."),
+          shape("team", "teamId", "The team that can see it.")
+        ]
+      })
+    })
   })
 
   it("puts a GET's input in its query, as its address carries it", () => {

@@ -164,8 +164,11 @@ export function createDocument(source: DocumentSource): { document: OpenApiDocum
       throw new Error(`${feature.id}.${name} has no type for what it returns.`)
     }
     const standard = member("input")?.getProperty("~standard")
-    const given = standard && member("input", member("types", checker.getTypeOfSymbol(standard)))
-    const input = action.input ? addDocs(toJsonSchema(action.input), given ? [given] : [], checker) : {}
+    const given = standard && member("types", checker.getTypeOfSymbol(standard))?.getProperty("input")
+    // All of its shapes, for a call that takes one of several.
+    const input = action.input
+      ? addDocs(toJsonSchema(action.input), given ? [checker.getTypeOfSymbol(given)] : [], checker)
+      : {}
     const fields = fieldsOf(input)
     const take = (field: string): InputField => fields.get(field) ?? { schema: { type: "string" }, isRequired: false }
     const inPath = paramsOf(http.path)

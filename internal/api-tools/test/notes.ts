@@ -31,6 +31,20 @@ export type Note = {
 /** A note on its own. */
 type Found<Kind extends Note | null> = { note: Kind }
 
+/** Who gets to see a note: one person, or a whole team. */
+export type ShareInput = { noteId: string } & (
+  | {
+      kind: "person"
+      /** Who to share it with. */
+      userId: string
+    }
+  | {
+      kind: "team"
+      /** The team that can see it. */
+      teamId: string
+    }
+)
+
 export type ListInput = {
   /** Only the ones with this text. */
   search?: string | undefined
@@ -51,6 +65,7 @@ const http = {
     headers: { idempotencyKey: "idempotency-key" }
   },
   copyNote: { method: "POST", path: "/notes/:noteId/copies", created: "/notes/:note.id" },
+  shareNote: { method: "POST", path: "/notes/:noteId/shares" },
   updateNote: { method: "PATCH", path: "/notes/:noteId" },
   pinNote: { method: "PUT", path: "/notes/:noteId/pin" },
   deleteNote: { method: "DELETE", path: "/notes/:noteId" }
@@ -91,6 +106,14 @@ export const notes = defineFeature({
     }),
     /** Copies a note, unless that was done before. */
     copyNote: defineAction({ input: noteId, handler: none as () => Promise<Found<Note | null>> }),
+    /** Shares a note. */
+    shareNote: defineAction({
+      input: z.discriminatedUnion("kind", [
+        z.object({ noteId: text, kind: z.literal("person"), userId: text }),
+        z.object({ noteId: text, kind: z.literal("team"), teamId: text })
+      ]) as z.ZodType<ShareInput, ShareInput>,
+      handler: none as () => Promise<void>
+    }),
     /**
      * Changes a note.
      * @throws NOT_FOUND It isn't there.

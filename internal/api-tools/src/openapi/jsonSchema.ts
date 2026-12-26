@@ -18,6 +18,7 @@ export interface JsonSchema {
   minimum?: number
   maximum?: number
   anyOf?: JsonSchema[]
+  oneOf?: JsonSchema[]
   allOf?: JsonSchema[]
   [keyword: string]: unknown
 }
@@ -67,9 +68,12 @@ export function anyOf(options: readonly JsonSchema[]): JsonSchema {
 const mapValues = (record: Record<string, JsonSchema>, map: (schema: JsonSchema) => JsonSchema) =>
   Object.fromEntries(Object.entries(record).map(([key, value]) => [key, map(value)]))
 
-/** Takes out what a validator adds for itself: a format's own long pattern, and the largest whole number there is. */
+/**
+ * Takes out what a validator adds for itself: a format's own long pattern, and the largest whole number there is. A choice
+ * that a field decides is `oneOf` in a validator's schema, and is written like any other.
+ */
 export function tidy(schema: JsonSchema): JsonSchema {
-  const { $schema: _, pattern, minimum, maximum, anyOf: options, ...rest } = schema
+  const { $schema: _, pattern, minimum, maximum, oneOf, anyOf: options = oneOf, ...rest } = schema
   const tidied: JsonSchema = {
     ...rest,
     ...(pattern !== undefined && rest.format === undefined && { pattern }),
