@@ -22,6 +22,6 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:",
-    "void": "1.18.1"
+    "void": "1.19.1"
   }
 }
