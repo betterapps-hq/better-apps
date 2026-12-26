@@ -682,5 +682,52 @@ ms.
 
 With five years of these events, 260,600 of them, it all takes just as long.
 
+### On each kind of database
+
+The numbers above are from SQLite on one computer. These are from the others, each on one of GitHub's machines for CI,
+with five years of a large organization: 2,500 classes of 52 dates, the calls of 50 hosts, 20 rooms, and one class of
+365 dates with 500 people. That's 238,500 events and 1.8 million rows of people. The databases run next to the app, so a
+real one adds the way there and back for each query. D1 was the local one, which takes about 1 ms more for each.
+
+| Open times of                             | D1    | PostgreSQL | MySQL |
+| ----------------------------------------- | ----- | ---------- | ----- |
+| 1 host, for a day                         | 9 ms  | 2 ms       | 3 ms  |
+| 1 host, for a month                       | 9 ms  | 3 ms       | 4 ms  |
+| 10 hosts who take turns, for a month      | 17 ms | 9 ms       | 18 ms |
+| The same in one busy room                 | 27 ms | 11 ms      | 38 ms |
+| 50 hosts who take turns, for a day        | 19 ms | 10 ms      | 23 ms |
+| 50 hosts who take turns, for a month      | 58 ms | 34 ms      | 80 ms |
+| 20 people, when all are free, for a month | 21 ms | 13 ms      | 28 ms |
+| Ten busy rooms, when free, for a month    | 27 ms | 25 ms      | 71 ms |
+
+| What                                                 | D1     | PostgreSQL | MySQL  |
+| ---------------------------------------------------- | ------ | ---------- | ------ |
+| A week of everyone's calendar, 50 on a page          | 25 ms  | 33 ms      | 26 ms  |
+| A week of one host's                                 | 19 ms  | 8 ms       | 11 ms  |
+| All 52 dates of a class                              | 17 ms  | 7 ms       | 9 ms   |
+| Someone's own bookings                               | 21 ms  | 12 ms      | 13 ms  |
+| The bookings of a host with 100 people a week        | 58 ms  | 46 ms      | 101 ms |
+| Everyone's bookings, for an admin                    | 30 ms  | 54 ms      | 67 ms  |
+| Those that wait for a yes, when there are none       | 27 ms  | 258 ms     | 165 ms |
+| Those that were cancelled                            | 120 ms | 516 ms     | 294 ms |
+| Those of someone by name, in everything that's ahead | 536 ms | 35 ms      | 2.7 s  |
+| Booking one of 50 hosts                              | 51 ms  | 22 ms      | 59 ms  |
+| Moving it                                            | 36 ms  | 11 ms      | 21 ms  |
+| Cancelling it                                        | 27 ms  | 9 ms       | 12 ms  |
+| Signing up for 52 dates, as a whole                  | 42 ms  | 19 ms      | 31 ms  |
+| Making a class of 52 dates in a room                 | 113 ms | 32 ms      | 52 ms  |
+| Moving 52 dates with 10 people in each               | 173 ms | 249 ms     | 282 ms |
+| Cancelling them                                      | 59 ms  | 49 ms      | 61 ms  |
+| Removing someone who has been in classes for years   | 0.9 s  | 0.1 s      | 0.1 s  |
+| Removing a host of 2,600 class dates, in 60 parts    | 7 s    | 0.6 s      | 1.2 s  |
+| The bookings of the class of 365 dates               | 235 ms | 154 ms     | 850 ms |
+| The cancelled ones in it, among 182,000 places       | 0.7 s  | 1.3 s      | 2.2 s  |
+
+- **A name is looked for among everyone who's coming in that time**, since a text in the middle of a name has no index.
+  With a `to`, or for one host or class, there are far fewer.
+- **PostgreSQL's numbers are with `jit` off.** With it on, the bookings that wait for a yes take 3.7 seconds: it
+  compiles the query first, which takes far longer than running it.
+- **Every index is used** by a query that the tests run, so none of them only slows down writes.
+
 `rrule-temporal` was tried with every rule the spec shows, over a clock change, and gave the right days. It accepts some
 rules the standard forbids, such as one with `COUNT` and `UNTIL`, so the feature refuses those itself.

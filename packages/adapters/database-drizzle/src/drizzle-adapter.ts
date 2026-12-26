@@ -277,6 +277,12 @@ const isAboutFew = (where: ColumnWhere): boolean =>
   !where.isMany &&
   (where.isPointedTo || where.where.some((item) => item.connector === "AND" && (namesOwner(item) || isAboutFew(item))))
 
+/** Where a condition is: how many rows away from the one it's for, and whether that's one that's found already. */
+interface Nesting {
+  depth: number
+  isOneRow: boolean
+}
+
 /** Whether a condition reads other rows, which a write before it can change. */
 const readsOthers = (where: ColumnWhere): boolean =>
   where.type === "related" || (where.type === "anyOf" && where.lists.some((list) => list.some(readsOthers)))
@@ -313,17 +319,28 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   // to is found first too when it goes by rows that point to it, such as the tasks of those projects, or by what it
   // belongs to, such as the comments on the tasks of one project. When a condition says that very many rows can match, each
   // of this row's kind is checked for one.
-  function relatedCondition(column: Column, where: Extract<ColumnWhere, { type: "related" }>, depth: number): SQL {
+  //
+  // When one row is all that's looked at, `isOneRow`, MySQL gets a hint for each of these. It would turn them into joins
+  // otherwise, and can then start from the other table: from everyone on each date of a class, to find one booking.
+  function relatedCondition(
+    column: Column,
+    where: Extract<ColumnWhere, { type: "related" }>,
+    { depth, isOneRow }: Nesting
+  ): SQL {
     const other = aliasedTable(getTable(where.table), `related${depth}`)
     const related = getColumn(other, where.table, where.relatedColumn)
-    const matches = whereClause(other, where.table, where.where, depth + 1)
+    const matches = whereClause(other, where.table, where.where, { depth: depth + 1, isOneRow })
+    const hint = isOneRow && provider === "mysql" ? sql`/*+ NO_SEMIJOIN() */ ` : sql``
     if (isAboutFew(where)) {
-      const found = root.select({ found: related }).from(other).where(matches) as unknown as SQL
+      const found = root
+        .select({ found: sql`${hint}${related}` })
+        .from(other)
+        .where(matches) as unknown as SQL
       return sql`${column} in ${found}`
     }
     const isThere = exists(
       root
-        .select({ found: sql`1` })
+        .select({ found: sql`${hint}1` })
         .from(other)
         .where(and(eq(related, column), matches)) as unknown as SQL
     )
@@ -342,14 +359,14 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     return isPlain ? sql`(select ${each} from json_each(${JSON.stringify(bound)}))` : values
   }
 
-  function condition(table: Table, name: string, where: ColumnWhere, depth: number): SQL {
+  function condition(table: Table, name: string, where: ColumnWhere, nesting: Nesting): SQL {
     if (where.type === "anyOf") {
-      const lists = where.lists.map((list) => whereClause(table, name, list, depth) ?? sql`true`)
+      const lists = where.lists.map((list) => whereClause(table, name, list, nesting) ?? sql`true`)
       return or(...lists) ?? sql`false`
     }
     const column = getColumn(table, name, where.column)
     if (where.type === "related") {
-      return relatedCondition(column, where, depth)
+      return relatedCondition(column, where, nesting)
     }
     if (where.type === "json") {
       return jsonValueIn(column, where.path, where.values, provider)
@@ -400,9 +417,14 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
   }
 
   // Conditions joined with AND must all match, and when there are OR conditions, at least one of them must too.
-  function whereClause(table: Table, name: string, where: readonly ColumnWhere[], depth = 0): SQL | undefined {
-    const all = where.filter((item) => item.connector === "AND").map((item) => condition(table, name, item, depth))
-    const any = where.filter((item) => item.connector === "OR").map((item) => condition(table, name, item, depth))
+  function whereClause(
+    table: Table,
+    name: string,
+    where: readonly ColumnWhere[],
+    nesting: Nesting = { depth: 0, isOneRow: false }
+  ): SQL | undefined {
+    const all = where.filter((item) => item.connector === "AND").map((item) => condition(table, name, item, nesting))
+    const any = where.filter((item) => item.connector === "OR").map((item) => condition(table, name, item, nesting))
     return and(...all, any.length ? or(...any) : undefined)
   }
 
@@ -494,6 +516,8 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     const isSorted = sortBy.some((key) => key.column === "id")
     const keys: readonly ColumnSort[] = isSorted ? sortBy : [...sortBy, { column: "id", direction: "asc" }]
     const matchesAll = !matchAny || matchAny.some((list) => list.length === 0)
+    // The rows with the same value are found first, and few have one, so the rest is asked of one row at a time.
+    const matches = (list: readonly ColumnWhere[]) => whereClause(earlier, name, list, { depth: 0, isOneRow: true })
     return notExists(
       root
         .select({ found: sql`1` })
@@ -502,8 +526,8 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
           and(
             eq(getColumn(earlier, name, column), getColumn(table, name, column)),
             comesBefore(earlier, table, name, { keys, where }),
-            whereClause(earlier, name, where),
-            matchesAll ? undefined : or(...matchAny.map((list) => whereClause(earlier, name, list)))
+            matches(where),
+            matchesAll ? undefined : or(...matchAny.map(matches))
           )
         ) as unknown as SQL
     )

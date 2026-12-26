@@ -318,6 +318,40 @@ describe("listEvents", () => {
     expect(plans.filter((plan) => plan.includes("(orgId=? AND startTime"))).toEqual([])
   })
 
+  it.skipIf(!isSqlite)("reads an organization once for someone who can see everything in it", async () => {
+    const test = setup({ canView: () => true, canViewBooking: ({ actor }) => actor.roles.includes("admin") })
+    const { id: eventTypeId } = await openForBooking(test)
+    await test.api.book({ eventTypeId, startTime: dayAt(5), ...visitor }, guest)
+    await test.forget()
+    // The parts of the query: each is one more way in which someone can see a booking.
+    const partsFor = async (userId: string) => {
+      const plans = await plansOf(test.database, async () => {
+        const { bookings } = await test.api.listBookings({ orgId: "acme" }, test.as(userId))
+        expect(bookings).toHaveLength(1)
+      })
+      return plans.filter((plan) => plan.includes("CO-ROUTINE part")).length
+    }
+    expect(await partsFor("ada")).toBe(0)
+    expect(await partsFor("maya")).toBeGreaterThan(1)
+  })
+
+  it("shows someone who can see every booking what they host or are in besides those", async () => {
+    const test = setup({ canView: () => false, canViewBooking: () => true })
+    const { id: eventTypeId } = await openForBooking(test)
+    const { events } = await test.api.book({ eventTypeId, startTime: dayAt(5), ...visitor }, guest)
+    const { event } = await test.api.createEvent(
+      { title: "Team meeting", startTime: dayAt(6), durationMinutes: 60 },
+      test.as("maya")
+    )
+    await test.api.invite({ eventId: event.id, people: [{ userId: "theo" }] }, test.as("maya"))
+    const list = async (userId: string) =>
+      (await test.api.listEvents({ orgId: "acme" }, test.as(userId))).events.map(({ id }) => id)
+    const booked = events[0]!.id
+    expect(await list("maya")).toEqual([booked, event.id])
+    expect(await list("theo")).toEqual([booked, event.id])
+    expect(await list("priya")).toEqual([booked])
+  })
+
   it("takes as many event types as one call allows, within what Cloudflare D1 binds", async () => {
     const test = setup()
     const { id } = await openForBooking(test)
