@@ -14,6 +14,7 @@ import {
 } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
 import { schedulingHttp } from "./http.js"
+import { attendeeModel, type AttendeeRow } from "./schema.js"
 
 stopTheClock()
 
@@ -366,6 +367,30 @@ describe("an answer to a held place that isn't the one they gave", () => {
     await cancelEvent(test, offer)
     const again = { ...offer.ref, eventId: offer.eventId, answer: "yes" } as const
     expect(await refusal(test.api.answerBookingEvent(again, guest))).toBe("CONFLICT")
+  })
+
+  it("is about the dates that a host moved since", async () => {
+    const test = setup(adminSeesAll) as TestApp
+    const { ref, eventId } = await offered(test, whole)
+    await say({ answer: "yes" })(test, { ref, eventId })
+    /** Whether what they said is about the time that each date has now. */
+    const answered = async () => {
+      const rows = await test.db.findMany<AttendeeRow>({
+        model: attendeeModel,
+        where: [{ field: "bookingId", value: ref.bookingId }],
+        sortBy: { field: "startTime", direction: "asc" }
+      })
+      return rows.map(({ answeredAt }) => answeredAt !== null)
+    }
+    const [, second] = (await test.api.getBooking(ref, guest)).events
+    const { seriesId } = (await test.api.getEvent({ eventId }, test.as("maya"))).event
+    const later = { seriesId: seriesId!, fromEventId: second!.id, startTime: "2027-01-12T14:00" }
+    await test.api.updateSeries(later, test.as("maya"))
+    expect(await answered()).toEqual([true, false, false])
+    expect(await refusal(test.api.answerInvitation({ ...ref, answer: "yes" }, guest))).toBe("CONFLICT")
+    await test.api.answerBookingEvent({ ...ref, eventId, answer: "yes" }, guest)
+    expect(await answered()).toEqual([true, true, true])
+    await checkEverything(test)
   })
 
   it("isn't given by someone who never waited and cancels", async () => {
