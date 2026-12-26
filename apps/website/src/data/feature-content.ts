@@ -64,7 +64,7 @@ export const featureContent: Record<FeatureSlug, FeatureContent> = {
         code: `await app.api.comments.createThread({
   subjectType: "invoice",
   subjectId: "inv_42",
-  body: "Is this total right?"
+  comment: { body: "Is this total right?" }
 }, { request })`
       },
       {
