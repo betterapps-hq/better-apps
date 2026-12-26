@@ -1,5 +1,5 @@
 import type { DomainRow, DomainsEventData, DomainSummary, LocalHostnames } from "@better-apps/domains"
-import { defineFeature } from "better-apps"
+import { defineFeature, type EventHandlers } from "better-apps"
 
 /** A domain whose name starts with this stays pending, to show what waiting for DNS looks like. */
 const waitingName = "lessons."
@@ -32,14 +32,13 @@ export function localDns(hostnames: LocalHostnames) {
     id: "local-dns",
     on: {
       domains: {
-        "domain.added": async (event) => {
-          const { domain } = event.data as DomainsEventData["domain.added"]
-          const added = await readDomain(domain)
+        "domain.added": async ({ data }) => {
+          const added = await readDomain(data.domain)
           if (added) {
             publishRecords(hostnames, added)
           }
         }
-      }
+      } satisfies EventHandlers<DomainsEventData>
     }
   })
 }

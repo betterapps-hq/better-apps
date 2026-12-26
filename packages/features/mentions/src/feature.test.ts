@@ -1,7 +1,14 @@
 import { createTestApp, type TestUser } from "@better-apps/testing"
 import { defineAction, defineEvent, defineFeature, getFeatureTables } from "better-apps"
 import { describe, expect, it } from "vite-plus/test"
-import { defineMentionSource, mentionModel, mentions, mentionToken, type Mention } from "./index.js"
+import {
+  defineMentionSource,
+  mentionModel,
+  mentions,
+  mentionToken,
+  type Mention,
+  type MentionHandlers
+} from "./index.js"
 
 const users = [
   { id: "ada", name: "Ada Lovelace", orgId: "acme" },
@@ -16,6 +23,15 @@ interface NoteEvent {
   authorId: string
   text: string
   userIds?: string[]
+}
+
+type NotesEventData = {
+  "note.written": NoteEvent
+  "note.edited": NoteEvent
+  "note.deleted": NoteEvent
+  "board.deleted": { boardId: string }
+  "board.archived": { boardId: string }
+  "user.removed": { userId: string }
 }
 
 // Notes on boards. Anyone in a note's organization can see it, unless the note is hidden.
@@ -51,31 +67,25 @@ const noteMentions = defineMentionSource({
   feature: "notes",
   subjectTypes: ["note"],
   events: {
-    "note.written": (event) => {
-      const data = event.data as NoteEvent
-      return {
-        add: (data.userIds ?? []).map((userId) => ({
-          userId,
-          orgId: data.orgId,
-          authorId: data.authorId,
-          subjectType: "note",
-          subjectId: data.noteId,
-          groupId: data.boardId,
-          excerpt: data.text
-        }))
-      }
-    },
-    "note.edited": (event) => {
-      const data = event.data as NoteEvent
-      return { edit: [{ subjectType: "note", subjectId: data.noteId, keep: data.userIds ?? [], excerpt: data.text }] }
-    },
-    "note.deleted": (event) => ({
-      remove: [{ subjectType: "note", subjectId: (event.data as NoteEvent).noteId }]
+    "note.written": ({ data }) => ({
+      add: (data.userIds ?? []).map((userId) => ({
+        userId,
+        orgId: data.orgId,
+        authorId: data.authorId,
+        subjectType: "note",
+        subjectId: data.noteId,
+        groupId: data.boardId,
+        excerpt: data.text
+      }))
     }),
-    "board.deleted": (event) => ({ removeGroups: [(event.data as { boardId: string }).boardId] }),
-    "user.removed": (event) => ({ removeUsers: [(event.data as { userId: string }).userId] }),
+    "note.edited": ({ data }) => ({
+      edit: [{ subjectType: "note", subjectId: data.noteId, keep: data.userIds ?? [], excerpt: data.text }]
+    }),
+    "note.deleted": ({ data }) => ({ remove: [{ subjectType: "note", subjectId: data.noteId }] }),
+    "board.deleted": ({ data }) => ({ removeGroups: [data.boardId] }),
+    "user.removed": ({ data }) => ({ removeUsers: [data.userId] }),
     "board.archived": () => null
-  }
+  } satisfies MentionHandlers<NotesEventData>
 })
 
 // Lets a request see the notes its x-share header lists, the way a share link does.

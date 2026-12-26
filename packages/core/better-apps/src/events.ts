@@ -63,10 +63,18 @@ export interface EmitOptions {
 }
 
 /** Handles another feature's event. Throwing leaves the event in the outbox to be retried. */
-export type EventHandler = {
+export type EventHandler<Data = unknown> = {
   // A method, so a subscriber may type the event's data more narrowly than `unknown`.
-  handle(event: BetterAppsEvent, context: EventContext): void | Promise<void>
+  handle(event: BetterAppsEvent<Data>, context: EventContext): void | Promise<void>
 }["handle"]
+
+/**
+ * Handlers for some of one feature's events, each with its event's data typed. It takes the type that the feature
+ * exports for its events' data, such as `{ … } satisfies EventHandlers<DomainsEventData>`.
+ */
+export type EventHandlers<EventData> = {
+  readonly [Type in keyof EventData]?: EventHandler<EventData[Type]>
+}
 
 /** The model of the core's outbox table, which holds events until every subscriber has handled them. */
 export const eventModel = "betterAppsEvent"

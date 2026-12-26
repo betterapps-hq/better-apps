@@ -12,7 +12,7 @@ import {
 } from "@better-apps/domains"
 import { reactions } from "@better-apps/reactions"
 import { shortLinks } from "@better-apps/short-links"
-import { BetterAppsError, defineAction, defineFeature, type SubjectDefinition } from "better-apps"
+import { BetterAppsError, defineAction, defineFeature, type EventHandlers, type SubjectDefinition } from "better-apps"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { appUrl } from "./app-url.ts"
@@ -174,12 +174,9 @@ const approvalReasons = defineFeature({
   id: "approval-reasons",
   on: {
     workflows: {
-      "response.recorded": async (event) =>
-        (await import("./approval-reason.server")).postReason(
-          event.data as WorkflowsEventData["response.recorded"],
-          event.createdAt
-        )
-    }
+      "response.recorded": async ({ data, createdAt }) =>
+        (await import("./approval-reason.server")).postReason(data, createdAt)
+    } satisfies EventHandlers<WorkflowsEventData>
   }
 })
 
@@ -267,12 +264,11 @@ const demoCustomer = defineFeature({
   id: "demo-customer",
   on: {
     domains: {
-      "domain.added": async (event, { db }) => {
-        const { domain } = event.data as DomainsEventData["domain.added"]
+      "domain.added": async ({ data: { domain } }, { db }) => {
         const row = await db.findOne<DomainRow>({ model: domainModel, where: [{ field: "id", value: domain.id }] })
         publishDemoRecords(row?.records ?? [])
       }
-    }
+    } satisfies EventHandlers<DomainsEventData>
   }
 })
 

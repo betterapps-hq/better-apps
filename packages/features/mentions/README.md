@@ -41,7 +41,8 @@ createBetterApps({
 - Sources turn another feature's events into mentions, such as comments' `commentMentions`. Declare one with
   `defineMentionSource({ feature, subjectTypes, events })`, where each event returns mentions to `add`, records to
   `edit`, `move` or `remove`, groups to move or remove with `moveGroups` and `removeGroups`, and users to remove with
-  `removeUsers`. Redelivered events are safe.
+  `removeUsers`. Redelivered events are safe. `events` checked with `satisfies MentionHandlers<CommentsEventData>` has
+  each event's data typed.
 - Each mention has the user mentioned, the author, the record holding it as a subject, such as `comments.comment`, an
   optional group, such as the thread, and an excerpt of up to 280 characters with mentions as tokens.
 - `listMentions({ cursor, limit })` lists the signed-in user's mentions in the organization they're acting in, newest

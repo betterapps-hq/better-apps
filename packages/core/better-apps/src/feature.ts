@@ -20,7 +20,10 @@ export interface BetterAppsFeature {
   http?: FeatureHttp | undefined
   /** Events the feature emits, keyed by type, such as `comment.created`. Declare each with `defineEvent`. */
   events?: Readonly<Record<string, EventDefinition>> | undefined
-  /** Handlers for other features' events, keyed by the emitting feature's id, then the event type. */
+  /**
+   * Handlers for other features' events, keyed by the emitting feature's id, then the event type. Check each feature's
+   * handlers with `satisfies EventHandlers<…>`, which types their events' data.
+   */
   on?: Readonly<Record<string, Readonly<Record<string, EventHandler>>>> | undefined
   /**
    * Subject types for the feature's own records, keyed by name, such as `comments.comment`, so other features can

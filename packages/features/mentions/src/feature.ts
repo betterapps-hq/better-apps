@@ -75,6 +75,20 @@ export interface MentionChanges {
   removeUsers?: readonly string[] | undefined
 }
 
+/** Says what an event changes in the mentions table. */
+export type MentionHandler<Data = unknown> = {
+  // A method, so a source may type the event's data more narrowly than `unknown`.
+  handle(event: BetterAppsEvent<Data>): MentionChanges | null | undefined
+}["handle"]
+
+/**
+ * A source's handlers for some of its feature's events, each with its event's data typed. It takes the type that the
+ * feature exports for its events' data, such as `{ … } satisfies MentionHandlers<CommentsEventData>`.
+ */
+export type MentionHandlers<EventData> = {
+  readonly [Type in keyof EventData]?: MentionHandler<EventData[Type]>
+}
+
 /**
  * Turns one feature's events into mentions, such as comments' `commentMentions`. Features that mention people export a
  * source, so the mentions feature never imports them.
@@ -85,7 +99,7 @@ export interface MentionSource {
   /** The subject types its mentions are in, which the app or a feature must declare. */
   subjectTypes: readonly string[]
   /** Changes to the mentions table, keyed by event type. Return nothing for an event that changes none. */
-  events: Readonly<Record<string, (event: BetterAppsEvent) => MentionChanges | null | undefined>>
+  events: Readonly<Record<string, MentionHandler>>
 }
 
 /** Declares a mention source. */

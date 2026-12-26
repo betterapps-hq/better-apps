@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "The hours in a schedule are pairs in the browser too, so they can be sent back as they came",
+  "packageName": "@better-apps/scheduling",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

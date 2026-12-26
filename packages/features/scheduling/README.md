@@ -455,7 +455,7 @@ export const bookingEmails = defineFeature({
     scheduling: {
       "booking.confirmed": ({ data }) => sendConfirmation(data.booking, data.events, data.people),
       "event.reminder": ({ data }) => sendReminder(data.event, data.people)
-    }
+    } satisfies EventHandlers<SchedulingEventData>
   }
 })
 ```

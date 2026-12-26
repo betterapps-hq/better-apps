@@ -24,6 +24,7 @@ import {
 import type { Config } from "./config.js"
 import { isRecordFound } from "./dns.js"
 import { DomainsError } from "./errors.js"
+import type { DomainsEventData } from "./events.js"
 import type { CertificateStatus, HostnameProvider } from "./provider.js"
 import { publicOrg, summary } from "./rows.js"
 import { domainModel, type CheckedRecord, type DomainRow, type DomainStatus } from "./schema.js"
@@ -456,17 +457,15 @@ export async function runCheck(
   return claimPrimary(writer, saved)
 }
 
-/** What a `check.scheduled` event carries. */
-export interface ScheduledCheck {
-  domainId: string
-  token: string
-}
-
 /**
  * A domain's scheduled check, from its `check.scheduled` event, which the outbox holds until it's due: skipped when a
  * newer schedule replaced it, then run, scheduling the next one while the domain is pending or active.
  */
-export async function scheduledCheck(config: Config, context: EventContext, data: ScheduledCheck): Promise<void> {
+export async function scheduledCheck(
+  config: Config,
+  context: EventContext,
+  data: DomainsEventData["check.scheduled"]
+): Promise<void> {
   const now = new Date()
   const row = await context.db.findOne<DomainRow>({
     model: domainModel,

@@ -10,6 +10,7 @@ import { BetterAppsError } from 'better-apps';
 import { BetterAppsEvent } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
+import { EventHandlers } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import { IdentityUser } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
@@ -253,9 +254,20 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
     };
     readonly usesSubjects: string[];
     readonly on: {
-        comments: Record<string, (event: BetterAppsEvent, context: EventContext) => void | Promise<void>>;
+        comments: EventHandlers<CommentsData>;
         reactions: {
-            "cleanup.continued": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
+            "cleanup.continued": (input: BetterAppsEvent<{
+                records: {
+                    subjectType: string;
+                    subjectIds: string[];
+                }[];
+                move?: (Omit<MoveFinishedData, "subjectType" | "subjectId"> & {
+                    subject: {
+                        subjectType: string;
+                        subjectId: string;
+                    };
+                }) | undefined;
+            }>, context: EventContext) => Promise<void>;
         };
     } | undefined;
     readonly options: Options;
@@ -461,6 +473,10 @@ export interface UnreactResult {
     // (undocumented)
     removed: boolean;
 }
+
+// Warnings were encountered during analysis:
+//
+// dist/feature.d.ts:149:9 - (ae-forgotten-export) The symbol "CommentsData" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

@@ -10,6 +10,7 @@ import { BetterAppsError } from 'better-apps';
 import { BetterAppsEvent } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
+import { EventHandlers } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import { RouteDefinition } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';
@@ -198,9 +199,41 @@ export function attachments<const Options extends AttachmentsOptions>(options: O
     };
     readonly usesSubjects: string[];
     readonly on: {
-        comments: Record<string, (event: BetterAppsEvent, context: EventContext) => void | Promise<void>>;
+        comments: EventHandlers<{
+            "comment.deleted": {
+                comment: {
+                    id: string;
+                };
+            };
+            "thread.deleted": {
+                thread: {
+                    id: string;
+                    orgId: string;
+                };
+                commentIds?: string[];
+            };
+            "thread.moved": {
+                thread: {
+                    id: string;
+                    orgId: string;
+                };
+                commentIds?: string[];
+            };
+        }>;
         attachments: {
-            "cleanup.continued": (event: BetterAppsEvent<unknown>, context: EventContext) => Promise<void>;
+            "cleanup.continued": (input: BetterAppsEvent<{
+                records: {
+                    subjectType: string;
+                    subjectIds: string[];
+                }[];
+                move?: {
+                    toOrgId: string;
+                    subject: {
+                        subjectType: string;
+                        subjectId: string;
+                    };
+                } | undefined;
+            }>, context: EventContext) => Promise<void>;
         };
     } | undefined;
     readonly routes: Record<"download" | "upload", RouteDefinition>;

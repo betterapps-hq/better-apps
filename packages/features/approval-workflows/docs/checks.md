@@ -5,19 +5,18 @@ resolved". Workflows never run it. When its step opens, the app starts the work,
 
 ```ts
 import type { WorkflowsEventData } from "@better-apps/approval-workflows"
-import { defineFeature } from "better-apps"
+import { defineFeature, type EventHandlers } from "better-apps"
 
 const designApprovals = defineFeature({
   id: "design-approvals",
   on: {
     workflows: {
-      "step.opened": async (event): Promise<void> => {
-        const { run, step } = event.data as WorkflowsEventData["step.opened"]
+      "step.opened": async ({ data: { run, step } }): Promise<void> => {
         if (step.checks.includes("brand")) {
           await brandQueue.send({ stepId: step.id, designId: run.subjectId })
         }
       }
-    }
+    } satisfies EventHandlers<WorkflowsEventData>
   }
 })
 

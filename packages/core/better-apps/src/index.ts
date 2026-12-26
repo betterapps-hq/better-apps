@@ -43,7 +43,8 @@ export {
   type EmitOptions,
   type EventContext,
   type EventDefinition,
-  type EventHandler
+  type EventHandler,
+  type EventHandlers
 } from "./events.js"
 export { defineFeature, type BetterAppsFeature } from "./feature.js"
 export {

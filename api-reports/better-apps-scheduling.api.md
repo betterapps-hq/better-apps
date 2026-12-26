@@ -16,6 +16,7 @@ import type { Identity } from 'better-apps';
 import type { IdentityUser } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
+import { JsonValue } from 'better-apps/client';
 import type { Serialized } from 'better-apps/client';
 import type { Share } from 'better-apps';
 import { StandardSchemaIssue } from 'better-apps';

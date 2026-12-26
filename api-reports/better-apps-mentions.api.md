@@ -7,7 +7,7 @@
 import { ActionDefinition } from 'better-apps';
 import type { Actor } from 'better-apps';
 import { BetterAppsEvent } from 'better-apps';
-import { EventContext } from 'better-apps';
+import { EventHandler } from 'better-apps';
 import { FeatureSchema } from 'better-apps';
 import type { Identity } from 'better-apps';
 import { IdentityUser } from 'better-apps';
@@ -69,6 +69,16 @@ export interface MentionChanges {
 export type MentionCheck = (actors: readonly Actor[]) => readonly Actor[] | Promise<readonly Actor[]>;
 
 // @public
+export type MentionHandler<Data = unknown> = {
+    handle(event: BetterAppsEvent<Data>): MentionChanges | null | undefined;
+}["handle"];
+
+// @public
+export type MentionHandlers<EventData> = {
+    readonly [Type in keyof EventData]?: MentionHandler<EventData[Type]>;
+};
+
+// @public
 export const mentionModel = "mention";
 
 // @public
@@ -82,7 +92,7 @@ export interface MentionPage {
 export function mentions(options: MentionsOptions): {
     readonly id: "mentions";
     readonly schema: FeatureSchema;
-    readonly on: Record<string, Record<string, (event: BetterAppsEvent, context: EventContext) => void | Promise<void>>>;
+    readonly on: Record<string, Record<string, EventHandler>>;
     readonly usesSubjects: readonly string[];
     readonly options: MentionsOptions;
     readonly actions: {
@@ -121,7 +131,7 @@ export interface MentionsOptions {
 
 // @public
 export interface MentionSource {
-    events: Readonly<Record<string, (event: BetterAppsEvent) => MentionChanges | null | undefined>>;
+    events: Readonly<Record<string, MentionHandler>>;
     feature: string;
     subjectTypes: readonly string[];
 }
