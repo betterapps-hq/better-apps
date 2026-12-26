@@ -47,7 +47,7 @@ erDiagram
     json author
     json data
     date timestamp "when it happened"
-    date createdAt "when it was saved here"
+    date createdAt "when it was saved here, or handed over again"
   }
   webhookDelivery {
     string id PK
@@ -83,8 +83,9 @@ Core's own table for events isn't in the diagram. An event waits there until web
   `{ "type": "cloudflareQueues", "accountId": "…", "queueId": "…" }`. Each kind of queue asks for other things, and
   nothing searches in them, so they're in one column. The token is apart, so no list of destinations reads it by
   mistake.
-- **`failingSince` is since when a destination has accepted nothing.** One success empties it. It says how often to ask
-  a receiver that's down, and when to pause it.
+- **`failingSince` is since when a destination has accepted nothing.** It says how often to ask a receiver that's down,
+  and when to pause it. One success empties it. So does turning the destination on, a new address or queue, and the last
+  try of an event when no other that still waits was refused.
 - **`warnedAt`** keeps the app from hearing about the same outage twice. It's emptied with `failingSince`.
 - **`nextSendTime` is when a run should look at the destination again.** A run finds the few destinations that have
   something to send without looking at any delivery, and that keeps a dead one with 10,000 deliveries from hiding the
@@ -93,8 +94,13 @@ Core's own table for events isn't in the diagram. An event waits there until web
 
 **On the others:**
 
-- **`timestamp` and `createdAt` of an event can differ.** An event that core hands over again an hour later happened an
-  hour ago, and its log has to stay for 30 days from now.
+- **`timestamp` and `createdAt` of an event can differ.** Core can hand over an event an hour after it happened, and its
+  log has to stay for 30 days from then.
+- **Each time core hands over the same event again, its `createdAt` moves to now.** Core does that every hour for as
+  long as another feature's handler fails. Without it, the row would go after 30 days, and the next time the event would
+  look new and be sent again.
+- **`nextAttemptTime` in [the API](api.md#what-comes-back)** is also `null` when the destination isn't on or is being
+  waited for. The column still has a time then.
 - **`attemptCount` is counted when a try starts**, so a server that stops halfway doesn't try forever. That try has no
   `webhookAttempt`, since nobody knows how it went. A test and "Send again" don't count.
 - **`status` of a delivery can't be read from its attempts** alone: `failed` means there are no tries left, and that
@@ -152,8 +158,11 @@ D1 has no transactions that hold a row, so each step is one write that says what
 - **A run takes a delivery** by moving its `nextAttemptTime` a minute ahead and counting the try, if it's still
   `pending` and due. When the run stops halfway, the delivery is due again after that minute. The result is only saved
   while the run still has it.
-- **The first try right after an event** needs no such step. The deliveries are saved as taken, by the same process that
-  sends them.
+- **The first try to an address** needs no such step. The deliveries are saved as taken, by the same process that sends
+  them.
+- **The first try to a queue is shared.** The process whose event sets `nextSendTime` a second ahead sends a second
+  later, and takes along what others saved meanwhile. They see that it's set, and leave theirs to it. While a queue
+  refuses calls, a new event doesn't bring `nextSendTime` forward, so the queue is left alone until then.
 - **A turn takes up to 5 seconds.** A destination with more to send goes to the back of the line, with the current time
   as its `nextSendTime`. Its old time would put it in front of the others again.
 - **Whoever saves or moves a delivery also sets `nextSendTime`**, when it's empty or later than that delivery. A run

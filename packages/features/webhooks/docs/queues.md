@@ -105,11 +105,13 @@ It works for any other queue too, such as one at Amazon.
 - **So an event is in the queue about a second after it happened.** A first try waits that second, and takes along what
   happens in it.
 - **"Too many" doesn't use up a try.** When Cloudflare answers 429, the whole destination waits for as long as it says,
-  and then goes on. That isn't the event's fault.
+  new events too, and then goes on. That isn't an event's fault. The log shows it as an attempt.
 - **Everything else is as for an address**: the 8 tries, the pause after 3 days, and the log. A call with 100 events
   gives each of them an attempt with the same answer.
 - **An event that's too big is `failed` right away**, with `TOO_LARGE`, and the app gets `delivery.failed`. For
   Cloudflare that's over 128 KB. It doesn't say anything about the queue, so it doesn't count as refused.
+  - An event about hundreds of people can be that big, such as `event.cancelled` for a full hall. An app that has those
+    leaves out what its customers don't need in [`transform`](options.md#transform).
 - **When an app stops offering a kind of queue**, its destinations stay, their events wait, and `onError` hears of it.
 
 ## The app's own queue
@@ -186,11 +188,11 @@ Two more, each a package of its own that fills in the same type:
 
 The prototype sent to a made-up queue with Cloudflare's limits, and a clock that runs faster:
 
-| What happens                                       | Calls                | An event was in the queue after           |
-| -------------------------------------------------- | -------------------- | ----------------------------------------- |
-| An event now and then                              | One each             | 1.2 seconds                               |
-| 50 a second for 2 minutes                          | 120                  | 0.7 seconds, and 1.2 at most              |
-| 2,000 in one second                                | 20                   | 65 seconds, and 74 at most                |
-| The customer had used up their calls for 5 minutes | 153, and 150 refused | 3.5 minutes, and 6 at most. None was lost |
+| What happens                                       | Calls            | An event was in the queue after           |
+| -------------------------------------------------- | ---------------- | ----------------------------------------- |
+| An event now and then                              | One each         | 1.2 seconds                               |
+| 50 a second for 2 minutes                          | 120              | 0.7 seconds, and 1.2 at most              |
+| 2,000 in one second                                | 20               | 65 seconds, and 74 at most                |
+| The customer had used up their calls for 5 minutes | 4, and 2 refused | 3.6 minutes, and 6 at most. None was lost |
 
 The build tests the real one, with a Cloudflare account of the project.

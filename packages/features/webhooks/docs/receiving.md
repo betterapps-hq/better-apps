@@ -13,7 +13,19 @@ What the system at the other end has to do. An app can show this page to its cus
 - **Answer 204 to a `type` you don't know**, such as `webhook.test`, which "Send a test" sends. The app may send new
   types later.
 - **Answer 410 when you never want anything again.** The app then turns the destination off.
-- **After the app rotates the secret**, both work for 24 hours. Put in the new one within that time, and remove the old.
+- **After somebody rotates the secret in the app**, both work for 24 hours, unless they chose otherwise. Put in the new
+  one within that time, and remove the old.
+
+## When your system is down
+
+- **Each event is tried 8 times over 3 days.** What you refuse after that is `failed` in the app's log, where somebody
+  can send it again.
+- **What waits arrives soon after you're back**, with the next event. To get it at once, press "Send a test".
+- **After 3 days without an answer from 200 to 299, the app pauses.** Your events wait, and somebody has to turn the
+  destination on again in the app's settings.
+- **Events are kept for 30 days.** What still waits after that is gone.
+
+An app can set other numbers.
 
 ## With Express
 

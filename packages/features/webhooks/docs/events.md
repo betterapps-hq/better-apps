@@ -8,17 +8,17 @@ Reactions, anchors, mentions and presence need nothing. No feature declares an e
 
 ## Wrong today
 
-| Feature              | What happens                                                                                                                                                | Instead                                                                                                                     |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Approvals            | A record moves to another organization while it's being approved. The new organization hears `run.cancelled`, and the old one, whose approval it was, never | `run.cancelled` and `step.ended` go to the old organization, and both hear `run.moved`                                      |
-| Domains              | Globex proves that it owns a hostname Acme had. Acme's `domain.status.changed` names somebody at Globex as its `author`                                     | `author` is `null`                                                                                                          |
-| Domains, Short links | A check that runs by itself, or a link that expires, names whoever added the domain or made the link as its `author`, months later                          | `author` is `null`, as [core's documentation](../../../core/better-apps/README.md) says for deadlines and approvals does it |
+| Feature              | What happens                                                                                                                                                | Instead                                                                                     |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Approvals            | A record moves to another organization while it's being approved. The new organization hears `run.cancelled`, and the old one, whose approval it was, never | `run.cancelled` and `step.ended` go to the old organization, and `run.moved` to the new one |
+| Domains              | Globex proves that it owns a hostname Acme had. Acme's `domain.status.changed` names somebody at Globex as its `author`                                     | `author` is `null`                                                                          |
+| Domains, Short links | A check that runs by itself, or a link that expires, names whoever added the domain or made the link as its `author`, months later                          | `author` is `null`, as core asks for deadlines, and as approvals does it                    |
 
 ## Missing
 
 | Event                                                  | When                                                                                     | For                                                                                     |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `run.moved` `{ run, previousOrgId }`                   | An approval moved to another organization with its record                                | As above. `previousOrgId` stays inside the app, as with `thread.moved`                  |
+| `run.moved` `{ run, fromOrgId }`                       | An approval moved to another organization with its record                                | As above. `fromOrgId` stays inside the app, as in `thread.moved`                        |
 | `run.unblocked` `{ run, step }`                        | An approval that nobody could answer goes on, such as after an admin asked somebody else | `run.blocked` warns somebody, and nothing says that it's solved                         |
 | `step.overridden` `{ run, step, decision, to, note }`  | An admin decided a step in place of the people who were asked                            | Without it, that looks like a closed vote. An auditor wants to know it, and the reason  |
 | `domain.certificate.renewalFailed` `{ domain, error }` | A domain that works couldn't get its next certificate. Once, until it could              | The domain still works for some weeks, so there's time to fix it before visitors notice |

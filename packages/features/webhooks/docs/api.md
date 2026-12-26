@@ -59,8 +59,9 @@ These are for server code only:
   `{ type: "cloudflareQueues", accountId, queueId, apiToken }`. An app that offers [no queues](queues.md) refuses it.
 - **`queue` in `update` replaces all of it.** The token can be left out when nothing else in it changes, so what `get`
   answers can be sent back. A new account or queue needs a token again.
-- **`url` is only for an address, and `queue` only for a queue.** Changing either starts afresh: `failingSince` becomes
-  `null`, and what waits is sent right away.
+- **`url` is only for an address, and `queue` only for a queue.** Changing either
+  [starts afresh](spec.md#on-paused-or-off), and so does turning a destination on: `failingSince` becomes `null`, and
+  what waits is sent right away. While it's paused, a new address only takes effect once it's turned on.
 - **`events`** has 1 to 200 names from `listEventTypes`, or `["*"]` for all of them. `update` also takes those the
   destination already has, so one that's no longer offered doesn't get in the way of the others.
 - **`description`** is up to 500 characters, and `null` removes it.

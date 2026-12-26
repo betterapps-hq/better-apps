@@ -6,7 +6,7 @@ keeps a log of what was sent and what came back. A customer who prefers a queue 
 queue instead.
 
 **Status (2026-12-26):** a draft that waits for approval. Nothing of it is built, in core either. Five reviewers and a
-judge went through it, and what they found is fixed here.
+judge went through it, somebody new read all of it after that, and what they found is fixed here.
 
 | Page                      | Has                                                                   |
 | ------------------------- | --------------------------------------------------------------------- |
@@ -69,7 +69,7 @@ const app = createBetterApps({
 2. They press "Send a test". The page shows "200, in 84 ms".
 3. A customer books. Acme's order system hears of it within a second.
 4. One night the order system is down. After an hour the app emails the admin, and each booking of that night waits. The
-   system is back at 08:00, and within a quarter of an hour it has all of them.
+   system is back at 08:00. The next booking gets through within a quarter of an hour, and all that waited follow it.
 5. A week later one booking is missing in their system. The admin finds it in the log, sees that their system answered
    `400` with "Unknown product", fixes the product and presses "Send again".
 
@@ -100,7 +100,7 @@ const { destination, secret } = await app.api.webhooks.create({
 Webhooks needs two things from the app:
 
 - **A scheduled job every minute** that calls `app.deliverEvents()`. It makes the later tries and cleans up. Without it,
-  nothing is tried again.
+  nothing is tried again, and a destination that refuses everything for 5 minutes never gets anything after that.
 - **`waitUntil`**, so the first try can go out after the page has its answer. Without it, the first try is up to a
   minute late.
 
@@ -211,6 +211,7 @@ Some records can only be seen by a few people. Nothing about those leaves the ap
 | Attachments | A file on such a thread, a file that isn't the organization's own, such as a draft, and what goes with a record or a person that's removed |
 | Reactions   | One in such a thread, one whose people are hidden, and what goes with a record or a person that's removed                                  |
 | Approvals   | Those about such a thread. In an app with `canSeeStep`: steps, responses and assignments                                                   |
+|             | In the events of a run, that app's customers don't get `step`, `response` and `votes`                                                      |
 |             | In a closed vote: the reminders that name who hasn't voted                                                                                 |
 | Short links | Every link that lets people see a record, also one that's off or asks them to sign in. So `link.granted` can't be chosen                   |
 | The app     | What the app says is, for its events and for its own records                                                                               |
@@ -221,8 +222,9 @@ Some records can only be seen by a few people. Nothing about those leaves the ap
   see that record. The app's [`canReceive`](options.md#canreceive) can leave out more, such as an invoice about
   salaries.
 - **When a thread changes to one for staff, nothing says so.** What was sent before that stays with the customer.
-- **Some fields never leave**: the old text of a comment that was edited or deleted, and which organization a thread or
-  an approval came from. Somebody who pastes a password in a comment and deletes it shouldn't send it out by doing so.
+- **Some fields never leave**, and `canReceive` and `transform` don't get them either: the old text of a comment that
+  was edited or deleted, and which organization a thread or an approval came from. Somebody who pastes a password in a
+  comment and deletes it shouldn't send it out by doing so.
 
 ### An app's own events
 
@@ -293,19 +295,26 @@ everything in the same second. A receiver that sends `Retry-After` gets at least
 
 What happens then depends on what else the destination accepts:
 
-| The destination                                             | Means                          | So                                                                                            |
-| ----------------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------- |
-| Accepts other events                                        | It works, but not for this one | After its last try the delivery is `failed`, and the app gets `delivery.failed`               |
-| Has accepted nothing for 3 days, and refused several events | It's down                      | It's `paused`, everything waits, also what was refused, and the app gets `destination.paused` |
-| Answers `410 Gone`                                          | It's gone for good             | It's `disabled` at once, what waits becomes `failed`, and the app gets `destination.disabled` |
+| The destination                                                               | Means                          | So                                                                                            |
+| ----------------------------------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------- |
+| Accepts other events                                                          | It works, but not for this one | After its last try the delivery is `failed`, and the app gets `delivery.failed`               |
+| Has accepted nothing for 3 days, and refused 2 events or more that still wait | It's down                      | It's `paused`, everything waits, also what was refused, and the app gets `destination.paused` |
+| Answers `410 Gone`                                                            | It's gone for good             | It's `disabled` at once, what waits becomes `failed`, and the app gets `destination.disabled` |
 
 **One event never pauses a destination.** When Acme gets one booking a week and its system refuses this one, that says
-nothing about the next. The delivery becomes `failed` after its last try, and the destination stays on.
+nothing about the next. The delivery becomes `failed` after its last try, the destination stays on, and next week's
+booking is sent right away.
 
 **A receiver that's down is asked less often.** After 5 minutes in which it accepted nothing, new events no longer get a
 first try of their own. One event at a time is tried instead, first every minute and later every 10 minutes. As soon as
 one arrives, everything that waits is sent. So a dead receiver with 10,000 events costs a few hundred requests and not
-80,000, and one that comes back has everything within a quarter of an hour, or later when there's a lot.
+80,000.
+
+- **Each of these is one of that event's 8 tries, and none is made before it's due.** The event that became due last
+  goes first, so one that's always refused can't hold up the others.
+- **A receiver that comes back gets everything soon after its next event**, within a quarter of an hour, or later when a
+  lot waits. When nothing new happens, it takes until the next try of an event that waits, which can be hours.
+- **"Send a test" that works does it at once.** So whoever fixed their receiver doesn't have to wait.
 
 ### On, paused or off
 
@@ -316,9 +325,13 @@ one arrives, everything that waits is sent. So a dead receiver with 10,000 event
 | `disabled` | No    | Are left out | Becomes `failed` | A manager, or webhooks after a `410`                                                      |
 
 - **`statusReason` says why**: `failing` or `gone` when webhooks did it, and `null` when a person did.
-- **Turning a paused destination on again** sends what waited, with all 8 tries ahead of it.
-- **A paused destination keeps what waits for as long as [the log](#the-log) does**, which is 30 days.
-- **Changing the address** starts afresh: what waits is sent to the new one right away.
+- **Turning a paused destination on again starts afresh.** What waits is sent right away, with all 8 tries ahead of it.
+  When the receiver is still down, the app hears so again after an hour, and it's paused again after 3 days.
+- **Changing the address or queue starts afresh too.** What waits goes to the new one, right away or once a paused
+  destination is turned on.
+- **Choosing fewer events** is about new ones. What already waits is still sent.
+- **A paused destination keeps what waits for as long as [the log](#the-log) does**, which is 30 days. After that it's
+  gone, and no event says so, since the app has heard twice by then that the destination needs somebody.
 
 ### Telling the owner
 
@@ -349,8 +362,12 @@ and the status and the first 1 KB of what came back, or why nothing did.
 
 - **"Send again" sends one delivery now**, whatever its status, and shows the result. It doesn't use up a try. When it
   works, the delivery is `delivered`.
-- **"Send a test" sends `webhook.test`** with empty data to one destination, also when that's `paused` or `disabled`, so
-  someone can check their receiver before turning it on. It's tried once.
+- **"Send a test" sends `webhook.test`** with empty data to one destination. It's tried once.
+- **Both work whatever the destination's status is**, so someone can check their receiver before turning it on. When it
+  arrives, a receiver that was down counts as back, and what waits is sent. A paused destination stays paused until
+  somebody turns it on.
+- **When either is refused, only the log shows it.** A `410` doesn't turn the destination off then, and a delivery that
+  was `delivered` stays so.
 - **Whoever can manage a destination can read its log.** There's no separate right to read it, since the log shows no
   more than what the destination gets.
 - **`retentionDays` sets how long it's kept.** An event goes with its deliveries and attempts, also when it's still
@@ -432,6 +449,9 @@ could reach what only the server can, such as the cloud's metadata address, and 
   it gets, and one that refuses everything is asked less and less.
 - **A public system that lets the app's own IP address in can be reached**, such as an admin tool behind a firewall. The
   log would show the start of its answer. An app that has one sends from another address.
+- **Some companies only let in addresses they know.** Webhooks sends from wherever the app runs, and on Workers that's
+  never one fixed address. An app whose customers ask for one passes a [`send`](options.md#send) that goes through a
+  proxy. Such a customer can also use a queue.
 
 ## Webhooks' own events
 
@@ -482,15 +502,15 @@ would otherwise make the next one.
 - **Something goes wrong in one destination's turn**, such as somebody removing it meanwhile. That goes to `onError`,
   and the job goes on with the others.
 
-| Platform           | Limit                                                | So                                                                                              |
-| ------------------ | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Workers            | 6 connections that wait for an answer                | 6 requests at a time. Elsewhere it's 50, and `maxConcurrentSends` changes both                  |
-| Workers            | About 30 seconds of work after a page has its answer | A first try takes 15 at most. One that's cut off is made again by the job                       |
-| Workers, free plan | 50 requests to other servers in one call             | When the platform refuses one more, sending stops there, and nothing counts as a failed try     |
-| D1                 | One thing at a time, 100 values in a statement       | No write is long. An event with 1 destination takes 8 statements, and with 10 destinations 26   |
-| D1                 | 10 GB                                                | 1 million events of 1 KB take 2.2 to 3.4 GB. So 100,000 a day, kept for 30 days, nearly fill it |
-| PostgreSQL, MySQL  | Changes to the same row wait for each other          | A busy destination's row is written to about twice a minute, not for every event                |
-| All                | 2,000 old events are cleaned up in one run           | That's 2.9 million a day                                                                        |
+| Platform           | Limit                                                | So                                                                                                                   |
+| ------------------ | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Workers            | 6 connections that wait for an answer                | 6 requests at a time. Elsewhere it's 50, and `maxConcurrentSends` changes both                                       |
+| Workers            | About 30 seconds of work after a page has its answer | A first try takes 15 at most. One that's cut off is made again by the job                                            |
+| Workers, free plan | 50 requests to other servers in one call             | When the platform refuses one more, sending stops there, and nothing counts as a failed try                          |
+| D1                 | One thing at a time, 100 values in a statement       | No write is long. Webhooks takes 8 statements for an event with 1 destination, and 26 with 10                        |
+| D1                 | 10 GB                                                | 1 million events of 1 KB take 2.2 to 3.4 GB. So 100,000 a day, kept for 30 days, nearly fill it                      |
+| PostgreSQL, MySQL  | Changes to the same row wait for each other          | A busy address's row is written to about twice a minute and a busy queue's a few times a second, not for every event |
+| All                | 2,000 old events are cleaned up in one run           | That's 2.9 million a day                                                                                             |
 
 An app that comes near D1's limit keeps a shorter log with `retentionDays`.
 
@@ -526,6 +546,9 @@ Five changes, each for any feature and not only for this one:
    A reaction knows which comment it's on, and not who can see that comment. So a type of record can say it too: a
    subject definition gets an optional `isRestricted`, next to `canView`. Comments declares it for its threads, and an
    app can for its invoices. A record that's gone counts as restricted.
+
+   `omit` can follow a feature's own options. Approvals leaves out a run's `step`, `response` and `votes` in an app with
+   `canSeeStep`.
 
 2. **`onAny` on a feature hears every event that says whose it is**, whatever feature it's from. `wants` is asked once
    for each write, before it, with the events of that write. Those that nobody wants aren't saved.
@@ -595,6 +618,8 @@ off with Svix or Outpost.
 **Later, when someone needs it:**
 
 - [Amazon SQS and Azure Service Bus](queues.md#later).
+- A description of each event's data that an app can show its customers, such as OpenAPI's `webhooks`. Until then, the
+  log and "Send again" show real ones, and the app's own developers have the types.
 - Sending everything that `failed` again with one call. A receiver that was down doesn't need it, since its events wait.
 - Filtering the log by event type. With 100,000 deliveries, looking for a rare one read all of them.
 - Extra headers for each destination, such as a receiver's own `Authorization`.
@@ -615,9 +640,12 @@ Small choices, made in this draft:
 - **A destination holds up to 5 secrets at a time**, when someone rotates it again and again within a day.
 - **An address can't become a queue.** That's a new destination, so the log of one never mixes both.
 
+By the user, on 2026-12-26:
+
+- **`encryptionKey` is required.** Nobody can forget it, and no secret is ever stored readable.
+
 Open, for the user:
 
-- Whether `encryptionKey` is required.
 - Whether queues are part of the first version.
 - Whether the features' events get what [Events](events.md) says they need.
 
@@ -639,9 +667,9 @@ Each part can be merged by itself:
 
 A prototype ran in a copy of the repository and was thrown away.
 
-- **Sending, signing, retries, pausing and the log** ran against real servers on SQLite. A receiver that kept refusing
-  two events was paused after 3 days with both of them still waiting, and they arrived when it was turned on. One that
-  refused a single event stayed on.
+- **Sending, signing, retries, pausing and the log** ran against real servers on SQLite, with addresses. A receiver that
+  kept refusing two events was paused after 3 days with both of them still waiting, and they arrived when it was turned
+  on. One that refused a single event stayed on.
 - **Staff threads.** With the real comments and reactions features, a comment in a staff thread and a reaction to it
   weren't sent, and those in an ordinary thread were. A deleted comment was sent without its text.
 - **Addresses.** 20 private addresses in every notation were refused, and so were 12 kinds of address that can't be a
@@ -651,15 +679,19 @@ A prototype ran in a copy of the repository and was thrown away.
   third of what they got and 5 were down for 20 minutes. The 40 healthy ones got everything within 0.3 seconds, and
   within a minute when the job made the first tries too. With 300 that all died at once, healthy ones waited 3 minutes
   at most. With 3 that had 2,000 events waiting each, the others got theirs within 70 seconds.
-- **A night without a receiver.** With 1, 5 or 30 events waiting, all of them arrived within 15 minutes after it was
-  back.
+- **A night without a receiver.** With 1, 3, 5 or 30 events waiting and a new one 5 minutes after it was back, all of
+  them arrived within 15 minutes. Without a new one that took 2 minutes for 30, and 2.3 hours for 1. A test that works
+  sent the others within a minute.
+- **One event a week, of which one is always refused.** That one became `failed` after 8 tries in 3 days, the
+  destination stayed on, and the others arrived right away.
 - **Crashes.** One try in ten was cut off halfway. All 1,600 events arrived, 99 in 100 within 2 minutes.
 - **Cloudflare's limit for a customer's queue**, imitated: 50 events a second arrived within 1.2 seconds, in one call a
-  second. A customer who had used up their calls got everything within 6 minutes, and no try was lost.
+  second. A customer who had used up their calls got everything within 6 minutes. Cloudflare refused 2 calls in that
+  time, and no event used up a try.
 - **Big tables.** With 300,000 events, every query of a page or the job took under 10 ms on SQLite.
   [Tables](tables.md#what-was-tested) has them.
 - **D1**, on Cloudflare's own runtime: an event nobody chose costs one query, also when a call has 100 of them. One that
-  a destination chose adds 3 statements before the page has its answer, and 10 after it.
+  a destination chose adds 3 statements before the page has its answer, and 10 after it. Core's own are in those.
 - **Every call of the [API](api.md)** answered as its page says, with its status and `Location`. A queue's token was in
   no answer, and in the database only encrypted.
 - **Replacing the `encryptionKey`.** With the old key gone too early, nothing was sent and no try was used up. Once it
@@ -668,5 +700,5 @@ A prototype ran in a copy of the repository and was thrown away.
 - **Types**: the examples on these pages compile against the features and an app's own events, and
   [these mistakes](hooks.md#mistakes-the-compiler-catches) don't.
 
-**Not tested:** PostgreSQL and MySQL, which need Docker, sending from Cloudflare's network, and a real Cloudflare queue.
-The build tests all of them.
+**Not tested:** PostgreSQL and MySQL, which need Docker, sending from Cloudflare's network, a real Cloudflare queue, and
+pausing a queue. The build tests all of them.

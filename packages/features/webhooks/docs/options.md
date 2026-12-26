@@ -58,11 +58,11 @@ export type WebhooksOptions = {
 
   /** Lets destinations be on this computer or its network. For development, never in production. */
   allowLocalAddresses?: boolean
-  /** Makes the requests, on a platform that's neither Node nor Workers. */
+  /** Makes the requests. It's needed on a platform that's neither Node nor Workers. */
   send?: SendWebhook
 }
 
-/** An event, as `canReceive` and `transform` get it. */
+/** An event, as `canReceive` and `transform` get it: without the fields that never leave the app. */
 export type OutgoingEvent = BetterAppsEvent & { orgId: string | null }
 
 /** What came back. `retryAfter` is in seconds. */
@@ -124,6 +124,9 @@ transform: ({ event }) =>
 
 - **`event.data` is `unknown`**, since a feature can't see the features next to it. So it needs the type of the event.
 - It gets the event and not the destination, since an event is saved once for all its destinations.
+- **Keep it small.** Standard Webhooks advises less than 20 KB, since a receiver has to take in all of it. The features'
+  own data is usually far below that, but an event about hundreds of people isn't. Webhooks sets no limit for an
+  address, and a queue has [one of its own](queues.md#how-webhooks-sends-to-a-queue).
 - When it throws, core hands the event over again a bit later, to every handler of that event. So it shouldn't throw for
   something that stays wrong.
 - An attachment's event has the `storageKey` of its file. Nobody can open a file with it, but an app that would rather
@@ -134,8 +137,12 @@ transform: ({ event }) =>
 `[30, 300, 3600, 10800, 28800, 86400, 129600]` is 8 tries over 3 days. With `[]`, each event is tried once.
 
 The two are about different things: how often one event is tried, and when a destination that accepts nothing is
-[paused](spec.md#when-a-receiver-doesnt-answer). With `pauseAfterDays: false` it's never paused, and each event is
-`failed` after its last try.
+[paused](spec.md#when-a-receiver-doesnt-answer).
+
+- **With `pauseAfterDays: false`** it's never paused, and each event is `failed` after its last try. When hundreds wait
+  for a receiver that's down, that takes longer than 3 days, since they're tried one at a time.
+- **With tries that end before `pauseAfterDays`**, such as 5 in one day, events become `failed` while their receiver is
+  down, before it's paused.
 
 The log has to be kept for longer than both. The app doesn't start with a `retentionDays` that's shorter than all of
 `retryDelays` together, or than `pauseAfterDays`.
@@ -151,6 +158,9 @@ help there.
 On Node and Workers, webhooks makes its own requests, with [the checks](spec.md#where-requests-can-go) that fit each.
 Anywhere else the app doesn't start until it passes a `send`, since a plain `fetch` would connect to private addresses.
 It throws when there's no answer.
+
+An app on Node or Workers can pass one too, such as to send everything through a proxy with a fixed address. The proxy
+then has to refuse private addresses itself, as [Smokescreen](https://github.com/stripe/smokescreen) does.
 
 ## What isn't an option
 
