@@ -1,0 +1,347 @@
+---
+/** Compares who looks after each part: you, or Better Apps Cloud. */
+import AppWindow from "@lucide/astro/icons/app-window"
+import Bell from "@lucide/astro/icons/bell"
+import Check from "@lucide/astro/icons/check"
+import Database from "@lucide/astro/icons/database"
+import Folder from "@lucide/astro/icons/folder"
+import Lock from "@lucide/astro/icons/lock"
+import MousePointer2 from "@lucide/astro/icons/mouse-pointer-2"
+import RotateCw from "@lucide/astro/icons/rotate-cw"
+import Table2 from "@lucide/astro/icons/table-2"
+
+const jobs = [
+  {
+    job: "The database",
+    detail: "Every comment, booking and approval",
+    promise: "We’ll run it",
+    Icon: Database,
+    color: "var(--ink)",
+    text: "white"
+  },
+  {
+    job: "Database changes",
+    detail: "When you add or update a feature",
+    promise: "We’ll apply them",
+    Icon: Table2,
+    color: "var(--ink)",
+    text: "white"
+  },
+  {
+    job: "File storage",
+    detail: "Attachments and photos",
+    promise: "We’ll look after it",
+    Icon: Folder,
+    color: "#b4e34d"
+  },
+  {
+    job: "Live connections",
+    detail: "Cursors, avatars and typing",
+    promise: "We’ll keep them open",
+    Icon: MousePointer2,
+    color: "#ff9bd0"
+  },
+  {
+    job: "The job schedule",
+    detail: "So reminders and clean-up run on time",
+    promise: "We’ll run it",
+    Icon: Bell,
+    color: "#ff9a2e"
+  },
+  {
+    job: "The webhook queue",
+    detail: "So retries go out",
+    promise: "We’ll run it",
+    Icon: RotateCw,
+    color: "#c2126b",
+    text: "white"
+  },
+  {
+    job: "The certificate service",
+    detail: "For your customers’ own domains",
+    promise: "We’ll run it",
+    Icon: Lock,
+    color: "#17c3b2"
+  }
+]
+---
+
+<section class="wrap">
+  <div class="intro">
+    <h2 class="title-small">Seven jobs you can hand over</h2>
+    <p class="lead">The features work the same either way. This is who keeps the servers behind them running.</p>
+  </div>
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">
+            <span class="visually-hidden">Job</span>
+          </th>
+          <th scope="col" class="you">
+            You host it
+          </th>
+          <th scope="col" class="cloud">
+            Better Apps Cloud
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {jobs.map(({ job, detail, promise, Icon, color, text = "ink" }) => (
+          <tr>
+            <th scope="row">
+              <span class="tile" style={`background:${color};color:var(--${text})`}>
+                <Icon size={23} aria-hidden="true" />
+              </span>
+              <span>
+                {job}
+                <small>{detail}</small>
+              </span>
+            </th>
+            <td class="you">You</td>
+            <td class="cloud">
+              <Check size={20} aria-hidden="true" />
+              {promise}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+      <tbody class="yours">
+        <tr>
+          <th scope="row">
+            <span class="tile">
+              <AppWindow size={23} aria-hidden="true" />
+            </span>
+            <span>
+              Your app<small>Screens, rules and brand</small>
+            </span>
+          </th>
+          <td class="you">You</td>
+          <td class="cloud">Still you</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<style>
+  section {
+    padding-block: 96px 140px;
+  }
+
+  @media (width >= 1180px) {
+    .intro .lead {
+      flex-basis: 380px;
+    }
+  }
+
+  .card {
+    position: relative;
+    margin-top: 70px;
+  }
+
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: -14px 0 -14px auto;
+    width: 340px;
+    border-radius: 20px;
+    background: var(--ink);
+    box-shadow: 0 24px 56px #1a204540;
+  }
+
+  table {
+    position: relative;
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 1.1875rem;
+    font-weight: 500;
+    text-align: left;
+  }
+
+  th,
+  td {
+    height: 82px;
+    padding: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  thead th {
+    height: 84px;
+    border: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+
+  th[scope="row"] {
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .you {
+    width: 210px;
+  }
+
+  .cloud {
+    width: 340px;
+    padding-left: 64px;
+    border: 0;
+    background: linear-gradient(#2e3355, #2e3355) 32px 0 / 276px 1px no-repeat;
+    color: var(--white);
+    font-weight: 600;
+  }
+
+  thead .cloud {
+    padding-left: 32px;
+    background: none;
+  }
+
+  .cloud :global(svg) {
+    float: left;
+    margin: 3px 0 0 -32px;
+  }
+
+  .yours .cloud {
+    font-weight: 500;
+  }
+
+  .tile {
+    float: left;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-right: 20px;
+    border-radius: 12px;
+    background: var(--mist);
+  }
+
+  small {
+    display: block;
+    color: var(--body);
+    font-size: 1.0625rem;
+    font-weight: 500;
+  }
+
+  @media (width < 1080px) {
+    .card::before {
+      width: 270px;
+    }
+
+    .you {
+      width: 120px;
+    }
+
+    .cloud {
+      width: 270px;
+      padding-left: 54px;
+      background-position: 22px 0;
+      background-size: 226px 1px;
+    }
+
+    thead .cloud {
+      padding-left: 22px;
+    }
+  }
+
+  @media (width < 900px) {
+    section {
+      padding-block: 72px 64px;
+    }
+
+    .card {
+      margin-top: 32px;
+    }
+
+    .card::before,
+    thead th:not(.cloud),
+    .you,
+    td.cloud {
+      display: none;
+    }
+
+    table,
+    thead,
+    tbody,
+    tr,
+    th {
+      display: block;
+    }
+
+    table {
+      width: auto;
+    }
+
+    thead,
+    tbody:not(.yours) {
+      padding: 0 22px;
+      background: var(--ink);
+      color: var(--white);
+    }
+
+    thead {
+      padding-top: 22px;
+      border-radius: 20px 20px 0 0;
+    }
+
+    thead th.cloud {
+      width: auto;
+      height: auto;
+      padding: 0;
+    }
+
+    tbody:not(.yours) {
+      padding-bottom: 8px;
+      border-radius: 0 0 20px 20px;
+      box-shadow: 0 24px 40px #1a204533;
+    }
+
+    th[scope="row"] {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      height: auto;
+      padding: 14px 0;
+      border-color: #2e3355;
+      font-size: 1.125rem;
+    }
+
+    tbody:not(.yours) tr:first-child th {
+      border: 0;
+    }
+
+    .tile {
+      float: none;
+      flex: none;
+      width: 38px;
+      height: 38px;
+      margin: 0;
+      border-radius: 10px;
+    }
+
+    tbody:not(.yours) small {
+      color: var(--on-ink);
+    }
+
+    small {
+      font-size: 1rem;
+    }
+
+    .yours {
+      margin-top: 28px;
+      padding: 6px 22px;
+      border-radius: 20px;
+      background: var(--soft);
+    }
+
+    .yours th[scope="row"] {
+      border: 0;
+    }
+
+    /* These two are the only dark tiles, so they need to stand out from the dark card. */
+    tbody:not(.yours) tr:nth-child(-n + 2) .tile {
+      background: #2b2f50 !important;
+    }
+  }
+</style>

@@ -1,0 +1,428 @@
+---
+import CircleCheck from "@lucide/astro/icons/circle-check"
+import CircleOff from "@lucide/astro/icons/circle-off"
+import TriangleExclamationPoint from "@lucide/astro/icons/triangle-exclamation-point"
+import Photo from "../../components/art/Photo.astro"
+import Pin from "../../components/art/Pin.astro"
+import Band from "../../components/feature/Band.astro"
+import Panel from "../../components/feature/Panel.astro"
+import Canvas from "../../components/scenes/Canvas.astro"
+import Feature from "../../layouts/Feature.astro"
+
+const states = [
+  { state: "Attached", meaning: "The spot is still there", color: "#0b7a5a", mark: "#ffd5ca", Icon: CircleCheck },
+  {
+    state: "Outdated",
+    meaning: "The page has a newer version",
+    color: "#8a5200",
+    mark: "#ffe9b8",
+    Icon: TriangleExclamationPoint
+  },
+  { state: "Detached", meaning: "The paragraph is gone", color: "#5a6078", mark: undefined, Icon: CircleOff }
+]
+---
+
+<Feature
+  feature="anchors"
+  titleSize={78}
+  pictureLabel="A flower shop’s website with three pins: one on a sentence, one on a button, and one on a spot in a photo."
+>
+  <div slot="hero" class="scene">
+    <Canvas width={720} height={660}>
+      <div class="shop">
+        <b class="brand">Northside</b>
+        <p class="headline">
+          <mark>Flowers for an</mark>
+          <br />
+          <mark>ordinary Tuesday</mark>
+        </p>
+        <span class="button">See today’s stems</span>
+        <div class="photo">
+          <Photo of="flower-shop" width={640} first />
+        </div>
+        <div class="spot sentence">
+          <Pin number={1} size={44} color="var(--ink)" text="var(--white)" />
+          <b>One sentence</b>
+        </div>
+        <div class="spot control">
+          <Pin number={2} size={44} color="var(--ink)" text="var(--white)" />
+          <b>One button</b>
+        </div>
+        <div class="spot picture">
+          <Pin number={3} size={44} color="var(--ink)" text="var(--white)" />
+          <b>One spot in a picture</b>
+        </div>
+      </div>
+    </Canvas>
+  </div>
+
+  <Panel
+    title="The same spot on every screen"
+    label="The shop’s website on a laptop and on a phone. The same pin sits on the same vase in both."
+  >
+    <Fragment slot="text">
+      A pin remembers what it’s attached to, not how many pixels from the left. It lands on the same vase on a laptop
+      and on a phone.
+    </Fragment>
+    <div class="screens">
+      <Canvas width={638} height={432}>
+        <div class="laptop">
+          <p>Flowers for an ordinary Tuesday</p>
+          <div class="view">
+            <Photo of="flower-shop" width={382} />
+          </div>
+          <div class="pin" style="top: 176px; left: 262px">
+            <Pin number={1} size={44} />
+          </div>
+        </div>
+        <div class="phone">
+          <div class="screen">
+            <p>
+              Flowers for
+              <br />
+              an ordinary
+              <br />
+              Tuesday
+            </p>
+            <div class="view">
+              <Photo of="flower-shop" width={382} />
+            </div>
+            <div class="pin" style="top: 130px; left: 96px">
+              <Pin number={1} size={44} />
+            </div>
+            <i></i>
+            <i style="width: 118px"></i>
+            <i style="width: 124px"></i>
+            <i style="width: 80px"></i>
+          </div>
+        </div>
+        <span class="caption">Laptop</span>
+        <span class="caption" style="left: 468px">
+          Phone
+        </span>
+      </Canvas>
+    </div>
+  </Panel>
+
+  <Band
+    title="It tells you when the page moved on"
+    label="Three states of a pin on the words “Open from ten until six”: attached, outdated because the page has a newer version, and detached because the paragraph is gone."
+  >
+    <Fragment slot="text">
+      A pin never guesses. If the page has a newer version or the words are gone, it says so, and your readers know why
+      the note looks odd.
+    </Fragment>
+    <div class="states">
+      {states.map(({ state, meaning, color, mark, Icon }) => (
+        <div class="sheet state">
+          <div class="part">
+            {mark ? (
+              <Fragment>
+                <span style={`background:${mark}`}>Open from ten until six</span>
+                <i />
+              </Fragment>
+            ) : (
+              <Fragment>
+                <i style="width: 210px" />
+                <i style="width: 170px" />
+              </Fragment>
+            )}
+          </div>
+          <p>
+            <b style={`color:${color}`}>
+              <Icon size={22} />
+              {state}
+            </b>
+            {meaning}
+          </p>
+        </div>
+      ))}
+    </div>
+  </Band>
+</Feature>
+
+<style>
+  .scene {
+    width: max(720px, 50vw);
+    height: 636px;
+    margin: 84px 0 0 80px;
+  }
+
+  .shop {
+    width: max(720px, 50vw);
+    height: 660px;
+    border-radius: 20px 0 0;
+    background: #fbf7f1;
+    box-shadow: var(--shadow-2);
+    color: #3b2a22;
+    overflow: hidden;
+  }
+
+  .shop > * {
+    position: absolute;
+  }
+
+  .brand {
+    top: 34px;
+    left: 44px;
+    font: 600 28px/1.4 var(--flowers);
+  }
+
+  .headline {
+    top: 112px;
+    left: 40px;
+    font: 500 58px/62px var(--flowers);
+    letter-spacing: -1px;
+    white-space: nowrap;
+  }
+
+  mark {
+    padding: 0 4px;
+    border-radius: 4px;
+    background: #ffc9bb;
+    color: inherit;
+  }
+
+  .button {
+    top: 262px;
+    left: 44px;
+    padding: 0 24px;
+    border-radius: 26px;
+    outline: 3px solid #ff5b3a;
+    outline-offset: 3px;
+    background: #3b2a22;
+    color: #fbf7f1;
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 52px;
+  }
+
+  .photo {
+    top: 350px;
+    left: 44px;
+    width: 640px;
+    height: 360px;
+    border-radius: 10px;
+    outline: 3px solid #ff5b3a;
+    outline-offset: 5px;
+  }
+
+  .photo :global(img) {
+    border-radius: 10px;
+  }
+
+  .spot {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .sentence {
+    top: 76px;
+    left: 454px;
+  }
+
+  .control {
+    top: 244px;
+    left: 252px;
+  }
+
+  .picture {
+    top: 430px;
+    left: 430px;
+  }
+
+  .spot b {
+    padding: 7px 13px;
+    border-radius: 9px;
+    background: var(--ink);
+    color: var(--white);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+
+  .screens {
+    width: min(638px, 100%);
+    margin-top: 20px;
+  }
+
+  .laptop,
+  .phone {
+    position: absolute;
+    background: #fbf7f1;
+    box-shadow: var(--shadow-2);
+    color: #3b2a22;
+  }
+
+  .laptop {
+    top: 26px;
+    left: 0;
+    width: 430px;
+    height: 360px;
+    padding: 26px 24px 0;
+    border-radius: 12px;
+    font: 500 24.2px/34px var(--flowers);
+    overflow: hidden;
+  }
+
+  .view {
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .laptop .view {
+    height: 300px;
+    margin-top: 18px;
+  }
+
+  .phone {
+    top: 0;
+    left: 466px;
+    width: 172px;
+    height: 380px;
+    padding: 7px;
+    border-radius: 30px;
+    background: var(--ink);
+  }
+
+  .screen {
+    position: relative;
+    height: 100%;
+    padding: 34px 14px;
+    border-radius: 24px;
+    background: #fbf7f1;
+    font: 500 21px/1.1 var(--flowers);
+  }
+
+  .phone .view {
+    height: 102px;
+    margin: 22px 0 18px;
+  }
+
+  .screen i,
+  .part i {
+    display: block;
+    width: 130px;
+    height: 8px;
+    margin-top: 10px;
+    border-radius: 4px;
+    background: #e2d8cc;
+  }
+
+  .pin,
+  .caption {
+    position: absolute;
+  }
+
+  .caption {
+    top: 402px;
+    left: 0;
+    color: var(--body);
+    font-size: 17px;
+  }
+
+  .states {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 32px;
+  }
+
+  .state {
+    padding: 18px 18px 24px;
+    color: var(--body);
+    font-size: 17px;
+  }
+
+  .part {
+    display: grid;
+    align-content: center;
+    justify-items: start;
+    height: 122px;
+    padding-left: 24px;
+    border-radius: 10px;
+    background: #fbf7f1;
+    color: #3b2a22;
+    font: 500 17px/28px var(--flowers);
+  }
+
+  .part span {
+    padding: 0 28px 0 4px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+
+  .part i {
+    width: 180px;
+    margin: 14px 0 0 4px;
+  }
+
+  .state p {
+    margin: 20px 6px 0;
+  }
+
+  .state b {
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    margin-bottom: 4px;
+    font-size: 20px;
+    line-height: 1.4;
+  }
+
+  @media (width < 1180px) {
+    .scene {
+      width: calc(100% + var(--gutter));
+      max-width: none;
+      height: min(560px, 90vw);
+      margin: 0 0 -64px;
+    }
+
+    .shop {
+      width: 720px;
+      border-radius: 20px;
+    }
+  }
+
+  @media (width < 900px) {
+    .states {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+  }
+
+  @media (width < 720px) {
+    .scene {
+      width: 490px;
+      height: 400px;
+      margin-bottom: -44px;
+    }
+
+    .spot b {
+      font-size: 20px;
+    }
+
+    .sentence {
+      top: 62px;
+      left: 268px;
+    }
+
+    .picture {
+      left: 210px;
+    }
+
+    .photo {
+      width: 500px;
+    }
+
+    .caption {
+      font-size: 24px;
+    }
+
+    .screens {
+      margin-top: 0;
+      padding-bottom: 6px;
+    }
+  }
+</style>

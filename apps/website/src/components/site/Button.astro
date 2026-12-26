@@ -1,0 +1,93 @@
+---
+import ArrowRight from "@lucide/astro/icons/arrow-right"
+
+interface Props {
+  /** Makes it a link. Without one it is a button. */
+  href?: string
+  look?: "ink" | "white" | "outline" | "quiet"
+  size?: "small" | "medium" | "large"
+  arrow?: boolean
+  [attribute: string]: unknown
+}
+
+const { href, look = "ink", size = "medium", arrow = false, ...rest } = Astro.props
+const Element = href ? "a" : "button"
+---
+
+<Element href={href} class:list={["button", look, size]} {...rest}>
+  <slot />
+  {arrow && <ArrowRight size={17} aria-hidden="true" />}
+</Element>
+
+<style>
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 54px;
+    padding: 0 22px;
+    border-radius: 12px;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    transition: background-color 0.15s;
+  }
+
+  .button :global(svg) {
+    transition: translate 0.2s;
+  }
+
+  .button:hover :global(svg) {
+    translate: 3px 0;
+  }
+
+  .small {
+    height: 42px;
+    padding: 0 18px;
+    border-radius: 11px;
+    font-size: 1rem;
+  }
+
+  .large {
+    height: 58px;
+    border-radius: 13px;
+  }
+
+  .ink {
+    background: var(--ink);
+    color: var(--white);
+  }
+
+  .ink:hover {
+    background: #2b2f52;
+  }
+
+  .white {
+    background: var(--white);
+    color: var(--ink);
+  }
+
+  .white:hover {
+    background: #e4e9f7;
+  }
+
+  .outline {
+    border: 1.5px solid color-mix(in srgb, currentcolor 45%, transparent);
+  }
+
+  .outline:hover {
+    background: color-mix(in srgb, currentcolor 10%, transparent);
+  }
+
+  .quiet {
+    border: 1px solid #cdd4e4;
+    background: var(--white);
+    color: var(--ink);
+  }
+
+  .quiet:hover {
+    background: var(--mist);
+  }
+</style>

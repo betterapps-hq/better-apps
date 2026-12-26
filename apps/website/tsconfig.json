@@ -1,0 +1,11 @@
+{
+  "extends": "@repo/typescript-config/vite.json",
+  "compilerOptions": {
+    "types": ["node", "astro/client"],
+    // Nothing imports the website, so nobody needs its declarations.
+    "declaration": false,
+    "declarationMap": false,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src", "astro.config.ts", "cloudflare.config.ts", "vitest.config.ts"]
+}

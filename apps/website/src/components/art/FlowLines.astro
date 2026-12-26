@@ -1,0 +1,64 @@
+---
+/** Lines between the boxes of a drawing, with a light running along the ones in use. */
+import Keyframes from "../scenes/Keyframes.astro"
+
+interface Line {
+  path: string
+  /** Starts and ends as a share of the loop, for the light that runs along it. */
+  run?: readonly [number, number]
+  color?: string
+  width?: number
+}
+
+interface Props {
+  /** A name for the keyframes, used once per page. */
+  id: string
+  width: number
+  height: number
+  lines: Line[]
+  /** Seconds for one full loop. */
+  loop: number
+}
+
+const { id, width, height, lines, loop } = Astro.props
+const length = 16
+const css = lines
+  .flatMap(({ run }, index) =>
+    run
+      ? `@keyframes ${id}-${index}{0%,${run[0] * 100}%{stroke-dashoffset:${length}}${run[1] * 100}%,100%{stroke-dashoffset:-100}}`
+      : []
+  )
+  .join("")
+---
+
+<Keyframes css={css} />
+<svg viewBox={`0 0 ${width} ${height}`} width={width} height={height}>
+  {lines.map(({ path, run, color = "#ffffff59", width: thickness = 3 }, index) => (
+    <Fragment>
+      <path d={path} stroke={color} stroke-width={thickness} />
+      {run && (
+        <path
+          d={path}
+          pathLength="100"
+          stroke="#fff"
+          stroke-width={thickness + 1}
+          stroke-dasharray={`${length} 300`}
+          stroke-dashoffset={length}
+          style={`animation:${id}-${index} ${loop}s linear infinite`}
+        />
+      )}
+    </Fragment>
+  ))}
+</svg>
+
+<style>
+  svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  path {
+    fill: none;
+  }
+</style>

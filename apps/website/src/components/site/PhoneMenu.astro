@@ -1,0 +1,180 @@
+---
+import ChevronRight from "@lucide/astro/icons/chevron-right"
+import Cloud from "@lucide/astro/icons/cloud"
+import X from "@lucide/astro/icons/x"
+import { features } from "../../data/features.ts"
+import { featurePage, links } from "../../data/links.ts"
+import { mainLinks } from "../../data/navigation.ts"
+import Button from "./Button.astro"
+import FeatureIcon from "./FeatureIcon.astro"
+import Logo from "./Logo.astro"
+import SoonPill from "./SoonPill.astro"
+
+const pages = [...mainLinks, { label: "GitHub", href: links.github }]
+---
+
+<dialog id="phone-menu" aria-label="Menu">
+  <div class="top">
+    <a href="/" aria-label="Better Apps, home">
+      <Logo />
+    </a>
+    <button type="button" data-close-menu aria-label="Close the menu">
+      <X size={23} aria-hidden="true" />
+    </button>
+  </div>
+  <nav aria-label="Main">
+    <h2>Features</h2>
+    <ul class="features">
+      {features.map(({ slug, name }) => (
+        <li>
+          <a href={featurePage(slug)}>
+            <FeatureIcon feature={slug} size={36} />
+            {name}
+          </a>
+        </li>
+      ))}
+    </ul>
+    <a href={links.cloud} class="cloud">
+      <span class="cloud-icon">
+        <Cloud size={24} aria-hidden="true" />
+      </span>
+      <span>
+        <b>
+          Cloud <SoonPill />
+        </b>
+        <small>The same features, hosted for you</small>
+      </span>
+    </a>
+    <ul class="pages">
+      {pages.map(({ label, href }) => (
+        <li>
+          <a href={href}>
+            {label}
+            <ChevronRight size={20} aria-hidden="true" />
+          </a>
+        </li>
+      ))}
+    </ul>
+    <Button href={links.getStarted} arrow>Get started</Button>
+  </nav>
+</dialog>
+
+<script>
+  import "../../scripts/menu.ts"
+</script>
+
+<style>
+  dialog {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0 20px 28px;
+    border: 0;
+    background: var(--white);
+    color: var(--ink);
+    overscroll-behavior: contain;
+  }
+
+  .top {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 68px;
+    background: var(--white);
+  }
+
+  .top button {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: #eef1f8;
+  }
+
+  nav {
+    display: grid;
+    gap: 20px;
+    padding-top: 8px;
+  }
+
+  h2 {
+    color: var(--body);
+    font: 600 1rem/1.4 var(--text);
+  }
+
+  .features {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(6, auto);
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 8px;
+    margin-top: -14px;
+  }
+
+  .features a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  .cloud {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+    border-radius: 16px;
+    background: #f1f3f9;
+  }
+
+  .cloud-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: var(--ink);
+    color: var(--white);
+  }
+
+  .cloud b {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+
+  .cloud small {
+    color: var(--body);
+    font-size: 1rem;
+  }
+
+  .pages a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 52px;
+    border-bottom: 1px solid var(--line);
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+
+  .pages li:last-child a {
+    border: 0;
+  }
+
+  @media (width >= 900px) {
+    dialog {
+      display: none;
+    }
+  }
+</style>

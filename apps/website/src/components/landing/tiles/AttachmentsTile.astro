@@ -1,0 +1,112 @@
+---
+import Download from "@lucide/astro/icons/download"
+import FileText from "@lucide/astro/icons/file-text"
+import Film from "@lucide/astro/icons/film"
+import Art from "../../art/Art.astro"
+import Photo from "../../art/Photo.astro"
+import Tile from "../Tile.astro"
+---
+
+<Tile
+  feature="attachments"
+  description="Files on any record, private until your rule says otherwise."
+  short="Files, private by default"
+>
+  <Art
+    style="container-type:inline-size"
+    label="Three files on a record: a floor plan, a photo, and a video that is still uploading."
+  >
+    <div class="file">
+      <span class="picture">
+        <FileText size={24} />
+      </span>
+      <p>
+        <b>floor-plan.pdf</b>2.1 MB
+      </p>
+      <Download size={20} />
+    </div>
+    <div class="file">
+      <span class="picture">
+        <Photo of="terrace" width={104} />
+      </span>
+      <p>
+        <b>terrace.jpg</b>4.8 MB
+      </p>
+      <Download size={20} />
+    </div>
+    <div class="file">
+      <span class="picture">
+        <Film size={24} />
+      </span>
+      <p>
+        <b>walkthrough.mp4</b>
+        <i></i>
+      </p>
+      64%
+    </div>
+  </Art>
+</Tile>
+
+<style>
+  .file {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 76px;
+    margin-top: 10px;
+    padding: 0 16px 0 12px;
+    border-radius: 14px;
+    background: var(--white);
+    color: var(--body);
+    box-shadow: var(--shadow-1);
+    font-size: 15px;
+  }
+
+  .file:first-child {
+    margin-top: 28px;
+  }
+
+  .picture {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 9px;
+    background: #eff7dc;
+    color: #46660a;
+    overflow: hidden;
+  }
+
+  p {
+    flex: 1;
+    line-height: 1.3;
+  }
+
+  b {
+    display: block;
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  i {
+    display: block;
+    height: 8px;
+    margin-top: 6px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #5f8a0e 64%, #e6ebf3 64%);
+  }
+
+  @container (width < 300px) {
+    .file {
+      gap: 10px;
+      padding: 0 12px;
+    }
+
+    .picture {
+      width: 44px;
+      height: 44px;
+    }
+  }
+</style>

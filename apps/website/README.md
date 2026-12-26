@@ -1,0 +1,65 @@
+# Better Apps website
+
+The landing page, a page for each feature, and a page for Better Apps Cloud, at <https://betterapps.io>.
+[Astro](https://astro.build) builds them into static pages with almost no JavaScript to load.
+
+## Run it
+
+```sh
+pnpm --filter @better-apps/website dev
+```
+
+Open <https://better-apps.localhost>. See [demo addresses](../../docs/demo-addresses.md) for the first start and for
+worktrees. `build` writes the site to `.cloudflare/output`, and `preview` serves it.
+
+## Cloud waitlist
+
+The form on the Cloud page posts to `/api/cloud-waitlist`, the only address that runs on the server. It adds the person
+to the "Better Apps Cloud waitlist" segment in Resend. One visitor can sign up five times a minute.
+
+To try it on your machine, put a Resend key that can manage contacts in `apps/website/.env`. Git ignores the file.
+Without a key the form says that the signup didn't go through.
+
+```sh
+RESEND_API_KEY=re_...
+```
+
+## Deploy it
+
+<https://betterapps.io> is a Cloudflare Worker. `cloudflare.config.ts` has its name, address and settings. Sign in with
+`cf auth login` once, then from `apps/website`:
+
+```sh
+pnpm exec cf deploy
+```
+
+Cloudflare keeps the Resend key between deploys. To replace it, put the new one in a file and add
+`--secrets-file {file}`.
+
+## Where things are
+
+| Folder           | What's in it                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------------- |
+| `src/pages`      | One file per page                                                                                   |
+| `src/data`       | Names, colors, links and the words of the feature pages                                             |
+| `src/components` | `site` has shared parts such as the header, `art` the pieces of sample screens, `scenes` the puzzle |
+| `src/lib`        | The shapes, projection, clouds and motion that the scenes are drawn from                            |
+| `src/server`     | What the waitlist address does                                                                      |
+| `src/styles`     | Colors, fonts and text styles, as CSS variables                                                     |
+
+Pictures of apps are HTML and CSS, so they stay sharp and can move. `Art` gives each one a description for screen
+readers. Motion is CSS too. It stops for people whose system asks for less motion, and for anyone who chooses "Pause
+motion".
+
+## Add a feature page
+
+1. Add the feature to `src/data/features.ts`. The menus, footer and install picker read it from there.
+2. Write its words in `src/data/feature-content.ts`.
+3. Add `src/pages/features/{name}.astro` with the `Feature` layout. It draws everything but the hero picture and the two
+   panels.
+4. Add its tile to `src/components/landing/FeatureGrid.astro`.
+
+`vp check` doesn't read `.astro` files, so keep logic in `.ts` files, where it's type-checked and tested.
+
+Look at style changes with `build` and `preview` too. The build puts rules in another order, so a rule that changes a
+shared part has to be more specific than the part's own, such as `.sheet.booking`.

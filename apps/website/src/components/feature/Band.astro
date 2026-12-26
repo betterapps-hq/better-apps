@@ -1,0 +1,61 @@
+---
+/** One thing a feature does, on a tinted band with its picture across the whole width. */
+import Art from "../art/Art.astro"
+
+interface Props {
+  /** Line breaks apply on wide screens only. */
+  title: string
+  /** Describes the picture. */
+  label: string
+}
+
+const { title, label } = Astro.props
+---
+
+<section>
+  <div class="wrap">
+    <div class="intro">
+      <h2 class="title-small">{title}</h2>
+      <p class="lead">
+        <slot name="text" />
+      </p>
+    </div>
+    <Art label={label}>
+      <slot />
+    </Art>
+  </div>
+</section>
+
+<style>
+  section {
+    margin-top: 40px;
+    background: var(--tint);
+  }
+
+  .wrap {
+    display: grid;
+    gap: 60px;
+    padding-block: 110px;
+  }
+
+  h2 {
+    max-width: 640px;
+  }
+
+  @media (width >= 1180px) {
+    h2 {
+      white-space: pre-line;
+    }
+  }
+
+  @media (width < 720px) {
+    section {
+      margin-top: 72px;
+    }
+
+    .wrap {
+      gap: 32px;
+      padding-block: 72px;
+    }
+  }
+</style>

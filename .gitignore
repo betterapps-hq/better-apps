@@ -15,6 +15,9 @@ storybook-static/
 .vitepress/cache/
 .tanstack/
 
+# What Astro generates when it runs or builds.
+.astro/
+
 # What Void generates when it runs, builds or deploys an app.
 .void/
 .void-wrangler.jsonc

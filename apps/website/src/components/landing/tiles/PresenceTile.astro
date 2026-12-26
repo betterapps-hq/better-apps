@@ -1,0 +1,168 @@
+---
+import { popKeyframes } from "../../../lib/motion.ts"
+import Art from "../../art/Art.astro"
+import Avatar from "../../art/Avatar.astro"
+import PeopleHere from "../../art/PeopleHere.astro"
+import PersonCursor from "../../art/PersonCursor.astro"
+import TypedText from "../../art/TypedText.astro"
+import Keyframes from "../../scenes/Keyframes.astro"
+import Tile from "../Tile.astro"
+---
+
+<Tile
+  feature="presence"
+  measure={600}
+  description="See who’s here, where their cursor is and what they’re typing."
+  short="See who’s here and what they’re typing"
+>
+  <Keyframes css={popKeyframes("is-typing", { loop: 9, show: 0.5, hide: 4.2 })} />
+  <Art
+    style="container-type:inline-size"
+    label="A launch plan with four people in it. Sam and Mia move their cursors while Grace types a sentence."
+  >
+    <div class="document">
+      <div class="bar">
+        <b>Spring launch plan</b>
+        <PeopleHere people={["Alex", "Sam", "Grace", "Mia"]} />
+      </div>
+      <b class="heading">Doors open at ten</b>
+      <p>
+        <span class="selected">Tickets go on sale on Monday.</span>
+      </p>
+      <p>
+        <TypedText
+          id="plan"
+          before="Grace runs the front desk until noon. After that, the "
+          typed="café"
+          color="#0b7a5a"
+        />
+      </p>
+      <div class="typing">
+        <Avatar name="Grace" size={24} />
+        Grace is typing <i></i>
+        <i></i>
+        <i></i>
+      </div>
+      <div class="cursor" style="top: 104px; left: 362px">
+        <PersonCursor
+          name="Sam"
+          stops={[
+            [0, 0],
+            [46, -34],
+            [90, 10]
+          ]}
+          loop={12}
+          phase={9}
+        />
+      </div>
+      <div class="cursor" style="top: 84px; left: min(520px, 100cqw - 120px)">
+        <PersonCursor
+          name="Mia"
+          stops={[
+            [-190, 44],
+            [-150, 6],
+            [40, 20]
+          ]}
+          loop={9.5}
+          phase={2}
+        />
+      </div>
+      <div class="cursor" style="top: 234px; left: min(576px, 100cqw - 104px)">
+        <PersonCursor name="Grace" />
+      </div>
+    </div>
+  </Art>
+</Tile>
+
+<style>
+  .document {
+    position: relative;
+    height: 328px;
+    margin-top: 30px;
+    border-radius: 14px;
+    background: var(--white);
+    color: var(--ink);
+    box-shadow: var(--shadow-2);
+    overflow: hidden;
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 62px;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--line);
+    font-size: 18px;
+  }
+
+  .bar b {
+    font-weight: 600;
+  }
+
+  .heading {
+    display: block;
+    margin: 30px 40px 0;
+    font: 700 34px/1.06 var(--display);
+    letter-spacing: -0.85px;
+  }
+
+  p {
+    margin: 23px 40px 0;
+    font-size: 20px;
+    line-height: 32px;
+    white-space: nowrap;
+  }
+
+  .selected {
+    padding: 3px 0;
+    border-radius: 3px;
+    background: #d6c5f7;
+  }
+
+  .typing {
+    position: absolute;
+    bottom: 16px;
+    left: 40px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--body);
+    font-size: 15px;
+    transform-origin: 0 50%;
+    animation: is-typing 9s linear infinite;
+  }
+
+  .typing i {
+    width: 5px;
+    height: 5px;
+    margin-right: -5px;
+    border-radius: 50%;
+    background: #0b7a5a;
+    animation: dot 1.3s ease-in-out infinite;
+  }
+
+  .typing i:nth-of-type(2) {
+    animation-delay: 0.13s;
+  }
+
+  .typing i:nth-of-type(3) {
+    animation-delay: 0.26s;
+  }
+
+  @keyframes dot {
+    0%,
+    45%,
+    100% {
+      translate: 0;
+    }
+
+    22% {
+      translate: 0 -5px;
+    }
+  }
+
+  .cursor {
+    position: absolute;
+  }
+</style>

@@ -1,0 +1,10 @@
+---
+/** Adds keyframes that were worked out while the page was built. */
+interface Props {
+  css: string
+}
+
+const { css } = Astro.props
+---
+
+<style is:inline set:html={css}></style>

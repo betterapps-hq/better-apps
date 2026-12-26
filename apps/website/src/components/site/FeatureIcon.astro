@@ -1,0 +1,28 @@
+---
+import { type FeatureSlug, getFeature } from "../../data/features.ts"
+import FeatureGlyph from "./FeatureGlyph.astro"
+
+interface Props {
+  feature: FeatureSlug
+  /** Side of the square, in pixels. */
+  size?: number
+}
+
+const { feature, size = 40 } = Astro.props
+const { color, text } = getFeature(feature)
+---
+
+<span class="icon" style={`--side:${size}px;background:${color};color:var(--${text})`}>
+  <FeatureGlyph feature={feature} size={Math.round(size * 0.53)} />
+</span>
+
+<style>
+  .icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--side);
+    height: var(--side);
+    border-radius: 26%;
+  }
+</style>

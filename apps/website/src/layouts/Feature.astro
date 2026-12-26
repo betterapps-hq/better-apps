@@ -1,0 +1,438 @@
+---
+/** A feature's page. Each page brings its own pictures, and this lays out everything around them. */
+import Check from "@lucide/astro/icons/check"
+import Art from "../components/art/Art.astro"
+import CodePanel from "../components/code/CodePanel.astro"
+import Step from "../components/code/Step.astro"
+import Steps from "../components/code/Steps.astro"
+import SnapIn from "../components/scenes/SnapIn.astro"
+import Button from "../components/site/Button.astro"
+import InstallCommand from "../components/site/InstallCommand.astro"
+import PuzzleRow from "../components/site/PuzzleRow.astro"
+import { featureContent } from "../data/feature-content.ts"
+import { type FeatureSlug, getFeature, installCommand } from "../data/features.ts"
+import { featureDocs, featurePage, links } from "../data/links.ts"
+import Page from "./Page.astro"
+
+interface Props {
+  feature: FeatureSlug
+  /** Describes the picture at the top. */
+  pictureLabel: string
+  /** Puts the picture under the words instead of beside them. */
+  stacked?: boolean
+  /** Size of the title on a wide screen, in pixels. */
+  titleSize?: number
+  /** Puts the closing picture on the left. */
+  flip?: boolean
+}
+
+const { feature: slug, pictureLabel, stacked = false, titleSize = 84, flip = false } = Astro.props
+const feature = getFeature(slug)
+const content = featureContent[slug]
+const isDark = feature.text === "white"
+const [left, right, below] = content.pairs.map((pair) => pair.feature)
+const primary = isDark ? "white" : "ink"
+---
+
+<Page title={`${feature.name} for your TypeScript app | Better Apps`} description={content.subtitle}>
+  <div
+    class:list={["feature", feature.text]}
+    style={`--color:${feature.color};--tint:${feature.tint};--on-feature:var(--${feature.text})`}
+  >
+    <section class:list={["hero", "on-color", { stacked }]}>
+      <div class="wrap">
+        <div class="copy">
+          <h1 style={`--size:${titleSize}`}>{content.title}</h1>
+          <div class="offer">
+            <p class="sub">{content.subtitle}</p>
+            <div class="actions">
+              <Button href="#set-up" look={primary} arrow>Get started</Button>
+              <Button href={featureDocs(feature)} look="outline">Read the docs</Button>
+            </div>
+            <p class="note">{content.note}</p>
+          </div>
+        </div>
+        <Art label={pictureLabel} class="picture">
+          <slot name="hero" />
+        </Art>
+      </div>
+    </section>
+
+    <slot />
+
+    <section class="handles">
+      <div class="wrap">
+        <h2 class="title-small">{content.handles.title}</h2>
+        <ul style={`--rows:${Math.ceil(content.handles.points.length / 2)}`}>
+          {content.handles.points.map(({ name, detail }) => (
+            <li>
+              <span class="check">
+                <Check size={17} aria-hidden="true" />
+              </span>
+              <h3>{name}</h3>
+              <p>{detail}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+
+    <section id="set-up" class="on-ink on-color set-up">
+      <div class="wrap">
+        <h2 class="title-small">{feature.name} in three steps</h2>
+        <Steps color="var(--color)" text="var(--on-feature)">
+          {content.steps.map(({ name, detail, file, code, highlight }) => (
+            <Step name={name}>
+              {detail}
+              <CodePanel
+                slot="code"
+                file={file}
+                code={code}
+                lang={file.endsWith(".tsx") ? "tsx" : "ts"}
+                highlights={highlight ? { [highlight]: slug } : {}}
+              />
+            </Step>
+          ))}
+        </Steps>
+      </div>
+    </section>
+
+    <section class="wrap pairs">
+      <h2 class="title-small">Snaps onto</h2>
+      <ul>
+        {content.pairs.map(({ feature: other, detail }) => (
+          <li>
+            <PuzzleRow features={[slug, other]} size={88} />
+            <h3>
+              <a href={featurePage(other)}>With {getFeature(other).name}</a>
+            </h3>
+            <p>{detail}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section class:list={["start", "on-color", { flip }]}>
+      <div class="wrap">
+        <div class="copy">
+          <h2>Add {feature.name.toLowerCase()} to your app</h2>
+          <InstallCommand command={installCommand(feature)} look="color" />
+          <Button href={links.guide} look={primary} size="large" arrow>Get started</Button>
+        </div>
+        <div class="scene" aria-hidden="true">
+          {left && right && below && <SnapIn name="snap-start" pieces={[left, right, below, slug]} />}
+        </div>
+      </div>
+    </section>
+  </div>
+</Page>
+
+<style>
+  .hero {
+    background: var(--color);
+    color: var(--on-feature);
+    overflow: clip;
+  }
+
+  .hero .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 540px) minmax(0, 1fr);
+    min-height: 720px;
+  }
+
+  .hero .copy {
+    align-self: center;
+  }
+
+  h1 {
+    font-size: clamp(2.875rem, calc(var(--size) / 14.4 * 1vw), calc(var(--size) / 16 * 1rem));
+    font-weight: 700;
+    line-height: 1.02;
+    letter-spacing: -0.03em;
+  }
+
+  @media (width >= 1180px) {
+    h1 {
+      margin-right: -40px;
+      white-space: pre-line;
+    }
+  }
+
+  .sub {
+    margin-top: 26px;
+    font-size: 1.3125rem;
+    line-height: 1.5;
+  }
+
+  .ink .sub,
+  .ink .note {
+    color: #1f2239;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 32px 0 26px;
+  }
+
+  .note {
+    font-size: 1rem;
+    line-height: 1.45;
+  }
+
+  .hero .wrap > :global(.picture) {
+    position: relative;
+    color: var(--ink);
+  }
+
+  .stacked .wrap {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    padding-block: 68px 64px;
+  }
+
+  .stacked .copy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+    gap: 60px;
+    align-items: end;
+    margin-bottom: 60px;
+  }
+
+  .stacked .sub {
+    margin-top: 0;
+  }
+
+  .stacked .actions {
+    margin: 22px 0 16px;
+  }
+
+  .handles {
+    background: var(--soft);
+  }
+
+  .handles .wrap,
+  .pairs {
+    padding-block: 110px 100px;
+  }
+
+  .handles ul {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(var(--rows), auto);
+    grid-auto-columns: minmax(0, 1fr);
+    column-gap: 80px;
+    margin-top: 52px;
+  }
+
+  .handles li {
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    gap: 3px 16px;
+    align-content: start;
+    padding: 20px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .check {
+    display: grid;
+    grid-row: 1 / 3;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--color);
+    color: var(--on-feature);
+  }
+
+  .handles h3 {
+    font: 600 1.25rem/1.35 var(--text);
+  }
+
+  .handles p {
+    color: var(--body);
+    font-size: 1.0625rem;
+  }
+
+  .set-up {
+    padding-block: 110px;
+    scroll-margin-top: -30px;
+  }
+
+  .pairs ul {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 48px;
+    margin-top: 52px;
+  }
+
+  .pairs h3 {
+    margin: 20px 0 6px;
+    font-size: 1.625rem;
+    line-height: 1.06;
+    letter-spacing: -0.025em;
+  }
+
+  .pairs a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 5px;
+  }
+
+  .pairs p {
+    color: var(--body);
+    font-size: 1.125rem;
+  }
+
+  .start {
+    --install: #ffffff8c;
+    background: var(--color);
+    color: var(--on-feature);
+    overflow: clip;
+  }
+
+  .white .start {
+    --install: #00000038;
+  }
+
+  .start .wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 580px) minmax(0, 760px);
+    gap: 40px;
+    align-items: center;
+    min-height: 500px;
+  }
+
+  .flip .wrap {
+    grid-template-columns: minmax(0, 620px) minmax(0, 580px);
+  }
+
+  .flip .copy {
+    order: 1;
+  }
+
+  .start .copy {
+    display: grid;
+    gap: 14px;
+    justify-items: start;
+  }
+
+  .start h2 {
+    margin-bottom: 16px;
+    font-size: clamp(2.5rem, 1.6rem + 3.4vw, 4.25rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+
+  .scene {
+    width: 760px;
+  }
+
+  .flip .scene {
+    margin-left: -40px;
+  }
+
+  @media (width < 1180px) {
+    .hero .wrap,
+    .stacked .wrap {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 48px;
+      min-height: 0;
+      padding-block: 64px;
+    }
+
+    .hero:not(.stacked) .copy {
+      max-width: 660px;
+    }
+
+    .scene,
+    .flip .scene {
+      width: min(100% + 60px, 760px);
+      margin-inline: -30px;
+    }
+
+    .stacked .copy {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 26px;
+      margin: 0;
+    }
+  }
+
+  @media (width < 1000px) {
+    .start .wrap {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+      padding-top: 72px;
+    }
+
+    .flip .copy {
+      order: 0;
+    }
+  }
+
+  @media (width < 720px) {
+    .hero .wrap,
+    .stacked .wrap {
+      gap: 36px;
+      padding-block: 44px;
+    }
+
+    .sub {
+      margin-top: 18px;
+      font-size: 1.1875rem;
+    }
+
+    .actions {
+      gap: 10px;
+      margin: 22px 0 18px;
+    }
+
+    .actions > :global(.button) {
+      flex: 1;
+      padding-inline: 12px;
+    }
+
+    .handles .wrap,
+    .pairs,
+    .set-up {
+      padding-block: 64px;
+    }
+
+    .handles ul {
+      display: block;
+      margin-top: 24px;
+    }
+
+    .handles li {
+      gap: 3px 14px;
+      padding: 16px 0;
+    }
+
+    .handles h3 {
+      font-size: 1.1875rem;
+    }
+
+    .pairs ul {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 34px;
+      margin-top: 34px;
+    }
+
+    .pairs p {
+      font-size: 1.0625rem;
+    }
+
+    .start .copy {
+      gap: 14px;
+      justify-items: stretch;
+    }
+
+    .scene,
+    .flip .scene {
+      width: calc(100% + 40px);
+      margin-inline: -20px;
+    }
+  }
+</style>

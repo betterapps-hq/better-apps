@@ -1,0 +1,163 @@
+---
+import Check from "@lucide/astro/icons/check"
+import { features, getFeature, installCommand } from "../../data/features.ts"
+import { links } from "../../data/links.ts"
+import Button from "../site/Button.astro"
+import FeatureIcon from "../site/FeatureIcon.astro"
+import InstallCommand from "../site/InstallCommand.astro"
+
+const order = [
+  "comments",
+  "approvals",
+  "scheduling",
+  "presence",
+  "short-links",
+  "domains",
+  "attachments",
+  "anchors",
+  "mentions",
+  "reactions",
+  "webhooks"
+] as const
+const choices = order.map(getFeature)
+---
+
+<section id="get-started" class="on-ink on-color">
+  <div class="wrap">
+    <h2>
+      Start with the one
+      <br class="wide" /> you need this week
+    </h2>
+    <fieldset>
+      <legend class="visually-hidden">Choose a feature to see its install command</legend>
+      {choices.map((feature, index) => (
+        <label style={`--color:${feature.color};--on:var(--${feature.text})`}>
+          <input
+            type="radio"
+            name="feature"
+            value={feature.slug}
+            data-package={feature.package}
+            checked={index === 0}
+            class="visually-hidden"
+          />
+          <span class="icon">
+            <FeatureIcon feature={feature.slug} size={34} />
+          </span>
+          <span class="check">
+            <Check size={22} aria-hidden="true" />
+          </span>
+          {feature.name}
+        </label>
+      ))}
+    </fieldset>
+    <div class="install" data-picked>
+      <InstallCommand command={installCommand(getFeature("comments"))} look="ink" />
+      <Button href={links.guide} look="white" size="large" arrow>Get started</Button>
+    </div>
+  </div>
+</section>
+
+<script>
+  import "../../scripts/picker.ts"
+</script>
+
+<style>
+  .wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+    align-items: center;
+    padding-block: 130px 110px;
+  }
+
+  h2 {
+    font-size: clamp(2.75rem, 1.5rem + 4vw, 5rem);
+    font-weight: 700;
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+    text-align: center;
+  }
+
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    justify-content: center;
+    min-width: 0;
+    max-width: 1160px;
+    padding: 0;
+    border: 0;
+  }
+
+  label {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 58px;
+    padding: 0 22px 0 12px;
+    border-radius: 14px;
+    background: var(--ink-2);
+    font-size: 1.1875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  label:hover {
+    background: #2e3254;
+  }
+
+  label:has(:checked) {
+    background: var(--color);
+    color: var(--on);
+  }
+
+  label:has(:focus-visible) {
+    outline: 3px solid var(--white);
+    outline-offset: 3px;
+  }
+
+  .check {
+    display: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+  }
+
+  :checked ~ .icon {
+    display: none;
+  }
+
+  :checked ~ .check {
+    display: grid;
+  }
+
+  .install {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    justify-content: center;
+    max-width: 100%;
+  }
+
+  @media (width < 720px) {
+    .wrap {
+      gap: 24px;
+      align-items: stretch;
+      padding-block: 76px;
+    }
+
+    h2 {
+      text-align: left;
+    }
+
+    fieldset,
+    .wide {
+      display: none;
+    }
+
+    .install {
+      flex-direction: column;
+    }
+  }
+</style>

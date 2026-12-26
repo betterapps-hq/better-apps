@@ -1,0 +1,185 @@
+---
+import Check from "@lucide/astro/icons/check"
+import Hourglass from "@lucide/astro/icons/hourglass"
+import Art from "../../art/Art.astro"
+import Tile from "../Tile.astro"
+
+const steps = [
+  { step: "Design lead", status: "Approved", done: true },
+  { step: "Legal, any 2 of 3", status: "2 approved", done: true },
+  { step: "Client, by link", status: "Due Friday", done: false }
+]
+---
+
+<Tile
+  feature="approvals"
+  background="tint"
+  description="Collect a yes from everyone who has to say it, in the right order."
+>
+  <Art
+    style="container-type:inline-size"
+    label="A sign-off with three steps. The design lead and legal have approved, and the client has until Friday."
+  >
+    <div class="steps">
+      {steps.map(({ step, status, done }) => (
+        <div class:list={["step", { done }]}>
+          <span class="state">{done ? <Check size={22} /> : <Hourglass size={22} />}</span>
+          <b>{step}</b>
+          <span class="status">{status}</span>
+        </div>
+      ))}
+    </div>
+    <div class="actions">
+      <b class="approve">
+        <Check size={20} />
+        Approve
+      </b>
+      <b>Ask for changes</b>
+    </div>
+  </Art>
+</Tile>
+
+<style>
+  .steps {
+    position: relative;
+    display: grid;
+    gap: 16px;
+    margin-top: 28px;
+  }
+
+  .steps::before {
+    content: "";
+    position: absolute;
+    top: 30px;
+    bottom: 30px;
+    left: 22px;
+    width: 3px;
+    background: #9ccdb9;
+  }
+
+  .step {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 72px;
+    padding: 0 20px 0 12px;
+    border-radius: 14px;
+    background: var(--white);
+    box-shadow: var(--shadow-1);
+    font-size: 18px;
+  }
+
+  .state {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: #dcefe7;
+    color: #08794e;
+  }
+
+  .done .state {
+    background: #08794e;
+    color: var(--white);
+  }
+
+  b {
+    font-weight: 600;
+  }
+
+  .step > * {
+    white-space: nowrap;
+  }
+
+  .status {
+    margin-left: auto;
+    color: var(--body);
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .done .status {
+    color: #08794e;
+  }
+
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 24px;
+    font-size: 18px;
+  }
+
+  .actions b {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    height: 56px;
+    border-radius: 12px;
+    background: var(--white);
+  }
+
+  .actions .approve {
+    background: #08794e;
+    color: var(--white);
+  }
+
+  @container (width < 330px) {
+    .step {
+      display: grid;
+      grid-template-columns: 38px 1fr;
+      gap: 0 12px;
+      align-content: center;
+      padding-left: 14px;
+      font-size: 17px;
+      line-height: 1.35;
+    }
+
+    .state {
+      grid-row: 1 / 3;
+      width: 38px;
+      height: 38px;
+    }
+
+    .steps::before {
+      left: 32px;
+    }
+
+    .status {
+      margin: 0;
+      font-size: 15px;
+    }
+
+    .actions {
+      gap: 8px;
+      font-size: clamp(14px, 5.6cqw, 17px);
+    }
+  }
+
+  @media (width < 720px) {
+    .steps {
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .step {
+      gap: 12px;
+      height: 60px;
+      padding: 0 14px 0 10px;
+      font-size: 17px;
+    }
+
+    .state {
+      width: 38px;
+      height: 38px;
+    }
+
+    .actions {
+      margin-top: 14px;
+      font-size: 17px;
+    }
+  }
+</style>

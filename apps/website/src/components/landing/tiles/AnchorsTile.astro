@@ -1,0 +1,127 @@
+---
+import CircleCheck from "@lucide/astro/icons/circle-check"
+import TriangleAlert from "@lucide/astro/icons/triangle-exclamation-point"
+import Art from "../../art/Art.astro"
+import Photo from "../../art/Photo.astro"
+import Pin from "../../art/Pin.astro"
+import Tile from "../Tile.astro"
+---
+
+<Tile
+  feature="anchors"
+  description="Pin things to one paragraph, picture or button, and know when it has changed."
+  short="Pin things to one exact spot"
+>
+  <Art
+    style="container-type:inline-size"
+    label="One pin on a photo that is still attached, and one on a sentence that has changed since."
+  >
+    <div class="page">
+      <div class="picture">
+        <Photo of="flower-shop" width={360} />
+        <span>
+          <Pin number={1} size={36} color="var(--ink)" text="var(--white)" />
+        </span>
+      </div>
+      <p>
+        <mark>Open from ten until</mark> six, every day but Tuesday.
+      </p>
+      <div class="state attached">
+        <CircleCheck size={19} />
+        <b>Attached</b>
+        <span>Still where you left it</span>
+      </div>
+      <div class="state outdated">
+        <TriangleAlert size={19} />
+        <b>Outdated</b>
+        <span>The page has a newer version</span>
+      </div>
+    </div>
+  </Art>
+</Tile>
+
+<style>
+  .page {
+    display: grid;
+    grid-template-columns: minmax(0, 180px) 1fr;
+    gap: 14px 18px;
+    margin-top: 24px;
+    padding: 24px 24px 18px;
+    border-radius: 14px;
+    background: var(--white);
+    color: var(--ink);
+    box-shadow: var(--shadow-2);
+  }
+
+  .picture {
+    position: relative;
+    height: 120px;
+  }
+
+  .picture :global(img) {
+    border-radius: 8px;
+  }
+
+  .picture span {
+    position: absolute;
+    top: 34px;
+    left: 106px;
+  }
+
+  p {
+    font-size: 18px;
+    line-height: 1.6;
+  }
+
+  mark {
+    padding: 2px 0;
+    border-radius: 3px;
+    background: #ffd9cf;
+    color: inherit;
+  }
+
+  .state {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 10px;
+    height: 24px;
+    color: var(--body);
+    font-size: 16px;
+    white-space: nowrap;
+  }
+
+  .attached b,
+  .attached :global(svg) {
+    color: #0b7a5a;
+  }
+
+  .outdated b,
+  .outdated :global(svg) {
+    color: #8a5200;
+  }
+
+  .state b {
+    font-weight: 600;
+  }
+
+  @container (width < 360px) {
+    .page {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 18px 18px 16px;
+    }
+
+    .state {
+      flex-wrap: wrap;
+      gap: 0 8px;
+      height: auto;
+      line-height: 1.4;
+    }
+
+    .state span {
+      flex-basis: 100%;
+      padding-left: 27px;
+      white-space: normal;
+    }
+  }
+</style>

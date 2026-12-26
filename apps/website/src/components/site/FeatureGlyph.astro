@@ -1,0 +1,39 @@
+---
+import AtSign from "@lucide/astro/icons/at-sign"
+import Calendar from "@lucide/astro/icons/calendar"
+import Smile from "@lucide/astro/icons/face-slightly-smiling"
+import Globe from "@lucide/astro/icons/globe"
+import LinkIcon from "@lucide/astro/icons/link"
+import MapPin from "@lucide/astro/icons/map-pin"
+import MessageCircle from "@lucide/astro/icons/message-circle"
+import MousePointer2 from "@lucide/astro/icons/mouse-pointer-2"
+import Paperclip from "@lucide/astro/icons/paperclip"
+import Stamp from "@lucide/astro/icons/stamp"
+import Webhook from "@lucide/astro/icons/webhook"
+import type { FeatureSlug } from "../../data/features.ts"
+
+interface Props {
+  feature: FeatureSlug
+  size?: number
+  [attribute: string]: unknown
+}
+
+const glyphs = {
+  comments: MessageCircle,
+  mentions: AtSign,
+  reactions: Smile,
+  attachments: Paperclip,
+  presence: MousePointer2,
+  anchors: MapPin,
+  approvals: Stamp,
+  scheduling: Calendar,
+  "short-links": LinkIcon,
+  domains: Globe,
+  webhooks: Webhook
+}
+
+const { feature, size = 24, ...rest } = Astro.props
+const Glyph = glyphs[feature]
+---
+
+<Glyph size={size} aria-hidden="true" {...rest} />

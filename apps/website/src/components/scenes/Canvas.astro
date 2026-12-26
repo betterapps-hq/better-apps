@@ -1,0 +1,37 @@
+---
+/** A drawing laid out in exact pixels that shrinks to fit the space it is given. */
+interface Props {
+  width: number
+  height: number
+  class?: string
+}
+
+const { width, height, class: className } = Astro.props
+---
+
+<div class:list={["fit", className]} style={`--w:${width};--h:${height}`}>
+  <div class="canvas">
+    <slot />
+  </div>
+</div>
+
+<style>
+  .fit {
+    position: relative;
+    container-type: inline-size;
+    width: 100%;
+    max-width: calc(var(--w) * 1px);
+    aspect-ratio: var(--w) / var(--h);
+  }
+
+  .canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(var(--w) * 1px);
+    height: calc(var(--h) * 1px);
+    transform-origin: 0 0;
+    /* The tangent of the angle is one length divided by the other, as a plain number. */
+    transform: scale(min(1, tan(atan2(100cqw, calc(var(--w) * 1px)))));
+  }
+</style>

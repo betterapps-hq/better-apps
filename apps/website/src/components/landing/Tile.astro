@@ -1,0 +1,193 @@
+---
+import ArrowUpRight from "@lucide/astro/icons/arrow-up-right"
+import { type FeatureSlug, getFeature } from "../../data/features.ts"
+import { featurePage } from "../../data/links.ts"
+import FeatureGlyph from "../site/FeatureGlyph.astro"
+import FeatureIcon from "../site/FeatureIcon.astro"
+
+interface Props {
+  feature: FeatureSlug
+  description: string
+  /** A shorter description for phones, where the tile shrinks to a small square without its picture. */
+  short?: string
+  background?: "color" | "tint" | "ink"
+  /** The widest the description gets on a large screen, in pixels. */
+  measure?: number
+}
+
+const { feature, description, short, background = "color", measure = 420 } = Astro.props
+const { name, color, tint, text } = getFeature(feature)
+const fill = { color, tint, ink: "var(--ink)" }[background]
+const textColor = { color: `var(--${text})`, tint: "var(--ink)", ink: "var(--white)" }[background]
+---
+
+<article
+  class:list={["tile", background, { small: short }]}
+  data-text={text}
+  style={`--fill:${fill};--tile-text:${textColor};--color:${color};--color-text:var(--${text});--measure:${measure}px`}
+>
+  <h3>
+    {background === "color" ? (
+      <FeatureGlyph feature={feature} size={28} />
+    ) : (
+      <>
+        <span class="framed">
+          <FeatureIcon feature={feature} />
+        </span>
+        {short && (
+          <span class="plain">
+            <FeatureGlyph feature={feature} size={28} />
+          </span>
+        )}
+      </>
+    )}
+    <a href={featurePage(feature)}>{name}</a>
+  </h3>
+  <p class="description">
+    {short && <span class="on-phone">{short}</span>}
+    <span class:list={[{ "off-phone": short }]}>{description}</span>
+  </p>
+  <span class="arrow">
+    <ArrowUpRight size={24} aria-hidden="true" />
+  </span>
+  <slot />
+</article>
+
+<style>
+  .tile {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 30px 32px 32px;
+    border-radius: 20px;
+    background: var(--fill);
+    color: var(--tile-text);
+    overflow: hidden;
+  }
+
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 32px;
+    font-size: 1.875rem;
+    line-height: 1.06;
+    letter-spacing: -0.025em;
+  }
+
+  .framed {
+    margin-block: -4px;
+  }
+
+  .plain,
+  .on-phone {
+    display: none;
+  }
+
+  /* The whole tile opens the page, while screen readers hear only its name. */
+  a::after {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    border-radius: 20px;
+  }
+
+  a:focus-visible {
+    outline: none;
+  }
+
+  a:focus-visible::after {
+    outline: 3px solid var(--tile-text);
+    outline-offset: -8px;
+  }
+
+  .description {
+    max-width: var(--measure);
+    margin-top: 22px;
+    font-size: 1.125rem;
+    line-height: 1.45;
+  }
+
+  .tint .description {
+    color: var(--body);
+  }
+
+  .color[data-text="ink"] .description {
+    color: #1f2239;
+  }
+
+  .ink .description {
+    color: var(--on-ink);
+  }
+
+  .arrow {
+    position: absolute;
+    top: 34px;
+    right: 32px;
+    transition: translate 0.2s;
+  }
+
+  .tile:hover .arrow {
+    translate: 3px -3px;
+  }
+
+  @media (width < 720px) {
+    .description {
+      max-width: 420px;
+    }
+
+    .tile {
+      padding: 22px 22px 24px;
+    }
+
+    .arrow {
+      top: 24px;
+      right: 22px;
+    }
+
+    h3 {
+      font-size: 1.625rem;
+    }
+
+    .description {
+      margin-top: 14px;
+      font-size: 1.0625rem;
+    }
+
+    .small {
+      min-height: 174px;
+      padding: 18px 18px 20px;
+      background: var(--color);
+      color: var(--color-text);
+    }
+
+    .small > :global(:not(h3, .description)),
+    .small .framed,
+    .small .off-phone {
+      display: none;
+    }
+
+    .small .plain,
+    .small .on-phone {
+      display: block;
+    }
+
+    .small h3 {
+      flex: 1;
+      flex-direction: column;
+      align-items: start;
+      justify-content: space-between;
+      font-size: 1.3125rem;
+    }
+
+    .small .description {
+      margin-top: 4px;
+      color: inherit;
+      font-size: 0.9375rem;
+      line-height: 1.35;
+    }
+  }
+</style>

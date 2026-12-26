@@ -1,0 +1,30 @@
+---
+import { type Person, people } from "../../data/people.ts"
+
+interface Props {
+  name: Person
+  size?: number
+  class?: string
+}
+
+const { name, size = 36, class: className } = Astro.props
+---
+
+<span class:list={["avatar", className]} style={`--size:${size}px;background:${people[name]}`}>
+  {name[0]}
+</span>
+
+<style>
+  .avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    color: var(--white);
+    font-size: calc(var(--size) * 0.44);
+    font-weight: 700;
+    line-height: 1;
+  }
+</style>

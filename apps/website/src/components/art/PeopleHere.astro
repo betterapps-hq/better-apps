@@ -1,0 +1,44 @@
+---
+/** Overlapping avatars of the people on a page. The first one leaves and comes back. */
+import type { Person } from "../../data/people.ts"
+import { popKeyframes } from "../../lib/motion.ts"
+import Keyframes from "../scenes/Keyframes.astro"
+import Avatar from "./Avatar.astro"
+
+interface Props {
+  people: Person[]
+  size?: number
+  /** Keeps everyone still. */
+  still?: boolean
+}
+
+const { people, size = 34, still = false } = Astro.props
+---
+
+{!still && <Keyframes css={popKeyframes("come-and-go", { loop: 14, show: 2, hide: 12.5 })} />}
+<span class="people">
+  {people.map((name, index) => (
+    <Avatar name={name} size={size} class={!still && index === 0 ? "guest" : undefined} />
+  ))}
+</span>
+
+<style>
+  .people {
+    display: inline-flex;
+    flex: none;
+  }
+
+  .people > :global(*) {
+    box-sizing: content-box;
+    margin: -2.5px;
+    border: 2.5px solid var(--white);
+  }
+
+  .people > :global(* + *) {
+    margin-left: -5.5px;
+  }
+
+  .people > :global(.guest) {
+    animation: come-and-go 14s linear -6s infinite;
+  }
+</style>

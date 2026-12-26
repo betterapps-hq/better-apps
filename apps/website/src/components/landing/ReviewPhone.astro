@@ -1,0 +1,200 @@
+---
+/** The client review page on a phone. */
+import type { FeatureSlug } from "../../data/features.ts"
+import Art from "../art/Art.astro"
+import Message from "../art/Message.astro"
+import Name from "../art/Name.astro"
+import PeopleHere from "../art/PeopleHere.astro"
+import PersonCursor from "../art/PersonCursor.astro"
+import Photo from "../art/Photo.astro"
+import Pin from "../art/Pin.astro"
+import Reaction from "../art/Reaction.astro"
+import FeatureTag from "../site/FeatureTag.astro"
+
+const used: FeatureSlug[] = ["comments", "anchors", "presence", "reactions", "mentions", "approvals"]
+---
+
+<Art label="The review page on a phone. The flower shop’s website has two pins on it, with the comments and the sign-off in a sheet below.">
+  <div class="phone">
+    <div class="bar">
+      <b>Northside Flowers</b>
+      <PeopleHere people={["Mia", "Sam", "Tom"]} still />
+    </div>
+    <div class="site">
+      <b>Northside</b>
+      <p>
+        Flowers for an
+        <br />
+        ordinary Tuesday
+      </p>
+      <div class="photo">
+        <Photo of="flower-shop" width={380} />
+      </div>
+      <div class="place" style="top: 40px; right: 32px">
+        <Pin number={1} size={36} />
+      </div>
+      <div class="place" style="top: 190px; right: 76px">
+        <Pin number={2} size={36} />
+      </div>
+      <div class="place" style="top: 196px; left: 80px">
+        <PersonCursor
+          name="Tom"
+          id="tom-phone"
+          size={22}
+          stops={[
+            [20, -36],
+            [66, -40],
+            [26, 20]
+          ]}
+          phase={3}
+        />
+      </div>
+    </div>
+    <div class="sheet">
+      <i class="handle"></i>
+      <Message name="Tom" time="10:02">
+        Can the headline feel warmer?
+        <div slot="after" class="reactions">
+          <Reaction emoji="thumbs-up" count={2} size={34} look="chosen" />
+          <Reaction emoji="heart" count={1} size={34} />
+        </div>
+      </Message>
+      <Message name="Sam" time="10:15"><Name>@Mia</Name> could you try three?</Message>
+      <div class="approval">
+        <b>Sign off round 3</b>
+        <div>
+          <b class="approve">Approve</b>
+          <b>Ask for changes</b>
+        </div>
+      </div>
+    </div>
+  </div>
+</Art>
+<ul>
+  {used.map((feature) => (
+    <li>
+      <FeatureTag feature={feature} />
+    </li>
+  ))}
+</ul>
+
+<style>
+  .phone {
+    max-width: 420px;
+    margin-inline: auto;
+    border-radius: 22px;
+    background: #e9edf6;
+    box-shadow: var(--shadow-2);
+    overflow: hidden;
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 58px;
+    padding: 0 16px;
+    background: var(--white);
+    font-size: 18px;
+  }
+
+  .site {
+    position: relative;
+    height: 340px;
+    margin: 16px 16px 0;
+    padding: 14px 18px 0;
+    border-radius: 8px 8px 0 0;
+    background: #fbf7f1;
+    color: #3b2a22;
+    font-family: var(--flowers);
+  }
+
+  .site > b {
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 25px;
+  }
+
+  .site p {
+    margin: 9px 0 18px;
+    font-size: 31px;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+
+  .photo {
+    height: 206px;
+  }
+
+  .photo :global(img) {
+    border-radius: 6px 6px 0 0;
+  }
+
+  .place {
+    position: absolute;
+    font-family: var(--text);
+  }
+
+  .sheet {
+    position: relative;
+    display: grid;
+    gap: 16px;
+    margin-top: -22px;
+    padding: 30px 18px 0;
+    border-radius: 20px 20px 0 0;
+    background: var(--white);
+    box-shadow: 0 -8px 24px #1a204526;
+  }
+
+  .handle {
+    position: absolute;
+    top: 10px;
+    left: calc(50% - 20px);
+    width: 40px;
+    height: 5px;
+    border-radius: 3px;
+    background: #cfd6e6;
+  }
+
+  .reactions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .approval {
+    display: grid;
+    gap: 12px;
+    margin: 4px -18px 0;
+    padding: 16px 18px 23px;
+    background: #dcefe7;
+    font-size: 18px;
+  }
+
+  .approval div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    font-size: 16px;
+    line-height: 52px;
+    text-align: center;
+  }
+
+  .approval div b {
+    border-radius: 12px;
+    background: var(--white);
+    font-weight: 600;
+  }
+
+  .approval div .approve {
+    background: #08794e;
+    color: var(--white);
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    margin-top: 28px;
+  }
+</style>

@@ -27,6 +27,11 @@ Each app in [`demos`](demos) runs the features that fit it:
 - [Better Booking](demos/booking/README.md): one-on-one meetings and classes that guests book on an organization's own
   domain, with scheduling, short links and attachments, on Cloudflare Workers.
 
+## Website
+
+[`apps/website`](apps/website/README.md) is [betterapps.io](https://betterapps.io), with a page for each feature. It's
+made of static pages, built with [Astro](https://astro.build), on Cloudflare Workers.
+
 ## Working in this repo
 
 Use Node 24+ and pnpm 12. Run `pnpm install`, then `pnpm dev` to start the example app. See

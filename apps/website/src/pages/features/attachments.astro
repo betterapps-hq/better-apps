@@ -1,0 +1,558 @@
+---
+import Check from "@lucide/astro/icons/check"
+import Download from "@lucide/astro/icons/download"
+import FileText from "@lucide/astro/icons/file-text"
+import Film from "@lucide/astro/icons/film"
+import Receipt from "@lucide/astro/icons/receipt"
+import Upload from "@lucide/astro/icons/upload"
+import X from "@lucide/astro/icons/x"
+import Avatar from "../../components/art/Avatar.astro"
+import Photo from "../../components/art/Photo.astro"
+import Panel from "../../components/feature/Panel.astro"
+import Canvas from "../../components/scenes/Canvas.astro"
+import Feature from "../../layouts/Feature.astro"
+
+const requests = [
+  { name: "Grace", who: "Grace, on the team", why: "Can see Invoice 42", opens: true },
+  { name: "Tom", who: "Tom, with a share link", why: "The link includes this invoice", opens: true },
+  { name: "Jo", who: "Jo, with a copied address", why: "Can’t see Invoice 42", opens: false }
+] as const
+---
+
+<Feature
+  feature="attachments"
+  titleSize={72}
+  pictureLabel="Files on a record: a photo, a floor plan, and a video that is 64% uploaded, with a place to drop more."
+  flip
+>
+  <div slot="hero" class="scene">
+    <Canvas width={824} height={632}>
+      <div class="sheet raised file">
+        <div class="preview">
+          <Photo of="terrace" width={376} first />
+        </div>
+        <p>
+          <b>terrace.jpg</b>4.8 MB
+        </p>
+        <Download size={22} />
+      </div>
+      <div class="sheet raised file plan">
+        <div class="preview">
+          <svg viewBox="0 0 376 256">
+            <path d="M40 40h296v176h-296z m0 80h110m40 0h30v-80m0 80h116m-186 96v-46m70 46v-56"></path>
+          </svg>
+        </div>
+        <p>
+          <b>floor-plan.pdf</b>2.1 MB
+        </p>
+      </div>
+      <div class="sheet raised upload">
+        <span>
+          <Film size={32} />
+        </span>
+        <div>
+          <p>
+            <b>walkthrough.mp4</b>
+            <i class="count"></i>
+          </p>
+          <div class="track">
+            <i></i>
+          </div>
+        </div>
+      </div>
+      <div class="drop">
+        <Upload size={24} />
+        Drop files here, or choose them
+      </div>
+    </Canvas>
+  </div>
+
+  <Panel
+    title="Attach first, save later"
+    label="A new expense that isn’t saved yet. Its receipt, train-ticket.jpg, is already uploaded and waiting."
+  >
+    <Fragment slot="text">
+      People add the receipt before they finish the form. The file waits with the draft, joins the record on save, and
+      is cleaned up if they never do.
+    </Fragment>
+    <div class="sheet raised expense">
+      <b class="title">New expense</b>
+      <div class="fields">
+        <p>
+          Paid to <span>City Trains</span>
+        </p>
+        <p>
+          Amount <span>$48.20</span>
+        </p>
+      </div>
+      <p>Receipt</p>
+      <div class="receipt">
+        <span>
+          <Receipt size={26} />
+        </span>
+        <p>
+          <b>train-ticket.jpg</b>Uploaded, waiting for you to save
+        </p>
+        <X size={20} />
+      </div>
+      <b class="save">Save expense</b>
+      <p class="hint">Unsaved files are removed after a day</p>
+    </div>
+  </Panel>
+
+  <Panel
+    title="A copied link isn’t a key"
+    label="Three people ask for contract-signed.pdf. It opens for Grace and for Tom’s share link, and is refused for Jo, who only copied the address."
+    flip
+  >
+    <Fragment slot="text">
+      Every download checks your rule first. Need an address for an email or an image tag? Sign one, and it stops
+      working after an hour.
+    </Fragment>
+    <div class="downloads">
+      <div class="sheet contract">
+        <span>
+          <FileText size={28} />
+        </span>
+        <b>contract-signed.pdf</b>
+        <small>On Invoice 42</small>
+      </div>
+      {requests.map(({ name, who, why, opens }) => (
+        <div class="request">
+          <Avatar name={name} size={46} />
+          <p>
+            <b>{who}</b>
+            {why}
+          </p>
+          <b class:list={["answer", { refused: !opens }]}>
+            {opens ? <Check size={17} /> : <X size={17} />}
+            {opens ? "Opens" : "Refused"}
+          </b>
+        </div>
+      ))}
+    </div>
+  </Panel>
+</Feature>
+
+<style>
+  .scene {
+    width: 824px;
+    margin: 44px 0 0 80px;
+  }
+
+  .file {
+    position: absolute;
+    top: 36px;
+    left: 0;
+    width: 400px;
+    height: 350px;
+    padding: 12px;
+    color: var(--body);
+  }
+
+  .plan {
+    top: 0;
+    left: 424px;
+  }
+
+  .preview {
+    height: 256px;
+    border-radius: 10px;
+    background: #eef3f8;
+    overflow: hidden;
+  }
+
+  .preview path {
+    fill: none;
+    stroke: #3a4e7a;
+    stroke-width: 5;
+  }
+
+  .file p {
+    margin: 10px 8px 0;
+    font-size: 16px;
+  }
+
+  .file b {
+    display: block;
+    color: var(--ink);
+    font-size: 19px;
+    font-weight: 600;
+  }
+
+  .file > :global(svg) {
+    position: absolute;
+    right: 26px;
+    bottom: 38px;
+  }
+
+  .upload {
+    position: absolute;
+    top: 400px;
+    left: 40px;
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    width: 560px;
+    height: 112px;
+    padding: 0 22px 0 20px;
+  }
+
+  .upload span,
+  .receipt span,
+  .contract span {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 68px;
+    height: 68px;
+    border-radius: 14px;
+    background: #eff7dc;
+    color: #46660a;
+  }
+
+  .upload div {
+    flex: 1;
+  }
+
+  .upload p {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    color: var(--body);
+    font-size: 17px;
+  }
+
+  .upload b {
+    color: var(--ink);
+    font-size: 20px;
+    font-weight: 600;
+  }
+
+  .track {
+    height: 10px;
+    border-radius: 5px;
+    background: #e6ebf3;
+    overflow: hidden;
+  }
+
+  @property --uploaded {
+    syntax: "<integer>";
+    inherits: false;
+    initial-value: 64;
+  }
+
+  .count {
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+    counter-reset: uploaded var(--uploaded);
+    animation: count 9s linear -5s infinite;
+  }
+
+  .count::after {
+    content: counter(uploaded) "%";
+  }
+
+  .track i {
+    display: block;
+    height: 100%;
+    border-radius: 5px;
+    background: #5f8a0e;
+    transform-origin: 0 0;
+    transform: scaleX(0.64);
+    animation: fill 9s linear -5s infinite;
+  }
+
+  @keyframes count {
+    0% {
+      --uploaded: 4;
+    }
+
+    22% {
+      --uploaded: 24;
+    }
+
+    30% {
+      --uploaded: 28;
+    }
+
+    58% {
+      --uploaded: 66;
+    }
+
+    66% {
+      --uploaded: 70;
+    }
+
+    86%,
+    100% {
+      --uploaded: 100;
+    }
+  }
+
+  @keyframes fill {
+    0% {
+      transform: scaleX(0.04);
+    }
+
+    22% {
+      transform: scaleX(0.24);
+    }
+
+    30% {
+      transform: scaleX(0.28);
+    }
+
+    58% {
+      transform: scaleX(0.66);
+    }
+
+    66% {
+      transform: scaleX(0.7);
+    }
+
+    86%,
+    100% {
+      transform: scaleX(1);
+    }
+  }
+
+  .drop {
+    position: absolute;
+    top: 536px;
+    left: 40px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: center;
+    width: 560px;
+    height: 96px;
+    border: 2px dashed #15172b66;
+    border-radius: 18px;
+    background: #ffffff66;
+    font-size: 19px;
+    font-weight: 600;
+  }
+
+  .expense {
+    width: min(520px, 100%);
+    padding: 28px 32px 22px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .title {
+    font: 700 28px/1.06 var(--display);
+    letter-spacing: -0.7px;
+  }
+
+  .fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin: 26px 0;
+  }
+
+  .fields span {
+    display: block;
+    margin-top: 6px;
+    padding: 0 16px;
+    border: 1.5px solid #cfd6e6;
+    border-radius: 11px;
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 49px;
+    white-space: nowrap;
+  }
+
+  .receipt {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin: 6px 0 30px;
+    padding: 12px 18px 12px 12px;
+    border-radius: 13px;
+    background: #f1f9de;
+    color: var(--body);
+  }
+
+  .receipt span {
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    background: var(--color);
+    color: var(--ink);
+  }
+
+  .receipt p {
+    flex: 1;
+    color: #46660a;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  .receipt b {
+    display: block;
+    color: var(--ink);
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .save {
+    display: block;
+    border-radius: 12px;
+    background: var(--ink);
+    color: var(--white);
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 56px;
+    text-align: center;
+  }
+
+  .hint {
+    margin-top: 18px;
+    color: var(--body);
+    font-weight: 500;
+    text-align: center;
+  }
+
+  .downloads {
+    display: grid;
+    gap: 10px;
+    width: min(608px, 100%);
+  }
+
+  .contract {
+    display: flex;
+    gap: 18px;
+    align-items: center;
+    margin-bottom: 14px;
+    padding: 16px 24px 16px 16px;
+    font-size: 20px;
+  }
+
+  .contract b {
+    flex: 1;
+    font-weight: 600;
+  }
+
+  .contract span {
+    width: 60px;
+    height: 60px;
+    border-radius: 11px;
+    background: var(--color);
+    color: var(--ink);
+  }
+
+  .contract small {
+    color: var(--body);
+    font-size: 17px;
+  }
+
+  .request {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    min-height: 88px;
+    padding: 12px 24px 12px 18px;
+    border-radius: 16px;
+    background: #ffffffb3;
+  }
+
+  .request p {
+    flex: 1;
+    color: var(--body);
+    font-size: 16px;
+    line-height: 1.35;
+  }
+
+  .request p b {
+    display: block;
+    color: var(--ink);
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .answer {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding: 8px 14px;
+    border-radius: 20px;
+    background: var(--color);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .refused {
+    background: #ffe1da;
+    color: #a32408;
+  }
+
+  @media (width < 1180px) {
+    .scene {
+      width: min(824px, 100% + var(--gutter));
+      margin: 0;
+    }
+  }
+
+  @media (width < 720px) {
+    .scene {
+      width: 480px;
+    }
+
+    .file p,
+    .upload p {
+      font-size: 22px;
+      line-height: 1.25;
+    }
+
+    .file b,
+    .upload b,
+    .drop {
+      font-size: 24px;
+    }
+
+    .file > :global(svg) {
+      display: none;
+    }
+
+    .expense {
+      padding: 22px 18px 18px;
+    }
+
+    .contract {
+      gap: 12px;
+      padding: 12px;
+      font-size: 17px;
+    }
+
+    .contract span {
+      width: 48px;
+      height: 48px;
+    }
+
+    .contract small {
+      font-size: 14px;
+    }
+
+    .request {
+      gap: 12px;
+      padding: 12px;
+    }
+
+    .request p {
+      font-size: 15px;
+    }
+
+    .request p b {
+      font-size: 16px;
+    }
+
+    .answer {
+      padding: 7px 10px;
+      font-size: 14px;
+    }
+  }
+</style>

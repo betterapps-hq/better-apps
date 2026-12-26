@@ -1,0 +1,182 @@
+---
+import DrizzleLogo from "../../assets/logos/drizzle.svg"
+import PrismaLogo from "../../assets/logos/prisma.svg"
+import { component, libraries } from "../../data/set-up-code.ts"
+import CodePanel from "../code/CodePanel.astro"
+import Step from "../code/Step.astro"
+import Steps from "../code/Steps.astro"
+import PuzzleRow from "../site/PuzzleRow.astro"
+
+const logos = { drizzle: DrizzleLogo, prisma: PrismaLogo }
+---
+
+<section id="how-it-works" class="on-ink on-color">
+  <div class="wrap">
+    <div class="heading">
+      <h2 class="title">Three steps, then it’s yours</h2>
+      <fieldset>
+        <legend>I use</legend>
+        {libraries.map(({ id, name }, index) => {
+          const Logo = logos[id]
+          return (
+            <label>
+              <input type="radio" name="library" id={`library-${id}`} value={id} checked={index === 0} />
+              <Logo width={20} height={20} aria-hidden="true" />
+              {name}
+            </label>
+          )
+        })}
+      </fieldset>
+    </div>
+    <Steps>
+      <Step name="Plug it into what you have">
+        Pass in the database client and <span class="together">sign-in</span> your app already uses. Say who can see
+        each kind of record, then list the features.
+        <div slot="after" class="chosen">
+          <PuzzleRow features={["comments", "approvals", "scheduling", "short-links"]} size={68} />
+        </div>
+        <Fragment slot="code">
+          {libraries.map(({ id, install, app }) => (
+            <div class={`panels for-${id}`}>
+              <CodePanel file="Terminal" code={install} lang="sh" />
+              <CodePanel
+                file="app.ts"
+                code={app}
+                marked={[1, 2, 5]}
+                highlights={{ 13: "comments", 14: "approvals", 15: "scheduling", 16: "short-links" }}
+              />
+            </div>
+          ))}
+        </Fragment>
+      </Step>
+      <Step name="Add the tables next to yours">
+        <span class="for-drizzle">
+          One command writes the feature tables as a Drizzle schema you can read. Drizzle Kit migrates them with your
+          own.
+        </span>
+        <span class="for-prisma">
+          One command adds the feature models to your Prisma schema, where you can read them. Prisma migrates them with
+          your own.
+        </span>
+        <Fragment slot="code">
+          {libraries.map(({ id, migrate, tables }) => (
+            <div class={`panels for-${id}`}>
+              <CodePanel file="Terminal" code={migrate} lang="sh" />
+              <CodePanel {...tables} />
+            </div>
+          ))}
+        </Fragment>
+      </Step>
+      <Step name="Use it in your own components">
+        Send <code>/api/apps</code> to <code>app.handler</code>, and wrap your app in <code>BetterAppsProvider</code>.
+        The hooks bring data and actions, never styles.
+        <CodePanel slot="code" file="invoice.tsx" code={component} lang="tsx" />
+      </Step>
+    </Steps>
+  </div>
+</section>
+
+<style>
+  section {
+    padding-block: var(--section);
+  }
+
+  .heading {
+    display: grid;
+    gap: 32px;
+    justify-items: start;
+  }
+
+  fieldset {
+    display: flex;
+    gap: 4px;
+    padding: 5px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--ink-2);
+  }
+
+  legend {
+    float: left;
+    padding: 0 12px 0 14px;
+    color: var(--on-ink);
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 44px;
+  }
+
+  label {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 44px;
+    padding: 0 18px 0 14px;
+    border-radius: 10px;
+    color: var(--on-ink);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  label:hover {
+    color: var(--white);
+  }
+
+  label:has(:checked) {
+    background: var(--white);
+    color: var(--ink);
+  }
+
+  label:has(:focus-visible) {
+    outline: 2px solid var(--white);
+    outline-offset: 3px;
+  }
+
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .together {
+    white-space: nowrap;
+  }
+
+  .panels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    align-content: start;
+    min-width: 0;
+  }
+
+  section:not(:has(#library-prisma:checked)) .for-prisma,
+  section:has(#library-prisma:checked) .for-drizzle {
+    display: none;
+  }
+
+  .chosen {
+    margin-top: 24px;
+  }
+
+  @media (width < 720px) {
+    fieldset {
+      width: 100%;
+    }
+
+    label {
+      flex: 1;
+      justify-content: center;
+      gap: 7px;
+      padding: 0 8px;
+      font-size: 1rem;
+    }
+
+    .chosen {
+      display: none;
+    }
+  }
+</style>

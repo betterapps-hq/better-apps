@@ -1,0 +1,307 @@
+---
+import Avatar from "../../components/art/Avatar.astro"
+import Message from "../../components/art/Message.astro"
+import Photo from "../../components/art/Photo.astro"
+import Reaction from "../../components/art/Reaction.astro"
+import Panel from "../../components/feature/Panel.astro"
+import Canvas from "../../components/scenes/Canvas.astro"
+import Feature from "../../layouts/Feature.astro"
+
+const rules = [
+  {
+    record: "Comments",
+    rule: "One each, from four emoji",
+    reactions: [
+      { emoji: "thumbs-up", count: 3, look: "chosen" },
+      { emoji: "heart", count: 1 },
+      { emoji: "eyes", count: 2 }
+    ]
+  },
+  {
+    record: "Announcements",
+    rule: "Any emoji, up to twenty each",
+    reactions: [
+      { emoji: "party-popper", count: 18, look: "chosen" },
+      { emoji: "rocket", count: 7, look: "chosen" },
+      { emoji: "flame", count: 5 },
+      { emoji: "clapping-hands", count: 12 }
+    ]
+  },
+  {
+    record: "Team poll",
+    rule: "Counts only, names stay hidden",
+    reactions: [
+      { emoji: "thumbs-up", count: 14 },
+      { emoji: "hundred", count: 9, look: "chosen" }
+    ]
+  }
+] as const
+---
+
+<Feature
+  feature="reactions"
+  pictureLabel="A photo of a garden terrace with a row of reactions under it: 24 hearts, 9 party poppers, 6 flames and 4 claps."
+>
+  <div slot="hero" class="scene">
+    <Canvas width={700} height={590}>
+      <div class="photo">
+        <Photo of="terrace" width={480} first />
+      </div>
+      <div class="bar">
+        <Reaction emoji="heart" count={24} size={60} look="chosen" />
+        <Reaction emoji="party-popper" count={9} size={60} />
+        <Reaction emoji="flame" count={6} size={60} />
+        <Reaction emoji="clapping-hands" count={4} size={60} />
+      </div>
+      <div class="emoji heart">
+        <Reaction emoji="heart" size={178} />
+      </div>
+      <div class="emoji party">
+        <Reaction emoji="party-popper" size={142} />
+      </div>
+      <div class="emoji rocket">
+        <Reaction emoji="rocket" size={110} />
+      </div>
+      <div class="emoji joy">
+        <Reaction emoji="joy" size={111} />
+      </div>
+    </Canvas>
+  </div>
+
+  <Panel
+    title="Different records, different rules"
+    label="Three sets of reactions. Comments allow one each, announcements allow up to twenty, and a team poll hides the names."
+  >
+    <Fragment slot="text">
+      One reaction each on a comment. Any emoji on an announcement. An anonymous count on a poll. Set it per kind of
+      record.
+    </Fragment>
+    <div class="rules">
+      {rules.map(({ record, rule, reactions }) => (
+        <div class="sheet rule">
+          <b>{record}</b>
+          <span>{rule}</span>
+          <div class="chips">
+            {reactions.map((reaction) => (
+              <Reaction {...reaction} size={44} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  </Panel>
+
+  <Panel
+    title="See who, not only how many"
+    label="An announcement from Mia with 18 party poppers. A list over it starts with Grace Kim, Sam Reyes and Jo Park."
+    flip
+  >
+    <Fragment slot="text">
+      Hover a count to get names, in the order people reacted. For sensitive topics, turn names off and keep the number.
+    </Fragment>
+    <div class="who">
+      <div class="sheet announcement">
+        <Message name="Mia" time="Monday" avatar={44} text={19}>
+          We’re moving to the new studio on the first of June. More light, more shelves, and a proper kitchen.
+          <div slot="after" class="chips">
+            <Reaction emoji="party-popper" count={18} size={48} look="chosen" />
+            <Reaction emoji="heart" count={11} size={48} />
+            <Reaction emoji="clapping-hands" count={6} size={48} />
+          </div>
+        </Message>
+      </div>
+      <div class="sheet raised names">
+        <p class="total">
+          <Reaction emoji="party-popper" size={28} />
+          18 people
+        </p>
+        <p>
+          <Avatar name="Grace" />
+          Grace Kim
+        </p>
+        <p>
+          <Avatar name="Sam" />
+          Sam Reyes
+        </p>
+        <p>
+          <Avatar name="Jo" />
+          Jo Park
+        </p>
+      </div>
+    </div>
+  </Panel>
+</Feature>
+
+<style>
+  .scene {
+    width: min(700px, 100% + 54px);
+    margin: 60px -54px 0 auto;
+  }
+
+  .photo {
+    position: absolute;
+    top: 60px;
+    left: 105px;
+    width: 480px;
+    height: 470px;
+    border-radius: 22px;
+    overflow: hidden;
+    box-shadow: 0 24px 60px #7a56004d;
+  }
+
+  .bar {
+    position: absolute;
+    top: 480px;
+    left: 155px;
+    display: flex;
+    gap: 12px;
+    padding: 18px 40px;
+    border-radius: 48px;
+    background: var(--white);
+    box-shadow: var(--shadow-2);
+  }
+
+  .emoji {
+    position: absolute;
+    filter: drop-shadow(0 10px 14px #7a560033);
+    animation: drift 5s ease-in-out infinite alternate;
+  }
+
+  .heart {
+    top: 239px;
+    left: 5px;
+    rotate: -8deg;
+  }
+
+  .party {
+    top: 10px;
+    left: 528px;
+    animation-duration: 6.4s;
+    animation-delay: -2s;
+  }
+
+  .rocket {
+    top: 36px;
+    left: 13px;
+    animation-duration: 4.4s;
+    animation-delay: -3s;
+  }
+
+  .joy {
+    top: 270px;
+    left: 588px;
+    rotate: 8deg;
+    animation-duration: 5.6s;
+    animation-delay: -1s;
+  }
+
+  @keyframes drift {
+    from {
+      transform: translateY(-5px) rotate(-1.5deg);
+    }
+
+    to {
+      transform: translateY(6px) rotate(2deg);
+    }
+  }
+
+  .rules {
+    display: grid;
+    gap: 16px;
+    width: min(608px, 100%);
+  }
+
+  .rule {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 20px 24px 20px 26px;
+    font-size: 20px;
+  }
+
+  .rule span:not(.chips *) {
+    color: var(--body);
+    font-size: 17px;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .who {
+    width: min(608px, 100%);
+  }
+
+  .announcement {
+    padding: 28px 28px 26px;
+  }
+
+  .announcement .chips {
+    margin-top: 34px;
+  }
+
+  .names {
+    position: relative;
+    display: grid;
+    gap: 14px;
+    width: 330px;
+    margin: -14px 0 0 64px;
+    padding: 18px 20px 20px;
+    font-size: 18px;
+    font-weight: 500;
+  }
+
+  .names p {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .names .total {
+    gap: 10px;
+    font-size: 19px;
+    font-weight: 700;
+  }
+
+  @media (width < 1180px) {
+    .scene {
+      margin: 0 auto;
+    }
+  }
+
+  @media (width < 720px) {
+    .scene {
+      width: 100%;
+      margin: 28px 0 0;
+    }
+
+    .rule {
+      gap: 4px 14px;
+      padding: 16px 18px 18px;
+    }
+
+    .rule .chips {
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .announcement {
+      padding: 20px 18px;
+    }
+
+    .announcement .chips {
+      margin-top: 18px;
+      zoom: 0.84;
+    }
+
+    .names {
+      width: auto;
+      margin: -8px 0 0 48px;
+    }
+  }
+</style>

@@ -1,0 +1,69 @@
+---
+import { Font } from "astro:assets"
+import Footer from "../components/site/Footer.astro"
+import Header from "../components/site/Header.astro"
+import "../styles/global.css"
+
+interface Props {
+  title: string
+  description: string
+}
+
+const { title, description } = Astro.props
+const address = new URL(Astro.url.pathname, Astro.site)
+const picture = new URL("/share.jpg", Astro.site)
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#ffffff" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Better Apps" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href={address} />
+    <meta property="og:url" content={address} />
+    <meta property="og:image" content={picture} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Eleven features as puzzle pieces, snapped into your app" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <Font cssVariable="--font-display" preload />
+    <Font cssVariable="--font-text" preload />
+    <Font cssVariable="--font-code" />
+    <Font cssVariable="--font-flowers" />
+    <script is:inline>
+      // Runs before anything is drawn, so nothing moves for someone who paused it on another page.
+      try {
+        if (localStorage.getItem("motion") === "paused") {
+          document.documentElement.dataset.motion = "paused"
+        }
+      } catch {
+        // The browser blocks storage, so there's no choice to remember.
+      }
+    </script>
+  </head>
+  <body>
+    <a href="#content" class="skip-link">
+      Skip to the content
+    </a>
+    <Header />
+    <main id="content" tabindex="-1">
+      <slot />
+    </main>
+    <Footer />
+  </body>
+</html>
+
+<style>
+  main:focus {
+    outline: none;
+  }
+</style>
