@@ -453,6 +453,8 @@ customer's as an event they choose.
 - **Someone who asks for a destination they can't manage gets a 404**, as if it weren't there. That goes for one of
   another organization, and for a member without the right.
 - **Destinations for all organizations are only for the app's own server code.** Browsers can't make, list or read one.
+- **`canManageSources` decides who reads what came in for the app's own services and for every customer's connection**,
+  and handles it again. Without it, that's only server code.
 - **In an app without organizations, a destination gets everybody's events.** So only the people who run that app should
   manage them.
 

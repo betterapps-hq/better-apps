@@ -165,29 +165,29 @@ it's sent, so its signature always fits.
 
 ## Indexes
 
-| Table                  | Index                                   | For                                                                         |
-| ---------------------- | --------------------------------------- | --------------------------------------------------------------------------- |
-| `webhookDestination`   | `orgId, createdAt`                      | The destinations of an organization: for an event, and on the settings page |
-| `webhookDestination`   | `nextSendTime`                          | A run: which destinations have something to send, or to delete              |
-| `webhookSubscription`  | `destinationId, eventType`, unique      | Whether a destination chose an event, and what it chose                     |
-| `webhookSecret`        | `destinationId`                         | The secrets to sign with                                                    |
-| `webhookSecret`        | `connectionId`                          | The secrets to check with                                                   |
-| `webhookEvent`         | `createdAt`                             | Cleaning up: what's older than the log is kept                              |
-| `webhookEvent`         | `orgId`                                 | `removeOrganization`                                                        |
-| `webhookDelivery`      | `eventId, destinationId`, unique        | One delivery for each destination, and what goes when an event is deleted   |
-| `webhookDelivery`      | `destinationId, nextAttemptTime`        | A run: what's due for one destination, and when the next one is             |
-| `webhookDelivery`      | `destinationId, createdAt`              | The log of a destination, newest first, and between two dates               |
-| `webhookDelivery`      | `destinationId, status, createdAt`      | The same for one status, such as the 3 that failed among 100,000            |
-| `webhookAttempt`       | `deliveryId, startTime`                 | The attempts of a delivery, newest first, and what goes with it             |
-| `webhookConnection`    | `orgId, createdAt`                      | The connections of an organization                                          |
-| `webhookConnection`    | `removedAt`                             | A run: which ones to delete the log of                                      |
-| `webhookReceivedEvent` | `source, nextAttemptTime, connectionId` | A run: what's due for one source, without the customers that are busy       |
-| `webhookReceivedEvent` | `source, createdAt`                     | The log of a source, newest first                                           |
-| `webhookReceivedEvent` | `source, status, createdAt`             | The same for one status                                                     |
-| `webhookReceivedEvent` | `connectionId, createdAt`               | The log of a connection, its last hour, and what goes when it's deleted     |
-| `webhookReceivedEvent` | `connectionId, status, createdAt`       | The same for one status                                                     |
-| `webhookReceivedEvent` | `createdAt`                             | Cleaning up                                                                 |
-| `webhookReceivedEvent` | `orgId`                                 | `removeOrganization`                                                        |
+| Table                  | Index                              | For                                                                         |
+| ---------------------- | ---------------------------------- | --------------------------------------------------------------------------- |
+| `webhookDestination`   | `orgId, createdAt`                 | The destinations of an organization: for an event, and on the settings page |
+| `webhookDestination`   | `nextSendTime`                     | A run: which destinations have something to send, or to delete              |
+| `webhookSubscription`  | `destinationId, eventType`, unique | Whether a destination chose an event, and what it chose                     |
+| `webhookSecret`        | `destinationId`                    | The secrets to sign with                                                    |
+| `webhookSecret`        | `connectionId`                     | The secrets to check with                                                   |
+| `webhookEvent`         | `createdAt`                        | Cleaning up: what's older than the log is kept                              |
+| `webhookEvent`         | `orgId`                            | `removeOrganization`                                                        |
+| `webhookDelivery`      | `eventId, destinationId`, unique   | One delivery for each destination, and what goes when an event is deleted   |
+| `webhookDelivery`      | `destinationId, nextAttemptTime`   | A run: what's due for one destination, and when the next one is             |
+| `webhookDelivery`      | `destinationId, createdAt`         | The log of a destination, newest first, and between two dates               |
+| `webhookDelivery`      | `destinationId, status, createdAt` | The same for one status, such as the 3 that failed among 100,000            |
+| `webhookAttempt`       | `deliveryId, startTime`            | The attempts of a delivery, newest first, and what goes with it             |
+| `webhookConnection`    | `orgId, createdAt`                 | The connections of an organization                                          |
+| `webhookConnection`    | `removedAt`                        | A run: which ones to delete the log of                                      |
+| `webhookReceivedEvent` | `source, nextAttemptTime, orgId`   | A run: what's due for one source, without the customers that are busy       |
+| `webhookReceivedEvent` | `source, createdAt`                | The log of a source, newest first                                           |
+| `webhookReceivedEvent` | `source, status, createdAt`        | The same for one status                                                     |
+| `webhookReceivedEvent` | `connectionId, createdAt`          | The log of a connection, its last hour, and what goes when it's deleted     |
+| `webhookReceivedEvent` | `connectionId, status, createdAt`  | The same for one status                                                     |
+| `webhookReceivedEvent` | `createdAt`                        | Cleaning up                                                                 |
+| `webhookReceivedEvent` | `orgId`                            | `removeOrganization`                                                        |
 
 - **An event's own id is its key in `webhookEvent`.** Core can hand webhooks the same event twice, and the second time
   the row is already there, so nothing goes out twice.
@@ -262,7 +262,7 @@ destinations and 300,000 events of the last 30 days, a third of them for one des
 | The newest 50 a connection got, of 100,000           | 4 ms                                | `connectionId, createdAt`                  |
 | The newest 50 of those that failed                   | 1 ms                                | `connectionId, status, createdAt`          |
 | The newest 50 a source got                           | 6 ms                                | `source, createdAt`                        |
-| What's due for a source                              | 1 ms                                | `source, nextAttemptTime, connectionId`    |
+| What's due for a source                              | 1 ms                                | `source, nextAttemptTime, orgId`           |
 
 And D1, where each statement is a trip to the database:
 

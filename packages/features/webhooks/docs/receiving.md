@@ -135,15 +135,18 @@ only when the last one was and why, at most once a minute.
 
 ### Limits
 
-| What                                    | At most                                                                        |
-| --------------------------------------- | ------------------------------------------------------------------------------ |
-| First tries at once, in one process     | 50. The rest are saved and answered, and the scheduled job takes them          |
-| Later tries at once, in one run         | 5 for each source, and 2 of those for one connection                           |
-| Events a connection can send in an hour | 10,000, or [`maxPerHour`](options.md#the-type). Then it gets a 429 for a while |
+| What                                    | At most                                                                         |
+| --------------------------------------- | ------------------------------------------------------------------------------- |
+| First tries at once, in one process     | 50, and 10 for one customer. The rest are saved, and the scheduled job has them |
+| Later tries at once, in one run         | 5 for each source, and 2 of those for one customer                              |
+| Events a connection can send in an hour | 10,000, or [`maxPerHour`](options.md#the-type). Then it gets a 429 for a while  |
 
-- **The hourly limit is looked at once a minute**, so a fast sender gets a bit over it first. Then the connection
-  answers 429 for 10 minutes at a time, until the last hour has fewer. Its page shows `RATE_LIMITED`, and the app gets
-  [`connection.limited`](spec.md#webhooks-own-events) once.
+- **A customer is an organization**, with all its connections together. So adding more gets nobody more room.
+- **The hourly limit is looked at once a minute**, and sooner when many come in, so a fast sender can get a bit over it.
+  Then the connection answers 429 for 10 minutes at a time, until the last hour has fewer. Its page shows
+  `RATE_LIMITED`, and the app gets [`connection.limited`](spec.md#webhooks-own-events) once.
+- **It's for a system that runs wild, not for a customer who means harm.** They can remove the connection and add
+  another. The app stops that by removing it itself, and refusing a new one with `canManage`.
 - **Well-behaved senders try again later** after a 429. Shopify does for 4 hours, and GitHub doesn't.
 
 ## To a queue
@@ -211,7 +214,8 @@ have.
 
 - **`standardWebhooks` also takes what another app with Better Apps sends.**
 - **GitHub's types have the action in them** when there is one. `events: ["issues"]` alone takes nothing.
-- **GitHub sends JSON, or a form with the JSON in it**, as whoever adds the webhook chose. Both work.
+- **GitHub sends JSON, or a form with the JSON in it**, as whoever adds the webhook chose. Both work. Which one it is
+  comes from the signed body and not from the content type, since anybody could change that.
 - **A large push can be over 1 MB.** GitHub sends up to 25 MB and doesn't try again, so an app that needs those sets a
   higher `maxBodySize`. D1 holds 2 MB in a row at most.
 
@@ -252,7 +256,7 @@ export const acmePay = defineSource("acmePay", async ({ headers, body, secrets, 
 - **A source** takes a list, and any of them counts: `secret: [env.NEW_SECRET, env.OLD_SECRET]`. After changing it at
   the sender, take the old one out.
 - **A connection** gets the new one on its page. The old one counts for 24 more hours, or for as long as
-  `keepPreviousHours` says.
+  `keepPreviousHours` says. When one of the two can't be read any more, the other still works.
 - **A source without its secret doesn't start.** A missing environment variable would otherwise be found by whoever
   tries an empty secret first.
 
@@ -263,7 +267,8 @@ export const acmePay = defineSource("acmePay", async ({ headers, body, secrets, 
   is kept, so putting the name back is enough.
 - **The log of a source that's gone stays readable** for as long as it has events.
 - **A source can't change from the app's own to customers', or back.** The old addresses answer 404, and what still
-  waits becomes `failed`. Otherwise something a customer sent would be handled as the app's own.
+  waits becomes `failed`, also after "Handle again". Otherwise something a customer sent would be handled as the app's
+  own.
 
 ## Events that never came
 
@@ -309,13 +314,16 @@ do {
 - **GitHub and Shopify sign only the body.** The id, the type and the shop's name are in headers that aren't signed.
   Somebody who gets hold of a whole request could send it again with another id, type or shop, and it would count as
   new. So would the same id once the log no longer has it. That takes reading along on an encrypted connection, or a log
-  that keeps bodies and signatures. **Never choose an organization by the shop's name**: a connection has its own.
-- **A customer can fill a part of the database.** With 10 connections at 10,000 events of 1 KB an hour each, that's 4 GB
-  a day. An app with customers it doesn't know, or on D1, sets a lower `maxPerHour`, `maxPerOrg` or `maxBodySize`.
+  that keeps bodies and signatures. Enough copies also use up a connection's hourly limit. **Never choose an
+  organization by the shop's name**: a connection has its own.
+- **A customer can fill a part of the database.** Within the default limits, one connection can send 10,000 events of 1
+  KB an hour, which is 400 MB a day, or 10,000 of 1 MB, which is all that D1 holds. An app with customers it doesn't
+  know, or on D1, sets a lower `maxBodySize`, `maxPerHour` and `maxPerOrg`.
 - **Requests that nobody signed still cost reading them.** How many a minute one address takes is for the app's own
   firewall, as for every address it has.
-- **`handle` can make a loop itself**, when it changes something, that sends an event to a customer's system, and that
-  system answers with a webhook. The hourly limit stops it.
+- **A loop through somebody else's system isn't noticed.** The app sends an event to a customer's system, and that sends
+  one back to a connection, and so on. The hourly limit slows that down and the app hears of it, but it goes on until
+  somebody takes one of the two away.
 - **The payload isn't checked beyond the signature.** A signed event says who sent it, and not that it makes sense. A
   connection's payload is what a customer chose to send, so `handle` checks it like any form.
 - **Senders that check an address with a `GET`**, as Meta does, or that don't send JSON, need a route of the app's own.

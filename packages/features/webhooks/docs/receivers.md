@@ -89,7 +89,8 @@ export async function POST(request: Request) {
   `toleranceSeconds` changes that.
 - An app that uses webhooks itself doesn't need it. [`standardWebhooks`](receiving.md#the-kinds-of-source) does the
   same, and saves the event and tries again too.
-- It takes a list of secrets too, for a receiver that changes over from one to the next.
+- It takes a list of secrets too, for a receiver that changes over from one to the next. One that isn't a secret doesn't
+  get in the way of the others, and with only those it throws an ordinary error.
 - A receiver in the app's own code base gets [typed events](hooks.md#where-the-types-come-from).
 
 ## From a queue
