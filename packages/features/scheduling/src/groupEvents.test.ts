@@ -28,8 +28,8 @@ const tuesday = { from: at("2027-01-05T00:00"), to: at("2027-01-06T00:00") }
 type NewEvent = Parameters<TestApp["api"]["createEvent"]>[0]
 type Booked = Awaited<ReturnType<TestApp["api"]["book"]>>
 
-/** Puts a class of three seats on Tuesday at ten, which Maya hosts and anyone sees. */
-async function openClass(test: TestApp, settings: Partial<NewEvent> = {}) {
+/** Puts a group event of three seats on Tuesday at ten, which Maya hosts and anyone sees. */
+async function openGroupEvent(test: TestApp, settings: Partial<NewEvent> = {}) {
   const { event } = await test.api.createEvent(
     { title: "Beginner epee", startTime: ten, durationMinutes: 60, capacity: 3, isPublic: true, ...settings },
     test.as("maya")
@@ -158,7 +158,7 @@ describe("an event that a host makes", () => {
         ({ startTime }) => startTime.getTime() === time.getTime()
       )
     expect(await isOpen(ten)).toBe(true)
-    const { id: eventId } = await openClass(test)
+    const { id: eventId } = await openGroupEvent(test)
     expect(await isOpen(ten)).toBe(false)
     expect(await isOpen(eleven)).toBe(true)
     expect(await refusal(test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest))).toBe("TAKEN")
@@ -183,7 +183,7 @@ describe("an event that a host makes", () => {
       canBook: ({ actor, event }) => event === undefined || event.title !== "Members only" || actor?.userId === "priya",
       canBookWhenShared: ({ share }) => (share.metadata as { canBook: boolean }).canBook
     })
-    const { id: eventId } = await openClass(test, { isPublic: false })
+    const { id: eventId } = await openGroupEvent(test, { isPublic: false })
     const book = async (caller: object) => refusal(test.api.book({ eventId, ...visitor }, caller))
     expect(await book(guest)).toBe("NOT_FOUND")
     expect(await book(test.as("sam"))).toBe("NOT_FOUND")
@@ -197,7 +197,7 @@ describe("an event that a host makes", () => {
     expect(await book({ request: visit([link]) })).toBe("UNAUTHENTICATED")
     const shared = { request: visit([{ ...link, canBook: true }]) }
     expect((await test.api.book({ eventId, ...visitor }, shared)).booking.status).toBe("confirmed")
-    const { id: members } = await openClass(test, { title: "Members only" })
+    const { id: members } = await openGroupEvent(test, { title: "Members only" })
     expect(await refusal(test.api.book({ eventId: members }, test.as("theo")))).toBe("FORBIDDEN")
     expect((await test.api.getEvent({ eventId: members }, test.as("theo"))).viewer.canBook).toBe(false)
     expect((await test.api.book({ eventId: members }, test.as("priya"))).booking.status).toBe("confirmed")
@@ -207,7 +207,7 @@ describe("an event that a host makes", () => {
 describe("signing up", () => {
   it("stops when it's full, and goes on when someone leaves", async () => {
     const test = setup()
-    const { id: eventId } = await openClass(test, { capacity: 2 })
+    const { id: eventId } = await openGroupEvent(test, { capacity: 2 })
     const first = await join(test, eventId, "Ann")
     await join(test, eventId, "Bo")
     expect(await refusal(join(test, eventId, "Cy"))).toBe("FULL")
@@ -220,7 +220,7 @@ describe("signing up", () => {
 
   it("lets a host add someone, also when it's full, and up to the most the app allows", async () => {
     const test = setup({ limits: { peoplePerEvent: 3 } })
-    const { id: eventId } = await openClass(test, { capacity: 1 })
+    const { id: eventId } = await openGroupEvent(test, { capacity: 1 })
     await join(test, eventId, "Ann")
     const add = async (input: object, caller: object = test.as("maya")) =>
       test.api.book({ eventId, person: { name: "Dee" }, ...input }, caller)
@@ -236,7 +236,7 @@ describe("signing up", () => {
 
   it("lets a host add someone they invited before too, when it's full", async () => {
     const test = setup({ limits: { peoplePerEvent: 2 } })
-    const { id: eventId } = await openClass(test, { capacity: 1 })
+    const { id: eventId } = await openGroupEvent(test, { capacity: 1 })
     const maya = test.as("maya")
     const people = [{ userId: "priya" }, { userId: "theo" }]
     const { bookings } = await test.api.invite({ eventId, people }, maya)
@@ -254,7 +254,7 @@ describe("signing up", () => {
 
   it("follows when sign-up is open, which its hosts aren't held to", async () => {
     const test = setup()
-    const { id: eventId } = await openClass(test, {
+    const { id: eventId } = await openGroupEvent(test, {
       capacity: 4,
       opensAt: at("2027-01-04T12:00"),
       closesAt: at("2027-01-05T09:00"),
@@ -286,7 +286,7 @@ describe("signing up", () => {
 
   it("gives someone with an account one place, and someone without one as many as they ask for", async () => {
     const test = setup()
-    const { id: eventId } = await openClass(test)
+    const { id: eventId } = await openGroupEvent(test)
     const first = await test.api.book({ eventId }, test.as("sam"))
     await test.forget()
     const again = await test.api.book({ eventId, name: "Other" }, test.as("sam"))
@@ -306,7 +306,7 @@ describe("signing up", () => {
 
   it("books once with one key, however often it's sent", async () => {
     const test = setup()
-    const { id: eventId } = await openClass(test, { capacity: 1 })
+    const { id: eventId } = await openGroupEvent(test, { capacity: 1 })
     const idempotencyKey = crypto.randomUUID()
     const sent = async (name = "Ann") => join(test, eventId, name, { idempotencyKey })
     const [one, two] = await Promise.all([sent(), sent()])
@@ -317,7 +317,7 @@ describe("signing up", () => {
 
   it("won't sign someone up for a time they haven't seen", async () => {
     const test = setup()
-    const { id: eventId } = await openClass(test)
+    const { id: eventId } = await openGroupEvent(test)
     await test.api.updateEvent({ eventId, startTime: eleven }, test.as("maya"))
     expect(await refusal(join(test, eventId, "Ann", { startTime: ten }))).toBe("CONFLICT")
     expect((await join(test, eventId, "Ann", { startTime: eleven })).events[0]?.startTime).toEqual(eleven)
@@ -347,7 +347,7 @@ describe("signing up", () => {
         }
       }
     })
-    const { id: eventId, title } = await openClass(test)
+    const { id: eventId, title } = await openGroupEvent(test)
     expect(title).toBe("Beginner epee (new)")
     expect(await refusal(join(test, eventId, "Mallory"))).toBe("REJECTED_BY_HOOK")
     expect((await join(test, eventId, "Ann")).booking.name).toBe("Ann!")
@@ -359,7 +359,7 @@ describe("signing up", () => {
 
   it("waits for a host when the event asks for that, and holds the seat meanwhile", async () => {
     const test = setup()
-    const { id: eventId } = await openClass(test, { capacity: 2, requiresConfirmation: true, confirmWithin: 60 })
+    const { id: eventId } = await openGroupEvent(test, { capacity: 2, requiresConfirmation: true, confirmWithin: 60 })
     const ann = await join(test, eventId, "Ann")
     const bo = await join(test, eventId, "Bo")
     expect(ann.booking.status).toBe("pending")
@@ -388,7 +388,7 @@ describe("signing up", () => {
 
   it("lets nobody new in after the capacity drops, until there's room", async () => {
     const test = setup()
-    const { id: eventId } = await openClass(test, { capacity: 12 })
+    const { id: eventId } = await openGroupEvent(test, { capacity: 12 })
     const people = []
     for (let index = 0; index < 10; index += 1) {
       people.push(refOf(await join(test, eventId, `P${index}`)))
@@ -405,10 +405,10 @@ describe("signing up", () => {
   })
 })
 
-describe("a host who changes a class", () => {
+describe("a host who changes a group event", () => {
   const withPeople = async (options: SchedulingOptions = {}, settings: Partial<NewEvent> = {}) => {
     const test = setup(options) as TestApp
-    const event = await openClass(test, settings)
+    const event = await openGroupEvent(test, settings)
     const ann = await join(test, event.id, "Ann")
     vi.setSystemTime(Date.now() + 1)
     const sam = await test.api.book({ eventId: event.id }, test.as("sam"))
@@ -479,9 +479,9 @@ describe("a host who changes a class", () => {
     await checkEverything(test)
   })
 
-  it("brings back a class that nobody signed up for", async () => {
+  it("brings back one that nobody signed up for", async () => {
     const test = setup()
-    const { id: eventId } = await openClass(test)
+    const { id: eventId } = await openGroupEvent(test)
     await test.api.cancelEvent({ eventId }, test.as("maya"))
     const { event } = await test.api.updateEvent({ eventId, status: "scheduled" }, test.as("maya"))
     expect(event).toMatchObject({ status: "scheduled", seatsLeft: 3 })
@@ -836,9 +836,9 @@ describe("on Cloudflare D1", () => {
     ])
   })
 
-  it("takes the same few queries for one person in a class as for a thousand", async () => {
+  it("takes the same few queries for one person in a group event as for a thousand", async () => {
     const test = setup({ limits: { peoplePerEvent: 1000 } })
-    const { id: eventId } = await openClass(test, { capacity: null })
+    const { id: eventId } = await openGroupEvent(test, { capacity: null })
     const limited = limitQueries(test.database)
     const join1 = async (name: string) => (await limited(async () => join(test, eventId, name))).queries
     const first = await join1("First")

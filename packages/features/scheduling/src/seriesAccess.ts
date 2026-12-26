@@ -28,10 +28,10 @@ import {
   type LoadedSeries
 } from "./load.js"
 import {
-  cancelledClass,
+  cancelledSeries,
   noDatesLeft,
   toBookRights,
-  whyNotJoinClass,
+  whyNotJoinSeries,
   whyNotLeave,
   whyNotSignUp,
   whyNotWait,
@@ -40,7 +40,7 @@ import {
 import type { EventSeries, Viewer } from "./records.js"
 import { attendeeModel, eventModel, type AttendeeRow, type SeriesRow } from "./schema.js"
 import { toRights, toSeries } from "./views.js"
-import { classWaitlistCloses } from "./waitlistTime.js"
+import { seriesWaitlistCloses } from "./waitlistTime.js"
 
 export type OpenSeries = {
   loaded: LoadedSeries
@@ -79,10 +79,10 @@ const isAhead = ({ now }: Engine): Where[] => [
 async function readOwnDates(
   engine: Engine,
   orgId: string | undefined,
-  classes: readonly LoadedSeries[]
+  allSeries: readonly LoadedSeries[]
 ): Promise<BookedEvent[]> {
   const { actor, db } = engine
-  const seriesIds = classes.map(({ series }) => series.id)
+  const seriesIds = allSeries.map(({ series }) => series.id)
   if (!actor || seriesIds.length === 0) {
     return []
   }
@@ -95,7 +95,7 @@ async function readOwnDates(
         where: [
           ...where,
           { field: "status", operator: "in", value: partOfIt },
-          // A class can have far more people than someone has places, so the series of each of theirs is looked up.
+          // A series can have far more people than someone has places, so the series of each of theirs is looked up.
           ofEvent(...isAhead(engine), {
             field: "seriesId",
             matches: [{ field: "id", operator: "in", value: seriesIds }]
@@ -105,7 +105,7 @@ async function readOwnDates(
     )
   )
   const rows = new Map(found.flat().map((row) => [row.id, row]))
-  return (await loadLightly(engine, [...rows.values()], classes)).filter(({ place }) => isPartOfIt(place))
+  return (await loadLightly(engine, [...rows.values()], allSeries)).filter(({ place }) => isPartOfIt(place))
 }
 
 /** The dates of a series that are on and haven't started: how many there are, and when the next one starts. */
@@ -133,10 +133,10 @@ async function countAhead(engine: Engine, seriesIds: readonly string[]): Promise
   return (seriesId) => found.get(seriesId) ?? none
 }
 
-/** Why nobody can book any date of a class that's booked by the date. The seats are each date's own. */
+/** Why nobody can book any date of a series that's booked by the date. The seats are each date's own. */
 function whyNotAnyDate({ status, lastStartTime, settings }: SeriesRow, { now, isStaff: isLate }: Asking) {
   if (status === "cancelled") {
-    return cancelledClass
+    return cancelledSeries
   }
   if (lastStartTime <= now) {
     return noDatesLeft
@@ -146,7 +146,7 @@ function whyNotAnyDate({ status, lastStartTime, settings }: SeriesRow, { now, is
 
 type RightsToBook = Pick<Viewer, "canBook" | "cannotBookReason" | "canJoinWaitlist">
 
-/** Whether the caller can book a date of a class that's booked by the date. `dates` are their places in it. */
+/** Whether the caller can book a date of a series that's booked by the date. `dates` are their places in it. */
 function dateRights(
   { now }: Engine,
   { loaded: { series }, standing, canBook }: OpenSeries,
@@ -162,7 +162,7 @@ function dateRights(
   return { ...rights, canJoinWaitlist: rights.canBook && series.settings.waitlist !== null }
 }
 
-/** What the caller can do with a class that's booked as a whole. `dates` are their places in it. */
+/** What the caller can do with a series that's booked as a whole. `dates` are their places in it. */
 function wholeRights(
   { now }: Engine,
   { loaded: { series, crowd }, standing, canBook }: OpenSeries,
@@ -174,14 +174,14 @@ function wholeRights(
   const isInvited = booking?.status === "invited"
   // Someone who was invited doesn't need sign-up to be open, only a seat.
   const joining = { now, isStaff: asking.isStaff || isInvited }
-  const refusal = crowd && whyNotJoinClass({ series, crowd, next }, joining)
+  const refusal = crowd && whyNotJoinSeries({ series, crowd, next }, joining)
   const rights = toBookRights(refusal, { isAllowed: canBook, isIn: booking !== undefined && !isInvited })
   return {
     ...rights,
     canJoinWaitlist:
       rights.cannotBookReason === "full" &&
       crowd !== null &&
-      whyNotWait(series.settings.waitlist, { crowd, closes: classWaitlistCloses(series) }, now) === null,
+      whyNotWait(series.settings.waitlist, { crowd, closes: seriesWaitlistCloses(series) }, now) === null,
     canReschedule: false,
     canCancel:
       series.status === "scheduled" &&
@@ -249,7 +249,10 @@ export async function showSeries(
   return showAll(engine, orgId, await standOf(engine, inOrder, directory))
 }
 
-/** Opens a series for whoever can see it: its hosts, whoever has a date of it, whom the app's rules let, and with a link. */
+/**
+ * Opens a series for whoever can see it: its hosts, whoever has a date of it, whom the app's rules let, and with a
+ * link.
+ */
 export async function openSeries(engine: Engine, seriesId: string): Promise<OpenSeries> {
   const { actor, config, trusted } = engine
   const [loaded] = await loadSeries(engine, [seriesId])

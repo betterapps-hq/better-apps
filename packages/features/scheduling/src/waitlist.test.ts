@@ -23,7 +23,7 @@ const ten = at("2027-01-05T10:00")
 const typed = (name: string) => ({ name, email: `${name.toLowerCase()}@client.test` })
 const refOf = ({ booking, key }: Booked) => ({ bookingId: booking.id, key: key! })
 
-/** A class of two seats on Tuesday at ten, with a waitlist. */
+/** A group event of two seats on Tuesday at ten, with a waitlist. */
 async function open(
   input: Partial<NewEvent> = {},
   options: Parameters<typeof setup>[0] = {},
@@ -471,8 +471,8 @@ describe("a place that's held until a moment ago", () => {
   })
 })
 
-describe("the waitlist of a class that's booked as a whole, while its dates go by", () => {
-  /** A class of one seat on three Tuesdays, which people can still get into after its first date. */
+describe("the waitlist of a series that's booked as a whole, while its dates go by", () => {
+  /** A series of one seat on three Tuesdays, which people can still get into after its first date. */
   const underWay = {
     recurrence: "FREQ=WEEKLY;COUNT=3",
     bookedAsWhole: true,
@@ -481,7 +481,7 @@ describe("the waitlist of a class that's booked as a whole, while its dates go b
   }
   const held = { ...underWay, waitlist: { mustConfirm: true, confirmWithin: 24 * 60 } }
 
-  async function openClass(input: Partial<NewEvent>) {
+  async function openSeries(input: Partial<NewEvent>) {
     const opened = await open(input)
     const { test, maya } = opened
     const seriesId = opened.seriesId!
@@ -490,7 +490,7 @@ describe("the waitlist of a class that's booked as a whole, while its dates go b
       ...opened,
       seriesId,
       join,
-      /** What someone has in the class, and on each date. */
+      /** What someone has in the series, and on each date. */
       all: async (booked: Booked) => {
         const { booking, events } = await test.api.getBooking(refOf(booked), guest)
         return [booking.status, ...events.map(({ status }) => status)]
@@ -501,7 +501,7 @@ describe("the waitlist of a class that's booked as a whole, while its dates go b
 
   /** Someone has a place held for them from the evening before the first date until the evening after it. */
   async function holdAcrossStart(input: Partial<NewEvent> = {}) {
-    const opened = await openClass({ ...held, ...input })
+    const opened = await openSeries({ ...held, ...input })
     const [ann, bo, cat] = [await opened.join("Ann"), await opened.join("Bo"), await opened.join("Cat")]
     await opened.test.goTo(at("2027-01-04T20:00"))
     await opened.leave(ann)
@@ -539,9 +539,9 @@ describe("the waitlist of a class that's booked as a whole, while its dates go b
   })
 
   it("lets a host turn someone down after a date they asked for has started", async () => {
-    const { test, maya, seriesId, join, all, decide } = await openClass({ ...underWay, requiresConfirmation: true })
+    const { test, maya, seriesId, join, all, decide } = await openSeries({ ...underWay, requiresConfirmation: true })
     const ann = await join("Ann")
-    // The class moves to an evening earlier, and the time to answer stays as it was.
+    // The series moves to an evening earlier, and the time to answer stays as it was.
     await test.api.updateSeries({ seriesId, startTime: at("2027-01-04T20:00") }, maya)
     await test.goTo(at("2027-01-04T22:00"))
     expect(await all(ann)).toEqual(["pending", "pending", "pending", "pending"])
@@ -571,7 +571,7 @@ describe("the waitlist of a class that's booked as a whole, while its dates go b
 describe("someone who was invited and waits for a place", () => {
   it.each([
     ["an event", {}],
-    ["a class as a whole", { recurrence: "FREQ=WEEKLY;COUNT=3", bookedAsWhole: true }]
+    ["a series as a whole", { recurrence: "FREQ=WEEKLY;COUNT=3", bookedAsWhole: true }]
   ])("keeps waiting for %s when they say yes again, with something else to say", async (_, kind) => {
     const { test, maya, eventId, seriesId } = await open({ capacity: 1, ...kind })
     const isWhole = "bookedAsWhole" in kind
@@ -681,8 +681,8 @@ describe("what people on a waitlist can see", () => {
   })
 
   it("is their own booking, also for someone who isn't in the organization, until they're taken off", async () => {
-    for (const kind of ["event", "class by the date", "class as a whole"]) {
-      const bookedAsWhole = kind === "class as a whole"
+    for (const kind of ["event", "series by the date", "series as a whole"]) {
+      const bookedAsWhole = kind === "series as a whole"
       const { test, eventId, seriesId } = await open({
         capacity: 1,
         ...(kind === "event" ? {} : { recurrence: "FREQ=WEEKLY;COUNT=2", bookedAsWhole })
@@ -733,11 +733,11 @@ describe("what people on a waitlist can see", () => {
 describe("a waitlist that closed a moment ago", () => {
   const justClosed = new Date(ten.getTime() - hour + 1000)
 
-  it.each(["event", "class by the date", "class as a whole", "last date of a class"])(
+  it.each(["event", "series by the date", "series as a whole", "last date of a series"])(
     "tells people once when the %s is cancelled before its timer ran",
     async (kind) => {
       const isEvent = kind === "event"
-      const bookedAsWhole = kind === "class as a whole" || kind === "last date of a class"
+      const bookedAsWhole = kind === "series as a whole" || kind === "last date of a series"
       const { test, maya, eventId, seriesId } = await open({
         capacity: 1,
         waitlist: { closeBefore: 60 },
@@ -750,18 +750,18 @@ describe("a waitlist that closed a moment ago", () => {
         )
       await book("Ann")
       const { booking } = await book("Ben")
-      if (kind === "last date of a class") {
+      if (kind === "last date of a series") {
         const { events } = await test.api.listEvents({ seriesId: seriesId! }, maya)
         await test.api.cancelEvent({ eventId: events[1]!.id }, maya)
       }
       await test.forget()
       vi.setSystemTime(justClosed)
-      await (isEvent || kind === "last date of a class"
+      await (isEvent || kind === "last date of a series"
         ? test.api.cancelEvent({ eventId }, maya)
         : test.api.cancelSeries({ seriesId: seriesId! }, maya))
       const about = (await test.sent()).filter(({ data }) => JSON.stringify(data).includes(booking.id))
       expect(about.map(({ type }) => type)).toEqual([
-        isEvent || kind === "last date of a class" ? "event.cancelled" : "series.cancelled"
+        isEvent || kind === "last date of a series" ? "event.cancelled" : "series.cancelled"
       ])
       const own = await test.api.getBooking({ bookingId: booking.id }, maya)
       expect(own.events[0]).toMatchObject({ status: "cancelled", endedBy: { type: "user", rule: null } })
@@ -769,12 +769,12 @@ describe("a waitlist that closed a moment ago", () => {
   )
 })
 
-describe.each(["by the date", "as a whole"])("the waitlist of a class booked %s, on Cloudflare D1", (kind) => {
+describe.each(["by the date", "as a whole"])("the waitlist of a series booked %s, on Cloudflare D1", (kind) => {
   it("takes few enough queries for one request, with 52 dates and 40 people waiting", { timeout: 60_000 }, async () => {
     const most: Record<string, number> = {}
     let isBusy = false
     const note = (name: string, queries: number) => {
-      // When someone else changes the class meanwhile, it's worked out again, and that counts too.
+      // When someone else changes the series meanwhile, it's worked out again, and that counts too.
       most[name] = Math.max(most[name] ?? 0, isBusy ? queries / 2 : queries)
     }
     let lap = () => 0

@@ -66,10 +66,10 @@ describe("a rule", () => {
   })
 
   it("stops at a day, or after as many as were asked for", () => {
-    const class_ = { recurrence: "FREQ=WEEKLY", startTime: "2027-01-12T18:00", timeZone: london, excludedDates: null }
-    expect(plannedDates(class_, { to: "2027-01-26", most: 100 })).toHaveLength(3)
-    expect(plannedDates(class_, { to: "2030-01-01", most: 7 })).toHaveLength(7)
-    expect(plannedDates(class_, { to: "2027-01-11", most: 7 })).toEqual([])
+    const weekly_ = { recurrence: "FREQ=WEEKLY", startTime: "2027-01-12T18:00", timeZone: london, excludedDates: null }
+    expect(plannedDates(weekly_, { to: "2027-01-26", most: 100 })).toHaveLength(3)
+    expect(plannedDates(weekly_, { to: "2030-01-01", most: 7 })).toHaveLength(7)
+    expect(plannedDates(weekly_, { to: "2027-01-11", most: 7 })).toEqual([])
   })
 
   it("leaves out days, which count towards a number of dates and not towards how many were asked for", () => {

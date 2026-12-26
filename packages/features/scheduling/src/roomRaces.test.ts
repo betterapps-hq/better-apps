@@ -138,7 +138,7 @@ describe("at the same moment, in one hall", () => {
   )
 
   it(
-    "a class gets its next dates while someone else takes the hall for them",
+    "a series gets its next dates while someone else takes the hall for them",
     repeated(async () => {
       const { test, api, ada, hallA, make, settle } = await openClub()
       const { seriesId } = await make("ann", "2027-01-05T10:00", [hallA], { recurrence: "FREQ=WEEKLY" })

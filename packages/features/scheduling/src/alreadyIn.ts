@@ -58,8 +58,8 @@ function knownBy(
 }
 
 /**
- * Finds out who of some people has a place in each of some events, or was asked to come. Someone with an account is found
- * by that, or by an address that their provider has checked, whatever else their booking says.
+ * Finds out who of some people has a place in each of some events, or was asked to come. Someone with an account is
+ * found by that, or by an address that their provider has checked, whatever else their booking says.
  */
 export async function readAlreadyIn(
   engine: Engine,
@@ -108,23 +108,25 @@ export async function readAlreadyIn(
   }
 }
 
-/** Reads the bookings that some people have in a class that's booked as a whole, by their account and by an address. */
-async function readClassBookings(engine: Engine, seriesId: string, people: readonly Named[]) {
-  const inClass = [
+/**
+ * Reads the bookings that some people have in a series that's booked as a whole, by their account and by an address.
+ */
+async function readSeriesBookings(engine: Engine, seriesId: string, people: readonly Named[]) {
+  const inSeries = [
     { field: "seriesId", value: seriesId },
     { field: "status", operator: "in" as const, value: partOfIt },
     ...notRunOut(engine.now)
   ]
   const [byAccount, { addressOf, bookings }] = await Promise.all([
-    findIn<Typed>(engine.db, bookingModel, "userId", accountsOf(people), inClass, ["id", "userId", "email"]),
-    readByAddress(engine, people, inClass)
+    findIn<Typed>(engine.db, bookingModel, "userId", accountsOf(people), inSeries, ["id", "userId", "email"]),
+    readByAddress(engine, people, inSeries)
   ])
   return { byAccount, addressOf, byAddress: bookings }
 }
 
-/** Finds out who of some people is in a class that's booked as a whole, waits to be let in, or was invited to it. */
-export async function readInClass(engine: Engine, seriesId: string, people: readonly Named[]): Promise<Known> {
-  const { byAccount, addressOf, byAddress } = await readClassBookings(engine, seriesId, people)
+/** Finds out who of some people is in a series that's booked as a whole, waits to be let in, or was invited to it. */
+export async function readInSeries(engine: Engine, seriesId: string, people: readonly Named[]): Promise<Known> {
+  const { byAccount, addressOf, byAddress } = await readSeriesBookings(engine, seriesId, people)
   return knownBy(
     addressOf,
     byAccount.map(({ userId }) => userId),
@@ -132,16 +134,18 @@ export async function readInClass(engine: Engine, seriesId: string, people: read
   )
 }
 
-/** The booking that someone with an account has in a class that's booked as a whole, or `null`. */
-export async function findInClass(engine: Engine, seriesId: string, userId: string | null): Promise<string | null> {
+/** The booking that someone with an account has in a series that's booked as a whole, or `null`. */
+export async function findInSeries(engine: Engine, seriesId: string, userId: string | null): Promise<string | null> {
   if (userId === null) {
     return null
   }
-  const { byAccount, byAddress } = await readClassBookings(engine, seriesId, [{ userId, email: null }])
+  const { byAccount, byAddress } = await readSeriesBookings(engine, seriesId, [{ userId, email: null }])
   return [...byAccount, ...byAddress][0]?.id ?? null
 }
 
-/** Finds out which of some people are the same person, by their account or an address that their provider has checked. */
+/**
+ * Finds out which of some people are the same person, by their account or an address that their provider has checked.
+ */
 export async function readSamePeople(
   { identity }: Engine,
   people: readonly Named[]

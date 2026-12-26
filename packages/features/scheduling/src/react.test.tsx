@@ -432,9 +432,9 @@ describe("lists", () => {
   })
 })
 
-describe("a class", () => {
+describe("a group event", () => {
   const maya = "maya"
-  const openClass = async (settings: object = {}) => {
+  const openGroupEvent = async (settings: object = {}) => {
     const test = setup()
     const input = { title: "Beginner epee", startTime: ten, durationMinutes: 60, isPublic: true, ...settings }
     const { event } = await test.api.createEvent(input, test.as(maya))
@@ -462,7 +462,7 @@ describe("a class", () => {
   })
 
   it("isn't booked for a time that changed since the page was loaded", async () => {
-    const { test, eventId } = await openClass()
+    const { test, eventId } = await openGroupEvent()
     const { result } = await page(test).show(() => hooks.useEvent(eventId))
     await test.api.updateEvent({ eventId, startTime: eleven }, test.as(maya))
     await act(async () => expect(await result.current.book({ ...visitor })).toBeNull())
@@ -471,7 +471,7 @@ describe("a class", () => {
   })
 
   it("asks a long list of people in groups, and says who's coming and who came", async () => {
-    const { test, eventId } = await openClass()
+    const { test, eventId } = await openGroupEvent()
     const { show, asked } = page(test, maya)
     const event = await show(() => hooks.useEvent(eventId))
     const list = await show((filter: { status?: "invited" }) => hooks.useAttendees({ eventId }, filter), {})
@@ -507,7 +507,7 @@ describe("a class", () => {
   })
 
   it("stops at the first group of invitations that's refused, and says why", async () => {
-    const { test, eventId } = await openClass({ capacity: 2 })
+    const { test, eventId } = await openGroupEvent({ capacity: 2 })
     const { result } = await page(test, "sam").show(() => hooks.useEvent(eventId))
     await act(async () => expect(await result.current.invite({ people: [{ email: "p@client.test" }] })).toBeNull())
     expect(result.current.writeError).toMatchObject({ code: "FORBIDDEN" })
@@ -521,7 +521,7 @@ describe("a class", () => {
   })
 
   it("takes the answer of someone who was invited, from the link they got", async () => {
-    const { test, eventId } = await openClass({ capacity: 2 })
+    const { test, eventId } = await openGroupEvent({ capacity: 2 })
     const { bookings } = await test.api.invite({ eventId, people: [{ email: "ann@client.test" }] }, test.as(maya))
     const bookingId = bookings[0]!.id
     const { keys } = await test.api.getBookingKeys({ bookingIds: [bookingId] })
@@ -537,7 +537,7 @@ describe("a class", () => {
   })
 })
 
-describe("a class that repeats", () => {
+describe("a series", () => {
   const openSeries = async (settings: object = {}) => {
     const test = setup()
     const { seriesId } = await test.api.createEvent(
@@ -555,7 +555,7 @@ describe("a class that repeats", () => {
     return { test, seriesId: seriesId! }
   }
 
-  it("shows the class, and signs someone up for all of it once", async () => {
+  it("shows the series, and signs someone up for all of it once", async () => {
     const { test, seriesId } = await openSeries({ capacity: 5 })
     const { show, asked } = page(test, "sam")
     const view = await show(() => ({ ...hooks.useSeries(seriesId), dates: hooks.useEvents({ seriesId }) }))
@@ -636,7 +636,7 @@ describe("a class that repeats", () => {
     expect(asked()).toEqual(["POST /series/:id/invitations"])
   })
 
-  it("shows who's in a class as a whole, adds a long list to it, and takes a no for one date", async () => {
+  it("shows who's in a series as a whole, adds a long list to it, and takes a no for one date", async () => {
     const { test, seriesId } = await openSeries({
       recurrence: "FREQ=DAILY;COUNT=30",
       bookedAsWhole: true,
@@ -710,7 +710,7 @@ describe("a waitlist", () => {
     return { test, eventId: event.id, seriesId: seriesId! }
   }
 
-  it("is joined on the page of a full class, and a place that's held is taken from the booking's own", async () => {
+  it("is joined on the page of a full event, and a place that's held is taken from the booking's own", async () => {
     const { test, eventId } = await open({ waitlist: { mustConfirm: true } })
     const ann = await test.api.book({ eventId, ...visitor }, guest)
     const { show, asked } = page(test, "sam")
@@ -735,7 +735,7 @@ describe("a waitlist", () => {
     expect(own.result.current).toMatchObject({ booking: { status: "confirmed" }, viewer: { mustAnswer: false } })
   })
 
-  it("lets a host give someone in the list a place, also when the class is full", async () => {
+  it("lets a host give someone in the list a place, also when the event is full", async () => {
     const { test, eventId } = await open()
     await test.api.book({ eventId }, test.as("theo"))
     const { booking } = await test.api.book({ eventId, waitlist: true }, test.as("sam"))
@@ -754,7 +754,7 @@ describe("a waitlist", () => {
     expect(result.current.counts?.status).toMatchObject({ confirmed: 2, waitlisted: 0 })
   })
 
-  it("lets a host promote someone for one date of a class, or for all that they wait for", async () => {
+  it("lets a host promote someone for one date of a series, or for all that they wait for", async () => {
     const { test, seriesId } = await open({ recurrence: "FREQ=WEEKLY;COUNT=3" })
     await test.api.book({ seriesId }, test.as("theo"))
     const { booking } = await test.api.book({ seriesId, waitlist: true }, test.as("sam"))
@@ -767,7 +767,7 @@ describe("a waitlist", () => {
     expect(statuses()).toEqual(["confirmed", "confirmed", "confirmed"])
   })
 
-  it("is one for a class that's booked as a whole", async () => {
+  it("is one for a series that's booked as a whole", async () => {
     const { test, seriesId } = await open({ recurrence: "FREQ=WEEKLY;COUNT=3", bookedAsWhole: true })
     await test.api.book({ seriesId }, test.as("theo"))
     const sam = await page(test, "sam").show(() => hooks.useSeries(seriesId))

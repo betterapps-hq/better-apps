@@ -19,7 +19,7 @@ import {
   type SeriesHostRow,
   type SeriesRow
 } from "./schema.js"
-import { classWaitlistCloses, isOnWaitlist, isWaitlistClosed, ruleThatEnded, waitlistCloses } from "./waitlistTime.js"
+import { seriesWaitlistCloses, isOnWaitlist, isWaitlistClosed, ruleThatEnded, waitlistCloses } from "./waitlistTime.js"
 
 /** Someone's place in an event, with their booking. */
 export type Placed = { place: AttendeeRow; booking: BookingRow }
@@ -49,7 +49,7 @@ export type LoadedSeries = {
   hostIds: string[]
   /** What the dates that are added to it use. */
   resourceIds: string[]
-  /** Who's in the class, when it's booked as a whole. By the date, each date has its own. */
+  /** Who's in the series, when it's booked as a whole. By the date, each date has its own. */
   crowd: Crowd | null
 }
 
@@ -97,19 +97,21 @@ export const isBooked = (loaded: LoadedEvent): loaded is BookedEvent => loaded.p
 /** The same event for someone else in it. */
 export const as = (loaded: LoadedEvent, { place, booking }: Placed): BookedEvent => ({ ...loaded, place, booking })
 
-/** Whether someone has a place, or one that a host or they themselves still have to confirm. Each of them takes a seat. */
+/**
+ * Whether someone has a place, or one that a host or they themselves still have to confirm. Each of them takes a seat.
+ */
 export const isIn = ({ status }: Pick<AttendeeRow, "status">): boolean =>
   status === "confirmed" || status === "pending" || status === "offered"
 
-/** Whether a booking is for a class as a whole, and not for some dates. */
+/** Whether a booking is for a series as a whole, and not for some dates. */
 export const isWhole = ({ seriesId }: Pick<BookingRow, "seriesId">): boolean => seriesId !== null
 
-/** The class that a booking is for as a whole, or `null` when it's for some dates. */
-export const classOf = ({ booking, events }: Pick<LoadedBooking, "booking" | "events">): LoadedSeries | null =>
+/** The series that a booking is for as a whole, or `null` when it's for some dates. */
+export const wholeSeriesOf = ({ booking, events }: Pick<LoadedBooking, "booking" | "events">): LoadedSeries | null =>
   isWhole(booking) ? (events[0]?.series ?? null) : null
 
 /**
- * Whether what happens to someone's place in a class as a whole goes for a date too: one that's ahead, and one that a
+ * Whether what happens to someone's place in a series as a whole goes for a date too: one that's ahead, and one that a
  * host cancelled, since that can come back. A date that started stays as it was.
  */
 export const isLeft = ({ status, startTime }: Pick<EventRow, "status" | "startTime">, now: Date): boolean =>
@@ -131,7 +133,7 @@ export const partOfIt = [
 export const isPartOfIt = ({ status }: { status: AttendeeRow["status"] | null }): boolean =>
   partOfIt.some((one) => one === status)
 
-/** Whether an event is a date of a class that's booked as a whole, so nobody has a place in only this one. */
+/** Whether an event is a date of a series that's booked as a whole, so nobody has a place in only this one. */
 export const isInWhole = ({ series }: Pick<LoadedEvent, "series">): boolean => series?.series.bookedAsWhole === true
 
 /** Whether a host made an event for people to sign up for, and not somebody who booked a time. */
@@ -184,9 +186,9 @@ type InEvent = {
 }
 
 /**
- * Which rule ended someone's place, also before anything saved that. When an event was cancelled, that's what its people
- * hear. A request is over when its event ended for that too, also for a yes from a moment before the end that comes
- * second.
+ * Which rule ended someone's place, also before anything saved that. When an event was cancelled, that's what its
+ * people hear. A request is over when its event ended for that too, also for a yes from a moment before the end that
+ * comes second.
  */
 export function ruleFor(place: Pick<AttendeeRow, "status" | "answerBy">, date: InEvent, now: Date): EndingRule | null {
   const { event, series } = date
@@ -210,10 +212,10 @@ export function endIfRunOut(place: AttendeeRow, date: InEvent, now: Date): Loade
   return rule && (status as LoadedEvent["ranOut"])
 }
 
-/** The same for what someone has in a class as a whole. Their rows run out at the same moment. */
+/** The same for what someone has in a series as a whole. Their rows run out at the same moment. */
 export function withoutRunOut(booking: BookingRow, series: SeriesRow | null, now: Date): BookingRow {
   const isOver = series?.status === "cancelled" && booking.status !== "pending"
-  const rule = isOver ? null : ruleThatEnded(booking, series && classWaitlistCloses(series), now)
+  const rule = isOver ? null : ruleThatEnded(booking, series && seriesWaitlistCloses(series), now)
   return rule ? Object.assign(booking, endedByRule(rule)) : booking
 }
 
@@ -225,7 +227,7 @@ export const forgetOldTime = {
   attended: null
 } as const satisfies Partial<AttendeeRow>
 
-/** Shows a place in a big class that moved as it will be, when the change hasn't reached that person yet. */
+/** Shows a place in a big event that moved as it will be, when the change hasn't reached that person yet. */
 export function forgetIfBehind(
   place: AttendeeRow,
   { startTime, endTime }: Pick<EventRow, "startTime" | "endTime">
@@ -249,7 +251,7 @@ const isAttendee: Where = { field: "role", value: "attendee" }
 /** How many rows there are of people with each status, before it's known whether a waitlist closed. */
 type Counted = Pick<Crowd, "coming" | "taken" | "offered" | "waiting">
 
-/** What an event or a class has, out of the rows that were counted. Once its waitlist closed, nobody is waiting. */
+/** What an event or a series has, out of the rows that were counted. Once its waitlist closed, nobody is waiting. */
 export function crowdOf({ config, now }: Reader, counted: Counted, closes: Date | null): Crowd {
   const { offered, waiting, taken } = counted
   const most = config.limits.peoplePerEvent
@@ -380,7 +382,7 @@ export async function readSeriesHosts(
 
 /**
  * Loads some series by their ids, in any order. Their rows come first, whose number says which change came last, as in
- * `loadEvent`. So a change that goes by their hosts, their resources, or who's in a class as a whole is refused when
+ * `loadEvent`. So a change that goes by their hosts, their resources, or who's in a series as a whole is refused when
  * another one landed in between.
  */
 export async function loadSeries(reader: Reader, seriesIds: readonly string[]): Promise<LoadedSeries[]> {
@@ -401,7 +403,7 @@ export async function loadSeries(reader: Reader, seriesIds: readonly string[]): 
     series,
     hostIds: hostsOf(series.id),
     resourceIds: resourceIdsOf(series.id),
-    crowd: series.bookedAsWhole ? crowdOf(reader, counted(series.id), classWaitlistCloses(series)) : null
+    crowd: series.bookedAsWhole ? crowdOf(reader, counted(series.id), seriesWaitlistCloses(series)) : null
   }))
 }
 
@@ -419,11 +421,11 @@ async function loadFrames(
     reader,
     unique(events.map(({ seriesId }) => seriesId).filter(isPresent)).filter((id) => !isKnown(id))
   )
-  // In a class as a whole, a date that's left has the people of the class.
+  // In a series as a whole, a date that's left has the people of the series.
   const crowdIn = (event: EventRow, series: LoadedSeries | null) =>
     isLeft(event, reader.now) && series?.crowd ? series.crowd : null
   const readCrowds = async () => {
-    // Counting the people on many dates of a large class takes longer than finding out that nobody has to.
+    // Counting the people on many dates of a large series takes longer than finding out that nobody has to.
     const all = events.length > 1 ? [...known, ...(await readingSeries)] : known
     const seriesOf = new Map(all.map((one) => [one.series.id, one]))
     const ids = events
@@ -462,11 +464,11 @@ function placeIn(frame: Frame, maker: Placed | null, own: Placed | null, now: Da
 /** Something that people wait for, and the number that one of them has. */
 type Waiting = { id: string; waitNumber: number }
 
-/** Counts who joined the waitlist of some events or classes before some numbers. Nobody asks for one that closed. */
+/** Counts who joined the waitlist of some events or series before some numbers. Nobody asks for one that closed. */
 export async function countAhead(
   { db }: Pick<Reader, "db">,
   waiting: readonly Waiting[],
-  what: "event" | "class"
+  what: "event" | "series"
 ): Promise<(one: Waiting) => number> {
   const isEvent = what === "event"
   const [model, field] = isEvent ? [attendeeModel, "eventId"] : [bookingModel, "seriesId"]
@@ -489,7 +491,7 @@ export async function countAhead(
   return ({ id, waitNumber }) => (byId.get(id) ?? []).filter((row) => row.waitNumber < waitNumber).length
 }
 
-/** Works out how many people are ahead of each place that waits for its event or its class. */
+/** Works out how many people are ahead of each place that waits for its event or its series. */
 async function addAhead(reader: Reader, all: readonly LoadedEvent[]): Promise<void> {
   const waiting = all.flatMap((loaded) => {
     const { place, booking, event, series } = loaded
@@ -499,9 +501,9 @@ async function addAhead(reader: Reader, all: readonly LoadedEvent[]): Promise<vo
       : []
   })
   await Promise.all(
-    [true, false].map(async (isWholeClass) => {
-      const some = waiting.filter(({ isWhole }) => isWhole === isWholeClass)
-      const aheadOf = some.length > 0 ? await countAhead(reader, some, isWholeClass ? "class" : "event") : () => 0
+    [true, false].map(async (isWholeSeries) => {
+      const some = waiting.filter(({ isWhole }) => isWhole === isWholeSeries)
+      const aheadOf = some.length > 0 ? await countAhead(reader, some, isWholeSeries ? "series" : "event") : () => 0
       some.forEach((one) => {
         one.loaded.ahead = aheadOf(one)
       })
@@ -512,7 +514,9 @@ async function addAhead(reader: Reader, all: readonly LoadedEvent[]): Promise<vo
 /** Reads the places in some events that they're opened for, such as the caller's own. */
 export type ReadOwn = (events: readonly Pick<EventRow, "id" | "orgId" | "startTime">[]) => Promise<AttendeeRow[]>
 
-/** Loads some events, in the same order. `known` is the series that all of them are dates of, when that was just read. */
+/**
+ * Loads some events, in the same order. `known` is the series that all of them are dates of, when that was just read.
+ */
 export async function loadAround(
   reader: Reader,
   events: readonly EventRow[],
@@ -551,7 +555,9 @@ export async function loadEvent(reader: Reader, eventId: string, readOwn?: ReadO
   return loaded ?? null
 }
 
-/** Adds the booking of each of some places, in the same order. `series` is the class they're all in, booked as a whole. */
+/**
+ * Adds the booking of each of some places, in the same order. `series` is the series they're all in, booked as a whole.
+ */
 export async function withBookings(
   { db, now }: Pick<Reader, "db" | "now">,
   places: readonly AttendeeRow[],
@@ -663,9 +669,9 @@ async function readInvitations({ db }: Reader, bookings: readonly BookingRow[]):
 }
 
 /**
- * Loads some bookings, in as many queries as for one. Who's in an event is read after it, as in `loadEvent`. In a class
- * as a whole it's the number of the class that says which change came last, so everything else is read after that.
- * `known` is the class that all of them are in, when it was read already.
+ * Loads some bookings, in as many queries as for one. Who's in an event is read after it, as in `loadEvent`. In a
+ * series as a whole it's the number of the series that says which change came last, so everything else is read after
+ * that. `known` is the series that all of them are in, when it was read already.
  */
 export async function loadBookings(
   reader: Reader,
@@ -679,26 +685,26 @@ export async function loadBookings(
       findIn<Pick<AttendeeRow, "eventId">>(db, attendeeModel, "bookingId", bookingIds, [], ["eventId"])
     ])
   const first = await read()
-  const classes = known
+  const allSeries = known
     ? [known]
     : await loadSeries(reader, unique(first[0].map(({ seriesId }) => seriesId).filter(isPresent)))
-  const [bookings, places] = known !== null || classes.length === 0 ? first : await read()
+  const [bookings, places] = known !== null || allSeries.length === 0 ? first : await read()
   const events = await findIn<EventRow>(db, eventModel, "id", places.map(({ eventId }) => eventId).filter(isPresent))
   const readRows = async () => findIn<AttendeeRow>(db, attendeeModel, "bookingId", bookingIds)
   const loaded = new Map(
-    (await joinPlaces(reader, { bookings, events, classes }, readRows)).map((own) => [own.booking.id, own])
+    (await joinPlaces(reader, { bookings, events, allSeries }, readRows)).map((own) => [own.booking.id, own])
   )
   return unique(bookingIds).flatMap((id) => loaded.get(id) ?? [])
 }
 
 /**
  * Loads what someone can do with some places goes by: the event with its hosts, and nothing of who else is in it.
- * `classes` are the series that the events are dates of.
+ * `allSeries` are the series that the events are dates of.
  */
 export async function loadLightly(
   reader: Reader,
   places: readonly AttendeeRow[],
-  classes: readonly LoadedSeries[]
+  allSeries: readonly LoadedSeries[]
 ): Promise<BookedEvent[]> {
   const { db, now } = reader
   const [bookings, events] = await Promise.all([
@@ -706,7 +712,7 @@ export async function loadLightly(
     findIn<EventRow>(db, eventModel, "id", places.map(({ eventId }) => eventId).filter(isPresent))
   ])
   const hosted = new Map((await loadHosts(reader, events)).map((one) => [one.event.id, one]))
-  const seriesOf = new Map(classes.map((one) => [one.series.id, one]))
+  const seriesOf = new Map(allSeries.map((one) => [one.series.id, one]))
   const byId = new Map(
     bookings.map((one) => [one.id, withoutRunOut(one, seriesOf.get(one.seriesId ?? "")?.series ?? null, now)])
   )
@@ -734,7 +740,7 @@ const summary = ["id", "bookingId", "eventId", "startTime", "status", "requestId
 type Summary = Pick<AttendeeRow, (typeof summary)[number]>
 
 /**
- * Works out what someone has on the dates that a list leaves out. In a class as a whole it's their booking that says
+ * Works out what someone has on the dates that a list leaves out. In a series as a whole it's their booking that says
  * it, so these don't count there.
  */
 async function readLeftOut({ db, now }: Reader, rows: readonly Summary[]): Promise<(DateLeftOut & Summary)[]> {
@@ -833,12 +839,12 @@ async function joinPlaces(
   {
     bookings,
     events,
-    classes = []
-  }: { bookings: readonly BookingRow[]; events: readonly EventRow[]; classes?: readonly LoadedSeries[] },
+    allSeries = []
+  }: { bookings: readonly BookingRow[]; events: readonly EventRow[]; allSeries?: readonly LoadedSeries[] },
   readRows: () => Promise<AttendeeRow[]>
 ): Promise<LoadedBooking[]> {
   const [frames, rows, comments] = await Promise.all([
-    loadFrames(reader, events, classes),
+    loadFrames(reader, events, allSeries),
     readRows(),
     readInvitations(reader, bookings)
   ])
@@ -851,10 +857,10 @@ async function joinPlaces(
     const same = rows.find(({ id }) => id === maker?.place.id)
     return maker ? { place: same ?? maker.place, booking: (same && bookingOf(same)) ?? maker.booking } : null
   }
-  const classOfBooking = ({ seriesId }: BookingRow) =>
+  const seriesOfBooking = ({ seriesId }: BookingRow) =>
     [...frames.values()].find(({ series }) => series !== null && series.series.id === seriesId)?.series?.series ?? null
   const loaded = bookings.map((booking) => ({
-    booking: withoutRunOut(booking, classOfBooking(booking), reader.now),
+    booking: withoutRunOut(booking, seriesOfBooking(booking), reader.now),
     invitationComment: comments.get(booking.id) ?? null,
     events: rows
       .filter(({ bookingId }) => bookingId === booking.id)
@@ -919,7 +925,7 @@ export async function readDirectory(
   return directory
 }
 
-/** Everyone that some events name, and that the classes name that they're dates of. */
+/** Everyone that some events name, and that the series name that they're dates of. */
 export function peopleIn(events: readonly LoadedEvent[]): (string | null)[] {
   return events.flatMap(({ event, series, hosts, place: own, booking, maker }) => [
     ...hosts.map(({ userId }) => userId),

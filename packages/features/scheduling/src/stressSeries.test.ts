@@ -1,4 +1,4 @@
-// Random series: classes that are moved, changed, ended sooner or later and cancelled, all of them or one date alone,
+// Random series that are moved, changed, ended sooner or later and cancelled, all of them or one date alone,
 // while people sign up and leave. Everything is checked against a second calculation that shares no code with this one.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { colleagues, everyDay, guest, setup, stopTheClock, type TestApp } from "../test/app.js"

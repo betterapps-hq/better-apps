@@ -21,7 +21,7 @@ import type { Parsed } from "./inputs.js"
 import { hostsIn, isMovedAlone, partOfIt, readDirectory, type HostedEvent, type LoadedEvent } from "./load.js"
 import { addDays, asPicked, dateAt, daysAfter, localTimeAt, minute, momentOfLocal } from "./localTime.js"
 import { aboutSeries } from "./messages.js"
-import { isWaitingForTime, refuse, refuseClassSettings } from "./notice.js"
+import { isWaitingForTime, refuse, refuseSeriesSettings } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { addHost, clearRequest, giveTurnsFor, hostIds, occupyHosts, takeOffHosts, takeTurnsBack } from "./places.js"
 import type { Overlap } from "./records.js"
@@ -106,7 +106,9 @@ const isSamePeople = (one: readonly string[], other: readonly string[]) => isSam
 const plannedDay = ({ originalStartTime, startTime, timeZone, changedAlone }: EventRow, series: SeriesRow) =>
   dateAt((originalStartTime ?? startTime).getTime(), changedAlone.includes("timeZone") ? series.timeZone : timeZone)
 
-/** Works out how far a series moves, by the new start of the first date that isn't moved alone. `null` when it stays. */
+/**
+ * Works out how far a series moves, by the new start of the first date that isn't moved alone. `null` when it stays.
+ */
 function readShift(
   { now }: Engine,
   series: SeriesRow,
@@ -379,7 +381,7 @@ export async function updateSeries(
       ])
     }
     if (series.bookedAsWhole && fromEventId !== undefined) {
-      refuseClassSettings(input)
+      refuseSeriesSettings(input)
     }
     const reached = await readReached(engine, series, fromEventId)
     const { dates, ahead } = reached
@@ -477,7 +479,7 @@ export async function updateSeries(
     setSeriesTimer(draft, series)
     const waitedFor = changes.filter(({ isWaitedFor }) => isWaitedFor).map(({ date }) => date.event.id)
     if (series.bookedAsWhole) {
-      draft.waitedFor.classes.set(series.id, loaded)
+      draft.waitedFor.series.set(series.id, loaded)
     } else if (waitedFor.length > 0) {
       send(draft, "waitlist.continue", { eventIds: waitedFor }, { isInternal: true })
     }

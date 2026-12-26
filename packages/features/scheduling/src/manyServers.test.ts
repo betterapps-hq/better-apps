@@ -44,7 +44,7 @@ async function openClub() {
 }
 
 describe("on many servers", () => {
-  it("everyone gets into a class who fits", async () => {
+  it("everyone gets into a group event who fits", async () => {
     const { test, api } = await openClub()
     const { event } = await api.createEvent(
       { title: "Epee", startTime: ten, durationMinutes: 60, isPublic: true, capacity: 12 },

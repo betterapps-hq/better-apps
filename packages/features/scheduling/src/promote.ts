@@ -6,8 +6,8 @@ import type { Config } from "./config.js"
 import { engineOf, requireActor, type Context, type Engine } from "./engine.js"
 import { forbid } from "./errors.js"
 import type { Parsed } from "./inputs.js"
-import { classOf, freeOf, isPartOfIt, type BookedEvent, type Crowd, type LoadedSeries } from "./load.js"
-import { cancelledClass, full, refuse, type Refusal } from "./notice.js"
+import { wholeSeriesOf, freeOf, isPartOfIt, type BookedEvent, type Crowd, type LoadedSeries } from "./load.js"
+import { cancelledSeries, full, refuse, type Refusal } from "./notice.js"
 import type { BookingStatus } from "./records.js"
 import { givePlaces, giveMember } from "./waitlist.js"
 import { isOnWaitlist } from "./waitlistTime.js"
@@ -35,11 +35,11 @@ function whyNotPromote({ status, ranOut, crowd }: Waiting): Refusal | null {
   return status === "waitlisted" && crowd && freeOf(crowd, crowd.most) === 0 ? full : null
 }
 
-/** Gives them their place in a class that's booked as a whole. Someone who has it already keeps it. */
-function promoteInClass(draft: Draft, opened: OpenBooking, loaded: LoadedSeries): void {
+/** Gives them their place in a series that's booked as a whole. Someone who has it already keeps it. */
+function promoteInSeries(draft: Draft, opened: OpenBooking, loaded: LoadedSeries): void {
   const { booking, events, directory } = opened
   if (loaded.series.status === "cancelled" && isPartOfIt(booking)) {
-    refuse(cancelledClass)
+    refuse(cancelledSeries)
   }
   if (booking.status === "confirmed") {
     return
@@ -71,9 +71,9 @@ export async function promoteBooking(
     allow: (opened) => requireStaffIn(engine, standingsFor(opened).some(isStaff)),
     by: () => byStaff(engine),
     work: (draft, opened) => {
-      const inClass = classOf(opened)
-      if (inClass) {
-        promoteInClass(draft, opened, inClass)
+      const inSeries = wholeSeriesOf(opened)
+      if (inSeries) {
+        promoteInSeries(draft, opened, inSeries)
         return
       }
       const theirs = opened.events.filter((_, index) => isStaff(opened.standings[index]!))
@@ -105,10 +105,10 @@ export async function promoteBookingEvent(
     by: () => byStaff(engine),
     work: (draft, opened, { eventId }) => {
       const { loaded } = dateIn(opened, eventId)
-      if (classOf(opened)) {
+      if (wholeSeriesOf(opened)) {
         refuse({
           code: "CONFLICT",
-          message: "This class is booked as a whole. Give them a place in all of it with `promoteBooking`."
+          message: "This series is booked as a whole. Give them a place in all of it with `promoteBooking`."
         })
       }
       requireOn(loaded)

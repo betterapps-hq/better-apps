@@ -27,7 +27,9 @@ const furthest = 5 * 366 * 24 * 60
 const oneOrMore = <Item extends z.ZodType<string>>(item: Item) =>
   z.union([item.transform((value) => [value]), z.array(item).max(100)])
 const scalar = z.union([z.string().max(1000), z.number(), z.boolean()])
-/** A filter on an app's own data. An `undefined` in one is an error, so a value that's missing never finds everything. */
+/**
+ * A filter on an app's own data. An `undefined` in one is an error, so a value that's missing never finds everything.
+ */
 export const dataFilter = z.record(
   z.string().min(1).max(200),
   z.union([scalar.transform((value) => [value]), z.array(scalar).max(100)])
@@ -419,7 +421,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         allowConflicts
       })
       .refine(({ toEventId, startTime }) => toEventId !== undefined || startTime !== undefined, {
-        message: "Say when with a `startTime`, or which date of a class with its `toEventId`.",
+        message: "Say when with a `startTime`, or which date of a series with its `toEventId`.",
         path: ["startTime"]
       }),
     requestReschedule: z.strictObject({

@@ -1,5 +1,5 @@
-// A class of a whole year that's booked as a whole, with many people in it, on what Cloudflare D1's free plan allows per
-// request.
+// A series of a whole year that's booked as a whole, with many people in it, on what Cloudflare D1's free plan allows
+// per request.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, guest, limitQueries, setup, stopTheClock } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
@@ -68,7 +68,7 @@ async function open({ dates, people }: { dates: number; people: number }) {
   return { test, maya, ref, request, settle }
 }
 
-describe("a class of a whole year that's booked as a whole", () => {
+describe("a series of a whole year that's booked as a whole", () => {
   it("fits everything that people and hosts do in one request each", async () => {
     const { test, maya, ref, request, settle } = await open({ dates: 52, people: 40 })
     const { api } = test

@@ -1,5 +1,5 @@
-// Random classes and times with seats: people sign up, are asked along, answer, move and leave, and hosts change what's
-// planned. Everything is checked against a second calculation that shares no code with the real one.
+// Random group events and times with seats: people sign up, are asked along, answer, move and leave, and hosts change
+// what's planned. Everything is checked against a second calculation that shares no code with the real one.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { colleagues, everyDay, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
@@ -391,8 +391,8 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       settle(joined)
     }
 
-    /** A host puts a class on the calendar, over anything. */
-    const makeClass = async () => {
+    /** A host puts a group event on the calendar, over anything. */
+    const makeGroupEvent = async () => {
       const hosts = random.some(team, 2)
       const start = Math.max(minuteNow + 1, someTime[0])
       const capacity = random.pick([null, 1, 2, 4])
@@ -434,7 +434,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         rooms: resourceIds,
         people: []
       })
-      count("class")
+      count("group event")
     }
 
     const signUp = async (meeting: Meeting) => {
@@ -451,7 +451,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         return
       }
       if (own) {
-        compare(`${about}: keeps their place in a class`, [result.booking.id], [own.bookingId])
+        compare(`${about}: keeps their place in a group event`, [result.booking.id], [own.bookingId])
         own.status = own.status === "invited" ? "confirmed" : own.status
         return
       }
@@ -764,15 +764,15 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     if (action < 34 || (alive.length === 0 && action < 80)) {
       await book()
     } else if (action < 40 || alive.length === 0) {
-      await makeClass()
+      await makeGroupEvent()
     } else if (action < 46) {
       await bringBack()
     } else {
-      const classes = alive.filter(({ typeId }) => typeId === null)
+      const groupEvents = alive.filter(({ typeId }) => typeId === null)
       const [, doIt] = steps.find(([below]) => action < below)!
-      const instead = classes.length > 0 ? signUp : move
+      const instead = groupEvents.length > 0 ? signUp : move
       const what = doIt === signUp ? instead : doIt
-      const which = random.pick(what === signUp ? classes : alive)
+      const which = random.pick(what === signUp ? groupEvents : alive)
       if (process.env["TRACE"]) {
         console.warn(about, what.name, which.id, new Date(now).toISOString(), JSON.stringify(which))
       }
@@ -825,7 +825,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   compare(`seed ${seed}: errors`, test.errors, [])
 }
 
-describe("random classes", () => {
+describe("random group events", () => {
   // `SEEDS=500 FIRST=1000 vp test run src/stressSeats.test.ts` tries others.
   const { first, seeds, tooRare } = seedsFor(40)
 

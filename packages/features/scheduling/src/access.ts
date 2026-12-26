@@ -16,7 +16,7 @@ import {
 } from "./filters.js"
 import {
   askingIn,
-  classOf,
+  wholeSeriesOf,
   isBooked,
   isInWhole,
   isMadeByHost,
@@ -101,8 +101,8 @@ export async function ownPlaces(engine: Engine, orgId: string | undefined, isMem
 
 /**
  * Reads the caller's places in some events that they still have. Without an `orgId`, it's as in a list without one. The
- * places in a very large class follow its events a moment later when it moves. `isForPage` goes by when they start, so it
- * can miss those.
+ * places in a very large series follow its events a moment later when it moves. `isForPage` goes by when they start, so
+ * it can miss those.
  */
 export function ownPlacesIn(
   engine: Engine,
@@ -181,7 +181,7 @@ function hostedRows(userId: string, rows: SeenRows, { orgId, isMine }: { orgId: 
   }
   const hosted = [hostedBy([userId], [inOrgOf(orgId)])]
   // A list of events reads the organization's calendar anyway. So its dates are found there, since a database with few
-  // classes would read every event it has otherwise. Bookings are found by the class, so nobody else's are read.
+  // series would read every event it has otherwise. Bookings are found by the series, so nobody else's are read.
   const dates: Where[] =
     rows === "event"
       ? [inOrg, { field: "seriesId", matches: [hostedSeries] }]
@@ -296,7 +296,9 @@ export async function isStillTheirs(engine: Engine, booking: BookingRow, orgId: 
   )
 }
 
-/** Which of some people nothing counts for any more: a host added them by user id, and they've left the organization. */
+/**
+ * Which of some people nothing counts for any more: a host added them by user id, and they've left the organization.
+ */
 export async function whoLeft(engine: Engine, people: readonly Placed[], orgId: string): Promise<Placed[]> {
   const userIds = people.map(({ booking }) => booking.userId).filter(isPresent)
   const members = await membersAmong(engine, userIds, orgId)
@@ -446,8 +448,8 @@ export function showBookingEvent(
 }
 
 /**
- * Whether something waits for someone's answer: an invitation, a place from the waitlist, or a host who asks for another
- * time.
+ * Whether something waits for someone's answer: an invitation, a place from the waitlist, or a host who asks for
+ * another time.
  */
 export function mustAnswer({ now }: Engine, loaded: BookedEvent, { isBooker }: Pick<Standing, "isBooker">): boolean {
   const { event, hosts, place, booking } = loaded
@@ -500,17 +502,17 @@ export function eventViewer(engine: Engine, { loaded, standing, canBook }: OpenE
 export type OpenBooking = LoadedBooking & {
   standings: Standing[]
   /**
-   * What the caller is to the class, when it's booked as a whole. That counts for what's about the booking, so a
+   * What the caller is to the series, when it's booked as a whole. That counts for what's about the booking, so a
    * stand-in who hosts one of its dates doesn't let people in or take them off.
    */
-  inClass: Standing | null
+  inSeries: Standing | null
   directory: Directory
   hasKey: boolean
 }
 
-/** What the caller is to everything a booking is for: the class as a whole, or each of its dates. */
-export const standingsFor = ({ inClass, standings }: Pick<OpenBooking, "inClass" | "standings">): Standing[] =>
-  inClass ? [inClass] : standings
+/** What the caller is to everything a booking is for: the series as a whole, or each of its dates. */
+export const standingsFor = ({ inSeries, standings }: Pick<OpenBooking, "inSeries" | "standings">): Standing[] =>
+  inSeries ? [inSeries] : standings
 
 /** Works out what the caller is to some series, by their ids. */
 export async function seriesStandings(
@@ -536,25 +538,25 @@ export async function seriesStandings(
   )
 }
 
-/** Adds what the caller is to the class that each of some bookings is for, when that's booked as a whole. */
-export async function withClasses<Opened extends Pick<OpenBooking, "booking" | "events" | "standings">>(
+/** Adds what the caller is to the series that each of some bookings is for, when that's booked as a whole. */
+export async function withSeries<Opened extends Pick<OpenBooking, "booking" | "events" | "standings">>(
   engine: Engine,
   bookings: readonly Opened[],
   directory: Directory
-): Promise<(Opened & Pick<OpenBooking, "inClass">)[]> {
-  const classes = new Map(bookings.map(classOf).flatMap((one) => (one ? [[one.series.id, one]] : [])))
-  const known = await seriesStandings(engine, [...classes.values()], directory)
+): Promise<(Opened & Pick<OpenBooking, "inSeries">)[]> {
+  const allSeries = new Map(bookings.map(wholeSeriesOf).flatMap((one) => (one ? [[one.series.id, one]] : [])))
+  const known = await seriesStandings(engine, [...allSeries.values()], directory)
   return bookings.map((opened) => {
     const [standing] = opened.standings
-    const inClass = known.get(classOf(opened)?.series.id ?? "")
-    return { ...opened, inClass: standing && inClass ? { ...standing, ...inClass } : null }
+    const inSeries = known.get(wholeSeriesOf(opened)?.series.id ?? "")
+    return { ...opened, inSeries: standing && inSeries ? { ...standing, ...inSeries } : null }
   })
 }
 
 /** A booking as the caller sees it. */
 export type ShownBooking = { booking: Booking; events: BookingEvent[]; viewer: Viewer }
 
-/** What the caller can do with a booking of a class as a whole. Its dates only say what's about them. */
+/** What the caller can do with a booking of a series as a whole. Its dates only say what's about them. */
 function memberViewer(engine: Engine, { booking, events }: LoadedBooking, standing: Standing): Viewer {
   const { isHost, isBooker } = standing
   const isStaffHere = isStaff(standing)
@@ -576,15 +578,15 @@ function memberViewer(engine: Engine, { booking, events }: LoadedBooking, standi
 
 export function showBooking(
   engine: Engine,
-  { standings, inClass, directory, ...loaded }: Omit<OpenBooking, "hasKey">
+  { standings, inSeries, directory, ...loaded }: Omit<OpenBooking, "hasKey">
 ): ShownBooking {
   const { booking } = loaded
   const events = loaded.events.map((event, index) => showBookingEvent(engine, event, directory, standings[index]!))
   const record = toBooking(loaded, directory)
-  if (inClass) {
+  if (inSeries) {
     const hosts = (loaded.events[0]?.series?.hostIds ?? []).map((userId) => toHost(directory, userId))
-    const endedBy = isStaff(inClass) ? record.endedBy : showEndedBy(record.endedBy, hosts, true)
-    return { booking: { ...record, endedBy }, events, viewer: memberViewer(engine, loaded, inClass) }
+    const endedBy = isStaff(inSeries) ? record.endedBy : showEndedBy(record.endedBy, hosts, true)
+    return { booking: { ...record, endedBy }, events, viewer: memberViewer(engine, loaded, inSeries) }
   }
   const has = (test: (standing: Standing, index: number) => boolean) => standings.some(test)
   const isBooker = has((standing) => standing.isBooker)
@@ -604,7 +606,9 @@ export function showBooking(
   }
 }
 
-/** Opens a booking for whoever booked it, by their account, their address or its key, its hosts, and who else sees it. */
+/**
+ * Opens a booking for whoever booked it, by their account, their address or its key, its hosts, and who else sees it.
+ */
 export async function openBooking(
   engine: Engine,
   { bookingId, key }: { bookingId: string; key?: string | undefined }
@@ -617,7 +621,7 @@ export async function openBooking(
   }
   const directory = await readDirectory(engine, [...peopleIn(loaded.events), engine.actor?.userId ?? null])
   const standings = await standingsIn(engine, loaded.events, directory, { hasKey })
-  const [opened] = await withClasses(engine, [{ ...loaded, directory, hasKey, standings }], directory)
+  const [opened] = await withSeries(engine, [{ ...loaded, directory, hasKey, standings }], directory)
   return opened!
 }
 

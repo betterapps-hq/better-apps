@@ -127,7 +127,9 @@ type HasPlace = Pick<BookedEvent, "event" | "place">
 /** Whether someone has nothing any more because the whole event was cancelled. */
 const isCalledOffFor = ({ event, place }: HasPlace) => event.status === "cancelled" && isPartOfIt(place)
 
-/** The status, the reason and who ended it of someone's place, which the whole event's counts for while they're in it. */
+/**
+ * The status, the reason and who ended it of someone's place, which the whole event's counts for while they're in it.
+ */
 export function toPlaceStatus({ event, place }: HasPlace): Pick<AttendeeRow, "reason" | "endedBy" | "endedById"> & {
   status: BookingStatus
 } {
@@ -248,7 +250,7 @@ export function toEvent(loaded: LoadedEvent, directory: Directory): ScheduledEve
 const isOpenIn = (loaded: BookedEvent) =>
   isStillOpen(loaded) && (loaded.event.status === "scheduled" || requestIn(loaded.hosts) !== null)
 
-/** What can still be changed about someone's place. In a class as a whole, a date can't be moved or given up. */
+/** What can still be changed about someone's place. In a series as a whole, a date can't be moved or given up. */
 export function toRights(loaded: BookedEvent, asking: Asking): Pick<BookingEvent, "canReschedule" | "canCancel"> {
   const isOpen = isOpenIn(loaded) && !isWhole(loaded.booking)
   return {
@@ -287,9 +289,9 @@ const inOrder: readonly BookingStatus[] = [...partOfIt, "declined", "cancelled"]
 export const firstStatus = (statuses: readonly BookingStatus[]): BookingStatus =>
   inOrder.find((status) => statuses.includes(status)) ?? "cancelled"
 
-type InClass = Pick<LoadedBooking, "booking" | "events">
+type InSeries = Pick<LoadedBooking, "booking" | "events">
 
-/** Whether someone would be in a class, if it weren't cancelled. */
+/** Whether someone would be in a series, if it weren't cancelled. */
 const isCalledOffWith = (series: Pick<SeriesRow, "status"> | undefined, booking: BookingRow) =>
   series?.status === "cancelled" && isPartOfIt(booking)
 
@@ -298,15 +300,15 @@ function statusIn(series: SeriesRow | undefined, booking: BookingRow): BookingSt
   return isCalledOffWith(series, booking) || status === "replaced" || status === null ? "cancelled" : status
 }
 
-/** The status of a booking of a class as a whole. */
-export const statusInClass = ({ booking, events }: InClass): BookingStatus =>
+/** The status of a booking of a series as a whole. */
+export const statusInSeries = ({ booking, events }: InSeries): BookingStatus =>
   statusIn(events[0]?.series?.series, booking)
 
 /**
- * What someone has in a class as a whole. A class that was cancelled leaves its bookings as they are, so it can come
+ * What someone has in a series as a whole. A series that was cancelled leaves its bookings as they are, so it can come
  * back with the same people. They say `cancelled` until then, with why its last date ended.
  */
-function toWholeStatus(loaded: InClass, directory: Directory) {
+function toWholeStatus(loaded: InSeries, directory: Directory) {
   const { booking, events } = loaded
   const { status, requestId, answerBy } = booking
   const cancelled = events
@@ -316,7 +318,7 @@ function toWholeStatus(loaded: InClass, directory: Directory) {
   const isCalledOff = isCalledOffWith(events[0]?.series?.series, booking)
   const { reason, endedBy, endedById } = isCalledOff ? (cancelled[0] ?? booking) : booking
   return {
-    status: statusInClass(loaded),
+    status: statusInSeries(loaded),
     waitlistPosition: !isCalledOff && status === "waitlisted" ? (events[0]?.ahead ?? 0) + 1 : null,
     requestId: !isCalledOff && status === "pending" ? requestId : null,
     answerBy: isCalledOff ? null : answerBy,
@@ -388,7 +390,7 @@ export function toAttendee(event: EventRow, { place, booking }: Placed, ahead: n
   }
 }
 
-/** Someone in a class as a whole, with what they said about one of its dates. */
+/** Someone in a series as a whole, with what they said about one of its dates. */
 export function toMember(
   series: SeriesRow,
   booking: BookingRow,

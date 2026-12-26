@@ -207,7 +207,10 @@ type EveryDate = {
   recurrenceCount?: undefined
 }
 
-/** Books an open slot of an event type, a place in an event that's on the calendar, or every date of a class that's left. */
+/**
+ * Books an open slot of an event type, a place in an event that's on the calendar, or every date of a series that's
+ * left.
+ */
 export type BookInput<Fields = { additionalFields?: Record<string, unknown> }, Time = When> = (
   | OpenSlot<Time>
   | PlaceInEvent<Time>
@@ -238,7 +241,7 @@ export type UpdateBookingInput<Fields = { additionalFields?: Record<string, unkn
   timeZone?: string | undefined
 } & Partial<Fields>
 
-/** Where a date moves to: another open slot, or another date of the same class, with the start that was shown. */
+/** Where a date moves to: another open slot, or another date of the same series, with the start that was shown. */
 export type NewTime<Time = When> =
   | { startTime: Time; toEventId?: undefined }
   | { toEventId: string; startTime?: Time | undefined }
@@ -291,7 +294,7 @@ export type AnswerRequestInput = {
 /** How people wait for a place. What's left out is the app's default. */
 export type WaitlistInput = { [Setting in keyof Waitlist]?: Waitlist[Setting] | undefined }
 
-/** Gives someone on the waitlist a place on every date they're waiting for, or in the class booked as a whole. */
+/** Gives someone on the waitlist a place on every date they're waiting for, or in the series booked as a whole. */
 export type PromoteBookingInput = { bookingId: string }
 
 /** The same for one date. */
@@ -396,7 +399,9 @@ export type InviteToSeriesInput = Invitation & {
 
 export type ListSeriesAttendeesInput = Omit<ListAttendeesInput, "eventId" | "key" | "attended"> & { seriesId: string }
 
-/** Someone to add to a class, with what the app's form has of them. Without an account they need a name or an address. */
+/**
+ * Someone to add to a series, with what the app's form has of them. Without an account they need a name or an address.
+ */
 export type AddedPerson<Fields = { additionalFields?: unknown }> = (
   | { userId: string; name?: undefined; email?: undefined }
   | { userId?: undefined; name?: string | null | undefined; email?: string | null | undefined }
@@ -438,7 +443,7 @@ type ListInput<Data extends MaybeSchema> = PageInput & {
   eventTypeId?: OneOrMore<string> | undefined
   /** Only what's booked from an event type, or with `false` only what a host made. */
   hasEventType?: boolean | undefined
-  /** The class it's a date of. */
+  /** The series it's a date of. */
   seriesId?: OneOrMore<string> | undefined
   /** What it uses, such as a room. */
   resourceId?: OneOrMore<string> | undefined

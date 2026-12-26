@@ -1,6 +1,6 @@
-// Giving everyone in a list a place in a class, such as last month's.
+// Giving everyone in a list a place in a series, such as last month's.
 import { keptAdditionalFields } from "./additionalFields.js"
-import { readAlreadyIn, readInClass } from "./alreadyIn.js"
+import { readAlreadyIn, readInSeries } from "./alreadyIn.js"
 import { sendNew } from "./booker.js"
 import { logEvent, logSeries, type Draft } from "./change.js"
 import { checkData, type Config } from "./config.js"
@@ -15,7 +15,7 @@ import type { Booking } from "./records.js"
 import { isOn, openAndChange, readReached } from "./seriesDates.js"
 import { setTimer } from "./timers.js"
 import { toBooking } from "./views.js"
-import { addMember, readClassDates, sendJoined, whyNotIn } from "./wholeClass.js"
+import { addMember, readSeriesDates, sendJoined, whyNotIn } from "./wholeSeries.js"
 
 type Named = Parsed<"addSeriesAttendees">["people"][number]
 
@@ -35,12 +35,12 @@ async function checkEach({ options }: Config, people: readonly Named[]): Promise
   return checked
 }
 
-/** Adds people to a class that's booked as a whole, while it has seats. */
-async function addToClass(draft: Draft, loaded: LoadedSeries, people: readonly Named[]): Promise<Added> {
+/** Adds people to a series that's booked as a whole, while it has seats. */
+async function addToWhole(draft: Draft, loaded: LoadedSeries, people: readonly Named[]): Promise<Added> {
   const { engine } = draft
   const { config, now } = engine
   const { series, hostIds: hosts } = loaded
-  const dates = await readClassDates(engine, loaded)
+  const dates = await readSeriesDates(engine, loaded)
   const whyNot = () => whyNotIn(loaded, dates, now, { isByStaff: true })
   const closed = whyNot()
   if (closed && closed.code !== "FULL") {
@@ -49,7 +49,7 @@ async function addToClass(draft: Draft, loaded: LoadedSeries, people: readonly N
   requireRoomFor(engine, people, dates, "add")
   const named = await readNamed(engine, people, series.orgId, "name")
   const [known, directory] = await Promise.all([
-    readInClass(engine, series.id, [...named.map(({ booker }) => booker), ...asHosts(hosts)]),
+    readInSeries(engine, series.id, [...named.map(({ booker }) => booker), ...asHosts(hosts)]),
     readDirectory(engine, [...hosts, ...dates.flatMap(hostIds)])
   ])
   asHosts(hosts).forEach(known.add)
@@ -73,7 +73,7 @@ async function addToClass(draft: Draft, loaded: LoadedSeries, people: readonly N
   return added
 }
 
-/** Adds people to every date of a class that's left and that they aren't in. Someone gets all of those, or none. */
+/** Adds people to every date of a series that's left and that they aren't in. Someone gets all of those, or none. */
 async function addToDates(draft: Draft, loaded: LoadedSeries, people: readonly Named[]): Promise<Added> {
   const { engine } = draft
   const { config, now } = engine
@@ -133,7 +133,7 @@ async function addToDates(draft: Draft, loaded: LoadedSeries, people: readonly N
   return added
 }
 
-/** Gives people a place in a class, in the order of the list. It isn't held to when people can sign up. */
+/** Gives people a place in a series, in the order of the list. It isn't held to when people can sign up. */
 export async function addSeriesAttendees(
   config: Config,
   context: Context,
@@ -146,7 +146,7 @@ export async function addSeriesAttendees(
     asked,
     config.inputs.addSeriesAttendees,
     async (draft, { loaded }, { people }) => {
-      const add = loaded.series.bookedAsWhole ? addToClass : addToDates
+      const add = loaded.series.bookedAsWhole ? addToWhole : addToDates
       return add(draft, loaded, people)
     },
     async (input) => ({ ...input, people: await checkEach(config, input.people) })

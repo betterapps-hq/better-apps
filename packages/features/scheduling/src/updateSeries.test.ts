@@ -1,4 +1,4 @@
-// Changing all of a class, or its dates from one on, and telling everyone in them once.
+// Changing all of a series, or its dates from one on, and telling everyone in them once.
 import { describe, expect, it, vi } from "vite-plus/test"
 import {
   at,
@@ -29,7 +29,7 @@ type AboutSeries = {
 
 const typed = (name: string) => ({ name, email: `${name.toLowerCase()}@client.test` })
 
-/** A class on Tuesdays and Thursdays at 18:00, from 5 January on, for 4 weeks. */
+/** A series on Tuesdays and Thursdays at 18:00, from 5 January on, for 4 weeks. */
 const evenings: NewEvent = {
   title: "Epee for beginners",
   startTime: at("2027-01-05T18:00"),
@@ -73,7 +73,7 @@ const issuesOf = async (call: Promise<unknown>) =>
     (error: { issues?: { path?: unknown }[] }) => error.issues?.map(({ path }) => path)
   )
 
-describe("changing a class", () => {
+describe("changing a series", () => {
   it("starts at 1:30 on the night the clocks jump from midnight to 1:00", async () => {
     const { update, starts } = await open({
       startTime: "2027-04-30T01:30",
@@ -313,7 +313,7 @@ describe("changing a class", () => {
   })
 })
 
-describe("moving a class", () => {
+describe("moving a series", () => {
   it("goes to other days with everyone in it, and its rule follows", async () => {
     const { test, maya, ids, dates, join, update, told, starts } = await open()
     const { booking, key } = await join("Ann")
@@ -588,7 +588,7 @@ describe("another end", () => {
   })
 })
 
-describe("who hosts a class", () => {
+describe("who hosts a series", () => {
   it("changes on every date, apart from one with a stand-in", async () => {
     const { test, maya, ids, dates, join, update, told } = await open()
     const ada = test.as("ada")
@@ -691,7 +691,7 @@ describe("appointments that repeat", () => {
   })
 })
 
-describe("a class with very many people", () => {
+describe("a series with very many people", () => {
   const names = Array.from({ length: 7 }, (_, index) => `Guest${index}`)
 
   it("is told a part at a time, and nobody twice", async () => {

@@ -48,7 +48,7 @@ describe("a rule that moves", () => {
       "03-04",
       "03-07"
     ])
-    // From a Sunday on, and all of them a day later, so that Sunday's class is on the Monday of the next week.
+    // From a Sunday on, and all of them a day later, so that Sunday's date is on the Monday of the next week.
     const moved = movePlan(every2nd, { from: at("2027-01-24T00:00"), days: 1, time: "18:00", timeZone: "UTC" })
     expect(daysOf(moved)).toEqual([
       "01-25",

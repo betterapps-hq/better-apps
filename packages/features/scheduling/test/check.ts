@@ -206,7 +206,7 @@ function checkTimes(
 ): string[] {
   const settings = JSON.parse(event.settings) as { bufferBefore: number; bufferAfter: number }
   return places.flatMap((place) => {
-    // Someone in a class as a whole can say no to one date, and keeps their place.
+    // Someone in a series as a whole can say no to one date, and keeps their place.
     const isFree = (isWhole && place.role === "attendee" && place.answer === "no") || isGone(place)
     const isOn = event.status === "scheduled" && ["confirmed", "pending"].includes(place.status) && !isFree
     const [before, after] = place.role === "host" ? [settings.bufferBefore, settings.bufferAfter] : [0, 0]
@@ -249,8 +249,8 @@ const isPart = ({ status }: { status: string | null }) =>
   ["confirmed", "pending", "invited", "offered", "waitlisted"].includes(status ?? "")
 
 /**
- * What a class that's booked as a whole has to have: a seat for everyone who's in it, one booking for each of them, and
- * the same on their row for every date that's left as on their booking.
+ * What a series that's booked as a whole has to have: a seat for everyone who's in it, one booking for each of them,
+ * and the same on their row for every date that's left as on their booking.
  */
 function checkWhole(
   { id, settings: json, status: isOn, firstStartTime, lastStartTime }: SeriesRow,
@@ -270,7 +270,7 @@ function checkWhole(
   )
   const problems = [
     ...(capacity !== null && taken.length > capacity ? [`${taken.length} people have ${capacity} seats`] : []),
-    ...(new Set(accounts).size < accounts.length ? ["someone is in a class twice"] : [])
+    ...(new Set(accounts).size < accounts.length ? ["someone is in a series twice"] : [])
   ]
   const start = Math.max(firstStartTime, closesAt === null ? 0 : Date.parse(closesAt))
   if (isOn === "scheduled" && lastStartTime > now) {
@@ -341,7 +341,8 @@ export async function checkEverything(
     for (const [index, one] of theirs.entries()) {
       for (const other of theirs.slice(index + 1)) {
         const pair = [one, other]
-        // Someone who's put on an event can lose a break. That isn't something they have on, so the answer doesn't say so.
+        // Someone who's put on an event can lose a break. That isn't something they have on, so the answer doesn't say
+        // so.
         const [first, second] = pair.map(({ eventId, busyFrom, busyTo }) => {
           const { startTime, endTime } = events.get(eventId)!
           return pair.some((place) => all.has(place.eventId)) ? [startTime, endTime] : [busyFrom!, busyTo!]

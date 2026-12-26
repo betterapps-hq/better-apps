@@ -114,10 +114,10 @@ export type BookSeriesInput<App> = Omit<
 /** An event whose people to show. Someone who's in it without an account needs their booking's `key`. */
 export type AttendeesTarget = { eventId: string; seriesId?: undefined; key?: string | undefined }
 
-/** A class that's booked as a whole, whose people to show. */
+/** A series that's booked as a whole, whose people to show. */
 export type SeriesAttendeesTarget = { seriesId: string; eventId?: undefined; key?: undefined }
 
-/** Which of a class's people to show. */
+/** Which of a series' people to show. */
 export type SeriesAttendeesFilter<App = BetterApp> = Omit<ReadInput<App, "listSeriesAttendees">, "seriesId">
 
 /** Which of an event's people to show. */
@@ -162,8 +162,8 @@ export type SchedulingHooks<App = BetterApp> = {
       /** Cancels the booking, or one date of it. */
       cancel(input?: { reason?: string | undefined } & OneDate): Written<App, "cancelBooking">
       /**
-       * Answers an invitation, a place that's held for them, or a host who asked for another time. An `eventId` makes it
-       * about that date alone.
+       * Answers an invitation, a place that's held for them, or a host who asked for another time. An `eventId` makes
+       * it about that date alone.
        */
       answer(
         input: Omit<InputOf<App, "answerInvitation">, "bookingId" | "key"> & OneDate
@@ -216,8 +216,8 @@ export type SchedulingHooks<App = BetterApp> = {
       series: Field<App, "getSeries", "series"> | null
       viewer: ShownViewer
       /**
-       * Signs up for every date that's left, or waits for a place where it's full and `waitlist` is true. A double click,
-       * or another try, signs up once.
+       * Signs up for every date that's left, or waits for a place where it's full and `waitlist` is true. A double
+       * click, or another try, signs up once.
        */
       book(input?: BookSeriesInput<App>): Written<App, "book">
       /** Invites a list of any length, in groups that fit, for every date that's ahead. For hosts and managers. */
@@ -229,7 +229,7 @@ export type SchedulingHooks<App = BetterApp> = {
       /** Cancels every date that's ahead, or those from a `fromEventId` on. */
       cancel(input?: Omit<InputOf<App, "cancelSeries">, "seriesId">): Written<App, "cancelSeries">
     }
-  /** What repeats, of what the caller hosts, attends or can see. A class is in it once, and not each of its dates. */
+  /** What repeats, of what the caller hosts, attends or can see. A series is in it once, and not each of its dates. */
   useSeriesList(filter?: ReadInput<App, "listSeries"> | null): PagedResult &
     WriteResult & {
       series: Field<App, "listSeries", "series">
@@ -250,7 +250,7 @@ export type SchedulingHooks<App = BetterApp> = {
       /** Gives someone the place they're waiting for, also when it's full. For hosts and managers. */
       promote(attendee: OfBooking): Written<App, "promoteBookingEvent">
     }
-  /** Who's in a class that's booked as a whole, for its hosts and managers. */
+  /** Who's in a series that's booked as a whole, for its hosts and managers. */
   useAttendees(
     target: SeriesAttendeesTarget,
     filter?: SeriesAttendeesFilter<App>
@@ -259,7 +259,7 @@ export type SchedulingHooks<App = BetterApp> = {
       attendees: Field<App, "listSeriesAttendees", "attendees">
       /** How many have each status, and gave each answer for its next date. */
       counts: Field<App, "listSeriesAttendees", "counts">
-      /** Gives someone the place in the class that they're waiting for, also when it's full. */
+      /** Gives someone the place in the series that they're waiting for, also when it's full. */
       promote(attendee: OfBooking): Written<App, "promoteBooking">
     }
   /** Something people can book, such as "Intro call". */

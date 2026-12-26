@@ -1,5 +1,5 @@
 // Who a booking is for, and what the call that makes one answers.
-import { showBooking, standingsIn, withClasses, type OpenBooking } from "./access.js"
+import { showBooking, standingsIn, withSeries, type OpenBooking } from "./access.js"
 import { byStaff, changePlace, claim, logEvent, send, type Draft } from "./change.js"
 import { toText } from "./changesIn.js"
 import { membersAmong, requireActor, type Engine } from "./engine.js"
@@ -102,7 +102,7 @@ export async function answerWith(
 ): Promise<Booked> {
   const directory = await readDirectory(engine, peopleIn(loaded.events))
   const standings = await standingsIn(engine, loaded.events, directory, { hasKey: !isForPerson })
-  const [opened] = await withClasses(engine, [{ ...loaded, directory, standings }], directory)
+  const [opened] = await withSeries(engine, [{ ...loaded, directory, standings }], directory)
   const { booking, events } = showBooking(engine, opened!)
   return { booking, events, key: isForPerson && !engine.trusted ? null : loaded.booking.key, overlaps }
 }
@@ -149,7 +149,9 @@ export type NewDate = {
   waits?: boolean
 }
 
-/** Makes a booking with a place in one or more events, and asks about all of them at once when a host has to say yes. */
+/**
+ * Makes a booking with a place in one or more events, and asks about all of them at once when a host has to say yes.
+ */
 export function placeBooker(
   draft: Draft,
   dates: readonly NewDate[],

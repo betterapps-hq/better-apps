@@ -1,4 +1,4 @@
-// Who's in a class that's booked as a whole, and giving everyone in a list a place in a class.
+// Who's in a series that's booked as a whole, and giving everyone in a list a place in a series.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { z } from "zod"
 import { at, guest, limitQueries, refusal, setup, stopTheClock, type TestApp } from "../test/app.js"
@@ -56,7 +56,7 @@ async function open(
 const nameOf = ({ name, email }: { name: string | null; email: string | null }) => name ?? email
 
 describe("listSeriesAttendees", () => {
-  it("has everyone in the class once, with how many have each status and answer", async () => {
+  it("has everyone in the series once, with how many have each status and answer", async () => {
     const { test, maya, seriesId, ids, join, list } = await open({ requiresConfirmation: true })
     const bo = await join("Bo")
     const ann = await join("Ann")
@@ -104,7 +104,7 @@ describe("listSeriesAttendees", () => {
     expect(await names({ search: "CLIENT.test" })).toEqual(["Bo", "Kim", "lee@client.test"])
     expect(await names({ search: "nobody" })).toEqual([])
 
-    // Someone who says no to the next date is still in the class.
+    // Someone who says no to the next date is still in the series.
     const no = { bookingId: bookings[1]!.id, eventId: ids[0]!, answer: "no" as const }
     await test.api.answerBookingEvent(no, test.as("priya"))
     expect(await names({ answer: "no" })).toEqual(["Priya Shah"])
@@ -154,7 +154,7 @@ describe("listSeriesAttendees", () => {
     expect([first.counts?.status.confirmed, second.counts, third.cursor]).toEqual([5, null, null])
   })
 
-  it("says when a request ran out or the class was cancelled, also when it's over", async () => {
+  it("says when a request ran out or the series was cancelled, also when it's over", async () => {
     const { test, maya, seriesId, ids, join, add, list } = await open({ requiresConfirmation: true, confirmWithin: 60 })
     await join("Bo")
     await add([{ userId: "theo" }])
@@ -175,7 +175,7 @@ describe("listSeriesAttendees", () => {
     expect(ids.length).toBe(4)
   })
 
-  it("is for hosts and managers, and for classes that are booked as a whole", async () => {
+  it("is for hosts and managers, and for series that are booked as a whole", async () => {
     const { test, maya, seriesId, join } = await open({ showAttendees: true })
     await join("Bo")
     await test.api.book({ seriesId }, test.as("theo"))
@@ -190,7 +190,7 @@ describe("listSeriesAttendees", () => {
 })
 
 describe("addSeriesAttendees", () => {
-  it("brings a class along to the next one", async () => {
+  it("brings a series along to the next one", async () => {
     const {
       test,
       maya,
@@ -252,7 +252,7 @@ describe("addSeriesAttendees", () => {
     await checkEverything(test)
   })
 
-  it("adds people to every date that's left of a class that's booked by the date", async () => {
+  it("adds people to every date that's left of a series that's booked by the date", async () => {
     const { test, maya, seriesId, ids, add, dates } = await open({ bookedAsWhole: false, capacity: 2 })
     await test.api.book({ eventId: ids[1]!, ...typed("Bo") }, guest)
     await test.api.book({ eventId: ids[2]!, ...typed("Kim") }, guest)

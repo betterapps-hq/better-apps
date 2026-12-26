@@ -1,4 +1,4 @@
-// Moving a place in a class to another of its dates.
+// Moving a place in a series to another of its dates.
 import { isStaff, openEvent, type OpenBooking } from "./access.js"
 import { accountOf, placesOfOne } from "./alreadyIn.js"
 import { dateIn } from "./bookingChange.js"
@@ -55,7 +55,10 @@ export async function moveToDate(
   }
   const target = await openEvent(engine, toEventId)
   if (event.seriesId === null || target.loaded.event.seriesId !== event.seriesId) {
-    throw new SchedulingError("CONFLICT", "That isn't a date of the same class. Cancel this one and book that instead.")
+    throw new SchedulingError(
+      "CONFLICT",
+      "That isn't a date of the same series. Cancel this one and book that instead."
+    )
   }
   requireBooking(engine, target)
   const isByStaff = isStaff(target.standing)

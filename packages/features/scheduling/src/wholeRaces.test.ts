@@ -1,4 +1,4 @@
-// What people do at the same moment to a class that's booked as a whole, with the reads and writes of each mixed up at
+// What people do at the same moment to a series that's booked as a whole, with the reads and writes of each mixed up at
 // random.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
@@ -75,7 +75,7 @@ async function open(settings: Partial<NewEvent> = {}, { isInParts = false } = {}
   return { test, maya, ref, settle, dates, join, leave, members, datesEach, check }
 }
 
-describe("at the same moment, in a class that's booked as a whole", () => {
+describe("at the same moment, in a series that's booked as a whole", () => {
   it(
     "the last seats go to as many people as there are seats, and to someone once",
     repeated(async () => {

@@ -1,5 +1,5 @@
-// Random classes that are booked as a whole: people sign up, ask, are invited, answer and leave, while hosts move, cancel
-// and add dates and change the seats. What everyone has is checked against a second, simpler calculation.
+// Random series that are booked as a whole: people sign up, ask, are invited, answer and leave, while hosts move,
+// cancel and add dates and change the seats. What everyone has is checked against a second, simpler calculation.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, colleagues, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
@@ -106,7 +106,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   }
   const isLeft = ({ isOn, start }: EventDate) => !isOn || start > Date.now()
   const ahead = () => dates.filter(({ isOn, start }) => isOn && start > Date.now()).sort((a, b) => a.start - b.start)
-  const isClassOn = () => dates.some(({ isOn }) => isOn)
+  const isSeriesOn = () => dates.some(({ isOn }) => isOn)
   const taken = () => members.filter(({ status }) => status === "confirmed" || status === "pending").length
 
   /** Gives someone another status, on every date that's left. */
@@ -158,7 +158,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
 
   const whyNot = ({ isStaff }: { isStaff: boolean }): string => {
     const [next] = ahead()
-    if (!isClassOn()) {
+    if (!isSeriesOn()) {
       return "CONFLICT"
     }
     const first = Math.min(...dates.filter(({ isOn }) => isOn).map(({ start }) => start))
@@ -202,12 +202,12 @@ async function tryOut(seed: number, counts: Record<string, number>) {
 
   const look = async (about: string) => {
     runOut()
-    const isOn = isClassOn()
+    const isOn = isSeriesOn()
     const own = (member: Member): Status => (!isOn && isPart(member.status) ? "cancelled" : member.status)
     const { series } = await api.getSeries({ seriesId }, ada)
     const left = isOn && ahead().length > 0 ? Math.max(0, settings.capacity - taken()) : 0
     compare(
-      `${about}: class`,
+      `${about}: series`,
       [series.status, isOn && ahead().length > 0 ? series.seatsLeft : 0],
       [isOn ? "scheduled" : "cancelled", left]
     )
@@ -279,7 +279,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         current !== null &&
         current !== undefined &&
         [...current.rows].some(([id]) => dates.some((one) => one.id === id && isLeft(one)))
-      if (isSame && isClassOn() && current.status !== "invited") {
+      if (isSame && isSeriesOn() && current.status !== "invited") {
         compare(`${about}: answer`, [real.code, real.result?.booking.id], ["ok", current.id])
         count("join again")
       } else {
@@ -466,7 +466,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   compare(`seed ${seed}: errors`, test.errors, [])
 }
 
-describe("random classes that are booked as a whole", () => {
+describe("random series that are booked as a whole", () => {
   // `SEEDS=500 FIRST=1000 vp test run src/stressWhole.test.ts` tries others.
   const { first: firstSeed, seeds, tooRare } = seedsFor(30)
 

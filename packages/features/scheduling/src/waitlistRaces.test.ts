@@ -1,5 +1,6 @@
 // What people do at the same moment to something with a waitlist, with the reads and writes of each mixed up at random.
-// Whatever comes first, nobody waits while there's a seat, nobody is skipped, and everyone hears once about their place.
+// Whatever comes first, nobody waits while there's a seat, nobody is skipped, and everyone hears once about their
+// place.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything, tables, type Place } from "../test/check.js"
@@ -12,7 +13,7 @@ type Joined = Awaited<ReturnType<TestApp["api"]["book"]>>
 type Row = Pick<Place, "status" | "waitNumber">
 type Has = { name: string; status: string; turn: number | null }
 
-const kinds = ["one event", "a class by the date", "a class as a whole"] as const
+const kinds = ["one event", "a series by the date", "a series as a whole"] as const
 type Kind = (typeof kinds)[number]
 
 const minute = 60_000
@@ -46,7 +47,7 @@ async function open(kind: Kind, settings: Partial<NewEvent> = {}, limits: { rows
   const test = setup({ limits }, { isShuffled: true })
   const maya = test.as("maya")
   const isOne = kind === "one event"
-  const isWhole = kind === "a class as a whole"
+  const isWhole = kind === "a series as a whole"
   const { event, seriesId } = await test.api.createEvent(
     {
       title: "Epee",
@@ -72,7 +73,7 @@ async function open(kind: Kind, settings: Partial<NewEvent> = {}, limits: { rows
   const dates = async () =>
     isOne ? [event] : (await test.api.listEvents({ seriesId: seriesId!, limit: 10 }, maya)).events
   const refOf = ({ booking, key }: Joined) => ({ bookingId: booking.id, key: key! })
-  /** What everyone has on a date, or in the class as a whole. */
+  /** What everyone has on a date, or in the series as a whole. */
   const has = async (eventId = event.id): Promise<Has[]> => {
     const { bookings, places } = await tables(test)
     const rows: (Row & { bookingId: string | null })[] = isWhole
@@ -101,7 +102,7 @@ async function open(kind: Kind, settings: Partial<NewEvent> = {}, limits: { rows
       expect(last).toBeLessThanOrEqual(Math.min(Infinity, ...turnsOf("waitlisted", theirs)))
     }
   }
-  /** How often each person heard that they have a place on a date, or in the class. */
+  /** How often each person heard that they have a place on a date, or in the series. */
   const heard = async (name?: string) => {
     const counts = new Map<string, number>()
     for (const { data } of await test.sent("booking.confirmed")) {
@@ -290,7 +291,7 @@ describe.each(kinds)("at the same moment, on the waitlist of %s", (kind) => {
       await settle()
       const isIn = yes === "ok" || again === "ok"
       expect(await namesWith("confirmed")).toEqual(isIn ? ["Psecond"] : [])
-      expect(await heard("Psecond")).toEqual(isIn ? listOf(kind === "a class by the date" ? 3 : 1, () => 1) : [])
+      expect(await heard("Psecond")).toEqual(isIn ? listOf(kind === "a series by the date" ? 3 : 1, () => 1) : [])
       await check()
     })(kind))
 

@@ -1,4 +1,4 @@
-// What an answer, or booking again, does to what someone has. Events and classes booked as a whole both go by this, so
+// What an answer, or booking again, does to what someone has. Events and series booked as a whole both go by this, so
 // a yes can't give someone a place in one of them that it doesn't give in the other.
 import type { LettingIn } from "./notice.js"
 import type { Answer } from "./records.js"

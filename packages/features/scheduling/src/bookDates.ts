@@ -476,8 +476,8 @@ async function settle(
   let isCertain = settings.capacity === null
   for (let looks = 1; looks <= mostLooks; looks += 1) {
     const { plan: found, whyNot } = await looking.look()
-    // When a host changes a class between two of these reads, its time looks taken, with nothing there to join. So that's
-    // only an answer when it's so the next time as well.
+    // When a host changes an event between two of these reads, its time looks taken, with nothing there to join. So
+    // that's only an answer when it's so the next time as well.
     if (!isCertain && !found?.dates.every(({ refusal }) => refusal === null || refusal === isFull)) {
       isCertain = true
       startOver()

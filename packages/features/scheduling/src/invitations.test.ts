@@ -31,8 +31,8 @@ const typed = (name: string) => ({ name, email: `${name.toLowerCase()}@client.te
 
 const nextMoment = () => void vi.setSystemTime(Date.now() + 1)
 
-/** Puts a class of Maya's on Tuesday at ten, and helps with what's done to it. */
-async function openClass(test: TestApp, settings: Partial<NewEvent> = {}) {
+/** Puts a group event of Maya's on Tuesday at ten, and helps with what's done to it. */
+async function openGroupEvent(test: TestApp, settings: Partial<NewEvent> = {}) {
   const maya = test.as("maya")
   const { event } = await test.api.createEvent(
     { title: "Beginner epee", startTime: ten, durationMinutes: 60, ...settings },
@@ -54,7 +54,7 @@ async function openClass(test: TestApp, settings: Partial<NewEvent> = {}) {
 describe("inviting people", () => {
   it("asks members and anyone with an address, and tells each once", async () => {
     const test = setup()
-    const { eventId, invite, see } = await openClass(test, { capacity: 3 })
+    const { eventId, invite, see } = await openGroupEvent(test, { capacity: 3 })
     await test.forget()
     const { bookings, alreadyIn, refs } = await invite(
       [{ userId: "priya" }, typed("Ann"), { email: "Bo@Client.test" }],
@@ -83,7 +83,7 @@ describe("inviting people", () => {
 
   it("says who was in it already, and doesn't tell them again", async () => {
     const test = setup()
-    const { eventId, invite } = await openClass(test, { isPublic: true, capacity: 5 })
+    const { eventId, invite } = await openGroupEvent(test, { isPublic: true, capacity: 5 })
     await test.api.book({ eventId, ...typed("Ann") }, guest)
     await test.api.book({ eventId }, test.as("sam"))
     await invite([{ userId: "priya" }])
@@ -112,7 +112,7 @@ describe("inviting people", () => {
 
   it("is only for hosts and managers, of members, and before it starts", async () => {
     const test = setup({ canView: () => true })
-    const { eventId, invite } = await openClass(test)
+    const { eventId, invite } = await openGroupEvent(test)
     const ask = async (people: Invited, caller: object) => refusal(test.api.invite({ eventId, people }, caller))
     const people = [typed("Ann")]
     expect(await ask(people, guest)).toBe("UNAUTHENTICATED")
@@ -135,7 +135,7 @@ describe("inviting people", () => {
 
   it("lets someone who's invited see the event, and nobody else", async () => {
     const test = setup({ canView: () => false })
-    const { eventId, invite } = await openClass(test, { location: "Salle A" })
+    const { eventId, invite } = await openGroupEvent(test, { location: "Salle A" })
     const { refs } = await invite([{ userId: "priya" }, { email: "sam@client.test" }, typed("Ann")])
     const see = async (caller: object) => test.api.getEvent({ eventId }, caller)
     const viewer = { role: "attendee", canCancel: true, canReschedule: false, mustAnswer: true }
@@ -155,13 +155,13 @@ describe("inviting people", () => {
     const test = setup({
       hooks: { before: { invite: ({ input, event }) => ({ ...input, comment: `${event.title}: ${input.comment}` }) } }
     })
-    const { invite } = await openClass(test)
+    const { invite } = await openGroupEvent(test)
     expect((await invite([typed("Ann")], "come")).bookings[0]?.invitationComment).toBe("Beginner epee: come")
   })
 
   it("asks a hundred people within what Cloudflare D1 allows", async () => {
     const test = setup()
-    const { eventId, maya } = await openClass(test)
+    const { eventId, maya } = await openGroupEvent(test)
     const limited = limitQueries(test.database)
     const people = Array.from({ length: 100 }, (_, index) => typed(`Person${index}`))
     // What the messages take comes after the answer, and goes on in the next `deliverEvents` when it's too much.
@@ -181,7 +181,7 @@ describe("inviting people", () => {
 
   it("can be sent again for everyone after some of it failed", async () => {
     const test = setup()
-    const { eventId, maya, list } = await openClass(test)
+    const { eventId, maya, list } = await openGroupEvent(test)
     const people = Array.from({ length: 100 }, (_, index) => typed(`Person${index}`))
     const groups = [people.slice(0, 40), people.slice(40, 80), people.slice(80)]
     const broken = [...groups[1]!.slice(0, 39), { email: "broken" }]
@@ -199,7 +199,7 @@ describe("inviting people", () => {
 describe("answering an invitation", () => {
   const open = async (settings: Partial<NewEvent> = {}) => {
     const test = setup() as TestApp
-    const opened = await openClass(test, settings)
+    const opened = await openGroupEvent(test, settings)
     const inviteOne = async (person: Invited[number]) => (await opened.invite([person])).refs[0]!
     const ann = await inviteOne(typed("Ann"))
     const bo = await inviteOne(typed("Bo"))
@@ -718,7 +718,7 @@ describe("people who come along with a booking", () => {
 describe("the people in an event", () => {
   const open = async (settings: Partial<NewEvent> = {}) => {
     const test = setup() as TestApp
-    const opened = await openClass(test, { isPublic: true, capacity: 10, ...settings })
+    const opened = await openGroupEvent(test, { isPublic: true, capacity: 10, ...settings })
     const { eventId } = opened
     const refs = []
     for (const name of ["Ann", "Bo", "Cy", "Dee", "Eli"]) {
@@ -801,7 +801,7 @@ describe("the people in an event", () => {
 
   it("have a request that ran out as declined, before that's saved as after", async () => {
     const test = setup()
-    const { eventId, invite, list } = await openClass(test, {
+    const { eventId, invite, list } = await openGroupEvent(test, {
       isPublic: true,
       requiresConfirmation: true,
       confirmWithin: 60
@@ -858,7 +858,7 @@ describe("the people in an event", () => {
   it("can be asked, or ask again, once a request ran out and before that's saved", async () => {
     const test = setup()
     const settings = { isPublic: true, requiresConfirmation: true, confirmWithin: 60 }
-    const { eventId, invite, list } = await openClass(test, settings)
+    const { eventId, invite, list } = await openGroupEvent(test, settings)
     const sam = test.as("sam")
     await test.api.book({ eventId, ...visitor }, guest)
     await test.api.book({ eventId }, sam)
@@ -880,7 +880,7 @@ describe("the people in an event", () => {
   describe("who came", () => {
     it("can't be someone whose request ran out, before that's saved as after", async () => {
       const test = setup()
-      const { eventId, invite, list, maya } = await openClass(test, {
+      const { eventId, invite, list, maya } = await openGroupEvent(test, {
         isPublic: true,
         requiresConfirmation: true,
         confirmWithin: 60
@@ -958,7 +958,7 @@ describe("the people in an event", () => {
 
     it("can be whoever turns up at the front desk, also the next day", async () => {
       const test = setup()
-      const { eventId, maya, list } = await openClass(test, { title: "Open fencing", capacity: 3, isPublic: true })
+      const { eventId, maya, list } = await openGroupEvent(test, { title: "Open fencing", capacity: 3, isPublic: true })
       const { booking: member } = await test.api.book({ eventId }, test.as("priya"))
       const { booking: byAddress } = await test.api.book({ eventId, ...visitor }, guest)
       const mark = async (bookingId: string) =>
@@ -1029,7 +1029,7 @@ describe("the people in an event", () => {
         }
       }
       const test = setup({ hooks })
-      const { eventId } = await openForClass(test)
+      const { eventId } = await openForGroupEvent(test)
       const mark = test.api.markAttendance(
         { eventId, attendees: [{ bookingId: "x", attended: true }] },
         test.as("maya")
@@ -1039,7 +1039,7 @@ describe("the people in an event", () => {
   })
 })
 
-const openForClass = async (test: TestApp) => {
+const openForGroupEvent = async (test: TestApp) => {
   await openForBooking(test)
-  return openClass(test)
+  return openGroupEvent(test)
 }

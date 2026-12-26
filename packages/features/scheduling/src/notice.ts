@@ -62,7 +62,7 @@ export const notAllowed: BookRefusal = { code: "FORBIDDEN", reason: "notAllowed"
 export const wholeOnly: BookRefusal = {
   code: "CONFLICT",
   reason: "bookedAsWhole",
-  message: "This class is booked as a whole. Book it with its `seriesId`."
+  message: "This series is booked as a whole. Book it with its `seriesId`."
 }
 
 const cancelledEvent: BookRefusal = {
@@ -71,10 +71,10 @@ const cancelledEvent: BookRefusal = {
   message: "This event was cancelled."
 }
 
-export const cancelledClass: BookRefusal = {
+export const cancelledSeries: BookRefusal = {
   code: "CONFLICT",
   reason: "cancelled",
-  message: "This class was cancelled."
+  message: "This series was cancelled."
 }
 
 export const noDatesLeft = closed("ended", "There are no dates left to book.")
@@ -168,8 +168,8 @@ export function whyNotJoin(loaded: LoadedEvent, { now, isStaff }: Asking): BookR
 export type LettingIn = { isByStaff: boolean; allowConflicts?: boolean | undefined }
 
 /**
- * Why someone who was invited can't get their place any more, or `null` when they can. For them, sign-up doesn't have to
- * be open.
+ * Why someone who was invited can't get their place any more, or `null` when they can. For them, sign-up doesn't have
+ * to be open.
  */
 export function whyNotCome(
   { event, crowd }: LoadedEvent,
@@ -230,8 +230,8 @@ export function entryTo(loaded: LoadedEvent, now: Date, entering: Entering): Ent
   return entryWith(refusal, { crowd, closes: waitlistCloses(loaded), waitlist: event.settings.waitlist }, now, entering)
 }
 
-/** What's about a class that's booked as a whole, and never about one of its dates. */
-const settingsOfClass = [
+/** What's about a series that's booked as a whole, and never about one of its dates. */
+const settingsOfSeries = [
   "capacity",
   "waitlist",
   "isPublic",
@@ -244,19 +244,19 @@ const settingsOfClass = [
   "disableCancelling"
 ] as const
 
-/** Refuses a change to some dates of a class that's booked as a whole when it's about the class. */
-export function refuseClassSettings(input: Partial<Record<(typeof settingsOfClass)[number], unknown>>): void {
-  const found = settingsOfClass.filter((name) => input[name] !== undefined)
+/** Refuses a change to some dates of a series that's booked as a whole when it's about the series. */
+export function refuseSeriesSettings(input: Partial<Record<(typeof settingsOfSeries)[number], unknown>>): void {
+  const found = settingsOfSeries.filter((name) => input[name] !== undefined)
   if (found.length > 0) {
     refuseInput(
-      `This class is booked as a whole, so its \`${found[0]}\` is for all of it. Change it with \`updateSeries\`.`,
+      `This series is booked as a whole, so its \`${found[0]}\` is for all of it. Change it with \`updateSeries\`.`,
       [found[0]!]
     )
   }
 }
 
-/** A class that's booked as a whole, with who's in it. */
-export type WholeClass = {
+/** A series that's booked as a whole, with who's in it. */
+export type WholeSeries = {
   series: SeriesRow
   crowd: Crowd
   /** When its next date starts, or `null` when none is left. */
@@ -264,13 +264,13 @@ export type WholeClass = {
 }
 
 /**
- * Why nobody can be added to a class that's booked as a whole, or `null` when someone can. Once it's under way, only a
+ * Why nobody can be added to a series that's booked as a whole, or `null` when someone can. Once it's under way, only a
  * later `closesAt` keeps it open, and hosts and managers can add someone while there's a date left.
  */
-export function whyNotJoinClass({ series, crowd, next }: WholeClass, { now, isStaff }: Asking): BookRefusal | null {
+export function whyNotJoinSeries({ series, crowd, next }: WholeSeries, { now, isStaff }: Asking): BookRefusal | null {
   const { settings, status, firstStartTime } = series
   if (status === "cancelled") {
-    return cancelledClass
+    return cancelledSeries
   }
   if (next === null) {
     return noDatesLeft
@@ -280,11 +280,11 @@ export function whyNotJoinClass({ series, crowd, next }: WholeClass, { now, isSt
   return refusal ?? (seatsIn(crowd, settings.capacity ?? crowd.most) === 0 ? full : null)
 }
 
-/** Someone's booking of a class as a whole, with the class and their places on its dates. */
+/** Someone's booking of a series as a whole, with the series and their places on its dates. */
 export type Membership = { booking: BookingRow; series: SeriesRow; events: readonly BookedEvent[] }
 
 /**
- * Why someone can't leave a class that's booked as a whole, or `null` when they can. The start is its next date, and
+ * Why someone can't leave a series that's booked as a whole, or `null` when they can. The start is its next date, and
  * they give up the dates that are left.
  */
 export function whyNotLeave({ booking, series, events }: Membership, { now, isStaff }: Asking): Refusal | null {
@@ -294,7 +294,7 @@ export function whyNotLeave({ booking, series, events }: Membership, { now, isSt
   if (left.length === 0) {
     return { code: "CLOSED", message: "Every date of this has started, so it can't be cancelled." }
   }
-  // Nobody has to come at times a host picked for the class since they said yes. For one date, they say no to that.
+  // Nobody has to come at times a host picked for the series since they said yes. For one date, they say no to that.
   const hasNewTime = ahead.some(({ event, place }) => place.answeredAt === null && !isMovedAlone(event))
   if (ahead.length === 0 || isStaff || booking.isInvited || hasNewTime || isOnWaitlist(booking.status)) {
     return null

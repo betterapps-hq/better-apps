@@ -3,8 +3,8 @@ import { canBookEvent, isStaff, seenEvents } from "./access.js"
 import { checkAdditionalFields, keptAdditionalFields } from "./additionalFields.js"
 import { placeBooker, readBooker, refuseDates, sendNew, whoBooks, type BookInput, type NewBooking } from "./booker.js"
 import { isPresent, type Engine } from "./engine.js"
-import { joinClass } from "./joinClass.js"
 import { answerInvited, entryAgain, joinPlaces, readOwnOf } from "./joinEvent.js"
+import { joinWhole } from "./joinWhole.js"
 import { isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent, type ReadOwn } from "./load.js"
 import { makeChange } from "./makeChange.js"
 import { entryTo, noDatesLeft, notAllowed, refuse, type Entry } from "./notice.js"
@@ -32,7 +32,7 @@ async function readDatesLeft(
     ],
     sortBy: { field: "startTime", direction: "asc" }
   })
-  // One date can be private while the class isn't. A link to the class is for all of it.
+  // One date can be private while the series isn't. A link to the series is for all of it.
   const isForAll = engine.trusted || isByLink || isStaff(standing)
   const seen = isForAll
     ? null
@@ -49,8 +49,8 @@ async function readDatesLeft(
 }
 
 /**
- * Books every date of a series that's left. Someone keeps the dates they have, gets their place where they were invited,
- * and has the rest on one new booking.
+ * Books every date of a series that's left. Someone keeps the dates they have, gets their place where they were
+ * invited, and has the rest on one new booking.
  */
 export async function joinSeries(
   engine: Engine,
@@ -90,7 +90,7 @@ export async function joinSeries(
         return { loaded: again, overlaps: [] }
       }
       if (series.bookedAsWhole) {
-        return { loaded: await joinClass(draft, { opened, wanted, readOwn, entering }), overlaps: [] }
+        return { loaded: await joinWhole(draft, { opened, wanted, readOwn, entering }), overlaps: [] }
       }
       const [dates] = await Promise.all([
         readDatesLeft(engine, opened, readOwn),

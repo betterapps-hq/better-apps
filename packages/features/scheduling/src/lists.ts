@@ -10,7 +10,7 @@ import {
   showEvent,
   standingsIn,
   waysToSee,
-  withClasses,
+  withSeries,
   type SeenRows,
   type ShownBooking
 } from "./access.js"
@@ -34,7 +34,7 @@ import {
   type SeriesRow
 } from "./schema.js"
 import { showSeries } from "./seriesAccess.js"
-import { statusInClass, toPlaceStatus } from "./views.js"
+import { statusInSeries, toPlaceStatus } from "./views.js"
 
 type ListInput = Parsed<"listBookings"> | Parsed<"listEvents"> | Parsed<"listSeries">
 
@@ -153,9 +153,9 @@ function namedIn(input: ListInput): { model: string; ids: string[] } | null {
 }
 
 /**
- * Finds the organization of what a list is about, for whoever leaves out the `orgId`. A visitor and the app's own server
- * aren't in any, and someone who's signed in can look at another one's. When it's about things of several, it stays the
- * caller's own.
+ * Finds the organization of what a list is about, for whoever leaves out the `orgId`. A visitor and the app's own
+ * server aren't in any, and someone who's signed in can look at another one's. When it's about things of several, it
+ * stays the caller's own.
  */
 async function withOrgOfNamed<Input extends ListInput>({ db }: Engine, input: Input): Promise<Input> {
   const named = input.orgId === undefined ? namedIn(input) : null
@@ -213,7 +213,9 @@ export async function listEvents(config: Config, context: Context, asked: Parsed
 
 export type SeriesPage = { series: (EventSeries & { viewer: Viewer })[]; cursor: string | null }
 
-/** Lists what repeats, each once. It goes by the first date, and leaves out what's over before the time that's asked. */
+/**
+ * Lists what repeats, each once. It goes by the first date, and leaves out what's over before the time that's asked.
+ */
 export async function listSeries(config: Config, context: Context, asked: Parsed<"listSeries">): Promise<SeriesPage> {
   const engine = engineOf(config, context)
   requireSomewhere(engine, asked)
@@ -236,7 +238,7 @@ export async function listSeries(config: Config, context: Context, asked: Parsed
 
 const ofBooking = (...matches: Where[]): Where => ({ field: "bookingId", matches })
 
-/** What a status goes by besides the one that's saved: the event, or in a class as a whole the class. */
+/** What a status goes by besides the one that's saved: the event, or in a series as a whole the series. */
 type Around = {
   isOn: Where
   /** Whether it was cancelled, other than for a request that nobody answered. */
@@ -274,16 +276,16 @@ function waysToShow(asked: readonly BookingStatus[], { isOn, isOff, isUnanswered
 const eventIs = (value: EventStatus, ...more: Where[]): Where => ofEvent({ field: "status", value }, ...more)
 const seriesIs = (value: EventStatus): Where => ({ field: "seriesId", matches: [{ field: "status", value }] })
 
-/** Whether every one of some series is a class that's only booked as a whole. */
+/** Whether every one of some series is only booked as a whole. */
 async function areWhole({ db }: Engine, seriesId: ListInput["seriesId"]): Promise<boolean> {
   const ids = unique(asList(seriesId ?? []))
-  const isWholeClass: Where = { field: "bookedAsWhole", value: true }
-  const found = await findIn<Pick<SeriesRow, "id">>(db, seriesModel, "id", ids, [isWholeClass], ["id"])
+  const isWholeSeries: Where = { field: "bookedAsWhole", value: true }
+  const found = await findIn<Pick<SeriesRow, "id">>(db, seriesModel, "id", ids, [isWholeSeries], ["id"])
   return ids.length > 0 && found.length === ids.length
 }
 
 /**
- * Finds the bookings with a date of one of these statuses, in some series when they're named. For a class as a whole,
+ * Finds the bookings with a date of one of these statuses, in some series when they're named. For a series as a whole,
  * the booking says it, whatever happened to one of the dates.
  */
 async function whereStatus(
@@ -313,24 +315,24 @@ async function whereStatus(
     },
     now
   )
-  const isInClass: Where = { field: "seriesId", operator: "ne", value: null }
+  const isInSeries: Where = { field: "seriesId", operator: "ne", value: null }
   const where: Where[] = [
     ...inSeries,
     {
       anyOf: [
         [{ anyOf: byDate }, ofBooking({ field: "seriesId", value: null })],
-        [ofBooking(isInClass, { anyOf: asWhole })]
+        [ofBooking(isInSeries, { anyOf: asWhole })]
       ]
     }
   ]
   if (status.includes("cancelled") || status.includes("confirmed")) {
     return { where }
   }
-  // Few places have one of the other statuses, so an index finds those fast. Everyone in a class as a whole has their
+  // Few places have one of the other statuses, so an index finds those fast. Everyone in a series as a whole has their
   // booking's status on its dates ahead, and keeps what they had on the others.
   const saved = status.includes("declined") ? unique<BookingStatus>([...status, "pending"]) : status
   const isAhead: Where[] = [{ field: "status", operator: "in", value: saved }]
-  return { where, split: [isAhead, [{ field: "startTime", operator: "lte", value: now }, ofBooking(isInClass)]] }
+  return { where, split: [isAhead, [{ field: "startTime", operator: "lte", value: now }, ofBooking(isInSeries)]] }
 }
 
 export type BookingPage = { bookings: ShownBooking[]; cursor: string | null }
@@ -379,13 +381,13 @@ export async function listBookings(
   const loaded = (await loadListed(engine, page, { isLatestFirst: input.direction === "desc" }))
     // One that ran out is declined, also before its timer has saved that.
     .filter((one) => {
-      const has = isWhole(one.booking) ? [statusInClass(one)] : one.events.map((event) => toPlaceStatus(event).status)
+      const has = isWhole(one.booking) ? [statusInSeries(one)] : one.events.map((event) => toPlaceStatus(event).status)
       return status === undefined || has.some((own) => status.includes(own))
     })
   const dates = loaded.flatMap(({ events }) => events)
   const directory = await readDirectory(engine, peopleIn(dates))
   const standings = await standingsIn(engine, dates, directory)
-  const opened = await withClasses(
+  const opened = await withSeries(
     engine,
     loaded.map((booking) => ({
       ...booking,

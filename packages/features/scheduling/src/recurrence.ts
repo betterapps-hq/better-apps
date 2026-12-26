@@ -1,4 +1,4 @@
-// The rules that classes and appointments repeat by: an `RRULE` that says which days, in the standard format.
+// The rules that a series repeats by: an `RRULE` that says which days, in the standard format.
 // See https://www.rfc-editor.org/rfc/rfc5545#section-3.3.10.
 import { RRuleTemporal } from "rrule-temporal"
 import { addDays, isDate, minutesOf, momentOf, weekdayOf, weekdays, type Weekday } from "./localTime.js"
@@ -120,7 +120,7 @@ export function ruleOf(text: string): Rule {
 export const writeRule = (rule: Rule): string =>
   partNames.flatMap((name) => (rule[name] === undefined ? [] : [`${name}=${rule[name]}`])).join(";")
 
-/** How far a rule is followed, in days, weeks, months or years: a class every day for more than 80 years. */
+/** How far a rule is followed, in days, weeks, months or years: something every day for more than 80 years. */
 const mostSteps = 30_000
 
 /** The days alone, in UTC, so no clock ever changes in them. When it ends is worked out here. */
@@ -137,9 +137,9 @@ const dayOf = (startTime: string) => startTime.slice(0, 10)
 const minutesIn = (startTime: string) => minutesOf(startTime.slice(11)) ?? 0
 
 /**
- * The dates a rule gives in order, after one day and up to another, and never more than `most`. A day without that local
- * time, such as when the clocks jump over it, isn't one of them, so it doesn't count. A day that's left out does count
- * towards a `COUNT`, as in the standard: eight classes without the one at Christmas are seven.
+ * The dates a rule gives in order, after one day and up to another, and never more than `most`. A day without that
+ * local time, such as when the clocks jump over it, isn't one of them, so it doesn't count. A day that's left out does
+ * count towards a `COUNT`, as in the standard: eight dates without the one at Christmas are seven.
  */
 export function plannedDates(
   { recurrence, startTime, timeZone, excludedDates }: Repeat,
@@ -211,7 +211,9 @@ export const hasSameDays = (one: string, other: string, first: string): boolean 
 const shiftWeekday = (weekday: string, days: number) =>
   weekdays[(((weekdays.indexOf(weekday as Weekday) + days) % 7) + 7) % 7] ?? weekday
 
-/** A rule whose days all move by as many days, or `null` when it names days that can't, such as the 1st of the month. */
+/**
+ * A rule whose days all move by as many days, or `null` when it names days that can't, such as the 1st of the month.
+ */
 export function shiftRule(recurrence: string, days: number): string | null {
   const rule = ruleOf(recurrence)
   if (days === 0) {

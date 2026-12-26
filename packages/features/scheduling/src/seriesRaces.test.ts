@@ -1,4 +1,4 @@
-// What people do at the same moment to a class that repeats, with the reads and writes of each mixed up at random.
+// What people do at the same moment to a series, with the reads and writes of each mixed up at random.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { at, guest, hostedBy, openForBooking, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything, tables, type Place } from "../test/check.js"
@@ -28,7 +28,7 @@ const repeated = (scene: () => Promise<void>) => async () => {
 
 const allDay = { TU: [["09:00", "21:00"]] } satisfies WeeklyHours
 
-/** A class on Tuesdays at 18:00, 6 times. */
+/** A series on Tuesdays at 18:00, 6 times. */
 async function open(settings: Partial<NewEvent> = {}) {
   vi.setSystemTime(at("2027-01-04T08:00"))
   const test = setup({}, { isShuffled: true })
@@ -86,7 +86,7 @@ async function toldOnce(test: TestApp, type: string) {
   return ids
 }
 
-describe("at the same moment, in a class that repeats", () => {
+describe("at the same moment, in a series", () => {
   it(
     "it's cancelled while its next dates are added",
     repeated(async () => {

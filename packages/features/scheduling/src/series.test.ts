@@ -31,7 +31,7 @@ async function open(input: Partial<NewEvent> = {}, options: Parameters<typeof se
   return { test, maya, made, seriesId, dates, see }
 }
 
-describe("a class that repeats", () => {
+describe("a series", () => {
   it("has an event for each date, at the same local time", async () => {
     const { test, made, seriesId, dates } = await open({ startTime: at("2027-03-04T23:00") })
     expect(made).toMatchObject({
@@ -233,7 +233,7 @@ describe("a class that repeats", () => {
   })
 })
 
-describe("one date of a class", () => {
+describe("one date of a series", () => {
   it("can move alone, and keeps the start that the rule gave it", async () => {
     const { test, maya, dates, see } = await open({ recurrence: "FREQ=WEEKLY;COUNT=3" })
     const [first, , last] = await dates()
@@ -251,7 +251,7 @@ describe("one date of a class", () => {
     await checkEverything(test)
   })
 
-  it("can be cancelled alone, and the class ends with its last one", async () => {
+  it("can be cancelled alone, and the series ends with its last one", async () => {
     const { test, maya, dates, see, seriesId } = await open({ recurrence: "FREQ=WEEKLY;COUNT=3" })
     const events = await dates()
     await test.api.cancelEvent({ eventId: events[0]!.id }, maya)
@@ -282,7 +282,7 @@ describe("one date of a class", () => {
   })
 })
 
-describe("a class with no end", () => {
+describe("a series with no end", () => {
   const weekly = { recurrence: "FREQ=WEEKLY" }
 
   it("has its dates a year ahead, and gets the next one each week", async () => {
@@ -380,7 +380,7 @@ describe("a class with no end", () => {
   })
 })
 
-describe("who sees a class", () => {
+describe("who sees a series", () => {
   it("is whoever can see it by the app's rules, or has a date of it", async () => {
     const { test, dates, see } = await open({ isPublic: false }, { canView: () => false })
     const events = await dates()
@@ -432,7 +432,7 @@ describe("who sees a class", () => {
     expect((await see(guest)).series.location).toBeNull()
   })
 
-  it("is also a stand-in, who isn't a host of the whole class", async () => {
+  it("is also a stand-in, who isn't a host of the whole series", async () => {
     const { test, maya, dates, see } = await open({ isPublic: false }, { canView: () => false })
     const events = await dates()
     // Someone at the desk, who the app lets do this.
@@ -440,7 +440,7 @@ describe("who sees a class", () => {
     expect((await see(test.as("theo"))).viewer).toMatchObject({ role: null, canManage: false })
     const own = await test.api.listEvents({ mine: true }, test.as("theo"))
     expect(own.events.map(({ id }) => id)).toEqual([events[2]!.id])
-    // The class is still Maya's, and that date too, although she doesn't teach it.
+    // The series is still Maya's, and that date too, although she doesn't teach it.
     const asMaya = await test.api.getEvent({ eventId: events[2]!.id }, maya)
     expect(asMaya.viewer).toMatchObject({ role: "host", canManage: true })
     const mine = await test.api.listEvents({ mine: true, limit: 100 }, maya)
@@ -473,7 +473,7 @@ describe("who sees a class", () => {
   })
 })
 
-describe("finding classes", () => {
+describe("finding series", () => {
   it("takes the same filters as events, and pages through them by the first date", async () => {
     const test = setup({ canManage: ({ actor }) => actor.userId === "maya" }) as TestApp
     const maya = test.as("maya")
@@ -513,11 +513,11 @@ describe("finding classes", () => {
     }
     const visits = await test.api.listEvents({ seriesId: made.seriesId! }, test.as("theo"))
     await test.api.book({ eventId: visits.events[0]!.id }, test.as("theo"))
-    const classes = await counted(async () => test.api.listSeries({}, test.as("theo")))
-    expect(classes.result.series).toHaveLength(13)
+    const listed = await counted(async () => test.api.listSeries({}, test.as("theo")))
+    expect(listed.result.series).toHaveLength(13)
     const events = await counted(async () => test.api.listEvents({ limit: 100 }, test.as("theo")))
     expect(events.result.events).toHaveLength(100)
-    expect(classes.queries).toBeLessThanOrEqual(12)
+    expect(listed.queries).toBeLessThanOrEqual(12)
     expect(events.queries).toBeLessThanOrEqual(15)
   })
 })

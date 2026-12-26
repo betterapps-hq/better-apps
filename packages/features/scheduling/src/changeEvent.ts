@@ -25,7 +25,7 @@ import {
 import { minute, readLocalTime } from "./localTime.js"
 import { makeChange } from "./makeChange.js"
 import { aboutConfirmed, aboutEvent, statusBefore } from "./messages.js"
-import { isStillOpen, isWaitingForTime, refuse, refuseClassSettings } from "./notice.js"
+import { isStillOpen, isWaitingForTime, refuse, refuseSeriesSettings } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import {
   addHost,
@@ -50,7 +50,7 @@ import { overlapsOfResources } from "./settleResources.js"
 import { setTimer } from "./timers.js"
 import { toEndedBy, toEvent, toHost } from "./views.js"
 import { passOn } from "./waitlist.js"
-import { endRequests, hasDateAhead, isHopeful, noLonger } from "./wholeClass.js"
+import { endRequests, hasDateAhead, isHopeful, noLonger } from "./wholeSeries.js"
 
 export type ShownEvent = { event: ScheduledEvent; viewer: Viewer }
 
@@ -146,7 +146,9 @@ function swapOf(loaded: LoadedEvent, hosts: readonly { userId: string }[] | unde
     : { added: [], removed: [] }
 }
 
-/** Adds hosts to an event. Hosting it isn't enough for that: the caller has to manage it with everyone who's in it then. */
+/**
+ * Adds hosts to an event. Hosting it isn't enough for that: the caller has to manage it with everyone who's in it then.
+ */
 async function addHosts(
   draft: Draft,
   opened: OpenEvent,
@@ -187,7 +189,7 @@ export async function updateEvent(
     const { resourceIds = loaded.resourceIds, allowConflicts, ...others } = rest
     const isWhole = isInWhole(loaded)
     if (isWhole) {
-      refuseClassSettings(input)
+      refuseSeriesSettings(input)
     }
     const { added, removed } = swapOf(loaded, hosts)
     const isSwapped = added.length + removed.length > 0
@@ -237,7 +239,7 @@ export async function updateEvent(
     }
     await readNumbers(draft, [...(isSetAgain ? hostIds(loaded) : []), ...added])
     const everyone = await readEveryone(engine, loaded)
-    // In a class that's booked as a whole, everyone who's still in the class is in it again.
+    // In a series that's booked as a whole, everyone who's still in the series is in it again.
     const gone = isBack && !isWhole ? await whoLeft(engine, everyone, event.orgId) : []
     const people = everyone.filter((one) => !gone.includes(one))
     if (isBack && !isMadeByHost(event) && people.every(({ booking }) => booking.isInvited)) {

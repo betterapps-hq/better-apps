@@ -87,7 +87,10 @@ export function newTurn() {
       place.isWorking = countBefore(sharesWith) === 0
       return waitWhile(() => countBefore(sharesWith), until)
     },
-    /** Leaves for good. Someone who's turned down at their turn, such as when a class is full, calls everyone behind them. */
+    /**
+     * Leaves for good. Someone who's turned down at their turn, such as when an event is full, calls everyone behind
+     * them.
+     */
     leave: ({ isTurnedDown }: { isTurnedDown: boolean }): void => {
       places.delete(place)
       if (isTurnedDown && countBefore(sharesWith) === 0) {

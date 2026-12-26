@@ -61,9 +61,9 @@ const splitByEvent = (where: readonly Where[]): { event: Where[]; place: Where[]
 }
 
 /**
- * The same conditions on places or events that start at some time, which is asked of their other rows too: a place's event
- * and whoever is in it. So the database doesn't read everyone on each date of a class to find those of one week, or all
- * that someone ever hosted.
+ * The same conditions on places or events that start at some time, which is asked of their other rows too: a place's
+ * event and whoever is in it. So the database doesn't read everyone on each date of a series to find those of one week,
+ * or all that someone ever hosted.
  */
 export function startingAt(rows: FilteredRows, where: readonly Where[], starts: readonly Where[]): Where[] {
   if (rows === "place") {
@@ -77,7 +77,7 @@ export function startingAt(rows: FilteredRows, where: readonly Where[], starts: 
 
 /**
  * A place in one of some events, to look up what one person has there. The database goes through what that person has
- * then, which is far less than everyone in a few large classes.
+ * then, which is far less than everyone in a few large events.
  */
 export const inSomeOf = (eventIds: readonly string[]): Where =>
   eventIds.length === 1

@@ -8,7 +8,7 @@ import { endPlaces } from "./endPlaces.js"
 import { engineOf, isPresent, requireActor, type Context, type Engine } from "./engine.js"
 import { forbid, refuseInput, SchedulingError } from "./errors.js"
 import type { Parsed } from "./inputs.js"
-import { classOf, isMovedAlone, isPartOfIt, requestIn, type BookedEvent, type LoadedSeries } from "./load.js"
+import { wholeSeriesOf, isMovedAlone, isPartOfIt, requestIn, type BookedEvent, type LoadedSeries } from "./load.js"
 import { aboutBooking } from "./messages.js"
 import { hasStarted, refuse, whyNotCome } from "./notice.js"
 import { readNumbers } from "./numbers.js"
@@ -16,7 +16,7 @@ import { clearRequest, comeIn, setPlace, stayOut, takeOwnNumber } from "./places
 import { isSameProposal, proposedIn, readProposal, toProposed } from "./proposal.js"
 import type { AttendeeRow, BookingRow } from "./schema.js"
 import { giveMember, givePlaces } from "./waitlist.js"
-import { answerForClass, endMember, whyNotIn } from "./wholeClass.js"
+import { answerForSeries, endMember, whyNotIn } from "./wholeSeries.js"
 
 type Answered = Omit<Parsed<"answerInvitation">, "bookingId" | "key">
 
@@ -148,8 +148,8 @@ async function answer(draft: Draft, opened: OpenBooking, all: readonly BookedEve
 }
 
 /**
- * Saves what someone in a class as a whole says about one of its dates. Whatever it is, they keep their place in the
- * class, and with a `no` that date leaves them free.
+ * Saves what someone in a series as a whole says about one of its dates. Whatever it is, they keep their place in the
+ * series, and with a `no` that date leaves them free.
  */
 async function answerOneDate(
   draft: Draft,
@@ -163,7 +163,7 @@ async function answerOneDate(
   const { booking, directory } = opened
   const { event, place } = loaded
   if (booking.status !== "confirmed") {
-    const forAll = "This class is booked as a whole. Answer for all of it with `answerInvitation`."
+    const forAll = "This series is booked as a whole. Answer for all of it with `answerInvitation`."
     const messages: Partial<Record<BookingRow["status"] & string, string>> = {
       pending: "A host still has to let them in, so there's nothing to answer yet.",
       waitlisted: "They're still waiting for a place, so there's nothing to answer yet."
@@ -176,7 +176,7 @@ async function answerOneDate(
   const comment = typed ?? null
   const proposed = readProposal(said, proposedTime, { now, event })
   const isSameZone = timeZone === undefined || timeZone === booking.timeZone
-  // A yes is about the time the class has now, so it's one for every date that moved with it.
+  // A yes is about the time the series has now, so it's one for every date that moved with it.
   const others = opened.events.filter(
     (one) => one !== loaded && said === "yes" && one.place.answeredAt === null && !isMovedAlone(one.event)
   )
@@ -204,7 +204,7 @@ async function answerOneDate(
   })
 }
 
-/** Saves what someone who was invited to a class as a whole says for all of it. */
+/** Saves what someone who was invited to a series as a whole says for all of it. */
 async function answerWhole(
   draft: Draft,
   opened: OpenBooking,
@@ -232,7 +232,7 @@ async function answerWhole(
     return
   }
   if (proposedTime) {
-    refuseInput("This is about all of a class, so there's no time to propose.", ["proposedTime"])
+    refuseInput("This is about all of a series, so there's no time to propose.", ["proposedTime"])
   }
   if (step === "take") {
     await readNumbers(draft, [booking.userId].filter(isPresent))
@@ -248,7 +248,7 @@ async function answerWhole(
   if (ahead.every(isSame) && isSameZone) {
     return
   }
-  const about = await answerForClass(draft, opened, { answer: said, comment })
+  const about = await answerForSeries(draft, opened, { answer: said, comment })
   if (!isSameZone) {
     changeBooking(draft, booking, { timeZone })
   }
@@ -280,8 +280,8 @@ export async function answerBookingEvent(
     work: async (draft, opened, input) => {
       const { loaded } = dateIn(opened, input.eventId)
       requireOpen(loaded, engine.now)
-      const inClass = classOf(opened)
-      await (inClass ? answerOneDate(draft, opened, inClass, loaded, input) : answer(draft, opened, [loaded], input))
+      const inSeries = wholeSeriesOf(opened)
+      await (inSeries ? answerOneDate(draft, opened, inSeries, loaded, input) : answer(draft, opened, [loaded], input))
     }
   })
   return shown
@@ -298,9 +298,9 @@ export async function answerInvitation(
     by: ({ booking, standings }) => whoActs(engine, booking, standings[0]!),
     work: async (draft, opened, input) => {
       const { booking, events } = opened
-      const inClass = classOf(opened)
-      // In a class as a whole their booking says what they have, and not a date that started before they had it.
-      const has = inClass ? [booking] : events.map(({ place }) => place)
+      const inSeries = wholeSeriesOf(opened)
+      // In a series as a whole their booking says what they have, and not a date that started before they had it.
+      const has = inSeries ? [booking] : events.map(({ place }) => place)
       const isOffered = has.some((one) => isHeldFor(booking, one))
       if (!booking.isInvited && !isOffered) {
         const hadOne = has.some(({ endedBy }) => endedBy === "notConfirmed")
@@ -310,8 +310,8 @@ export async function answerInvitation(
             : { code: "CONFLICT", message: "This was booked, and isn't an invitation." }
         )
       }
-      if (inClass) {
-        await answerWhole(draft, opened, inClass, input)
+      if (inSeries) {
+        await answerWhole(draft, opened, inSeries, input)
         return
       }
       const dates = events

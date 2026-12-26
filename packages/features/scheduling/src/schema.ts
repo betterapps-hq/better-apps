@@ -41,7 +41,9 @@ export const schedulingSchema = {
     fields: {
       /** Whose hours they are. Empty for a location's. */
       userId: optionalText,
-      /** Where a location is, `""` without an organization. Empty for a person, who has the same hours in all of theirs. */
+      /**
+       * Where a location is, `""` without an organization. Empty for a person, who has the same hours in all of theirs.
+       */
       orgId: optionalText,
       name: text,
       timeZone: text,
@@ -123,7 +125,7 @@ export const schedulingSchema = {
   [seriesModel]: {
     fields: {
       orgId: text,
-      /** The event type of appointments that repeat. Empty for a class that a host made. */
+      /** The event type of appointments that repeat. Empty for what a host made. */
       eventTypeId: {
         ...optionalText,
         references: { model: eventTypeModel, field: "id", onDelete: "set null" },
@@ -236,11 +238,14 @@ export const schedulingSchema = {
       /** Whether a host asked them to come, and they didn't book it themselves. */
       isInvited: flag,
       additionalFields: optionalJson,
-      /** The class it's for, when that's booked as a whole. Empty when it's for dates, which have all of this themselves. */
+      /**
+       * The series it's for, when that's booked as a whole. Empty when it's for dates, which have all of this
+       * themselves.
+       */
       seriesId: { ...optionalText, references: { model: seriesModel, field: "id", onDelete: "cascade" } },
-      /** What they have in the class, such as `confirmed`. Their row on each date that's left says the same. */
+      /** What they have in the series, such as `confirmed`. Their row on each date that's left says the same. */
       status: optionalText,
-      /** Their number on the waitlist of the class. It stays when they get a place, which then came from there. */
+      /** Their number on the waitlist of the series. It stays when they get a place, which then came from there. */
       waitNumber: optionalNumber,
       requestId: optionalText,
       answerBy: optionalDate,
@@ -294,7 +299,9 @@ export const schedulingSchema = {
       attended: optionalFlag,
       busyFrom: optionalDate,
       busyTo: optionalDate,
-      /** What a change that sets when they're busy takes. Nobody has one twice, so two changes can't take the same time. */
+      /**
+       * What a change that sets when they're busy takes. Nobody has one twice, so two changes can't take the same time.
+       */
       busyNumber: optionalNumber,
       createdAt: date,
       updatedAt: date
@@ -326,7 +333,10 @@ export const schedulingSchema = {
         references: { model: bookingModel, field: "id", onDelete: "cascade" },
         index: true
       },
-      /** What the entry is about and its number, such as `event:{id}:3`. Unique, so two changes can't follow the same one. */
+      /**
+       * What the entry is about and its number, such as `event:{id}:3`. Unique, so two changes can't follow the same
+       * one.
+       */
       logKey: { ...text, unique: true },
       /** `attendee`, `user`, `app`, or the rule that did it. */
       changedBy: text,
