@@ -235,11 +235,12 @@ The answers here are shortened.
 - **An address stands for one thing.** `/bookings/b7f2` is a booking with all its dates, and
   `/bookings/b7f2/events/e2c8` is one of them. `/series/s9m3` is a series, and `/events/e2c8` is one date of it.
 - **Reading never changes anything**, so a `GET` can be repeated or loaded ahead of time.
-- **A `PUT`, `PATCH` or `DELETE` can be sent again safely.** Cancelling twice, answering a request the same way twice,
-  or moving a call to the time it already has, changes nothing the second time and tells nobody twice. Moving a date can
-  give it another `eventId`, and the same move sent to the old address again finds it already done. The one exception is
-  a new `email` sent with the booking's `key`. The old key has stopped working by then, so sending it again is
-  `NOT_FOUND`, and the app emails the new link on `booking.updated`.
+- **A `PUT`, `PATCH` or `DELETE` can be sent again safely.** Cancelling twice, answering a request or an invitation the
+  same way twice, taking a held place twice, or moving a call to the time it already has, changes nothing the second
+  time and tells nobody twice. Moving a date can give it another `eventId`, and the same move sent to the old address
+  again finds it already done. Two calls are `NOT_FOUND` the second time. A schedule that was deleted is gone. And a new
+  `email` sent with the booking's `key` makes the old key stop working, so the app emails the new link on
+  `booking.updated`.
 - **`book` can be sent again with the same `Idempotency-Key`**, a random UUID that the hooks add. It answers with the
   first booking, `key` included, and tells nobody twice. The same key with another request is a `CONFLICT`, as in
   Cal.com. Only `book` has one, since a second booking takes another host or seat, and the person who made it may not
@@ -290,7 +291,7 @@ were checked:
 - every call a browser can make has exactly one method and path, and no path has a verb in it
 - a `GET` writes nothing to the database, and everything it takes fits in an address
 - a `POST` that makes something with an address of its own answers 201, and a new booking's `Location` leads to it
-- a repeated `PUT`, `PATCH` and `DELETE` gives the same answer
+- a repeated `PUT` and `PATCH` gives the same answer
 - 400, 401, 403, 404, 405, 409 and 415 come back when they should
 - a booking's key is refused in the address, and never shown by `getBooking`
 
