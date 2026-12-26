@@ -306,7 +306,7 @@ export function reactions<const Options extends ReactionsOptions>(options: Optio
         };
         readonly removeReaction: {
             readonly method: "DELETE";
-            readonly path: "/subjects/:subjectType/:subjectId/reactions/:emoji/reactors/:userId";
+            readonly path: "/subjects/:subjectType/:subjectId/reactors/:userId/reactions/:emoji";
         };
     };
     readonly actions: {
@@ -462,7 +462,7 @@ export const reactionsHttp: {
     };
     readonly removeReaction: {
         readonly method: "DELETE";
-        readonly path: "/subjects/:subjectType/:subjectId/reactions/:emoji/reactors/:userId";
+        readonly path: "/subjects/:subjectType/:subjectId/reactors/:userId/reactions/:emoji";
     };
 };
 

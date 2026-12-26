@@ -76,7 +76,7 @@ field, answer and error.
 | `removeReactions`      | `DELETE /subjects/:subjectType/:subjectId/reactions`                         |
 | `removeEmojiReactions` | `DELETE /subjects/:subjectType/:subjectId/reactions/:emoji`                  |
 | `removeUserReactions`  | `DELETE /subjects/:subjectType/:subjectId/reactors/:userId`                  |
-| `removeReaction`       | `DELETE /subjects/:subjectType/:subjectId/reactions/:emoji/reactors/:userId` |
+| `removeReaction`       | `DELETE /subjects/:subjectType/:subjectId/reactors/:userId/reactions/:emoji` |
 
 - `listReactions({ subjectType, subjectIds })` returns `{ reactions }`, each record's list by its id:
   `{ emoji, count, reacted }`, where `reacted` says whether the caller used that emoji. Up to 50 records per call. A

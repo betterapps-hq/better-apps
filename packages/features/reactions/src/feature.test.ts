@@ -500,13 +500,23 @@ describe("over HTTP", () => {
       await api.react({ ...inv1, emoji: "🎉" }, as(userId))
       await api.react({ ...inv1, emoji: "🚀" }, as(userId))
     }
-    const removed = await send("DELETE", `${thumbsUp}/reactors/bob`, "ada")
+    const bobs = `${onInvoice}/reactors/bob/reactions/${encodeURIComponent("👍")}`
+    const removed = await send("DELETE", bobs, "ada")
     expect(removed.status).toBe(204)
     expect(await removed.text()).toBe("")
-    expect((await send("DELETE", `${thumbsUp}/reactors/bob`, "ada")).status).toBe(404)
+    expect((await send("DELETE", bobs, "ada")).status).toBe(404)
     expect(await (await send("DELETE", thumbsUp, "ada")).json()).toEqual({ removed: 1, done: true })
     expect(await (await send("DELETE", `${onInvoice}/reactors/bob`, "ada")).json()).toEqual({ removed: 2, done: true })
     expect(await (await send("DELETE", `${onInvoice}/reactions`, "ada")).json()).toEqual({ removed: 2, done: true })
+  })
+
+  it("tell someone whose id is `me` from the caller", async () => {
+    const { api, as, send } = setup(moderated)
+    await api.react({ ...inv1, emoji: "👍" }, { actor: { userId: "me", orgId: "acme", roles: [] } })
+    await api.react({ ...inv1, emoji: "👍" }, as("ada"))
+    const theirs = `${onInvoice}/reactors/me/reactions/${encodeURIComponent("👍")}`
+    expect((await send("DELETE", theirs, "ada")).status).toBe(204)
+    expect((await api.listReactors({ ...inv1, emoji: "👍" })).userIds).toEqual(["ada"])
   })
 
   it("refuse a field a call doesn't take, so a lost filter never removes more", async () => {

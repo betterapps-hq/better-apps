@@ -18,5 +18,6 @@ export const reactionsHttp = {
   removeReactions: { method: "DELETE", path: "/subjects/:subjectType/:subjectId/reactions" },
   removeEmojiReactions: { method: "DELETE", path: "/subjects/:subjectType/:subjectId/reactions/:emoji" },
   removeUserReactions: { method: "DELETE", path: "/subjects/:subjectType/:subjectId/reactors/:userId" },
-  removeReaction: { method: "DELETE", path: "/subjects/:subjectType/:subjectId/reactions/:emoji/reactors/:userId" }
+  // Below the person rather than beside `reactors/me`, since someone's id can be `me` too.
+  removeReaction: { method: "DELETE", path: "/subjects/:subjectType/:subjectId/reactors/:userId/reactions/:emoji" }
 } as const satisfies FeatureHttp

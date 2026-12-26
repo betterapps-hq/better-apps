@@ -774,11 +774,11 @@
         }
       }
     },
-    "/api/apps/reactions/subjects/{subjectType}/{subjectId}/reactions/{emoji}/reactors/{userId}": {
+    "/api/apps/reactions/subjects/{subjectType}/{subjectId}/reactors/{userId}/reactions/{emoji}": {
       "delete": {
         "operationId": "removeReaction",
         "tags": [
-          "Reactions"
+          "Reactors"
         ],
         "summary": "Removes one person's reaction with one emoji from a record, for moderators.",
         "parameters": [
@@ -805,17 +805,6 @@
             }
           },
           {
-            "name": "emoji",
-            "in": "path",
-            "description": "One emoji, such as `👍`, or one of the app's own names, such as `:shipit:`.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64
-            }
-          },
-          {
             "name": "userId",
             "in": "path",
             "description": "The person who reacted.",
@@ -824,6 +813,17 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 255
+            }
+          },
+          {
+            "name": "emoji",
+            "in": "path",
+            "description": "One emoji, such as `👍`, or one of the app's own names, such as `:shipit:`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
             }
           }
         ],
