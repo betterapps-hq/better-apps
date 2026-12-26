@@ -57,7 +57,10 @@ describe("useAttachmentsUploader", () => {
     rerender({ invoiceId: "inv-2" })
     release()
     await waitFor(() => expect(result.current.getState().items).toEqual([]))
-    const listed = await app.api.attachments.listFiles({ subjectType: "invoice", subjectIds: ["inv-1", "inv-2"] })
+    const { files: listed } = await app.api.attachments.listFiles({
+      subjectType: "invoice",
+      subjectIds: ["inv-1", "inv-2"]
+    })
     expect([listed["inv-1"]?.length, listed["inv-2"]?.length]).toEqual([1, 0])
   })
 
@@ -121,7 +124,10 @@ describe("useAttachmentsUploader", () => {
     const { result } = renderHook(() => useAttachmentsUploader({ owner: "user" }, options), { wrapper })
     await act(() => result.current.add([pick("hello")]))
     await waitFor(() => expect(result.current.getState().items[0]?.status).toBe("success"))
-    expect(result.current.getState().items[0]?.result).toMatchObject({ name: "notes.txt", owner: "user:bob" })
+    expect(result.current.getState().items[0]?.result).toMatchObject({
+      name: "notes.txt",
+      owner: { type: "user", id: "bob" }
+    })
   })
 })
 
@@ -135,7 +141,7 @@ describe("useDraftUploader", () => {
     expect(result.current.uploader.getState().items.map((item) => item.status)).toEqual(["success", "success"])
     await act(() => result.current.take().attachTo("c-1"))
     expect(result.current.uploader.getState().items).toEqual([])
-    const listed = await app.api.attachments.listFiles({ subjectType: "comment", subjectIds: ["c-1"] })
+    const { files: listed } = await app.api.attachments.listFiles({ subjectType: "comment", subjectIds: ["c-1"] })
     expect(listed["c-1"]?.map((file) => file.name).sort()).toEqual(["one.txt", "two.txt"])
     await pause()
     expect(calls).not.toContain("deleteFile")
@@ -169,7 +175,7 @@ describe("useDraftUploader", () => {
     await waitFor(() => expect(result.current.busy).toBe(false))
     await act(() => picked.attachTo("c-1"))
     expect(result.current.uploader.getState().items.map((item) => item.name)).toEqual(["two.txt"])
-    const listed = await app.api.attachments.listFiles({ subjectType: "comment", subjectIds: ["c-1"] })
+    const { files: listed } = await app.api.attachments.listFiles({ subjectType: "comment", subjectIds: ["c-1"] })
     expect(listed["c-1"]?.map((file) => file.name)).toEqual(["one.txt"])
     await pause()
     expect(liveFiles()).toBe(2)
@@ -193,7 +199,7 @@ describe("useDraftUploader", () => {
     await act(() => Promise.all([first, second]))
     expect(calls.filter((call) => call === "attach")).toHaveLength(1)
     expect(calls).not.toContain("deleteFile")
-    const listed = await app.api.attachments.listFiles({ subjectType: "comment", subjectIds: ["c-1"] })
+    const { files: listed } = await app.api.attachments.listFiles({ subjectType: "comment", subjectIds: ["c-1"] })
     expect(listed["c-1"]?.map((file) => file.name)).toEqual(["one.txt"])
     expect(liveFiles()).toBe(1)
   })

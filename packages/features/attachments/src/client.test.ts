@@ -1,8 +1,9 @@
 import { createBetterAppsClient } from "better-apps/client"
 import { describe, expect, it, vi } from "vite-plus/test"
-import { inv1 } from "../test/app.js"
+import { inv1, secret } from "../test/app.js"
 import { browser, pick } from "../test/browser.js"
-import { createAttachmentsClient, subjectKey } from "./client.js"
+import { createAttachmentsClient, fileUrl, subjectKey } from "./client.js"
+import { attachmentsHttp } from "./http.js"
 
 const key1 = subjectKey("invoice", "inv-1")
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -31,6 +32,17 @@ describe("attachments client", () => {
     expect(subject?.state).toBe("ready")
     expect(subject?.files[0]?.createdAt).toBeInstanceOf(Date)
     expect(subject?.files[0]?.attachedAt).toBeInstanceOf(Date)
+  })
+
+  it("splits a load whose ids don't fit in one address, and shows no files for records that aren't there", async () => {
+    const { attachments, requests } = browser()
+    const ids = Array.from({ length: 15 }, (_, index) => `${"é".repeat(200)}${index}`)
+    await attachments.load("invoice", ids)
+    expect(requests.length).toBeGreaterThan(1)
+    const { subjects } = attachments.store.getSnapshot()
+    expect(ids.map((id) => subjects[subjectKey("invoice", id)])).toEqual(
+      ids.map(() => ({ files: [], state: "ready", error: null, pending: [] }))
+    )
   })
 
   it("marks a failed load", async () => {
@@ -103,6 +115,7 @@ describe("attachments client", () => {
     const { app, identity } = browser()
     const fresh = createBetterAppsClient<typeof app>({
       baseURL: "https://app.test",
+      http: { attachments: attachmentsHttp },
       fetch: async (url, init) => {
         const headers = new Headers(init.headers)
         headers.set("x-better-apps-test-user", "bob")
@@ -172,6 +185,33 @@ describe("attachments client", () => {
     await loading
     await tick(10)
     expect(attachments.store.getSnapshot().subjects[key1]?.files).toEqual([])
+  })
+
+  it("takes a file that's gone already for removed, such as in another tab", async () => {
+    const { attachments, api, as, upload } = browser()
+    const { file } = await upload("bob", inv1)
+    const own = await upload("bob", { owner: "user" })
+    await attachments.load("invoice", ["inv-1"])
+    await api.detach({ ...inv1, fileId: file.id }, as("bob"))
+    await attachments.detach(inv1, file.id)
+    expect(attachments.store.getSnapshot().subjects[key1]?.files).toEqual([])
+    await api.deleteFile({ fileId: own.file.id }, as("bob"))
+    await attachments.deleteFile(own.file.id)
+    // One a record keeps isn't deleted, so that's still an error.
+    const kept = await upload("bob", inv1)
+    await expect(attachments.deleteFile(kept.file.id)).rejects.toMatchObject({ code: "CONFLICT" })
+  })
+
+  it("makes links that download a file or preview an image, with or without a signature", async () => {
+    const { file } = await browser().upload("bob", inv1)
+    const url = file.url as string
+    expect(fileUrl(url, { download: true })).toBe(`${url}?download=true`)
+    expect(fileUrl(url, { width: 300 })).toBe(`${url}?width=300`)
+    expect(fileUrl(url, {})).toBe(url)
+    const signed = browser("bob", { secret })
+    const { file: shared } = await signed.upload("bob", inv1)
+    const response = await signed.request(fileUrl(shared.url as string, { download: true }))
+    expect([response.status, response.headers.get("content-disposition")?.split(";")[0]]).toEqual([200, "attachment"])
   })
 
   it("reorders at once, and goes back when the server refuses", async () => {

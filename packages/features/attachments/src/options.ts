@@ -43,7 +43,7 @@ export interface PreviewArgs {
 
 /** Image previews at a few widths, made by the app, such as with Cloudflare's Images binding. */
 export interface PreviewOptions {
-  /** The widths previews are made at, in pixels. A request's `?w=` is snapped up to the next one. */
+  /** The widths previews are made at, in pixels. A download's `width` is snapped up to the next one. */
   widths?: readonly number[] | undefined
   /** Makes the preview. Its response is served with the download's headers for caching and safety. */
   transform(args: PreviewArgs): Response | Promise<Response>
@@ -81,7 +81,7 @@ export interface AttachmentsOptions {
   maxDrafts?: number | undefined
   /** How long a signed download URL works, in seconds. An hour by default. */
   downloadTtl?: number | undefined
-  /** Image previews at a few widths. Without it, `?w=` is ignored and the original is served. */
+  /** Image previews at a few widths. Without it, a download with a `width` serves the original. */
   previews?: PreviewOptions | undefined
 }
 
@@ -97,22 +97,49 @@ export interface TypesOf<Options extends AttachmentsOptions> {
 
 /** A record files are on. */
 export interface AttachmentSubject<SubjectType extends string = string> {
+  /** The kind of record, such as `invoice`. */
   subjectType: SubjectType
+  /** The record's id in the app. */
   subjectId: string
 }
 
 /** Where an upload goes: onto a record, a draft for a record of one type, or on its own. */
 export type UploadTarget<SubjectType extends string = string> =
-  | AttachmentSubject<SubjectType>
-  | { subjectType: SubjectType; subjectId?: undefined }
-  | { subjectType?: undefined; subjectId?: undefined; owner?: "user" | "org" | undefined }
+  | {
+      /** The kind of record, such as `invoice`. */
+      subjectType: SubjectType
+      /** The record's id in the app. It needs a `subjectType`. Without one, the file is a draft or on its own. */
+      subjectId: string
+    }
+  | {
+      /** The kind of record a draft is for. */
+      subjectType: SubjectType
+      subjectId?: undefined
+    }
+  | {
+      subjectType?: undefined
+      subjectId?: undefined
+      /**
+       * Who keeps a file that's on its own: the caller, or their organization. The organization by default, for a
+       * caller who has one. It can't be sent with a `subjectType`.
+       */
+      owner?: "user" | "org" | undefined
+    }
 
 /** The input of `createUpload`. */
 export type CreateUploadInput<SubjectType extends string = string> = UploadTarget<SubjectType> & {
+  /** The file's name. Only the last part of a path is kept. */
   name: string
+  /** Its media type, such as `image/png`. */
   contentType: string
-  /** Bytes. */
+  /** How many bytes it has. */
   size: number
+}
+
+/** The input of `getFile`, `completeUpload` and `deleteFile`. */
+export interface FileInput {
+  /** The file's id. */
+  fileId: string
 }
 
 /** The input of `attach`. */
@@ -123,26 +150,39 @@ export interface AttachInput<SubjectType extends string = string> extends Attach
 
 /** The input of `detach`. */
 export interface DetachInput<SubjectType extends string = string> extends AttachmentSubject<SubjectType> {
+  /** The file's id. */
   fileId: string
 }
 
-/** The input of `reorder`: every file on the record, in their new order. */
+/** The input of `reorder`. */
 export interface ReorderInput<SubjectType extends string = string> extends AttachmentSubject<SubjectType> {
+  /** Every file on the record, in their new order. */
   fileIds: readonly string[]
 }
 
 /** The input of `listFiles`. */
 export interface ListFilesInput<SubjectType extends string = string> {
+  /** The kind of record, such as `invoice`. */
   subjectType: SubjectType
-  /** Up to 20. */
+  /** The records' ids, up to 20. */
   subjectIds: readonly string[]
 }
 
 /** The input of `listOwnFiles`. */
 export interface ListOwnFilesInput {
-  /** The signed-in person's own files, or their organization's. */
+  /**
+   * `user` for the signed-in person's own files, `org` for their organization's. `org` lists none for someone who isn't
+   * in an organization.
+   */
   owner: "user" | "org"
+  /** The last page's `cursor`, for the page after it. */
   cursor?: string | undefined
   /** 20 by default, at most 50. */
   limit?: number | undefined
+}
+
+/** The input of `getSettings`. */
+export interface SettingsInput<SubjectType extends string = string> {
+  /** The kind of record. Leave it out for files on their own. */
+  subjectType?: SubjectType | undefined
 }

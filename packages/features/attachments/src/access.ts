@@ -35,7 +35,8 @@ export async function orgsOf(subjects: Subjects, refs: readonly SubjectRef[], ac
 
 /**
  * Which records someone can see: a signed-out visitor sees public ones, anyone else what `canView` allows. With the
- * request they made, access it carries, such as a share link, counts too, so reads pass it and writes don't.
+ * request they made, access it carries, such as a share link, counts too, so reads pass it. A write only does to say
+ * whether something it refuses is there.
  */
 export async function canSeeRecords(
   subjects: Subjects,
@@ -46,13 +47,34 @@ export async function canSeeRecords(
   return subjects.canViewMany(refs.map(({ subjectType, subjectId }) => ({ subjectType, subjectId, actor, request })))
 }
 
-/** Which records a caller can see the files of: trusted server code sees all of them. */
-export async function viewable(context: Context, refs: readonly SubjectRef[]): Promise<boolean[]> {
-  if (context.trusted) {
-    return refs.map(() => true)
+/**
+ * How much of something a caller gets to see: all of it, or what the public does, which is it without the ids of users.
+ * Visitors get that, and so do people whom only their request lets in, such as with a share link. `null` is nothing.
+ */
+export type Sight = "full" | "public" | null
+
+/** How much a caller sees of some things, from a check that counts the request's own access only when it's given one. */
+async function sightOf(
+  { actor, request, trusted }: Context,
+  count: number,
+  canSee: (request: Request | null) => Promise<boolean[]>
+): Promise<Sight[]> {
+  if (trusted) {
+    return Array.from({ length: count }, () => "full" as const)
   }
-  return canSeeRecords(context.subjects, context.actor, refs, context.request)
+  const known = await canSee(null)
+  const reached = request && known.includes(false) ? await canSee(request) : known
+  return known.map((sees, index) => {
+    if (sees && actor) {
+      return "full"
+    }
+    return sees || reached[index] === true ? "public" : null
+  })
 }
+
+/** How much a caller sees of the files on some records. */
+export const sightOfRecords = async (context: Context, refs: readonly SubjectRef[]): Promise<Sight[]> =>
+  sightOf(context, refs.length, async (request) => canSeeRecords(context.subjects, context.actor, refs, request))
 
 /** The signed-in user, or `UNAUTHENTICATED`. */
 export function requireActor(context: Context, message: string): Actor {
@@ -140,4 +162,10 @@ export async function canSeeFiles(
     links.filter((link, index) => visible[index] && orgIds[index] === link.orgId).map((link) => link.fileId)
   )
   return files.map((file, index) => allowed[index] === true || seen.has(file.id))
+}
+
+/** How much a caller sees of one file. */
+export async function sightOfFile(context: Context, file: AttachmentFile): Promise<Sight> {
+  const [sight] = await sightOf(context, 1, async (request) => canSeeFiles(context, context.actor, [file], request))
+  return sight ?? null
 }

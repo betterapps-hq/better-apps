@@ -42,7 +42,7 @@ export function RecordFiles({ subjectType, subjectId, canChange, addLabel, nameO
           <li key={file.id}>
             <FileCard
               file={file}
-              from={nameOf?.(file.createdBy)}
+              from={file.createdBy === null ? undefined : nameOf?.(file.createdBy)}
               onRemove={canChange && !isPending(file.id) ? () => void detach(file.id) : undefined}
             />
           </li>

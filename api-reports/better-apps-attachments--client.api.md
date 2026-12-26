@@ -21,12 +21,9 @@ export type AppAttachmentsTypes<App> = AttachmentsFeatureOf<App> extends {
 
 // @public
 export interface AttachedFile extends FileInfo {
-    // (undocumented)
     attachedAt: Date;
-    attachedBy: string;
-    // (undocumented)
+    attachedBy: string | null;
     attachmentId: string;
-    // (undocumented)
     position: number;
 }
 
@@ -44,7 +41,6 @@ export interface AttachmentsClientOptions {
 export interface AttachmentSettings {
     contentTypes: string[] | null;
     maxFiles: number | null;
-    // (undocumented)
     maxSize: number;
 }
 
@@ -108,26 +104,34 @@ export interface FileInfo {
     contentType: string;
     // (undocumented)
     createdAt: Date;
-    // (undocumented)
-    createdBy: string;
+    createdBy: string | null;
     expiresAt: Date | null;
     // (undocumented)
     id: string;
     // (undocumented)
     name: string;
-    // (undocumented)
-    orgId: string;
-    owner: string | null;
+    orgId: string | null;
+    owner: FileOwner | null;
     size: number;
-    // Warning: (ae-forgotten-export) The symbol "FileStatus" needs to be exported by the entry point client.d.ts
-    //
-    // (undocumented)
-    status: FileStatus;
-    // (undocumented)
+    status: "pending" | "ready";
     uploadedAt: Date | null;
     url: string | null;
     urlExpiresAt: Date | null;
 }
+
+// @public
+export interface FileOwner {
+    // (undocumented)
+    id: string;
+    // (undocumented)
+    type: "user" | "org";
+}
+
+// @public
+export function fileUrl(url: string, input: {
+    download?: boolean;
+    width?: number;
+}): string;
 
 // @public
 export type LoadState = "idle" | "loading" | "ready" | "error";
@@ -207,10 +211,11 @@ export interface Upload {
 // @public
 export type UploadState = "uploading" | "finishing" | "done" | "error" | "cancelled";
 
-// Warning: (ae-forgotten-export) The symbol "AttachmentSubject" needs to be exported by the entry point client.d.ts
-//
 // @public
-export type UploadTarget<SubjectType extends string = string> = AttachmentSubject<SubjectType> | {
+export type UploadTarget<SubjectType extends string = string> = {
+    subjectType: SubjectType;
+    subjectId: string;
+} | {
     subjectType: SubjectType;
     subjectId?: undefined;
 } | {

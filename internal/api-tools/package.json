@@ -9,6 +9,7 @@
     "test:coverage": "vp test run --coverage"
   },
   "devDependencies": {
+    "@better-apps/attachments": "workspace:*",
     "@better-apps/domains": "workspace:*",
     "@better-apps/mentions": "workspace:*",
     "@better-apps/presence": "workspace:*",

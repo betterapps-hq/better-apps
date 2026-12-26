@@ -9,17 +9,58 @@ import {
   orgsOf,
   ownsFile,
   requireActor,
+  sightOfFile,
+  sightOfRecords,
   userOwner,
-  viewable,
   type Context
 } from "./access.js"
 import { freeSlots } from "./cleanup.js"
 import { checkLimits, limits, settingsOf, type Config, type Settings } from "./config.js"
 import { AttachmentsError } from "./errors.js"
-import type { AttachInput, DetachInput, ListFilesInput, ListOwnFilesInput, ReorderInput } from "./options.js"
-import { byPosition, eventFile, present, presentAttached, type AttachedFile, type FileInfo } from "./present.js"
+import type {
+  AttachInput,
+  DetachInput,
+  FileInput,
+  ListFilesInput,
+  ListOwnFilesInput,
+  ReorderInput,
+  SettingsInput
+} from "./options.js"
+import {
+  byPosition,
+  eventFile,
+  present,
+  presentAttached,
+  withoutUsers,
+  type AttachedFile,
+  type FileInfo
+} from "./present.js"
 import { deleteFiles, filesById, purge, removeLinks, retried } from "./removals.js"
 import { attachmentModel, fileModel, type Attachment, type AttachmentFile } from "./schema.js"
+
+/** What `attach` returns. */
+export interface AttachResult {
+  /** Every file named, in the order named, with its place on the record. */
+  files: AttachedFile[]
+}
+
+/** What `listFiles` returns. */
+export interface ListFilesResult {
+  /** Each record's files in order, by subject id. A record that doesn't exist, or the caller can't see, has `null`. */
+  files: Record<string, AttachedFile[] | null>
+}
+
+/** What `getFile` returns. */
+export interface GetFileResult {
+  file: FileInfo
+}
+
+/** What `listOwnFiles` returns. */
+export interface ListOwnFilesResult {
+  files: FileInfo[]
+  /** Send it back for the next page. `null` on the last one. */
+  cursor: string | null
+}
 
 const fileNotFound = () => new AttachmentsError("NOT_FOUND", "That file doesn't exist, or you can't see it.")
 
@@ -69,7 +110,8 @@ interface LinkOptions {
  * attached elsewhere meanwhile, takes its attachment back off and leaves the file to whatever changed it. Then the
  * record is checked again, and files on a record that went away, or out of reach, meanwhile come back off as
  * `withdrawn`, as do files on a record that moved to another organization since the caller read `orgId`, so a file and
- * its attachment always agree on the organization.
+ * its attachment always agree on the organization. Returns every file with its place on the record, also those that
+ * were on it already.
  */
 export async function addLinks(
   config: Config,
@@ -82,9 +124,9 @@ export async function addLinks(
   const { actor } = context
   const added = await retried(async () => {
     const existing = await attachmentsOn(context, ref, orgId)
-    const already = new Set(existing.map((row) => row.fileId))
+    const already = new Map(existing.map((row) => [row.fileId, row]))
     const adding = files.filter((file) => !already.has(file.id))
-    if (existing.length + adding.length > settings.maxFiles) {
+    if (adding.length > 0 && existing.length + adding.length > settings.maxFiles) {
       throw new AttachmentsError("LIMIT_EXCEEDED", `A record here can have up to ${settings.maxFiles} files.`)
     }
     const slots = freeSlots(new Set(existing.map((row) => row.slot)), settings.maxFiles, adding.length)
@@ -115,7 +157,8 @@ export async function addLinks(
       ...links.map((data): WriteOperation => ({ type: "create", model: attachmentModel, data }))
     ])
     const failed = new Set(guarded.filter((_, index) => results[index] === null))
-    return { links, failed }
+    const placed = new Map([...already, ...links.map((link) => [link.fileId, link] as const)])
+    return { links, failed, placed }
   })
   const lost = added.links.filter((link) => added.failed.has(link.fileId))
   if (lost.length > 0) {
@@ -130,10 +173,9 @@ export async function addLinks(
     await removeLinks(config, context, added.links, "withdrawn")
     throw new AttachmentsError("NOT_FOUND", "That record doesn't exist, or you can't see it.")
   }
-  const byId = new Map(files.map((file) => [file.id, file]))
   const now = Date.now()
   return Promise.all(
-    added.links.map(async (link) => presentAttached(config, byId.get(link.fileId) as AttachmentFile, link, now))
+    files.map(async (file) => presentAttached(config, file, added.placed.get(file.id) as Attachment, now))
   )
 }
 
@@ -143,7 +185,7 @@ export async function addLinks(
  * on their own. Without one, it attaches anyone's drafts and files kept on their own in the record's organization,
  * credited to no one.
  */
-export async function attach(config: Config, context: Context): Promise<{ files: AttachedFile[] }> {
+export async function attach(config: Config, context: Context): Promise<AttachResult> {
   const input = context.input as AttachInput
   const settings = settingsOf(config, input.subjectType)
   const ref: SubjectRef = { subjectType: input.subjectType, subjectId: input.subjectId }
@@ -222,7 +264,7 @@ export async function attach(config: Config, context: Context): Promise<{ files:
  * Takes a file off a record: the person who put it there while `canUpload` allows them, so a locked record keeps its
  * files, a moderator, or trusted server code.
  */
-export async function detach(config: Config, context: Context): Promise<{ removed: boolean }> {
+export async function detach(config: Config, context: Context): Promise<void> {
   const input = context.input as DetachInput
   const settings = settingsOf(config, input.subjectType)
   const ref: SubjectRef = { subjectType: input.subjectType, subjectId: input.subjectId }
@@ -245,9 +287,10 @@ export async function detach(config: Config, context: Context): Promise<{ remove
         { field: "fileId", value: input.fileId }
       ]
     })
+  const notOnRecord = () => new AttachmentsError("NOT_FOUND", "That file isn't on this record.")
   const link = await find()
   if (!link) {
-    return { removed: false }
+    throw notOnRecord()
   }
   const own = actor !== null && link.createdBy === actor.userId
   const moderator =
@@ -265,12 +308,8 @@ export async function detach(config: Config, context: Context): Promise<{ remove
     await removeLinks(config, context, [link], own ? "detached" : "moderated")
   } catch (error) {
     // Another removal, such as from another tab, got there first.
-    if (!(await find())) {
-      return { removed: false }
-    }
-    throw error
+    throw (await find()) ? error : notOnRecord()
   }
-  return { removed: true }
 }
 
 /** Puts a record's files in a new order. `fileIds` must list every file on it. */
@@ -301,17 +340,18 @@ export async function reorder(config: Config, context: Context): Promise<void> {
   await context.db.batch(updates)
 }
 
-/** Each record's files in order, keyed by id. Records the caller can't see come back with none. */
-export async function listFiles(config: Config, context: Context): Promise<Record<string, AttachedFile[]>> {
+/** Each record's files in order, by subject id, with `null` for records the caller can't see. */
+export async function listFiles(config: Config, context: Context): Promise<ListFilesResult> {
   const input = context.input as ListFilesInput
   settingsOf(config, input.subjectType)
   const ids = [...new Set(input.subjectIds)]
-  const result: Record<string, AttachedFile[]> = Object.fromEntries(ids.map((id) => [id, []]))
   const refs = ids.map((subjectId) => ({ subjectType: input.subjectType, subjectId }))
-  const visible = await viewable(context, refs)
-  const shown = refs.filter((_, index) => visible[index])
+  const sights = await sightOfRecords(context, refs)
+  const sightOfId = new Map(ids.map((id, index) => [id, sights[index]]))
+  const result: ListFilesResult["files"] = Object.fromEntries(ids.map((id) => [id, sightOfId.get(id) ? [] : null]))
+  const shown = refs.filter(({ subjectId }) => sightOfId.get(subjectId))
   if (shown.length === 0) {
-    return result
+    return { files: result }
   }
   const orgIds = await orgsOf(context.subjects, shown, context.actor)
   const orgOfRecord = new Map(shown.map((ref, index) => [ref.subjectId, orgIds[index]]))
@@ -332,26 +372,26 @@ export async function listFiles(config: Config, context: Context): Promise<Recor
   for (const link of links.sort(byPosition)) {
     const file = files.get(link.fileId)
     if (file?.status === "ready") {
-      ;(result[link.subjectId] as AttachedFile[]).push(await presentAttached(config, file, link, now))
+      const shownFile = await presentAttached(config, file, link, now)
+      result[link.subjectId]?.push(sightOfId.get(link.subjectId) === "full" ? shownFile : withoutUsers(shownFile))
     }
   }
-  return result
+  return { files: result }
 }
 
 /** One file, if the caller can see it. */
-export async function getFile(config: Config, context: Context): Promise<FileInfo> {
-  const { fileId } = context.input as { fileId: string }
+export async function getFile(config: Config, context: Context): Promise<GetFileResult> {
+  const { fileId } = context.input as FileInput
   const file = await context.db.findOne<AttachmentFile>({ model: fileModel, where: [{ field: "id", value: fileId }] })
   if (!file || file.status === "deleted") {
     throw fileNotFound()
   }
-  if (!context.trusted) {
-    const [allowed] = await canSeeFiles(context, context.actor, [file], context.request)
-    if (!allowed) {
-      throw context.actor ? fileNotFound() : new AttachmentsError("UNAUTHENTICATED", "Sign in to see this file.")
-    }
+  const sight = await sightOfFile(context, file)
+  if (!sight) {
+    throw context.actor ? fileNotFound() : new AttachmentsError("UNAUTHENTICATED", "Sign in to see this file.")
   }
-  return present(config, file)
+  const shown = await present(config, file)
+  return { file: sight === "full" ? shown : withoutUsers(shown) }
 }
 
 // A page cursor holds the last row's time and id, so files that share a time are never skipped or repeated.
@@ -376,15 +416,12 @@ function decodeCursor(cursor: string): { createdAt: Date; id: string } {
 }
 
 /** A page of the caller's own files, or their organization's, newest first. */
-export async function listOwnFiles(
-  config: Config,
-  context: Context
-): Promise<{ files: FileInfo[]; cursor: string | null }> {
+export async function listOwnFiles(config: Config, context: Context): Promise<ListOwnFilesResult> {
   const input = context.input as ListOwnFilesInput
   const actor = requireActor(context, "Sign in to see your files.")
   const orgId = actor.orgId ?? ""
   if (input.owner === "org" && !orgId) {
-    throw new AttachmentsError("INVALID_INPUT", "You aren't in an organization.")
+    return { files: [], cursor: null }
   }
   const owner = input.owner === "org" ? orgOwner(orgId) : userOwner(actor.userId)
   const limit = input.limit ?? limits.ownFilesPerPage
@@ -409,23 +446,30 @@ export async function listOwnFiles(
   }
 }
 
-/** Deletes a file: the caller's own upload or draft, or a file kept on its own by its owner or a manager. */
-export async function deleteFile(config: Config, context: Context): Promise<{ deleted: boolean }> {
-  const { fileId } = context.input as { fileId: string }
+/**
+ * Deletes a file: the caller's own upload or draft, or a file kept on its own by its owner or a manager. One a record
+ * keeps only comes off its record, unless trusted server code deletes it.
+ */
+export async function deleteFile(config: Config, context: Context): Promise<void> {
+  const { fileId } = context.input as FileInput
+  const actor = context.trusted ? null : requireActor(context, "Sign in to delete files.")
   const file = await context.db.findOne<AttachmentFile>({ model: fileModel, where: [{ field: "id", value: fileId }] })
   if (!file || file.status === "deleted") {
-    return { deleted: false }
+    throw fileNotFound()
   }
-  if (!context.trusted) {
-    const actor = requireActor(context, "Sign in to delete files.")
+  if (actor) {
     if (file.status === "pending" || isUnkept(file)) {
       if (file.createdBy !== actor.userId) {
         throw fileNotFound()
       }
-    } else if (file.owner === null) {
-      throw new AttachmentsError("INVALID_INPUT", "Remove this file from its record instead.")
-    } else if (!ownsFile(actor, file)) {
-      throw fileNotFound()
+    } else if (file.owner === null || !ownsFile(actor, file)) {
+      const [seen] = await canSeeFiles(context, actor, [file], context.request)
+      if (!seen) {
+        throw fileNotFound()
+      }
+      throw file.owner === null
+        ? new AttachmentsError("CONFLICT", "Remove this file from its record instead.")
+        : new AttachmentsError("FORBIDDEN", "You can't delete other people's files.")
     } else if (file.owner.startsWith("org:")) {
       const canManage = config.standalone?.rules.canManage
       if (canManage && !(await canManage({ actor, orgId: file.orgId }))) {
@@ -450,15 +494,19 @@ export async function deleteFile(config: Config, context: Context): Promise<{ de
     }
     // An unfinished upload is on no record and was never reported, so only its bytes and row are left to go.
     await purge(config, context.db, [file])
-    return { deleted: true }
+    return
   }
-  return { deleted: (await deleteFiles(config, context, [file], "deleted")) > 0 }
+  if ((await deleteFiles(config, context, [file], "deleted")) === 0) {
+    // Another removal took it first, or an attach put it on a record meanwhile, so it's read again for which.
+    await deleteFile(config, context)
+  }
 }
 
 /** What files a record of a subject type takes, or a file on its own without one. */
 export interface AttachmentSettings {
-  /** The media types allowed, or `null` for any. */
+  /** The media types allowed, such as `application/pdf` or `image/*`, or `null` for any. */
   contentTypes: string[] | null
+  /** The largest file, in bytes. */
   maxSize: number
   /** How many files one record holds, or `null` for files on their own. */
   maxFiles: number | null
@@ -466,7 +514,7 @@ export interface AttachmentSettings {
 
 /** The limits files are checked against, such as for a picker's `accept`. */
 export async function getSettings(config: Config, context: Context): Promise<AttachmentSettings> {
-  const { subjectType } = context.input as { subjectType?: string | undefined }
+  const { subjectType } = context.input as SettingsInput
   if (subjectType === undefined) {
     if (!config.standalone) {
       throw new AttachmentsError("INVALID_INPUT", "Files on their own aren't allowed here.")

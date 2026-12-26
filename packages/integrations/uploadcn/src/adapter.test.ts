@@ -54,10 +54,10 @@ describe("attachmentsAdapter", () => {
     await uploader.add([pick("hello")])
     const [item] = await settled(uploader)
     expect(item?.status).toBe("success")
-    expect(item?.result).toMatchObject({ name: "notes.txt", status: "ready", owner: "user:bob" })
+    expect(item?.result).toMatchObject({ name: "notes.txt", status: "ready", owner: { type: "user", id: "bob" } })
     expect(progress).toContain(5)
     expect(await view.app.api.attachments.getFile({ fileId: item?.result?.id as string })).toMatchObject({
-      status: "ready"
+      file: { status: "ready" }
     })
   })
 
@@ -144,7 +144,7 @@ describe("attachmentsAdapter", () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(view.liveFiles()).toBe(0)
     expect(await view.app.api.attachments.listFiles({ subjectType: "invoice", subjectIds: ["inv-1"] })).toEqual({
-      "inv-1": []
+      files: { "inv-1": [] }
     })
   })
 
@@ -235,19 +235,16 @@ describe("attachmentsAdapter", () => {
     expect([count(view.calls, "createUpload"), view.sends.length]).toEqual([2, 2])
   })
 
-  it("starts over with a new address when the finish says the upload expired", async () => {
+  it("sends the bytes again to the same address when the finish says they haven't arrived", async () => {
     const view = setup()
     view.failCalls("completeUpload", 409, { code: "CONFLICT" })
     const uploader = uploaderFor(view, inv1)
-    const progress: number[] = []
-    uploader.on("progress", ({ item }) => progress.push(item.progress.loaded))
     await uploader.add([pick("hello")])
     const [item] = await settled(uploader)
     expect(item?.status).toBe("success")
-    expect([count(view.calls, "createUpload"), view.sends.length]).toEqual([2, 2])
-    // Sending every byte again starts the progress over.
-    expect(progress.indexOf(0, progress.indexOf(5))).toBeGreaterThan(0)
-    await until(() => view.liveFiles() === 1)
+    expect([count(view.calls, "createUpload"), view.sends.length]).toEqual([1, 2])
+    expect(new Set(view.sends).size).toBe(1)
+    expect(view.liveFiles()).toBe(1)
   })
 
   it("uploads a file with no type as the type its extension gives", async () => {
@@ -270,14 +267,19 @@ describe("attachmentsAdapter", () => {
     expect(item?.error).toMatchObject({ code: "rejected", status: 413, message })
   })
 
-  it("starts over at once when the finish finds the upload gone, such as after the sweep", async () => {
+  it("starts over at once when the finish finds the upload gone, such as one that expired", async () => {
     const view = setup()
     view.failCalls("completeUpload", 404, { code: "NOT_FOUND" })
     const uploader = uploaderFor(view, inv1)
+    const progress: number[] = []
+    uploader.on("progress", ({ item }) => progress.push(item.progress.loaded))
     await uploader.add([pick("hello")])
     const [item] = await settled(uploader)
     expect(item?.status).toBe("success")
-    expect(count(view.calls, "createUpload")).toBe(2)
+    expect([count(view.calls, "createUpload"), view.sends.length]).toEqual([2, 2])
+    // Sending every byte again starts the progress over.
+    expect(progress.indexOf(0, progress.indexOf(5))).toBeGreaterThan(0)
+    await until(() => view.liveFiles() === 1)
   })
 
   it("refuses a signed-out upload for good", async () => {
@@ -328,7 +330,7 @@ describe("attachmentsAdapter", () => {
     release()
     await until(() => view.liveFiles() === 0)
     expect(await view.app.api.attachments.listFiles({ subjectType: "invoice", subjectIds: ["inv-1"] })).toEqual({
-      "inv-1": []
+      files: { "inv-1": [] }
     })
   })
 

@@ -1,4 +1,4 @@
-import type { AttachedFile } from "@better-apps/attachments/react"
+import { fileUrl, type AttachedFile } from "@better-apps/attachments/react"
 import {
   Attachment,
   AttachmentAction,
@@ -17,13 +17,6 @@ interface FileCardProps {
   from?: string | undefined
   /** Takes it off, for people who can. */
   onRemove?: (() => void) | undefined
-}
-
-/** A file's download address, asking for a download rather than a page. */
-function downloadUrl(url: string): string {
-  const address = new URL(url, window.location.href)
-  address.searchParams.set("download", "1")
-  return address.href
 }
 
 export function FileCard({ file, from, onRemove }: FileCardProps) {
@@ -49,7 +42,7 @@ export function FileCard({ file, from, onRemove }: FileCardProps) {
         <AttachmentAction
           aria-label={`Download ${name}`}
           disabled={url === null}
-          onClick={() => url && window.location.assign(downloadUrl(url))}
+          onClick={() => url && window.location.assign(fileUrl(url, { download: true }))}
         >
           <DownloadIcon />
         </AttachmentAction>

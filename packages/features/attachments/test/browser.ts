@@ -2,8 +2,18 @@
 // the test users, and the attachments client on top of it, whose uploads go to the feature's routes or to storage.
 import { createBetterAppsClient } from "better-apps/client"
 import { createAttachmentsClient, type TransportRequest } from "../src/client.js"
+import { attachmentsHttp } from "../src/http.js"
 import type { AttachmentsOptions } from "../src/index.js"
 import { setup, type UserId } from "./app.js"
+
+/** The action a request calls, so a test can name it as the code does. */
+function actionAt(method: string, url: string): string {
+  const path = new URL(url).pathname.replace("/api/apps/attachments", "") || "/"
+  const found = Object.entries(attachmentsHttp).find(
+    ([, http]) => http.method === method && new RegExp(`^${http.path.replace(/:\w+/g, "[^/]+")}$`).test(path)
+  )
+  return found?.[0] ?? `${method} ${path}`
+}
 
 export function browser(
   userId: UserId | null = "bob",
@@ -21,8 +31,9 @@ export function browser(
   const heldAnswers = new Map<string, Promise<void>>()
   const client = createBetterAppsClient<typeof app>({
     baseURL: "https://app.test",
+    http: { attachments: attachmentsHttp },
     fetch: async (url, init) => {
-      const action = url.slice(url.lastIndexOf("/") + 1)
+      const action = actionAt(init.method ?? "GET", url)
       requests.push(action)
       await held.get(action)
       const headers = new Headers(init.headers)
