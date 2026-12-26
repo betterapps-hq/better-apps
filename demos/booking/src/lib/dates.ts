@@ -33,6 +33,12 @@ export const formatLongDate = (moment: Moment, timeZone: string) => format(inZon
 export const formatDay = (moment: Moment, now: Date, timeZone: string) =>
   isSameDay(inZone(moment, timeZone), inZone(now, timeZone)) ? "Today" : formatShortDate(moment, timeZone)
 
+/** One of several dates that share a time: "Today" or such as "Wed, Jan 13", and "Wed, Jan 13, 5:00 PM" at another time. */
+export function formatDateOf(moment: Moment, usual: Moment, now: Date, timeZone: string): string {
+  const [day, time] = [formatDay(moment, now, timeZone), formatTime(moment, timeZone)]
+  return time === formatTime(usual, timeZone) ? day : `${day}, ${time}`
+}
+
 /** Such as "January 11 to 17, 2027", or "December 28 to January 3, 2027". */
 export function formatWeek(monday: Date): string {
   const sunday = addDays(monday, 6)

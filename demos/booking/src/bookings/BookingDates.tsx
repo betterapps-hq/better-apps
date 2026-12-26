@@ -1,7 +1,7 @@
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@buildkitgg/shadcn"
 import { CalendarClockIcon, CalendarXIcon, EllipsisIcon } from "lucide-react"
 import { StatusBadge } from "../components/StatusBadge"
-import { formatDay } from "../lib/dates"
+import { formatDateOf } from "../lib/dates"
 import type { BookingEntry, BookingEvent } from "../lib/scheduling"
 import { bookingStatus } from "./bookingStatus"
 
@@ -21,7 +21,8 @@ export function BookingDates({ events, now, timeZone, viewer, onMove, onCancel }
     <ul className="booking-dates lined" aria-label="Dates">
       {events.map((event) => {
         const { label, tone } = bookingStatus(event, now)
-        const day = formatDay(event.startTime, now, timeZone)
+        // The sheet says when the first one is.
+        const day = formatDateOf(event.startTime, events[0]!.startTime, now, timeZone)
         // A class's date is everyone's, so its host moves that on the class's own page.
         const canAsk = viewer.canManage && event.eventTypeId !== null && event.canReschedule
         // A request gets its answer first.

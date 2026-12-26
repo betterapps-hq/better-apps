@@ -130,6 +130,17 @@ export function guestEmails(send: SendGuestEmail) {
               : "It starts soon, and no seat came free."
           ]
         })),
+        // A cancelled date is on again. When it's at another time, the message about that says so.
+        "event.updated": async (event) => {
+          const { event: back, people, changed } = event.data
+          if (!changed.includes("status") || changed.includes("startTime")) {
+            return
+          }
+          for (const person of people) {
+            const lines = [when(back, person), "This date was cancelled. It’s back on, and you still have your seat."]
+            await tell(event, { ...person, orgId: back.orgId, person }, `Back on: ${back.title}`, lines)
+          }
+        },
         // One date of a class moved or was cancelled, for everyone on it.
         "event.rescheduled": async (event) => {
           const { event: moved, people, reason } = event.data
