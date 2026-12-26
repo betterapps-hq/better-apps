@@ -6,6 +6,7 @@ export {
   type CallInput,
   type CallOutput
 } from "./action.js"
+export { featureSegment } from "./address.js"
 export {
   createBetterApps,
   type ApiCallOptions,
@@ -49,14 +50,16 @@ export {
 export { defineFeature, type BetterAppsFeature } from "./feature.js"
 export {
   localIdentity,
+  lookupProfiles,
   type Actor,
   type Author,
   type Identity,
   type IdentityUser,
   type LocalUser,
-  type RoleMembers
+  type RoleMembers,
+  type UserProfile
 } from "./identity.js"
-export type { ActionHttp, FeatureHttp, QueryKind } from "./http.js"
+export type { ActionHttp, FeatureHttp, HeaderField, QueryKind } from "./http.js"
 export type { BetterAppsOptions } from "./options.js"
 export type { DeliverOptions, DeliveryReport, ErrorContext } from "./outbox.js"
 export { guestCookie, type GuestCookieOptions } from "./guest.js"

@@ -2,6 +2,7 @@
 // client on top of it, connected to the test app's own rooms.
 import { createBetterAppsClient } from "better-apps/client"
 import { createPresenceClient } from "../src/client.js"
+import { presenceHttp } from "../src/http.js"
 import type { setup, Visitor } from "./app.js"
 
 /** What stands between a page and the server. */
@@ -30,6 +31,7 @@ export function browser(server: ReturnType<typeof setup>, visitor: Visitor) {
   }
   const client = createBetterAppsClient<typeof app>({
     baseURL: "https://app.test",
+    http: { presence: presenceHttp },
     fetch: async (url, init) => {
       joins += 1
       if (network.fail) {

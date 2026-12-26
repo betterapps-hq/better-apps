@@ -32,6 +32,7 @@ const tasks = defineFeature({
     }
   },
   events: { "task.created": defineEvent<{ taskId: string; title: string }>() },
+  http: { create: { method: "POST", path: "/" } },
   actions: {
     create: defineAction({
       input: {
@@ -171,7 +172,7 @@ describe("createTestApp", () => {
     const { app, identity, received } = audited()
     await app.db.create({ model: "project", data: { id: "p1", name: "Launch" } })
     const response = await app.handler(
-      new Request("https://app.test/api/apps/tasks/create", {
+      new Request("https://app.test/api/apps/tasks", {
         method: "POST",
         headers: { "content-type": "application/json", ...identity.headers("ada") },
         body: JSON.stringify({ id: "t1", title: "Ship" })
@@ -224,7 +225,7 @@ describe("createTestApp", () => {
   it("rejects writes from signed-out requests", async () => {
     const { app } = audited()
     const response = await app.handler(
-      new Request("https://app.test/api/apps/tasks/create", {
+      new Request("https://app.test/api/apps/tasks", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ id: "t1", title: "Ship" })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { BetterAppsError, localIdentity } from "./index.js"
+import { BetterAppsError, localIdentity, lookupProfiles } from "./index.js"
 
 const request = new Request("https://app.test/")
 
@@ -53,6 +53,31 @@ describe("localIdentity's listMembers", () => {
   ])("lists nobody for %s", async (_, options) => {
     const identity = localIdentity({ roles: ["admin"] })
     expect(await identity.listMembers?.(options)).toEqual({ userIds: [], hasMore: false })
+  })
+})
+
+describe("lookupProfiles", () => {
+  it("answers names and pictures by id, and nothing else about a user", async () => {
+    const identity = localIdentity({ id: "me", name: "Alex Kim", email: "alex@example.com", image: "/alex.png" })
+    expect(await lookupProfiles(identity, ["me", "", "gone", "me"])).toEqual({
+      me: { id: "me", name: "Alex Kim", image: "/alex.png" }
+    })
+    expect(await lookupProfiles({ ...identity, getUsers: undefined }, ["me"])).toEqual({})
+  })
+
+  it("looks up at most 90 users at once, and nobody without ids", async () => {
+    const asked: number[] = []
+    const identity = {
+      ...localIdentity(),
+      getUsers: async (ids: readonly string[]) => {
+        asked.push(ids.length)
+        return ids.map((id) => ({ id, name: id }))
+      }
+    }
+    const ids = Array.from({ length: 200 }, (_, index) => `user-${index}`)
+    expect(Object.keys(await lookupProfiles(identity, ids))).toEqual(ids)
+    expect(await lookupProfiles(identity, [])).toEqual({})
+    expect(asked).toEqual([90, 90, 20])
   })
 })
 

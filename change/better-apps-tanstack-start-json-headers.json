@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Server calls leave out the headers that carry a call's input as JSON, as they do for text",
+  "packageName": "@better-apps/tanstack-start",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

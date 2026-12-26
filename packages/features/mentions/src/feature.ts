@@ -2,22 +2,24 @@ import {
   BetterAppsError,
   defineAction,
   defineFeature,
+  lookupProfiles,
   type BetterAppsEvent,
   type DatabaseAdapter,
   type EventContext,
   type EventHandler,
   type FeatureSchema,
-  type IdentityUser,
   type SubjectRef,
+  type UserProfile,
   type Where
 } from "better-apps"
 import { z } from "zod"
+import { mentionsHttp } from "./http.js"
 import { parseMentions, truncateText } from "./tokens.js"
 
 /** The model of the mentions table. */
 export const mentionModel = "mention"
 
-/** One user mentioned in one record, such as a comment. */
+/** One user mentioned in one record, such as a comment, as the table holds it. */
 export type Mention = {
   id: string
   /** The organization the record is in now, or `""` for none. It follows the record when that moves. */
@@ -28,14 +30,23 @@ export type Mention = {
   authorId: string | null
   /** The feature the record belongs to, such as `comments`. */
   feature: string
-  /** The record holding the mention, as a subject type, so access follows the record's. */
+  /** The kind of record the mention is in, such as `comments.comment`. */
   subjectType: string
   subjectId: string
   /** What the record belongs to, such as its thread, for opening it and for removing a group at once. */
   groupId: string | null
-  /** The record's text when it was written or last edited, up to 280 characters, with mentions as tokens. */
+  /**
+   * The start of the record's text when it was written or last edited, up to 280 characters. `@[user:ID]` in it mentions
+   * the user with that id, who is in `users` unless they no longer exist, and `\@[` stands for a plain `@[`.
+   */
   excerpt: string | null
   createdAt: Date
+}
+
+/** A mention as `listMentions` answers it. */
+export type ListedMention = Omit<Mention, "orgId"> & {
+  /** The organization the record is in now, or `null` for none. */
+  orgId: string | null
 }
 
 /** A mention a source adds. Its organization is the one the record is in, which mentions asks the record's subject type. */
@@ -115,19 +126,20 @@ export interface MentionsOptions {
 
 /** The input of `listMentions`. */
 export interface ListMentionsInput {
+  /** Where the page starts, from the page before it. */
   cursor?: string | undefined
-  /** 20 by default, at most 50. */
+  /** How many to read at once, 20 by default and at most 50. */
   limit?: number | undefined
 }
 
 /** A page of the signed-in user's mentions, newest first, with the users they name. */
 export interface MentionPage {
   /** Only mentions in records the user can still see. A page may hold fewer than the limit. */
-  mentions: Mention[]
+  mentions: ListedMention[]
   /** The cursor for the next page, or `null` on the last one. */
   cursor: string | null
   /** Names and avatars by user id, for authors and everyone the excerpts mention. */
-  users: Record<string, IdentityUser>
+  users: Record<string, UserProfile>
 }
 
 const excerptLength = 280
@@ -353,8 +365,8 @@ function handlersOf(sources: readonly MentionSource[]) {
   return on
 }
 
-const listInput = z
-  .object({
+const listInput: z.ZodType<ListMentionsInput | undefined, ListMentionsInput | undefined> = z
+  .strictObject({
     cursor: z.string().min(1).max(512).optional(),
     limit: z.number().int().min(1).max(50).optional()
   })
@@ -368,10 +380,19 @@ export function mentions(options: MentionsOptions) {
   return defineFeature({
     id: "mentions",
     schema: mentionsSchema,
+    http: mentionsHttp,
     on: handlersOf(options.sources),
     usesSubjects: [...new Set(options.sources.flatMap((source) => source.subjectTypes))],
     options,
     actions: {
+      /**
+       * Lists where the caller was mentioned in the organization they're in now, the newest first.
+       *
+       * Someone who isn't in an organization gets the ones outside any. Mentions in records they can no longer see are left
+       * out, so a page can hold fewer than `limit` and still have a next one.
+       * @throws UNAUTHENTICATED The caller isn't signed in.
+       * @throws INVALID_INPUT The `cursor` isn't valid.
+       */
       listMentions: defineAction({
         input: listInput,
         handler: async ({ input, actor, db, subjects, identity, request }): Promise<MentionPage> => {
@@ -403,15 +424,12 @@ export function mentions(options: MentionsOptions) {
             known.map(({ subjectType, subjectId }) => ({ actor, subjectType, subjectId, request }))
           )
           const shown = known.filter((_, index) => visible[index])
-          const ids = [
-            ...new Set(shown.flatMap((mention) => [mention.authorId ?? "", ...parseMentions(mention.excerpt ?? "")]))
-          ].filter((id) => id !== "")
-          let users: Record<string, IdentityUser> = {}
-          if (identity.getUsers && ids.length > 0) {
-            const found = await Promise.all(chunks(ids).map(async (list) => identity.getUsers?.(list) ?? []))
-            users = Object.fromEntries(found.flat().map((user) => [user.id, user]))
+          const ids = shown.flatMap(({ authorId, excerpt }) => [authorId ?? "", ...parseMentions(excerpt ?? "")])
+          return {
+            mentions: shown.map((mention) => ({ ...mention, orgId: mention.orgId || null })),
+            cursor,
+            users: await lookupProfiles(identity, ids)
           }
-          return { mentions: shown, cursor, users }
         }
       }),
       removeUser: defineAction({

@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "`listMentions` answers at `GET /api/apps/mentions`, with its address in `@better-apps/mentions/http` for the app's client. Mentions outside an organization have `orgId: null`. Mentions and suggestions name users without their email addresses",
+  "packageName": "@better-apps/mentions",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

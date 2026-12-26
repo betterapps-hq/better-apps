@@ -47,19 +47,50 @@ export interface DomainsOptions {
   maxPerOrg?: number | undefined
 }
 
-/** The input of `add`: a subdomain label, or a custom hostname. */
-export type AddDomainInput =
-  | { kind: "subdomain"; label: string; orgId?: string | null | undefined }
-  | { kind: "custom"; hostname: string; orgId?: string | null | undefined }
+/** A subdomain of the app's own zone to add. */
+export interface AddSubdomainInput {
+  /** A subdomain of the app, such as `acme.yourapp.com`. */
+  kind: "subdomain"
+  /** The part before the app's own zone, such as `acme`. */
+  label: string
+  orgId?: string | null | undefined
+}
 
-/** The input of actions on one domain. `orgId` is for trusted server code only. */
+/** A domain the organization owns to add. */
+export interface AddCustomDomainInput {
+  /** A domain the organization owns, such as `links.acme.com`. */
+  kind: "custom"
+  /** The domain, such as `links.acme.com`. */
+  hostname: string
+  orgId?: string | null | undefined
+}
+
+/** The input of `add`: a subdomain label, or a custom hostname. */
+export type AddDomainInput = AddSubdomainInput | AddCustomDomainInput
+
+/**
+ * The input of `list`. Here and in the other inputs, `orgId` is for trusted server code only. For anyone else, it's their
+ * own organization.
+ */
+export interface ListDomainsInput {
+  orgId?: string | null | undefined
+}
+
+/** The input of actions on one domain. */
 export interface DomainInput {
+  /** The domain's id. */
   domainId: string
   orgId?: string | null | undefined
 }
 
-/** The input of `setPrimary`. `null` leaves the organization without a primary domain. */
+/** The input of `setPrimary`. */
 export interface SetPrimaryInput {
-  domainId: string | null
+  /** The domain's id. */
+  domainId: string
+  /**
+   * `true` makes it the primary domain, in place of any other. `false` stops it from being that, which leaves the
+   * organization without one, and changes nothing when it isn't.
+   */
+  primary: boolean
   orgId?: string | null | undefined
 }

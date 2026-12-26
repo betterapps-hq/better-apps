@@ -17,7 +17,7 @@ describe("who joins", () => {
     expect(await refusal({ shares: [teamShare], guest: "a" })).toBe("UNAUTHENTICATED")
     expect(await refusal({ userId: "gus", shares: [teamShare] })).toBe("FORBIDDEN")
     expect(await refusal({ userId: "ada" }, { subjectType: "order" })).toBe("INVALID_INPUT")
-    expect(await refusal({ userId: "ada" }, { subjectId: "" })).toBe("INVALID_INPUT")
+    expect(await refusal({ userId: "ada" }, { subjectId: "x".repeat(256) })).toBe("INVALID_INPUT")
   })
 
   it("asks `canJoin` only about people the app's own rules let see the record", async () => {

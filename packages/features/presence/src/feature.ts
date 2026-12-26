@@ -4,7 +4,6 @@ import {
   defineFeature,
   defineRoute,
   type ActionContext,
-  type RouteDefinition,
   type StandardSchemaV1
 } from "better-apps"
 import { z } from "zod"
@@ -12,11 +11,12 @@ import { arrivalOf } from "./access.js"
 import type { PresenceRooms, RoomRef } from "./adapter.js"
 import { randomHex } from "./admission.js"
 import { PresenceError } from "./errors.js"
+import { presenceHttp } from "./http.js"
 import { limits } from "./limits.js"
 import type { Person, PresenceOptions, PresenceRules, TypesOf } from "./options.js"
 import { resolveSubjects, wholeNumber } from "./rules.js"
 
-const subject = z.object({ subjectType: z.string().min(1).max(255), subjectId: z.string().min(1).max(255) })
+const subject = z.strictObject({ subjectType: z.string().min(1).max(255), subjectId: z.string().min(1).max(255) })
 const orgId = z.string().max(255).nullable().optional()
 const inputs = {
   connect: subject.extend({ tab: z.string().min(1).max(64).optional() }),
@@ -26,7 +26,9 @@ const inputs = {
 
 /** A record whose room is asked about. */
 export interface PresenceSubject<SubjectType extends string = string> {
+  /** What kind of record it is, such as `invoice`. */
   subjectType: SubjectType
+  /** The record's id in the app. */
   subjectId: string
 }
 
@@ -137,21 +139,39 @@ async function connect(config: Config, context: ActionContext<unknown>): Promise
       throw new PresenceError("LIMIT_EXCEEDED", "Too many people have this open to show who's here.")
     }
     if (answer.refused === "RATE_LIMITED" || attempt === attempts) {
-      throw new PresenceError("RATE_LIMITED", "This page asked to join too often. It tries again shortly.")
+      // The room counts a minute of requests. After a disconnect, a second is enough.
+      const retryAfter = (answer.refused === "RATE_LIMITED" ? 60_000 : limits.clockSkewMs) / 1000
+      const text = "This page asked to join too often. It tries again shortly."
+      throw new PresenceError("RATE_LIMITED", text, { retryAfter })
     }
     await sleep(limits.clockSkewMs)
   }
 }
 
 /** The route pages open their connections at. Rooms kept somewhere else, as in a rooms app, have their own address. */
-function roomRoutes({ rooms, path }: Config): Record<string, RouteDefinition> {
-  if (!rooms.open) {
-    return {}
-  }
-  return {
+function roomRoutes({ rooms, path }: Config) {
+  const routes = {
+    /**
+     * Opens the WebSocket of a room, at the `url` and with the `ticket` that `connect` answers.
+     *
+     * It asks for two subprotocols: `better-apps-presence`, and `ticket.` followed by the ticket.
+     */
     room: defineRoute({
       path: `${path}/rooms/:room`,
       method: "GET",
+      docs: {
+        params: { room: { description: "The room's name, as in the `url` that `connect` answers." } },
+        headers: {
+          Upgrade: { description: "`websocket`." },
+          "Sec-WebSocket-Protocol": { description: "Such as `better-apps-presence, ticket.k3f9`." }
+        },
+        answers: {
+          101: { description: "The connection is open." },
+          403: { description: "The ticket ran out, or was used before." },
+          404: { description: "There's no such room." },
+          426: { description: "`INVALID_INPUT`: The request doesn't ask for a WebSocket." }
+        }
+      },
       handler: async ({ request, params }) => {
         if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
           throw new BetterAppsError("INVALID_INPUT", "This address takes WebSocket connections.", { status: 426 })
@@ -160,6 +180,8 @@ function roomRoutes({ rooms, path }: Config): Record<string, RouteDefinition> {
       }
     })
   }
+  const none: Partial<typeof routes> = {}
+  return rooms.open ? routes : none
 }
 
 async function roomOf(config: Config, { subjects, input }: ActionContext<unknown>): Promise<RoomRef> {
@@ -188,11 +210,22 @@ export function presence<const Options extends PresenceOptions>(options: Options
 
   return defineFeature({
     id: "presence",
+    http: presenceHttp,
     usesSubjects: Object.keys(options.subjects) as SubjectType[],
     options,
     routes: roomRoutes(config),
     actions: {
-      /** Checks whether the caller may join a record's room, and returns how to connect. */
+      /**
+       * Makes a ticket for a record's room, which shows who has the record open. Open a WebSocket at `url` with it.
+       *
+       * A ticket works once, within a minute.
+       * @throws UNAUTHENTICATED The caller isn't signed in, and visitors can't see who's here.
+       * @throws FORBIDDEN The caller can see the record, but not who's here.
+       * @throws NOT_FOUND The record doesn't exist, or the caller can't see it.
+       * @throws LIMIT_EXCEEDED Too many people have the record open.
+       * @throws RATE_LIMITED This page asked too often.
+       * @throws INVALID_INPUT The app has no presence on this `subjectType`.
+       */
       connect: action<ConnectInput<SubjectType>, ConnectResult>(inputs.connect, connect),
       /** Everyone in a record's room, with `userId` filled in for users. */
       list: action<ListPresenceInput<SubjectType>, ListedPerson<SubjectType>[], true>(

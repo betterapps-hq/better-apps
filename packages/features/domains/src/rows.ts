@@ -6,6 +6,7 @@ import type { CheckedRecord, DomainKind, DomainRow, DomainStatus } from "./schem
 /** A domain as actions return it. */
 export interface Domain {
   id: string
+  /** The domain, such as `links.acme.com`. */
   hostname: string
   kind: DomainKind
   status: DomainStatus
@@ -17,9 +18,11 @@ export interface Domain {
   /** Why it isn't ready, in words to show, or `null`. */
   error: string | null
   createdAt: Date
+  /** When its DNS records were last looked up, or `null` when they never were. */
   lastCheckedAt: Date | null
   /** When the next scheduled check is due, or `null` when none is. */
   nextCheckAt: Date | null
+  /** When it last became active, or `null` when it never was. */
   verifiedAt: Date | null
 }
 

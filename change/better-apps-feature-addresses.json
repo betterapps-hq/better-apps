@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "A feature answers at its id in kebab-case, a call can answer at the feature's own address with the path `/`, a header can carry a field as JSON, and an error's `retryAfter` is sent as `Retry-After`. Input that a call reads from its address gets 400 in a body, and the other way round. For features' own clients, `better-apps/client` has `untilRemoved` and `splitForAddress`",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

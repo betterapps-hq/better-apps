@@ -160,9 +160,17 @@ export type PersonType = "user" | "external" | "guest";
 // @public
 export function presence<const Options extends PresenceOptions>(options: Options): {
     readonly id: "presence";
+    readonly http: {
+        readonly connect: {
+            readonly method: "POST";
+            readonly path: "/subjects/:subjectType/:subjectId/tickets";
+        };
+    };
     readonly usesSubjects: (keyof Options["subjects"] & string)[];
     readonly options: Options;
-    readonly routes: Record<string, RouteDefinition>;
+    readonly routes: Partial<{
+        room: RouteDefinition;
+    }>;
     readonly actions: {
         connect: ActionDefinition<StandardSchemaV1<ConnectInput<keyof Options["subjects"] & string>, ConnectInput<keyof Options["subjects"] & string>>, ConnectResult> & {
             serverOnly?: false | undefined;
@@ -187,6 +195,7 @@ export interface PresenceAdapter {
 export class PresenceError extends BetterAppsError {
     constructor(code: PresenceErrorCode, message?: string, options?: {
         issues?: readonly StandardSchemaIssue[] | undefined;
+        retryAfter?: number;
         cause?: unknown;
     });
     // (undocumented)
@@ -227,9 +236,7 @@ export interface PresenceRules extends RoomRules {
 
 // @public
 export interface PresenceSubject<SubjectType extends string = string> {
-    // (undocumented)
     subjectId: string;
-    // (undocumented)
     subjectType: SubjectType;
 }
 

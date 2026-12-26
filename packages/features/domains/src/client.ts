@@ -1,7 +1,7 @@
 // The framework-free browser half of domains: a store of the organization's domains that any framework binds to, for
 // a settings screen. It imports no server code.
 import type { BetterApp } from "better-apps"
-import { createStore, type BetterAppsClient, type Serialized, type Store } from "better-apps/client"
+import { createStore, untilRemoved, type BetterAppsClient, type Serialized, type Store } from "better-apps/client"
 import type { Domain, DomainList } from "./feature.js"
 
 export type { Domain, DomainList } from "./feature.js"
@@ -26,6 +26,9 @@ export interface DomainsState {
 }
 
 const empty: DomainsState = { state: "idle", error: null, list: null, calls: {} }
+
+/** What a call about one domain answers. */
+type Answer = { domain: Serialized<Domain> }
 
 const date = (value: string | null) => (value === null ? null : new Date(value))
 
@@ -144,7 +147,12 @@ function createDomainsClientFor(call: Call): DomainsClient {
     },
     async add(input: NewDomain): Promise<Domain> {
       const started = generation
-      const domain = fromJson((await call("domains", "add", input)) as Serialized<Domain>)
+      const fields =
+        input.kind === "subdomain"
+          ? { kind: input.kind, label: input.label }
+          : { kind: input.kind, hostname: input.hostname }
+      const { domain: added } = (await call("domains", "add", fields)) as Answer
+      const domain = fromJson(added)
       if (started === generation) {
         put(domain)
       }
@@ -154,15 +162,15 @@ function createDomainsClientFor(call: Call): DomainsClient {
       return withCall(
         domainId,
         "check",
-        async () => fromJson((await call("domains", "check", { domainId })) as Serialized<Domain>),
+        async () => fromJson(((await call("domains", "check", { domainId })) as Answer).domain),
         put
       )
     },
-    remove(domainId: string): Promise<{ removed: boolean }> {
+    remove(domainId: string): Promise<void> {
       return withCall(
         domainId,
         "remove",
-        async () => (await call("domains", "remove", { domainId })) as { removed: boolean },
+        () => untilRemoved(call("domains", "remove", { domainId })),
         () =>
           store.setState((state) =>
             state.list
@@ -174,30 +182,12 @@ function createDomainsClientFor(call: Call): DomainsClient {
           )
       )
     },
-    setPrimary(domainId: string | null): Promise<Domain | null> {
+    setPrimary(domainId: string, primary = true): Promise<Domain> {
       return withCall(
-        domainId ?? "",
+        domainId,
         "primary",
-        async () => {
-          const { primary } = (await call("domains", "setPrimary", { domainId })) as {
-            primary: Serialized<Domain> | null
-          }
-          return primary ? fromJson(primary) : null
-        },
-        (primary) => {
-          if (primary) {
-            put(primary)
-            return
-          }
-          store.setState((state) =>
-            state.list
-              ? {
-                  ...state,
-                  list: { ...state.list, domains: state.list.domains.map((domain) => ({ ...domain, primary: false })) }
-                }
-              : state
-          )
-        }
+        async () => fromJson(((await call("domains", "setPrimary", { domainId, primary })) as Answer).domain),
+        put
       )
     },
     reset(): void {
@@ -217,10 +207,10 @@ export interface DomainsClient {
   add(input: NewDomain): Promise<Domain>
   /** Checks a domain's records now and shows what the check found. */
   check(domainId: string): Promise<Domain>
-  /** Removes a domain. */
-  remove(domainId: string): Promise<{ removed: boolean }>
-  /** Makes a domain the primary one, or leaves the organization without one when `domainId` is `null`. */
-  setPrimary(domainId: string | null): Promise<Domain | null>
+  /** Removes a domain. It's also done when the domain was gone already. */
+  remove(domainId: string): Promise<void>
+  /** Makes a domain the primary one. With `false`, it stops being that and the organization has none. */
+  setPrimary(domainId: string, primary?: boolean): Promise<Domain>
   /** Empties the store and drops answers still on their way, such as when someone else signs in. */
   reset(): void
 }

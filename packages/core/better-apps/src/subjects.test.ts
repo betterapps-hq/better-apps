@@ -150,6 +150,7 @@ describe("subjects", () => {
       usesSubjects: ["invoice"],
       actions: {
         canSee: defineAction({
+          serverOnly: true,
           handler: async ({ input, actor, subjects }) =>
             subjects.canView(actor, { subjectType: "note", subjectId: String(input) })
         })
@@ -294,6 +295,7 @@ describe("subjects", () => {
       },
       actions: {
         peek: defineAction({
+          serverOnly: true,
           handler: async ({ actor, subjects, request }) =>
             subjects.canView(actor, { subjectType: "invoice", subjectId: "inv-2" }, { request })
         })

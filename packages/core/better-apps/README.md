@@ -216,11 +216,12 @@ const mayComment = shares.some((share) => share.metadata?.canComment === true)
 The identity adapter reads the signed-in user from a standard `Request`, so one adapter works on any framework.
 `getActor(request)` returns `{ userId, orgId, roles }` or `null`, with `anonymous: true` for a user who signed in
 without saying who they are. `getActorsFor(userIds, orgId)` builds actors for other users in one call, leaving out
-non-members. Optional `getUsers` and `searchUsers` look up names and suggestions. A user's `emailVerified` says whether
-the provider checked that the address is theirs, and without an answer, treat it as unchecked. Optional
-`listMembers({ orgId, role, limit })` lists an organization's members who have a role, as `{ userIds, hasMore }`, for
-counting everyone with it. `hasMore` says that more members have the role, or may have it. `localIdentity()` is for apps
-without sign-in: every request acts as one local user, outside any organization.
+non-members. Optional `getUsers` and `searchUsers` look up names and suggestions. A feature that names people in an
+answer gets them from `lookupProfiles(identity, userIds)`, which leaves out their email addresses. A user's
+`emailVerified` says whether the provider checked that the address is theirs, and without an answer, treat it as
+unchecked. Optional `listMembers({ orgId, role, limit })` lists an organization's members who have a role, as
+`{ userIds, hasMore }`, for counting everyone with it. `hasMore` says that more members have the role, or may have it.
+`localIdentity()` is for apps without sign-in: every request acts as one local user, outside any organization.
 [`@better-apps/identity-better-auth`](../../adapters/identity-better-auth/README.md),
 [`@better-apps/identity-clerk`](../../adapters/identity-clerk/README.md) and
 [`@better-apps/identity-workos`](../../adapters/identity-workos/README.md) read users from those providers.
@@ -236,7 +237,8 @@ the feature gives the action [a method and path of its own](#restful-calls). It 
 - Unknown and server-only actions get 404.
 - A `BetterAppsError` returns its code and message: `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404,
   `INVALID_INPUT` 400 with the schema's issues, `CONFLICT` 409, `RATE_LIMITED` 429, and 400 for other codes unless the
-  error names a status. Any other error returns 500 `INTERNAL_ERROR` without details and goes to `onError`.
+  error names a status. One with `retryAfter`, in seconds, also sends `Retry-After`. Any other error returns 500
+  `INTERNAL_ERROR` without details and goes to `onError`.
 
 ### RESTful calls
 
@@ -260,12 +262,18 @@ export const events = defineFeature({ id: "events", http: eventsHttp, actions: {
 ```
 
 - **A path starts below the feature's own address**, so `get` answers `GET /api/apps/events/events/e1`. A segment that
-  starts with `:` is a field of the input.
+  starts with `:` is a field of the input. The feature's address has its id in kebab-case, so `shortLinks` answers at
+  `/api/apps/short-links`.
+- **`/` is the feature's own address**, for a feature named after its one main thing: with the paths `/` and `/:linkId`,
+  short links answer at `GET /api/apps/short-links` and `GET /api/apps/short-links/l1`.
 - **`GET` and `DELETE` take the rest of their input from the query, and the others from a JSON body.** An address only
   carries text, so `query` names the fields that aren't: `number`, `boolean`, `list`, sent by repeating the field, and
-  `json`. Dates travel as ISO text. A `PUT` or `PATCH` with nothing for its body can leave it out.
+  `json`. Dates travel as ISO text. A `PUT` or `PATCH` with nothing for its body can leave it out. Input in the other
+  place gets 400, so a filter or a version check never goes unread.
 - **`headers` are fields that travel in a header**, as the header's name by field. Use them for secrets, since an
-  address ends up in logs and in the browser's history. A request that sends one anywhere else gets 400.
+  address ends up in logs and in the browser's history. A field that isn't text travels as JSON, as in
+  `headers: { author: { name: "shown-author", kind: "json" } }`. The client writes characters outside printable ASCII as
+  `\uXXXX`, since a header can't carry them. A request that sends a header's field anywhere else gets 400.
 - **`created` is where to read what a call made**, filled in from its output. The call then answers 201 with that
   address in `Location`. A call that returns nothing answers 204.
 - A `GET` also answers `HEAD`. Only use it for a call that changes nothing, since a browser sends one from any link.
@@ -388,6 +396,8 @@ await client.notes.add({ text: "Hi" })
   otherwise go out with the next person's token.
 - `baseURL`, `basePath`, `headers`, `credentials` and `fetch` change how calls are sent. Tests can pass a `fetch` that
   calls `app.handler` directly.
+- `untilRemoved(call)` waits for a call that removes something, and is also done when it was gone already.
+- `splitForAddress(items, field, max)` splits a list that travels in an address, such as record ids, into ones that fit.
 - `createStore(initial)` makes the store feature clients keep their state in: `getSnapshot`, `subscribe` and `setState`,
   which framework layers such as [`@better-apps/react`](../../integrations/react/README.md) bind to.
 

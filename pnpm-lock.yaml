@@ -714,6 +714,15 @@ importers:
 
   internal/api-tools:
     devDependencies:
+      '@better-apps/domains':
+        specifier: workspace:*
+        version: link:../../packages/features/domains
+      '@better-apps/mentions':
+        specifier: workspace:*
+        version: link:../../packages/features/mentions
+      '@better-apps/presence':
+        specifier: workspace:*
+        version: link:../../packages/features/presence
       '@better-apps/scheduling':
         specifier: workspace:*
         version: link:../../packages/features/scheduling

@@ -26,9 +26,9 @@ describe("domains client", () => {
   it("shares a load under way", async () => {
     const { domains, requests } = browser()
     await Promise.all([domains.load(), domains.load()])
-    expect(requests).toEqual(["list"])
+    expect(requests).toEqual(["GET /api/apps/domains"])
     await domains.load()
-    expect(requests).toEqual(["list", "list"])
+    expect(requests).toHaveLength(2)
   })
 
   it("keeps a failed load's error", async () => {
@@ -52,12 +52,15 @@ describe("domains client", () => {
     await expect(domains.check(custom.id)).rejects.toMatchObject({ code: "RATE_LIMITED" })
     expect(domains.store.getSnapshot().calls).toEqual({})
     await domains.setPrimary(subdomain.id)
-    await domains.setPrimary(null)
+    await expect(domains.setPrimary(subdomain.id, false)).resolves.toMatchObject({ primary: false })
     expect(shown().map((domain) => domain.primary)).toEqual([false, false])
     await domains.setPrimary(subdomain.id)
     expect(shown().map((domain) => domain.primary)).toEqual([true, false])
-    await expect(domains.remove(custom.id)).resolves.toEqual({ removed: true })
+    await domains.remove(custom.id)
     expect(shown().map((domain) => domain.hostname)).toEqual(["acme.yourapp.com"])
+    // Someone else may have removed it already, which is as good.
+    await expect(domains.remove(custom.id)).resolves.toBeUndefined()
+    await expect(domains.check(custom.id)).rejects.toMatchObject({ code: "NOT_FOUND" })
   })
 
   it("shows what a check found", async () => {
@@ -81,7 +84,7 @@ describe("domains client", () => {
     const { domains, hold } = browser()
     await domains.load()
     const added = await domains.add({ kind: "subdomain", label: "acme" })
-    const release = hold("remove")
+    const release = hold("DELETE")
     const removing = domains.remove(added.id)
     expect(domains.store.getSnapshot().calls).toEqual({ [added.id]: "remove" })
     release()
@@ -92,13 +95,13 @@ describe("domains client", () => {
   it("drops answers for the person before a reset", async () => {
     const { domains, hold } = browser()
     await domains.load()
-    const release = hold("add")
+    const release = hold("POST")
     const adding = domains.add({ kind: "subdomain", label: "acme" })
     domains.reset()
     release()
     await adding
     expect(domains.store.getSnapshot()).toEqual({ state: "idle", error: null, list: null, calls: {} })
-    const releaseList = hold("list")
+    const releaseList = hold("GET")
     const loading = domains.load()
     domains.reset()
     releaseList()

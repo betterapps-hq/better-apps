@@ -93,7 +93,7 @@ export function setup(extra: Partial<ShortLinksOptions> = {}) {
   const as = (userId: UserId) => ({ actor: identity.actor(userId) })
   const post = (action: string, body: unknown, userId?: UserId) =>
     app.handler(
-      new Request(`https://app.test/api/apps/shortLinks/${action}`, {
+      new Request(`https://app.test/api/apps/short-links/${action}`, {
         method: "POST",
         headers: { "content-type": "application/json", ...(userId ? identity.headers(userId) : {}) },
         body: JSON.stringify(body)

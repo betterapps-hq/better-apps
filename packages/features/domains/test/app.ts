@@ -42,12 +42,12 @@ export function setup(extra: Partial<DomainsOptions> = {}, local: LocalHostnames
   })
   const { app, database, identity } = createTestApp({ features: [feature, feed], users })
   const as = (userId: UserId) => ({ actor: identity.actor(userId) })
-  const post = (action: string, body: unknown, userId?: UserId) =>
+  const send = (method: string, path: string, body?: unknown, userId?: UserId) =>
     app.handler(
-      new Request(`https://app.test/api/apps/domains/${action}`, {
-        method: "POST",
+      new Request(`https://app.test/api/apps/domains${path}`, {
+        method,
         headers: { "content-type": "application/json", ...(userId ? identity.headers(userId) : {}) },
-        body: JSON.stringify(body)
+        body: body === undefined ? null : JSON.stringify(body)
       })
     )
   const events = (type?: string) => delivered.filter((event) => type === undefined || event.type === type)
@@ -81,7 +81,7 @@ export function setup(extra: Partial<DomainsOptions> = {}, local: LocalHostnames
     provider,
     api: app.api.domains,
     as,
-    post,
+    send,
     events,
     scheduled,
     recordOf,

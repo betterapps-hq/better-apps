@@ -423,11 +423,12 @@ pass the one it had.
 
 ## How a room works
 
-- **Joining:** the page calls an action, `client.presence.connect({ subjectType, subjectId, tab })`. `tab` names the
-  browser tab, so its next connection takes the place of its last. The app's server checks the rules above, then tells
-  the room who's coming, when it began checking, and how long their connection lasts from then. The room answers with a
-  ticket that works once, within a minute, and the page opens a WebSocket to the room with it. The ticket goes in the
-  WebSocket's subprotocol, which keeps it out of logged addresses.
+- **Joining:** the page calls `client.presence.connect({ subjectType, subjectId, tab })`, which is
+  `POST /api/apps/presence/subjects/:subjectType/:subjectId/tickets`. `tab` names the browser tab, so its next
+  connection takes the place of its last. The app's server checks the rules above, then tells the room who's coming,
+  when it began checking, and how long their connection lasts from then. The room answers with a ticket that works once,
+  within a minute, and the page opens a WebSocket to the room with it. The ticket goes in the WebSocket's subprotocol,
+  which keeps it out of logged addresses.
 - **Tickets** are kept in the room's own storage until they're used or a minute passes, since a room with nobody
   connected can sleep and lose what's in memory. The room also keeps each `disconnect` for a few minutes, for everyone
   or for one user. It refuses anyone whose check began before it, or began more than a minute ago. The app's server and
