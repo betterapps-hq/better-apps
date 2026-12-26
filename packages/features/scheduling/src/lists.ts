@@ -132,12 +132,12 @@ async function findPage<Row extends { id: string }>(
   return toPage(found, limit, (row) => row[time] as Date)
 }
 
-const filterOf = ({ hostId, eventTypeId, hasEventType, seriesId, resourceId, data }: ListInput) =>
-  withoutUndefined({ hostId, eventTypeId, hasEventType, seriesId, resourceId, data })
+const filterOf = ({ hostId, eventTypeId, hasEventType, seriesId, resourceId, metadata }: ListInput) =>
+  withoutUndefined({ hostId, eventTypeId, hasEventType, seriesId, resourceId, metadata })
 
 type Searched = Parsed<"listEvents"> | Parsed<"listSeries">
 
-/** What both a list of events and one of series can ask for, besides what's in `data` and the like. */
+/** What both a list of events and one of series can ask for, besides what's in `metadata` and the like. */
 const whereListed = ({ search, updatedAfter }: Searched, status: readonly EventStatus[]): Where[] => [
   { field: "status", operator: "in", value: status },
   ...(updatedAfter ? [{ field: "updatedAt", operator: "gt" as const, value: updatedAfter }] : []),

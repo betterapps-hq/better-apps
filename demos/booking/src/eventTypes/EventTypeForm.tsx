@@ -33,7 +33,7 @@ function valuesOf(eventType: EventType | null, ownId: string) {
     requiresConfirmation: eventType?.requiresConfirmation ?? false,
     canRepeat: Boolean(eventType?.recurrence),
     maxOccurrences: String(eventType?.recurrence ? eventType.maxOccurrences : 12),
-    canAddFiles: eventType?.data.canAddFiles ?? false
+    canAddFiles: eventType?.metadata.canAddFiles ?? false
   }
 }
 
@@ -54,7 +54,7 @@ function settingsOf(values: ReturnType<typeof valuesOf>) {
     requiresConfirmation,
     recurrence: canRepeat ? "FREQ=WEEKLY" : null,
     maxOccurrences: canRepeat ? Number(values.maxOccurrences) : 1,
-    data: { canAddFiles }
+    metadata: { canAddFiles }
   }
 }
 
@@ -75,7 +75,7 @@ export function EventTypeForm({ eventType, canManage, onSave, writeError }: Even
     defaultValues: valuesOf(eventType, viewer.id),
     onSubmit: ({ value }) => onSave(settingsOf(value))
   })
-  const address = eventType && `${viewer.organization.site}/${eventType.data.slug}`
+  const address = eventType && `${viewer.organization.site}/${eventType.metadata.slug}`
   const isDisabled = !canManage
   // Scheduling keeps where it is from colleagues who only look, unless everyone gets to see it.
   const hasLocation = canManage || Boolean(eventType?.isLocationPublic)

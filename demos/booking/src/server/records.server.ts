@@ -17,11 +17,11 @@ async function readRecord({ subjectType, subjectId }: SubjectRef, options?: ApiC
   try {
     if (subjectType === schedulingSubjectTypes.eventType) {
       const { eventType, viewer } = await scheduling.getEventType({ eventTypeId: subjectId }, options)
-      return { orgId: eventType.orgId, path: `/${eventType.data.slug}`, viewer }
+      return { orgId: eventType.orgId, path: `/${eventType.metadata.slug}`, viewer }
     }
     if (subjectType === schedulingSubjectTypes.series || subjectType === handoutsType) {
       const { series, viewer } = await scheduling.getSeries({ seriesId: subjectId }, options)
-      return { orgId: series.orgId, path: `/${series.data?.slug}`, viewer }
+      return { orgId: series.orgId, path: `/${series.metadata?.slug}`, viewer }
     }
     const { booking, viewer } = await scheduling.getBooking({ bookingId: subjectId }, options)
     return { orgId: booking.orgId, path: `/bookings/${subjectId}`, viewer, guestId: booking.userId }
@@ -75,15 +75,15 @@ async function usedSlugs(orgId: string, slugs: string[]): Promise<Set<string>> {
     everyPage((cursor) => scheduling.listEventTypes({ orgId, limit: 100, cursor, isArchived: true })),
     scheduling.listSeries({
       orgId,
-      data: { slug: slugs },
+      metadata: { slug: slugs },
       limit: 100,
       from: new Date(0),
       status: ["scheduled", "cancelled"]
     })
   ])
   return new Set([
-    ...[...current, ...archived].flatMap(({ eventTypes }) => eventTypes.map(({ data }) => data.slug)),
-    ...classes.series.flatMap(({ data }) => data?.slug ?? [])
+    ...[...current, ...archived].flatMap(({ eventTypes }) => eventTypes.map(({ metadata }) => metadata.slug)),
+    ...classes.series.flatMap(({ metadata }) => metadata?.slug ?? [])
   ])
 }
 

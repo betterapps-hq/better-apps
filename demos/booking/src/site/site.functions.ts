@@ -55,9 +55,9 @@ export const getBookable = createServerFn({ method: "GET" })
     const { scheduling } = app.api
     const [pages, { series }] = await Promise.all([
       everyPage((cursor) => scheduling.listEventTypes({ orgId, limit: 100, cursor })),
-      scheduling.listSeries({ orgId, hasEventType: false, data: { slug } })
+      scheduling.listSeries({ orgId, hasEventType: false, metadata: { slug } })
     ])
-    const eventTypeId = pages.flatMap(({ eventTypes }) => eventTypes).find(({ data }) => data.slug === slug)?.id
+    const eventTypeId = pages.flatMap(({ eventTypes }) => eventTypes).find(({ metadata }) => metadata.slug === slug)?.id
     if (eventTypeId) {
       const { eventType } = await orNotFound(api.scheduling.getEventType({ eventTypeId }))
       return { kind: "eventType" as const, title: eventType.title, eventType }
@@ -95,6 +95,6 @@ export const getBookingPage = createServerFn({ method: "POST" })
     return {
       title: first?.title ?? "Your booking",
       handouts: classId ? (handouts[classId] ?? []) : null,
-      canAddFiles: eventType?.data.canAddFiles ?? false
+      canAddFiles: eventType?.metadata.canAddFiles ?? false
     }
   })

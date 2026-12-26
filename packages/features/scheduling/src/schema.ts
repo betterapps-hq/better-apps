@@ -84,7 +84,7 @@ export const schedulingSchema = {
         index: true
       },
       settings: json,
-      data: optionalJson,
+      metadata: optionalJson,
       createdBy: optionalText,
       archivedAt: optionalDate,
       /** The number of its last change, which the next one follows. */
@@ -146,7 +146,7 @@ export const schedulingSchema = {
       /** Whether people sign up for all of it, and not for a date. */
       bookedAsWhole: flag,
       settings: json,
-      data: optionalJson,
+      metadata: optionalJson,
       createdBy: optionalText,
       /** The start of its first and last date that's on, wherever a host moved them. */
       firstStartTime: date,
@@ -194,7 +194,7 @@ export const schedulingSchema = {
       timeZone: text,
       /** Its own copy, so a change to its event type never reaches it. */
       settings: json,
-      data: optionalJson,
+      metadata: optionalJson,
       /** The host or manager who made it. Empty when a booking did, or the app's own server. */
       createdBy: optionalText,
       reason: optionalText,
@@ -401,7 +401,7 @@ export type EventTypeRow = {
   title: string
   scheduleId: string | null
   settings: EventTypeSettings
-  data: Record<string, unknown> | null
+  metadata: Record<string, unknown> | null
   createdBy: string | null
   archivedAt: Date | null
   lastNumber: number
@@ -439,7 +439,7 @@ export type SeriesRow = {
   plannedUntil: string
   bookedAsWhole: boolean
   settings: SeriesSettings
-  data: Record<string, unknown> | null
+  metadata: Record<string, unknown> | null
   createdBy: string | null
   firstStartTime: Date
   lastStartTime: Date
@@ -465,7 +465,7 @@ export type EventRow = {
   endTime: Date
   timeZone: string
   settings: EventSettings
-  data: Record<string, unknown> | null
+  metadata: Record<string, unknown> | null
   createdBy: string | null
   reason: string | null
   endedBy: ChangedBy | null

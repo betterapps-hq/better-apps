@@ -61,7 +61,7 @@ function ClassPage() {
   return (
     <>
       <PageHeader title={series.title} about={describe(series)}>
-        <Button variant="outline" onClick={() => void copyText(`${site}/${series.data?.slug}`, "Link")}>
+        <Button variant="outline" onClick={() => void copyText(`${site}/${series.metadata?.slug}`, "Link")}>
           <CopyIcon />
           Copy link
         </Button>

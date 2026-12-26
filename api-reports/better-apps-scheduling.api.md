@@ -128,21 +128,21 @@ export type BeforeHooks<TypeData extends MaybeSchema = MaybeSchema, Data extends
     }, {
         schedule: Schedule;
     }> | undefined;
-    createEventType?: Hook<CreateEventTypeInput<CheckedData<TypeData, "data">, Date>> | undefined;
-    updateEventType?: Hook<UpdateEventTypeInput<CheckedData<TypeData, "data">, Date>, {
+    createEventType?: Hook<CreateEventTypeInput<CheckedData<TypeData, "metadata">, Date>> | undefined;
+    updateEventType?: Hook<UpdateEventTypeInput<CheckedData<TypeData, "metadata">, Date>, {
         eventType: EventType<DataOf<TypeData>>;
     }> | undefined;
     getAvailability?: Hook<GetAvailabilityInput<Date>, {
         eventTypes: readonly EventType<DataOf<TypeData>>[];
     }> | undefined;
-    createEvent?: Hook<CreateEventInput<CheckedData<Data, "data">, Date | string>> | undefined;
-    updateEvent?: Hook<UpdateEventInput<CheckedData<Data, "data">, Date>, AboutEvent_2<Data, Fields>> | undefined;
+    createEvent?: Hook<CreateEventInput<CheckedData<Data, "metadata">, Date | string>> | undefined;
+    updateEvent?: Hook<UpdateEventInput<CheckedData<Data, "metadata">, Date>, AboutEvent_2<Data, Fields>> | undefined;
     cancelEvent?: Hook<{
         eventId: string;
         reason?: string | undefined;
     }, AboutEvent_2<Data, Fields>> | undefined;
     invite?: Hook<InviteInput, AboutEvent_2<Data, Fields>> | undefined;
-    updateSeries?: Hook<UpdateSeriesInput<CheckedData<Data, "data">, Date | string>, AboutSeries_2<Data>> | undefined;
+    updateSeries?: Hook<UpdateSeriesInput<CheckedData<Data, "metadata">, Date | string>, AboutSeries_2<Data>> | undefined;
     cancelSeries?: Hook<CancelSeriesInput, AboutSeries_2<Data>> | undefined;
     inviteToSeries?: Hook<InviteToSeriesInput, AboutSeries_2<Data>> | undefined;
     addSeriesAttendees?: Hook<AddSeriesAttendeesInput<CheckedData<Fields, "additionalFields">>, AboutSeries_2<Data>> | undefined;
@@ -313,7 +313,7 @@ export type CreateEventAnswer<Data extends MaybeSchema, Fields extends MaybeSche
 //
 // @public
 export type CreateEventInput<Data = {
-    data?: Record<string, unknown>;
+    metadata?: Record<string, unknown>;
 }, Time = When> = EventInput<Time> & Data & {
     recurrence?: string | undefined;
     excludedDates?: readonly string[] | undefined;
@@ -325,7 +325,7 @@ export type CreateEventInput<Data = {
 //
 // @public (undocumented)
 export type CreateEventTypeInput<Data = {
-    data?: Record<string, unknown>;
+    metadata?: Record<string, unknown>;
 }, Time = When> = EventTypeInput<Time> & Data & {
     orgId?: string | null | undefined;
 };
@@ -409,7 +409,7 @@ export type EventFilter<Data extends MaybeSchema = MaybeSchema> = {
     hasEventType?: boolean;
     seriesId?: OneOrMore<string>;
     resourceId?: OneOrMore<string>;
-    data?: DataFilter<Data>;
+    metadata?: DataFilter<Data>;
 };
 
 // @public (undocumented)
@@ -448,7 +448,7 @@ export type EventSeries<Data = unknown> = SharedSettings & {
     waitlisted: number | null;
     firstStartTime: Date;
     lastStartTime: Date;
-    data: Data | null;
+    metadata: Data | null;
     createdAt: Date;
     updatedAt: Date;
 };
@@ -478,7 +478,7 @@ export type EventType<Data = unknown> = SharedSettings & {
     maxOccurrences: number;
     isPaused: boolean;
     isArchived: boolean;
-    data: Data;
+    metadata: Data;
     createdAt: Date;
     updatedAt: Date;
 };
@@ -852,18 +852,18 @@ export function scheduling<TypeData extends MaybeSchema = undefined, Data extend
 // @public (undocumented)
 export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data extends MaybeSchema = MaybeSchema, Fields extends MaybeSchema = MaybeSchema> = {
     listEventTypes: Call<ListEventTypesInput | undefined, EventTypePage<TypeData>>;
-    createEventType: Call<CreateEventTypeInput<DataInput<TypeData, "data">>, {
+    createEventType: Call<CreateEventTypeInput<DataInput<TypeData, "metadata">>, {
         eventType: EventType<DataOf<TypeData>>;
     }>;
     getEventType: Call<EventTypeRef, EventTypeAnswer<TypeData>>;
-    updateEventType: Call<UpdateEventTypeInput<DataInput<TypeData, "data">>, EventTypeAnswer<TypeData>>;
+    updateEventType: Call<UpdateEventTypeInput<DataInput<TypeData, "metadata">>, EventTypeAnswer<TypeData>>;
     getAvailability: Call<GetAvailabilityInput, {
         slots: Slot[];
     }>;
     listEvents: Call<ListEventsInput<Data> | undefined, EventPage<Data, Fields>>;
-    createEvent: Call<CreateEventInput<DataInput<Data, "data">>, CreateEventAnswer<Data, Fields>>;
+    createEvent: Call<CreateEventInput<DataInput<Data, "metadata">>, CreateEventAnswer<Data, Fields>>;
     getEvent: Call<EventRef, EventAnswer<Data, Fields>>;
-    updateEvent: Call<UpdateEventInput<DataInput<Data, "data">>, UpdateEventAnswer<Data, Fields>>;
+    updateEvent: Call<UpdateEventInput<DataInput<Data, "metadata">>, UpdateEventAnswer<Data, Fields>>;
     cancelEvent: Call<CancelEventInput, EventAnswer<Data, Fields>>;
     invite: Call<InviteInput, InviteAnswer<Fields>>;
     listAttendees: Call<ListAttendeesInput, AttendeePage<DataOf<Fields>>>;
@@ -872,7 +872,7 @@ export type SchedulingCalls<TypeData extends MaybeSchema = MaybeSchema, Data ext
     }>;
     listSeries: Call<ListSeriesInput<Data> | undefined, SeriesPage<Data>>;
     getSeries: Call<SeriesRef, SeriesAnswer<Data>>;
-    updateSeries: Call<UpdateSeriesInput<DataInput<Data, "data">>, UpdateSeriesAnswer<Data>>;
+    updateSeries: Call<UpdateSeriesInput<DataInput<Data, "metadata">>, UpdateSeriesAnswer<Data>>;
     cancelSeries: Call<CancelSeriesInput, SeriesAnswer<Data>>;
     inviteToSeries: Call<InviteToSeriesInput, InviteAnswer<Fields>>;
     listSeriesAttendees: Call<ListSeriesAttendeesInput, SeriesAttendeePage<DataOf<Fields>>>;
@@ -981,7 +981,7 @@ export type SchedulingLimits = {
 
 // @public
 export type SchedulingOptions<TypeData extends MaybeSchema = MaybeSchema, Data extends MaybeSchema = MaybeSchema, Fields extends MaybeSchema = MaybeSchema> = {
-    data?: {
+    metadata?: {
         eventType?: (TypeData & DataSchema) | undefined;
         event?: (Data & DataSchema) | undefined;
     } | undefined;
@@ -1167,7 +1167,7 @@ export type UpdateEventAnswer<Data extends MaybeSchema, Fields extends MaybeSche
 
 // @public (undocumented)
 export type UpdateEventInput<Data = {
-    data?: Record<string, unknown>;
+    metadata?: Record<string, unknown>;
 }, Time = When> = EventRef & {
     status?: "scheduled" | undefined;
     reason?: string | undefined;
@@ -1175,7 +1175,7 @@ export type UpdateEventInput<Data = {
 
 // @public (undocumented)
 export type UpdateEventTypeInput<Data = {
-    data?: Record<string, unknown>;
+    metadata?: Record<string, unknown>;
 }, Time = When> = EventTypeRef & {
     isArchived?: boolean | undefined;
 } & Partial<EventTypeInput<Time> & Data>;
@@ -1196,7 +1196,7 @@ export type UpdateSeriesAnswer<Data extends MaybeSchema> = SeriesAnswer<Data> & 
 
 // @public (undocumented)
 export type UpdateSeriesInput<Data = {
-    data?: Record<string, unknown>;
+    metadata?: Record<string, unknown>;
 }, Time = When> = SeriesRef & {
     fromEventId?: string | undefined;
     recurrence?: string | undefined;

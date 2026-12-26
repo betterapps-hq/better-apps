@@ -86,13 +86,13 @@ describe("over HTTP", () => {
   })
 
   it("reads what a list asks for from the address", async () => {
-    const test = setup({ data: { event: z.object({ room: z.string() }) } })
+    const test = setup({ metadata: { event: z.object({ room: z.string() }) } })
     const { id: eventTypeId } = await openForBooking(test)
     const { events } = await test.api.book({ eventTypeId, startTime: ten, ...visitor }, guest)
-    await test.api.updateEvent({ eventId: events[0]!.id, data: { room: "A & B" } }, test.as("maya"))
+    await test.api.updateEvent({ eventId: events[0]!.id, metadata: { room: "A & B" } }, test.as("maya"))
     const { scheduling: api } = browser(test, "maya").client
     const list = async (room: string) =>
-      (await api.listEvents({ data: { room }, status: ["scheduled", "cancelled"], mine: true, limit: 5 })).events
+      (await api.listEvents({ metadata: { room }, status: ["scheduled", "cancelled"], mine: true, limit: 5 })).events
     expect(await list("A & B")).toHaveLength(1)
     expect(await list("A")).toHaveLength(0)
     expect((await api.listBookings()).bookings).toHaveLength(1)
