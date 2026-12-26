@@ -10,6 +10,7 @@ import {
   ofEvent,
   seriesHostedBy,
   startingAt,
+  together,
   waysOf,
   withDate,
   type FilteredRows
@@ -225,7 +226,7 @@ export async function waysToSee(
   const ofPlace = rows === "place" ? [isPlace] : []
   const ofOrg = (value: string): Where => (rows === "place" && isNamed ? inOrgOf(value) : { field: "orgId", value })
   if (trusted) {
-    return (_starts, split = [[]]) => (isMine ? [] : split.map((where) => [...ofPlace, ofOrg(orgId ?? ""), ...where]))
+    return (_starts, split = [[]]) => (isMine ? [] : split.map((part) => [...ofPlace, ofOrg(orgId ?? ""), ...part]))
   }
   const org = orgId ?? orgOf(actor)
   const open = rows !== "place" && !isMine ? await waysToSeeOpen(engine, rows, org) : []
@@ -236,9 +237,12 @@ export async function waysToSee(
   const own = await ownPlaces(engine, orgId, isMember)
   const rule = config.options.canViewBooking
   const seen = !isMine && rule && org === orgOf(actor) ? await rule({ actor, orgId: org || null }) : false
-  const waysWith = (split: readonly Where[][]) => [
+  const few = [
     ...(isMember ? hostedRows(actor.userId, rows, { orgId: org, isMine }) : []),
-    ...own.map((matches) => rowsWith(matches, rows)),
+    ...own.map((matches) => rowsWith(matches, rows))
+  ]
+  const waysWith = (split: readonly Where[][]) => [
+    ...few.map((where) => [...where, ...together(split)]),
     ...waysOf(seen, rows).flatMap((where) =>
       split.map((part): Where[] => [
         ...ofPlace,

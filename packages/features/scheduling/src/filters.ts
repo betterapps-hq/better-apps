@@ -43,6 +43,10 @@ export const withDate = (...matches: Where[]): Where => ({ from: eventModel, fie
 export const whereAnswer = (answer: "none" | readonly Answer[]): Where =>
   answer === "none" ? { field: "answer", value: null } : { field: "answer", operator: "in", value: answer }
 
+/** The conditions that at least one of some lists has to match, as part of a list. */
+export const together = (lists: readonly Where[][]): Where[] =>
+  lists.length > 1 ? [{ anyOf: lists }] : (lists[0] ?? [])
+
 /** The same condition on a place, about its event. */
 export const ofEvent = (...matches: Where[]): Where => ({ field: "eventId", matches })
 
