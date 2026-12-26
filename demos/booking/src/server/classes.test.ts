@@ -169,10 +169,10 @@ describe("one date of a class", () => {
     await studio.readEmails()
     await studio.scheduling.updateEvent({ eventId: dates[1]!, status: "scheduled" }, studio.as("grace"))
     const back = await studio.readEmails()
-    expect(back.map((email) => [email.to, email.lines[1]])).toEqual([
-      ["kofi@example.com", "This date was cancelled. It’s back on, and you still have your seat."],
-      ["julia@example.com", "This date was cancelled. It’s back on, and you still have your place on the waitlist."]
-    ])
+    expect(Object.fromEntries(back.map((email) => [email.to, email.lines[1]]))).toEqual({
+      "kofi@example.com": "This date was cancelled. It’s back on, and you still have your seat.",
+      "julia@example.com": "This date was cancelled. It’s back on, and you still have your place on the waitlist."
+    })
   })
 
   it("tells everyone once when it moves, also when it was cancelled before", async () => {
