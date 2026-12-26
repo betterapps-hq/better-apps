@@ -59,6 +59,17 @@ function hasSaid({ by }: Draft, booking: BookingRow, loaded: BookedEvent, asked:
   return hasPlace(loaded) && isSame && place.answeredAt !== null
 }
 
+/**
+ * The same for all of a booking. Each place they took has to say so, or a no would look as if it gave up those too. Nor
+ * is a yes from before a host moved some dates about their new times.
+ */
+function hasSaidToAll(draft: Draft, { booking, events }: OpenBooking, asked: Answered): boolean {
+  const isSaid = (loaded: BookedEvent) => hasSaid(draft, booking, loaded, asked)
+  const has = events.filter(hasPlace)
+  const taken = has.filter(({ place }) => place.waitNumber !== null)
+  return events.some(isSaid) && taken.every(isSaid) && has.every(({ place }) => place.answeredAt !== null)
+}
+
 /** Refuses anything but a yes or a no from someone who has a place held for them. */
 function requireYesOrNo({ answer: said, proposedTime }: Answered): void {
   if (said === "maybe") {
@@ -328,9 +339,7 @@ export async function answerInvitation(
       const has = inSeries ? [booking] : events.map(({ place }) => place)
       const isOffered = has.some((one) => isHeldFor(booking, one))
       if (!booking.isInvited && !isOffered) {
-        // They may have said yes before a host moved some dates, and it isn't about those.
-        const isAsked = events.some((loaded) => hasPlace(loaded) && loaded.place.answeredAt === null)
-        if (!isAsked && events.some((loaded) => hasSaid(draft, booking, loaded, input))) {
+        if (hasSaidToAll(draft, opened, input)) {
           return
         }
         const hadOne = has.some(({ endedBy }) => endedBy === "notConfirmed")

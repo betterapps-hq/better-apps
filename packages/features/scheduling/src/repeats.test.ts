@@ -393,6 +393,23 @@ describe("an answer to a held place that isn't the one they gave", () => {
     await checkEverything(test)
   })
 
+  it("is about every place they took", async () => {
+    const test = setup(adminSeesAll) as TestApp
+    const { ref, eventId } = await offered(test, weekly)
+    const statuses = ({ events }: Awaited<ReturnType<Api["getBooking"]>>) => events.map(({ status }) => status)
+    await test.api.answerBookingEvent({ ...ref, eventId, answer: "no" }, guest)
+    await say({ answer: "yes" })(test, { ref, eventId })
+    await test.forget()
+    // They said no to one date only, so this isn't the same, and they'd think that the others are given up.
+    expect(await refusal(test.api.answerInvitation({ ...ref, answer: "no" }, guest))).toBe("CONFLICT")
+    const again = await test.api.answerInvitation({ ...ref, answer: "yes" }, guest)
+    expect(statuses(again)).toEqual(["cancelled", "confirmed", "confirmed"])
+    // Now they've said something else about one of them.
+    await test.api.answerBookingEvent({ ...ref, eventId: again.events[1]!.id, answer: "yes", comment: "Late" }, guest)
+    expect(await refusal(test.api.answerInvitation({ ...ref, answer: "yes" }, guest))).toBe("CONFLICT")
+    await checkEverything(test)
+  })
+
   it("isn't given by someone who never waited and cancels", async () => {
     const test = setup(adminSeesAll) as TestApp
     const { ref, eventId } = await join(test, await open(test, weekly), "Ann")
