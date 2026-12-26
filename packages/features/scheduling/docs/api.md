@@ -258,7 +258,7 @@ The answers here are shortened.
 - **Cancelling isn't a `DELETE`.** The booking can still be read, with its reason.
 - A `GET` takes its input from the address, such as `?userIds=ada&userIds=grace&from=2027-01-05T00:00:00Z`, or
   `?search=pottery&data={"level":"beginner"}`, URL-encoded. The latest first is `?sort=startTime&direction=desc`, and
-  whoever hasn't answered an invitation is `?answer=none`.
+  whoever hasn't answered an invitation is `?status=invited&answer=none`.
 - **A name or email someone searches for does end up in those logs**, with `listBookings`, `listAttendees` or
   `listSeriesAttendees`. An app that can't have that searches from its own server code, with `app.api` and the
   `request`.

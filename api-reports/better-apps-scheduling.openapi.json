@@ -2754,7 +2754,7 @@
           {
             "name": "answer",
             "in": "query",
-            "description": "Only who gave one of these answers, for hosts and managers. `none`, on its own, finds whoever was invited and hasn't said anything.",
+            "description": "Only who gave one of these answers, for hosts and managers. `none`, on its own, finds whoever hasn't answered an invitation, or the offer of a place from the waitlist. With a `status` of `invited`, it's only the invitations.",
             "schema": {
               "type": "array",
               "items": {
@@ -3554,7 +3554,7 @@
                     "type": "boolean"
                   },
                   "startTime": {
-                    "description": "The new start of the first date this changes: a moment, or local time such as `2027-01-12T18:00`, which is read in the series' `timeZone`. The others move by as many days, to the same time of day. It isn't the series' own `startTime`, which can have passed. A series that goes by the month or the year only changes its time of day.",
+                    "description": "The new start of the first date that moves: a moment, or local time such as `2027-01-12T18:00`, which is read in the series' `timeZone`. The others move by as many days, to the same time of day.\n\nThe first date that moves is the first `scheduled` one this reaches whose `startTime` is still its `originalStartTime`. One that was moved alone stays where it is, also when it's the one in `fromEventId`. It isn't the series' own `startTime`, which can have passed. A series that goes by the month or the year only changes its time of day.",
                     "anyOf": [
                       {
                         "type": "string",
@@ -3597,7 +3597,7 @@
                     "maxLength": 255
                   },
                   "recurrence": {
-                    "description": "The same days with another end: a `COUNT` from the series' `startTime`, an `UNTIL`, or neither. It can't be sent for a series that was booked from an event type: end that one with `cancelSeries` and a `fromEventId`.",
+                    "description": "The same days with another end: a `COUNT`, an `UNTIL`, or neither. Leave it out to keep the end it has.\n\nA `COUNT` is from the series' `startTime`. A new `startTime` or `timeZone` in the same call starts the rule over at the first date this reaches, and so does sending both of them as they are. A `COUNT` is then how many there are from that date on, with the ones that are left out, cancelled or moved alone.\n\nIt can't be sent for a series that was booked from an event type: end that one with `cancelSeries` and a `fromEventId`.",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1000
@@ -4010,7 +4010,7 @@
           {
             "name": "answer",
             "in": "query",
-            "description": "Only who gave one of these answers about its next date. `none`, on its own, finds whoever was invited and hasn't said anything.",
+            "description": "Only who gave one of these answers about its next date. `none`, on its own, finds whoever hasn't answered an invitation, or the offer of a place from the waitlist. With a `status` of `invited`, it's only the invitations.",
             "schema": {
               "type": "array",
               "items": {
@@ -4510,7 +4510,7 @@
           {
             "name": "answer",
             "in": "query",
-            "description": "Only bookings with one of these answers. `none`, on its own, finds the invitations that nobody has answered.",
+            "description": "Only bookings with one of these answers. `none`, on its own, finds the ones without an answer: invitations, and places offered from the waitlist, also when those were cancelled since. With a `status` of `invited`, it's only the invitations that still wait for an answer.",
             "schema": {
               "type": "array",
               "items": {
@@ -4610,7 +4610,7 @@
           "Bookings"
         ],
         "summary": "Books a time of an event type, a place in an event, or a place in a series. It can join the waitlist when that's full.",
-        "description": "Name exactly one of `eventTypeId`, `eventId` and `seriesId`. An `eventTypeId` needs a `startTime`. With an `eventId` it's optional, and is the start that was shown. With a `seriesId` it can't be sent. `hostId`, `resourceIds`, `attendeeIds` and `recurrenceCount` only go with an `eventTypeId`, and `waitlist: true` doesn't.\n\nSend the same `Idempotency-Key` to try again safely: it answers with the first booking.\n\nSomeone with an account who has the place already keeps the booking they have, unchanged, and that's the answer. When they were invited, or a place is held for them from the waitlist, this takes it. In a series that's booked by the date, a new booking has the dates they didn't have yet.\n\nThe status is 201 also when the answer is a booking that was there already. Its `createdAt` says when it was made.\n\nWhen some dates can't be booked, or a resource is in the way, the error's `issues` has one for each. Its `path` has the id of the date, or the start of a new one, and the resource's id when it's about a resource. `skipTaken` books the other dates.",
+        "description": "Name exactly one of `eventTypeId`, `eventId` and `seriesId`. An `eventTypeId` needs a `startTime`. With an `eventId` it's optional, and is the start that was shown. With a `seriesId` it can't be sent. `hostId`, `resourceIds`, `attendeeIds` and `recurrenceCount` only go with an `eventTypeId`, and `waitlist: true` doesn't.\n\nSend the same `Idempotency-Key` to try again safely: it answers with the first booking. Without one, the same call can book twice: for someone without an account, and for a time of an event type without a `capacity`, where it's `TAKEN` or books another host who's free.\n\nIn an event, a series, or an event type with a `capacity`, someone with an account who has the place already keeps the booking they have, unchanged, and that's the answer. When they were invited, or a place is held for them from the waitlist, this takes it. In a series that's booked by the date, a new booking has the dates they didn't have yet.\n\nThe status is 201 also when the answer is a booking that was there already. Its `createdAt` says when it was made.\n\nWhen some dates can't be booked, or a resource is in the way, the error's `issues` has one for each. Its `path` has the id of the date, or the start of a new one, and the resource's id when it's about a resource. `skipTaken` books the other dates.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -4814,7 +4814,7 @@
             }
           },
           "409": {
-            "description": "`TAKEN`: The time was just taken, or a host, a resource or someone who comes along isn't free then.\n\n`FULL`: Every place is taken, or the waitlist is full too.\n\n`CLOSED`: Booking isn't open now, it has started, its waitlist has closed, or the series has no dates left. One that's booked by the date and was cancelled has none left either.\n\n`CONFLICT`: It was cancelled or moved, it's a date of a series that's booked as a whole, the `Idempotency-Key` belongs to another booking, or too many people are booking it at once.",
+            "description": "`TAKEN`: The time was just taken, or a host, a resource or someone who comes along isn't free then.\n\n`FULL`: Every place is taken, or the waitlist is full too.\n\n`CLOSED`: Booking isn't open now, it has started, its waitlist has closed, or the series has no dates left. One that's booked by the date and was cancelled has none left either.\n\n`CONFLICT`: It was cancelled or moved, it's a date of a series that's booked as a whole, the `eventId` is of a time that's for one booking, whoever it's for has a place already and `attendeeIds` names someone who doesn't, the `Idempotency-Key` belongs to another booking, or too many people are booking it at once. Use `invite` to add people to an event that's there.",
             "content": {
               "application/json": {
                 "schema": {

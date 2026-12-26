@@ -236,7 +236,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     .max(limits.peoplePerSearch, `One call can be about up to ${limits.peoplePerSearch} people.`)
     .transform((ids) => (ids.length === 0 ? undefined : [...new Set(ids)]))
     .optional()
-  /** `none` finds whoever was invited and hasn't said anything. An address carries it as a list of one. */
+  /** `none` finds whoever hasn't answered an invitation or an offered place. An address carries it as a list of one. */
   const answered = z
     .union([
       z.literal("none"),

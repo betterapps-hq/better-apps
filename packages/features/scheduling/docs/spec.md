@@ -947,14 +947,16 @@ Calendar.
 
 - **Later means later on the calendar**, wherever a date was first planned.
 - **A date that has started isn't reached.** With none ahead, or with a `fromEventId` that has started, it's `CLOSED`.
-- **A new `startTime` moves the series.** It's the new start of the first date it reaches. The others move by as many
-  days, and get the same time of day. So a class on Tuesdays and Thursdays can go to Mondays and Wednesdays, with
-  everyone in it, and its `recurrence` follows. A rule that goes by the month or the year keeps its days, so there only
-  the time can change. The dates that move take the series' `timeZone` too. One that moves to 1:30 is at 2:30 on the
-  night the clocks jump from 1:00 to 2:00, so nobody loses their place.
+- **A new `startTime` moves the series.** It's the new start of the first date that moves, which is the first one it
+  reaches that wasn't cancelled or moved alone. The others move by as many days, and get the same time of day. So a
+  class on Tuesdays and Thursdays can go to Mondays and Wednesdays, with everyone in it, and its `recurrence` follows. A
+  rule that goes by the month or the year keeps its days, so there only the time can change. The dates that move take
+  the series' `timeZone` too. One that moves to 1:30 is at 2:30 on the night the clocks jump from 1:00 to 2:00, so
+  nobody loses their place.
 - **A `recurrence` changes when it ends**, with another `COUNT` or `UNTIL`, or with neither, for the whole series.
-  `COUNT` counts from the series' `startTime`, as in the standard. Dates that are past the new end are cancelled, and
-  new ones are put on the calendar.
+  `COUNT` counts from the series' `startTime`, as in the standard. A new `startTime` or `timeZone` in the same call
+  starts the rule over at the first date it reaches, and `COUNT` then counts from there. So does sending both as they
+  are. Dates that are past the new end are cancelled, and new ones are put on the calendar.
 - **An appointment that repeats has no new end.** Whoever booked said how many, so `updateSeries` refuses a `recurrence`
   for it.
 - **Any other pattern is a new series**, as in Nylas, such as from Tuesdays and Thursdays to Mondays and Fridays. In
@@ -1317,8 +1319,8 @@ removed, or a setting, a default or a limit changes.
 - **`listAttendees({ eventId })`** has the people in one event, a page at a time: their name, whether they booked or
   were invited, what they answered in `additionalFields`, such as their level, their answer with its `comment` and
   proposed time, and whether they came. It can find only those with one `status`, one `answer`, one `attended`, or a
-  name or address with some text in it. `answer: "none"` finds whoever was invited and hasn't said anything, so a host
-  can remind only them.
+  name or address with some text in it. `status: "invited"` with `answer: "none"` finds whoever was invited and hasn't
+  said anything, so a host can remind only them.
 - **Its first page has `counts`**, for hosts and managers: how many people have each `status`, gave each `answer`, and
   came or didn't. They're for everyone in the event, whatever was asked for, so a page with tabs such as "Requests 3"
   and "Maybe 5" needs one call. `listSeriesAttendees` has the first two.

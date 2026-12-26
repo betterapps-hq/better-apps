@@ -547,16 +547,26 @@ export type UpdateSeriesInput<Data = { data?: Record<string, unknown> }, Time = 
   /** The id of the first date to change, with the later ones. Every date that's ahead, unless it's given. */
   fromEventId?: string | undefined
   /**
-   * The same days with another end: a `COUNT` from the series' `startTime`, an `UNTIL`, or neither. It can't be sent
-   * for a series that was booked from an event type: end that one with `cancelSeries` and a `fromEventId`.
+   * The same days with another end: a `COUNT`, an `UNTIL`, or neither. Leave it out to keep the end it has.
+   *
+   * A `COUNT` is from the series' `startTime`. A new `startTime` or `timeZone` in the same call starts the rule over at
+   * the first date this reaches, and so does sending both of them as they are. A `COUNT` is then how many there are
+   * from that date on, with the ones that are left out, cancelled or moved alone.
+   *
+   * It can't be sent for a series that was booked from an event type: end that one with `cancelSeries` and a
+   * `fromEventId`.
    */
   recurrence?: string | undefined
   /** Why, for the people in it to read. */
   reason?: string | undefined
   /**
-   * The new start of the first date this changes: a moment, or local time such as `2027-01-12T18:00`, which is read in
-   * the series' `timeZone`. The others move by as many days, to the same time of day. It isn't the series' own
-   * `startTime`, which can have passed. A series that goes by the month or the year only changes its time of day.
+   * The new start of the first date that moves: a moment, or local time such as `2027-01-12T18:00`, which is read in
+   * the series' `timeZone`. The others move by as many days, to the same time of day.
+   *
+   * The first date that moves is the first `scheduled` one this reaches whose `startTime` is still its
+   * `originalStartTime`. One that was moved alone stays where it is, also when it's the one in `fromEventId`. It isn't
+   * the series' own `startTime`, which can have passed. A series that goes by the month or the year only changes its
+   * time of day.
    */
   startTime?: Time | undefined
 } & Partial<Omit<EventInput<Time>, "startTime"> & Data>
@@ -608,8 +618,8 @@ export type ListSeriesAttendeesInput = PageInput &
     /** Only who has one of these. Unless it's given, who's `confirmed`, `offered`, `pending` or `invited`. */
     status?: OneOrMore<BookingStatus> | undefined
     /**
-     * Only who gave one of these answers about its next date. `none`, on its own, finds whoever was invited and hasn't
-     * said anything.
+     * Only who gave one of these answers about its next date. `none`, on its own, finds whoever hasn't answered an
+     * invitation, or the offer of a place from the waitlist. With a `status` of `invited`, it's only the invitations.
      */
     answer?: OneOrMore<Answer> | "none" | undefined
     /** Text in a name or an email address. */
@@ -656,8 +666,8 @@ export type ListAttendeesInput = PageInput & {
    */
   status?: OneOrMore<BookingStatus> | undefined
   /**
-   * Only who gave one of these answers, for hosts and managers. `none`, on its own, finds whoever was invited and
-   * hasn't said anything.
+   * Only who gave one of these answers, for hosts and managers. `none`, on its own, finds whoever hasn't answered an
+   * invitation, or the offer of a place from the waitlist. With a `status` of `invited`, it's only the invitations.
    */
   answer?: OneOrMore<Answer> | "none" | undefined
   /**
@@ -727,7 +737,11 @@ export type ListBookingsInput<
   eventId?: string | undefined
   /** Only bookings that have one of these on any of their dates. All of them, unless it's given. */
   status?: OneOrMore<BookingStatus> | undefined
-  /** Only bookings with one of these answers. `none`, on its own, finds the invitations that nobody has answered. */
+  /**
+   * Only bookings with one of these answers. `none`, on its own, finds the ones without an answer: invitations, and
+   * places offered from the waitlist, also when those were cancelled since. With a `status` of `invited`, it's only the
+   * invitations that still wait for an answer.
+   */
   answer?: OneOrMore<Answer> | "none" | undefined
   /** Only bookings with these values in their `additionalFields`, as with `data`. */
   additionalFields?: DataFilter<Fields> | undefined

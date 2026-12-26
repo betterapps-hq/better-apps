@@ -322,11 +322,14 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * `eventId` it's optional, and is the start that was shown. With a `seriesId` it can't be sent. `hostId`,
        * `resourceIds`, `attendeeIds` and `recurrenceCount` only go with an `eventTypeId`, and `waitlist: true` doesn't.
        *
-       * Send the same `Idempotency-Key` to try again safely: it answers with the first booking.
+       * Send the same `Idempotency-Key` to try again safely: it answers with the first booking. Without one, the same
+       * call can book twice: for someone without an account, and for a time of an event type without a `capacity`,
+       * where it's `TAKEN` or books another host who's free.
        *
-       * Someone with an account who has the place already keeps the booking they have, unchanged, and that's the
-       * answer. When they were invited, or a place is held for them from the waitlist, this takes it. In a series
-       * that's booked by the date, a new booking has the dates they didn't have yet.
+       * In an event, a series, or an event type with a `capacity`, someone with an account who has the place already
+       * keeps the booking they have, unchanged, and that's the answer. When they were invited, or a place is held for
+       * them from the waitlist, this takes it. In a series that's booked by the date, a new booking has the dates they
+       * didn't have yet.
        *
        * The status is 201 also when the answer is a booking that was there already. Its `createdAt` says when it was
        * made.
@@ -342,8 +345,10 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        * @throws FULL Every place is taken, or the waitlist is full too.
        * @throws CLOSED Booking isn't open now, it has started, its waitlist has closed, or the series has no dates
        * left. One that's booked by the date and was cancelled has none left either.
-       * @throws CONFLICT It was cancelled or moved, it's a date of a series that's booked as a whole, the
-       * `Idempotency-Key` belongs to another booking, or too many people are booking it at once.
+       * @throws CONFLICT It was cancelled or moved, it's a date of a series that's booked as a whole, the `eventId` is
+       * of a time that's for one booking, whoever it's for has a place already and `attendeeIds` names someone who
+       * doesn't, the `Idempotency-Key` belongs to another booking, or too many people are booking it at once. Use
+       * `invite` to add people to an event that's there.
        */
       book: action("book", inputs.book, book),
       /**
