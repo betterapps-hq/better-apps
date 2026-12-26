@@ -3,7 +3,7 @@ import Pause from "@lucide/astro/icons/pause"
 import Play from "@lucide/astro/icons/play"
 ---
 
-<button type="button" class="motion-toggle" data-motion-toggle hidden>
+<button type="button" class="motion-toggle" data-motion-toggle>
   <span class="pause">
     <Pause size={16} aria-hidden="true" />
     Pause motion
@@ -41,7 +41,7 @@ import Play from "@lucide/astro/icons/play"
     display: inline-flex;
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  @media (prefers-reduced-motion: reduce) or (scripting: none) {
     .motion-toggle {
       display: none;
     }

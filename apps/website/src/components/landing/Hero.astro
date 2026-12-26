@@ -97,10 +97,11 @@ import MotionToggle from "../site/MotionToggle.astro"
   }
 
   .hero :global(.board) {
+    --board-room: min(1250px, 86.8vw);
     position: absolute;
     top: 0;
     left: max(30.55vw, 50% - 280px);
-    width: min(1250px, 86.8vw);
+    width: var(--board-room);
   }
 
   .compact {
@@ -122,9 +123,10 @@ import MotionToggle from "../site/MotionToggle.astro"
     }
 
     .hero :global(.board) {
+      --board-room: 118vw;
       position: relative;
       left: 0;
-      width: 118vw;
+      width: var(--board-room);
       margin: -48px 0 0 -9vw;
     }
   }
@@ -170,6 +172,7 @@ import MotionToggle from "../site/MotionToggle.astro"
     }
 
     .hero :global(.board) {
+      --board-room: 100vw;
       width: 100%;
       margin: 8px 0 0;
     }

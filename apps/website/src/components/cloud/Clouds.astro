@@ -1,6 +1,7 @@
 ---
 /** Rows of clouds along the bottom of a section, the near ones drifting faster than the far ones. */
-import { cloudRow, mix } from "../../lib/clouds.ts"
+import { getImage } from "astro:assets"
+import { cloudRow, detail, mix } from "../../lib/clouds.ts"
 
 interface Props {
   /** Width of the biggest puffs. */
@@ -19,7 +20,14 @@ interface Props {
 
 const { size, top, gap, speed, seed, lit, shade, near } = Astro.props
 
-const rows = [0, 1, 2, 3].map((index) => {
+// A browser takes long to draw this many shapes, so the build turns each row into a picture.
+const toPicture = async (svg: string, width: number, height: number) => {
+  const source = `data:image/svg+xml,${encodeURIComponent(svg)}`
+  const { src } = await getImage({ src: source, width: Math.round(width), height: Math.round(height), format: "avif" })
+  return `url(${src})`
+}
+
+const rows = [0, 1, 2, 3].map(async (index) => {
   const nearness = index / 3
   const puff = Math.round(size * (0.72 + 0.62 * nearness))
   const fromBottom = top - gap * index
@@ -33,7 +41,8 @@ const rows = [0, 1, 2, 3].map((index) => {
     low: mix(mix(shade, lit, 0.12), near, nearness ** 2 * 0.9)
   })
   return {
-    image: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
+    picture: await toPicture(svg, width, height),
+    sharpPicture: await toPicture(svg, width * detail, height * detail),
     width,
     height,
     bottom: fromBottom + puff * 1.15 - height,
@@ -43,9 +52,9 @@ const rows = [0, 1, 2, 3].map((index) => {
 ---
 
 <div class="clouds" aria-hidden="true">
-  {rows.map(({ image, width, height, bottom, seconds }) => (
+  {(await Promise.all(rows)).map(({ picture, sharpPicture, width, height, bottom, seconds }) => (
     <i
-      style={`--width:${width};--height:${height};--bottom:${Math.round(bottom)};background-image:${image};animation-duration:${seconds}s`}
+      style={`--width:${width};--height:${height};--bottom:${Math.round(bottom)};--picture:${picture};--sharp-picture:${sharpPicture};animation-duration:${seconds}s`}
     />
   ))}
 </div>
@@ -66,6 +75,7 @@ const rows = [0, 1, 2, 3].map((index) => {
     left: 0;
     width: calc(100% + var(--tile));
     height: calc(var(--height) * var(--scale) * 1px);
+    background-image: var(--picture);
     background-repeat: repeat-x;
     background-size: var(--tile) 100%;
     animation: drift linear infinite;
@@ -74,6 +84,13 @@ const rows = [0, 1, 2, 3].map((index) => {
   @keyframes drift {
     to {
       transform: translateX(calc(-1 * var(--tile)));
+    }
+  }
+
+  /* Phones show the rows smaller, where the ordinary picture has enough detail. */
+  @media (width >= 720px) and (resolution >= 1.5dppx) {
+    i {
+      background-image: var(--sharp-picture);
     }
   }
 

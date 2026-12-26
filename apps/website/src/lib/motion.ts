@@ -83,8 +83,6 @@ export interface SnapOptions {
   /** How much the piece leans while it hovers, around `pivot`. */
   tilt: readonly [number, number]
   pivot: Point
-  /** How tall the piece's sides are. */
-  thickness: number
 }
 
 /** How far through its fall the piece is: 1 while it hovers, 0 once it's in place. */
@@ -102,35 +100,12 @@ function hoverAt(at: number): number {
   return smoothstep(0.8, 0.92, at)
 }
 
-const riseAt = ({ loop, beat, bob, lift }: SnapOptions, at: number) =>
-  hoverAt(at) * (lift + bob * Math.sin((2 * Math.PI * at * loop) / beat))
-
-/**
- * Cuts the sides that the neighbors will cover into layers, thin at the top, where the piece spends the most time. The
- * top layer fits in the gap around the piece, so it always shows.
- */
-export function sideLayers(thickness: number): { depth: number; end: number }[] {
-  const edges = [0, 0.08, 0.2, 0.36, 0.55, 0.77, 1].map((share) => share * thickness)
-  return edges.slice(1).map((end, index) => ({ depth: edges[index] ?? 0, end }))
-}
-
-/** Hides a layer when it sinks below the tops of the neighbors, and shows it again when the piece lifts it out. */
-function layerKeyframes(name: string, options: SnapOptions, depth: number, [above, below] = [1, 0]): string {
-  const moments = Array.from({ length: options.loop * 1000 }, (_, index) => index / (options.loop * 1000))
-  const isSunk = (at: number) => riseAt(options, at) < depth
-  const [sinks = 1, rises = 1] = [moments.find(isSunk), moments.findLast(isSunk)]
-  const percent = (at: number) => Math.round(at * 1e5) / 1e3
-  return `@keyframes ${name}{0%{opacity:${above}}${percent(sinks)}%{opacity:${below}}${percent(rises)}%,100%{opacity:${above}}}`
-}
-
 const awayAt = (at: number) => 1 - smoothstep(0.38, 0.475, at) + smoothstep(0.87, 0.99, at)
 
-/** Where a hovering piece is at one moment, as the last four numbers of a CSS matrix. */
-function snapMatrix(options: SnapOptions, at: number): number[] {
-  const { view, slide, tilt, pivot } = options
+/** How far a piece is lifted and leans at one moment, as the numbers of a CSS matrix that change. */
+function liftMatrix({ view, loop, beat, bob, lift, tilt, pivot }: SnapOptions, at: number): number[] {
   const hover = hoverAt(at)
-  const away = awayAt(at)
-  const rise = riseAt(options, at)
+  const rise = hover * (lift + bob * Math.sin((2 * Math.PI * at * loop) / beat))
   // The lean raises each point by how far it is from the pivot, so on screen it is a shear.
   const [a, b] = view.across
   const [c, d] = view.down
@@ -138,44 +113,44 @@ function snapMatrix(options: SnapOptions, at: number): number[] {
   const perX = (tilt[0] * d - tilt[1] * b) / area
   const perY = (tilt[1] * a - tilt[0] * c) / area
   const center = project(view, pivot)
-  return [
-    -hover * perX,
-    1 - hover * perY,
-    slide[0] * away,
-    slide[1] * away - rise + hover * (perX * center.x + perY * center.y)
-  ]
+  return [-hover * perX, 1 - hover * perY, hover * (perX * center.x + perY * center.y) - rise]
 }
 
 const precise = (value: number) => Math.round(value * 1e4) / 1e4
 
-const toCss = ([shear = 0, stretch = 1, x = 0, y = 0]: number[]) =>
-  `transform:matrix(1,${precise(shear)},0,${precise(stretch)},${round(x)},${round(y)})`
+const liftToCss = ([shear = 0, stretch = 1, y = 0]: number[]) =>
+  `transform:matrix(1,${precise(shear)},0,${precise(stretch)},0,${round(y)})`
 
-/** Keyframes for a piece that hovers, slides over its place and drops in, for its shadow and for its sides. */
-export function snapKeyframes(name: string, options: SnapOptions): { css: string; resting: string } {
+const slideToCss = ([x = 0, y = 0]: number[]) => `transform:translate(${round(x)}px,${round(y)}px)`
+
+interface SnapMotion {
+  css: string
+  /** Where the piece waits: its place on the ground, and how it's lifted from there. */
+  resting: { slide: string; lift: string }
+}
+
+/**
+ * Keyframes for a piece that hovers, slides over its place and drops in. `{name}-slide` moves the ground under it, and
+ * `{name}-lift` raises it from there, so its sides can be cut off where the ground is. `{name}-shadow` fades its shadow.
+ */
+export function snapKeyframes(name: string, options: SnapOptions): SnapMotion {
+  const slideAt = (at: number) => options.slide.map((distance) => distance * awayAt(at))
   const css = [
+    keyframes({ name: `${name}-slide`, sample: slideAt, declare: slideToCss, tolerance: [0.15, 0.15] }),
     keyframes({
-      name,
-      sample: (at) => snapMatrix(options, at),
-      declare: toCss,
-      tolerance: [0.0004, 0.0004, 0.15, 0.15]
+      name: `${name}-lift`,
+      sample: (at) => liftMatrix(options, at),
+      declare: liftToCss,
+      tolerance: [0.0004, 0.0004, 0.15]
     }),
     keyframes({
       name: `${name}-shadow`,
-      sample: (at) => {
-        const away = awayAt(at)
-        return [options.slide[0] * away, options.slide[1] * away, smoothstep(0, 0.45, hoverAt(at))]
-      },
-      declare: ([x = 0, y = 0, opacity = 1]) =>
-        `transform:translate(${round(x)}px,${round(y)}px);opacity:${round(opacity)}`,
-      tolerance: [0.2, 0.2, 0.01]
-    }),
-    ...sideLayers(options.thickness).map(({ depth }, index) =>
-      depth > 0 ? layerKeyframes(`${name}-side-${index}`, options, depth) : ""
-    ),
-    layerKeyframes(`${name}-sunken`, options, options.thickness, [0, 1])
+      sample: (at) => [smoothstep(0, 0.45, hoverAt(at))],
+      declare: ([opacity = 1]) => `opacity:${round(opacity)}`,
+      tolerance: [0.01]
+    })
   ]
-  return { css: css.join(""), resting: toCss(snapMatrix(options, 0)) }
+  return { css: css.join(""), resting: { slide: slideToCss(slideAt(0)), lift: liftToCss(liftMatrix(options, 0)) } }
 }
 
 /** Keyframes for a mouse pointer that visits three places and comes back, resting at each. */

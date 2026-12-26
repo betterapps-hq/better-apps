@@ -37,6 +37,9 @@ function randomFrom(seed: number): () => number {
   }
 }
 
+/** How many pixels the drawing has for each one it takes up, so a picture made from it stays sharp. */
+export const detail = 2
+
 /** Space above a row that the tallest puff can reach into, as a share of its size. */
 const headroom = 1.15
 
@@ -76,7 +79,7 @@ export function cloudRow({ size, height, seed, lit, shade, low }: CloudRow): { s
     .join("")
   const y = (share: number) => round(start + size * share)
   const cap = round((size * 0.8) / height)
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${round(width)}" height="${height}">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${round(width) * detail}" height="${height * detail}" viewBox="0 0 ${round(width)} ${height}">
 <linearGradient id="a" gradientUnits="userSpaceOnUse" x1="0" y1="${y(-0.7)}" x2="0" y2="${y(1.05)}"><stop offset="0" stop-color="${lit}"/><stop offset=".5" stop-color="${mix(lit, shade, 0.8)}"/><stop offset="1" stop-color="${low}"/></linearGradient>
 <linearGradient id="b" x1="0" y1="0" x2="0" y2="${cap}"><stop offset="0" stop-color="${lit}"/><stop offset=".35" stop-color="${lit}" stop-opacity=".7"/><stop offset="1" stop-color="${lit}" stop-opacity="0"/></linearGradient>
 <linearGradient id="d" gradientUnits="userSpaceOnUse" x1="0" y1="${y(-0.35)}" x2="0" y2="${y(0.8)}"><stop offset="0" stop-color="${low}" stop-opacity="0"/><stop offset="1" stop-color="${low}"/></linearGradient>

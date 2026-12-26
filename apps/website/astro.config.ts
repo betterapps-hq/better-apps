@@ -12,7 +12,11 @@ export default defineConfig({
   adapter: cloudflare({ imageService: "compile", prerenderEnvironment: "node" }),
   session: false,
   devToolbar: { enabled: false },
+  // Each page carries its own styles, so it can be drawn without waiting for more files.
+  build: { inlineStylesheets: "always" },
   integrations: [sitemap()],
+  // Lets the build turn drawings it made itself, such as the clouds, into pictures.
+  image: { remotePatterns: [{ protocol: "data" }], dangerouslyProcessSVG: true },
   fonts: [
     {
       provider: fontProviders.local(),

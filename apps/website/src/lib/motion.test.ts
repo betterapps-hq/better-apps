@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { type SnapOptions, pointerKeyframes, popKeyframes, sideLayers, snapKeyframes, typingTimes } from "./motion.ts"
+import { type SnapOptions, pointerKeyframes, popKeyframes, snapKeyframes, typingTimes } from "./motion.ts"
 
 /** The frames of one animation, from each percentage to what it sets. */
 function framesOf(css: string): Map<number, string> {
@@ -57,44 +57,27 @@ const options: SnapOptions = {
   lift: 60,
   slide: [30, 10],
   tilt: [0.05, -0.03],
-  pivot: { x: 50, y: 50 },
-  thickness: 26
+  pivot: { x: 50, y: 50 }
 }
 
 describe("snapKeyframes", () => {
   const { css, resting } = snapKeyframes("piece", options)
-  const [piece = "", shadow = ""] = css.split(/(?=@keyframes)/)
+  const [slide = "", lift = "", shadow = ""] = css.split(/(?=@keyframes)/)
 
-  it("lays the piece exactly in its place, with no lift or lean", () => {
-    expect([...framesOf(piece).values()]).toContain("transform:matrix(1,0,0,1,0,0)")
-    expect([...framesOf(shadow).values()]).toContain("transform:translate(0px,0px);opacity:0")
+  it("lays the piece exactly in its place, with no lift, lean or shadow", () => {
+    expect([...framesOf(slide).values()]).toContain("transform:translate(0px,0px)")
+    expect([...framesOf(lift).values()]).toContain("transform:matrix(1,0,0,1,0,0)")
+    expect([...framesOf(shadow).values()]).toContain("opacity:0")
   })
 
   it("starts from where the piece rests when motion is off, and ends there", () => {
-    const frames = framesOf(piece)
-
-    expect(frames.get(0)).toBe(resting)
-    expect(frames.get(100)).toBe(resting)
-  })
-})
-
-describe("the sides of a snapping piece", () => {
-  it("hides each layer once per loop, so nothing flickers while the piece bounces", () => {
-    const { css } = snapKeyframes("piece", options)
-    const layers = css.split(/(?=@keyframes)/).filter((rule) => rule.startsWith("@keyframes piece-side-"))
-
-    expect(layers).toHaveLength(sideLayers(options.thickness).length - 1)
-    for (const layer of layers) {
-      expect(layer.match(/opacity:0/g)).toHaveLength(1)
+    for (const [frames, rest] of [
+      [framesOf(slide), resting.slide],
+      [framesOf(lift), resting.lift]
+    ] as const) {
+      expect(frames.get(0)).toBe(rest)
+      expect(frames.get(100)).toBe(rest)
     }
-  })
-
-  it("hides the lowest layer first", () => {
-    const { css } = snapKeyframes("piece", options)
-    const hiddenAt = [...css.matchAll(/piece-side-\d\{0%\{opacity:1\}([\d.]+)%/g)].map(([, at]) => Number(at))
-
-    expect(hiddenAt).toEqual(hiddenAt.toSorted((a, b) => b - a))
-    expect(new Set(hiddenAt).size).toBe(hiddenAt.length)
   })
 })
 

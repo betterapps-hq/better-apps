@@ -40,8 +40,7 @@ const motion: SnapOptions = {
   lift: 46,
   slide: [0, 0],
   tilt: [0.05, -0.03],
-  pivot: { x: 245, y: 126 },
-  thickness
+  pivot: { x: 245, y: 126 }
 }
 const block = ({ feature, outline }: (typeof shapes)[number]) => ({ outline, color: getFeature(feature).color })
 const piece = block(falling)
@@ -76,8 +75,14 @@ const lines = [
     </span>
   </Surface>
   <Blocks view={view} thickness={thickness} blocks={neighbors} only="sides" />
-  <Sunken name={name} motion={motion}>
-    <Blocks view={view} thickness={thickness} blocks={[piece]} only="sides" />
+  <Sunken name={name} motion={motion} piece={piece} thickness={thickness}>
+    <Blocks
+      view={plateView}
+      thickness={0}
+      blocks={[{ outline: falling.outline, color: "#15172b" }]}
+      shadowOnly
+      shadow={{ drop: 0, blur: 22, opacity: 0.34 }}
+    />
   </Sunken>
   <Blocks view={view} thickness={thickness} blocks={neighbors} only="tops" />
   <Surface view={view}>
@@ -90,16 +95,7 @@ const lines = [
       )
     })}
   </Surface>
-  <Snapping name={name} motion={motion}>
-    <Blocks
-      slot="shadow"
-      view={plateView}
-      thickness={0}
-      blocks={[{ outline: falling.outline, color: "#15172b" }]}
-      shadowOnly
-      shadow={{ drop: 0, blur: 22, opacity: 0.34 }}
-    />
-    <Blocks view={view} thickness={thickness} blocks={[piece]} covered={{ where: () => true, snap: name }} />
+  <Snapping name={name} motion={motion} piece={piece} thickness={thickness}>
     <Surface view={view}>
       <span style={`left:214px;top:95px;color:var(--${getFeature(middle).text})`}>
         <FeatureGlyph feature={middle} size={62} />

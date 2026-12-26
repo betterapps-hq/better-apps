@@ -1,50 +1,68 @@
 ---
 /**
- * A piece that hovers beside its place, slides over it and drops in. The first slot is the piece's shadow, which stays
- * on the ground, and the default slot is the piece.
+ * A piece that hovers beside its place, slides over it and drops in, with what lies on it. Its sides show down to the
+ * tops of the pieces around it. A `Sunken` with the same name draws what still shows below that.
  */
+import type { Outline } from "../../lib/geometry.ts"
+import { cutWalls } from "../../lib/iso.ts"
 import { type SnapOptions, snapKeyframes } from "../../lib/motion.ts"
+import Blocks from "./Blocks.astro"
 import Keyframes from "./Keyframes.astro"
+import Walls from "./Walls.astro"
 
 interface Props {
   /** A name for the keyframes, used once per page. */
   name: string
   motion: SnapOptions
+  piece: { outline: Outline; color: string }
+  thickness: number
 }
 
-const { name, motion } = Astro.props
+const { name, motion, piece, thickness } = Astro.props
+const { view, loop } = motion
 const { css, resting } = snapKeyframes(name, motion)
-const [x, y] = motion.slide
+const lift = `${resting.lift};animation-name:${name}-lift`
+const cuts = cutWalls(piece.outline, view, { thickness, color: piece.color })
 ---
 
 <Keyframes css={css} />
-<div class="snapping" style={`--loop:${motion.loop}s`}>
-  <div class="ground" style={`transform:translate(${x}px,${y}px);animation-name:${name}-shadow`}>
-    <slot name="shadow" />
-  </div>
-  <div class="piece" style={`${resting};animation-name:${name}`}>
+<div class="moving" style={`--loop:${loop}s;${resting.slide};animation-name:${name}-slide`}>
+  {cuts.map(({ walls, above }) => (
+    <div class="cut" style={`clip-path:path("${above}")`}>
+      <div class="moving" style={lift}>
+        <svg width="1" height="1" aria-hidden="true">
+          <Walls walls={walls} />
+        </svg>
+      </div>
+    </div>
+  ))}
+  <div class="moving" style={lift}>
+    <Blocks view={view} thickness={thickness} blocks={[piece]} only="tops" />
     <slot />
   </div>
 </div>
 
 <style>
-  .ground,
-  .piece {
+  .moving,
+  .cut {
     position: absolute;
     top: 0;
     left: 0;
     width: 1px;
     height: 1px;
+  }
+
+  .moving {
     transform-origin: 0 0;
-    animation-duration: var(--loop);
-    animation-timing-function: linear;
-    animation-iteration-count: infinite;
+    animation: linear var(--loop) infinite;
     will-change: transform;
   }
 
-  .piece :global(.side) {
-    animation-duration: var(--loop);
-    animation-timing-function: step-end;
-    animation-iteration-count: infinite;
+  svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: none;
+    overflow: visible;
   }
 </style>
