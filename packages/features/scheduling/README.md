@@ -68,6 +68,9 @@ const { booking, events, key } = await client.scheduling.book({
 - Run `better-apps generate` to add scheduling's tables to your schema. [Tables](docs/tables.md) says what each is for.
 - **On SQLite and Cloudflare D1, run `PRAGMA optimize`** once the tables are there, and now and then as they fill up. It
   counts what's in them, so the database picks the right index. PostgreSQL and MySQL do that by themselves.
+- **On PostgreSQL 12 to 18, turn `jit` off** for the app's role, with `ALTER ROLE my_app SET jit = off`. It compiles a
+  long query before it runs it, which can turn a list of a quarter of a second into one of four. PostgreSQL 19 has it
+  off unless you turn it on.
 - Reminders need `app.deliverEvents()` [on a schedule](../../core/better-apps/README.md#events), such as every minute.
 - **Nobody starts with hours.** Someone can't be booked until they make a schedule and say whether it's their default.
 - **Limit how often a visitor can book.** Anyone can book a public event type, so check it in

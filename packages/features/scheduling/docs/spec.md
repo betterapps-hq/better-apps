@@ -3,10 +3,10 @@
 `@better-apps/scheduling` puts people and times together: a call someone books, an appointment, or a class people sign
 up for.
 
-**Status (2026-12-25):** approved and built, [a part at a time](#build-order). What's left is timing and tuning it on
-D1, PostgreSQL and MySQL with years of data. The [README](../README.md) says how to use it. [Tables](tables.md), the
-[API](api.md) and the [hooks](hooks.md) have pages of their own, and [options](options.md) has the type of everything an
-app can set. [Decided](#decided) has the choices that are made.
+**Status (2026-12-25):** approved and built, [a part at a time](#build-order), then timed on each database with
+[five years of data](tables.md#on-each-kind-of-database). The [README](../README.md) says how to use it.
+[Tables](tables.md), the [API](api.md) and the [hooks](hooks.md) have pages of their own, and [options](options.md) has
+the type of everything an app can set. [Decided](#decided) has the choices that are made.
 
 ## In brief
 
@@ -1929,11 +1929,6 @@ Better Booking gets a page for each part, so a real app uses it before the next 
 7. **Resources**, which is built as well: the hours of a location, and rooms on event types, classes and events. Tried
    with a club that has two buildings.
 
-**Then database tuning**, now that [all of it is tested](tables.md#what-was-tested) on each database:
-
-- Fill D1, PostgreSQL and MySQL with several years of a large organization: thousands of classes, and millions of rows
-  of people.
-- Time every call and count the rows it reads, first the slowest: open times for many hosts, when a room is free after
-  years of events, lists with filters, one person's bookings, and removing someone.
-- Change the indexes where a query needs it, take away those nothing uses, and set `rowsPerChange` and the other limits
-  from what was measured.
+**Then the calls apps make most were timed** with
+[five years of a large organization](tables.md#on-each-kind-of-database) on D1, PostgreSQL and MySQL, and what was slow
+was changed.
