@@ -137,6 +137,8 @@ export const schedulingSchema = {
       timeZone: text,
       /** The `RRULE` that says which days. */
       recurrence: text,
+      /** The days it leaves out, in its own time zone. Empty when there are none. */
+      excludedDates: { type: "string[]", required: false },
       /** The rule's last day that's on the calendar. The next dates are the ones after it. */
       plannedUntil: text,
       /** Whether people sign up for all of it, and not for a date. */
@@ -422,6 +424,7 @@ export type SeriesRow = {
   startTime: string
   timeZone: string
   recurrence: string
+  excludedDates: string[] | null
   plannedUntil: string
   bookedAsWhole: boolean
   settings: SeriesSettings

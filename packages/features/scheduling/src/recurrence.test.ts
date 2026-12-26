@@ -5,8 +5,11 @@ import { localTimeAt } from "./localTime.js"
 import { plannedDates, readRule, shiftRule, withEnd } from "./recurrence.js"
 
 const london = "Europe/London"
-const datesOf = (recurrence: string, startTime: string, { most = 100, timeZone = london } = {}) =>
-  plannedDates({ recurrence, startTime, timeZone }, { most }).map(({ date }) => date)
+const datesOf = (
+  recurrence: string,
+  startTime: string,
+  { most = 100, timeZone = london, excludedDates = null as string[] | null } = {}
+) => plannedDates({ recurrence, startTime, timeZone, excludedDates }, { most }).map(({ date }) => date)
 
 describe("a rule", () => {
   it.each([
@@ -51,7 +54,7 @@ describe("a rule", () => {
 
   it("keeps its local time when the clocks change, and skips a time that doesn't exist", () => {
     const planned = plannedDates(
-      { recurrence: "FREQ=DAILY;COUNT=3", startTime: "2027-03-27T01:30", timeZone: london },
+      { recurrence: "FREQ=DAILY;COUNT=3", startTime: "2027-03-27T01:30", timeZone: london, excludedDates: null },
       { most: 10 }
     )
     // The clocks jump from 1:00 to 2:00 on the 28th, so it isn't one of the three.
@@ -63,10 +66,18 @@ describe("a rule", () => {
   })
 
   it("stops at a day, or after as many as were asked for", () => {
-    const class_ = { recurrence: "FREQ=WEEKLY", startTime: "2027-01-12T18:00", timeZone: london }
+    const class_ = { recurrence: "FREQ=WEEKLY", startTime: "2027-01-12T18:00", timeZone: london, excludedDates: null }
     expect(plannedDates(class_, { to: "2027-01-26", most: 100 })).toHaveLength(3)
     expect(plannedDates(class_, { to: "2030-01-01", most: 7 })).toHaveLength(7)
     expect(plannedDates(class_, { to: "2027-01-11", most: 7 })).toEqual([])
+  })
+
+  it("leaves out days, which count towards a number of dates and not towards how many were asked for", () => {
+    const [first, excludedDates] = ["2027-01-12T18:00", ["2026-12-25", "2027-01-19", "2027-01-20", "2027-02-02"]]
+    expect(datesOf("FREQ=WEEKLY;COUNT=5", first, { excludedDates })).toEqual(["2027-01-12", "2027-01-26", "2027-02-09"])
+    expect(datesOf("FREQ=WEEKLY;UNTIL=20270202", first, { excludedDates })).toEqual(["2027-01-12", "2027-01-26"])
+    expect(datesOf("FREQ=WEEKLY", first, { excludedDates, most: 2 })).toEqual(["2027-01-12", "2027-01-26"])
+    expect(datesOf("FREQ=WEEKLY;COUNT=5", first, { excludedDates: [] })).toHaveLength(5)
   })
 
   it("gives nothing for days that never come", () => {
@@ -163,9 +174,10 @@ describe("random rules", () => {
         .join(";")
       const expected = simplyDatesOf(rule, first, last)
       const found = (recurrence: string, start: string, to: string) =>
-        plannedDates({ recurrence, startTime: `${start}T12:00`, timeZone: london }, { to, most: 1000 }).map(
-          ({ date }) => date
-        )
+        plannedDates(
+          { recurrence, startTime: `${start}T12:00`, timeZone: london, excludedDates: null },
+          { to, most: 1000 }
+        ).map(({ date }) => date)
       const by = below(25) - 12
       const moved = shiftRule(text, by)
       const daysMoved = frequency === "MONTHLY" ? 0 : by

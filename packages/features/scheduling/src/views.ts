@@ -167,6 +167,7 @@ const toShared = (settings: EventSettings): SharedSettings => ({
   closesAt: dateOrNull(settings.closesAt),
   reminders: settings.reminders,
   isPublic: settings.isPublic,
+  isLocationPublic: settings.isLocationPublic,
   showAttendees: settings.showAttendees,
   hideHostEmail: settings.hideHostEmail
 })
@@ -182,6 +183,7 @@ export function toSeries({ series, hostIds, resourceIds, crowd }: LoadedSeries, 
     description: series.description,
     location: settings.location,
     recurrence: series.recurrence,
+    excludedDates: series.excludedDates ?? [],
     startTime: asPicked(momentOfLocal(startTime, timeZone), series.firstStartTime, timeZone),
     timeZone,
     durationMinutes: settings.durationMinutes,

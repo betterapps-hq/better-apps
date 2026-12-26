@@ -10,6 +10,7 @@ const tuesdays: Plan = {
   recurrence: "FREQ=WEEKLY;COUNT=6",
   startTime: "2027-01-05T18:00",
   timeZone: "UTC",
+  excludedDates: null,
   plannedUntil: "2027-02-09"
 }
 
@@ -68,6 +69,7 @@ describe("a rule that moves", () => {
       recurrence: "FREQ=MONTHLY;BYDAY=2TU",
       startTime: "2027-01-12T18:00",
       timeZone: "UTC",
+      excludedDates: null,
       plannedUntil: "2027-12-14"
     }
     const move = { from: at("2027-02-01T00:00"), time: "10:00", timeZone: "UTC" }
@@ -83,12 +85,47 @@ describe("a rule that moves", () => {
       recurrence: "FREQ=DAILY;COUNT=5",
       startTime: "2027-03-26T20:00",
       timeZone: "Europe/London",
+      excludedDates: null,
       plannedUntil: "2027-03-30"
     }
     // The clocks jump from 1:00 to 2:00 on 28 March.
     const moved = movePlan(nightly, { from: at("2027-03-26T00:00"), days: 0, time: "01:30", timeZone: "Europe/London" })
     expect(moved.recurrence).toBe("FREQ=DAILY;COUNT=4")
     expect(daysOf(moved)).toEqual(["03-26", "03-27", "03-29", "03-30"])
+  })
+
+  it("moves a gap on the calendar too, and still counts it", () => {
+    const plan = { ...tuesdays, excludedDates: ["2027-01-12", "2027-01-26", "2027-02-09"], plannedUntil: "2027-02-02" }
+    expect(daysOf(plan)).toEqual(["01-05", "01-19", "02-02"])
+    const moved = movePlan(plan, { from: at("2027-01-05T18:00"), days: 1, time: "18:00", timeZone: "UTC" })
+    expect(moved.recurrence).toBe("FREQ=WEEKLY;COUNT=5")
+    expect(daysOf(moved)).toEqual(["01-06", "01-20", "02-03"])
+    // From a day that's left out on, it starts over with the one after it.
+    const later = movePlan(plan, { from: at("2027-01-12T18:00"), days: 1, time: "18:00", timeZone: "UTC" })
+    expect(later).toMatchObject({ recurrence: "FREQ=WEEKLY;COUNT=3", startTime: "2027-01-20T18:00" })
+    expect(daysOf(later)).toEqual(["01-20", "02-03"])
+  })
+
+  it("keeps the day of a holiday for the dates that aren't on the calendar yet", () => {
+    // A Tuesday that's a gap, then a Tuesday and a Wednesday that are later than what's planned.
+    const excludedDates = ["2027-01-12", "2027-02-23", "2027-03-03"]
+    const plan = { ...tuesdays, recurrence: "FREQ=WEEKLY", excludedDates, plannedUntil: "2027-02-09" }
+    expect(daysOf(plan, 8)).toEqual(["01-05", "01-19", "01-26", "02-02", "02-09", "02-16", "03-02", "03-09"])
+    const move = { from: at("2027-01-05T18:00"), time: "18:00", timeZone: "UTC" }
+    const wednesdays = movePlan(plan, { ...move, days: 1 })
+    expect(daysOf(wednesdays, 8)).toEqual(["01-06", "01-20", "01-27", "02-03", "02-10", "02-17", "02-24", "03-10"])
+    // Moved back, the last gap is a day earlier, and its own day is still one to leave out.
+    const daily = { ...plan, recurrence: "FREQ=DAILY", excludedDates: ["2027-01-08"], plannedUntil: "2027-01-08" }
+    expect(daysOf(movePlan(daily, { ...move, from: at("2027-01-06T18:00"), days: -1 }), 5)).toEqual([
+      "01-05",
+      "01-06",
+      "01-09",
+      "01-10",
+      "01-11"
+    ])
+    // One that's held on what turns out to be a day to leave out is on the calendar all the same.
+    const taken = movePlan({ ...plan, excludedDates: ["2027-02-10"] }, { ...move, days: 1 })
+    expect(daysOf(taken, 6).at(-1)).toBe("02-10")
   })
 
   it("stays as it is when it gives no more days", () => {

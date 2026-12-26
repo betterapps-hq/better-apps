@@ -18,6 +18,19 @@ export const schedule = sqliteTable(
   (table) => [index("schedule_userId_idx").on(table.userId), index("schedule_orgId_idx").on(table.orgId)]
 )
 
+export const resource = sqliteTable(
+  "resource",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").notNull(),
+    scheduleId: text("schedule_id").references(() => schedule.id, {
+      onDelete: "restrict"
+    }),
+    lastNumber: integer("last_number").notNull()
+  },
+  (table) => [index("resource_orgId_idx").on(table.orgId), index("resource_scheduleId_idx").on(table.scheduleId)]
+)
+
 export const eventType = sqliteTable(
   "event_type",
   {
@@ -64,6 +77,23 @@ export const eventTypeHost = sqliteTable(
   ]
 )
 
+export const eventTypeResource = sqliteTable(
+  "event_type_resource",
+  {
+    id: text("id").primaryKey(),
+    eventTypeId: text("event_type_id")
+      .notNull()
+      .references(() => eventType.id, { onDelete: "cascade" }),
+    resourceId: text("resource_id")
+      .notNull()
+      .references(() => resource.id, { onDelete: "restrict" })
+  },
+  (table) => [
+    uniqueIndex("eventTypeResource_eventTypeId_resourceId_uidx").on(table.eventTypeId, table.resourceId),
+    index("eventTypeResource_resourceId_idx").on(table.resourceId)
+  ]
+)
+
 export const eventSeries = sqliteTable(
   "event_series",
   {
@@ -78,6 +108,7 @@ export const eventSeries = sqliteTable(
     startTime: text("start_time").notNull(),
     timeZone: text("time_zone").notNull(),
     recurrence: text("recurrence").notNull(),
+    excludedDates: text("excluded_dates", { mode: "json" }),
     plannedUntil: text("planned_until").notNull(),
     bookedAsWhole: integer("booked_as_whole", { mode: "boolean" }).notNull(),
     settings: text("settings", { mode: "json" }).notNull(),
@@ -113,6 +144,23 @@ export const eventSeriesHost = sqliteTable(
   (table) => [
     uniqueIndex("eventSeriesHost_seriesId_userId_uidx").on(table.seriesId, table.userId),
     index("eventSeriesHost_userId_idx").on(table.userId)
+  ]
+)
+
+export const eventSeriesResource = sqliteTable(
+  "event_series_resource",
+  {
+    id: text("id").primaryKey(),
+    seriesId: text("series_id")
+      .notNull()
+      .references(() => eventSeries.id, { onDelete: "cascade" }),
+    resourceId: text("resource_id")
+      .notNull()
+      .references(() => resource.id, { onDelete: "cascade" })
+  },
+  (table) => [
+    uniqueIndex("eventSeriesResource_seriesId_resourceId_uidx").on(table.seriesId, table.resourceId),
+    index("eventSeriesResource_resourceId_idx").on(table.resourceId)
   ]
 )
 
@@ -152,6 +200,23 @@ export const scheduledEvent = sqliteTable(
     index("scheduledEvent_eventTypeId_startTime_idx").on(table.eventTypeId, table.startTime),
     index("scheduledEvent_seriesId_startTime_idx").on(table.seriesId, table.startTime),
     uniqueIndex("scheduledEvent_seriesId_position_uidx").on(table.seriesId, table.position)
+  ]
+)
+
+export const eventResource = sqliteTable(
+  "event_resource",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => scheduledEvent.id, { onDelete: "cascade" }),
+    resourceId: text("resource_id")
+      .notNull()
+      .references(() => resource.id, { onDelete: "cascade" })
+  },
+  (table) => [
+    uniqueIndex("eventResource_eventId_resourceId_uidx").on(table.eventId, table.resourceId),
+    index("eventResource_resourceId_idx").on(table.resourceId)
   ]
 )
 
@@ -462,8 +527,19 @@ export const betterAppsEvent = sqliteTable(
 )
 
 export const scheduleRelations = relations(schedule, ({ many }) => ({
+  resources: many(resource),
   eventTypes: many(eventType),
   eventTypeHosts: many(eventTypeHost)
+}))
+
+export const resourceRelations = relations(resource, ({ one, many }) => ({
+  schedule: one(schedule, {
+    fields: [resource.scheduleId],
+    references: [schedule.id]
+  }),
+  eventTypeResources: many(eventTypeResource),
+  eventSeriesResources: many(eventSeriesResource),
+  eventResources: many(eventResource)
 }))
 
 export const eventTypeRelations = relations(eventType, ({ one, many }) => ({
@@ -472,6 +548,7 @@ export const eventTypeRelations = relations(eventType, ({ one, many }) => ({
     references: [schedule.id]
   }),
   eventTypeHosts: many(eventTypeHost),
+  eventTypeResources: many(eventTypeResource),
   eventSeriess: many(eventSeries),
   scheduledEvents: many(scheduledEvent),
   eventLogs: many(eventLog)
@@ -488,12 +565,24 @@ export const eventTypeHostRelations = relations(eventTypeHost, ({ one }) => ({
   })
 }))
 
+export const eventTypeResourceRelations = relations(eventTypeResource, ({ one }) => ({
+  eventType: one(eventType, {
+    fields: [eventTypeResource.eventTypeId],
+    references: [eventType.id]
+  }),
+  resource: one(resource, {
+    fields: [eventTypeResource.resourceId],
+    references: [resource.id]
+  })
+}))
+
 export const eventSeriesRelations = relations(eventSeries, ({ one, many }) => ({
   eventType: one(eventType, {
     fields: [eventSeries.eventTypeId],
     references: [eventType.id]
   }),
   eventSeriesHosts: many(eventSeriesHost),
+  eventSeriesResources: many(eventSeriesResource),
   scheduledEvents: many(scheduledEvent),
   bookings: many(booking),
   eventLogs: many(eventLog)
@@ -506,6 +595,17 @@ export const eventSeriesHostRelations = relations(eventSeriesHost, ({ one }) => 
   })
 }))
 
+export const eventSeriesResourceRelations = relations(eventSeriesResource, ({ one }) => ({
+  eventSeries: one(eventSeries, {
+    fields: [eventSeriesResource.seriesId],
+    references: [eventSeries.id]
+  }),
+  resource: one(resource, {
+    fields: [eventSeriesResource.resourceId],
+    references: [resource.id]
+  })
+}))
+
 export const scheduledEventRelations = relations(scheduledEvent, ({ one, many }) => ({
   eventType: one(eventType, {
     fields: [scheduledEvent.eventTypeId],
@@ -515,8 +615,20 @@ export const scheduledEventRelations = relations(scheduledEvent, ({ one, many })
     fields: [scheduledEvent.seriesId],
     references: [eventSeries.id]
   }),
+  eventResources: many(eventResource),
   eventAttendees: many(eventAttendee),
   eventLogs: many(eventLog)
+}))
+
+export const eventResourceRelations = relations(eventResource, ({ one }) => ({
+  scheduledEvent: one(scheduledEvent, {
+    fields: [eventResource.eventId],
+    references: [scheduledEvent.id]
+  }),
+  resource: one(resource, {
+    fields: [eventResource.resourceId],
+    references: [resource.id]
+  })
 }))
 
 export const bookingRelations = relations(booking, ({ one, many }) => ({

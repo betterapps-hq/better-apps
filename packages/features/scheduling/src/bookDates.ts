@@ -98,7 +98,7 @@ function datesByZone(slot: WantedSlot): (timeZone: string) => number[] {
     if (before) {
       return before
     }
-    const repeat = { recurrence, startTime: localTimeAt(startTime, timeZone), timeZone }
+    const repeat = { recurrence, startTime: localTimeAt(startTime, timeZone), timeZone, excludedDates: null }
     const planned = plannedDates(repeat, { most: slot.input.recurrenceCount ?? 1 }).map((date) =>
       asPicked(date.startTime, startTime, timeZone).getTime()
     )
@@ -519,6 +519,7 @@ async function makeDates(draft: Draft, slot: WantedSlot, { hosts, timeZone, date
     data: null,
     createdBy: null,
     recurrence: ruleOf(slot),
+    excludedDates: null,
     startTime: slot.startTime
   })
   const made = await addSeries(

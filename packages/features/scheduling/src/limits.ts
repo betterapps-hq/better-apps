@@ -34,6 +34,7 @@ export type SchedulingLimits = {
   additionalFieldsSize: number
 }
 
+/** What they are unless an app changes them. */
 export const defaultLimits: SchedulingLimits = {
   hostsPerEventType: 50,
   hostsPerEvent: 10,

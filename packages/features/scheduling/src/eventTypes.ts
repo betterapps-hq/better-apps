@@ -227,7 +227,7 @@ function show({ record, ...standing }: Pick<OpenEventType, "record" | "isHost" |
     ? record
     : {
         ...record,
-        location: null,
+        location: record.isLocationPublic ? record.location : null,
         scheduleId: null,
         hosts: record.hosts.map((host) => ({
           ...host,

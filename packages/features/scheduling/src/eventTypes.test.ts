@@ -95,6 +95,21 @@ describe("event types", () => {
     })
   })
 
+  it("shows visitors where it is when that's public, or by the app's default", async () => {
+    const test = setup({ defaults: { eventType: { isLocationPublic: true } } })
+    const [open, hidden] = [
+      await openForBooking(test, { location: "Room 2" }),
+      await openForBooking(test, { location: "Room 3", isLocationPublic: false })
+    ]
+    const { eventTypes } = await test.api.listEventTypes({ orgId: "acme" }, guest)
+    expect(new Map(eventTypes.map(({ id, location }) => [id, location]))).toEqual(
+      new Map([
+        [open.id, "Room 2"],
+        [hidden.id, null]
+      ])
+    )
+  })
+
   it("goes by the app's rule for the private ones, and by a link", async () => {
     const test = setup({
       data: { eventType: z.object({ level: z.enum(["beginner", "advanced"]) }) },

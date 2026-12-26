@@ -13,6 +13,8 @@ import { largestPage, pageSize } from "./limits.js"
 import type { Viewer } from "./records.js"
 
 export { groupByDay, type SlotDay } from "./groupByDay.js"
+export { defaultLimits, type SchedulingLimits } from "./limits.js"
+export { schedulingSubjectTypes } from "./subjectTypes.js"
 
 type Api = BetterAppsClient<BetterApp<readonly [SchedulingFeature]>>["scheduling"]
 

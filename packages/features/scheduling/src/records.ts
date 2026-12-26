@@ -87,6 +87,8 @@ export type SharedSettings = {
   hideHostEmail: boolean
   /** Whether the people in it see each other's names. */
   showAttendees: boolean
+  /** Whether everyone who can see it sees its `location`, and not only who has a place. */
+  isLocationPublic: boolean
   minimumBookingNotice: number
   opensAt: Date | null
   closesAt: Date | null
@@ -111,7 +113,7 @@ export type EventType<Data = unknown> = SharedSettings & {
   orgId: string | null
   title: string
   description: string | null
-  /** `null` for anyone but its hosts and managers. */
+  /** `null` for anyone but its hosts and managers, unless it `isLocationPublic`. */
   location: string | null
   hosts: EventTypeHost[]
   availabilityMethod: AvailabilityMethod
@@ -212,7 +214,7 @@ type EventRecord<Data> = SharedSettings & {
   bookedAsWhole: boolean
   title: string
   description: string | null
-  /** `null` for someone who only looks, or who gave up their place. */
+  /** `null` for someone who only looks, or who gave up their place, unless it `isLocationPublic`. */
   location: string | null
   startTime: Date
   endTime: Date
@@ -255,10 +257,12 @@ export type EventSeries<Data = unknown> = SharedSettings & {
   status: EventStatus
   title: string
   description: string | null
-  /** `null` for someone who only looks. */
+  /** `null` for someone who only looks, unless it `isLocationPublic`. */
   location: string | null
   /** The `RRULE` that says on which days. */
   recurrence: string
+  /** The days it leaves out, such as `2027-12-25`. */
+  excludedDates: string[]
   /** The start of the rule's first date. */
   startTime: Date
   timeZone: string

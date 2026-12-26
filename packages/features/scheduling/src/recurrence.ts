@@ -48,8 +48,13 @@ const movableParts: readonly PartName[] = ["FREQ", "INTERVAL", "BYDAY", "WKST", 
 
 export type Rule = Readonly<Partial<Record<PartName, string>>>
 
-/** A rule, with the local time of its first date, such as `2027-01-12T18:00`. */
-export type Repeat = { recurrence: string; startTime: string; timeZone: string }
+/** A rule, with the local time of its first date, such as `2027-01-12T18:00`, and the days it leaves out. */
+export type Repeat = {
+  recurrence: string
+  startTime: string
+  timeZone: string
+  excludedDates: readonly string[] | null
+}
 
 /** A day the rule gives, and the moment it starts. */
 export type Planned = { date: string; startTime: Date }
@@ -133,16 +138,18 @@ const minutesIn = (startTime: string) => minutesOf(startTime.slice(11)) ?? 0
 
 /**
  * The dates a rule gives in order, after one day and up to another, and never more than `most`. A day without that local
- * time, such as when the clocks jump over it, isn't one of them, so it doesn't count.
+ * time, such as when the clocks jump over it, isn't one of them, so it doesn't count. A day that's left out does count
+ * towards a `COUNT`, as in the standard: eight classes without the one at Christmas are seven.
  */
 export function plannedDates(
-  { recurrence, startTime, timeZone }: Repeat,
+  { recurrence, startTime, timeZone, excludedDates }: Repeat,
   { after = "", to = null, most }: { after?: string; to?: string | null; most: number }
 ): Planned[] {
   const rule = ruleOf(recurrence)
   const until = untilOf(rule)
   let left = countOf(rule) ?? Infinity
   const last = [to, until].filter((date) => date !== null).sort()[0]
+  const excluded = new Set(excludedDates)
   const found: Planned[] = []
   const addDay = (day: { toString(): string }) => {
     const date = day.toString().slice(0, 10)
@@ -151,7 +158,7 @@ export function plannedDates(
     }
     const { time, exists } = momentOf(date, minutesIn(startTime), timeZone)
     left -= Number(exists)
-    if (exists && date > after) {
+    if (exists && date > after && !excluded.has(date)) {
       found.push({ date, startTime: new Date(time) })
     }
     return left > 0 && found.length < most

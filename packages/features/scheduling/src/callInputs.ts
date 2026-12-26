@@ -96,6 +96,8 @@ type EventTypeInput<Time> = {
   isPublic?: boolean | undefined
   /** Whether the people in one see each other's names. */
   showAttendees?: boolean | undefined
+  /** Whether everyone who can see it sees its `location` before they book. */
+  isLocationPublic?: boolean | undefined
   isPaused?: boolean | undefined
   hideHostEmail?: boolean | undefined
 }
@@ -329,6 +331,8 @@ type EventInput<Time> = {
   isPublic?: boolean | undefined
   /** Whether the people in it see each other's names. */
   showAttendees?: boolean | undefined
+  /** Whether everyone who can see it sees its `location` before they book. */
+  isLocationPublic?: boolean | undefined
   hideHostEmail?: boolean | undefined
 }
 
@@ -337,6 +341,11 @@ export type CreateEventInput<Data = { data?: Record<string, unknown> }, Time = W
   Data & {
     /** Repeats it by an `RRULE`, such as `FREQ=WEEKLY;BYDAY=TU,TH;COUNT=16`. Each date is an event of its own. */
     recurrence?: string | undefined
+    /**
+     * Days without a date, such as holidays, as `2027-12-25` in its `timeZone`. A day that it wouldn't have anyway
+     * changes nothing. One that it would have still counts towards a `COUNT`.
+     */
+    excludedDates?: readonly string[] | undefined
     /** Whether people sign up for all of its dates at once. By the date, unless it's given. */
     bookedAsWhole?: boolean | undefined
     /** Which organization it's for. Only for the app's own server code. */

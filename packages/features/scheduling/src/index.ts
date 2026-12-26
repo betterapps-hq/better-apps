@@ -1,6 +1,8 @@
 export type { ShownBooking } from "./access.js"
-export type { AttendeePage, SeriesAttendeePage } from "./attendees.js"
+export type { AttendeePage, SeriesAttendeeCounts, SeriesAttendeePage } from "./attendees.js"
 export type {
+  AddedPerson,
+  AddSeriesAttendeesInput,
   AnswerBookingEventInput,
   AnswerInvitationInput,
   AnswerRequestInput,
@@ -22,11 +24,15 @@ export type {
   ListBookingsInput,
   ListEventsInput,
   ListEventTypesInput,
+  ListSeriesAttendeesInput,
   ListSeriesInput,
+  LocationScheduleInput,
   MarkAttendanceInput,
+  NewTime,
   PageInput,
   PeopleTimesInput,
   PersonInput,
+  PersonScheduleInput,
   PromoteBookingEventInput,
   PromoteBookingInput,
   RequestRescheduleInput,
@@ -46,7 +52,7 @@ export { SchedulingError, type SchedulingErrorCode } from "./errors.js"
 export type { SchedulingEventData, SchedulingEvents } from "./events.js"
 export { scheduling, type SchedulingFeature } from "./feature.js"
 export { groupByDay, type SlotDay } from "./groupByDay.js"
-export type { SchedulingLimits } from "./limits.js"
+export { defaultLimits, type SchedulingLimits } from "./limits.js"
 export type {
   BeforeHooks,
   BookingFilter,
@@ -67,6 +73,7 @@ export type {
   Booking,
   BookingEvent,
   BookingStatus,
+  CannotBookReason,
   DateOverride,
   EndedBy,
   EndingRule,

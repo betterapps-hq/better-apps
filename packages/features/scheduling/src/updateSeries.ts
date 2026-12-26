@@ -351,10 +351,11 @@ async function overlapsOf(
   return [...(await readOverlaps(engine, placings, days)), ...overlapsAmong(placed)]
 }
 
-const planOf = ({ recurrence, startTime, timeZone, plannedUntil }: SeriesRow): Plan => ({
+const planOf = ({ recurrence, startTime, timeZone, excludedDates, plannedUntil }: SeriesRow): Plan => ({
   recurrence,
   startTime,
   timeZone,
+  excludedDates,
   plannedUntil
 })
 

@@ -138,6 +138,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       .optional(),
     isPublic: z.boolean().optional(),
     showAttendees: z.boolean().optional(),
+    isLocationPublic: z.boolean().optional(),
     hideHostEmail: z.boolean().optional()
   }
   /** The settings of an event type that an app can have a default for. */
@@ -447,6 +448,11 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     createEvent: z.strictObject({
       ...event,
       recurrence: recurrence.optional(),
+      excludedDates: z
+        .array(date)
+        .max(limits.datesPerSeries, `A series can leave out up to ${limits.datesPerSeries} dates.`)
+        .transform((dates) => [...new Set(dates)].sort())
+        .optional(),
       bookedAsWhole: z.boolean().optional(),
       orgId: id.nullish()
     }),

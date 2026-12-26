@@ -100,6 +100,8 @@ export type SharedDefaults = {
   isPublic?: boolean | undefined
   /** Whether the people in it see each other's names. */
   showAttendees?: boolean | undefined
+  /** Whether everyone who can see it sees its `location` before they book. */
+  isLocationPublic?: boolean | undefined
   hideHostEmail?: boolean | undefined
 }
 

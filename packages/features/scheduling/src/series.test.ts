@@ -56,6 +56,66 @@ describe("a class that repeats", () => {
     await checkEverything(test)
   })
 
+  it("leaves out holidays, on the calendar and when later dates are added", async () => {
+    // Every Tuesday, with a list of all the days the club is closed: two are its own, and one is a Wednesday.
+    const excludedDates = ["2027-12-28", "2027-01-19", "2027-01-20", "2027-01-19"]
+    const { test, maya, seriesId, dates, see } = await open(
+      { recurrence: "FREQ=WEEKLY", excludedDates },
+      { limits: { daysPlannedAhead: 21 } }
+    )
+    const days = async () => (await dates()).map(({ startTime }) => startTime.toISOString().slice(5, 10))
+    expect((await see()).series.excludedDates).toEqual(["2027-01-19", "2027-01-20", "2027-12-28"])
+    expect(await days()).toEqual(["01-05", "01-12"])
+    await test.goTo(at("2027-01-06T05:00"))
+    expect(await days()).toEqual(["01-12", "01-26"])
+    // From Wednesday 13 January on. The gap moves with the dates around it, so the 27th is next.
+    const next = (await dates())[0]!
+    const moved = { seriesId, startTime: new Date(next.startTime.getTime() + 24 * 60 * 60_000) }
+    expect((await test.api.updateSeries(moved, maya)).series.excludedDates).toEqual([
+      "2027-01-20",
+      "2027-01-21",
+      "2027-12-28"
+    ])
+    expect(await days()).toEqual(["01-13", "01-27"])
+    // By Christmas, only a Tuesday was left out, and it's on Wednesdays now.
+    for (let month = 2; month <= 12; month += 1) {
+      await test.goTo(at(`2027-${String(month).padStart(2, "0")}-20T12:00`))
+    }
+    expect(await days()).toEqual(["12-22", "12-29", "01-05"])
+    await checkEverything(test)
+  })
+
+  it("counts the days it leaves out, and takes only days that it can leave out", async () => {
+    const { test, maya, dates } = await open({ excludedDates: ["2027-01-07", "2027-02-25"] })
+    expect(await dates()).toHaveLength(14)
+    const make = async (input: object) => refusal(test.api.createEvent({ ...evenings, ...input }, maya))
+    for (const excludedDates of [["2027-01-05"], ["2027-02-30"], ["2027-01-07T18:00"], [""]]) {
+      expect(await make({ excludedDates })).toBe("INVALID_INPUT")
+    }
+    expect(await make({ recurrence: undefined, excludedDates: ["2027-01-07"] })).toBe("INVALID_INPUT")
+    const many = Array.from({ length: 366 }, (_, day) =>
+      new Date(Date.UTC(2028, 0, 1 + day)).toISOString().slice(0, 10)
+    )
+    expect(await make({ excludedDates: many })).toBe("INVALID_INPUT")
+    // A form with nothing to leave out can send an empty list, also for one date.
+    const { seriesId } = await test.api.createEvent({ ...evenings, recurrence: undefined, excludedDates: [] }, maya)
+    expect(seriesId).toBeNull()
+  })
+
+  it("gives people who book it all no place on a day that's left out", async () => {
+    for (const bookedAsWhole of [true, false]) {
+      const excludedDates = ["2027-01-12", "2027-01-14"]
+      const { test, seriesId } = await open({
+        recurrence: "FREQ=WEEKLY;BYDAY=TU,TH;COUNT=5",
+        bookedAsWhole,
+        excludedDates
+      })
+      const { events } = await test.api.book({ seriesId, name: "Bo", email: "bo@client.test" }, guest)
+      expect(events.map(({ startTime }) => startTime.toISOString().slice(5, 10))).toEqual(["01-05", "01-07", "01-19"])
+      await checkEverything(test)
+    }
+  })
+
   it("sends one message with all of its dates", async () => {
     const { test, seriesId, dates } = await open()
     const events = await dates()
@@ -355,6 +415,21 @@ describe("who sees a class", () => {
     })
     expect((await test.api.listSeries({ orgId: "acme" }, guest)).series.map(({ id }) => id)).toEqual([seriesId])
     expect(await refusal(test.api.listSeries({}, guest))).toBe("UNAUTHENTICATED")
+  })
+
+  it("sees where it is before they book, when that's public", async () => {
+    const { test, maya, see, seriesId, dates } = await open({ location: "Studio 2", isLocationPublic: true })
+    const [first, second] = await dates()
+    expect((await see(guest)).series).toMatchObject({ location: "Studio 2", isLocationPublic: true })
+    const { event } = await test.api.getEvent({ eventId: first!.id }, guest)
+    expect(event).toMatchObject({ location: "Studio 2", hosts: [{ email: null }] })
+    // One date can keep it to those who come.
+    await test.api.updateEvent({ eventId: second!.id, isLocationPublic: false }, maya)
+    const list = async () => (await test.api.listEvents({ seriesId, limit: 2 }, guest)).events
+    expect((await list()).map(({ location }) => location)).toEqual(["Studio 2", null])
+    await test.api.updateSeries({ seriesId, isLocationPublic: false }, maya)
+    expect((await list()).map(({ location }) => location)).toEqual([null, null])
+    expect((await see(guest)).series.location).toBeNull()
   })
 
   it("is also a stand-in, who isn't a host of the whole class", async () => {

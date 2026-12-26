@@ -374,13 +374,15 @@ function showEndedBy(
   return endedBy && isHidden ? { ...endedBy, userId: null, name: null } : endedBy
 }
 
+type Shown = Pick<ScheduledEvent, "hosts" | "location" | "isLocationPublic" | "endedBy" | "hideHostEmail">
+
 /** Takes out where something is and how to reach its hosts, for someone who has no place in it. */
 export function hideFor(
-  { hosts, location, hideHostEmail }: Pick<ScheduledEvent, "hosts" | "location" | "hideHostEmail">,
+  { hosts, location, isLocationPublic, hideHostEmail }: Omit<Shown, "endedBy">,
   hasPlace: boolean
 ): Pick<ScheduledEvent, "hosts" | "location"> {
   return {
-    location: hasPlace ? location : null,
+    location: hasPlace || isLocationPublic ? location : null,
     hosts: hosts.map((host) => ({
       ...host,
       email: hasPlace && !hideHostEmail ? host.email : null,
@@ -388,8 +390,6 @@ export function hideFor(
     }))
   }
 }
-
-type Shown = Pick<ScheduledEvent, "hosts" | "location" | "endedBy" | "hideHostEmail">
 
 /** Takes out what's only for the people in an event, or only for its hosts. */
 function showFor<Record extends Shown>(

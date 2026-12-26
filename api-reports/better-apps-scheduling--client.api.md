@@ -33,6 +33,9 @@ import { z } from 'zod';
 export function createSchedulingClient<App = BetterApp>(client: BetterAppsClient<App>): SchedulingClient<App>;
 
 // @public
+export const defaultLimits: SchedulingLimits;
+
+// @public
 export function groupByDay<Slot extends {
     startTime: Moment;
 }>(slots: readonly Slot[], input: {
@@ -93,11 +96,40 @@ export type SchedulingClient<App = BetterApp> = {
     reset(): void;
 };
 
+// @public
+export type SchedulingLimits = {
+    hostsPerEventType: number;
+    hostsPerEvent: number;
+    resourcesPerEvent: number;
+    peoplePerEvent: number;
+    peoplePerWaitlist: number;
+    eventTypesPerSearch: number;
+    daysPerSearch: number;
+    peoplePerSearch: number;
+    peoplePerCall: number;
+    datesPerSeries: number;
+    daysPlannedAhead: number;
+    rowsPerChange: number;
+    remindersPerEvent: number;
+    overridesPerSchedule: number;
+    rangesPerDay: number;
+    commentLength: number;
+    additionalFieldsSize: number;
+};
+
 // @public (undocumented)
 export type SchedulingState = {
     reads: Readonly<Record<string, Read>>;
     pending: readonly string[];
     person: number;
+};
+
+// @public
+export const schedulingSubjectTypes: {
+    readonly eventType: "scheduling.eventType";
+    readonly event: "scheduling.event";
+    readonly series: "scheduling.series";
+    readonly booking: "scheduling.booking";
 };
 
 // Warning: (ae-forgotten-export) The symbol "Viewer" needs to be exported by the entry point client.d.ts
