@@ -83,7 +83,12 @@ export type SchedulingCalls<
 > = {
   listEventTypes: Call<
     ListEventTypesInput | undefined,
-    { eventTypes: EventType<DataOf<TypeData>>[]; canCreate: boolean; cursor: string | null }
+    {
+      eventTypes: (EventType<DataOf<TypeData>> & { viewer: Viewer })[]
+      /** Whether the caller can make one that they host themselves. */
+      canCreate: boolean
+      cursor: string | null
+    }
   >
   createEventType: Call<CreateEventTypeInput<DataInput<TypeData, "data">>, { eventType: EventType<DataOf<TypeData>> }>
   getEventType: Call<{ eventTypeId: string }, EventTypeAnswer<TypeData>>
@@ -111,8 +116,8 @@ export type SchedulingCalls<
   updateEvent: Call<UpdateEventInput<DataInput<Data, "data">>, EventAnswer<Data, Fields> & { overlaps: Overlap[] }>
   cancelEvent: Call<{ eventId: string; reason?: string | undefined }, EventAnswer<Data, Fields>>
   invite: Call<InviteInput, InviteAnswer<Fields>>
-  listAttendees: Call<ListAttendeesInput, AttendeePage>
-  markAttendance: Call<MarkAttendanceInput, { attendees: Attendee[] }>
+  listAttendees: Call<ListAttendeesInput, AttendeePage<DataOf<Fields>>>
+  markAttendance: Call<MarkAttendanceInput, { attendees: Attendee<DataOf<Fields>>[] }>
   listSeries: Call<
     ListSeriesInput<Data> | undefined,
     { series: (EventSeries<DataOf<Data>> & { viewer: Viewer })[]; cursor: string | null }
@@ -127,7 +132,7 @@ export type SchedulingCalls<
   >
   cancelSeries: Call<CancelSeriesInput, SeriesAnswer<Data>>
   inviteToSeries: Call<InviteToSeriesInput, InviteAnswer<Fields>>
-  listSeriesAttendees: Call<ListSeriesAttendeesInput, SeriesAttendeePage>
+  listSeriesAttendees: Call<ListSeriesAttendeesInput, SeriesAttendeePage<DataOf<Fields>>>
   addSeriesAttendees: Call<
     AddSeriesAttendeesInput<DataInput<Fields, "additionalFields">>,
     {

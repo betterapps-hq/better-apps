@@ -236,14 +236,14 @@ async function move(
       const { eventId, startTime, toEventId, reason = null, allowConflicts = false } = input
       const { loaded, standing } = dateIn(opened, eventId)
       if (isWhole(opened.booking)) {
-        throw new SchedulingError("CONFLICT", "This class is booked as a whole, so it has no single dates to move.")
+        throw new SchedulingError("CONFLICT", "This series is booked as a whole, so it has no single dates to move.")
       }
       if (toEventId !== undefined) {
         await moveToDate(draft, opened, { ...input, toEventId })
         return []
       }
       if (startTime === undefined || (isMadeByHost(loaded.event) && loaded.event.seriesId !== null)) {
-        return refuseInput("Say which date of the class it moves to, with its `toEventId`.", ["toEventId"])
+        return refuseInput("Say which date of the series it moves to, with its `toEventId`.", ["toEventId"])
       }
       const { event, hosts, place, booking } = loaded
       const start = startTime.getTime()

@@ -1,6 +1,6 @@
 // Asking people to come to an event, or to every date of a series that's ahead.
 import { openEvent } from "./access.js"
-import { readAlreadyIn, readInClass } from "./alreadyIn.js"
+import { readAlreadyIn, readInSeries } from "./alreadyIn.js"
 import { byStaff, logEvent, logSeries, send, type Draft } from "./change.js"
 import { requireStaffOf } from "./changeEvent.js"
 import type { Config } from "./config.js"
@@ -17,7 +17,7 @@ import type { Booking } from "./records.js"
 import { requireMembers, runHook } from "./rules.js"
 import { isOn, openAndChange, readReached } from "./seriesDates.js"
 import { toBooking, toEvent } from "./views.js"
-import { addMember, aheadIn, readClassDates, whyNotIn } from "./wholeClass.js"
+import { addMember, aheadIn, readSeriesDates, whyNotIn } from "./wholeSeries.js"
 
 type Named = Parsed<"invite">["people"][number]
 type Added = Parsed<"addSeriesAttendees">["people"][number]
@@ -90,7 +90,7 @@ export async function invite(config: Config, context: Context, asked: Parsed<"in
         throw new SchedulingError("CONFLICT", "This event was cancelled.")
       }
       if (isInWhole(loaded)) {
-        throw new SchedulingError("CONFLICT", "This class is booked as a whole. Invite people with `inviteToSeries`.")
+        throw new SchedulingError("CONFLICT", "This series is booked as a whole. Invite people with `inviteToSeries`.")
       }
       if (hasStarted(loaded, engine.now)) {
         refuse({ code: "CLOSED", message: "This has already started." })
@@ -123,8 +123,11 @@ export async function invite(config: Config, context: Context, asked: Parsed<"in
   )
 }
 
-/** Asks people to join a class that's booked as a whole. They get a row on each of its dates, and a seat with their yes. */
-async function inviteToClass(
+/**
+ * Asks people to join a series that's booked as a whole. They get a row on each of its dates, and a seat with their
+ * yes.
+ */
+async function inviteToWhole(
   draft: Draft,
   loaded: LoadedSeries,
   people: readonly Named[],
@@ -132,7 +135,7 @@ async function inviteToClass(
 ): Promise<Invited> {
   const { engine } = draft
   const { series, hostIds: hosts } = loaded
-  const dates = await readClassDates(engine, loaded)
+  const dates = await readSeriesDates(engine, loaded)
   const refusal = whyNotIn(loaded, dates, engine.now, { isByStaff: true })
   if (refusal && refusal.code !== "FULL") {
     refuse(refusal)
@@ -140,7 +143,7 @@ async function inviteToClass(
   requireRoomFor(engine, people, dates, "invite")
   const named = await readNamed(engine, people, series.orgId)
   const [known, directory] = await Promise.all([
-    readInClass(engine, series.id, [...named.map(({ booker }) => booker), ...asHosts(hosts)]),
+    readInSeries(engine, series.id, [...named.map(({ booker }) => booker), ...asHosts(hosts)]),
     readDirectory(engine, [...hosts, ...dates.flatMap(hostIds)])
   ])
   asHosts(hosts).forEach(known.add)
@@ -182,9 +185,9 @@ export async function inviteToSeries(
       const { series } = known
       if (series.bookedAsWhole) {
         if (fromEventId !== undefined) {
-          throw new SchedulingError("CONFLICT", "This class is booked as a whole, so people are invited to all of it.")
+          throw new SchedulingError("CONFLICT", "This series is booked as a whole, so people are invited to all of it.")
         }
-        return inviteToClass(draft, known, people, comment)
+        return inviteToWhole(draft, known, people, comment)
       }
       const { dates } = await readReached(engine, series, fromEventId)
       const open = dates.filter(isOn)

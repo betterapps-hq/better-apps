@@ -34,8 +34,8 @@ describe("room to work something out", () => {
     leave(7)
     await all[20]!.started
     // Someone who waits for their turn leaves room for others.
-    await all[3]!.turn.wait(["class"], soon())
-    const waiting = all[5]!.turn.wait(["class"], soon())
+    await all[3]!.turn.wait(["event"], soon())
+    const waiting = all[5]!.turn.wait(["event"], soon())
     await all[21]!.started
     await sleep(30)
     expect(went.slice(20)).toEqual([20, 21])
@@ -53,7 +53,7 @@ describe("room to work something out", () => {
 describe("a line", () => {
   it("lets in the first at once, and the others in order, each when the one before is done", async () => {
     const { join, went } = openLine()
-    const [ann, ben, cat] = [join("ann", ["class"]), join("ben", ["class"]), join("cat", ["class"])]
+    const [ann, ben, cat] = [join("ann", ["event"]), join("ben", ["event"]), join("cat", ["event"])]
     expect(await ann.waiting).toBe(false)
     await sleep(30)
     expect(went).toEqual(["ann"])
@@ -89,12 +89,12 @@ describe("a line", () => {
 
   it("lets everyone look when someone is turned down at their turn", async () => {
     const { join } = openLine()
-    const [ann, ben, cat] = [join("ann", ["class"]), join("ben", ["class"]), join("cat", ["class"])]
+    const [ann, ben, cat] = [join("ann", ["event"]), join("ben", ["event"]), join("cat", ["event"])]
     await ann.waiting
     ann.turn.leave({ isTurnedDown: true })
     expect(await Promise.all([ben.waiting, cat.waiting])).toEqual([true, true])
     // Whoever still wants it after that waits as before.
-    const again = [cat.turn.wait(["class"], soon()), ben.turn.wait(["class"], soon())]
+    const again = [cat.turn.wait(["event"], soon()), ben.turn.wait(["event"], soon())]
     expect(await again[1]).toBe(false)
     ben.leave()
     expect(await again[0]).toBe(true)
@@ -106,11 +106,11 @@ describe("a line", () => {
     { timeout: 10_000 },
     async () => {
       const { join } = openLine()
-      await join("ann", ["class"]).waiting
-      await join("eli", ["another class"]).waiting
+      await join("ann", ["event"]).waiting
+      await join("eli", ["another event"]).waiting
       const began = performance.now()
-      const ben = join("ben", ["class"])
-      const cat = join("cat", ["class"], began + 200)
+      const ben = join("ben", ["event"])
+      const cat = join("cat", ["event"], began + 200)
       expect(await cat.waiting).toBe(true)
       expect(performance.now() - began).toBeLessThan(1500)
       expect(await ben.waiting).toBe(true)

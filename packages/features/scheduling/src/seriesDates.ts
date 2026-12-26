@@ -179,7 +179,7 @@ export async function tellCancelled(
   await reachPeople(draft, reach, loaded, dates)
 }
 
-/** Tells the app about dates that a series got. In a class that's booked as a whole, everyone in it has them. */
+/** Tells the app about dates that a series got. In a series that's booked as a whole, everyone in it has them. */
 export async function tellExtended(
   draft: Draft,
   { loaded, directory }: Pick<Telling, "loaded" | "directory">,

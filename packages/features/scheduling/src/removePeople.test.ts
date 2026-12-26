@@ -226,7 +226,7 @@ describe("removeOrganization", () => {
   })
 })
 
-describe("a class with very many people", () => {
+describe("an event with very many people", () => {
   it("goes with its organization, a part at a time", async () => {
     const people = Array.from({ length: 250 }, (_, index) => ({ id: `p${index}`, orgId: "acme" }))
     const test = setup({}, { people })
@@ -248,8 +248,8 @@ describe("a class with very many people", () => {
   })
 })
 
-describe("a class that repeats", () => {
-  const classes = async (test: TestApp, settings: object = {}) => {
+describe("a series", () => {
+  const make = async (test: TestApp, settings: object = {}) => {
     const { seriesId } = await test.api.createEvent(
       {
         title: "Epee",
@@ -267,7 +267,7 @@ describe("a class that repeats", () => {
 
   it("goes with its organization, with each booking once", async () => {
     const test = setup()
-    const [seriesId, other] = [await classes(test), await classes(test, { recurrence: "FREQ=DAILY;COUNT=30" })]
+    const [seriesId, other] = [await make(test), await make(test, { recurrence: "FREQ=DAILY;COUNT=30" })]
     await test.api.book({ seriesId, ...visitor }, guest)
     await test.api.book({ seriesId: other }, test.as("sam"))
     await test.forget()
@@ -287,7 +287,7 @@ describe("a class that repeats", () => {
 
   it("goes on without a host who's gone, and doesn't say who made it", async () => {
     const test = setup()
-    const seriesId = await classes(test)
+    const seriesId = await make(test)
     await test.api.updateSeries({ seriesId, hosts: hostedBy("maya", "theo") })
     await finish(test, async () => test.api.removeUser({ userId: "maya", orgId: "acme" }))
     await test.app.deliverEvents()
@@ -305,7 +305,7 @@ describe("a class that repeats", () => {
       recurrence: "FREQ=DAILY;COUNT=250",
       reminders: [{ minutesBeforeEvent: 60, recipient: "attendees" }]
     }
-    const all = [await classes(test, daily), await classes(test, { ...daily, startTime: dayAt(5, "20:00") })]
+    const all = [await make(test, daily), await make(test, { ...daily, startTime: dayAt(5, "20:00") })]
     for (const seriesId of all) {
       await test.api.book({ seriesId }, test.as("sam"))
     }
@@ -320,7 +320,7 @@ describe("a class that repeats", () => {
 
   it("moves to another account with all of its dates", async () => {
     const test = setup()
-    const seriesId = await classes(test, { recurrence: "FREQ=DAILY;COUNT=250" })
+    const seriesId = await make(test, { recurrence: "FREQ=DAILY;COUNT=250" })
     await test.api.book({ seriesId, name: "Nina", email: "nina@client.test" }, test.as("anon"))
     await finish(test, async () => test.api.moveUser({ fromUserId: "anon", toUserId: "nina" }))
     const { bookings } = await test.api.listBookings({}, test.as("nina"))
@@ -329,7 +329,7 @@ describe("a class that repeats", () => {
   })
 })
 
-describe("a class that's booked as a whole", () => {
+describe("a series that's booked as a whole", () => {
   const open = async (settings: object = {}) => {
     const test = setup()
     const maya = test.as("maya")

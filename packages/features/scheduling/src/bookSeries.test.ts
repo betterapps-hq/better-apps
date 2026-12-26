@@ -1,4 +1,4 @@
-// Booking all of a class that repeats, moving to another of its dates, and giving up the rest.
+// Booking all of a series, moving to another of its dates, and giving up the rest.
 import { describe, expect, it, vi } from "vite-plus/test"
 import {
   at,
@@ -56,7 +56,7 @@ const issuesOf = async (call: Promise<unknown>) =>
     (error: { issues?: { path?: unknown; message: string }[] }) => error.issues?.map(({ path }) => path)
   )
 
-describe("booking every date of a class", () => {
+describe("booking every date of a series", () => {
   it("makes one booking with all of them, and one message", async () => {
     const { test, seriesId, ids, join } = await open()
     const booked = await join("Bo")
@@ -174,7 +174,7 @@ describe("booking every date of a class", () => {
     await checkEverything(test)
   })
 
-  it("is for all of a private class with a link to it, when the app's rule lets them book", async () => {
+  it("is for all of a private series with a link to it, when the app's rule lets them book", async () => {
     const { test, seriesId, ids, join } = await open(
       { isPublic: false },
       {
@@ -217,7 +217,7 @@ describe("booking every date of a class", () => {
     await checkEverything(test)
   })
 
-  it("refuses what doesn't go with a whole class", async () => {
+  it("refuses what doesn't go with a whole series", async () => {
     const { test, seriesId, ids, join } = await open()
     const wrong = async (more: object) => refusal(join("Bo", more))
     expect(await wrong({ eventId: ids[0] })).toBe("INVALID_INPUT")
@@ -245,7 +245,7 @@ describe("booking every date of a class", () => {
     expect(datesOf(await test.api.book({ seriesId, skipTaken: true }, theo))).toHaveLength(5)
   })
 
-  it("is refused when the app's rule says no to the class, though each date can still be booked", async () => {
+  it("is refused when the app's rule says no to the series, though each date can still be booked", async () => {
     const { test, seriesId, ids } = await open({}, { canBook: ({ series }) => !series })
     const theo = test.as("theo")
     expect((await test.api.getSeries({ seriesId }, theo)).viewer.canBook).toBe(false)
@@ -269,7 +269,7 @@ describe("booking every date of a class", () => {
   }, 60_000)
 })
 
-describe("moving to another date of the class", () => {
+describe("moving to another date of the series", () => {
   it("frees the old date and takes the new one, on the same booking", async () => {
     const { test, ids, join } = await open()
     const booked = await test.api.book({ eventId: ids[0]!, ...typed("Bo") }, guest)
@@ -330,7 +330,7 @@ describe("moving to another date of the class", () => {
     expect((await test.api.rescheduleBooking(over, maya)).events).toMatchObject([{ id: ids[1], coming: 2 }])
   })
 
-  it("asks again when the class needs a yes", async () => {
+  it("asks again when the series needs a yes", async () => {
     const { test, maya, ids } = await open({ requiresConfirmation: true })
     const theo = test.as("theo")
     const { booking } = await test.api.book({ eventId: ids[0]! }, theo)
@@ -351,7 +351,7 @@ describe("moving to another date of the class", () => {
   })
 })
 
-describe("giving up the rest of a class", () => {
+describe("giving up the rest of a series", () => {
   it("cancels one date and the later ones, in one message", async () => {
     const { test, ids, join } = await open()
     const booked = await join("Bo")
@@ -434,7 +434,7 @@ describe("the list of bookings", () => {
     expect(await same()).toBe("confirmed")
   })
 
-  it("is within what Cloudflare D1 allows with many classes and dates", async () => {
+  it("is within what Cloudflare D1 allows with many series and dates", async () => {
     const test = await setupTeam()
     for (let index = 0; index < 8; index += 1) {
       const { seriesId } = await test.api.createEvent(

@@ -24,7 +24,7 @@ export type Booking = BookingEntry["booking"]
 export type BookingEvent = BookingEntry["events"][number]
 /** A booking on the calendar, or one date of a class. */
 export type CalendarEvent = OutputOf<App, "listEvents">["events"][number]
-export type EventType = OutputOf<App, "listEventTypes">["eventTypes"][number]
+export type EventType = OutputOf<App, "getEventType">["eventType"]
 /** A class, or an appointment that repeats. */
 export type Series = OutputOf<App, "getSeries">["series"]
 /** The same in a list, with what the person looking can do. */

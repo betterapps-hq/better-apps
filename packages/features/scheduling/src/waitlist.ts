@@ -1,11 +1,11 @@
-// Passing places on to whoever is next on a waitlist, and what happens to those who don't get one. A place goes on in the
-// change that sets it free, so nobody who comes later can book it first. Only so many people are helped in one change.
-// The others follow right after, and until then nobody can slip past them.
+// Passing places on to whoever is next on a waitlist, and what happens to those who don't get one. A place goes on in
+// the change that sets it free, so nobody who comes later can book it first. Only so many people are helped in one
+// change. The others follow right after, and until then nobody can slip past them.
 import type { Where } from "better-apps"
 import { byRule, logEvent, logSeries, rowsIn, send, type Draft, type PlaceUpdate } from "./change.js"
 import { groupsOf, isPresent, unique, type Engine } from "./engine.js"
 import {
-  classOf,
+  wholeSeriesOf,
   endedByRule,
   forgetIfBehind,
   freeOf,
@@ -35,8 +35,8 @@ import {
   type EventSettings
 } from "./schema.js"
 import { toEndedBy } from "./views.js"
-import { classWaitlistCloses, isWaitlistClosed, waitlistCloses } from "./waitlistTime.js"
-import { aheadIn, askToJoin, leftOf, setMember } from "./wholeClass.js"
+import { seriesWaitlistCloses, isWaitlistClosed, waitlistCloses } from "./waitlistTime.js"
+import { aheadIn, askToJoin, leftOf, setMember } from "./wholeSeries.js"
 
 /** What's written for someone who gets a place, besides the place itself: their booking, the log and messages. */
 const rowsOfEach = 4
@@ -146,7 +146,7 @@ export function givePlaces(
   }
 }
 
-/** The same for a class that's booked as a whole. */
+/** The same for a series that's booked as a whole. */
 export function giveMember(
   draft: Draft,
   loaded: LoadedSeries,
@@ -165,7 +165,7 @@ export function giveMember(
   const said = events[0] ? { ...saidYes(events[0].place, now), ...giving.said } : {}
   const type = step === "offered" ? "offered" : "promoted"
   if (step === "offered" && series.settings.waitlist) {
-    const answerBy = heldUntil(series.settings.waitlist, classWaitlistCloses(series), now)
+    const answerBy = heldUntil(series.settings.waitlist, seriesWaitlistCloses(series), now)
     setMember(draft, loaded, own, { status: "offered", answerBy }, askAgain)
     logSeries(draft, series, type, { bookingId: booking.id })
     sendOffer(draft, own, directory, dates, answerBy)
@@ -291,7 +291,7 @@ async function passOnDates(draft: Draft, all: readonly LoadedEvent[]): Promise<v
   }
 }
 
-/** Reads who's on the waitlist of a class, in turn. */
+/** Reads who's on the waitlist of a series, in turn. */
 const readWaiting = async (
   { db }: Engine,
   { series }: LoadedSeries,
@@ -311,7 +311,7 @@ const readWaiting = async (
   return rows.map(({ id }) => id)
 }
 
-/** How many dates of a class are ahead. Someone who gets a place has a row on each of them. */
+/** How many dates of a series are ahead. Someone who gets a place has a row on each of them. */
 async function countDates({ db, now }: Engine, { series }: LoadedSeries): Promise<number> {
   const where: Where[] = [
     { field: "seriesId", value: series.id },
@@ -321,15 +321,15 @@ async function countDates({ db, now }: Engine, { series }: LoadedSeries): Promis
   return found?.count ?? 0
 }
 
-/** Gives free places in a class that's booked as a whole to whoever is next. */
-async function passOnClass(draft: Draft, loaded: LoadedSeries): Promise<void> {
+/** Gives free places in a series that's booked as a whole to whoever is next. */
+async function passOnSeries(draft: Draft, loaded: LoadedSeries): Promise<void> {
   const { engine } = draft
   const { series, crowd } = loaded
   if (!crowd || series.status !== "scheduled") {
     return
   }
   const more = () => send(draft, "waitlist.continue", { seriesId: series.id }, { isInternal: true })
-  const closes = classWaitlistCloses(series)
+  const closes = seriesWaitlistCloses(series)
   if (crowd.waiting + crowd.offered > 0 && isWaitlistClosed(closes, engine.now)) {
     more()
     return
@@ -351,7 +351,7 @@ async function passOnClass(draft: Draft, loaded: LoadedSeries): Promise<void> {
   ])
   for (const own of bookings) {
     if (own.booking.status === "waitlisted") {
-      // Its dates show who's in the class now, with everyone who gets a place here.
+      // Its dates show who's in the series now, with everyone who gets a place here.
       const events = own.events.map((date) => ({
         ...date,
         series: loaded,
@@ -373,15 +373,15 @@ async function passOnClass(draft: Draft, loaded: LoadedSeries): Promise<void> {
  * nobody. A call that answers with who's in an event does this before it does.
  */
 export async function passOn(draft: Draft): Promise<void> {
-  const { events, classes } = draft.waitedFor
-  const [dates, whole] = [[...events.values()], [...classes.values()]]
+  const { events, series } = draft.waitedFor
+  const [dates, whole] = [[...events.values()], [...series.values()]]
   const passing: Draft = { ...draft, isNobodys: true }
   await passOnDates(passing, dates)
   for (const loaded of whole) {
-    await passOnClass(passing, loaded)
+    await passOnSeries(passing, loaded)
   }
   events.clear()
-  classes.clear()
+  series.clear()
 }
 
 /** Ends what someone has on waitlists that closed, and the places that they didn't confirm in time. */
@@ -390,23 +390,23 @@ export function endWaiting(draft: Draft, own: LoadedBooking, directory: Director
   const { booking } = own
   const over = own.events.filter(({ ranOut }) => ranOut === "offered" || ranOut === "waitlisted")
   const byItsRule = groupsOf(over, ({ place }) => place.endedBy as EndingRule)
-  const inClass = classOf(own)
+  const inSeries = wholeSeriesOf(own)
   for (const [rule, dates] of byItsRule) {
     const ruled = byRule(draft, rule)
     const ended = endedByRule(rule)
-    if (inClass) {
+    if (inSeries) {
       const { status, ...ending } = ended
-      setMember(ruled, inClass, own, { status, ...ending })
-      logSeries(ruled, inClass.series, "cancelled", { bookingId: booking.id })
+      setMember(ruled, inSeries, own, { status, ...ending })
+      logSeries(ruled, inSeries.series, "cancelled", { bookingId: booking.id })
     }
-    for (const loaded of inClass ? [] : dates) {
+    for (const loaded of inSeries ? [] : dates) {
       const { event, place } = loaded
       setPlace(ruled, loaded, place, ended)
       loaded.ranOut = null
       logEvent(ruled, event, "cancelled", { bookingId: booking.id })
     }
-    // A class as a whole can go on after its waitlist closed, and what's over in it is no news.
-    const ahead = inClass ? aheadIn(dates, engine.now) : []
+    // A series as a whole can go on after its waitlist closed, and what's over in it is no news.
+    const ahead = inSeries ? aheadIn(dates, engine.now) : []
     send(ruled, "waitlist.expired", {
       ...aboutWaiting(engine, own, directory, ahead.length > 0 ? ahead : dates),
       endedBy: toEndedBy(directory, booking, rule, null)
@@ -424,14 +424,14 @@ async function endAll(draft: Draft, bookingIds: readonly string[], series: Loade
 const onWaitlist = ["offered", "waitlisted"] as const
 
 /**
- * Tells the people who are still waiting for an event that its waitlist closed, once this change is saved. In a class
- * booked as a whole they wait for the class, whichever date this is.
+ * Tells the people who are still waiting for an event that its waitlist closed, once this change is saved. In a series
+ * booked as a whole they wait for the series, whichever date this is.
  */
 export function tellWhoWaited(draft: Draft, loaded: LoadedEvent): void {
-  const inClass = isInWhole(loaded) ? loaded.series : null
-  const { late } = inClass?.crowd ?? loaded.crowd
+  const inSeries = isInWhole(loaded) ? loaded.series : null
+  const { late } = inSeries?.crowd ?? loaded.crowd
   if (late > 0) {
-    const on = inClass ? { seriesId: inClass.series.id } : { eventIds: [loaded.event.id] }
+    const on = inSeries ? { seriesId: inSeries.series.id } : { eventIds: [loaded.event.id] }
     send(draft, "waitlist.continue", on, { isInternal: true })
   }
 }
@@ -462,8 +462,8 @@ export async function closeDates(draft: Draft, dates: readonly LoadedEvent[]): P
   }
 }
 
-/** Tells the people on the waitlist of a class as a whole that it closed. */
-export async function closeClass(draft: Draft, loaded: LoadedSeries): Promise<void> {
+/** Tells the people on the waitlist of a series as a whole that it closed. */
+export async function closeSeries(draft: Draft, loaded: LoadedSeries): Promise<void> {
   const { engine } = draft
   const limit = peopleAtOnce(engine, await countDates(engine, loaded))
   const bookingIds = await readWaiting(engine, loaded, onWaitlist, limit)

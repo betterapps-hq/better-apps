@@ -79,7 +79,7 @@ describe("before hooks", () => {
     ])
   })
 
-  it("run before a class is made, answered and marked too", async () => {
+  it("run before an event is made, answered and marked too", async () => {
     const seen: string[] = []
     const say =
       (name: string) =>

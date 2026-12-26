@@ -31,7 +31,7 @@ async function open(input: Partial<NewEvent> = {}, options: Parameters<typeof se
   return { test, maya, made, seriesId, dates, see }
 }
 
-describe("a class that repeats", () => {
+describe("a series", () => {
   it("has an event for each date, at the same local time", async () => {
     const { test, made, seriesId, dates } = await open({ startTime: at("2027-03-04T23:00") })
     expect(made).toMatchObject({
@@ -54,6 +54,66 @@ describe("a class that repeats", () => {
     )
     expect(events.every(({ hosts }) => hosts.length === 1 && hosts[0]?.userId === "maya")).toBe(true)
     await checkEverything(test)
+  })
+
+  it("leaves out holidays, on the calendar and when later dates are added", async () => {
+    // Every Tuesday, with a list of all the days the club is closed: two are its own, and one is a Wednesday.
+    const excludedDates = ["2027-12-28", "2027-01-19", "2027-01-20", "2027-01-19"]
+    const { test, maya, seriesId, dates, see } = await open(
+      { recurrence: "FREQ=WEEKLY", excludedDates },
+      { limits: { daysPlannedAhead: 21 } }
+    )
+    const days = async () => (await dates()).map(({ startTime }) => startTime.toISOString().slice(5, 10))
+    expect((await see()).series.excludedDates).toEqual(["2027-01-19", "2027-01-20", "2027-12-28"])
+    expect(await days()).toEqual(["01-05", "01-12"])
+    await test.goTo(at("2027-01-06T05:00"))
+    expect(await days()).toEqual(["01-12", "01-26"])
+    // From Wednesday 13 January on. The gap moves with the dates around it, so the 27th is next.
+    const next = (await dates())[0]!
+    const moved = { seriesId, startTime: new Date(next.startTime.getTime() + 24 * 60 * 60_000) }
+    expect((await test.api.updateSeries(moved, maya)).series.excludedDates).toEqual([
+      "2027-01-20",
+      "2027-01-21",
+      "2027-12-28"
+    ])
+    expect(await days()).toEqual(["01-13", "01-27"])
+    // By Christmas, only a Tuesday was left out, and it's on Wednesdays now.
+    for (let month = 2; month <= 12; month += 1) {
+      await test.goTo(at(`2027-${String(month).padStart(2, "0")}-20T12:00`))
+    }
+    expect(await days()).toEqual(["12-22", "12-29", "01-05"])
+    await checkEverything(test)
+  })
+
+  it("counts the days it leaves out, and takes only days that it can leave out", async () => {
+    const { test, maya, dates } = await open({ excludedDates: ["2027-01-07", "2027-02-25"] })
+    expect(await dates()).toHaveLength(14)
+    const make = async (input: object) => refusal(test.api.createEvent({ ...evenings, ...input }, maya))
+    for (const excludedDates of [["2027-01-05"], ["2027-02-30"], ["2027-01-07T18:00"], [""]]) {
+      expect(await make({ excludedDates })).toBe("INVALID_INPUT")
+    }
+    expect(await make({ recurrence: undefined, excludedDates: ["2027-01-07"] })).toBe("INVALID_INPUT")
+    const many = Array.from({ length: 366 }, (_, day) =>
+      new Date(Date.UTC(2028, 0, 1 + day)).toISOString().slice(0, 10)
+    )
+    expect(await make({ excludedDates: many })).toBe("INVALID_INPUT")
+    // A form with nothing to leave out can send an empty list, also for one date.
+    const { seriesId } = await test.api.createEvent({ ...evenings, recurrence: undefined, excludedDates: [] }, maya)
+    expect(seriesId).toBeNull()
+  })
+
+  it("gives people who book it all no place on a day that's left out", async () => {
+    for (const bookedAsWhole of [true, false]) {
+      const excludedDates = ["2027-01-12", "2027-01-14"]
+      const { test, seriesId } = await open({
+        recurrence: "FREQ=WEEKLY;BYDAY=TU,TH;COUNT=5",
+        bookedAsWhole,
+        excludedDates
+      })
+      const { events } = await test.api.book({ seriesId, name: "Bo", email: "bo@client.test" }, guest)
+      expect(events.map(({ startTime }) => startTime.toISOString().slice(5, 10))).toEqual(["01-05", "01-07", "01-19"])
+      await checkEverything(test)
+    }
   })
 
   it("sends one message with all of its dates", async () => {
@@ -173,7 +233,7 @@ describe("a class that repeats", () => {
   })
 })
 
-describe("one date of a class", () => {
+describe("one date of a series", () => {
   it("can move alone, and keeps the start that the rule gave it", async () => {
     const { test, maya, dates, see } = await open({ recurrence: "FREQ=WEEKLY;COUNT=3" })
     const [first, , last] = await dates()
@@ -191,7 +251,7 @@ describe("one date of a class", () => {
     await checkEverything(test)
   })
 
-  it("can be cancelled alone, and the class ends with its last one", async () => {
+  it("can be cancelled alone, and the series ends with its last one", async () => {
     const { test, maya, dates, see, seriesId } = await open({ recurrence: "FREQ=WEEKLY;COUNT=3" })
     const events = await dates()
     await test.api.cancelEvent({ eventId: events[0]!.id }, maya)
@@ -222,7 +282,7 @@ describe("one date of a class", () => {
   })
 })
 
-describe("a class with no end", () => {
+describe("a series with no end", () => {
   const weekly = { recurrence: "FREQ=WEEKLY" }
 
   it("has its dates a year ahead, and gets the next one each week", async () => {
@@ -320,7 +380,7 @@ describe("a class with no end", () => {
   })
 })
 
-describe("who sees a class", () => {
+describe("who sees a series", () => {
   it("is whoever can see it by the app's rules, or has a date of it", async () => {
     const { test, dates, see } = await open({ isPublic: false }, { canView: () => false })
     const events = await dates()
@@ -346,6 +406,7 @@ describe("who sees a class", () => {
       bookingId: null,
       role: null,
       canBook: true,
+      cannotBookReason: null,
       canManage: false,
       canReschedule: false,
       canCancel: false,
@@ -356,7 +417,22 @@ describe("who sees a class", () => {
     expect(await refusal(test.api.listSeries({}, guest))).toBe("UNAUTHENTICATED")
   })
 
-  it("is also a stand-in, who isn't a host of the whole class", async () => {
+  it("sees where it is before they book, when that's public", async () => {
+    const { test, maya, see, seriesId, dates } = await open({ location: "Studio 2", isLocationPublic: true })
+    const [first, second] = await dates()
+    expect((await see(guest)).series).toMatchObject({ location: "Studio 2", isLocationPublic: true })
+    const { event } = await test.api.getEvent({ eventId: first!.id }, guest)
+    expect(event).toMatchObject({ location: "Studio 2", hosts: [{ email: null }] })
+    // One date can keep it to those who come.
+    await test.api.updateEvent({ eventId: second!.id, isLocationPublic: false }, maya)
+    const list = async () => (await test.api.listEvents({ seriesId, limit: 2 }, guest)).events
+    expect((await list()).map(({ location }) => location)).toEqual(["Studio 2", null])
+    await test.api.updateSeries({ seriesId, isLocationPublic: false }, maya)
+    expect((await list()).map(({ location }) => location)).toEqual([null, null])
+    expect((await see(guest)).series.location).toBeNull()
+  })
+
+  it("is also a stand-in, who isn't a host of the whole series", async () => {
     const { test, maya, dates, see } = await open({ isPublic: false }, { canView: () => false })
     const events = await dates()
     // Someone at the desk, who the app lets do this.
@@ -364,7 +440,7 @@ describe("who sees a class", () => {
     expect((await see(test.as("theo"))).viewer).toMatchObject({ role: null, canManage: false })
     const own = await test.api.listEvents({ mine: true }, test.as("theo"))
     expect(own.events.map(({ id }) => id)).toEqual([events[2]!.id])
-    // The class is still Maya's, and that date too, although she doesn't teach it.
+    // The series is still Maya's, and that date too, although she doesn't teach it.
     const asMaya = await test.api.getEvent({ eventId: events[2]!.id }, maya)
     expect(asMaya.viewer).toMatchObject({ role: "host", canManage: true })
     const mine = await test.api.listEvents({ mine: true, limit: 100 }, maya)
@@ -397,7 +473,7 @@ describe("who sees a class", () => {
   })
 })
 
-describe("finding classes", () => {
+describe("finding series", () => {
   it("takes the same filters as events, and pages through them by the first date", async () => {
     const test = setup({ canManage: ({ actor }) => actor.userId === "maya" }) as TestApp
     const maya = test.as("maya")
@@ -437,11 +513,11 @@ describe("finding classes", () => {
     }
     const visits = await test.api.listEvents({ seriesId: made.seriesId! }, test.as("theo"))
     await test.api.book({ eventId: visits.events[0]!.id }, test.as("theo"))
-    const classes = await counted(async () => test.api.listSeries({}, test.as("theo")))
-    expect(classes.result.series).toHaveLength(13)
+    const listed = await counted(async () => test.api.listSeries({}, test.as("theo")))
+    expect(listed.result.series).toHaveLength(13)
     const events = await counted(async () => test.api.listEvents({ limit: 100 }, test.as("theo")))
     expect(events.result.events).toHaveLength(100)
-    expect(classes.queries).toBeLessThanOrEqual(12)
+    expect(listed.queries).toBeLessThanOrEqual(12)
     expect(events.queries).toBeLessThanOrEqual(15)
   })
 })

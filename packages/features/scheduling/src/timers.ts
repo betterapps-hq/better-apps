@@ -18,7 +18,7 @@ type HasTimer = { event: EventRow; series: Pick<LoadedSeries, "series"> | null }
 
 /** What's due next for an event after some moment: a reminder, or the end of its waitlist. */
 export function nextDue({ event, series }: HasTimer, after: Date): Date | null {
-  // A class as a whole has one waitlist, which the class closes.
+  // A series as a whole has one waitlist, which the series closes.
   const closes = series?.series.bookedAsWhole ? null : waitlistCloses({ event, series })
   const reminders = event.settings.reminders.map((one) => momentOfReminder(event, one))
   const ahead = [...reminders, ...(closes ? [closes.getTime()] : [])].filter((time) => time > after.getTime())
@@ -32,12 +32,14 @@ export function sendWhenDue(draft: Draft, { id }: EventRow, dueAt: Date | null):
 }
 
 /**
- * Whether a timer's moment has come, and it hasn't run yet. It still does what was due then, and sets the next one, so a
- * change in between leaves it alone.
+ * Whether a timer's moment has come, and it hasn't run yet. It still does what was due then, and sets the next one, so
+ * a change in between leaves it alone.
  */
 export const isDue = (nextDueAt: Date | null, now: Date): boolean => nextDueAt !== null && nextDueAt <= now
 
-/** Sets an event's one timer for whatever is due first. One that was set before does nothing once this says otherwise. */
+/**
+ * Sets an event's one timer for whatever is due first. One that was set before does nothing once this says otherwise.
+ */
 export function setTimer(draft: Draft, loaded: HasTimer): void {
   const { event } = loaded
   const { now } = draft.engine

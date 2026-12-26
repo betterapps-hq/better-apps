@@ -9,7 +9,7 @@ type Dated = Pick<EventRow, "startTime" | "settings">
 /** What says when a waitlist closes. */
 export type HasWaitlist = {
   event: Dated
-  /** What it's a date of. A class booked as a whole has one waitlist, for all of its dates. */
+  /** What it's a date of. A series booked as a whole has one waitlist, for all of its dates. */
   series: { series: Pick<SeriesRow, "bookedAsWhole" | "firstStartTime" | "lastStartTime" | "settings"> } | null
 }
 
@@ -17,10 +17,10 @@ const closesBefore = (start: number, waitlist: Waitlist | null): Date | null =>
   waitlist && new Date(start - waitlist.closeBefore * minute)
 
 /**
- * When the waitlist of a class booked as a whole closes: some time before its first date, or before its `closesAt` when
- * that's later. It never outlasts the dates. `null` without one.
+ * When the waitlist of a series booked as a whole closes: some time before its first date, or before its `closesAt`
+ * when that's later. It never outlasts the dates. `null` without one.
  */
-export function classWaitlistCloses({
+export function seriesWaitlistCloses({
   firstStartTime,
   lastStartTime,
   settings: { closesAt, waitlist }
@@ -30,10 +30,10 @@ export function classWaitlistCloses({
   return closes && closes > lastStartTime ? lastStartTime : closes
 }
 
-/** When the waitlist that an event has, or that its class has, closes. `null` without one. */
+/** When the waitlist that an event has, or that its series has, closes. `null` without one. */
 export const waitlistCloses = ({ event, series }: HasWaitlist): Date | null =>
   series?.series.bookedAsWhole
-    ? classWaitlistCloses(series.series)
+    ? seriesWaitlistCloses(series.series)
     : closesBefore(event.startTime.getTime(), event.settings.waitlist)
 
 /** Whether nobody waits any more. It also closes when a host turns it off. */

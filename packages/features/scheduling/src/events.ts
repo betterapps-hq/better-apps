@@ -54,7 +54,10 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
     proposedTime: ProposedTime | null
   }
   /** A host said who came. Only the people it changed for. */
-  "attendance.marked": { event: ScheduledEvent<DataOf<Data>, DataOf<Fields>>; attendees: Attendee[] }
+  "attendance.marked": {
+    event: ScheduledEvent<DataOf<Data>, DataOf<Fields>>
+    attendees: Attendee<DataOf<Fields>>[]
+  }
   "event.created": AboutEvent<Data, Fields>
   "event.updated": AboutEvent<Data, Fields> & {
     changed: string[]

@@ -1,4 +1,4 @@
-// Asking people to come to every date of a class.
+// Asking people to come to every date of a series.
 import { describe, expect, it } from "vite-plus/test"
 import { at, guest, hostedBy, limitQueries, refusal, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
@@ -10,7 +10,7 @@ type Input = Omit<Parameters<TestApp["api"]["inviteToSeries"]>[0], "seriesId">
 
 const typed = (name: string) => ({ name, email: `${name.toLowerCase()}@client.test` })
 
-/** A class on Tuesdays at 18:00, from 5 January on, for 6 weeks. */
+/** A series on Tuesdays at 18:00, from 5 January on, for 6 weeks. */
 const tuesdays: NewEvent = {
   title: "Epee for beginners",
   startTime: at("2027-01-05T18:00"),
@@ -40,7 +40,7 @@ async function open(input: Partial<NewEvent> = {}, options: Parameters<typeof se
   }
 }
 
-describe("inviting people to a class", () => {
+describe("inviting people to a series", () => {
   it("gives each of them one booking with every date that's ahead, and one message", async () => {
     const { test, ids, invite, refOf } = await open()
     await test.goTo(at("2027-01-06T09:00"))

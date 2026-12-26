@@ -27,7 +27,9 @@ const furthest = 5 * 366 * 24 * 60
 const oneOrMore = <Item extends z.ZodType<string>>(item: Item) =>
   z.union([item.transform((value) => [value]), z.array(item).max(100)])
 const scalar = z.union([z.string().max(1000), z.number(), z.boolean()])
-/** A filter on an app's own data. An `undefined` in one is an error, so a value that's missing never finds everything. */
+/**
+ * A filter on an app's own data. An `undefined` in one is an error, so a value that's missing never finds everything.
+ */
 export const dataFilter = z.record(
   z.string().min(1).max(200),
   z.union([scalar.transform((value) => [value]), z.array(scalar).max(100)])
@@ -138,6 +140,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       .optional(),
     isPublic: z.boolean().optional(),
     showAttendees: z.boolean().optional(),
+    isLocationPublic: z.boolean().optional(),
     hideHostEmail: z.boolean().optional()
   }
   /** The settings of an event type that an app can have a default for. */
@@ -258,6 +261,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     data: dataFilter.optional(),
     hostId: oneOrMore(id).optional(),
     eventTypeId: oneOrMore(id).optional(),
+    hasEventType: z.boolean().optional(),
     seriesId: oneOrMore(id).optional(),
     resourceId: oneOrMore(id).optional(),
     mine: z.boolean().optional(),
@@ -417,7 +421,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         allowConflicts
       })
       .refine(({ toEventId, startTime }) => toEventId !== undefined || startTime !== undefined, {
-        message: "Say when with a `startTime`, or which date of a class with its `toEventId`.",
+        message: "Say when with a `startTime`, or which date of a series with its `toEventId`.",
         path: ["startTime"]
       }),
     requestReschedule: z.strictObject({
@@ -446,6 +450,11 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     createEvent: z.strictObject({
       ...event,
       recurrence: recurrence.optional(),
+      excludedDates: z
+        .array(date)
+        .max(limits.datesPerSeries, `A series can leave out up to ${limits.datesPerSeries} dates.`)
+        .transform((dates) => [...new Set(dates)].sort())
+        .optional(),
       bookedAsWhole: z.boolean().optional(),
       orgId: id.nullish()
     }),

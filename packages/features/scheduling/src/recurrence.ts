@@ -1,4 +1,4 @@
-// The rules that classes and appointments repeat by: an `RRULE` that says which days, in the standard format.
+// The rules that a series repeats by: an `RRULE` that says which days, in the standard format.
 // See https://www.rfc-editor.org/rfc/rfc5545#section-3.3.10.
 import { RRuleTemporal } from "rrule-temporal"
 import { addDays, isDate, minutesOf, momentOf, weekdayOf, weekdays, type Weekday } from "./localTime.js"
@@ -48,8 +48,13 @@ const movableParts: readonly PartName[] = ["FREQ", "INTERVAL", "BYDAY", "WKST", 
 
 export type Rule = Readonly<Partial<Record<PartName, string>>>
 
-/** A rule, with the local time of its first date, such as `2027-01-12T18:00`. */
-export type Repeat = { recurrence: string; startTime: string; timeZone: string }
+/** A rule, with the local time of its first date, such as `2027-01-12T18:00`, and the days it leaves out. */
+export type Repeat = {
+  recurrence: string
+  startTime: string
+  timeZone: string
+  excludedDates: readonly string[] | null
+}
 
 /** A day the rule gives, and the moment it starts. */
 export type Planned = { date: string; startTime: Date }
@@ -115,7 +120,7 @@ export function ruleOf(text: string): Rule {
 export const writeRule = (rule: Rule): string =>
   partNames.flatMap((name) => (rule[name] === undefined ? [] : [`${name}=${rule[name]}`])).join(";")
 
-/** How far a rule is followed, in days, weeks, months or years: a class every day for more than 80 years. */
+/** How far a rule is followed, in days, weeks, months or years: something every day for more than 80 years. */
 const mostSteps = 30_000
 
 /** The days alone, in UTC, so no clock ever changes in them. When it ends is worked out here. */
@@ -132,17 +137,19 @@ const dayOf = (startTime: string) => startTime.slice(0, 10)
 const minutesIn = (startTime: string) => minutesOf(startTime.slice(11)) ?? 0
 
 /**
- * The dates a rule gives in order, after one day and up to another, and never more than `most`. A day without that local
- * time, such as when the clocks jump over it, isn't one of them, so it doesn't count.
+ * The dates a rule gives in order, after one day and up to another, and never more than `most`. A day without that
+ * local time, such as when the clocks jump over it, isn't one of them, so it doesn't count. A day that's left out does
+ * count towards a `COUNT`, as in the standard: eight dates without the one at Christmas are seven.
  */
 export function plannedDates(
-  { recurrence, startTime, timeZone }: Repeat,
+  { recurrence, startTime, timeZone, excludedDates }: Repeat,
   { after = "", to = null, most }: { after?: string; to?: string | null; most: number }
 ): Planned[] {
   const rule = ruleOf(recurrence)
   const until = untilOf(rule)
   let left = countOf(rule) ?? Infinity
   const last = [to, until].filter((date) => date !== null).sort()[0]
+  const excluded = new Set(excludedDates)
   const found: Planned[] = []
   const addDay = (day: { toString(): string }) => {
     const date = day.toString().slice(0, 10)
@@ -151,7 +158,7 @@ export function plannedDates(
     }
     const { time, exists } = momentOf(date, minutesIn(startTime), timeZone)
     left -= Number(exists)
-    if (exists && date > after) {
+    if (exists && date > after && !excluded.has(date)) {
       found.push({ date, startTime: new Date(time) })
     }
     return left > 0 && found.length < most
@@ -204,7 +211,9 @@ export const hasSameDays = (one: string, other: string, first: string): boolean 
 const shiftWeekday = (weekday: string, days: number) =>
   weekdays[(((weekdays.indexOf(weekday as Weekday) + days) % 7) + 7) % 7] ?? weekday
 
-/** A rule whose days all move by as many days, or `null` when it names days that can't, such as the 1st of the month. */
+/**
+ * A rule whose days all move by as many days, or `null` when it names days that can't, such as the 1st of the month.
+ */
 export function shiftRule(recurrence: string, days: number): string | null {
   const rule = ruleOf(recurrence)
   if (days === 0) {

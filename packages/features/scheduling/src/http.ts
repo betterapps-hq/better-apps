@@ -7,6 +7,7 @@ const key = { key: "booking-key" } as const
 const list = {
   limit: "number",
   mine: "boolean",
+  hasEventType: "boolean",
   data: "json",
   hostId: "list",
   eventTypeId: "list",

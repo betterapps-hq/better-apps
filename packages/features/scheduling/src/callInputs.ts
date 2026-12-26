@@ -96,6 +96,8 @@ type EventTypeInput<Time> = {
   isPublic?: boolean | undefined
   /** Whether the people in one see each other's names. */
   showAttendees?: boolean | undefined
+  /** Whether everyone who can see it sees its `location` before they book. */
+  isLocationPublic?: boolean | undefined
   isPaused?: boolean | undefined
   hideHostEmail?: boolean | undefined
 }
@@ -205,7 +207,10 @@ type EveryDate = {
   recurrenceCount?: undefined
 }
 
-/** Books an open slot of an event type, a place in an event that's on the calendar, or every date of a class that's left. */
+/**
+ * Books an open slot of an event type, a place in an event that's on the calendar, or every date of a series that's
+ * left.
+ */
 export type BookInput<Fields = { additionalFields?: Record<string, unknown> }, Time = When> = (
   | OpenSlot<Time>
   | PlaceInEvent<Time>
@@ -236,7 +241,7 @@ export type UpdateBookingInput<Fields = { additionalFields?: Record<string, unkn
   timeZone?: string | undefined
 } & Partial<Fields>
 
-/** Where a date moves to: another open slot, or another date of the same class, with the start that was shown. */
+/** Where a date moves to: another open slot, or another date of the same series, with the start that was shown. */
 export type NewTime<Time = When> =
   | { startTime: Time; toEventId?: undefined }
   | { toEventId: string; startTime?: Time | undefined }
@@ -289,7 +294,7 @@ export type AnswerRequestInput = {
 /** How people wait for a place. What's left out is the app's default. */
 export type WaitlistInput = { [Setting in keyof Waitlist]?: Waitlist[Setting] | undefined }
 
-/** Gives someone on the waitlist a place on every date they're waiting for, or in the class booked as a whole. */
+/** Gives someone on the waitlist a place on every date they're waiting for, or in the series booked as a whole. */
 export type PromoteBookingInput = { bookingId: string }
 
 /** The same for one date. */
@@ -329,6 +334,8 @@ type EventInput<Time> = {
   isPublic?: boolean | undefined
   /** Whether the people in it see each other's names. */
   showAttendees?: boolean | undefined
+  /** Whether everyone who can see it sees its `location` before they book. */
+  isLocationPublic?: boolean | undefined
   hideHostEmail?: boolean | undefined
 }
 
@@ -337,6 +344,11 @@ export type CreateEventInput<Data = { data?: Record<string, unknown> }, Time = W
   Data & {
     /** Repeats it by an `RRULE`, such as `FREQ=WEEKLY;BYDAY=TU,TH;COUNT=16`. Each date is an event of its own. */
     recurrence?: string | undefined
+    /**
+     * Days without a date, such as holidays, as `2027-12-25` in its `timeZone`. A day that it wouldn't have anyway
+     * changes nothing. One that it would have still counts towards a `COUNT`.
+     */
+    excludedDates?: readonly string[] | undefined
     /** Whether people sign up for all of its dates at once. By the date, unless it's given. */
     bookedAsWhole?: boolean | undefined
     /** Which organization it's for. Only for the app's own server code. */
@@ -387,7 +399,9 @@ export type InviteToSeriesInput = Invitation & {
 
 export type ListSeriesAttendeesInput = Omit<ListAttendeesInput, "eventId" | "key" | "attended"> & { seriesId: string }
 
-/** Someone to add to a class, with what the app's form has of them. Without an account they need a name or an address. */
+/**
+ * Someone to add to a series, with what the app's form has of them. Without an account they need a name or an address.
+ */
 export type AddedPerson<Fields = { additionalFields?: unknown }> = (
   | { userId: string; name?: undefined; email?: undefined }
   | { userId?: undefined; name?: string | null | undefined; email?: string | null | undefined }
@@ -427,13 +441,19 @@ type ListInput<Data extends MaybeSchema> = PageInput & {
   data?: DataFilter<Data> | undefined
   hostId?: OneOrMore<string> | undefined
   eventTypeId?: OneOrMore<string> | undefined
-  /** The class it's a date of. */
+  /** Only what's booked from an event type, or with `false` only what a host made. */
+  hasEventType?: boolean | undefined
+  /** The series it's a date of. */
   seriesId?: OneOrMore<string> | undefined
   /** What it uses, such as a room. */
   resourceId?: OneOrMore<string> | undefined
   /** What the caller hosts or attends. */
   mine?: boolean | undefined
   updatedAfter?: When | undefined
+  /**
+   * Whose to look through. Without it, it's the organization of the series, event, event type or resource that's named,
+   * and otherwise the caller's.
+   */
   orgId?: string | undefined
   sort?: "startTime" | undefined
   /** `desc` for the latest first. */

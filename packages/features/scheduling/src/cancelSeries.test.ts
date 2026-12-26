@@ -1,4 +1,4 @@
-// Cancelling all of a class, or its dates from one on.
+// Cancelling all of a series, or its dates from one on.
 import { describe, expect, it, vi } from "vite-plus/test"
 import {
   at,
@@ -21,7 +21,7 @@ type Cancelled = { eventIds: string[]; people: Told[]; reason: string | null }
 
 const typed = (name: string) => ({ name, email: `${name.toLowerCase()}@client.test` })
 
-/** A class on Tuesdays at 18:00, from 5 January on, for 6 weeks. */
+/** A series on Tuesdays at 18:00, from 5 January on, for 6 weeks. */
 const tuesdays: NewEvent = {
   title: "Epee for beginners",
   startTime: at("2027-01-05T18:00"),
@@ -54,7 +54,7 @@ async function open(input: Partial<NewEvent> = {}, options: Parameters<typeof se
   }
 }
 
-describe("cancelling a class", () => {
+describe("cancelling a series", () => {
   it("cancels every date that's ahead, and tells everyone once", async () => {
     const { test, ids, list, join, joinDate, cancel, told } = await open()
     const all = await join("Ann")
@@ -230,7 +230,7 @@ describe("cancelling a class", () => {
   })
 })
 
-describe("cancelling a class with very many people", () => {
+describe("cancelling a series with very many people", () => {
   const names = Array.from({ length: 9 }, (_, index) => `Guest${index}`)
 
   it("tells them a part at a time, and nobody twice", async () => {

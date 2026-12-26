@@ -1,6 +1,6 @@
-// Random waitlists: of one event, of each date of a class, and of a class that's booked as a whole. People join, answer,
-// book again and leave, while hosts promote them, decide, and change the seats, the waitlist and the time. What everyone
-// has, and what they were told, is checked against a second, simpler calculation.
+// Random waitlists: of one event, of each date of a series, and of a series that's booked as a whole. People join,
+// answer, book again and leave, while hosts promote them, decide, and change the seats, the waitlist and the time. What
+// everyone has, and what they were told, is checked against a second, simpler calculation.
 import { describe, expect, it, vi } from "vite-plus/test"
 import { adminSeesAll, at, colleagues, guest, setup, stopTheClock, type TestApp } from "../test/app.js"
 import { checkEverything } from "../test/check.js"
@@ -16,7 +16,7 @@ const day = 24 * hour
 
 type Status = "confirmed" | "offered" | "pending" | "waitlisted" | "invited" | "declined" | "cancelled"
 
-/** What someone has in one event, or in a class as a whole. */
+/** What someone has in one event, or in a series as a whole. */
 type Place = {
   status: Status
   /** In milliseconds. */
@@ -39,7 +39,7 @@ type Person = {
 
 type Waitlist = { size: number; mustConfirm: boolean; confirmWithin: number; closeBefore: number }
 
-/** An event with seats, or a class that's booked as a whole. */
+/** An event with seats, or a series that's booked as a whole. */
 type Room = {
   id: string
   /** When its dates start, the first one first. An event has one. */
@@ -99,7 +99,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     confirmWithin: random.pick([null, 60, 30 * 60])
   }
   const first = Date.now() + random.pick([1, 2, 5, 9]) * day + 10 * hour
-  // Some classes go on while people still sign up, so a place is held or waited for past the start of a date.
+  // Some series go on while people still sign up, so a place is held or waited for past the start of a date.
   const every = isWhole && random.isLikely(0.6) ? day : 7 * day
   const closesAt = isWhole && random.isLikely(0.7) ? first + random.pick([0.5, 1, 1.4, 2.5, 9]) * day : null
   const made = await api.createEvent(
@@ -132,7 +132,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
   const people: Person[] = []
   let guests = 0
   let turns = 0
-  /** How often each person heard something about each event, or about a class as a whole. */
+  /** How often each person heard something about each event, or about a series as a whole. */
   const heard = new Map<string, number>()
   const tell = (type: string, person: Person, room: Room) => {
     const key = `${type} ${person.id} ${room.id}`
@@ -230,7 +230,9 @@ async function tryOut(seed: number, counts: Record<string, number>) {
     }
     return waiting(room).length >= room.waitlist.size ? "FULL" : "waits"
   }
-  /** What signing up for a room does for someone who isn't in it. A host's yes, or their invitation, is good for longer. */
+  /**
+   * What signing up for a room does for someone who isn't in it. A host's yes, or their invitation, is good for longer.
+   */
   const entry = (
     room: Room,
     {
@@ -556,7 +558,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
       count(action)
       for (const person of people) {
         const place = person.has.get(room)
-        // A host agrees to a time by picking it. A class as a whole is a lot more than its time, so that waits.
+        // A host agrees to a time by picking it. A series as a whole is a lot more than its time, so that waits.
         if (!isWhole && isLater && place?.status === "pending") {
           Object.assign(place, { status: "confirmed", answerBy: null })
           if (place.turn !== null) {
@@ -565,7 +567,7 @@ async function tryOut(seed: number, counts: Record<string, number>) {
         }
       }
     } else if (action === "off") {
-      // A class that's under way isn't cancelled as a whole. What's left of it is.
+      // A series that's under way isn't cancelled as a whole. What's left of it is.
       if (!room.isOn || room.dates[0]! <= Date.now()) {
         return
       }

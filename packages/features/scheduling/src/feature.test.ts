@@ -52,7 +52,7 @@ describe("over HTTP", () => {
     ])
   })
 
-  it("has an address for each call about a class", async () => {
+  it("has an address for each call about an event", async () => {
     const test = setup()
     const { client, asked } = browser(test, "maya")
     const { scheduling: api } = client

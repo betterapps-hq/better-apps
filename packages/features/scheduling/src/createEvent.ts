@@ -37,7 +37,14 @@ async function prepare(engine: Engine, input: Parsed<"createEvent">, actor: Acto
   const { config, now } = engine
   const { durationMinutes: usual, ...defaults } = config.eventSettings
   const { title, description, hosts, startTime, durationMinutes = usual, timeZone, data, orgId, ...others } = input
-  const { recurrence, bookedAsWhole = false, resourceIds = [], allowConflicts: _, ...typed } = others
+  const {
+    recurrence,
+    excludedDates = [],
+    bookedAsWhole = false,
+    resourceIds = [],
+    allowConflicts: _,
+    ...typed
+  } = others
   const hostIds =
     hosts?.map(({ userId }) => userId) ?? (actor ? [actor.userId] : refuseInput("Name who hosts it.", ["hosts"]))
   const directory = await readDirectory(engine, [...hostIds, actor?.userId ?? null])
@@ -48,6 +55,9 @@ async function prepare(engine: Engine, input: Parsed<"createEvent">, actor: Acto
   }
   if (bookedAsWhole && recurrence === undefined) {
     refuseInput("Only something that repeats can be booked as a whole.", ["bookedAsWhole"])
+  }
+  if (excludedDates.length > 0 && recurrence === undefined) {
+    refuseInput("Only something that repeats can leave out dates.", ["excludedDates"])
   }
   const settings = withSettings(defaults, typed)
   const shared = {
@@ -68,7 +78,13 @@ async function prepare(engine: Engine, input: Parsed<"createEvent">, actor: Acto
     repeats:
       recurrence === undefined
         ? null
-        : planSeries(engine, { ...shared, settings: { ...settings, durationMinutes }, recurrence, bookedAsWhole })
+        : planSeries(engine, {
+            ...shared,
+            settings: { ...settings, durationMinutes },
+            recurrence,
+            excludedDates: excludedDates.length > 0 ? excludedDates : null,
+            bookedAsWhole
+          })
   }
 }
 

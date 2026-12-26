@@ -43,6 +43,10 @@ type ModelRule = {
   timeZone: string
   /** The last day that was put on the calendar. */
   until: number
+  /** Whether a day that it would have is left out. */
+  isOut: (date: number) => boolean
+  /** The last day that it was said to go on to, when it was. */
+  lastSaid: number | null
 }
 
 /** When a series ends: after some number of dates, on a day, or never. */
@@ -82,14 +86,14 @@ export const isMoved = ({ start, planned }: ModelDate) => start !== planned
 
 export function seriesModel(
   shared: Shared,
-  { end, ...typed }: Omit<ModelRule, "last" | "until"> & { end: ModelEnd },
+  { end, ...typed }: Omit<ModelRule, "last" | "until" | "lastSaid"> & { end: ModelEnd },
   { daysPlannedAhead, datesPerSeries }: Limits,
   clock: () => number,
   isClosed: (room: string, start: number, length: number) => boolean
 ) {
   const own = { ...shared }
   let dates: ModelDate[] = []
-  const rule: ModelRule = { ...typed, last: null, until: typed.first - 1 }
+  const rule: ModelRule = { ...typed, last: null, until: typed.first - 1, lastSaid: null }
   let isMonthly = false
   const others: ModelOther[] = []
 
@@ -109,10 +113,11 @@ export function seriesModel(
   const today = () => dateAt(rule.timeZone, Math.floor(clock() / 60_000))
   const momentOn = (date: number) => momentOf(rule.timeZone, date, rule.time)
   /** Every day of the rule up to some day. One without that time on its clock isn't one of them. */
-  const daysUntil = (to: number) =>
+  const allUntil = (to: number) =>
     Array.from({ length: Math.max(0, to - rule.first + 1) }, (_, index) => rule.first + index).filter(
       (date) => rule.isOnDay(date) && exists(rule.timeZone, date, rule.time)
     )
+  const daysUntil = (to: number) => allUntil(to).filter((date) => !rule.isOut(date))
   const daysOfRule = () => daysUntil(rule.last ?? rule.first + far)
   /** The first day that the rule gives from a moment on, in milliseconds. */
   const nextFrom = (from: number) => daysOfRule().find((date) => momentOn(date) * 60_000 >= from)
@@ -151,15 +156,18 @@ export function seriesModel(
   const setEnd = (wanted: ModelEnd): { last: number | null; added: number[] } => {
     if (wanted === null) {
       rule.last = null
+      rule.lastSaid = null
       const added = daysUntil(today() + daysPlannedAhead).filter((date) => date > rule.until)
       return { last: null, added }
     }
-    const days = daysUntil(rule.first + far)
+    // A day that's left out is still one of a number of them.
+    const days = allUntil(rule.first + far)
     const all = "count" in wanted ? days.slice(0, wanted.count) : days.filter((date) => date <= wanted.last)
-    const ahead = all.filter((date) => date >= today())
+    const ahead = all.filter((date) => date >= today() && !rule.isOut(date))
     if (ahead.length > datesPerSeries) {
       refuse("INVALID_INPUT")
     }
+    rule.lastSaid = "count" in wanted ? null : wanted.last
     return { last: ahead.at(-1) ?? today() - 1, added: ahead.filter((date) => date > rule.until) }
   }
 
@@ -212,12 +220,16 @@ export function seriesModel(
         refuse("INVALID_INPUT")
       }
       if (days !== 0 || time !== rule.time || timeZone !== undefined) {
-        const { isOnDay, last, until } = before
+        const { isOnDay, isOut, last, until, lastSaid } = before
+        // The gaps up to there move with the dates around them. A later day stays the day it is.
+        const settled = (lastSaid ?? until) + days
         Object.assign(rule, {
           isOnDay: (date: number) => date - days >= isStillThere && isOnDay(date - days),
           first: isStillThere + days,
           last: last === null ? null : last + days,
           until: until + days,
+          isOut: (date: number) => (date <= settled ? isOut(date - days) : isOut(date)),
+          lastSaid: lastSaid === null ? null : lastSaid + days,
           time
         })
       }
@@ -287,6 +299,7 @@ export function seriesModel(
     ending.forEach((date) => (date.isOn = false))
     if (next !== undefined) {
       rule.last = next - 1
+      rule.lastSaid = next - 1
       rule.until = Math.min(rule.until, next - 1)
     }
   }
@@ -303,6 +316,9 @@ export function seriesModel(
     }
   }
 
+  if (rule.isOut(rule.first)) {
+    refuse("INVALID_INPUT")
+  }
   const { last, added } = setEnd(end)
   rule.last = last
   add(added)
