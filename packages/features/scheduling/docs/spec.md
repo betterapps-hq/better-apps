@@ -3,10 +3,10 @@
 `@better-apps/scheduling` puts people and times together: a call someone books, an appointment, or a class people sign
 up for.
 
-**Status (2026-12-25):** approved and built, [a part at a time](#build-order). What's left is testing and tuning it on
-Postgres and D1. The [README](../README.md) says how to use it. [Tables](tables.md), the [API](api.md) and the
-[hooks](hooks.md) have pages of their own, and [options](options.md) has the type of everything an app can set.
-[Decided](#decided) has the choices that are made.
+**Status (2026-12-25):** approved and built, [a part at a time](#build-order). What's left is timing and tuning it on
+D1, PostgreSQL and MySQL with years of data. The [README](../README.md) says how to use it. [Tables](tables.md), the
+[API](api.md) and the [hooks](hooks.md) have pages of their own, and [options](options.md) has the type of everything an
+app can set. [Decided](#decided) has the choices that are made.
 
 ## In brief
 
@@ -439,8 +439,8 @@ await client.scheduling.createEventType({
   works from 9:15 and Ann from 9:00, with a slot every hour, Ben's 9:15 can go to Ann when it's her turn. Give them
   hours that start alike if you don't want that.
 - **When many people book at the same moment, the turns can be a little out of order.** A booking that keeps losing its
-  host to others takes one of the first few in line instead. Otherwise they'd all wait for the same host, and most would
-  be told that it's too busy while other hosts are free.
+  host to others takes one of the first few in line instead. Otherwise they'd all wait for the same host while other
+  hosts are free.
 - **With `maxFairness`, the half who were booked most recently show no slots**, such as 2 of 5. If nobody else has a
   slot between `from` and `to`, everyone's are shown. The order can change while a page is open, so `book` still takes a
   slot that was shown, as long as a host is free.
@@ -1929,11 +1929,11 @@ Better Booking gets a page for each part, so a real app uses it before the next 
 7. **Resources**, which is built as well: the hours of a location, and rooms on event types, classes and events. Tried
    with a club that has two buildings.
 
-**Then a follow-up of its own: stress testing and database tuning**, once all of it works.
+**Then database tuning**, now that [all of it is tested](tables.md#what-was-tested) on each database:
 
-- Fill Postgres and D1 with several years of a large organization: thousands of classes, and millions of rows of people.
+- Fill D1, PostgreSQL and MySQL with several years of a large organization: thousands of classes, and millions of rows
+  of people.
 - Time every call and count the rows it reads, first the slowest: open times for many hosts, when a room is free after
   years of events, lists with filters, one person's bookings, and removing someone.
-- Have many people book, move and cancel at once, and check that nobody is booked twice and no class is overfull.
 - Change the indexes where a query needs it, take away those nothing uses, and set `rowsPerChange` and the other limits
   from what was measured.

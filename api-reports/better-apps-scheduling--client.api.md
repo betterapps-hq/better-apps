@@ -15,6 +15,7 @@ import type { DatabaseAdapter } from 'better-apps';
 import { EventContext } from 'better-apps';
 import { EventDefinition } from 'better-apps';
 import type { Identity } from 'better-apps';
+import type { IdentityUser } from 'better-apps';
 import type { InferSchemaInput } from 'better-apps';
 import type { InferSchemaOutput } from 'better-apps';
 import type { Serialized } from 'better-apps/client';

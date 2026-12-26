@@ -13,8 +13,8 @@
 - [Approval checks: responding for a program, in the app or outside it](../packages/features/approval-workflows/docs/checks.md)
 - [Scheduling spec: hours, bookings, classes and rooms](../packages/features/scheduling/docs/spec.md), with its
   [calls](../packages/features/scheduling/docs/api.md), [hooks](../packages/features/scheduling/docs/hooks.md),
-  [options](../packages/features/scheduling/docs/options.md) and
-  [tables](../packages/features/scheduling/docs/tables.md)
+  [options](../packages/features/scheduling/docs/options.md), [tables](../packages/features/scheduling/docs/tables.md)
+  and [tests](../packages/features/scheduling/docs/testing.md)
 - [Attachments spec: files on records, uploads, downloads and cleanup](../packages/features/attachments/docs/spec.md)
 - [Uploading through attachments with UploadCN](../packages/integrations/uploadcn/README.md)
 - [Domains spec, with the one-time Cloudflare for SaaS setup](../packages/features/domains/docs/spec.md)

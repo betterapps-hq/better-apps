@@ -147,7 +147,9 @@ Besides ids, dates and [settings](spec.md#settings):
   booked. After a `no`, that date is `cancelled`, or `declined` when no host had confirmed it.
 - An `email` can be `null`, for someone a host booked without one.
 - `waitlistPosition` is someone's place in the waitlist, such as 2, and `null` when they aren't waiting.
-- In a list, a booking has up to 10 of its dates, the next ones first. `getBooking` has them all.
+- In a list, a booking has up to 10 of its dates. **The first is the one it was found by**, such as the date that a
+  filter matched. Then come the ones after it in the list's order, so earlier and earlier with `direction: "desc"`, and
+  then its others. `getBooking` has them all.
 
 A booking has a `status` on each date:
 

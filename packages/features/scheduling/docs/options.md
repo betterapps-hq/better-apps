@@ -258,12 +258,13 @@ export type SchedulingLimits = {
   free plan, which allows 50 queries a request, the rest wait for the next `app.deliverEvents()`. An app with bigger
   classes runs it every minute, or uses D1's paid plan.
 
-Five numbers are fixed. Finding busy times quickly depends on the first two, and no app gains from changing the others:
+Six numbers are fixed. Finding busy times quickly depends on the first two, and no app gains from changing the others:
 
 | Number | What                                                                                                    |
 | ------ | ------------------------------------------------------------------------------------------------------- |
 | 14     | The days one event can last. Something longer is a series with a date for each day                      |
 | 1      | The days a break before or after an event can last                                                      |
 | 10     | The dates a booking shows in a list. `getBooking` has them all                                          |
-| 10     | Seconds that joining a busy class [keeps trying](tables.md#never-booked-twice) before it's a `CONFLICT` |
+| 10     | Seconds that a change [waits for its turn](tables.md#many-people-at-once) before it's a `CONFLICT`      |
+| 20     | The changes that one server works out at a time. The others wait for theirs                             |
 | 100    | The values one database statement takes on D1. Longer lists are read in parts, which nobody has to know |
