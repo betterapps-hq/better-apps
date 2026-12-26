@@ -1,4 +1,5 @@
 import type { AttachedFile } from "@better-apps/attachments/react"
+import { schedulingSubjectTypes } from "@better-apps/scheduling/client"
 import { Card, CardAction, CardContent, CardDescription, CardHeader } from "@buildkitgg/shadcn"
 import { FileCard } from "../files/FileCard"
 import { RecordFiles } from "../files/RecordFiles"
@@ -46,7 +47,7 @@ export function BookingFiles({ bookingId, userId, hosts, canAddFiles }: BookingF
   const isOwn = userId !== null && session.data?.user.id === userId
   return (
     <RecordFiles
-      subjectType="scheduling.booking"
+      subjectType={schedulingSubjectTypes.booking}
       subjectId={bookingId}
       canChange={canAddFiles && isOwn}
       addLabel="Add file"

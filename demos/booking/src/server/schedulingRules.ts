@@ -2,7 +2,6 @@
 import { scheduling } from "@better-apps/scheduling"
 import type { Actor } from "better-apps"
 import { z } from "zod"
-import { rangesPerDay } from "../lib/schedulingLimits.ts"
 
 /** The last part of the address of a booking page, which the server gives it. */
 const slug = z.string().max(80).default("")
@@ -29,7 +28,6 @@ export function bookingScheduling(freeSlug: FreeSlug) {
   return scheduling({
     data: { eventType: eventTypeData, event: eventData },
     additionalFields: bookingFields,
-    limits: { rangesPerDay },
     canManage: ({ actor, hosts }) =>
       isManager(actor) || (!actor.anonymous && hosts.length === 1 && hosts[0] === actor.userId),
     // It's only asked about the organization's own people, who all see the whole calendar.

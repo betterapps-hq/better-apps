@@ -5,6 +5,7 @@ import { PageSkeleton } from "../components/PageSkeleton"
 import { formatDay, formatTimes } from "../lib/dates"
 import type { CalendarEvent, useEvents } from "../lib/scheduling"
 import { useNow } from "../lib/useNow"
+import { whyNotBook } from "../lib/whyNotBook"
 import { count } from "../lib/words"
 import type { BookableClass } from "../site/site.functions"
 import { GuestTimeZone } from "../timeZones/GuestTimeZone"
@@ -23,16 +24,13 @@ interface ClassDatesProps {
 }
 
 function aboutDate({ seatsLeft, viewer }: CalendarEvent): string {
-  if (viewer.bookingId) {
-    return "You’ve signed up"
-  }
   if (viewer.canBook) {
     return `${count(seatsLeft, "seat")} left`
   }
   if (viewer.canJoinWaitlist) {
     return "Full, with a waitlist"
   }
-  return seatsLeft === 0 ? "Full" : "Sign-up isn’t open"
+  return whyNotBook(viewer.cannotBookReason) ?? ""
 }
 
 /** A class's dates: to pick one or all of them, or only to see when people sign up for the whole class. */

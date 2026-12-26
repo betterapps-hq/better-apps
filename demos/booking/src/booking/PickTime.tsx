@@ -1,6 +1,6 @@
 import { Button, Field, FieldLabel } from "@buildkitgg/shadcn"
 import { getRouteApi } from "@tanstack/react-router"
-import { Clock3Icon, RepeatIcon } from "lucide-react"
+import { Clock3Icon, MapPinIcon, RepeatIcon } from "lucide-react"
 import { useId } from "react"
 import { Choice } from "../components/Choice"
 import { PersonAvatar } from "../components/PersonAvatar"
@@ -26,7 +26,7 @@ const route = getRouteApi("/book/$org/$slug")
 
 /** A month and a day's free times, and what's being booked beside them. */
 export function PickTime({ eventType, times, occurrences, maxOccurrences }: PickTimeProps) {
-  const { title, description, durationMinutes, hosts, availabilityMethod } = eventType
+  const { title, description, durationMinutes, location, hosts, availabilityMethod } = eventType
   const { state, isRefreshing, timeZone, month, showMonth, freeDates, day, startTime } = times
   const navigate = route.useNavigate()
   const id = useId()
@@ -54,10 +54,12 @@ export function PickTime({ eventType, times, occurrences, maxOccurrences }: Pick
             <p className="muted phone-only">
               {durationMinutes} min with {people}
             </p>
+            {location && <p className="muted phone-only">{location}</p>}
             {description && <p className="muted">{description}</p>}
           </div>
           <div className="picker-details desktop-only">
             <Detail icon={Clock3Icon}>{`${durationMinutes} min`}</Detail>
+            {location && <Detail icon={MapPinIcon}>{location}</Detail>}
           </div>
           {maxOccurrences > 1 && (
             <Field className="picker-repeat">
