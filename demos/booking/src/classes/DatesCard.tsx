@@ -21,6 +21,7 @@ import { count, joinNames } from "../lib/words"
 import { startChoices } from "../times/timeChoices"
 import { timeZoneName } from "../timeZones/TimeZoneField"
 import { canSkip, valuesOf } from "./classForm"
+import { NewDates } from "./NewDates"
 
 const fullDate = (day: Date) => format(day, "MMMM d, yyyy")
 
@@ -154,6 +155,9 @@ export const DatesCard = withForm({
               {({ Choice, state }) => <Choice label="Length" items={lengthChoices(Number(state.value))} />}
             </form.AppField>
           </div>
+          <form.Subscribe selector={({ values }) => values}>
+            {(values) => <NewDates values={values} timeZone={timeZone} />}
+          </form.Subscribe>
         </CardContent>
       </Card>
     )
