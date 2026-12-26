@@ -21,7 +21,7 @@
     "@fontsource-variable/gabarito": "^5.2.8",
     "@fontsource-variable/instrument-sans": "^5.2.8",
     "@fontsource-variable/jetbrains-mono": "^5.2.8",
-    "@lucide/astro": "1.94.0",
+    "@lucide/astro": "1.96.0",
     "astro": "7.5.3"
   },
   "devDependencies": {

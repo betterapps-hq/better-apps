@@ -39,8 +39,8 @@
   "devDependencies": {
     "@better-apps/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "@tanstack/react-start": "^1.170.1",
-    "@tanstack/start-storage-context": "1.167.42",
+    "@tanstack/react-start": "^1.170.2",
+    "@tanstack/start-storage-context": "1.167.43",
     "@types/node": "24.19.5",
     "@vitest/coverage-v8": "catalog:",
     "drizzle-orm": "0.45.4",

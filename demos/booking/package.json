@@ -34,15 +34,15 @@
     "@date-fns/tz": "^1.5.0",
     "@mantine/hooks": "^9.9.2",
     "@tanstack/react-form": "^1.33.6",
-    "@tanstack/react-router": "^1.171.0",
-    "@tanstack/react-start": "^1.170.1",
+    "@tanstack/react-router": "^1.172.0",
+    "@tanstack/react-start": "^1.170.2",
     "better-apps": "workspace:*",
     "better-auth": "1.7.31",
     "cloudflare": "7.5.0",
     "date-fns": "^4.4.0",
     "drizzle-orm": "0.45.4",
     "es-toolkit": "^1.54.0",
-    "lucide-react": "1.94.0",
+    "lucide-react": "1.96.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
@@ -54,11 +54,11 @@
     "@types/node": "24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "oxc-transform-react": "0.156.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "oxc-transform-react": "0.164.0",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:",
-    "void": "1.18.1"
+    "void": "1.19.1"
   }
 }
