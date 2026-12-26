@@ -756,7 +756,8 @@ function createCommentsClientFor<Types extends CommentsTypes>(
 
     /**
      * Applies a live update from `toClientEvent`. Events it has already applied, and comments it already has, are
-     * ignored, so an event that arrives before the server's own answer doesn't duplicate a comment.
+     * ignored, so an event that arrives before the server's own answer doesn't duplicate a comment. A deleted comment
+     * stays deleted when an older event about it arrives late.
      */
     applyEvent(event: ClientEvent | Serialized<ClientEvent>) {
       if (applied.includes(event.id)) {
@@ -769,10 +770,14 @@ function createCommentsClientFor<Types extends CommentsTypes>(
         if (event.type === "thread.deleted") {
           return removeThread(state, thread.id)
         }
+        const comment = "comment" in event ? reviveComment<Message>(event.comment) : null
+        // Events can come out of order, and an edit that arrives late mustn't bring back a deleted comment.
+        if (comment && !comment.deletedAt && state.comments[comment.id]?.deletedAt) {
+          return state
+        }
         const known = state.threads[thread.id]
         let next = putThread(state, thread)
-        if ("comment" in event) {
-          const comment = reviveComment<Message>(event.comment)
+        if (comment) {
           next = putComment(next, comment, true)
         }
         const isNew = event.type === "thread.created" && !known

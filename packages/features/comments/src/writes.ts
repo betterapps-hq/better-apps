@@ -382,7 +382,19 @@ export async function editComment(config: Config, context: Context) {
     bodyText: content.bodyText,
     editedAt: context.now
   }
-  // Someone can delete the comment while the hook and the mentions are checked, and what it said mustn't come back.
+  // Someone can delete the comment while the hook and the mentions are checked, and what it said mustn't come back. The
+  // edit and its events are saved together, so this looks again before it announces anything.
+  const latest = await loadComment(context, comment.id)
+  if (latest.deletedAt) {
+    throw deletedAlready()
+  }
+  context.emit(
+    "comment.edited",
+    { ...eventData(thread), comment: edited, previousFormat: comment.format, previousBody: comment.body },
+    { author }
+  )
+  emitMentions(context, thread, edited, mentions.allowed, author)
+  // A delete can still get in between. The comment stays deleted then, also for a browser that hears of the edit last.
   const [updated] = await context.db.batch([
     {
       type: "update",
@@ -398,13 +410,6 @@ export async function editComment(config: Config, context: Context) {
     await loadComment(context, comment.id)
     throw deletedAlready()
   }
-  // Emitted only once the edit is really saved, since it carries the text to everyone who has the thread open.
-  context.emit(
-    "comment.edited",
-    { ...eventData(thread), comment: edited, previousFormat: comment.format, previousBody: comment.body },
-    { author }
-  )
-  emitMentions(context, thread, edited, mentions.allowed, author)
   return {
     comment: await showWritten(config, context, access, updated as unknown as Comment),
     droppedMentions: access.moderate ? mentions.dropped : []

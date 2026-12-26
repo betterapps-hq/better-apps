@@ -396,13 +396,13 @@ useEffect(() => comments.onReset(() => router.invalidate()), [comments])
 `thread.created`, `thread.updated`, `comment.created`, `comment.edited` and `comment.deleted` (both with the previous
 body), `comment.mentioned` (one per mention), `thread.resolved`, `thread.reopened`, `thread.anchorUpdated` (with the
 previous anchor), `thread.deleted`, `thread.moved`, `subject.moved`, `subject.removed`, `user.removed` and
-`person.removed`. They're written to the core's outbox in the same batch as the change, or for `comment.edited` right
-after it, and delivered at least once, with the `author` whose write it was. They stay on the server;
-`toClientEvent({ event, viewer, request? })` turns one into what a viewer's browser may see, with whether the comment is
-theirs. With the viewer's request, what's shared with them counts as it does for reads.
-`toClientEvents({ event, viewers })` does the same for many viewers, each `{ actor, request? }`, in order, with their
-access checked together, so each feature that shares records answers for all of them in one call. Pass each connection's
-request, since two guests see the same comment differently.
+`person.removed`. They're written to the core's outbox in the same batch as the change and delivered at least once, with
+the `author` whose write it was. One can arrive after a newer one, such as an edit after the comment's deletion, so
+check the comment before acting on its text. They stay on the server; `toClientEvent({ event, viewer, request? })` turns
+one into what a viewer's browser may see, with whether the comment is theirs. With the viewer's request, what's shared
+with them counts as it does for reads. `toClientEvents({ event, viewers })` does the same for many viewers, each
+`{ actor, request? }`, in order, with their access checked together, so each feature that shares records answers for all
+of them in one call. Pass each connection's request, since two guests see the same comment differently.
 
 `thread.deleted` and `thread.moved` list the thread's `commentIds`, so features attached to its comments, such as
 reactions, can clean up or move along. `removeSubject` emits `thread.deleted` for each thread it deletes, and

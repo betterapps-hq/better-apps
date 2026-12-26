@@ -305,6 +305,23 @@ describe("applyEvent", () => {
     expect(state.threads[thread.id]).toBeUndefined()
     expect(state.counts[countKey("invoice", "inv-1")]).toMatchObject({ open: 0, total: 0 })
   })
+
+  it("keeps a comment deleted when an edit of it arrives late", async () => {
+    const { api, as, identity, events, comments } = browser()
+    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "Draft" } }, as("bob"))
+    await api.reply({ threadId: thread.id, body: "Noted" }, as("ada"))
+    await comments.loadThread(thread.id)
+    await api.editComment({ commentId: comment.id, body: "Final" }, as("bob"))
+    await api.deleteComment({ commentId: comment.id }, as("bob"))
+    for (const type of ["comment.deleted", "comment.edited"]) {
+      const event = events(type)[0] as BetterAppsEvent
+      const shown = await api.toClientEvent({ event, viewer: identity.actor("ada") })
+      comments.applyEvent(shown as NonNullable<typeof shown>)
+    }
+    const state = comments.store.getSnapshot()
+    expect(state.comments[comment.id]).toMatchObject({ body: null, deletedAt: expect.any(Date) })
+    expect(state.threads[thread.id]?.commentCount).toBe(1)
+  })
 })
 
 describe("createCommentsClient", () => {

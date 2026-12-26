@@ -1,5 +1,5 @@
 import { mentionToken } from "@better-apps/mentions"
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it, vi } from "vite-plus/test"
 import { expectCode, setup } from "../test/app.js"
 import { commentModel, defineFormat, textFormat, ulid, type CommentThread } from "./index.js"
 
@@ -440,6 +440,20 @@ describe("editComment", () => {
     const { comment: other } = await api.reply({ threadId: thread.id, body: "Sent" }, as("bob"))
     meanwhile = () => api.deleteThread({ threadId: thread.id }, as("ada"))
     await expectCode(api.editComment({ commentId: other.id, body: "Paid" }, as("bob")), "NOT_FOUND")
+  })
+
+  it("stays deleted when the delete comes right before the edit is saved", async () => {
+    const { api, as, database } = setup()
+    const { thread, comment } = await api.createThread({ ...onInvoice, comment: { body: "The total is 5" } }, as("bob"))
+    const { sqlite } = database
+    const exec = sqlite.exec.bind(sqlite)
+    vi.spyOn(sqlite, "exec").mockImplementationOnce((begin) => {
+      exec(`UPDATE ${commentModel} SET body = NULL, "bodyText" = '', "deletedAt" = 1`)
+      exec(begin)
+    })
+    await expectCode(api.editComment({ commentId: comment.id, body: "The total is 6" }, as("bob")), "CONFLICT")
+    const { comments: left } = await api.getThread({ threadId: thread.id }, as("bob"))
+    expect(left[0]).toMatchObject({ id: comment.id, body: null, bodyText: "", editedAt: null })
   })
 
   it("is only for the comment's author, while they can still comment", async () => {
