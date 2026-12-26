@@ -7,7 +7,7 @@ import { joinClass } from "./joinClass.js"
 import { answerInvited, entryAgain, joinPlaces, readOwnOf } from "./joinEvent.js"
 import { isBooked, loadAround, readDirectory, type LoadedBooking, type LoadedEvent, type ReadOwn } from "./load.js"
 import { makeChange } from "./makeChange.js"
-import { entryTo, refuse, type Entry } from "./notice.js"
+import { entryTo, noDatesLeft, notAllowed, refuse, type Entry } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { hostIds } from "./places.js"
 import type { Overlap } from "./records.js"
@@ -97,14 +97,14 @@ export async function joinSeries(
         readNumbers(draft, [userId].filter(isPresent))
       ])
       if (dates.length === 0) {
-        refuse({ code: "CLOSED", message: "There are no dates left to book." })
+        refuse(noDatesLeft)
       }
       const directory = await readDirectory(engine, dates.flatMap(hostIds))
       const isTheirs = (loaded: LoadedEvent) => isBooked(loaded) && entryAgain(loaded, now, entering) === null
       const entryOf = async (loaded: LoadedEvent): Promise<Entry> => {
         const isAllowed = opened.isByLink || (await canBookEvent(engine, { loaded, directory, standing }))
         if (!opened.canBook || !isAllowed) {
-          return { refusal: { code: "FORBIDDEN", message: "You can't book this." }, waits: false }
+          return { refusal: notAllowed, waits: false }
         }
         return (isBooked(loaded) && entryAgain(loaded, now, entering)) || entryTo(loaded, now, entering)
       }

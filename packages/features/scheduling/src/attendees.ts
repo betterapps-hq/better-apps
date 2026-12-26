@@ -194,6 +194,7 @@ const nameOf = ({ id, name }: Attendee): Attendee => ({
   email: null,
   timeZone: null,
   isInvited: null,
+  additionalFields: null,
   answer: null,
   comment: null,
   proposedTime: null,
@@ -219,8 +220,8 @@ function requireSeen(engine: Engine, { loaded, standing }: OpenEvent, input: Par
   }
 }
 
-export type AttendeePage = {
-  attendees: Attendee[]
+export type AttendeePage<AdditionalFields = unknown> = {
+  attendees: Attendee<AdditionalFields>[]
   /** For hosts and managers, on the first page. */
   counts: AttendeeCounts | null
   cursor: string | null
@@ -228,9 +229,9 @@ export type AttendeePage = {
 
 export type SeriesAttendeeCounts = Pick<AttendeeCounts, "status" | "answer">
 
-export type SeriesAttendeePage = {
+export type SeriesAttendeePage<AdditionalFields = unknown> = {
   /** Each person in the class once. Their `id` is their booking's, and what they answered is about its next date. */
-  attendees: Attendee[]
+  attendees: Attendee<AdditionalFields>[]
   /** On the first page. Whether people came is about one date. */
   counts: SeriesAttendeeCounts | null
   cursor: string | null

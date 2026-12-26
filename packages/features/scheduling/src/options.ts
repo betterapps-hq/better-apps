@@ -49,6 +49,8 @@ type Sees<Args, Filter> = (args: Args) => Seen<Filter> | Promise<Seen<Filter>>
 export type EventFilter<Data extends MaybeSchema = MaybeSchema> = {
   hostId?: OneOrMore<string>
   eventTypeId?: OneOrMore<string>
+  /** Only what's booked from an event type, or with `false` only what a host made. Event types can't be found by it. */
+  hasEventType?: boolean
   /** The class it's a date of. Event types have none. */
   seriesId?: OneOrMore<string>
   /** What it uses, such as a room. */

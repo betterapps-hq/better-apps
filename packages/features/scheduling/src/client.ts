@@ -143,14 +143,10 @@ const addIsHost = <Shown extends object>(shown: Shown): Shown => {
 
 /** Adds `isHost` to the answer's own `viewer`, or to the one of each row in a list. */
 function toShown(answer: unknown): Answer {
-  const { bookings, events, series, ...rest } = addIsHost((answer ?? {}) as Answer)
-  return {
-    ...rest,
-    ...(Array.isArray(bookings) ? { bookings: bookings.map(addIsHost) } : {}),
-    ...(Array.isArray(events) ? { events: events.map(addIsHost) } : {}),
-    // One series, or a list of them.
-    ...(series === undefined ? {} : { series: Array.isArray(series) ? series.map(addIsHost) : series })
-  }
+  const shown = addIsHost((answer ?? {}) as Answer)
+  // `series` is a list, or the only one.
+  const rows = Object.entries(shown).filter((entry): entry is [string, Row[]] => Array.isArray(entry[1]))
+  return { ...shown, ...Object.fromEntries(rows.map(([name, list]) => [name, list.map(addIsHost)])) }
 }
 
 /** What a read would say now that a change has answered, until it's loaded again. */

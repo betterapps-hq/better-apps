@@ -113,6 +113,7 @@ const conditions: {
   eventTypeId: (value, rows) => [
     { field: rows === "eventType" ? "id" : "eventTypeId", operator: "in", value: asList(value) }
   ],
+  hasEventType: (value) => [{ field: "eventTypeId", operator: value ? "ne" : "eq", value: null }],
   seriesId: (value, rows) => {
     const where: Where = { field: rows === "series" ? "id" : "seriesId", operator: "in", value: asList(value) }
     return [rows === "place" ? ofEvent(where) : where]
@@ -149,7 +150,7 @@ const isEmptyList = (value: unknown) => Array.isArray(value) && value.length ===
 export function whereOf(filter: BookingFilter, rows: FilteredRows): Where[] | null {
   const where: Where[] = []
   for (const [name, value] of Object.entries(filter)) {
-    const isForEvents = name === "additionalFields" || name === "seriesId"
+    const isForEvents = name === "additionalFields" || name === "seriesId" || name === "hasEventType"
     if (!Object.hasOwn(conditions, name) || (rows === "eventType" && isForEvents)) {
       throw new Error(`A filter can't have \`${name}\`.`)
     }

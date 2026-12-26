@@ -258,6 +258,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
     data: dataFilter.optional(),
     hostId: oneOrMore(id).optional(),
     eventTypeId: oneOrMore(id).optional(),
+    hasEventType: z.boolean().optional(),
     seriesId: oneOrMore(id).optional(),
     resourceId: oneOrMore(id).optional(),
     mine: z.boolean().optional(),

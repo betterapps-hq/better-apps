@@ -24,7 +24,15 @@ import { longestEvent } from "./limits.js"
 import { isWhole, loadAround, loadListed, notRunOut, partOfIt, peopleIn, readDirectory } from "./load.js"
 import { minute } from "./localTime.js"
 import type { BookingStatus, EventSeries, EventStatus, ScheduledEvent, Viewer } from "./records.js"
-import { seriesModel, type AttendeeRow, type EventRow, type SeriesRow } from "./schema.js"
+import {
+  eventModel,
+  eventTypeModel,
+  resourceModel,
+  seriesModel,
+  type AttendeeRow,
+  type EventRow,
+  type SeriesRow
+} from "./schema.js"
 import { showSeries } from "./seriesAccess.js"
 import { statusInClass, toPlaceStatus } from "./views.js"
 
@@ -120,8 +128,8 @@ async function findPage<Row extends { id: string }>(
   return toPage(found, limit, (row) => row[time] as Date)
 }
 
-const filterOf = ({ hostId, eventTypeId, seriesId, resourceId, data }: ListInput) =>
-  withoutUndefined({ hostId, eventTypeId, seriesId, resourceId, data })
+const filterOf = ({ hostId, eventTypeId, hasEventType, seriesId, resourceId, data }: ListInput) =>
+  withoutUndefined({ hostId, eventTypeId, hasEventType, seriesId, resourceId, data })
 
 type Searched = Parsed<"listEvents"> | Parsed<"listSeries">
 
@@ -132,9 +140,33 @@ const whereListed = ({ search, updatedAfter }: Searched, status: readonly EventS
   ...(search ? containsIn(["title", "description"], search) : [])
 ]
 
+/** What a list is about, when that's named. Each of these is in one organization. */
+function namedIn(input: ListInput): { model: string; ids: string[] } | null {
+  const named = [
+    { model: seriesModel, value: input.seriesId },
+    { model: eventModel, value: "eventId" in input ? input.eventId : undefined },
+    { model: eventTypeModel, value: input.eventTypeId },
+    { model: resourceModel, value: input.resourceId }
+  ]
+  const [first] = named.flatMap(({ model, value }) => (value === undefined ? [] : [{ model, ids: asList(value) }]))
+  return first ? { model: first.model, ids: unique(first.ids) } : null
+}
+
+/**
+ * Finds the organization of what a list is about, for whoever leaves out the `orgId`. A visitor and the app's own server
+ * aren't in any, and someone who's signed in can look at another one's. When it's about things of several, it stays the
+ * caller's own.
+ */
+async function withOrgOfNamed<Input extends ListInput>({ db }: Engine, input: Input): Promise<Input> {
+  const named = input.orgId === undefined ? namedIn(input) : null
+  const found = named ? await findIn<{ orgId: string }>(db, named.model, "id", named.ids, [], ["orgId"]) : []
+  const [orgId, another] = unique(found.map((row) => row.orgId))
+  return orgId === undefined || another !== undefined ? input : { ...input, orgId }
+}
+
 /** A visitor can look at what an organization has for everyone, and has nothing of their own. */
-function requireSomewhere(engine: Engine, { orgId }: Searched): void {
-  if (!engine.trusted && orgId === undefined) {
+function requireSomewhere(engine: Engine, asked: Searched): void {
+  if (!engine.trusted && asked.orgId === undefined && !namedIn(asked)) {
     requireActor(engine)
   }
 }
@@ -146,11 +178,14 @@ export type EventPage = {
   cursor: string | null
 }
 
-export async function listEvents(config: Config, context: Context, input: Parsed<"listEvents">): Promise<EventPage> {
+export async function listEvents(config: Config, context: Context, asked: Parsed<"listEvents">): Promise<EventPage> {
   const engine = engineOf(config, context)
+  requireSomewhere(engine, asked)
+  const [input, canCreate] = await Promise.all([
+    withOrgOfNamed(engine, asked),
+    canCreateEvent(engine, asked.orgId ?? orgOf(engine.actor))
+  ])
   const { status = ["scheduled"], orgId } = input
-  requireSomewhere(engine, input)
-  const canCreate = await canCreateEvent(engine, orgId ?? orgOf(engine.actor))
   const filters = whereOf(filterOf(input), "event")
   if (!filters || status.length === 0) {
     return { events: [], canCreate, cursor: null }
@@ -179,10 +214,11 @@ export async function listEvents(config: Config, context: Context, input: Parsed
 export type SeriesPage = { series: (EventSeries & { viewer: Viewer })[]; cursor: string | null }
 
 /** Lists what repeats, each once. It goes by the first date, and leaves out what's over before the time that's asked. */
-export async function listSeries(config: Config, context: Context, input: Parsed<"listSeries">): Promise<SeriesPage> {
+export async function listSeries(config: Config, context: Context, asked: Parsed<"listSeries">): Promise<SeriesPage> {
   const engine = engineOf(config, context)
+  requireSomewhere(engine, asked)
+  const input = await withOrgOfNamed(engine, asked)
   const { status = ["scheduled"], orgId, to } = input
-  requireSomewhere(engine, input)
   const filters = whereOf(filterOf(input), "series")
   if (!filters || status.length === 0) {
     return { series: [], cursor: null }
@@ -302,12 +338,13 @@ export type BookingPage = { bookings: ShownBooking[]; cursor: string | null }
 export async function listBookings(
   config: Config,
   context: Context,
-  input: Parsed<"listBookings">
+  asked: Parsed<"listBookings">
 ): Promise<BookingPage> {
   const engine = engineOf(config, context)
   if (!engine.trusted) {
     requireActor(engine)
   }
+  const input = await withOrgOfNamed(engine, asked)
   const { search, status, answer, updatedAfter, eventId, additionalFields, mine } = input
   const { seriesId, ...others } = filterOf(input)
   const filters = whereOf({ ...others, ...withoutUndefined({ additionalFields }) }, "place")

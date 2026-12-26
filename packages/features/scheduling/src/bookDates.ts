@@ -15,7 +15,7 @@ import { placeBooker, refuseDates, sendNew, whoBooks } from "./booker.js"
 import { logSeries, type Draft } from "./change.js"
 import { findIn, isPresent, once, unique, type Engine } from "./engine.js"
 import { refuseInput, SchedulingError } from "./errors.js"
-import { isOpenNow, readHosts } from "./eventTypes.js"
+import { readHosts, requireOpen } from "./eventTypes.js"
 import { readFree } from "./freeTimes.js"
 import { bookableAs, readHostDays, whereaboutsOf } from "./getAvailability.js"
 import { byTurn, everyoneIn, teamOf, withHost, type Team } from "./hosting.js"
@@ -556,9 +556,7 @@ export async function bookDates(
       if (again) {
         return { loaded: again, overlaps: [] }
       }
-      if (!isOpenNow(opened, engine.now) || slot.startTime <= engine.now) {
-        refuse({ code: "CLOSED", message: "That time can't be booked now." })
-      }
+      requireOpen(opened, slot.startTime, engine.now)
       const hosting = opened.hosts.map(({ userId }) => userId)
       await readNumbers(
         draft,

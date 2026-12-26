@@ -322,7 +322,7 @@ export type Person<AdditionalFields = unknown> = {
 export type PersonInSeries<AdditionalFields = unknown> = Person<AdditionalFields> & { eventIds: string[] }
 
 /** Someone in an event. For anyone but its hosts and managers, there's only the `id` and the `name`. */
-export type Attendee = {
+export type Attendee<AdditionalFields = unknown> = {
   id: string
   name: string | null
   status: BookingStatus | null
@@ -331,6 +331,8 @@ export type Attendee = {
   email: string | null
   timeZone: string | null
   isInvited: boolean | null
+  /** What they filled in when they booked. `null` for someone who was invited, who filled in nothing. */
+  additionalFields: AdditionalFields | null
   /** Booking is a yes too. */
   answer: Answer | null
   comment: string | null
@@ -351,6 +353,25 @@ export type AttendeeCounts = {
   attended: Record<"true" | "false" | "none", number>
 }
 
+/**
+ * Why someone can't book. `alreadyBooked` is also for whoever asked for a place or waits for one, and `notAllowed` is
+ * what the app's own rule says. A date of a series that's `bookedAsWhole` is booked with the others. `closed` is too
+ * late to sign up, `started` too late to come, and a series that's `ended` has no dates left. An event type can be
+ * `paused` or `archived`.
+ */
+export type CannotBookReason =
+  | "cancelled"
+  | "alreadyBooked"
+  | "bookedAsWhole"
+  | "notAllowed"
+  | "archived"
+  | "paused"
+  | "notOpenYet"
+  | "closed"
+  | "started"
+  | "ended"
+  | "full"
+
 /** What the caller can do. */
 export type Viewer = {
   /** Their own booking in it. */
@@ -358,6 +379,8 @@ export type Viewer = {
   /** `null` for someone who's only looking. */
   role: "host" | "attendee" | null
   canBook: boolean
+  /** Why they can't book it. `null` when they can, and for a booking, which has nothing to book. */
+  cannotBookReason: CannotBookReason | null
   /** Whether it's full, and they can wait for a place. */
   canJoinWaitlist: boolean
   canManage: boolean

@@ -23,6 +23,7 @@ import { sizeOf, teamOf } from "./hosting.js"
 import type { Parsed } from "./inputs.js"
 import { readDirectory, type Directory } from "./load.js"
 import { makeChange } from "./makeChange.js"
+import { archived, paused, refuse, toBookRights, whyNotOpen, type BookRefusal } from "./notice.js"
 import { pagesOf } from "./pagesOf.js"
 import type { EventType, Viewer } from "./records.js"
 import { hasNoEnd, readRule, writeRule } from "./recurrence.js"
@@ -106,36 +107,51 @@ export async function readHosts(engine: Engine, eventTypeIds: readonly string[])
   return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.userId < b.userId ? -1 : 1))
 }
 
-const refOf = ({ id }: EventTypeRow): SubjectRef => ({
+const refOf = ({ id }: Pick<EventType, "id">): SubjectRef => ({
   subjectType: schedulingSubjectTypes.eventType,
   subjectId: id
 })
 
-/** What the caller is to an event type: whether they host it, manage it and can book it. */
-async function standingOf(
+type KnownEventType = Pick<OpenEventType, "row" | "hosts" | "record">
+type EventTypeStanding = Pick<OpenEventType, "isHost" | "isManager" | "canBook"> & { sees: boolean }
+
+/** What the caller is to some event types: whether they host each, manage it and can book it, in the same order. */
+async function standingsOf(
   engine: Engine,
-  { row, hosts, record }: Pick<OpenEventType, "row" | "hosts" | "record">,
-  { isSeen, memberOf }: { isSeen: boolean; memberOf: (orgId: string) => Promise<boolean> }
-): Promise<Pick<OpenEventType, "isHost" | "isManager" | "canBook"> & { sees: boolean }> {
+  all: readonly KnownEventType[],
+  seen: ReadonlySet<string>
+): Promise<EventTypeStanding[]> {
   const { actor, request, config, subjects } = engine
-  const isHost = hosts.some(({ userId }) => userId === actor?.userId) && (await memberOf(row.orgId))
-  const isManager =
-    isSeen &&
-    (await canManage(
-      engine,
-      { eventType: record },
-      hosts.map(({ userId }) => userId)
-    ))
   const { canBook, canBookWhenShared } = config.options
-  if (isHost || isManager || (isSeen && (!canBook || (await canBook({ actor, eventType: record })) === true))) {
-    return { isHost, isManager, canBook: true, sees: true }
+  const memberOf = membershipOf(engine)
+  const byRules = await Promise.all(
+    all.map(async ({ row, hosts, record }): Promise<EventTypeStanding> => {
+      const isSeen = seen.has(row.id)
+      const userIds = hosts.map(({ userId }) => userId)
+      const isHost = userIds.includes(actor?.userId ?? "") && (await memberOf(row.orgId))
+      const isManager = isSeen && (await canManage(engine, { eventType: record }, userIds))
+      const isAllowed = isSeen && (!canBook || (await canBook({ actor, eventType: record })) === true)
+      return { isHost, isManager, canBook: isHost || isManager || isAllowed, sees: isSeen || isHost }
+    })
+  )
+  // A link lets someone see it, and only the app's own rule lets them book with one. All links are looked up at once.
+  const others = byRules.flatMap((standing, index) =>
+    standing.canBook || (standing.sees && !canBookWhenShared) ? [] : [{ standing, record: all[index]!.record }]
+  )
+  if (!request || others.length === 0) {
+    return byRules
   }
-  // A link lets someone see it, and only the app's own rule lets them book with one.
-  const { shares } = request ? await subjects.getVisitor(refOf(row), { actor, request }) : { shares: [] }
-  const allowed = canBookWhenShared
-    ? await Promise.all(shares.map(async (share) => canBookWhenShared({ actor, share, eventType: record })))
-    : []
-  return { isHost, isManager, canBook: allowed.includes(true), sees: isSeen || shares.length > 0 }
+  const visitors = await subjects.getVisitors(others.map(({ record }) => ({ ...refOf(record), actor, request })))
+  await Promise.all(
+    others.map(async ({ standing, record }, index) => {
+      const { shares } = visitors[index]!
+      const allowed = canBookWhenShared
+        ? await Promise.all(shares.map(async (share) => canBookWhenShared({ actor, share, eventType: record })))
+        : []
+      Object.assign(standing, { canBook: allowed.includes(true), sees: standing.sees || shares.length > 0 })
+    })
+  )
+  return byRules
 }
 
 /** The caller's organizations, each asked about once. */
@@ -153,6 +169,27 @@ function membershipOf(engine: Engine): (orgId: string) => Promise<boolean> {
   }
 }
 
+/** Reads who hosts some event types and what those use. The answer puts them together with their rows. */
+async function readParts(
+  engine: Engine,
+  ids: readonly string[]
+): Promise<(rows: readonly EventTypeRow[]) => Promise<KnownEventType[]>> {
+  const [allHosts, resourceIdsOf] = await Promise.all([
+    readHosts(engine, ids),
+    readResourceIds(engine.db, "eventType", ids)
+  ])
+  return async (rows) => {
+    const directory = await readDirectory(
+      engine,
+      allHosts.map(({ userId }) => userId)
+    )
+    return rows.map((row) => {
+      const hosts = allHosts.filter(({ eventTypeId }) => eventTypeId === row.id)
+      return { row, hosts, record: toEventType(row, { hosts, resourceIds: resourceIdsOf(row.id) }, directory) }
+    })
+  }
+}
+
 /** Opens event types for whoever can see them, in the order they're asked for. */
 export async function openEventTypes(
   engine: Engine,
@@ -165,29 +202,14 @@ export async function openEventTypes(
   if (isForChange) {
     await finding
   }
-  const [found, allHosts, resourceIdsOf] = await Promise.all([
-    finding,
-    readHosts(engine, ids),
-    readResourceIds(engine.db, "eventType", ids)
-  ])
+  const [found, withParts] = await Promise.all([finding, readParts(engine, ids)])
   const rows = ids.map((id) => found.find((row) => row.id === id) ?? notFound("event type"))
-  const [seen, directory] = await Promise.all([
-    seenEventTypes(engine, rows),
-    readDirectory(
-      engine,
-      allHosts.map(({ userId }) => userId)
-    )
-  ])
-  const memberOf = membershipOf(engine)
-  return Promise.all(
-    rows.map(async (row) => {
-      const hosts = allHosts.filter(({ eventTypeId }) => eventTypeId === row.id)
-      const record = toEventType(row, { hosts, resourceIds: resourceIdsOf(row.id) }, directory)
-      const opened = { row, hosts, record }
-      const { sees, ...standing } = await standingOf(engine, opened, { isSeen: seen.has(row.id), memberOf })
-      return sees ? { ...opened, ...standing } : notFound("event type")
-    })
-  )
+  const [seen, known] = await Promise.all([seenEventTypes(engine, rows), withParts(rows)])
+  const standings = await standingsOf(engine, known, seen)
+  return known.map((opened, index) => {
+    const { sees, ...standing } = standings[index]!
+    return sees ? { ...opened, ...standing } : notFound("event type")
+  })
 }
 
 export async function openEventType(
@@ -218,19 +240,29 @@ function show({ record, ...standing }: Pick<OpenEventType, "record" | "isHost" |
       }
 }
 
-/** Whether booking is open now. Hosts and managers aren't held to its sign-up time. */
-export function isOpenNow(
+/** Why it can't be booked now, or `null` when it can. Hosts and managers aren't held to its sign-up time. */
+export function whyNotOpenNow(
   { row, ...standing }: Pick<OpenEventType, "row" | "isHost" | "isManager">,
   now: Date
-): boolean {
-  const { isPaused, opensAt, closesAt } = row.settings
-  return (
-    !isPaused &&
-    row.archivedAt === null &&
-    (isStaffOf(standing) ||
-      ((opensAt === null || Date.parse(opensAt) <= now.getTime()) &&
-        (closesAt === null || Date.parse(closesAt) > now.getTime())))
-  )
+): BookRefusal | null {
+  if (row.archivedAt !== null) {
+    return archived
+  }
+  if (row.settings.isPaused) {
+    return paused
+  }
+  return isStaffOf(standing) ? null : whyNotOpen(row.settings, now)
+}
+
+/** Refuses a time that has passed, and any time while an event type can't be booked. */
+export function requireOpen(opened: OpenEventType, startTime: Date, now: Date): void {
+  const refusal = whyNotOpenNow(opened, now)
+  if (refusal) {
+    refuse(refusal)
+  }
+  if (startTime <= now) {
+    refuse({ code: "CLOSED", message: "That time has passed." })
+  }
 }
 
 type ShownEventType = { eventType: EventType; viewer: Viewer }
@@ -241,7 +273,7 @@ function toShown(engine: Engine, opened: OpenEventType): ShownEventType {
     viewer: {
       bookingId: null,
       role: opened.isHost ? "host" : null,
-      canBook: opened.canBook && isOpenNow(opened, engine.now),
+      ...toBookRights(whyNotOpenNow(opened, engine.now), { isAllowed: opened.canBook, isIn: false }),
       canJoinWaitlist: false,
       canManage: opened.isManager,
       canReschedule: false,
@@ -287,11 +319,18 @@ async function canCreateIn(engine: Engine, orgId: string): Promise<boolean> {
   return canManage(engine, { eventType }, [actor.userId])
 }
 
+export type EventTypePage = {
+  eventTypes: (EventType & { viewer: Viewer })[]
+  /** Whether the caller can make one that they host themselves. */
+  canCreate: boolean
+  cursor: string | null
+}
+
 export async function listEventTypes(
   config: Config,
   context: Context,
   { orgId, isArchived = false, cursor, limit }: Parsed<"listEventTypes">
-): Promise<{ eventTypes: EventType[]; canCreate: boolean; cursor: string | null }> {
+): Promise<EventTypePage> {
   const engine = engineOf(config, context)
   const org = orgId ?? orgOf(engine.actor)
   const after = cursor === undefined ? undefined : decodeCursor(cursor)
@@ -313,24 +352,12 @@ export async function listEventTypes(
   const [rows, canCreate] = await Promise.all([readRows(), canCreateIn(engine, org)])
   const { page, cursor: next } = toPage(rows, limit, ({ createdAt }) => createdAt)
   const ids = page.map(({ id }) => id)
-  const [allHosts, resourceIdsOf] = await Promise.all([
-    readHosts(engine, ids),
-    readResourceIds(engine.db, "eventType", ids)
-  ])
-  const directory = await readDirectory(
-    engine,
-    allHosts.map(({ userId }) => userId)
-  )
-  const memberOf = membershipOf(engine)
-  const eventTypes = await Promise.all(
-    page.map(async (row) => {
-      const hosts = allHosts.filter(({ eventTypeId }) => eventTypeId === row.id)
-      const userIds = hosts.map(({ userId }) => userId)
-      const record = toEventType(row, { hosts, resourceIds: resourceIdsOf(row.id) }, directory)
-      const isHost = userIds.includes(engine.actor?.userId ?? "") && (await memberOf(row.orgId))
-      return show({ record, isHost, isManager: isHost || (await canManage(engine, { eventType: record }, userIds)) })
-    })
-  )
+  const known = await (await readParts(engine, ids))(page)
+  const standings = await standingsOf(engine, known, new Set(ids))
+  const eventTypes = known.map((opened, index) => {
+    const { eventType, viewer } = toShown(engine, { ...opened, ...standings[index]! })
+    return { ...eventType, viewer }
+  })
   return { eventTypes, canCreate, cursor: next }
 }
 

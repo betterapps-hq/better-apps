@@ -7,7 +7,7 @@ import { engineOf, requireActor, type Context, type Engine } from "./engine.js"
 import { forbid } from "./errors.js"
 import type { Parsed } from "./inputs.js"
 import { classOf, freeOf, isPartOfIt, type BookedEvent, type Crowd, type LoadedSeries } from "./load.js"
-import { full, refuse, type Refusal } from "./notice.js"
+import { cancelledClass, full, refuse, type Refusal } from "./notice.js"
 import type { BookingStatus } from "./records.js"
 import { givePlaces, giveMember } from "./waitlist.js"
 import { isOnWaitlist } from "./waitlistTime.js"
@@ -39,7 +39,7 @@ function whyNotPromote({ status, ranOut, crowd }: Waiting): Refusal | null {
 function promoteInClass(draft: Draft, opened: OpenBooking, loaded: LoadedSeries): void {
   const { booking, events, directory } = opened
   if (loaded.series.status === "cancelled" && isPartOfIt(booking)) {
-    refuse({ code: "CONFLICT", message: "This class was cancelled." })
+    refuse(cancelledClass)
   }
   if (booking.status === "confirmed") {
     return

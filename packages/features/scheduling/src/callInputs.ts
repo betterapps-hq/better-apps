@@ -427,6 +427,8 @@ type ListInput<Data extends MaybeSchema> = PageInput & {
   data?: DataFilter<Data> | undefined
   hostId?: OneOrMore<string> | undefined
   eventTypeId?: OneOrMore<string> | undefined
+  /** Only what's booked from an event type, or with `false` only what a host made. */
+  hasEventType?: boolean | undefined
   /** The class it's a date of. */
   seriesId?: OneOrMore<string> | undefined
   /** What it uses, such as a room. */
@@ -434,6 +436,10 @@ type ListInput<Data extends MaybeSchema> = PageInput & {
   /** What the caller hosts or attends. */
   mine?: boolean | undefined
   updatedAfter?: When | undefined
+  /**
+   * Whose to look through. Without it, it's the organization of the series, event, event type or resource that's named,
+   * and otherwise the caller's.
+   */
   orgId?: string | undefined
   sort?: "startTime" | undefined
   /** `desc` for the latest first. */

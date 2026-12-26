@@ -1,4 +1,5 @@
-// Whether a booking can still be moved or cancelled. The same answer is behind a button and the call it makes.
+// Whether something can be booked, and whether a booking can still be moved or cancelled. The same answer is behind a
+// button and the call it makes.
 import { refuseInput, SchedulingError, type SchedulingErrorCode } from "./errors.js"
 import {
   freeOf,
@@ -14,11 +15,14 @@ import {
   type LoadedEvent
 } from "./load.js"
 import { minute } from "./localTime.js"
-import type { Waitlist } from "./records.js"
+import type { CannotBookReason, Viewer, Waitlist } from "./records.js"
 import type { BookingRow, EventRow, SeriesRow } from "./schema.js"
 import { isOnWaitlist, isWaitlistClosed, waitlistCloses } from "./waitlistTime.js"
 
 export type Refusal = { code: SchedulingErrorCode; message: string }
+
+/** Why someone can't book something, as a call says it and as a page can. */
+export type BookRefusal = Refusal & { reason: CannotBookReason }
 
 /** Something with a start and its settings: an event, or the last date of a series. */
 type Starting = { event: Pick<EventRow, "startTime" | "settings"> }
@@ -29,7 +33,9 @@ export type Asking = {
   isStaff: boolean
 }
 
-export const full: Refusal = { code: "FULL", message: "This is full." }
+export const full: BookRefusal = { code: "FULL", reason: "full", message: "This is full." }
+
+const closed = (reason: CannotBookReason, message: string): BookRefusal => ({ code: "CLOSED", reason, message })
 
 export function refuse({ code, message }: Refusal): never {
   throw new SchedulingError(code, message)
@@ -51,20 +57,84 @@ export const isWaitingForTime = ({ event, hosts }: Pick<BookedEvent, "event" | "
 export const isStillOpen = (loaded: BookedEvent): boolean =>
   isPartOfIt(loaded.place) || (loaded.place.status === "declined" && isWaitingForTime(loaded))
 
-/** Why it's not the time to sign up, or `null` when it is. */
-export function whyNotSignUp(starting: Starting, now: Date): Refusal | null {
-  const { opensAt, closesAt, minimumBookingNotice } = starting.event.settings
+export const notAllowed: BookRefusal = { code: "FORBIDDEN", reason: "notAllowed", message: "You can't book this." }
+
+export const wholeOnly: BookRefusal = {
+  code: "CONFLICT",
+  reason: "bookedAsWhole",
+  message: "This class is booked as a whole. Book it with its `seriesId`."
+}
+
+const cancelledEvent: BookRefusal = {
+  code: "CONFLICT",
+  reason: "cancelled",
+  message: "This event was cancelled."
+}
+
+export const cancelledClass: BookRefusal = {
+  code: "CONFLICT",
+  reason: "cancelled",
+  message: "This class was cancelled."
+}
+
+export const noDatesLeft = closed("ended", "There are no dates left to book.")
+
+export const archived = closed("archived", "This can't be booked any more.")
+
+export const paused = closed("paused", "This can't be booked at the moment.")
+
+type Bookable = {
+  /** Whether the app's rules let them book it. */
+  isAllowed: boolean
+  /** Whether they have a place, asked for one, or wait for one. */
+  isIn: boolean
+  /** Whether it's a date that's only booked together with the others. */
+  isWholeOnly?: boolean
+}
+
+/**
+ * What a page says about booking something, by why the time or the seats are in the way. What stays as it is comes
+ * first: nobody has to wait for a seat in something they can't book anyway.
+ */
+export function toBookRights(
+  refusal: BookRefusal | null,
+  { isAllowed, isIn, isWholeOnly = false }: Bookable
+): Pick<Viewer, "canBook" | "cannotBookReason"> {
+  const reasons = [
+    ...(refusal?.reason === "cancelled" ? [refusal.reason] : []),
+    ...(isIn ? (["alreadyBooked"] as const) : []),
+    ...(isWholeOnly ? [wholeOnly.reason] : []),
+    ...(isAllowed ? [] : [notAllowed.reason]),
+    ...(refusal ? [refusal.reason] : [])
+  ]
+  return { canBook: reasons.length === 0, cannotBookReason: reasons[0] ?? null }
+}
+
+/** The same for a booking, which has nothing to book. */
+export const nothingToBook = { canBook: false, cannotBookReason: null, canJoinWaitlist: false } as const
+
+/** Why it's before or after the time that sign-up is open, or `null` when it's in between. */
+export function whyNotOpen(
+  { opensAt, closesAt }: Pick<EventRow["settings"], "opensAt" | "closesAt">,
+  now: Date
+): BookRefusal | null {
   const time = now.getTime()
-  const closed = (message: string): Refusal => ({ code: "CLOSED", message })
-  if (hasStarted(starting, now)) {
-    return closed("This has already started.")
-  }
   if (opensAt !== null && time < Date.parse(opensAt)) {
-    return closed("Sign-up hasn't opened yet.")
+    return closed("notOpenYet", "Sign-up hasn't opened yet.")
   }
-  return (closesAt !== null && time >= Date.parse(closesAt)) || isTooLate(starting, minimumBookingNotice, now)
-    ? closed("Sign-up has closed.")
-    : null
+  return closesAt !== null && time >= Date.parse(closesAt) ? closed("closed", "Sign-up has closed.") : null
+}
+
+/** Why it's not the time to sign up, or `null` when it is. */
+export function whyNotSignUp(starting: Starting, now: Date): BookRefusal | null {
+  const { settings } = starting.event
+  if (hasStarted(starting, now)) {
+    return closed("started", "This has already started.")
+  }
+  return (
+    whyNotOpen(settings, now) ??
+    (isTooLate(starting, settings.minimumBookingNotice, now) ? closed("closed", "Sign-up has closed.") : null)
+  )
 }
 
 /** Why nobody can wait for something that's full, or `null` when someone can. `closes` is when its waitlist does. */
@@ -86,9 +156,9 @@ export function whyNotWait(
  * Why nobody can be added to an event, or `null` when someone can. Hosts and managers can add someone at any time, also
  * once it has started.
  */
-export function whyNotJoin(loaded: LoadedEvent, { now, isStaff }: Asking): Refusal | null {
+export function whyNotJoin(loaded: LoadedEvent, { now, isStaff }: Asking): BookRefusal | null {
   if (loaded.event.status === "cancelled") {
-    return { code: "CONFLICT", message: "This event was cancelled." }
+    return cancelledEvent
   }
   const refusal = isStaff ? null : whyNotSignUp(loaded, now)
   return refusal ?? (seatsLeft(loaded) === 0 ? full : null)
@@ -105,13 +175,25 @@ export function whyNotCome(
   { event, crowd }: LoadedEvent,
   now: Date,
   { isByStaff, allowConflicts = false }: LettingIn
-): Refusal | null {
+): BookRefusal | null {
+  if (event.status === "cancelled") {
+    return cancelledEvent
+  }
   if (!isByStaff && hasStarted({ event }, now)) {
-    return { code: "CLOSED", message: "This has already started." }
+    return closed("started", "This has already started.")
   }
   const seats = allowConflicts ? freeOf(crowd, crowd.most) : seatsIn(crowd, event.settings.capacity ?? crowd.most)
   return seats === 0 ? full : null
 }
+
+/**
+ * Why someone can't get a place by booking an event, or `null` when they can. Someone who was invited books it too, to
+ * say yes. A page and the call both go by this.
+ */
+export const whyNotEnter = (loaded: LoadedEvent, now: Date, entering: LettingIn): BookRefusal | null =>
+  loaded.place?.status === "invited"
+    ? whyNotCome(loaded, now, entering)
+    : whyNotJoin(loaded, { now, isStaff: entering.isByStaff })
 
 /** How someone signs up. */
 export type Entering = LettingIn & {
@@ -143,11 +225,8 @@ export function entryWith(
 
 /** What happens when someone signs up for an event, or says yes to an invitation by that. */
 export function entryTo(loaded: LoadedEvent, now: Date, entering: Entering): Entry {
-  const { crowd, event, place } = loaded
-  const refusal =
-    place?.status === "invited"
-      ? whyNotCome(loaded, now, entering)
-      : whyNotJoin(loaded, { now, isStaff: entering.isByStaff })
+  const { crowd, event } = loaded
+  const refusal = whyNotEnter(loaded, now, entering)
   return entryWith(refusal, { crowd, closes: waitlistCloses(loaded), waitlist: event.settings.waitlist }, now, entering)
 }
 
@@ -188,13 +267,13 @@ export type WholeClass = {
  * Why nobody can be added to a class that's booked as a whole, or `null` when someone can. Once it's under way, only a
  * later `closesAt` keeps it open, and hosts and managers can add someone while there's a date left.
  */
-export function whyNotJoinClass({ series, crowd, next }: WholeClass, { now, isStaff }: Asking): Refusal | null {
+export function whyNotJoinClass({ series, crowd, next }: WholeClass, { now, isStaff }: Asking): BookRefusal | null {
   const { settings, status, firstStartTime } = series
   if (status === "cancelled") {
-    return { code: "CONFLICT", message: "This class was cancelled." }
+    return cancelledClass
   }
   if (next === null) {
-    return { code: "CLOSED", message: "There are no dates left to book." }
+    return noDatesLeft
   }
   const starting = { event: { startTime: settings.closesAt === null ? firstStartTime : next, settings } }
   const refusal = isStaff ? null : whyNotSignUp(starting, now)

@@ -22,7 +22,7 @@ import {
 } from "./load.js"
 import { makeChange } from "./makeChange.js"
 import { aboutConfirmed, aboutWaiting, statusBefore } from "./messages.js"
-import { entryTo, refuse, whyNotCome, type Entering, type Entry } from "./notice.js"
+import { entryTo, refuse, whyNotCome, wholeOnly, type Entering, type Entry } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { comeIn, hostIds, setPlace } from "./places.js"
 import type { Overlap } from "./records.js"
@@ -157,7 +157,7 @@ export async function joinEvent(
   const isByStaff = isStaff(opened.standing)
   requireBooking(engine, opened)
   if (isInWhole(opened.loaded)) {
-    throw new SchedulingError("CONFLICT", "This class is booked as a whole. Book it with its `seriesId`.")
+    refuse(wholeOnly)
   }
   requireStaff(isByStaff || !isForPerson, "Only a host or manager can book for someone else.")
   requireStaff(isByStaff || !asked.allowConflicts, "Only a host or manager can add someone when it's full.")

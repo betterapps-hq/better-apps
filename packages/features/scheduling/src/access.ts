@@ -37,13 +37,12 @@ import {
 } from "./load.js"
 import {
   isStillOpen,
-  whyNotCome,
-  whyNotJoin,
+  nothingToBook,
+  toBookRights,
+  whyNotEnter,
   whyNotLeave,
   whyNotReschedule,
-  whyNotWait,
-  type Asking,
-  type Refusal
+  whyNotWait
 } from "./notice.js"
 import { pagesOf } from "./pagesOf.js"
 import type { Booking, BookingEvent, EndedBy, Host, ScheduledEvent, Viewer } from "./records.js"
@@ -471,30 +470,24 @@ export function roleOf({ isHost, isBooker }: Pick<Standing, "isHost" | "isBooker
   return isBooker ? "attendee" : null
 }
 
-/** Why someone can't book an event they can see. With an invitation they get their place by booking too. */
-function whyNotBook(loaded: LoadedEvent, own: BookedEvent | null, asking: Asking): Refusal | null {
-  if (own === null || loaded.event.status === "cancelled") {
-    return whyNotJoin(loaded, asking)
-  }
-  return own.place.status === "invited"
-    ? whyNotCome(loaded, asking.now, { isByStaff: asking.isStaff })
-    : { code: "CONFLICT", message: "They have a place already." }
-}
-
 export function eventViewer(engine: Engine, { loaded, standing, canBook }: OpenEvent): Viewer {
   const { event, crowd } = loaded
   const asking = { now: engine.now, isStaff: isStaff(standing) }
   const own = standing.isBooker && isBooked(loaded) && isStillOpen(loaded) ? loaded : null
   const { canReschedule, canCancel } = own ? toRights(own, asking) : { canReschedule: false, canCancel: false }
-  const isBookable = canBook && !isInWhole(loaded)
-  const refusal = whyNotBook(loaded, own, asking)
+  const rights = toBookRights(whyNotEnter(loaded, engine.now, { isByStaff: asking.isStaff }), {
+    isAllowed: canBook,
+    // With an invitation they get their place by booking too.
+    isIn: own !== null && own.place.status !== "invited",
+    isWholeOnly: isInWhole(loaded)
+  })
   const waiting = { crowd, closes: waitlistCloses(loaded) }
   return {
     bookingId: own?.booking.id ?? null,
     role: roleOf({ isHost: standing.isHost, isBooker: own !== null }),
-    canBook: isBookable && refusal === null,
+    ...rights,
     canJoinWaitlist:
-      isBookable && refusal?.code === "FULL" && whyNotWait(event.settings.waitlist, waiting, engine.now) === null,
+      rights.cannotBookReason === "full" && whyNotWait(event.settings.waitlist, waiting, engine.now) === null,
     canManage: isStaff(standing),
     canReschedule,
     canCancel,
@@ -572,8 +565,7 @@ function memberViewer(engine: Engine, { booking, events }: LoadedBooking, standi
   return {
     bookingId: isBooker ? booking.id : null,
     role: roleOf({ isHost, isBooker }),
-    canBook: false,
-    canJoinWaitlist: false,
+    ...nothingToBook,
     canManage: isStaffHere,
     canReschedule: false,
     canCancel: canCancel && (isBooker || isStaffHere),
@@ -602,8 +594,7 @@ export function showBooking(
     viewer: {
       bookingId: isBooker ? booking.id : null,
       role: roleOf({ isHost: has(({ isHost }) => isHost), isBooker }),
-      canBook: false,
-      canJoinWaitlist: false,
+      ...nothingToBook,
       canManage: has(isStaff),
       canReschedule: events.some(({ canReschedule }) => canReschedule),
       canCancel: events.some(({ canCancel }) => canCancel),

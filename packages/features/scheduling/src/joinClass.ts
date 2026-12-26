@@ -4,7 +4,7 @@ import { stepAgain } from "./answerStep.js"
 import type { NewBooking } from "./booker.js"
 import { changeBooking, changePlace, claim, logSeries, send, type Draft } from "./change.js"
 import { isPresent, requireActor } from "./engine.js"
-import { forbid, notFound } from "./errors.js"
+import { notFound } from "./errors.js"
 import {
   isBooked,
   loadBooking,
@@ -19,7 +19,16 @@ import {
 } from "./load.js"
 import { aboutConfirmed, aboutWaiting } from "./messages.js"
 import { addBooking } from "./newEvent.js"
-import { entryWith, refuse, whyNotJoinClass, type Entering, type Entry } from "./notice.js"
+import {
+  cancelledClass,
+  entryWith,
+  full,
+  notAllowed,
+  refuse,
+  whyNotJoinClass,
+  type Entering,
+  type Entry
+} from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { hostIds } from "./places.js"
 import { bookingModel } from "./schema.js"
@@ -76,7 +85,7 @@ async function joinAgain(
   const said = { answer: "yes", comment: null, answeredAt: now } as const
   if (stepAgain(booking, entering) === "take") {
     if (booking.status === "waitlisted" && loaded.crowd && loaded.crowd.taken >= loaded.crowd.most) {
-      refuse({ code: "FULL", message: "This is full." })
+      refuse(full)
     }
     giveMember(draft, loaded, known, directory, { isAgreed: entering.isForPerson || entering.allowConflicts, said })
     return
@@ -125,12 +134,12 @@ export async function joinClass(draft: Draft, { opened, wanted, readOwn, enterin
     if (!engine.trusted) {
       requireActor(engine)
     }
-    forbid("You can't book this.")
+    refuse(notAllowed)
   }
   const directory = await readDirectory(engine, [...loaded.hostIds, ...dates.flatMap(hostIds)])
   if (known) {
     if (series.status === "cancelled") {
-      refuse({ code: "CONFLICT", message: "This class was cancelled." })
+      refuse(cancelledClass)
     }
     if (additionalFields) {
       changeBooking(draft, known.booking, { additionalFields })

@@ -275,6 +275,10 @@ export type SchedulingHooks<App = BetterApp> = {
       /** Whether the caller can make one that they host. */
       canCreate: boolean
       create(input: InputOf<App, "createEventType">): Written<App, "createEventType">
+      update(
+        eventType: Listed,
+        input: Omit<InputOf<App, "updateEventType">, "eventTypeId">
+      ): Written<App, "updateEventType">
     }
   /** Someone's schedules, or the caller's own. */
   useSchedules(userId?: string | null): ReadResult &
@@ -308,6 +312,7 @@ const nobody: ShownViewer = {
   role: null,
   isHost: false,
   canBook: false,
+  cannotBookReason: null,
   canJoinWaitlist: false,
   canManage: false,
   canReschedule: false,
@@ -780,15 +785,16 @@ function useEventType(eventTypeId: string | null) {
 
 function useEventTypes(filter: ReadInput<BetterApp, "listEventTypes"> | null = {}) {
   const { scheduling, about, data, result } = usePages("listEventTypes", filter)
-  const { write, writes } = useWrites(scheduling, about, ["createEventType"])
-  const create = useCallback(async (input: unknown) => write("createEventType", input), [write])
-  return {
-    eventTypes: data?.eventTypes ?? none,
-    canCreate: data?.canCreate ?? false,
-    ...result,
-    create,
-    ...writes
-  }
+  const eventTypes = data?.eventTypes ?? none
+  const { write, writes } = useWrites(scheduling, about, ["createEventType", ...eventTypes.map(({ id }) => id)])
+  const calls = useMemo(
+    () => ({
+      create: async (input: unknown) => write("createEventType", input),
+      update: async ({ id }: Listed, input: AnyInput) => write("updateEventType", { eventTypeId: id, ...input })
+    }),
+    [write]
+  )
+  return { eventTypes, canCreate: data?.canCreate ?? false, ...result, ...calls, ...writes }
 }
 
 function useSchedules(userId?: string | null) {

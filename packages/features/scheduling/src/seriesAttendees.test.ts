@@ -114,6 +114,28 @@ describe("listSeriesAttendees", () => {
     await checkEverything(test)
   })
 
+  it("shows a host what each of them filled in, for the whole series and on a date", async () => {
+    const additionalFields = z.object({ level: z.string() })
+    const test = setup({ additionalFields })
+    const maya = test.as("maya")
+    const seriesId = (await test.api.createEvent(course, maya)).seriesId!
+    const [first] = (await test.api.listEvents({ seriesId }, maya)).events
+    const eventId = first!.id
+    await test.api.book({ seriesId, ...typed("Bo"), additionalFields: { level: "beginner" } }, guest)
+    laterOn()
+    await test.api.inviteToSeries({ seriesId, people: [{ userId: "theo" }] }, maya)
+    const levels = ({ attendees }: { attendees: { additionalFields: { level: string } | null }[] }) =>
+      attendees.map((attendee) => attendee.additionalFields?.level ?? null)
+    expect(levels(await test.api.listSeriesAttendees({ seriesId }, maya))).toEqual(["beginner", null])
+    expect(levels(await test.api.listAttendees({ eventId }, maya))).toEqual(["beginner", null])
+    vi.setSystemTime(at("2027-01-11T19:00"))
+    const { attendees } = await test.api.listAttendees({ eventId }, maya)
+    const people = [{ bookingId: attendees[0]!.bookingId!, attended: true }]
+    expect(levels(await test.api.markAttendance({ eventId, attendees: people }, maya))).toEqual(["beginner"])
+    const [marked] = await test.sent("attendance.marked")
+    expect(marked!.data).toMatchObject({ attendees: [{ additionalFields: { level: "beginner" } }] })
+  })
+
   it("comes a page at a time", async () => {
     const { join, list } = await open()
     for (const name of ["Ann", "Bo", "Cem", "Dee", "Eli"]) {

@@ -346,6 +346,7 @@ describe("who sees a class", () => {
       bookingId: null,
       role: null,
       canBook: true,
+      cannotBookReason: null,
       canManage: false,
       canReschedule: false,
       canCancel: false,

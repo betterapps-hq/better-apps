@@ -354,13 +354,14 @@ export function toBooking(loaded: LoadedBooking, directory: Directory): Booking 
   }
 }
 
-const toPerson = ({ id, name, userId, email, timeZone, isInvited }: BookingRow) => ({
+const toPerson = ({ id, name, userId, email, timeZone, isInvited, additionalFields }: BookingRow) => ({
   name,
   bookingId: id,
   userId,
   email,
   timeZone,
-  isInvited
+  isInvited,
+  additionalFields
 })
 
 /** What someone said about a date. */

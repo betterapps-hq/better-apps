@@ -9,7 +9,7 @@ import type { Parsed } from "./inputs.js"
 import { asHosts, readNamed, requireRoomFor } from "./invite.js"
 import { loadAround, readDirectory, type LoadedEvent, type LoadedSeries } from "./load.js"
 import { addBooking } from "./newEvent.js"
-import { refuse, whyNotJoin } from "./notice.js"
+import { noDatesLeft, refuse, whyNotJoin } from "./notice.js"
 import { addPlace, holdHosts, hostIds } from "./places.js"
 import type { Booking } from "./records.js"
 import { isOn, openAndChange, readReached } from "./seriesDates.js"
@@ -81,7 +81,7 @@ async function addToDates(draft: Draft, loaded: LoadedSeries, people: readonly N
   const { dates } = await readReached(engine, series, undefined)
   const open = dates.filter(isOn)
   if (open.length === 0) {
-    refuse({ code: "CLOSED", message: "There are no dates left to book." })
+    refuse(noDatesLeft)
   }
   requireRoomFor(engine, people, open, "add")
   const named = await readNamed(engine, people, series.orgId, "name")
