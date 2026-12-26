@@ -5,7 +5,7 @@ happened. Every action, server call and timer of the ten features was followed i
 sends. This page has what came out. All of it is part of the [build](spec.md#build-order). Nothing of it is built yet,
 and this page goes away once it is.
 
-Reactions, anchors, mentions and presence need nothing. No feature declares an event that it never sends.
+Reactions, anchors, mentions and presence need nothing here. No feature declares an event that it never sends.
 
 ## Wrong today
 
@@ -37,6 +37,30 @@ Reactions, anchors, mentions and presence need nothing. No feature declares an e
 
 Each name and field is like one that's already there: `changed` as in scheduling, `note` as in `response.recorded`,
 `validUntil` as in `run.extended`.
+
+## An example of each
+
+Every event that can leave gets one [example](spec.md#sending-a-test), next to where it's declared. That's about 70
+short ones:
+
+```ts
+"comment.created": defineEvent<CommentEventData>({
+  getOrgId: ({ orgId }) => orgId,
+  isRestricted: ({ thread }) => thread.visibility !== "default",
+  example: {
+    subjectType: "task",
+    subjectId: "task_example",
+    orgId: "org_example",
+    thread: exampleThread,
+    comment: exampleComment
+  }
+})
+```
+
+- **The ones of a feature share their records**, such as one comment and one thread. So an event is one line, and a new
+  field has to be added in one place.
+- **They're made up in a way that shows**: ids that end in `_example`, and addresses at `example.com`.
+- **A test in each feature** checks that every event with a `getOrgId` has one.
 
 ## Saved right after the change
 

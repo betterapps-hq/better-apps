@@ -18,11 +18,12 @@
   and [tests](../packages/features/scheduling/docs/testing.md)
 - [Attachments spec: files on records, uploads, downloads and cleanup](../packages/features/attachments/docs/spec.md)
 - [Uploading through attachments with UploadCN](../packages/integrations/uploadcn/README.md)
-- [Webhooks spec: sending an app's events to other systems, signed, retried and logged](../packages/features/webhooks/docs/spec.md),
+- [Webhooks spec: sending an app's events to other systems and taking in theirs, signed, retried and logged](../packages/features/webhooks/docs/spec.md),
   with its [calls](../packages/features/webhooks/docs/api.md), [hooks](../packages/features/webhooks/docs/hooks.md),
   [options](../packages/features/webhooks/docs/options.md), [tables](../packages/features/webhooks/docs/tables.md),
   [customers' queues](../packages/features/webhooks/docs/queues.md),
-  [receiving](../packages/features/webhooks/docs/receiving.md) and
+  [receiving](../packages/features/webhooks/docs/receiving.md),
+  [what a customer's receiver does](../packages/features/webhooks/docs/receivers.md) and
   [what the features' events need](../packages/features/webhooks/docs/events.md)
 - [Domains spec, with the one-time Cloudflare for SaaS setup](../packages/features/domains/docs/spec.md)
 - [Presence spec: who's on a record, cursors, selected text, typing and custom values](../packages/features/presence/docs/spec.md)

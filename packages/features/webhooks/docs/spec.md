@@ -5,18 +5,21 @@ is approved, it sends a signed request to every address that asked for it, tries
 keeps a log of what was sent and what came back. A customer who prefers a queue can have the events put in their own
 queue instead.
 
+It also takes in what other systems send: it checks who sent it, saves it, and runs the app's code until that works.
+
 **Status (2026-12-26):** a draft that waits for approval. Nothing of it is built, in core either. Five reviewers and a
-judge went through it, somebody new read all of it after that, and what they found is fixed here.
+judge went through the sending half, somebody new read all of it after that, and what they found is fixed here.
 
 | Page                      | Has                                                                   |
 | ------------------------- | --------------------------------------------------------------------- |
 | This one                  | What the feature does, its rules, security, load and the build order  |
+| [Receiving](receiving.md) | Webhooks that come in: from the app's own services and its customers' |
 | [Tables](tables.md)       | The diagram, each index and what a delete does                        |
 | [API](api.md)             | Every call, what it takes and what comes back                         |
 | [Hooks](hooks.md)         | The React hooks, examples and where the types come from               |
 | [Options](options.md)     | Everything an app can set                                             |
 | [Queues](queues.md)       | A customer's own queue, and what a new kind of queue needs            |
-| [Receiving](receiving.md) | What the other side has to do, which an app can show to its customers |
+| [Receivers](receivers.md) | What the other side has to do, which an app can show to its customers |
 | [Events](events.md)       | What the other features' events still need before they go outside     |
 
 ## In brief
@@ -30,9 +33,12 @@ judge went through it, somebody new read all of it after that, and what they fou
 - **A slow or broken receiver only holds up itself.**
 - **Every request is signed**, the way [Standard Webhooks](https://www.standardwebhooks.com) describes, so a receiver
   can check it with one function, in any language.
+- **What comes in is checked, saved and answered**, and only then handled. The app's own services and its customers'
+  systems can both send, and none of it is lost when the app's code fails.
 
 **Webhooks decides** who gets an event, when to try again, when to stop, and what counts as delivered. **The app
-decides** who may manage destinations, which events can be chosen, what's in them, and whom to tell when one breaks.
+decides** who may manage destinations, which events can be chosen, what's in them, whom to tell when one breaks, and
+what to do with what comes in.
 
 | Word              | Means                                                                                     |
 | ----------------- | ----------------------------------------------------------------------------------------- |
@@ -43,8 +49,10 @@ decides** who may manage destinations, which events can be chosen, what's in the
 | **Attempt**       | One try of a delivery, with what came back and how long it took                           |
 | **Secret**        | What the app signs an address's requests with. The receiver has it too, and nobody else   |
 | **Scheduled job** | The app's own job that calls `app.deliverEvents()` every minute. It makes the later tries |
+| **Source**        | A service or a kind of system that sends webhooks to the app, such as Stripe              |
+| **Connection**    | A customer's own system that sends to the app, with an address and a secret of its own    |
 
-## Three examples
+## Four examples
 
 ### A customer connects their own system
 
@@ -66,7 +74,8 @@ const app = createBetterApps({
 
 1. An admin at Acme opens the app's settings, enters `https://orders.acme.com/hooks` and picks `booking.confirmed` and
    `booking.cancelled`. The page shows a secret, once. The admin puts it in Acme's order system.
-2. They press "Send a test". The page shows "200, in 84 ms".
+2. They press "Send a test" and pick `booking.confirmed`. Their system gets a made-up booking, marked as a test. The
+   page shows "200, in 84 ms".
 3. A customer books. Acme's order system hears of it within a second.
 4. One night the order system is down. After an hour the app emails the admin, and each booking of that night waits. The
    system is back at 08:00. The next booking gets through within a quarter of an hour, and all that waited follow it.
@@ -94,6 +103,12 @@ const { destination, secret } = await app.api.webhooks.create({
   allOrgs: true
 })
 ```
+
+### The app listens to Stripe
+
+Stripe tells the app that an invoice is paid. The app gives webhooks the secret and the code to run, and Stripe the
+address. When that code fails, it runs again until it works, and somebody can see which ones wait. A customer can also
+connect a system of their own, such as their shop. [Receiving](receiving.md) has both.
 
 ## Setting it up
 
@@ -264,6 +279,7 @@ Webhook-Signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
   "timestamp": "2026-12-29T11:00:00.000Z",
   "orgId": "acme",
   "author": { "type": "user", "userId": "u_alex" },
+  "isTest": false,
   "data": { "booking": { "id": "b_81", "name": "Sam Rivera" }, "events": [], "people": [], "fromWaitlist": false }
 }
 ```
@@ -272,13 +288,14 @@ Webhook-Signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 - **`timestamp` is when it happened.** The `Webhook-Timestamp` is when this try was signed.
 - **`author` is who did it**, or `null` when nobody did, such as when a deadline passed. A receiver that writes back to
   the app can skip what it did itself, so two systems don't keep answering each other.
+- **`isTest` is `true` for a [test](#sending-a-test)**, whose data is made up.
 - **`data` is what the event holds for the app's own code**, with dates as text and without the fields that never leave.
   An app that promises its customers a shape of its own makes it in [`transform`](options.md#transform), so an update of
   a feature never changes what customers get.
 - **The receiver has to read this format.** Slack and Discord want one of their own and refuse this one. For those, send
   to Zapier or to your own code, and post the message from there.
 
-A receiver in JavaScript checks a request with one line, and [Receiving](receiving.md) has the rest:
+A receiver in JavaScript checks a request with one line, and [Receivers](receivers.md) has the rest:
 
 ```ts
 const event = await verifyWebhook(request, env.WEBHOOK_SECRET)
@@ -362,7 +379,7 @@ and the status and the first 1 KB of what came back, or why nothing did.
 
 - **"Send again" sends one delivery now**, whatever its status, and shows the result. It doesn't use up a try. When it
   works, the delivery is `delivered`.
-- **"Send a test" sends `webhook.test`** with empty data to one destination. It's tried once.
+- **"Send a test" sends one made-up event**, as [below](#sending-a-test). It's tried once.
 - **Both work whatever the destination's status is**, so someone can check their receiver before turning it on. When it
   arrives, a receiver that was down counts as back, and what waits is sent. A paused destination stays paused until
   somebody turns it on.
@@ -372,6 +389,38 @@ and the status and the first 1 KB of what came back, or why nothing did.
   more than what the destination gets.
 - **`retentionDays` sets how long it's kept.** An event goes with its deliveries and attempts, also when it's still
   waiting for a paused destination.
+
+### Sending a test
+
+A test shows whether a receiver answers, and whether it understands what it gets. So a customer picks an event, and gets
+one that looks like the real thing:
+
+```json
+{
+  "id": "0b8f6d0e-3c1a-4a57-8d0e-6a1c5b7f2e90",
+  "type": "booking.confirmed",
+  "timestamp": "2026-12-29T11:00:00.000Z",
+  "orgId": "acme",
+  "author": { "type": "user", "userId": "u_alex" },
+  "isTest": true,
+  "data": {
+    "booking": { "id": "booking_example", "name": "Sam Rivera" },
+    "events": [],
+    "people": [],
+    "fromWaitlist": false
+  }
+}
+```
+
+- **Each event that can leave the app has one example**, written next to the event in the feature. Its type checks it,
+  so an example can't fall behind when the event changes.
+- **It goes the same way as a real one**: without the fields that never leave, through `transform`, signed, and into the
+  log.
+- **`isTest` is `true`, in the signed part**, so a receiver can check the event and not send a made-up order. Real
+  events have `false`.
+- **Without a choice it's `webhook.test`**, with empty data. That's enough to see whether the address works.
+- **The examples are documentation too.** A page can show what an event looks like before anybody chooses it, with
+  [`getEventType`](api.md#the-calls).
 
 ## Queues
 
@@ -390,6 +439,9 @@ webhooks({ encryptionKey: env.WEBHOOKS_KEY, queues: [cloudflareQueues()] })
 - **The customer gives the app a token**, which is stored encrypted and never shown again.
 
 [Queues](queues.md) has what a customer fills in, what their token can do, and the way without a token.
+
+What comes in can go to a queue as well: to [one of the app's own](receiving.md#to-a-queue) with one line, or to a
+customer's as an event they choose.
 
 ## Security
 
@@ -441,8 +493,26 @@ could reach what only the server can, such as the cloud's metadata address, and 
   own events, and an app that writes those to its error reports writes the address there too.
 - **A queue's token is in no answer, no event, no log and no error.**
 
+### What comes in
+
+[Receiving](receiving.md#what-happens-to-a-request) has the steps. What keeps it safe:
+
+- **Nothing is saved or handled before its signature is checked**, over the bytes as they came, in constant time. An
+  empty secret never counts: the app doesn't start with one, and a connection without one refuses everything.
+- **Something recorded can't be sent again later**, when the sender signs the time. Stripe and Standard Webhooks do.
+  Whatever they sign, the same id isn't handled twice.
+- **A connection's organization comes from its address and its secret**, never from the payload. One customer's ids
+  can't get in the way of another's either.
+- **Its secret is encrypted like the others**, and no answer has it again.
+- **Whoever isn't signed gets little done.** Reading stops at 1 MB, nothing is saved, and a connection notes a refusal
+  once a minute at most.
+- **The app's own log is for the app's own people.** Nobody reads it until the app says who, with `canManageSources`,
+  since it has every customer's payments.
+- **An error from the app's code stays inside.** A customer reads only what the app wrote for them.
+
 ### What isn't covered
 
+- **What comes in has [limits of its own](receiving.md#what-isnt-covered)**, such as senders that don't sign the id.
 - **An app limits how often people can press "Send a test" and "Send again"**, as with other calls that make requests.
   Otherwise someone can use the app to bother an address that isn't theirs.
 - **Nobody checks that an address belongs to whoever enters it.** A receiver that doesn't know the secret ignores what
@@ -466,8 +536,13 @@ could reach what only the server can, such as the cloud's metadata address, and 
 | `secret.rotated`       | Someone made a new secret                                             | `destination`, `secretId` |
 | `secret.removed`       | Someone removed an old secret before its time                         | `destination`, `secretId` |
 | `delivery.failed`      | One event ran out of tries, or was too big for a queue                | `destination`, `delivery` |
+| `connection.created`   | Someone connected a system                                            | `connection`              |
+| `connection.updated`   | Someone changed its description, or added or removed a secret         | `connection`, `changed`   |
+| `connection.removed`   | Someone removed it                                                    | `connection`              |
+| `receivedEvent.failed` | The app's code didn't work for 3 days, or refused it                  | `receivedEvent`           |
 
-`changed` has the names of the fields. No event holds a secret or a token.
+`changed` has the names of the fields. No event holds a secret or a token. `receivedEvent.failed` has the payload, so an
+app that writes events to its error reports leaves that out.
 
 **Webhooks never sends its own events, so they can't loop.** They don't say which organization they're about, so they
 stay inside the app and no destination can choose them. A `delivery.failed` that's sent to a destination that fails
@@ -477,12 +552,15 @@ would otherwise make the next one.
 
 - **A destination** is gone from every page at once, with its secrets or token, and gets nothing more. Its log goes with
   it, a part at a time when it's long.
-- **An organization**: the app calls `removeOrganization({ orgId })` until it says `done`. Its destinations and their
-  logs go, and so do its events in the logs of destinations for all organizations.
-- **A person**: `removeUser({ userId })` takes their id off the destinations they added. The destinations stay, since
-  they belong to the organization. Events that name the person go after `retentionDays`, and one that waits for a paused
-  destination can still be sent until then. A customer's own copy is out of the app's reach. An app that has to tell
-  them sends an [event of its own](#an-apps-own-events), such as `person.removed`, since only the app knows that
+- **A connection** is gone at once too, with its secrets. Its address answers 404 from then on, and its log goes a part
+  at a time.
+- **An organization**: the app calls `removeOrganization({ orgId })` until it says `done`. Its destinations, connections
+  and their logs go, and so do its events in the logs of destinations for all organizations, and what the app's own
+  sources got for it.
+- **A person**: `removeUser({ userId })` takes their id off the destinations and connections they added. Those stay,
+  since they belong to the organization. Events that name the person go after `retentionDays`, and one that waits for a
+  paused destination can still be sent until then. A customer's own copy is out of the app's reach. An app that has to
+  tell them sends an [event of its own](#an-apps-own-events), such as `person.removed`, since only the app knows that
   somebody is removed everywhere.
 
 ## Load and failure
@@ -501,6 +579,9 @@ would otherwise make the next one.
 - **A job starts nothing new after 30 seconds**, so jobs don't pile up. What's left is for the next one.
 - **Something goes wrong in one destination's turn**, such as somebody removing it meanwhile. That goes to `onError`,
   and the job goes on with the others.
+- **Many webhooks at once from one sender.** Each costs one write before its answer and one after it, and the app's own
+  code. When that fails, the job makes the later tries, 5 at a time for each source, so one source never holds up
+  another. Two customers' connections of the same source do share those 5. Their first tries don't.
 
 | Platform           | Limit                                                | So                                                                                                                   |
 | ------------------ | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -510,7 +591,8 @@ would otherwise make the next one.
 | D1                 | One thing at a time, 100 values in a statement       | No write is long. Webhooks takes 8 statements for an event with 1 destination, and 26 with 10                        |
 | D1                 | 10 GB                                                | 1 million events of 1 KB take 2.2 to 3.4 GB. So 100,000 a day, kept for 30 days, nearly fill it                      |
 | PostgreSQL, MySQL  | Changes to the same row wait for each other          | A busy address's row is written to about twice a minute and a busy queue's a few times a second, not for every event |
-| All                | 2,000 old events are cleaned up in one run           | That's 2.9 million a day                                                                                             |
+| D1                 | 2 MB in a row                                        | A webhook that comes in is 1 MB at most, unless `maxBodySize` says otherwise                                         |
+| All                | 2,000 old events are cleaned up in one run           | That's 2.9 million a day, and as many that came in                                                                   |
 
 An app that comes near D1's limit keeps a shorter log with `retentionDays`.
 
@@ -523,7 +605,7 @@ An app that comes near D1's limit keeps a shorter log with `retentionDays`.
 
 ## What core needs
 
-Five changes, each for any feature and not only for this one:
+Six changes, each for any feature and not only for this one:
 
 1. **An event says which organization it's about**, whether it's restricted, and which fields stay inside. An event that
    doesn't say stays inside the app. An empty text counts as `null`, since that's how some features keep "no
@@ -574,6 +656,19 @@ Five changes, each for any feature and not only for this one:
    ones after it. An app whose emails fail would then send no webhooks either. The event is still kept and handed over
    again, so a handler skips the ids it has handled, as core's documentation already asks.
 
+6. **An event can have an `example`**, of the type of its data. `context.eventTypes` has it, without the fields that
+   stay inside. The features give one to each event that can leave. An app's own events can do without, and then there's
+   no test of them.
+
+   ```ts
+   const domainEvents = {
+     "domain.removed": defineEvent<{ domain: Domain; orgId: string | null }>({
+       getOrgId: ({ orgId }) => orgId,
+       example: { domain: exampleDomain, orgId: "org_example" }
+     })
+   }
+   ```
+
 Then each feature adds `getOrgId` to its [events](#which-events), and `isRestricted` where the table says so. Domains
 renames `primary.changed` to `domain.primary.changed`, since another system can't tell what "primary" means.
 [Events](events.md) has what else changes in the features.
@@ -601,6 +696,28 @@ every platform.
 
 - **GitHub** doesn't try again by itself. Whoever runs the receiver sends again by hand.
 - **Paused and disabled side by side** is what Hookdeck's own gateway has: one keeps events, the other ignores them.
+- **For what comes in**, the comparison is on [its own page](receiving.md#compared-with-others).
+
+**What Svix taught us.** It has done this for the longest, so everything it offers was held next to this spec:
+
+| Taken over                                          | Because                                                               |
+| --------------------------------------------------- | --------------------------------------------------------------------- |
+| An example of each event, and a test with it        | A customer tries out their code before the first real event           |
+| A page of all events and what they look like        | The same examples do it                                               |
+| Both secrets count for a day                        | Changing one takes no downtime                                        |
+| Sources with the check built in, for what comes in  | Every sender signs in its own way, and that's where mistakes are made |
+| What a sender repeats is handled again if it failed | A fix and "resend" at the sender work together                        |
+
+| Left out                                            | Because                                                                                               |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| A limit for each destination, in events a second    | A receiver that's too busy says so with `Retry-After`, and one that has much waiting gets 3 at a time |
+| Strict order for one destination                    | One event that's refused would hold up all after it                                                   |
+| An address where customers fetch events themselves  | A queue of their own does that                                                                        |
+| Channels and tags to choose from within a type      | `canReceive` is the app's own rule. When customers ask for it, it can become a choice                 |
+| Code that a customer writes to change what they get | It runs strangers' code in the app. `transform` is the app's own                                      |
+| A page for customers that's ready to use            | The hooks are for a page in the app's own look, and the example app has one                           |
+| Deleting an event's data once it has arrived        | The log and "Send again" need it. `retentionDays` keeps it short                                      |
+| Sending everything again since a time               | Events for a receiver that was down wait, so they aren't `failed`. It's [below](#left-out) for later  |
 
 An app that sends hundreds of events a second, or that needs a page for its customers without building one, is better
 off with Svix or Outpost.
@@ -614,13 +731,16 @@ off with Svix or Outpost.
 - Reading the log without being able to manage. The app's own code can show it to anyone.
 - [The app's own queue](queues.md#the-apps-own-queue). One line in the app's own code writes to it.
 - Order. It would make every event wait for the slowest one before it.
+- A list of incoming requests that were refused. Anybody could fill it, and the sender's own page shows our answer.
 
 **Later, when someone needs it:**
 
 - [Amazon SQS and Azure Service Bus](queues.md#later).
-- A description of each event's data that an app can show its customers, such as OpenAPI's `webhooks`. Until then, the
-  log and "Send again" show real ones, and the app's own developers have the types.
-- Sending everything that `failed` again with one call. A receiver that was down doesn't need it, since its events wait.
+- A description of each event's data for programs, such as OpenAPI's `webhooks`. People have the examples, and the app's
+  own developers have the types.
+- Sending or handling everything that `failed` again with one call. A receiver that was down doesn't need it, since its
+  events wait. For what came in, server code can go through the list.
+- A connection that's switched off for a while. Its sender can do that, or it's removed.
 - Filtering the log by event type. With 100,000 deliveries, looking for a rare one read all of them.
 - Extra headers for each destination, such as a receiver's own `Authorization`.
 - Signing with a public and a private key, which Standard Webhooks also describes. Receivers then have no secret to
@@ -639,6 +759,11 @@ Small choices, made in this draft:
   moment can end up with 11, which harms nothing.
 - **A destination holds up to 5 secrets at a time**, when someone rotates it again and again within a day.
 - **An address can't become a queue.** That's a new destination, so the log of one never mixes both.
+- **A source is in the app's code, and a connection in its tables.** The app wrote the code that handles a source, so a
+  page couldn't add one.
+- **What comes in keeps trying for longer and more often than what's sent**, every hour for 3 days. It only bothers the
+  app itself, and a fix should be picked up soon.
+- **The payload is kept as it was read**, without zero characters, which PostgreSQL can't store in JSON.
 
 By the user, on 2026-12-26:
 
@@ -646,20 +771,27 @@ By the user, on 2026-12-26:
 - **Queues are part of the first version**, with Cloudflare Queues. They're the last part to build, so sending to
   addresses doesn't wait for them.
 - **The features' events get everything that [Events](events.md) says they need**, before customers build on them.
+- **Receiving is part of this spec**, so sending and receiving are approved together.
+- **Customers can connect systems of their own in the first version**, with calls and hooks for a settings page.
+- **Tests have realistic examples**, one for each event that can leave.
 
 ## Build order
 
 Each part can be merged by itself:
 
-1. **Core, and who each event belongs to.** The five changes above, with one or two lines for each event of the
+1. **Core, and who each event belongs to.** The six changes above, with one or two lines for each event of the
    [features](#which-events). Nothing changes for apps.
-2. **The features' events.** What's [wrong, missing or unclear](events.md) in them today. Each feature can be a change
-   of its own, and they don't have to wait for webhooks.
+2. **The features' events.** What's [wrong, missing or unclear](events.md) in them today, and an example of each. Each
+   feature can be a change of its own, and they don't have to wait for webhooks.
 3. **Destinations that get events.** The tables, the calls for destinations and secrets, sending from Node and Workers
    with every check of an address, `verifyWebhook`, retries, pausing, removing and cleaning up.
 4. **The log.** Reading deliveries and attempts, "Send a test" and "Send again".
 5. **The browser.** The client, the hooks, and a settings page in the example app.
-6. **Queues.** The columns a queue needs, the calls and the hooks for it, and `@better-apps/queue-cloudflare`.
+6. **Receiving for the app's own services.** Sources, their log, "Handle again" and handing events on, with the hooks.
+7. **Customers' connections.** Their table, secrets, calls and hooks, and a part of the settings page.
+8. **Queues.** The columns a queue needs, the calls and the hooks for it, and `@better-apps/queue-cloudflare`.
+
+Receiving needs only parts 1 and 3, so it can also come before the browser part.
 
 ## What was tested
 
@@ -694,6 +826,18 @@ A prototype ran in a copy of the repository and was thrown away.
   no answer, and in the database only encrypted.
 - **Replacing the `encryptionKey`.** With the old key gone too early, nothing was sent and no try was used up. Once it
   was back, everything went out and was stored again with the new key.
+- **Receiving.** The signatures that GitHub and Standard Webhooks publish as examples are accepted. 15 kinds of request
+  that weren't signed, were too old or were made up were refused, and nothing was saved. An endless body was cut off.
+- **Repeats and people in a hurry.** The same event 20 times at once was handled once. 10 people who pressed "Handle
+  again" at once made one more try, and none while it was being handled.
+- **The app's code that fails.** It was tried 6 times in the first half hour and 79 times in 3 days. A server that
+  stopped halfway was taken over after 5 minutes, by one of three jobs. 20 events of a source that works were all
+  handled in one run, next to 2,000 of one that fails.
+- **Connections.** Two organizations with the same event id didn't get in each other's way, and neither could see or
+  reach the other's. Both secrets counted for a day, and then only the new one. The database had them only encrypted.
+- **Handing on.** An event of a source went once to a destination of the right organization, although `handle` failed
+  after it.
+- **Tests with an example** arrived with `isTest`, without what never leaves, and in the shape that `transform` gives.
 - **Workers can see their own compatibility flags**, so refusing to start without the flag works.
 - **Types**: the examples on these pages compile against the features and an app's own events, and
   [these mistakes](hooks.md#mistakes-the-compiler-catches) don't.

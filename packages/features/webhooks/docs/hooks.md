@@ -1,6 +1,7 @@
 # Webhooks hooks
 
-React hooks with no UI, for the page where an organization manages its destinations.
+React hooks with no UI, for the pages where an organization manages its destinations and its connections, and where the
+app's own people see what came in.
 
 ## Setting them up
 
@@ -34,7 +35,13 @@ export const {
   useWebhookDestination,
   useWebhookDeliveries,
   useWebhookDelivery,
-  useWebhookEventTypes
+  useWebhookEventTypes,
+  useWebhookEventType,
+  useWebhookSources,
+  useWebhookConnections,
+  useWebhookConnection,
+  useReceivedEvents,
+  useReceivedEvent
 } = createWebhookHooks<typeof app>()
 ```
 
@@ -42,13 +49,19 @@ export const {
 
 ## The hooks
 
-| Hook                                                                       | Reads                                                               | Does                                                           |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `useWebhookDestinations({ status?, direction? })`                          | `destinations`, a page at a time, and `canManage`                   | `create`, `update`, `remove`                                   |
-| `useWebhookDestination(destinationId)`                                     | `destination` and its `secrets`                                     | `update`, `remove`, `rotateSecret`, `removeSecret`, `sendTest` |
-| `useWebhookDeliveries({ destinationId, status?, from?, to?, direction? })` | `deliveries`, a page at a time                                      | `resend`                                                       |
-| `useWebhookDelivery(deliveryId)`                                           | `delivery` with its `payload`, and its `attempts`, a page at a time | `resend`                                                       |
-| `useWebhookEventTypes()`                                                   | `eventTypes`                                                        |                                                                |
+| Hook                                                                             | Reads                                                               | Does                                                           |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `useWebhookDestinations({ status?, direction? })`                                | `destinations`, a page at a time, and `canManage`                   | `create`, `update`, `remove`                                   |
+| `useWebhookDestination(destinationId)`                                           | `destination` and its `secrets`                                     | `update`, `remove`, `rotateSecret`, `removeSecret`, `sendTest` |
+| `useWebhookDeliveries({ destinationId, status?, from?, to?, direction? })`       | `deliveries`, a page at a time                                      | `resend`                                                       |
+| `useWebhookDelivery(deliveryId)`                                                 | `delivery` with its `payload`, and its `attempts`, a page at a time | `resend`                                                       |
+| `useWebhookEventTypes()`                                                         | `eventTypes`                                                        |                                                                |
+| `useWebhookEventType(type)`                                                      | `eventType` with its `example`                                      |                                                                |
+| `useWebhookSources()`                                                            | `sources`                                                           |                                                                |
+| `useWebhookConnections({ direction? })`                                          | `connections`, a page at a time, and `canManage`                    | `create`, `update`, `remove`                                   |
+| `useWebhookConnection(connectionId)`                                             | `connection` and its `secrets`                                      | `update`, `remove`, `addSecret`, `removeSecret`                |
+| `useReceivedEvents({ source or connectionId, status?, from?, to?, direction? })` | `receivedEvents`, a page at a time                                  | `handleAgain`                                                  |
+| `useReceivedEvent(receivedEventId)`                                              | `receivedEvent` with its `payload`                                  | `handleAgain`                                                  |
 
 - **Reading** gives `state` (`idle`, `loading`, `ready` or `error`), `error`, `refresh` and `isRefreshing`. Lists add
   `hasMore` and `loadMore`. Passing `null` waits, such as until someone picks a destination.
@@ -58,16 +71,17 @@ export const {
   first argument is the one it's about, such as `update(destination, { status: "paused" })`.
 - **Each returns what changed, or `null` when it was refused**, with the reason in `writeError`. `remove` and
   `removeSecret` return `true` or `false`. `sendTest` and `resend` return the `delivery` and the `attempt`.
+- **`sendTest({ type })`** sends the example of that event, and `sendTest()` an empty one.
 - **`isPending()` is true from the click until the answer**, and `isPending(id)` says it for one in a list. A test or
   "Send again" waits for the receiver, so that can take 15 seconds.
-- **A new secret is only in what `create` and `rotateSecret` return.** The hooks don't keep it, so it's gone when the
-  page that shows it is closed.
+- **A new secret is only in what `create`, `rotateSecret` and `addSecret` return.** The hooks don't keep it, so it's
+  gone when the page that shows it is closed.
 - **What was changed is loaded again everywhere.** After `sendTest`, the log on the same page has the test in it.
 - **Nothing loads by itself.** A page that wants to see deliveries arrive calls `refresh`, such as every 10 seconds.
 
 ## Examples
 
-`EventPicker` and `Time` in these are the app's own components.
+`EventPicker`, `Time` and `Copy` in these are the app's own components.
 
 ### Adding an address
 
@@ -179,6 +193,86 @@ export function FailedDeliveries({ destinationId }: { destinationId: string }) {
 }
 ```
 
+### Connecting a customer's own system
+
+The address is there first, since the sender wants it before it shows a secret:
+
+```tsx
+import { useWebhookConnection, useWebhookConnections } from "./webhook-hooks"
+
+export function ConnectShop({ onConnected }: { onConnected: (connectionId: string) => void }) {
+  const { create, isPending, writeError } = useWebhookConnections()
+
+  async function connect() {
+    const made = await create({ source: "shops" })
+    if (made) onConnected(made.connection.id)
+  }
+
+  return (
+    <>
+      <button disabled={isPending()} onClick={connect}>
+        Connect a shop
+      </button>
+      {writeError && <p role="alert">{writeError.message}</p>}
+    </>
+  )
+}
+
+export function ShopConnection({ connectionId }: { connectionId: string }) {
+  const { connection, addSecret, isPending, writeError } = useWebhookConnection(connectionId)
+  if (!connection) return null
+
+  async function save(form: FormData) {
+    await addSecret({ value: String(form.get("secret")) })
+  }
+
+  return (
+    <section>
+      <p>In your shop, add a webhook for new orders with this address:</p>
+      <Copy text={new URL(connection.path, window.location.origin).href} />
+      <form action={save}>
+        <label>
+          The secret your shop shows
+          <input name="secret" type="password" autoComplete="off" required />
+        </label>
+        {writeError && <p role="alert">{writeError.message}</p>}
+        <button disabled={isPending()}>Save</button>
+      </form>
+      {connection.lastRefusal === "WRONG_SIGNATURE" && <p>The last one didn't match this secret.</p>}
+      {connection.lastReceivedAt && (
+        <p>
+          Last received <Time value={connection.lastReceivedAt} />
+        </p>
+      )}
+    </section>
+  )
+}
+```
+
+A refusal stays there after things work again, so a page compares `lastRefusedAt` with `lastReceivedAt`.
+
+### What came in
+
+```tsx
+import { useReceivedEvents } from "./webhook-hooks"
+
+export function FailedPayments() {
+  const { receivedEvents, handleAgain, isPending } = useReceivedEvents({ source: "stripe", status: ["failed"] })
+  return (
+    <ul>
+      {receivedEvents.map((event) => (
+        <li key={event.id}>
+          {event.type} {event.error}
+          <button disabled={isPending(event.id)} onClick={() => handleAgain(event)}>
+            Handle again
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+```
+
 ## Where the types come from
 
 Nobody writes down a list of events. The app's type has its features, and each of those has its events:
@@ -202,6 +296,10 @@ export type AppEvent = WebhookEventOf<typeof app>
   ```
 
 - **`queue` takes what the app's own kinds of queue ask for**, in the hooks and in server code.
+- **What a source hands on is in the list too**, such as `shops.orders.create`, from the `events` in its options. With a
+  type of its own, as in `stripe<Stripe.Event>`, any name that starts with the source's is taken, since TypeScript then
+  can't see which ones there are. The call still refuses one that isn't there.
+- **In `handle`, `event.payload` is `unknown`** unless the source is given a type.
 - **A delivery's `payload` is one of the app's events, or `webhook.test`.** After `payload.type === "comment.created"`,
   `payload.data.comment` is known.
 - **Dates are text in all of these**, since that's how they arrive.
@@ -236,6 +334,9 @@ A receiver without the app's code gets `data` as `unknown`, and checks it with a
 - A status that doesn't exist, such as `sent`.
 - A client without the paths of webhooks.
 - `webhooks()` without an `encryptionKey`.
+- A source without a `secret`, with one that can be `undefined`, or with both a `secret` and `connections`.
+- An `example` that doesn't fit its event.
+- `useReceivedEvents` without a source or a connection.
 - An event whose `getOrgId` can return `undefined`.
 - An app's own event without a `getOrgId`, when a receiver expects it.
 

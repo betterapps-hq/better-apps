@@ -4,6 +4,9 @@ A customer can have events put in a queue of their own instead of sent to an add
 at once, or when their system has no public address. This page has what they fill in, what their token can do, how
 webhooks sends to a queue, and what a new kind of queue needs.
 
+What comes _in_ can go to a queue too: to the app's own or to a customer's. [Receiving](receiving.md#to-a-queue) has
+that.
+
 Cloudflare Queues comes first. [Amazon SQS and Azure Service Bus](#later) come later, in the same place.
 
 ## Turning it on
@@ -30,9 +33,9 @@ An admin at Globex wants bookings in a Cloudflare queue:
 
 ```ts
 export default {
-  async queue(batch: MessageBatch<{ id: string; type: string; data: unknown }>) {
+  async queue(batch: MessageBatch<{ id: string; type: string; isTest: boolean; data: unknown }>) {
     for (const message of batch.messages) {
-      if (message.body.type === "booking.confirmed") {
+      if (message.body.type === "booking.confirmed" && !message.body.isTest) {
         await addOrder(message.body)
       }
       message.ack()

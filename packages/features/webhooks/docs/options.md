@@ -17,10 +17,13 @@ export const appWebhooks = webhooks({
 })
 ```
 
+[Receiving](receiving.md) has examples with `sources`.
+
 ## The type
 
 ```ts
 import type { QueueAdapter, WebhookDestination } from "@better-apps/webhooks"
+import type { SourceDefinition } from "@better-apps/webhooks/sources"
 import type { Actor, BetterAppsEvent } from "better-apps"
 
 /** How webhooks is set up in an app. */
@@ -31,7 +34,10 @@ export type WebhooksOptions = {
    */
   encryptionKey: string | readonly [string, ...string[]]
 
-  /** Who manages an organization's destinations and reads their log. People with the role owner or admin, by default. */
+  /**
+   * Who manages an organization's destinations and connections, and reads their logs. People with the role owner or
+   * admin, by default.
+   */
   canManage?: (args: { actor: Actor; orgId: string | null }) => boolean | Promise<boolean>
   /** Which events a destination can choose. All that can leave the app except `link.clicked`, by default. */
   isOffered?: (args: { feature: string; type: string }) => boolean
@@ -43,19 +49,26 @@ export type WebhooksOptions = {
   /** The kinds of queue that customers can choose. None, by default. */
   queues?: readonly QueueAdapter[]
 
+  /** What sends webhooks to the app, by a name that's part of its address. None, by default. */
+  sources?: Readonly<Record<string, SourceDefinition>>
+  /** Who reads the log of the app's own sources, and handles again. Nobody but server code, by default. */
+  canManageSources?: (args: { actor: Actor }) => boolean | Promise<boolean>
+
   /** The waits after each failed try, in seconds. Thirty seconds up to 36 hours, by default. */
   retryDelays?: readonly number[]
   /** How many days a destination can accept nothing before it's paused. 3 by default, and `false` for never. */
   pauseAfterDays?: number | false
   /** How long a receiver has to answer, in seconds. 15, by default. */
   timeoutSeconds?: number
-  /** How long an event and its log are kept, in days. 30, by default. */
+  /** How long an event and its log are kept, in days, and also what came in. 30, by default. */
   retentionDays?: number
-  /** The most destinations an organization can add. 10, by default. */
+  /** The most destinations an organization can add, and the most connections. 10 of each, by default. */
   maxPerOrg?: number
   /** The most requests that are open at the same time. 6 on Workers and 50 elsewhere, by default. */
   maxConcurrentSends?: number
 
+  /** Where the addresses for senders are. `/api/apps/webhooks` by default; follow the app's `basePath`. */
+  path?: string
   /** Lets destinations be on this computer or its network. For development, never in production. */
   allowLocalAddresses?: boolean
   /** Makes the requests. It's needed on a platform that's neither Node nor Workers. */
@@ -75,6 +88,53 @@ export type SendWebhook = (request: {
   body: string
   timeoutMs: number
 }) => Promise<SendResult>
+```
+
+And what a source takes, such as `stripe({ … })`:
+
+```ts
+/** What every kind of source takes. `Payload` is what the sender sends. */
+export type SourceOptions<Payload = unknown> = {
+  /** The types to take. Others are answered 200 and not kept. All of them, by default. */
+  events?: readonly [string, ...string[]]
+  /** What the app does with one. It's tried again when it throws. */
+  handle?: (args: { event: IncomingEvent<Payload>; db: DatabaseAdapter }) => unknown
+  /** Lets destinations choose these events, as `<source>.<type>`. It needs `events`. */
+  forward?: boolean
+  /** The most a request can hold, in bytes. 1 MB, by default. */
+  maxBodySize?: number
+} & (
+  | {
+      /** What its requests are signed with. With a list, any of them counts. */
+      secret: string | readonly [string, ...string[]]
+      connections?: undefined
+      /** Whose destinations can get an event. `forward` needs it. */
+      getOrgId?: (args: {
+        event: IncomingEvent<Payload>
+        db: DatabaseAdapter
+      }) => string | null | Promise<string | null>
+    }
+  | {
+      /** Lets organizations connect one of their own, each with a secret of its own. */
+      connections: true
+      secret?: undefined
+      getOrgId?: undefined
+    }
+)
+
+/** One that came in, as `handle` gets it. */
+export type IncomingEvent<Payload = unknown> = {
+  id: string
+  source: string
+  connectionId: string | null
+  orgId: string | null
+  /** The sender's own id and name for it. */
+  externalId: string
+  type: string
+  payload: Payload
+  headers: Record<string, string>
+  createdAt: Date
+}
 ```
 
 ## More about some of them
@@ -132,6 +192,18 @@ transform: ({ event }) =>
 - An attachment's event has the `storageKey` of its file. Nobody can open a file with it, but an app that would rather
   not show it leaves it out here.
 
+### `canManageSources`
+
+The log of the app's own Stripe account has every customer's payments, so an admin of one of those customers must not
+see it. In most apps those admins are the only ones with a role that sounds right. So nobody sees that log until the app
+says who, such as its own team:
+
+```ts
+canManageSources: ({ actor }) => actor.roles.includes("staff")
+```
+
+The log of a customer's connection isn't about this: `canManage` decides that one.
+
 ### `retryDelays` and `pauseAfterDays`
 
 `[30, 300, 3600, 10800, 28800, 86400, 129600]` is 8 tries over 3 days. With `[]`, each event is tried once.
@@ -145,7 +217,10 @@ The two are about different things: how often one event is tried, and when a des
   down, before it's paused.
 
 The log has to be kept for longer than both. The app doesn't start with a `retentionDays` that's shorter than all of
-`retryDelays` together, or than `pauseAfterDays`.
+`retryDelays` together, or than `pauseAfterDays`. With `sources` it's at least 4, since a sender can repeat an event for
+3 days, and one that's no longer in the log looks new.
+
+`retryDelays` is about what's sent. What comes in has [times of its own](receiving.md#what-happens-to-a-request).
 
 ### `maxConcurrentSends`
 
@@ -167,4 +242,5 @@ then has to refuse private addresses itself, as [Smokescreen](https://github.com
 - **Whether a restricted event is sent.** It never is.
 - **The signature and the headers.** Every Standard Webhooks library checks them as they are.
 - **The longest answer that's kept**, which is 1 KB.
+- **How old a signed request can be**, which is 5 minutes. Stripe and Standard Webhooks both advise that.
 - **How long two secrets work together.** Whoever rotates one says so with `keepPreviousHours`.
