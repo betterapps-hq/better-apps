@@ -354,6 +354,9 @@ importers:
       '@better-apps/cli':
         specifier: workspace:*
         version: link:../../packages/tooling/cli
+      '@better-apps/testing':
+        specifier: workspace:*
+        version: link:../../packages/tooling/testing
       '@buildkitgg/shadcn-sync':
         specifier: 0.2.0
         version: 0.2.0(@date-fns/tz@1.5.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(redux@5.0.1)(supports-color@10.2.2)

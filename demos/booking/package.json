@@ -10,8 +10,8 @@
   "scripts": {
     "dev": "dev-domains run booking",
     "build": "vp build",
-    "test": "void db migrate",
-    "test:coverage": "void db migrate",
+    "test": "void db migrate && vp test run",
+    "test:coverage": "void db migrate && vp test run --coverage",
     "db:generate": "better-apps generate --output db/betterAppsSchema.ts && void db generate && vp fmt db",
     "postinstall": "shadcn-sync sync --base base --icons lucide --style vega --theme neutral && void prepare"
   },
@@ -49,6 +49,7 @@
   },
   "devDependencies": {
     "@better-apps/cli": "workspace:*",
+    "@better-apps/testing": "workspace:*",
     "@buildkitgg/shadcn-sync": "0.2.0",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "24.19.5",

@@ -63,8 +63,16 @@ Dates in the samples move to the week you start in.
 
 After changing a feature's options or the app's own tables, run `pnpm --filter @better-apps/booking db:generate` for a
 migration. When it drops or renames something, also an index, Void only applies it with `-- void:allow-destructive` on a
-line of its own. `pnpm --filter @better-apps/booking test` applies them all to your local database, and CI does that
-with an empty one.
+line of its own.
+
+## Tests
+
+`pnpm --filter @better-apps/booking test` applies every migration to your local database, then runs the tests. CI does
+that with an empty one.
+
+Most tests run in [`test/studio.ts`](test/studio.ts): a music studio on the app's own features, rules and emails, with
+its database in memory and the clock stopped. The ones ending in `.d1.test.ts` need real accounts, so they run on a
+local D1 database through Void, which is slower.
 
 ## Timed jobs
 

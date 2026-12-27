@@ -6,6 +6,7 @@
 }
 
 .site-main {
+  container: page / inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;

@@ -10,6 +10,8 @@
   },
   "include": [
     "src",
+    "test",
+    "vitest.config.ts",
     "db",
     "crons",
     "env.ts",

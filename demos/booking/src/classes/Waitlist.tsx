@@ -1,4 +1,5 @@
 import { Button } from "@buildkitgg/shadcn"
+import { sortBy } from "es-toolkit"
 import { LoadError } from "../components/LoadError"
 import { Person } from "../components/Person"
 import { announce } from "../lib/announce"
@@ -45,9 +46,11 @@ function Waitlist({ attendees, state, error, refresh, writeError, isPending, pro
       announce(`${attendee.name} has a seat`)
     }
   }
+  // Whoever signed up first isn't always next: people who leave and come back wait at the end.
+  const inTurn = sortBy(attendees, [({ waitlistPosition }) => waitlistPosition ?? 0])
   return (
     <ol className="stack gap-1">
-      {attendees.map((attendee) => {
+      {inTurn.map((attendee) => {
         const { id, name, email, status, waitlistPosition } = attendee
         return (
           <li key={id} className="class-seat">
