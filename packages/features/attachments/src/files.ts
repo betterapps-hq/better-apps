@@ -1,5 +1,5 @@
-// Pure rules about files: cleaning up names and media types, matching them against limits, and how a download is
-// presented to the browser.
+// Pure rules about files: cleaning up names and media types, matching them against limits, saying how large one can be,
+// and how a download is presented to the browser.
 
 const maxNameLength = 255
 
@@ -59,6 +59,21 @@ export function allowsType(allowed: readonly string[] | null, contentType: strin
   }
   const [kind] = contentType.split("/")
   return allowed.some((entry) => entry === "*/*" || entry === contentType || entry === `${kind}/*`)
+}
+
+const units = [
+  ["GB", 1024 ** 3],
+  ["MB", 1024 ** 2],
+  ["KB", 1024]
+] as const
+
+/** Tells people how large a file can be, such as "10 MB". Rounds down, so a file of the size it says is never refused. */
+export function tooLargeMessage(maxSize: number): string {
+  const unit = units.find(([, bytes]) => maxSize >= bytes)
+  const size = unit
+    ? `${Math.floor((maxSize * 10) / unit[1]) / 10} ${unit[0]}`
+    : `${maxSize} ${maxSize === 1 ? "byte" : "bytes"}`
+  return `Files here can be up to ${size}.`
 }
 
 /** Types a browser shows in place without risk to the app's origin. Everything else downloads. */

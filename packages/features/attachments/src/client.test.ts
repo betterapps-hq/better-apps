@@ -98,7 +98,9 @@ describe("attachments client", () => {
       code: "INVALID_INPUT"
     })
     await expect(attachments.upload(pick("x".repeat(1001)), inv1)).rejects.toMatchObject({
-      code: "PAYLOAD_TOO_LARGE"
+      code: "PAYLOAD_TOO_LARGE",
+      message: "Files here can be up to 1000 bytes.",
+      status: 413
     })
     expect(requests).toEqual(["getSettings"])
     expect(Object.values(attachments.store.getSnapshot().uploads).map((upload) => upload.state)).toEqual([

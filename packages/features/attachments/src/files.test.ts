@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { allowsType, cleanContentType, cleanName, contentDisposition, isInline } from "./files.js"
+import { allowsType, cleanContentType, cleanName, contentDisposition, isInline, tooLargeMessage } from "./files.js"
 import { parseRange } from "./routes.js"
 import { memoryStorage } from "./storage.js"
 import { createSigner } from "./tokens.js"
@@ -38,6 +38,24 @@ describe("media types", () => {
   it("decide which files show in place", () => {
     expect(["image/png", "video/mp4", "audio/mpeg", "application/pdf"].map(isInline)).toEqual([true, true, true, true])
     expect(["image/svg+xml", "text/html", "application/zip"].map(isInline)).toEqual([false, false, false])
+  })
+})
+
+describe("tooLargeMessage", () => {
+  it.each([
+    [1, "1 byte"],
+    [1000, "1000 bytes"],
+    [1023, "1023 bytes"],
+    [1024, "1 KB"],
+    [500_000, "488.2 KB"],
+    [1024 ** 2 - 1, "1023.9 KB"],
+    [1024 ** 2, "1 MB"],
+    [10_000_000, "9.5 MB"],
+    [10 * 1024 ** 2, "10 MB"],
+    [25 * 1024 ** 2 - 1, "24.9 MB"],
+    [2.5 * 1024 ** 3, "2.5 GB"]
+  ])("says a limit of %i bytes as %s, and never more than it is", (maxSize, size) => {
+    expect(tooLargeMessage(maxSize)).toBe(`Files here can be up to ${size}.`)
   })
 })
 
