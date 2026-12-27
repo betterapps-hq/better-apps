@@ -450,7 +450,7 @@ describe("someone's own comment", () => {
   it("has no menu for someone else who only comments", async () => {
     const { own } = await openOwn(day.alan)
 
-    expect(within(own).getByRole("button", { name: "Add a reaction" })).toBeDefined()
+    expect(await within(own).findByRole("button", { name: "Add a reaction" })).toBeDefined()
     expect(within(own).queryByRole("button", { name: "More" })).toBeNull()
   })
 })
