@@ -3,6 +3,7 @@ import { getRouteApi } from "@tanstack/react-router"
 import { Clock3Icon, MapPinIcon, RepeatIcon } from "lucide-react"
 import { useId } from "react"
 import { Choice } from "../components/Choice"
+import { LoadError } from "../components/LoadError"
 import { PersonAvatar } from "../components/PersonAvatar"
 import { formatLongDate, formatTime } from "../lib/dates"
 import { describeHosts } from "../lib/hosts"
@@ -109,9 +110,7 @@ export function PickTime({ eventType, times, occurrences, maxOccurrences }: Pick
               />
             </>
           ) : (
-            <output className="muted">
-              {state === "error" ? "The times didn’t load. Reload the page to try again." : whyNoTimes}
-            </output>
+            (state === "error" && <LoadError of={times} />) || <output className="muted">{whyNoTimes}</output>
           )}
         </div>
       </div>

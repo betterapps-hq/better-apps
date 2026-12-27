@@ -43,9 +43,9 @@ interface EventTypesTableProps {
 }
 
 function EventTypesTable({ list, label, empty }: EventTypesTableProps) {
-  const { eventTypes, state, error, refresh } = list
+  const { eventTypes, state } = list
   if (state === "error") {
-    return <LoadError error={error} onRetry={refresh} />
+    return <LoadError of={list} />
   }
   return (
     <DataTable
@@ -108,7 +108,7 @@ function EventTypesPage() {
       </Section>
       <Section title="Classes" about="People sign up for dates you set">
         {classes.state === "error" ? (
-          <LoadError error={classes.error} onRetry={classes.refresh} />
+          <LoadError of={classes} />
         ) : (
           <DataTable
             label="Classes"

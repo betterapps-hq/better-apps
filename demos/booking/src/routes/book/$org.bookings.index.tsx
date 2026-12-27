@@ -32,17 +32,13 @@ function MyBookingsPage() {
   const ahead = useBookings(mine)
   const over = useBookings(mine && { ...mine, to: openedAt, direction: "desc" })
   const isLoading = session.isPending || (mine !== null && [ahead, over].some(({ state }) => state === "loading"))
-  const error = ahead.error ?? over.error
+  const hasFailed = [ahead, over].some(({ error }) => error !== null)
   const isEmpty = !ahead.bookings.length && !over.bookings.length
-  if (isLoading || (error && isEmpty)) {
+  if (isLoading || (hasFailed && isEmpty)) {
     return (
       <div className="my-bookings">
         <SiteTitle title="Your bookings" about="What you’ve booked in this browser" />
-        {error ? (
-          <LoadError error={error} onRetry={async () => Promise.all([ahead.refresh(), over.refresh()])} />
-        ) : (
-          <PageSkeleton />
-        )}
+        {isLoading ? <PageSkeleton /> : <LoadError of={[ahead, over]} />}
       </div>
     )
   }
@@ -80,7 +76,7 @@ interface MyBookingsProps {
 }
 
 function MyBookings({ title, list, org, empty }: MyBookingsProps) {
-  const { bookings, error, hasMore, loadMore, refresh } = list
+  const { bookings, hasMore, loadMore } = list
   const { timeZone } = useGuestTimeZone()
   const now = useNow()
   const id = useId()
@@ -124,7 +120,7 @@ function MyBookings({ title, list, org, empty }: MyBookingsProps) {
           </Button>
         </div>
       )}
-      {error && <LoadError error={error} onRetry={refresh} />}
+      <LoadError of={list} />
     </section>
   )
 }

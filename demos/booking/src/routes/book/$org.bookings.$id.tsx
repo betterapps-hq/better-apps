@@ -44,7 +44,7 @@ function MyBookingPage() {
   const { timeZone } = useGuestTimeZone()
   const now = useNow()
   const open = useBooking({ bookingId, key })
-  const { booking, events, viewer, state, error, writeError } = open
+  const { booking, events, viewer, state, writeError } = open
   const [moving, setMoving] = useState<BookingEvent | null>(null)
   // The dialog says itself why a move was refused.
   useRefusal(moving ? null : writeError)
@@ -53,7 +53,7 @@ function MyBookingPage() {
     return (
       <div className="my-bookings">
         <SiteTitle title={title} about="Your booking" />
-        {state === "error" ? <LoadError error={error} onRetry={open.refresh} /> : <PageSkeleton />}
+        {state === "error" ? <LoadError of={open} /> : <PageSkeleton />}
       </div>
     )
   }

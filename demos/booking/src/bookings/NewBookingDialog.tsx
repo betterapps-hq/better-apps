@@ -46,9 +46,8 @@ export function NewBookingDialog({ isOpen, onClose }: NewBookingDialogProps) {
 function NewBookingForm({ onClose }: { onClose: () => void }) {
   const viewer = useViewer()
   const timeZone = useHostTimeZone()
-  const { eventTypes, state, error, refresh } = useEveryPage(
-    useEventTypes({ orgId: viewer.organization.id, limit: 100 })
-  )
+  const list = useEveryPage(useEventTypes({ orgId: viewer.organization.id, limit: 100 }))
+  const { eventTypes, state } = list
   const [eventTypeId, setEventTypeId] = useState<string | null>(null)
   const [weeks, setWeeks] = useState("1")
   const eventType = eventTypes.find(({ id }) => id === eventTypeId) ?? eventTypes[0] ?? null
@@ -80,7 +79,7 @@ function NewBookingForm({ onClose }: { onClose: () => void }) {
     }
   })
   if (state === "error") {
-    return <LoadError error={error} onRetry={refresh} />
+    return <LoadError of={list} />
   }
   if (!eventType) {
     return (

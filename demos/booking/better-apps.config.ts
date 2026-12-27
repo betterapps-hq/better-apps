@@ -10,6 +10,7 @@ const { features } = createFeatures({
   url: new URL("http://booking.localhost"),
   zone: "booking.localhost",
   hostnames: localHostnames(),
+  readDomains: async () => [],
   storage: memoryStorage(),
   secret: "only-for-generating-the-schema-0000",
   records: {
