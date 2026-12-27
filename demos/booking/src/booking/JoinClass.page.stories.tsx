@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect } from "storybook/test"
+import { expect, waitFor } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
 import { fillWeek } from "../../test/samples"
 
@@ -56,7 +56,7 @@ export const PicksADateWithTheArrowKeys: Story = {
     await userEvent.click(await canvas.findByRole("radio", { name: /Jan 12/ }))
     await userEvent.keyboard("{ArrowDown}")
     const next = canvas.getByRole("radio", { name: /Jan 19/ })
-    await expect(next).toHaveFocus()
+    await waitFor(() => expect(next).toHaveFocus())
     await expect(next).toBeChecked()
     await expect(await canvas.findByRole("button", { name: "Sign up for Tue, Jan 19" })).toBeVisible()
   }
