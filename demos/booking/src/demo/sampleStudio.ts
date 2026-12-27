@@ -107,56 +107,31 @@ export const locations = [
 
 export type RoomName = (typeof locations)[number]["rooms"][number]["id"]
 
-/** The newest is first on its booking page, so the ones most people want are last. */
+/** In the order the booking page has them. */
 export const eventTypes = [
   {
-    id: "intro-call",
-    title: "Intro call",
-    description: "A video call to find the right teacher for you.",
-    durationMinutes: 15,
-    hosts: ["ada", "grace", "omar"],
-    availabilityMethod: "maxAvailability",
-    location: "Video call",
-    isLocationPublic: true,
-    minimumBookingNotice: 240,
-    maxPerDay: 3,
-    canAddFiles: true
-  },
-  {
-    id: "recording-session",
-    title: "Recording session",
-    description: "Take home a finished track.",
-    durationMinutes: 120,
-    intervalMinutes: 30,
-    hosts: ["grace"],
-    room: "booth",
-    isLocationPublic: true,
-    minimumBookingNotice: 1440,
-    maxPerDay: 1
-  },
-  {
-    id: "trial-lesson",
-    title: "Trial lesson",
-    description: "Try guitar or drums first.",
-    durationMinutes: 30,
+    id: "drum-lesson",
+    title: "Drum lesson",
+    description: "For people who’ve had a trial lesson.",
+    durationMinutes: 45,
+    intervalMinutes: 15,
     hosts: ["omar"],
     room: "drum-room",
     isLocationPublic: true,
     minimumBookingNotice: 720,
-    requiresConfirmation: true
+    requiresConfirmation: true,
+    isPublic: false
   },
   {
-    id: "guitar-lesson",
-    title: "Guitar lesson",
-    description: "Any level, bring your own or borrow one.",
-    durationMinutes: 45,
-    intervalMinutes: 30,
-    hosts: ["grace"],
-    room: "practice-room",
-    isLocationPublic: true,
+    id: "parent-meeting",
+    title: "Parent meeting",
+    description: "A video call about how lessons are going.",
+    durationMinutes: 30,
+    hosts: ["ada", "grace"],
+    availabilityMethod: "collective",
+    location: "Video call",
     minimumBookingNotice: 720,
-    recurrence: "FREQ=WEEKLY",
-    maxOccurrences: 10
+    isPublic: false
   },
   {
     id: "piano-lesson",
@@ -172,28 +147,53 @@ export const eventTypes = [
     maxOccurrences: 10
   },
   {
-    id: "parent-meeting",
-    title: "Parent meeting",
-    description: "A video call about how lessons are going.",
-    durationMinutes: 30,
-    hosts: ["ada", "grace"],
-    availabilityMethod: "collective",
-    location: "Video call",
+    id: "guitar-lesson",
+    title: "Guitar lesson",
+    description: "Any level, bring your own or borrow one.",
+    durationMinutes: 45,
+    intervalMinutes: 30,
+    hosts: ["grace"],
+    room: "practice-room",
+    isLocationPublic: true,
     minimumBookingNotice: 720,
-    isPublic: false
+    recurrence: "FREQ=WEEKLY",
+    maxOccurrences: 10
   },
   {
-    id: "drum-lesson",
-    title: "Drum lesson",
-    description: "For people who’ve had a trial lesson.",
-    durationMinutes: 45,
-    intervalMinutes: 15,
+    id: "trial-lesson",
+    title: "Trial lesson",
+    description: "Try guitar or drums first.",
+    durationMinutes: 30,
     hosts: ["omar"],
     room: "drum-room",
     isLocationPublic: true,
     minimumBookingNotice: 720,
-    requiresConfirmation: true,
-    isPublic: false
+    requiresConfirmation: true
+  },
+  {
+    id: "recording-session",
+    title: "Recording session",
+    description: "Take home a finished track.",
+    durationMinutes: 120,
+    intervalMinutes: 30,
+    hosts: ["grace"],
+    room: "booth",
+    isLocationPublic: true,
+    minimumBookingNotice: 1440,
+    maxPerDay: 1
+  },
+  {
+    id: "intro-call",
+    title: "Intro call",
+    description: "A video call to find the right teacher for you.",
+    durationMinutes: 15,
+    hosts: ["ada", "grace", "omar"],
+    availabilityMethod: "maxAvailability",
+    location: "Video call",
+    isLocationPublic: true,
+    minimumBookingNotice: 240,
+    maxPerDay: 3,
+    canAddFiles: true
   }
 ] as const satisfies {
   id: string

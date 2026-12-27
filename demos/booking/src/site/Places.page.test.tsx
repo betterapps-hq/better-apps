@@ -29,6 +29,7 @@ async function withPlaces() {
   const [hall, drumRoom] = annex
   const [studioRoom] = hollis
   await studio.addLesson({ resourceIds: [studioRoom!], isLocationPublic: true })
+  await studio.goTo("2027-01-04T09:01")
   await studio.addLesson({ title: "Drum lesson", resourceIds: [drumRoom!], isLocationPublic: true }, "omar")
   await studio.addLesson({ title: "Theory by video", location: "A video call", isLocationPublic: true })
   const { seriesId, dates } = await studio.addClass({
@@ -51,7 +52,7 @@ describe("the booking page of an organization with two buildings", () => {
       "Hollis Street18 Hollis Street, London N1 4QTOpens at 10 AM"
     ])
     const offered = () => screen.getAllByRole("heading", { level: 3 }).map(wordsIn)
-    expect(offered()).toEqual(["Drum lesson", "Piano lesson", "Beginner guitar"])
+    expect(offered()).toEqual(["Piano lesson", "Drum lesson", "Beginner guitar"])
     expect(screen.getByText("Theory by video")).toBeTruthy()
 
     await follow(/^The Annex/)

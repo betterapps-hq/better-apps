@@ -65,7 +65,7 @@ export async function addSampleSchedule(app: BookingApp, orgId: string, actorOf:
     )
   }
 
-  for (const [index, { id, hosts, ...entry }] of sample.eventTypes.toReversed().entries()) {
+  for (const [index, { id, hosts, ...entry }] of sample.eventTypes.entries()) {
     const { canAddFiles = false, room = undefined, ...settings } = { canAddFiles: false, room: undefined, ...entry }
     const { eventType } = await scheduling.createEventType(
       {
@@ -77,7 +77,7 @@ export async function addSampleSchedule(app: BookingApp, orgId: string, actorOf:
         hosts: hosts.map((host) => ({ userId: actorOf(host).userId })),
         metadata: { canAddFiles }
       },
-      // The list has the newest first.
+      // Lists have the oldest first.
       options(actorOf("ada"), addMinutes(opened, index))
     )
     ids.set(id, eventType.id)

@@ -240,7 +240,8 @@
 }
 
 /* Which building shows on a phone. On a wider page, the choice at the top does this. */
-.place-tabs {
+.place-tabs,
+.rooms-unusual {
   display: none;
 }
 
@@ -284,6 +285,21 @@
     width: 1.25rem;
     height: 1.25rem;
     border-radius: 0.3125rem;
+  }
+
+  .rooms-unusual {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block-end: 1rem;
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+
+  .rooms-unusual svg {
+    width: 1rem;
+    height: 1rem;
+    color: var(--muted-foreground);
   }
 
   /* The rooms become columns, and the hours go down. */

@@ -48,6 +48,11 @@ export const RoomsOnAClosedDay: Story = {
       await fillStudio(studio)
       return "/?view=rooms&day=2027-02-16"
     }
+  },
+  play: async ({ canvas }) => {
+    // The building's own line says it, or the one that stands in for that on a phone.
+    const words = await canvas.findAllByText("Closed, half-term")
+    await expect(words.some(({ offsetHeight }) => offsetHeight > 1)).toBe(true)
   }
 }
 

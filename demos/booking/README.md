@@ -5,12 +5,13 @@ A booking app for people who run one-on-one meetings and repeating classes. It's
 runs these features together:
 
 - [`@better-apps/scheduling`](../../packages/features/scheduling/README.md) has the event types, classes, hours,
-  bookings and waitlists.
+  bookings, waitlists and rooms.
 - [`@better-apps/domains`](../../packages/features/domains/README.md) puts an organization's booking pages and links on
   its own domain.
 - [`@better-apps/short-links`](../../packages/features/short-links/README.md) makes links to share, counts their clicks
   and lets guests open their own bookings.
-- [`@better-apps/attachments`](../../packages/features/attachments/README.md) keeps files on bookings and classes.
+- [`@better-apps/attachments`](../../packages/features/attachments/README.md) keeps files on bookings and classes, and
+  the photos of locations and rooms.
 
 The app only shows what these features do. When one of them can't do something, the app goes without it. The
 [spec](docs/spec.md) describes what the app does, and [lists what's missing](docs/spec.md#not-in-the-app).
@@ -46,10 +47,13 @@ worktrees:
 3. Read the guest's email in Void's local inbox, whose address `dev` prints when it starts. The link in it opens the
    booking in any browser, where the guest can move or cancel it.
 4. Back as Ada, open Beginner guitar and check people in, or give someone on the waitlist a seat.
-5. In **Availability**, add time off, or change the time zone of your hours. Your open times on the booking page follow.
-6. In **Links**, make a short link to an event type. In **Domains**, add a domain of your own. The app plays its DNS
+5. In the calendar, pick **Rooms** to see a day of both buildings. Make a class in the Hall at a time when it's taken,
+   and put those dates in another room. Then change the room of one date, and read the email that everyone coming gets.
+6. In **Locations**, open a building to see its rooms and hours, or add one of your own with photos.
+7. In **Availability**, add time off, or change the time zone of your hours. Your open times on the booking page follow.
+8. In **Links**, make a short link to an event type. In **Domains**, add a domain of your own. The app plays its DNS
    provider, so **Check now** finds the records.
-7. Sign in as Alan to see an organization that's just starting.
+9. Sign in as Alan to see an organization that's just starting.
 
 ## Start over
 

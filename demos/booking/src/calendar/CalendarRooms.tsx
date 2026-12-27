@@ -23,6 +23,10 @@ interface CalendarRoomsProps {
   now: Date
 }
 
+/** Such as "Open 10 AM to 1 PM, student concert". */
+const describeOpen = ({ open, note }: PlaceOnDay) =>
+  [open.length ? `Open ${formatDayHours(open)}` : "Closed", note].filter(Boolean).join(", ")
+
 /** A day of the rooms: a row for each by the hour, or on a phone a column. */
 export function CalendarRooms({ locations, shownId, date, now }: CalendarRoomsProps) {
   const day = useEventsOn(locations, () => date)
@@ -32,6 +36,7 @@ export function CalendarRooms({ locations, shownId, date, now }: CalendarRoomsPr
     date
   )
   const hours = last - first
+  const onPhone = places[0]
   /** Where a part of the day goes, as a share of all of it. */
   const place = ({ start, end }: DayPart) => ({
     "--from": (start - first) / hours,
@@ -58,6 +63,13 @@ export function CalendarRooms({ locations, shownId, date, now }: CalendarRoomsPr
             </Link>
           ))}
         </nav>
+      )}
+      {onPhone && (onPhone.note || !onPhone.open.length) && (
+        // Its header isn't in view on a phone, and an unusual day needs its reason.
+        <p className="rooms-unusual" aria-hidden="true">
+          <Clock3Icon />
+          {describeOpen(onPhone)}
+        </p>
       )}
       <div className="rooms-day" style={{ "--hours": hours }}>
         <ol className="rooms-hours" aria-hidden="true">
@@ -93,15 +105,8 @@ interface PlaceRoomsProps {
   last: number
 }
 
-function PlaceRooms({
-  item: { location, open, note, closed, rooms },
-  isShown,
-  date,
-  now,
-  place,
-  first,
-  last
-}: PlaceRoomsProps) {
+function PlaceRooms({ item, isShown, date, now, place, first, last }: PlaceRoomsProps) {
+  const { location, closed, rooms } = item
   const { id, name, address, photo, schedule } = location
   const local = inZone(now, schedule.timeZone)
   const hour = local.getHours() + local.getMinutes() / 60
@@ -118,8 +123,7 @@ function PlaceRooms({
         {address && <span className="muted">{streetOf(address)}</span>}
         <span className="push muted rooms-open">
           <Clock3Icon aria-hidden="true" />
-          {open.length ? `Open ${formatDayHours(open)}` : "Closed"}
-          {note && `, ${note}`}
+          {describeOpen(item)}
         </span>
       </header>
       <ul className="rooms-list">
