@@ -58,7 +58,12 @@ export type ModelChange = Partial<Shared> & {
   to?: { day: number; time: number }
   timeZone?: string
   end?: ModelEnd
+  /** What someone picked for some dates alone, by their days once all of it has changed. */
+  roomsOn?: RoomsOn
 }
+
+/** What some dates use, by their days. */
+export type RoomsOn = ReadonlyMap<number, readonly string[]>
 
 type Limits = { daysPlannedAhead: number; datesPerSeries: number }
 
@@ -86,7 +91,7 @@ export const isMoved = ({ start, planned }: ModelDate) => start !== planned
 
 export function seriesModel(
   shared: Shared,
-  { end, ...typed }: Omit<ModelRule, "last" | "until" | "lastSaid"> & { end: ModelEnd },
+  { end, roomsOn, ...typed }: Omit<ModelRule, "last" | "until" | "lastSaid"> & { end: ModelEnd; roomsOn: RoomsOn },
   { daysPlannedAhead, datesPerSeries }: Limits,
   clock: () => number,
   isClosed: (room: string, start: number, length: number) => boolean
@@ -131,6 +136,20 @@ export function seriesModel(
       })
     dates.push(...added)
     return added
+  }
+
+  /** Gives some dates what someone picked for them, or refuses a day that none of them is on. */
+  const pick = (picked: RoomsOn, among: readonly ModelDate[]) => {
+    for (const [date, rooms] of picked) {
+      const found = among.filter((one) => one.day === date)
+      if (found.length === 0) {
+        refuse("INVALID_INPUT")
+      }
+      found.forEach((one) => {
+        one.rooms = rooms
+        one.own.add("rooms")
+      })
+    }
   }
 
   /** Puts the next dates on the calendar when it goes on, as its timer does. */
@@ -182,7 +201,7 @@ export function seriesModel(
   }
 
   /** Changes all of it, or refuses to. Returns the dates that moved, those with new hosts, and the ones that are new. */
-  const update = ({ from, to, timeZone, end: wanted, ...fields }: ModelChange) => {
+  const update = ({ from, to, timeZone, end: wanted, roomsOn: picked = new Map(), ...fields }: ModelChange) => {
     const { ahead, reached, moment } = reach(from)
     if (reached.length === 0 && wanted === undefined) {
       refuse("CLOSED")
@@ -250,9 +269,10 @@ export function seriesModel(
     const ended = ahead.filter((date) => date.isOn && isPast(date))
     const moved: ModelDate[] = []
     const joined = new Map<ModelDate, string[]>()
-    const refitted = new Map<ModelDate, string[]>()
-    for (const date of reached.filter((one) => !ended.includes(one))) {
-      const was = { start: date.start, length: date.length, hosts: date.hosts, rooms: date.rooms }
+    const kept = reached.filter((one) => !ended.includes(one))
+    const roomsBefore = new Map(kept.map((date) => [date, date.rooms]))
+    for (const date of kept) {
+      const was = { start: date.start, length: date.length, hosts: date.hosts }
       for (const name of Object.keys(fields) as (keyof Shared)[]) {
         if (!date.own.has(name) || isSame(date[name], own[name])) {
           Object.assign(date, { [name]: fields[name] })
@@ -272,10 +292,6 @@ export function seriesModel(
         date,
         date.hosts.filter((userId) => !was.hosts.includes(userId))
       )
-      refitted.set(
-        date,
-        date.rooms.filter((room) => !was.rooms.includes(room))
-      )
     }
     Object.assign(own, fields)
     ended.forEach((date) => (date.isOn = false))
@@ -284,6 +300,10 @@ export function seriesModel(
       rule.last = ending.last
       rule.until = ending.last ?? ending.added.at(-1) ?? rule.until
     }
+    pick(picked, [...kept, ...added])
+    const refitted = kept.map(
+      (date) => [date, date.rooms.filter((room) => !roomsBefore.get(date)!.includes(room))] as const
+    )
     const placed = [...moved, ...added].map((date) => [date, date.rooms] as const)
     return { moved, joined, added, clashes: clashesOf(new Map([...refitted, ...placed])) }
   }
@@ -321,7 +341,7 @@ export function seriesModel(
   }
   const { last, added } = setEnd(end)
   rule.last = last
-  add(added)
+  pick(roomsOn, add(added))
   rule.until = last ?? added.at(-1) ?? rule.until
   return {
     own,

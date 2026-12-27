@@ -26,6 +26,7 @@ type Wanted = {
   fields: NewEvent
   hostIds: string[]
   resourceIds: readonly string[]
+  resourcesByDate?: Parsed<"createEvent">["resourcesByDate"]
   directory: Directory
   /** What it's the first date of, when it repeats. */
   repeats: ReturnType<typeof planSeries> | null
@@ -41,6 +42,7 @@ async function prepare(engine: Engine, input: Parsed<"createEvent">, actor: Acto
     excludedDates = [],
     bookedAsWhole = false,
     resourceIds = [],
+    resourcesByDate,
     allowConflicts: _,
     ...typed
   } = others
@@ -62,6 +64,9 @@ async function prepare(engine: Engine, input: Parsed<"createEvent">, actor: Acto
   if (excludedDates.length > 0 && recurrence === undefined) {
     refuseInput("Only something that repeats can leave out dates.", ["excludedDates"])
   }
+  if (resourcesByDate && recurrence === undefined) {
+    refuseInput("Only something that repeats has other dates. Use `resourceIds`.", ["resourcesByDate"])
+  }
   const settings = withSettings(defaults, typed)
   const shared = {
     orgId: orgId ?? orgOf(actor),
@@ -76,6 +81,7 @@ async function prepare(engine: Engine, input: Parsed<"createEvent">, actor: Acto
   return {
     hostIds,
     resourceIds,
+    resourcesByDate,
     directory,
     fields: { ...shared, settings, endTime: new Date(start.getTime() + durationMinutes * minute) },
     repeats:
@@ -128,10 +134,10 @@ export async function canCreateEvent(engine: Engine, orgId: string): Promise<boo
 /** Puts one event or a whole series on the calendar. Returns all of its dates. */
 async function addWanted(
   draft: Draft,
-  { fields, hostIds, resourceIds, directory, repeats }: Wanted
+  { fields, hostIds, resourceIds, resourcesByDate, directory, repeats }: Wanted
 ): Promise<LoadedEvent[]> {
   if (repeats) {
-    const { loaded, dates } = await addSeries(draft, repeats, { hostIds, resourceIds })
+    const { loaded, dates } = await addSeries(draft, repeats, { hostIds, resourceIds, resourcesByDate })
     logSeries(draft, loaded.series, "created")
     send(draft, "series.created", aboutSeries(loaded, dates, directory))
     return dates

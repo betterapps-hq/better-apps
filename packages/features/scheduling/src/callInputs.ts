@@ -542,6 +542,14 @@ export type SeriesRef = {
   seriesId: string
 }
 
+/** What one date of a series uses instead of the series' own `resourceIds`. */
+type DateResources = {
+  /** The day of the date, such as `2027-03-02`. */
+  date: string
+  /** What it uses then. Empty for nothing. */
+  resourceIds: readonly string[]
+}
+
 /** An event for people to sign up for. Whoever makes it hosts it, unless `hosts` names others. */
 export type CreateEventInput<Data = { metadata?: Record<string, unknown> }, Time = When> = EventInput<Time> &
   Data & {
@@ -552,6 +560,11 @@ export type CreateEventInput<Data = { metadata?: Record<string, unknown> }, Time
      * changes nothing. One that it would have still counts towards a `COUNT`.
      */
     excludedDates?: readonly string[] | undefined
+    /**
+     * Other resources on some of its dates, such as another room on the day that the usual one is taken. They're saved
+     * together with the series, and stay when the `resourceIds` of the series change.
+     */
+    resourcesByDate?: readonly DateResources[] | undefined
     /** Whether people sign up for all of its dates at once. By the date, unless it's given. */
     bookedAsWhole?: boolean | undefined
     /** Which organization it's for. Only for the app's own server code. */
@@ -579,6 +592,11 @@ export type UpdateSeriesInput<Data = { metadata?: Record<string, unknown> }, Tim
    * `fromEventId`.
    */
   recurrence?: string | undefined
+  /**
+   * Other resources on some of its dates, by their days once this change is made. A date that was moved alone goes by the
+   * day of its `originalStartTime`. They stay when the `resourceIds` of the series change later.
+   */
+  resourcesByDate?: readonly DateResources[] | undefined
   /** Why, for the people in it to read. */
   reason?: string | undefined
   /**

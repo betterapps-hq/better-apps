@@ -21,7 +21,6 @@ import {
 /** An event that has a resource on. */
 export type ResourceUse = Range & {
   eventId: string
-  seriesId: string | null
   title: string
   /** Whether it's a request that nobody answered in time, whose timer hasn't run yet. It doesn't take anything. */
   hasRunOut: boolean
@@ -58,24 +57,26 @@ export async function requireResources(
   engine: Engine,
   resourceIds: readonly string[],
   orgId: string,
-  known = nothingKnown()
+  {
+    known = nothingKnown(),
+    path = ["resourceIds"]
+  }: { known?: KnownResources; /** Where they were named. */ path?: string[] } = {}
 ): Promise<void> {
   await readRows(engine, resourceIds, known)
   if (!resourceIds.every((id) => known.rows.get(id)?.orgId === orgId)) {
-    refuseInput("That isn't a resource of this organization.", ["resourceIds"])
+    refuseInput("That isn't a resource of this organization.", path)
   }
 }
 
 const isOneOf = (field: string, values: readonly string[]) =>
   values.length === 1 ? { field, value: values[0]! } : { field, operator: "in" as const, value: values }
 
-const useFields = ["id", "seriesId", "title", "startTime", "endTime"] as const
+const useFields = ["id", "title", "startTime", "endTime"] as const
 
 /** What an event takes of the resources that it uses. */
 export const usedBy = (event: Pick<EventRow, (typeof useFields)[number]>, hasRunOut = false): ResourceUse => ({
   ...timeOf(event),
   eventId: event.id,
-  seriesId: event.seriesId,
   title: event.title,
   hasRunOut
 })
@@ -229,12 +230,11 @@ export function inTheWayOf({ resourceId, schedule, uses }: Omit<ResourceDays, "t
 
 /** What's in the way, as the times at which something is. */
 export const toBusyTimes = ({ closed, uses }: InTheWay): Omit<ResourceBusyTime, "resourceId">[] => [
-  ...uses.map(({ start, end, eventId, seriesId, title }) => ({
+  ...uses.map(({ start, end, eventId, title }) => ({
     startTime: new Date(start),
     endTime: new Date(end),
     reason: "taken" as const,
     eventId,
-    seriesId,
     title
   })),
   ...closed.map(({ start, end }) => ({
@@ -242,7 +242,6 @@ export const toBusyTimes = ({ closed, uses }: InTheWay): Omit<ResourceBusyTime, 
     endTime: new Date(end),
     reason: "closed" as const,
     eventId: null,
-    seriesId: null,
     title: null
   }))
 ]

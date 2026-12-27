@@ -18,12 +18,12 @@ import { withSettings } from "./eventTypes.js"
 import type { Parsed } from "./inputs.js"
 import { hostsIn, isMovedAlone, partOfIt, readDirectory, type HostedEvent, type LoadedEvent } from "./load.js"
 import { addDays, asPicked, dateAt, daysAfter, localTimeAt, minute, momentOfLocal } from "./localTime.js"
-import { aboutSeries } from "./messages.js"
 import { isWaitingForTime, refuse, refuseSeriesSettings } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import { addHost, clearRequest, giveTurnsFor, hostIds, occupyHosts, takeOffHosts, takeTurnsBack } from "./places.js"
 import type { Overlap } from "./records.js"
 import type { Planned } from "./recurrence.js"
+import { readPicked, type PickedFor } from "./resourcesByDate.js"
 import { canManage, requireMembers } from "./rules.js"
 import {
   attendeeModel,
@@ -78,6 +78,8 @@ type Wanted = {
   length: { before: number; after: number } | null
   hosts: { before: readonly string[]; after: readonly string[] } | null
   resources: { before: readonly string[]; after: readonly string[] } | null
+  /** What someone picked for one date. */
+  pickedFor: (date: HostedEvent) => readonly string[] | undefined
   reason: string | null
 }
 
@@ -87,6 +89,8 @@ type DateChange = {
   /** What's new for the people in it, by the names that the series has for it. */
   changed: string[]
   previous: Pick<EventRow, "startTime" | "endTime">
+  /** What it used before, or `null` when that stays. */
+  previousResourceIds: string[] | null
   isMoved: boolean
   added: string[]
   removed: string[]
@@ -139,7 +143,7 @@ const isShifted = ({ event }: Pick<HostedEvent, "event">, { from }: Shift): bool
 /** Changes one date along with its series, apart from what someone changed on that date alone. */
 function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: Wanted): DateChange {
   const { event } = date
-  const { before, after, names, shift, length, hosts, resources, reason } = wanted
+  const { before, after, names, shift, length, hosts, resources, pickedFor, reason } = wanted
   const isItsOwn = (name: string, isDifferent: boolean) => event.changedAlone.includes(name) && isDifferent
   const current = fieldsOf(event)
   const isWithRule = shift !== null && isShifted(date, shift)
@@ -174,10 +178,13 @@ function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: 
   const isSwapped = hosts !== null && !isItsOwn("hosts", !isSamePeople(now, hosts.before))
   const added = isSwapped ? hosts.after.filter((userId) => !now.includes(userId)) : []
   const removed = isSwapped ? now.filter((userId) => !hosts.after.includes(userId)) : []
-  const isRefitted = resources !== null && !isItsOwn("resourceIds", !isSame(date.resourceIds, resources.before))
+  const picked = pickedFor(date)
+  const isAlong = resources !== null && !isItsOwn("resourceIds", !isSame(date.resourceIds, resources.before))
+  const resourceIds = picked ?? (isAlong ? resources.after : date.resourceIds)
+  const previousResourceIds = isSame(date.resourceIds, resourceIds) ? null : date.resourceIds
   const changed = [
     ...taken.filter((name) => !isSame(current[name], after[name])),
-    ...(isRefitted && !isSame(date.resourceIds, resources.after) ? ["resourceIds"] : []),
+    ...(previousResourceIds ? ["resourceIds"] : []),
     ...(isLater ? ["startTime"] : []),
     ...(isLonger ? ["durationMinutes"] : []),
     ...(added.length + removed.length > 0 ? ["hosts"] : [])
@@ -186,8 +193,9 @@ function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: 
     ...taken,
     ...(length === null || isOwnLength ? [] : ["endTime"]),
     ...(isSwapped ? ["hosts"] : []),
-    ...(isRefitted ? ["resourceIds"] : [])
+    ...(isAlong ? ["resourceIds"] : [])
   ]
+  const alone = event.changedAlone.filter((name) => !shared.includes(name))
   const update = {
     title,
     description,
@@ -198,14 +206,14 @@ function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: 
     startTime,
     endTime: new Date(startTime.getTime() + lasts),
     originalStartTime: planned,
-    changedAlone: event.changedAlone.filter((name) => !shared.includes(name))
+    changedAlone: picked ? unique([...alone, "resourceIds"]) : alone
   }
   const isMoved = isLater || isLonger
   if (changed.length > 0 || changesIn(event, update).length > 0) {
     const why = changed.length > 0 && isOn(date) ? { reason } : {}
     placeEvent(draft, date, { ...update, ...why }, { isPartOfMany: true })
-    if (isRefitted) {
-      setResources(draft, date, resources.after)
+    if (previousResourceIds) {
+      setResources(draft, date, resourceIds)
     }
     logEvent(draft, event, isMoved ? "rescheduled" : "updated")
     setTimer(draft, { event, series: { series } })
@@ -214,7 +222,7 @@ function changeDate(draft: Draft, series: SeriesRow, date: HostedEvent, wanted: 
   // With more seats there's room for whoever is next, and at another time its waitlist can close.
   const isWaitedFor =
     hadWaitlist && isOn(date) && ["capacity", "waitlist", "startTime"].some((name) => changed.includes(name))
-  return { date, changed, previous, isMoved, added, removed, heldUntil, isWaitedFor }
+  return { date, changed, previous, previousResourceIds, isMoved, added, removed, heldUntil, isWaitedFor }
 }
 
 /** Takes the hosts of a date that moved along. They agreed to the time by picking it, so nobody waits for them. */
@@ -297,7 +305,12 @@ async function setSeriesHosts(
 }
 
 /** Adds dates to a series that goes on for longer. A host who left the organization doesn't get them. */
-async function addMore(draft: Draft, opened: OpenSeries, planned: readonly Planned[]): Promise<LoadedEvent[]> {
+async function addMore(
+  draft: Draft,
+  opened: OpenSeries,
+  planned: readonly Planned[],
+  pickedFor: PickedFor
+): Promise<LoadedEvent[]> {
   if (planned.length === 0) {
     return []
   }
@@ -310,7 +323,7 @@ async function addMore(draft: Draft, opened: OpenSeries, planned: readonly Plann
     ids.filter((userId) => !draft.numbers.has(userId))
   )
   const lastPosition = await readLastPosition(engine, loaded.series.id)
-  const dates = addDates(draft, loaded, planned, { hostIds: ids, lastPosition })
+  const dates = addDates(draft, loaded, planned, { hostIds: ids, lastPosition, pickedFor })
   dates.forEach(({ event }) => draft.redated.add(event))
   return dates
 }
@@ -366,7 +379,7 @@ export async function updateSeries(
     const { loaded } = opened
     const { series } = loaded
     const { seriesId: _, fromEventId, reason = null, recurrence, startTime, durationMinutes, hosts, ...rest } = input
-    const { resourceIds, allowConflicts, ...fields } = rest
+    const { resourceIds, resourcesByDate, allowConflicts, ...fields } = rest
     const { title, description, timeZone, metadata, ...typed } = fields
     if (recurrence !== undefined && series.eventTypeId !== null) {
       refuseInput("Whoever booked these dates said how many there are. They can book more, or cancel some.", [
@@ -397,7 +410,7 @@ export async function updateSeries(
     const before = fieldsOf(series)
     const shift = readShift(engine, series, reached, { startTime, timeZone })
     const lasted = series.settings.durationMinutes
-    const wanted: Wanted = {
+    const wanted: Omit<Wanted, "pickedFor"> = {
       before,
       after: { ...before, ...settings, ...row },
       names: Object.keys(withoutUndefined({ ...row, ...typed })) as (keyof Fields)[],
@@ -430,7 +443,14 @@ export async function updateSeries(
     const waiting = past.filter(isWaitingForTime)
     const ended = past.filter((date) => isOn(date) || waiting.includes(date))
 
-    const changes = dates.filter((date) => !ended.includes(date)).map((date) => changeDate(draft, series, date, wanted))
+    const kept = dates.filter((date) => !ended.includes(date))
+    const pickedFor = await readPicked(draft, resourcesByDate, {
+      orgId: series.orgId,
+      days: [...kept.map(dayOf), ...planned.map(({ date }) => date)]
+    })
+    const changes = kept.map((date) =>
+      changeDate(draft, series, date, { ...wanted, pickedFor: (one) => pickedFor(dayOf(one)) })
+    )
     const joiners = unique([
       ...(wanted.hosts?.after.filter((userId) => !loaded.hostIds.includes(userId)) ?? []),
       ...changes.flatMap(({ added }) => added)
@@ -471,7 +491,7 @@ export async function updateSeries(
     }
     await changeHosts(draft, changes)
     endDates(draft, ended, reason)
-    const more = await addMore(draft, opened, planned)
+    const more = await addMore(draft, opened, planned, pickedFor)
     const taken = await overlapsOfResources(draft, allowConflicts)
     await settleSeries(draft)
     setSeriesTimer(draft, series)
@@ -493,12 +513,20 @@ export async function updateSeries(
       moved: changes.filter(({ isMoved }) => isMoved).map(({ date }) => date.event.id)
     }
     if (names.length > 0) {
-      const { people: _people, ...data } = aboutSeries(loaded, about, directory)
+      const changeOf = new Map(told.map((change) => [change.date.event.id, change]))
       reach.messages.push({
         type: "series.updated",
-        eventIds: data.eventIds,
+        eventIds: about.map(({ event }) => event.id),
         data: {
-          ...data,
+          series: toSeries(loaded, directory),
+          events: about.map(({ event: { id, startTime: start, endTime }, resourceIds: uses }) => ({
+            id,
+            startTime: start,
+            endTime,
+            changed: changeOf.get(id)?.changed ?? [],
+            resourceIds: uses,
+            previousResourceIds: changeOf.get(id)?.previousResourceIds ?? null
+          })),
           changed: names,
           reason,
           previousLocation: names.includes("location") ? before.location : null,

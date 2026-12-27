@@ -90,7 +90,7 @@ async function readKept(draft: Draft, wanted: readonly Wanted[]): Promise<Map<st
     end: Math.max(...events.map(({ endTime }) => endTime.getTime()))
   }
   // The numbers come first, so whatever changes after this is missed by nobody.
-  await requireResources(engine, ids, orgId, known)
+  await requireResources(engine, ids, orgId, { known })
   const days = await readResources(engine, ids, { orgIds: [orgId], time, known })
 
   const isCancelled = new Set(

@@ -32,7 +32,7 @@ describe("listBusyTimes", () => {
   it("says when each room is taken and by what, and when it's closed", async () => {
     const { make, hallA, hallB, addHall, read, linesOf } = await openHalls()
     const { event } = await make("2027-01-05T10:00", [hallA])
-    const { event: camp, seriesId } = await make("2027-01-05T12:00", [hallA, hallB], {
+    const { event: camp } = await make("2027-01-05T12:00", [hallA, hallB], {
       title: "Camp",
       recurrence: "FREQ=WEEKLY;COUNT=2"
     })
@@ -47,9 +47,9 @@ describe("listBusyTimes", () => {
       "B closed 22:00-01-06 00:00"
     ])
     expect(cursor).toBeNull()
-    expect(busyTimes[0]).toMatchObject({ eventId: null, seriesId: null, title: null })
-    expect(busyTimes[2]).toMatchObject({ resourceId: hallA, eventId: event.id, seriesId: null })
-    expect(busyTimes[4]).toMatchObject({ resourceId: hallB, eventId: camp.id, seriesId })
+    expect(busyTimes[0]).toMatchObject({ eventId: null, title: null })
+    expect(busyTimes[2]).toMatchObject({ resourceId: hallA, eventId: event.id })
+    expect(busyTimes[4]).toMatchObject({ resourceId: hallB, eventId: camp.id })
     expect(
       await linesOf({ resourceIds: [hallB, hallB], from: at("2027-01-05T08:00"), to: at("2027-01-05T22:00") })
     ).toEqual(["B taken 12:00-13:00 Camp"])
@@ -93,7 +93,7 @@ describe("listBusyTimes", () => {
     const open = { resourceIds: [hallA], from: at("2027-01-05T08:00"), to: at("2027-01-05T22:00") }
     const { lines, busyTimes } = await read(open, theo)
     expect(lines).toEqual(["A taken 10:00-11:00 Epee", "A taken 12:00-13:00"])
-    expect(busyTimes[1]).toMatchObject({ eventId: null, seriesId: null, title: null })
+    expect(busyTimes[1]).toMatchObject({ eventId: null, title: null })
     const all = ["A taken 10:00-11:00 Epee", "A taken 12:00-13:00 Secret"]
     expect([(await read(open, maya)).lines, (await read(open, {})).lines]).toEqual([all, all])
     expect(test.errors).toEqual([])

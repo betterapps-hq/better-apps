@@ -84,12 +84,24 @@ type Messages<TypeData extends MaybeSchema, Data extends MaybeSchema, Fields ext
     missingResources: { eventId: string; resourceId: string }[]
   }
   /** Dates of it changed together, or when it ends did. One date that changes is an `event.updated`. */
-  "series.updated": AboutSeries<Data, Fields> & {
+  "series.updated": Omit<AboutSeries<Data, Fields>, "eventIds"> & {
+    /** The dates it's about, and what changed on each. */
+    events: {
+      id: string
+      startTime: Date
+      endTime: Date
+      /** Empty for a date that stays as it is, when only the series' end changed. */
+      changed: string[]
+      resourceIds: string[]
+      /** `null` when what it uses didn't change. */
+      previousResourceIds: string[] | null
+    }[]
+    /** What changed on any of them, or on the series. */
     changed: string[]
     reason: string | null
     /** `null` for the first one, and when the place didn't change. */
     previousLocation: string | null
-    /** `null` when what its dates use didn't change. */
+    /** What the series used before, for its other dates. `null` when that didn't change. */
     previousResourceIds: string[] | null
     addedHosts: Host[]
     removedHosts: Host[]

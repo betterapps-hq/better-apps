@@ -571,8 +571,6 @@ export type ResourceBusyTime = {
   reason: TakenReason
   /** The event that uses it. `null` when it's closed, and for an event that the caller can't see. */
   eventId: string | null
-  /** The series that event is a date of. `null` when it isn't, or when there's no `eventId`. */
-  seriesId: string | null
   /** What that event is called. `null` when there's no `eventId`. */
   title: string | null
 }

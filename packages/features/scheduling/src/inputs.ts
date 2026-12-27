@@ -35,6 +35,12 @@ export const dataFilter = z.record(
   z.union([scalar.transform((value) => [value]), z.array(scalar).max(100)])
 )
 
+/** Whether nothing in a list has the same value for a field as another. */
+const eachOnce =
+  <Field extends string>(field: Field) =>
+  (list: readonly { [Name in Field]: string }[]) =>
+    new Set(list.map((one) => one[field])).size === list.length
+
 const isForwards = ({ from, to }: { from: Date; to: Date }) => from < to
 const whichWay = { message: "`to` has to be after `from`.", path: ["to"] }
 
@@ -178,13 +184,16 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       .max(limits.datesPerSeries, `One booking can have up to ${limits.datesPerSeries} dates.`)
       .optional()
   }
-  const resourceIds = z
+  const resources = z
     .array(id)
     .max(limits.resourcesPerEvent, `One event can use up to ${limits.resourcesPerEvent} resources.`)
     .transform((ids) => [...new Set(ids)].sort())
+  const resourceIds = resources.optional()
+  const resourcesByDate = z
+    .array(z.strictObject({ date, resourceIds: resources }))
+    .max(limits.datesPerSeries, `One call can name up to ${limits.datesPerSeries} dates.`)
+    .refine(eachOnce("date"), "Name each date once.")
     .optional()
-  const isOnce = (hosts: readonly { userId: string }[]) =>
-    new Set(hosts.map(({ userId }) => userId)).size === hosts.length
   const eventType = {
     ...eventTypeDefaults,
     title,
@@ -202,7 +211,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       )
       .min(1, "Name at least one host.")
       .max(limits.hostsPerEventType, `An event type can have up to ${limits.hostsPerEventType} hosts.`)
-      .refine(isOnce, "Name each host once.")
+      .refine(eachOnce("userId"), "Name each host once.")
       .optional(),
     recurrence: recurrence.nullish(),
     opensAt: moment.nullish(),
@@ -221,7 +230,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       .array(z.strictObject({ userId: id }))
       .min(1, "An event needs a host.")
       .max(limits.hostsPerEvent, `Up to ${limits.hostsPerEvent} hosts can attend one event.`)
-      .refine(isOnce, "Name each host once.")
+      .refine(eachOnce("userId"), "Name each host once.")
       .optional(),
     resourceIds,
     allowConflicts,
@@ -494,6 +503,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         .max(limits.datesPerSeries, `A series can leave out up to ${limits.datesPerSeries} dates.`)
         .transform((dates) => [...new Set(dates)].sort())
         .optional(),
+      resourcesByDate,
       bookedAsWhole: z.boolean().optional(),
       orgId: serverOrgId
     }),
@@ -520,10 +530,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         .array(z.strictObject({ bookingId: id, attended: z.boolean().nullable() }))
         .min(1, "Name someone to mark.")
         .max(limits.peoplePerCall, `One call can mark up to ${limits.peoplePerCall} people.`)
-        .refine(
-          (list) => new Set(list.map(({ bookingId }) => bookingId)).size === list.length,
-          "Mark each person once."
-        )
+        .refine(eachOnce("bookingId"), "Mark each person once.")
     }),
     listEvents: z.strictObject({ ...list, status: eventStatus }).default({}),
     listSeries: z.strictObject({ ...list, status: eventStatus }).default({}),
@@ -533,6 +540,7 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
       seriesId: id,
       fromEventId: id.optional(),
       recurrence: recurrence.optional(),
+      resourcesByDate,
       reason
     }),
     cancelSeries: z.strictObject({ seriesId: id, fromEventId: id.optional(), reason }),

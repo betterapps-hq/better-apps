@@ -58,7 +58,7 @@ export async function listBusyTimes(
     asked
   )
   const hide = (busy: ResourceBusyTime): ResourceBusyTime =>
-    busy.eventId === null || isSeen(busy.eventId) ? busy : { ...busy, eventId: null, seriesId: null, title: null }
+    busy.eventId === null || isSeen(busy.eventId) ? busy : { ...busy, eventId: null, title: null }
   const busyTimes = inTheWay
     .flatMap((one) => toBusyTimes(one).map((busy) => hide({ resourceId: one.resourceId, ...busy })))
     // What goes on from the page before is on that one.
