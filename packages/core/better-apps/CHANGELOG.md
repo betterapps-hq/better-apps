@@ -1,8 +1,19 @@
 # Change Log - better-apps
 
-<!-- This log was last generated on Sun, 27 Dec 2026 20:51:40 GMT and should not be manually modified. -->
+<!-- This log was last generated on Sun, 27 Dec 2026 23:44:49 GMT and should not be manually modified. -->
 
 <!-- Start content -->
+
+## 0.15.0
+
+Sun, 27 Dec 2026 23:44:49 GMT
+
+### Minor changes
+
+- Lets an app send its own events without a feature: declare them in `events` and send one with `app.emit`, which saves
+  it together with the app's own writes in `batch` or in its transaction `tx`. The app listens to its own and its
+  features' events with `on`. Every app gets the `betterAppsEvent` table, so run `better-apps generate` when yours
+  doesn't have it (ajcraswell@gmail.com)
 
 ## 0.14.0
 
