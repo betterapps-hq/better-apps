@@ -141,7 +141,9 @@ describe("the room of a new class", () => {
     await studio.addClass({ ...drums, recurrence: "FREQ=WEEKLY;BYDAY=TU;COUNT=1" }, "omar")
 
     await press("Create class")
-    expect((await screen.findByRole("alert")).textContent).toBe("That room isn’t free anymore, so nothing was saved.")
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "A room you picked isn’t free anymore, so nothing was saved."
+    )
     const { events } = await studio.scheduling.listEvents({ orgId: studio.orgId, limit: 100 }, studio.as("ada"))
     expect(events.filter(({ title }) => title === "Ukulele club")).toEqual([])
 
@@ -284,7 +286,9 @@ describe("the room of one date", () => {
     const other = { title: "Rehearsal", startTime: "2027-01-12T19:00", resourceIds: [studioRoom] }
     await studio.addClass({ ...other, recurrence: "FREQ=WEEKLY;BYDAY=TU;COUNT=1" }, "omar")
     await press("Change to the Studio")
-    expect((await screen.findByRole("alert")).textContent).toBe("That room isn’t free anymore, so nothing was saved.")
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "A room you picked isn’t free anymore, so nothing was saved."
+    )
     expect(await screen.findByText("Rehearsal, 7:00 to 8:30 PM. Both would be in it.")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Change to the Studio anyway" })).toBeTruthy()
     expect((await roomsOf(studio, seriesId))[0]?.[1]).toBe(hall)

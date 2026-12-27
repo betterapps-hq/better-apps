@@ -56,7 +56,7 @@ describe("emails about rooms", () => {
       ["kofi@example.com", one],
       [
         "lena@example.com",
-        "On Tue, Jan 12, Tue, Jan 19, Tue, Jan 26 and Tue, Feb 2, Beginner guitar is in the Studio at Hollis Street. The times stay the same."
+        "On Jan 12, Jan 19, Jan 26 and Feb 2, Beginner guitar is in the Studio at Hollis Street. The times stay the same."
       ],
       ["robin@example.com", one]
     ])
@@ -89,7 +89,7 @@ describe("emails about rooms", () => {
         subject: "New room: Beginner guitar",
         // February 2 stays in the Hall, so it isn't in here.
         lines: [
-          "On Tue, Jan 12 and Tue, Jan 26, Beginner guitar is in the Studio at Hollis Street. The times stay the same.",
+          "On Jan 12 and Jan 26, Beginner guitar is in the Studio at Hollis Street. The times stay the same.",
           "On Tuesday, January 19, Beginner guitar is in the Barn at The Yard. Same time, 6:00 PM.",
           "Past the gate"
         ]
@@ -110,7 +110,7 @@ describe("emails about rooms", () => {
     const emails = await studio.readEmails()
     expect(emails.map(({ to }) => to).toSorted()).toEqual(["kofi@example.com", "lena@example.com", "robin@example.com"])
     expect(emails.find(({ to }) => to === "lena@example.com")?.lines).toEqual([
-      "On Tue, Jan 12, Tue, Jan 26 and Tue, Feb 2, Guitar for beginners is in the Studio at Hollis Street. The times stay the same."
+      "On Jan 12, Jan 26 and Feb 2, Guitar for beginners is in the Studio at Hollis Street. The times stay the same."
     ])
   })
 

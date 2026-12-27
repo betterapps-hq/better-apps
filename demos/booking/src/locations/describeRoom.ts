@@ -1,6 +1,7 @@
 // Where something is, in the words that emails and booking pages have for it.
+import { format } from "date-fns"
 import { groupBy, uniq } from "es-toolkit"
-import { formatLongDate, formatShortDate, formatTime } from "../lib/dates.ts"
+import { formatLongDate, formatShortDate, formatTime, inZone } from "../lib/dates.ts"
 import { joinNames } from "../lib/words.ts"
 import type { RoomAddress } from "../server/locations.ts"
 import { roomAt } from "./roomNames.ts"
@@ -32,7 +33,7 @@ export function describePlaceChange({ title, dates, timeZone, room }: PlaceChang
     return `On ${formatLongDate(first, timeZone)}, ${title} is ${newPlace(room)}. Same time, ${formatTime(first, timeZone)}.`
   }
   // Each of them by name, since a date in between can be in a room of its own.
-  const days = joinNames(dates.map((startTime) => formatShortDate(startTime, timeZone)))
+  const days = joinNames(dates.map((startTime) => format(inZone(startTime, timeZone), "MMM d")))
   return `On ${days}, ${title} is ${newPlace(room)}. The times stay the same.`
 }
 

@@ -6,5 +6,5 @@ import { BetterAppsClientError } from "better-apps/client"
  */
 export const refusalWords = (error: Error): string =>
   error instanceof BetterAppsClientError && error.issues?.some(({ reason }) => reason)
-    ? "That room isn’t free anymore, so nothing was saved."
+    ? "A room you picked isn’t free anymore, so nothing was saved."
     : error.message

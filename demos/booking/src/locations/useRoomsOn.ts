@@ -35,7 +35,7 @@ export const useBusyToday = (locations: readonly Location[], now: Date) =>
 export function useRoomsOn(locations: readonly Location[], dayIn: DayIn) {
   const time = dayAt(locations, dayIn)
   const busy = useBusyRooms(roomsOf(locations), time)
-  // Where an event is, isn't told to everyone. That a room is taken is, so that one says which events are in it.
+  // An event can keep its room from colleagues. When a room is taken isn't a secret, so that's what says what's in it.
   const calendar = useEvents(time && { ...time, limit: 100 })
   const events = keyBy(calendar.events, ({ id }) => id)
   return {
