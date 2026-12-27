@@ -15,8 +15,14 @@ afterEach(() => {
 })
 
 /** Opens a page in a new browser, signed in as someone or as a visitor. */
-export async function openPage(studio: ReturnType<typeof openEmptyStudio>, path: string, who: UserId | null) {
-  startVisit({ studio, who })
+export async function openPage(
+  studio: ReturnType<typeof openEmptyStudio>,
+  path: string,
+  who: UserId | null,
+  options: { isDemo?: boolean } = {}
+) {
+  cleanup()
+  startVisit({ studio, who, ...options })
   window.history.pushState({}, "", path)
   const router = getRouter()
   // The app's root renders the whole document, `<html>` included.
@@ -38,6 +44,23 @@ export const press = async (name: string | RegExp) => click(await screen.findByR
 
 /** Picks one of a group, such as a class's date. */
 export const choose = async (name: string | RegExp) => click(await screen.findByRole("radio", { name }))
+
+/** Picks something from a menu, such as "Archive" from "More for Piano lesson". */
+export const pickFrom = async (menu: string | RegExp, item: string | RegExp) => {
+  await press(menu)
+  await screen.findByRole("menu")
+  const [found] = ["menuitem", "menuitemradio"].flatMap((role) => screen.queryAllByRole(role, { name: item }))
+  if (!found) {
+    throw new Error(`“${String(menu)}” has no “${String(item)}”.`)
+  }
+  click(found)
+}
+
+/** Picks something from the list with this label. */
+export const pick = async (label: string | RegExp, option: string | RegExp) => {
+  click(await screen.findByRole("combobox", { name: label }))
+  click(await screen.findByRole("option", { name: option }))
+}
 
 /** Fills in the field with this label. */
 export const type = (label: string | RegExp, value: string) =>

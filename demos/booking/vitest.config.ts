@@ -15,6 +15,13 @@ export default defineConfig({
     testTimeout: 30_000,
     // Tests leave styles out, so the page's stylesheet has no address, and React says so each time.
     onConsoleLog: (log) => !log.includes("was passed to the href attribute"),
+    coverage: {
+      provider: "v8",
+      // All of the app, so a page that no test opens counts too.
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/routeTree.gen.ts"],
+      thresholds: { lines: 90, statements: 90, functions: 90, branches: 90 }
+    },
     projects: [
       { extends: true, test: { name: "app", include: [tests], exclude: [pageTests, d1Tests] } },
       // Whole pages, at their addresses.
@@ -26,6 +33,7 @@ export default defineConfig({
           name: "pages",
           include: [pageTests],
           environment: "happy-dom",
+          env: { VITE_BOOKING_URL: "http://booking.localhost" },
           environmentOptions: { happyDOM: { url: "http://booking.localhost" } },
           setupFiles: "test/pageSetup.ts",
           server: { deps: { inline: [/buildkit/] } }

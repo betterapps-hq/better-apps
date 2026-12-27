@@ -1,8 +1,9 @@
 // Runs the app's pages without its server. Server functions run where they're called, as whoever is looking, and what
 // they'd ask Void and Better Auth for comes from the test's studio. Everything else is the app's own.
+import { schedulingSubjectTypes } from "@better-apps/scheduling"
 import { vi } from "vite-plus/test"
 import type { ZodType } from "zod"
-import { membersOf, sessionOf } from "./accounts"
+import { changeAccount, fullOrganization, organizationsOf, sessionOf } from "./accounts"
 import { currentVisit } from "./visit"
 
 /** The request a page's server function would get. */
@@ -80,18 +81,22 @@ vi.mock("../src/server/organizations.server", () => ({
     return slug === organization.slug ? organization : null
   }
 }))
-vi.mock("../src/server/sendGuestEmail.server", () => ({ guestLink: async () => null }))
+vi.mock("../src/server/sendGuestEmail.server", () => ({
+  guestLink: async (subjectId: string) =>
+    currentVisit().studio.records.urlOf({ subjectType: schedulingSubjectTypes.booking, subjectId })
+}))
 vi.mock("../src/server/url", () => ({ appUrl: new URL("http://booking.localhost") }))
-vi.mock("../src/demo/demo.server", () => ({ isDemo: false }))
+vi.mock("../src/demo/demo.server", () => ({
+  get isDemo() {
+    return currentVisit().isDemo
+  }
+}))
 vi.mock("../src/server/auth.server", () => ({
   auth: {
     api: {
       getSession: async () => sessionOf(currentVisit().who),
-      listOrganizations: async () => [currentVisit().studio.organization],
-      getFullOrganization: async () => ({
-        ...currentVisit().studio.organization,
-        members: membersOf(currentVisit().studio.orgId)
-      })
+      listOrganizations: async () => organizationsOf(currentVisit().who),
+      getFullOrganization: async () => fullOrganization(currentVisit().who)
     }
   }
 }))
@@ -101,12 +106,21 @@ async function answer(address: string | URL | Request, init?: RequestInit): Prom
   const visit = currentVisit()
   const { app, identity, url } = visit.studio
   const request = new Request(address instanceof Request ? address : new URL(address, url), init)
-  const { pathname } = new URL(request.url)
-  if (pathname === "/api/auth/sign-in/anonymous") {
-    // Someone without an account books as Robin.
-    visit.who = "robin"
+  const first = visit.answerFirst?.(request)
+  if (first) {
+    return first
   }
-  if (pathname.startsWith("/api/auth/")) {
+  const [, accountPath] = new URL(request.url).pathname.split("/api/auth")
+  if (accountPath && request.method === "POST") {
+    const body = (await request.json()) as Record<string, string>
+    visit.accountCalls.push([accountPath, body])
+    const { who, refused } = changeAccount(visit.who, accountPath, body)
+    if (refused) {
+      return Response.json({ message: refused }, { status: 401 })
+    }
+    visit.who = who ?? null
+  }
+  if (accountPath) {
     return Response.json(sessionOf(visit.who))
   }
   if (visit.who) {
@@ -120,3 +134,5 @@ async function answer(address: string | URL | Request, init?: RequestInit): Prom
 vi.stubGlobal("fetch", answer)
 // The router reads which host it's on from this, and happy-dom doesn't have it.
 vi.stubGlobal("origin", window.location.origin)
+// A test's window stays where it is, and says where it would have gone.
+vi.spyOn(window.location, "assign").mockImplementation((address) => void currentVisit().wentTo.push(String(address)))

@@ -14,7 +14,7 @@ import { z } from "zod"
 import { handoutsType } from "../files/handoutsType.ts"
 import { guestEmails, type SendGuestEmail } from "./guestEmails.ts"
 import { linkAddress } from "./linkAddress.ts"
-import { localDns } from "./localDns.ts"
+import { localDns, type ReadDomains } from "./localDns.ts"
 import { bookingScheduling, isManager, type FreeSlug } from "./schedulingRules.ts"
 
 /** The largest file, in bytes. */
@@ -43,6 +43,8 @@ export interface FeatureOptions {
   zone: string | null
   /** Serves organizations' own domains. */
   hostnames: HostnameProvider | LocalHostnames
+  /** What the local DNS gets its records from. */
+  readDomains: ReadDomains
   storage: StorageAdapter
   /** Signs download addresses. */
   secret: string
@@ -53,7 +55,7 @@ export interface FeatureOptions {
 
 /** The app's features, and the hosts its short links open on. */
 export function createFeatures(options: FeatureOptions) {
-  const { url, zone, hostnames, storage, secret, records, freeSlug, sendEmail } = options
+  const { url, zone, hostnames, readDomains, storage, secret, records, freeSlug, sendEmail } = options
   const local = "dns" in hostnames ? hostnames : null
   const links = linkAddress(url)
 
@@ -93,7 +95,7 @@ export function createFeatures(options: FeatureOptions) {
         custom: { provider: hostnames },
         ...(local ? { dns: local.dns } : {})
       }),
-      ...(local ? [localDns(local)] : []),
+      ...(local ? [localDns(local, readDomains)] : []),
       shortLinks({
         subjects: {
           [schedulingSubjectTypes.eventType]: page,

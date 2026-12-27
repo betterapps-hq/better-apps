@@ -1,7 +1,8 @@
 // A music studio on the app's own features, rules and emails, with its database in memory. Ada owns it, Grace helps run
-// it and Omar only teaches. Alan has a studio of his own, and Robin books without an account.
+// it and Omar only teaches. Alan has a studio of his own, Noor has an account and no studio yet, and Robin
+// books without an account.
 import { memoryStorage } from "@better-apps/attachments"
-import { localHostnames } from "@better-apps/domains"
+import { localHostnames, type Domain } from "@better-apps/domains"
 import { schedulingSubjectTypes, type WeeklyHours } from "@better-apps/scheduling"
 import { createTestApp, type TestUser } from "@better-apps/testing"
 import { afterEach, beforeEach, vi } from "vite-plus/test"
@@ -19,6 +20,7 @@ export const users = [
   { id: "grace", name: "Grace Hopper", email: "grace@example.com", orgId, roles: ["admin"] },
   { id: "omar", name: "Omar Haddad", email: "omar@example.com", orgId, roles: ["member"] },
   { id: "alan", name: "Alan Turing", email: "alan@example.com", orgId: "globex", roles: ["owner"] },
+  { id: "noor", name: "Noor Khan", email: "noor@example.com", orgId: null, roles: [] },
   { id: "robin", anonymous: true, orgId: null, roles: [] }
 ] as const satisfies readonly TestUser[]
 
@@ -57,8 +59,9 @@ export function openEmptyStudio() {
   })
   const { features, linkHosts } = createFeatures({
     url,
-    zone: null,
-    hostnames: localHostnames({ target: "customers.example.com" }),
+    zone: url.hostname,
+    hostnames: localHostnames({ target: "customers.betterbooking.example" }),
+    readDomains: async (id): Promise<Domain[]> => (await app.api.domains.list({ orgId: id })).domains,
     storage: memoryStorage(),
     secret: "a".repeat(32),
     records,
