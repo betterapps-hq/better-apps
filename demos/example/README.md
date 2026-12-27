@@ -180,6 +180,20 @@ pnpm --filter @better-apps/example db:generate
 It regenerates the features' schema from `better-apps.config.ts`, then writes a new migration with `drizzle-kit`. Commit
 both.
 
+## Tests
+
+`pnpm --filter @better-apps/example test` runs the tests. CI runs `test:coverage`, which also fails when they cover less
+than 90% of the app's lines, statements, functions or branches.
+
+They run the app itself, in memory. [`test/workspace.ts`](test/workspace.ts) starts its server on a SQLite database made
+with its migrations, with the sample data in it and Ada, Grace and Alan signed in through Better Auth. Every test gets
+all of that back as the first start left it, at noon on November 6, 2026.
+
+- `.page.test.tsx` opens whole pages with [`openPage`](test/page.tsx) and clicks through them as Ada, Grace, Alan or
+  someone with a link. [`test/network.ts`](test/network.ts) can lose a page's requests, or hold them back.
+- Every other `.test.ts` calls the features' actions and the app's server functions as one of those people, or checks a
+  single function.
+
 ## Times and dates
 
 Pages are rendered on the server and again in the browser, so dates and times use a fixed locale and time zone. Times
