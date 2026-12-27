@@ -134,15 +134,18 @@ async function enter(path: "sign-in" | "sign-up", person: { email: string; name?
   return visitor
 }
 
-/** Someone who signed up by themselves, so they have no role in the workspace. */
+/** Someone who signed up by themselves, so they aren't in an organization. */
 export const joinAs = async (name: string) => enter("sign-up", { name, email: `${name.toLowerCase()}@example.com` })
 
 const browsers = new Map<Person, Visitor>()
 
-/** Signs in the people whose workspace it is, once for every test. */
+/** Signs one of the three in, in a new browser. Everyone's first organization is the studio, so that's what opens. */
+export const signInAs = async (person: Person) => enter("sign-in", { email: `${person}@example.com` })
+
+/** Signs in the three people of the studio, once for every test. */
 export async function signInEveryone(): Promise<void> {
   for (const person of ["ada", "grace", "alan"] as const) {
-    browsers.set(person, await enter("sign-in", { email: `${person}@example.com` }))
+    browsers.set(person, await signInAs(person))
   }
 }
 

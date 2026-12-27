@@ -1,4 +1,4 @@
-/** The domain short links are shared on until the workspace has one of its own. */
+/** The domain short links are shared on until an organization has one of its own. */
 const linkDomain = "btap.app"
 
 /**

@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm"
 import { describe, expect, it, vi } from "vite-plus/test"
+import { joinStudioAs } from "../test/organizations"
 import { answerApproval, approvalFor, approve, askForApproval, shareInvoice, visitorOf } from "../test/steps"
-import { as, call, joinAs, Visitor, type Person, type Someone } from "../test/visitor"
+import { as, call, Visitor, type Person, type Someone } from "../test/visitor"
 import { db } from "../test/workspace"
 import { loadInvoiceActivity } from "./activity.functions"
 import { invoice, type InvoiceStatus } from "./db/schema"
@@ -69,8 +70,8 @@ describe("one invoice", () => {
     expect(await open(visitor, "inv-1012")).toBeNull()
   })
 
-  it("asks for sign-in when the link does, and when there's no such invoice", async () => {
-    expect(await open(await visitorOf("inv-1009", "sign-in"), "inv-1009")).toBeNull()
+  it("asks for sign-in when a link is only for the organization, and when there's no such invoice", async () => {
+    expect(await open(await visitorOf("inv-1009", "organization"), "inv-1009")).toBeNull()
     expect(await open(null, "inv-1009")).toBeNull()
     // The same as for one that exists, so nobody learns which ones do.
     expect(await open(null, "inv-9999")).toBeNull()
@@ -223,8 +224,8 @@ describe("the timeline", () => {
     expect(await timelineOf(null, "inv-1009")).toEqual([])
   })
 
-  it("names someone who joined by themselves", async () => {
-    await move(await joinAs("Mary"), "inv-1009", "paid")
+  it("names someone new in the organization", async () => {
+    await move(await joinStudioAs("Mary"), "inv-1009", "paid")
 
     expect((await timelineOf("ada", "inv-1009")).at(-1)).toBe("Mary paid")
   })

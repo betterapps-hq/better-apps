@@ -5,9 +5,11 @@ import { asc, eq } from "drizzle-orm"
 import { z } from "zod"
 import { activityOfRun, type Activity } from "./activity"
 import { approvalOf } from "./approval"
-import { app, identity } from "./better-apps.server"
+import { app } from "./better-apps.server"
 import { db } from "./db/database.server"
 import { invoice, invoiceEvent } from "./db/schema"
+import { identity } from "./identity.server"
+import { isInOrganization } from "./invoices.server"
 
 /** Every request to approve an invoice, as whoever's asking sees it. */
 async function findRuns(invoiceId: string, request: Request): Promise<WorkflowRun[]> {
@@ -36,8 +38,8 @@ async function withdrawalOf(run: WorkflowRun, request: Request): Promise<Activit
 }
 
 /**
- * What has happened to an invoice, from first to last. A visitor with a link only hears that it was sent and paid,
- * never who did what or how its approval went.
+ * What has happened to an invoice, from first to last. Someone with a link who isn't in its organization only hears that it
+ * was sent and paid, never who did what or how its approval went.
  */
 export const loadInvoiceActivity = createServerFn({ method: "GET" })
   .validator(z.object({ invoiceId: z.string() }))
@@ -45,7 +47,7 @@ export const loadInvoiceActivity = createServerFn({ method: "GET" })
     const request = getRequest()
     const subject = { subjectType: "invoice", subjectId: invoiceId } as const
     const actor = await identity.getActor(request)
-    if (!actor && !(await app.subjects.canView(null, subject, { request }))) {
+    if (!(await app.subjects.canView(actor, subject, { request }))) {
       return []
     }
     const events = await db
@@ -53,7 +55,7 @@ export const loadInvoiceActivity = createServerFn({ method: "GET" })
       .from(invoiceEvent)
       .where(eq(invoiceEvent.invoiceId, invoiceId))
       .orderBy(asc(invoiceEvent.createdAt))
-    if (!actor) {
+    if (!actor || !(await isInOrganization({ actor, subjectId: invoiceId }))) {
       const [found] = await db.select({ status: invoice.status }).from(invoice).where(eq(invoice.id, invoiceId))
       const sent = found?.status === "draft" ? undefined : events.findLast(({ type }) => type === "sent")
       const paid = found?.status === "paid" ? events.findLast(({ type }) => type === "paid") : undefined

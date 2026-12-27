@@ -47,7 +47,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentProps, type Dra
 import type { AttachmentTypes } from "./app-types"
 import { formatSize } from "./format"
 import { modals } from "./ui"
-import { useViewer } from "./viewer"
+import { useTeamMember } from "./viewer"
 
 /** Comments name their subject type in `commentSubjectTypes`, on the server. */
 const commentType = "comments.comment"
@@ -490,10 +490,10 @@ function refuseDrop(event: DragEvent) {
 /**
  * The invoice's files, in the invoice's order, with their uploads' progress. Anyone who can see the invoice adds and
  * reorders files. The drop area is also the button that picks them, and takes files dropped anywhere on the panel. It
- * shrinks to one line once there are files. Whoever added a file can delete it, and so can the workspace owner.
+ * shrinks to one line once there are files. Whoever added a file can delete it, and so can an owner.
  */
 export function FilesPanel({ invoiceId }: { invoiceId: string }) {
-  const viewer = useViewer()
+  const member = useTeamMember()
   const subject = { subjectType: "invoice", subjectId: invoiceId } as const
   const attachments = useAttachmentsClient()
   const { files, state, error, reorder, detach, writeError } = useAttachments<AttachmentTypes>(subject)
@@ -608,7 +608,7 @@ export function FilesPanel({ invoiceId }: { invoiceId: string }) {
                   file={file}
                   index={index}
                   count={files.length}
-                  canDelete={viewer !== null && (viewer.isOwner || file.attachedBy === viewer.id)}
+                  canDelete={member !== null && (member.isOwner || file.attachedBy === member.id)}
                   onMove={(moved, by) => void move(moved, by)}
                   onDelete={(deleted) => void remove(deleted)}
                 />

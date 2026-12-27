@@ -1,4 +1,4 @@
-// The workspace's domains: Ada adds, checks and removes them, and everyone else sees them.
+// An organization's domains: Ada adds, checks and removes them, and everyone else sees them.
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { hold, lose } from "../test/network"
@@ -183,8 +183,8 @@ describe("a domain in the list", () => {
 
 it("shows everyone else the domains, without a way to change them", async () => {
   await openPage("/settings/domains", "alan")
-  expect(await screen.findByText("Only the workspace owner can add or change domains.")).toBeDefined()
-  expect(screen.getByText("The workspace owner hasn’t added any.")).toBeDefined()
+  expect(await screen.findByText("Only your organization’s owner can add or change domains.")).toBeDefined()
+  expect(screen.getByText("Your organization’s owner hasn’t added any.")).toBeDefined()
 
   await addDomain({ kind: "custom", hostname: "links.acme.com" })
   await openPage("/settings/domains", "alan")

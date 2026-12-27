@@ -1,12 +1,16 @@
 import { eq } from "drizzle-orm"
 import { describe, expect, it, vi } from "vite-plus/test"
+import { addTo, bookkeeping, joinStudioAs, ownerOf } from "../test/organizations"
 import { answerApproval, approvalFor, approve, askForApproval, visitorOf, waitingOn } from "../test/steps"
 import { as, call, joinAs, type Person } from "../test/visitor"
 import { app, db, ids } from "../test/workspace"
+import { peopleAsked } from "./approval"
 import { postReason } from "./approval-reason.server"
 import { loadInvoiceApproval } from "./approvals.functions"
+import { member } from "./db/auth-schema"
 import { invoice } from "./db/schema"
-import { setInvoiceStatus } from "./invoices.functions"
+import { getInvoice, setInvoiceStatus } from "./invoices.functions"
+import { getViewer } from "./viewer.functions"
 
 // $1,168.65, and nobody has asked for its approval yet.
 const large = "inv-1013"
@@ -59,8 +63,8 @@ describe("who approves an invoice", () => {
     expect((await approvalFor("ada", large)).run.state).toBe("approved")
   })
 
-  it("asks the same people when someone without a role in the workspace asked", async () => {
-    await askForApproval(await joinAs("Mary"), large)
+  it("asks the same people when someone new in the organization asked", async () => {
+    await askForApproval(await joinStudioAs("Mary"), large)
     expect(await waitingOn(large)).toEqual(["Grace Hopper"])
 
     await answerApproval("grace", large, "approve")
@@ -74,6 +78,67 @@ describe("who approves an invoice", () => {
     await answerApproval("grace", large, "approve")
 
     expect(await waitingOn(large)).toEqual(["Ada Lovelace"])
+  })
+})
+
+describe("who approves an invoice where nobody checks them", () => {
+  /** Takes someone out of the studio. */
+  const leave = async (person: Person) => db.delete(member).where(eq(member.userId, ids[person]))
+
+  it("asks the owner, whatever it's for", async () => {
+    await leave("grace")
+    await setAmount(large, 100)
+    await askForApproval("alan", large)
+    expect(await waitingOn(large)).toEqual(["Ada Lovelace"])
+
+    await answerApproval("ada", large, "approve")
+    expect((await approvalFor("alan", large)).run.state).toBe("approved")
+  })
+
+  it("lets an owner approve what they asked for, when nobody else can", async () => {
+    await leave("grace")
+    await askForApproval("ada", large)
+    expect((await approvalFor("ada", large)).run.state).toBe("running")
+    expect(await waitingOn(large)).toEqual(["Ada Lovelace"])
+    await expect(send("ada", large)).rejects.toThrow("This isn't approved.")
+    expect((await answerApproval("alan", large, "approve")).status).toBe(403)
+
+    await answerApproval("ada", large, "approve")
+    await send("ada", large)
+    expect(await statusOf(large)).toBe("sent")
+  })
+
+  it("asks another owner instead, once there is one", async () => {
+    await leave("grace")
+    const kim = await joinStudioAs("Kim", "owner")
+    await askForApproval("ada", large)
+    expect(await waitingOn(large)).toEqual(["Kim"])
+    expect((await answerApproval("ada", large, "approve")).status).toBe(403)
+
+    expect((await answerApproval(kim, large, "approve")).status).toBe(200)
+    expect((await approvalFor("ada", large)).run.state).toBe("approved")
+  })
+
+  it("works in an organization someone just made", async () => {
+    const owner = await ownerOf("Corner Bakery", "Sam")
+    const { organization } = (await as(owner, async () => getViewer()))!
+    await db.update(invoice).set({ orgId: organization!.id, number: "INV-0001" }).where(eq(invoice.id, large))
+
+    const { body } = await askForApproval(owner, large)
+    expect(body.run).toMatchObject({ state: "running", step: { key: "own" } })
+    await call(owner, `PUT /workflows/steps/${body.run.step.id}/responses/me`, { decision: "approve" })
+    await as(owner, async () => setInvoiceStatus({ data: { id: large, status: "sent" } }))
+    expect(await statusOf(large)).toBe("sent")
+  })
+
+  it("keeps an invoice from being approved by someone with the role elsewhere", async () => {
+    // Hopper Bookkeeping's accountant isn't the studio's.
+    await leave("grace")
+    const kim = await addTo(bookkeeping, await joinAs("Kim"), "accountant")
+    await askForApproval("alan", large)
+
+    expect(await waitingOn(large)).toEqual(["Ada Lovelace"])
+    expect((await answerApproval(kim, large, "approve")).status).toBe(404)
   })
 })
 
@@ -234,16 +299,21 @@ describe("withdrawing a request", () => {
 
 describe("the plan of a request", () => {
   const planOf = async (who: Person, id: string) =>
-    (await as(who, async () => loadInvoiceApproval({ data: { invoiceId: id } }))).plan?.steps.map(({ key, people }) => [
-      key,
-      people.map(({ name }) => name)
-    ])
+    as(who, async () => {
+      const { plan } = await loadInvoiceApproval({ data: { invoiceId: id } })
+      const { approvers } = (await getInvoice({ data: { id } }))!
+      const { run } = await approvalFor(who, id)
+      return plan?.steps.map((step) => [
+        step.key,
+        peopleAsked(step, approvers, run.starter.userId).map(({ name }) => name)
+      ])
+    })
 
   it("plans every step as whoever asked, whoever is reading", async () => {
     await askForApproval("grace", large)
 
-    // Asked by Alan, it goes to Grace and then Ada. Asked by Grace, only Ada checks it.
-    expect(await planOf("alan", large)).toEqual([["check", ["Ada Lovelace"]]])
+    // Asked by Alan, it goes to Grace and then Ada. Asked by Grace, it only goes to Ada.
+    expect(await planOf("alan", large)).toEqual([["owner", ["Ada Lovelace"]]])
     expect(await planOf("ada", "inv-1014")).toEqual([
       ["check", ["Grace Hopper"]],
       ["owner", ["Ada Lovelace"]]
