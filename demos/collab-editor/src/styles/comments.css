@@ -374,6 +374,16 @@ a.file:hover {
 }
 
 @media (width <= 40rem) {
+  /* It opened beside the page, before the window got this narrow. */
+  .comments-panel {
+    top: 5rem;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    border-radius: 20px 20px 0 0;
+  }
+
   .comments-header {
     flex-wrap: wrap;
     padding: 4px 12px 12px 20px;

@@ -1,7 +1,7 @@
 import { Button, Drawer, DrawerContent, DrawerTitle, Tabs, TabsList, TabsTrigger } from "@buildkitgg/shadcn"
 import { XIcon } from "lucide-react"
 import type { ReactNode } from "react"
-import { useIsPhone } from "../editor/useIsPhone"
+import { useOpenedOnPhone } from "../editor/useIsPhone"
 import { NewThread } from "./NewThread"
 import { ThreadList } from "./ThreadList"
 import type { CommentStatus, PageComments } from "./usePageComments"
@@ -12,7 +12,7 @@ interface CommentsPanelProps {
 
 /** The page's comments, beside it, or in a sheet over it on a phone. */
 export function CommentsPanel({ comments }: CommentsPanelProps) {
-  const isPhone = useIsPhone()
+  const isPhone = useOpenedOnPhone(comments.isOpen)
   if (isPhone) {
     return (
       <Drawer open={comments.isOpen} onOpenChange={(open) => !open && comments.close()} showSwipeHandle>
