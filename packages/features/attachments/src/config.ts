@@ -1,5 +1,5 @@
 import { AttachmentsError } from "./errors.js"
-import { allowsType, cleanContentTypes } from "./files.js"
+import { allowsType, cleanContentTypes, tooLargeMessage } from "./files.js"
 import type { AttachmentRules, AttachmentsOptions, PreviewOptions, StandaloneRules } from "./options.js"
 import type { StorageAdapter } from "./storage.js"
 import { createSigner, type Signer } from "./tokens.js"
@@ -162,6 +162,6 @@ export function checkLimits(limits: Limits, contentType: string, size: number): 
     throw new AttachmentsError("INVALID_INPUT", `Files of type ${contentType} aren't allowed here.`)
   }
   if (size > limits.maxSize) {
-    throw new AttachmentsError("PAYLOAD_TOO_LARGE", `Files here can be up to ${limits.maxSize} bytes.`)
+    throw new AttachmentsError("PAYLOAD_TOO_LARGE", tooLargeMessage(limits.maxSize))
   }
 }

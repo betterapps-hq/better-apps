@@ -12,7 +12,7 @@ import {
   type Store
 } from "better-apps/client"
 import type { ClientAttachmentEvent } from "./feature.js"
-import { allowsType, cleanContentType } from "./files.js"
+import { allowsType, cleanContentType, tooLargeMessage } from "./files.js"
 import type { AttachmentsOptions, AttachmentsTypes, TypesOf, UploadTarget } from "./options.js"
 import type { AttachedFile, FileInfo } from "./present.js"
 import type { AttachmentSettings, AttachResult, ListFilesResult } from "./records.js"
@@ -403,9 +403,7 @@ function createAttachmentsClientFor<Types extends AttachmentsTypes>(
       })
     }
     if (size > settings.maxSize) {
-      throw new BetterAppsClientError("PAYLOAD_TOO_LARGE", `Files here can be up to ${settings.maxSize} bytes.`, {
-        status: 413
-      })
+      throw new BetterAppsClientError("PAYLOAD_TOO_LARGE", tooLargeMessage(settings.maxSize), { status: 413 })
     }
   }
 
