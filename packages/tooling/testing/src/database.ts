@@ -2,12 +2,17 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 import { drizzleAdapter } from "@better-apps/database-drizzle"
 import type { DatabaseAdapterFactory, DatabaseSchema, FieldAttribute, TableSchema } from "better-apps"
 import { integer, sqliteTable, text, type SQLiteColumnBuilderBase } from "drizzle-orm/sqlite-core"
-import { drizzle } from "drizzle-orm/sqlite-proxy"
+import { drizzle, type SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy"
 
 /** A database factory for `createBetterApps` whose SQLite database stays reachable for assertions. */
 export type TestDatabase = DatabaseAdapterFactory & {
   /** The SQLite database, once `createBetterApps` has created it. */
   readonly sqlite: DatabaseSync
+  /**
+   * The Drizzle database over it, for an app's own tables and the writes it passes to `app.emit`. Create those tables
+   * with `sqlite.exec` first.
+   */
+  readonly db: SqliteRemoteDatabase<Record<string, unknown>>
 }
 
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`
@@ -135,14 +140,13 @@ const d1Limits = {
  * index created, foreign keys enforced, the limits of Cloudflare D1, and batches that commit or roll back together.
  */
 export function testDatabase(): TestDatabase {
-  let current: DatabaseSync | undefined
+  let current: Pick<TestDatabase, "sqlite" | "db"> | undefined
   const factory = ({ schema }: { schema: DatabaseSchema }) => {
     const sqlite = new DatabaseSync(":memory:", { limits: d1Limits })
     sqlite.exec("PRAGMA foreign_keys = ON")
     for (const statement of createStatements(schema)) {
       sqlite.exec(statement)
     }
-    current = sqlite
     const query = (sql: string, params: unknown[], method: Method) => {
       const statement = sqlite.prepare(sql)
       const values = params as SQLInputValue[]
@@ -168,14 +172,17 @@ export function testDatabase(): TestDatabase {
     }
     const tables = drizzleTables(schema)
     const db = drizzle(async (sql, params, method) => query(sql, params, method), batch, { schema: tables })
+    current = { sqlite, db }
     return drizzleAdapter(db, { provider: "sqlite", schema: tables })({ schema })
   }
-  return Object.defineProperty(factory, "sqlite", {
-    get() {
-      if (!current) {
-        throw new Error("The test database is created when createBetterApps runs.")
-      }
-      return current
+  const created = () => {
+    if (!current) {
+      throw new Error("The test database is created when createBetterApps runs.")
     }
+    return current
+  }
+  return Object.defineProperties(factory, {
+    sqlite: { get: () => created().sqlite },
+    db: { get: () => created().db }
   }) as TestDatabase
 }

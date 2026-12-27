@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Lets an app send its own events without a feature: declare them in `events` and send one with `app.emit`, which saves it together with the app's own writes in `batch` or in its transaction `tx`. The app listens to its own and its features' events with `on`. Every app gets the `betterAppsEvent` table, so run `better-apps generate` when yours doesn't have it",
+  "packageName": "better-apps",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

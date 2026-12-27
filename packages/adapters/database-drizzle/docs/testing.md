@@ -1,7 +1,8 @@
 # Testing the adapter
 
-Every test in `src/drizzle-adapter.test.ts` runs once for each database in `test/databases.ts`, through the Drizzle
-driver an app would use. The test tables match what `better-apps generate` writes for each dialect.
+Every test in `src/drizzle-adapter.test.ts` and `src/app-events.test.ts` runs once for each database in
+`test/databases.ts`, through the Drizzle driver an app would use. The test tables match what `better-apps generate`
+writes for each dialect.
 
 | Database                | Driver                                              | Runs                     |
 | ----------------------- | --------------------------------------------------- | ------------------------ |

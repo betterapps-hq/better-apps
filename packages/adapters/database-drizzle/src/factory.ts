@@ -106,6 +106,10 @@ export interface AdapterDriver {
   }): Promise<Row | null>
   deleteMany(input: { table: string; where: ColumnWhere[] }): Promise<number>
   batch(writes: ColumnWrite[]): Promise<WriteResult[]>
+  /** Runs the app's own queries, then writes, or nothing at all when the first query changes no row. */
+  batchWith(input: { queries: readonly unknown[]; writes: ColumnWrite[] }): Promise<boolean>
+  /** The driver inside a transaction of the app's own. */
+  withTransaction(tx: object): AdapterDriver
 }
 
 /** Where a value is going to or coming from. */
@@ -630,7 +634,11 @@ export function createAdapterFactory(config: AdapterFactoryConfig, driver: Adapt
               : fromRow(getModelKey(operations[index]!.model), result)
           )
         )
-      }
+      },
+      async batchWith({ queries, operations }) {
+        return driver.batchWith({ queries, writes: await Promise.all(operations.map(toWrite)) })
+      },
+      withTransaction: (tx) => createAdapterFactory(config, driver.withTransaction(tx))({ schema })
     }
   }
 }

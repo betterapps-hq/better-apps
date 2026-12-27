@@ -7,6 +7,15 @@ export {
   type CallOutput
 } from "./action.js"
 export { featureSegment } from "./address.js"
+export type {
+  AppEmit,
+  AppEmitOptions,
+  AppEvent,
+  AppEventContext,
+  AppEventHandlers,
+  AppEvents,
+  EventData
+} from "./app-events.js"
 export {
   createBetterApps,
   type ApiCallOptions,

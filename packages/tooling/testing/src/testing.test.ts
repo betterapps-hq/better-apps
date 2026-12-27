@@ -9,6 +9,8 @@ import {
   type Row,
   type StandardSchemaV1
 } from "better-apps"
+import { eq } from "drizzle-orm"
+import { sqliteTable, text } from "drizzle-orm/sqlite-core"
 import { describe, expect, it } from "vite-plus/test"
 import { createStatements, createTestApp, testDatabase, testIdentity, testUserHeader } from "./index.js"
 
@@ -130,7 +132,8 @@ describe("testDatabase", () => {
         }
       }
     })
-    expect(createStatements(getFeatureTables([notes]))).toEqual([
+    const { note } = getFeatureTables([notes])
+    expect(createStatements({ note: note! })).toEqual([
       'CREATE TABLE "app_note" ("id" TEXT PRIMARY KEY NOT NULL, "url_slug" TEXT NOT NULL, "rank" INTEGER)',
       'CREATE UNIQUE INDEX "app_note_url_slug_idx" ON "app_note" ("url_slug")'
     ])
@@ -157,6 +160,24 @@ describe("createTestApp", () => {
     { id: "grace", name: "Grace Hopper", orgId: "acme" },
     { id: "linus", name: "Linus", orgId: "other" }
   ]
+
+  it("sends the app's own events, saved with writes to the app's own tables", async () => {
+    const received: string[] = []
+    const { app, database, identity } = createTestApp({
+      features: [],
+      users,
+      events: { "invoice.paid": defineEvent<{ invoiceId: string }>() },
+      on: { app: { "invoice.paid": ({ data, actor }) => void received.push(`${data.invoiceId} by ${actor?.userId}`) } }
+    })
+    const invoices = sqliteTable("invoice", { id: text("id").primaryKey(), status: text("status").notNull() })
+    database.sqlite.exec("CREATE TABLE invoice (id TEXT PRIMARY KEY, status TEXT NOT NULL)")
+    await database.db.insert(invoices).values({ id: "i1", status: "sent" })
+
+    const batch = [database.db.update(invoices).set({ status: "paid" }).where(eq(invoices.status, "sent"))] as const
+    expect(await app.emit("invoice.paid", { invoiceId: "i1" }, { batch, actor: identity.actor("grace") })).toBe(true)
+    expect(await database.db.select().from(invoices)).toEqual([{ id: "i1", status: "paid" }])
+    expect(received).toEqual(["i1 by grace"])
+  })
 
   function audited() {
     const received: BetterAppsEvent[] = []

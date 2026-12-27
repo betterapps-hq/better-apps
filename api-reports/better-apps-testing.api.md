@@ -5,6 +5,7 @@
 ```ts
 
 import type { Actor } from 'better-apps';
+import { AppEvents } from 'better-apps';
 import { BetterApp } from 'better-apps';
 import { BetterAppsFeature } from 'better-apps';
 import { CreateBetterAppsOptions } from 'better-apps';
@@ -12,25 +13,27 @@ import type { DatabaseAdapterFactory } from 'better-apps';
 import type { DatabaseSchema } from 'better-apps';
 import { DatabaseSync } from 'node:sqlite';
 import type { Identity } from 'better-apps';
+import { SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 
 // @public
 export function createStatements(schema: DatabaseSchema): string[];
 
 // @public
-export function createTestApp<const Features extends readonly BetterAppsFeature[]>(input: CreateTestAppOptions<Features>): {
-    app: BetterApp<Features>;
+export function createTestApp<const Features extends readonly BetterAppsFeature[], const Events extends AppEvents = Record<never, never>>(input: CreateTestAppOptions<Features, Events>): {
+    app: BetterApp<Features, Events>;
     database: TestDatabase;
     identity: TestIdentity;
 };
 
 // @public
-export type CreateTestAppOptions<Features extends readonly BetterAppsFeature[]> = Omit<CreateBetterAppsOptions<Features>, "database" | "identity"> & {
+export type CreateTestAppOptions<Features extends readonly BetterAppsFeature[], Events extends AppEvents = Record<never, never>> = Omit<CreateBetterAppsOptions<Features, Events>, "database" | "identity"> & {
     users?: readonly TestUser[] | undefined;
 };
 
 // @public
 export type TestDatabase = DatabaseAdapterFactory & {
     readonly sqlite: DatabaseSync;
+    readonly db: SqliteRemoteDatabase<Record<string, unknown>>;
 };
 
 // @public

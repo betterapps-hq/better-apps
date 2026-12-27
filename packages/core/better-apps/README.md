@@ -63,7 +63,7 @@ Run `better-apps generate` from `@better-apps/cli` to write the schema file that
 
 `defineFeature` declares a feature:
 
-- `id` names it in `app.api` and in the handler's URLs.
+- `id` names it in `app.api` and in the handler's URLs. It can't be `app`, which the app's own events are under.
 - `schema` declares its tables in Better Auth's plugin schema format: field types, `required`, `unique`, `index`,
   `references`, `defaultValue`, table indexes and custom `modelName` or `fieldName`. The types are forked from Better
   Auth, so Better Apps doesn't depend on it.
@@ -424,6 +424,9 @@ const domainEmails = defineFeature({
 })
 ```
 
+An app's own code needs no feature for this. It declares its events in `createBetterApps`, sends one with `app.emit`,
+together with its own database writes, and listens with `on`. See [the app's own events](docs/app-events.md).
+
 - `emit` adds an event to the action's next `db.batch`, so it's written to the core's outbox in the same transaction as
   the change, or in the same `batch()` on D1. Events emitted outside a batch are written after the handler returns. If
   the batch fails, its events are never written. Several events go in one `createMany`.
@@ -447,8 +450,8 @@ const domainEmails = defineFeature({
 - An event has the `actor` and `author` of the call that emitted it. `emit(type, data, { author })` names someone else,
   such as the guest [`getVisitor`](#visitors) returned. `{ author: null }` names nobody, so the event has no `actor`
   either, such as for a vote whose voters stay private.
-- Events nobody subscribes to aren't written. The outbox table, `betterAppsEvent`, is generated only when a feature
-  subscribes to events.
+- Events nobody subscribes to aren't written. The outbox table, `betterAppsEvent`, is generated for every app, so one
+  can start listening without changing its database.
 
 ## Tables
 
@@ -457,7 +460,9 @@ const domainEmails = defineFeature({
   or any name that becomes the same snake_case table, such as `User` or `rate_limit`. That lets Better Auth share the
   same database. `betterAppsEvent` is reserved for the outbox.
 - Besides reads and writes, `DatabaseAdapter` sorts on several fields with an `after` cursor, counts rows per group,
-  creates many rows at once and runs several writes as one atomic `batch`, which can include a `createMany`.
+  creates many rows at once and runs several writes as one atomic `batch`, which can include a `createMany`. `batchWith`
+  runs the app's own queries before such writes, and `withTransaction` writes in a transaction of the app's own.
+  `app.emit` uses both.
 - A `where` compares fields, values inside a `json` field with a `path`, and rows that a reference joins with `matches`.
   With `anyOf`, one of several lists of conditions has to match. `matchAny` finds rows that match in any of several
   ways, and `distinct` keeps the first for each value of a field. See

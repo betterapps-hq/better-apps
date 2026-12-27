@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "`createTestApp` takes the app's own `events` and `on`, and the test database's `db` is its Drizzle database, for the app's own tables",
+  "packageName": "@better-apps/testing",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

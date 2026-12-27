@@ -9,6 +9,7 @@ import {
   Column,
   count,
   desc,
+  entityKind,
   eq,
   exists,
   getTableColumns,
@@ -97,7 +98,7 @@ export interface DrizzleAdapterConfig {
 interface Query extends PromiseLike<unknown> {
   values(values: Row | Row[]): Query
   select(rows: SQL): Query
-  returning(fields?: Record<string, Column>): Query
+  returning(fields?: Record<string, Column | SQL>): Query
   from(table: Table | SQL): Query
   where(condition: SQL | undefined): Query
   orderBy(...order: SQL[]): Query
@@ -116,6 +117,13 @@ interface Database {
   delete(table: Table): Query
   transaction?<T>(run: (tx: Database) => Promise<T>): Promise<T>
   batch?(queries: Query[]): Promise<unknown[]>
+  /** Runs a query on this database or transaction, whichever one it was built on. PostgreSQL and MySQL have it. */
+  execute?(query: Query | SQL): Query
+  /** SQLite's `execute`, for a query that returns rows and one that doesn't. */
+  all?(query: Query | SQL): Query
+  run?(query: Query | SQL): Query
+  /** SQLite's drivers say whether they answer at once. */
+  resultKind?: "sync" | "async"
   dialect: Dialect
   _?: { fullSchema?: Record<string, unknown> | undefined } | undefined
 }
@@ -176,6 +184,29 @@ function getAffectedRowCount(result: unknown): number {
     throw new Error("The MySQL driver didn't report how many rows the write changed.")
   }
   return affected
+}
+
+/** What Drizzle's names for its inserts, updates and deletes start with. */
+const writeKinds = { pg: "Pg", mysql: "MySql", sqlite: "SQLite" } as const
+
+/** What a write returns of each row it changed, when only their number matters. */
+const changedRow = { changed: sql`1` }
+
+/** The rows of a PostgreSQL driver's answer, which some hand over as they are and others inside a result. */
+function rowsOf(result: unknown): readonly unknown[] {
+  const rows = Array.isArray(result) ? result : (result as { rows?: unknown } | undefined)?.rows
+  if (!Array.isArray(rows)) {
+    throw new Error("The PostgreSQL driver didn't return the rows that the write changed.")
+  }
+  return rows
+}
+
+/** Whether it's a transaction that Drizzle opened, which only those can undo. */
+const isOpenTransaction = (database: object): database is Database => "rollback" in database
+
+/** Whether an error, or one that caused it, has a text in its message. */
+function mentions(error: unknown, text: string): boolean {
+  return error instanceof Error && (error.message.includes(text) || mentions(error.cause, text))
 }
 
 /** Whether SQLite reads a value back from JSON as it was. A zero byte would end its text. */
@@ -850,11 +881,61 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
     return write.type === "updateMany" || write.type === "deleteMany" ? rows.length : (rows[0] ?? null)
   }
 
+  // A driver that answers at once ends its transaction before the writes in it are done, so some would be saved alone.
+  function requireAsync(database: Database): void {
+    if (database.resultKind === "sync") {
+      throw new Error(
+        "This SQLite driver can't keep a transaction open while the adapter writes. Use one that answers with promises, such as D1 or libSQL."
+      )
+    }
+  }
+
+  function isWrite(query: unknown): query is Query {
+    const kind =
+      typeof query === "object" && query !== null
+        ? (query.constructor as { [entityKind]?: string } | undefined)?.[entityKind]
+        : undefined
+    return ["Insert", "Update", "Delete"].some((name) => kind === `${writeKinds[provider]}${name}`)
+  }
+
+  /** Runs a query of the app's in a transaction, and returns how many rows it changed. */
+  async function countChanged(tx: Database, query: Query): Promise<number> {
+    switch (provider) {
+      case "mysql":
+        return getAffectedRowCount(await tx.execute!(query))
+      case "pg":
+        return rowsOf(await tx.execute!(query.returning(changedRow))).length
+      case "sqlite":
+        return ((await tx.all!(query.returning(changedRow))) as unknown[]).length
+    }
+  }
+
+  /**
+   * A write and what makes the whole batch fail when it changed no row: text that the database can't read, and then
+   * names in its error. The query has the text in two parts, so an error that only quotes the query doesn't match.
+   */
+  function unlessUnchanged(database: Database, query: Query): { queries: Query[]; complaint: string } {
+    const [start, end] = ["better-apps-unchanged-", crypto.randomUUID()]
+    const text = sql.raw(`'${start}' || '${end}'`)
+    const queries =
+      provider === "pg"
+        ? [
+            database.execute!(
+              sql`with "change" as ${query.returning(changedRow)} select cast((select ${text} where not exists (select 1 from "change")) as integer)`
+            )
+          ]
+        : [query, database.all!(sql`select case when changes() = 0 then json_extract('{}', ${text}) end`)]
+    return { queries, complaint: start + end }
+  }
+
   function createDriver(database: Database, inTransaction: boolean): AdapterDriver {
-    function transaction<T>(run: (tx: Database) => Promise<T>): Promise<T> {
+    const hasBatch = typeof database.batch === "function" && config.batch !== false
+
+    async function transaction<T>(run: (tx: Database) => Promise<T>): Promise<T> {
       if (!database.transaction) {
         throw new Error("This Drizzle driver has neither transactions nor batch(), so writes can't be made atomic.")
       }
+      requireAsync(database)
       return database.transaction(run)
     }
 
@@ -868,8 +949,8 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
       if (inTransaction || queries.length === 1) {
         return sequence(queries)
       }
-      if (typeof database.batch === "function" && config.batch !== false) {
-        return database.batch(queries)
+      if (hasBatch) {
+        return database.batch!(queries)
       }
       return transaction((tx) => sequence(build(tx)))
     }
@@ -889,6 +970,20 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
         return readOne(tx.select().from(table).where(eq(id, target.id)).limit(1))
       }
       return inTransaction ? run(database) : transaction(run)
+    }
+
+    // A createMany runs as one insert per group of rows that fits, and reports how many rows it made.
+    function queriesOf(database: Database, group: WriteGroup): Query[] {
+      if ("updates" in group && group.updates.length > 1) {
+        return [updateQuery(database, group.updates)]
+      }
+      const { write } = "updates" in group ? group.updates[0] : group
+      if (write.type !== "createMany") {
+        return [writeQuery(database, write)]
+      }
+      const table = getTable(write.table)
+      const id = getColumn(table, write.table, "id")
+      return insertQueries(database, table, write.data, { id })
     }
 
     const driver: AdapterDriver = {
@@ -1077,19 +1172,6 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
           }
           return inTransaction ? run(driver) : transaction((tx) => run(createDriver(tx, true)))
         }
-        // A createMany runs as one insert per group of rows that fits, and reports how many rows it made.
-        const queriesOf = (database: Database, group: WriteGroup): Query[] => {
-          if ("updates" in group && group.updates.length > 1) {
-            return [updateQuery(database, group.updates)]
-          }
-          const { write } = "updates" in group ? group.updates[0] : group
-          if (write.type !== "createMany") {
-            return [writeQuery(database, write)]
-          }
-          const table = getTable(write.table)
-          const id = getColumn(table, write.table, "id")
-          return insertQueries(database, table, write.data, { id })
-        }
         const groups = groupWrites(writes)
         const counts: number[] = []
         const results = await runAtomic((database) =>
@@ -1115,6 +1197,58 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
               : readWrite(write, own[0])
           ]
         })
+      },
+      async batchWith({ queries, writes }) {
+        if (!queries.every(isWrite)) {
+          throw new TypeError(
+            "`batch` takes Drizzle's inserts, updates and deletes for this database, without `await`. One of its items is something else."
+          )
+        }
+        const [first, ...rest] = queries
+        if (!first) {
+          throw new TypeError("`batch` needs at least one write.")
+        }
+        if (hasBatch) {
+          const { queries: guarded, complaint } = unlessUnchanged(database, first)
+          const own = groupWrites(writes).flatMap((group) => queriesOf(database, group))
+          try {
+            await database.batch!([...guarded, ...rest, ...own])
+            return true
+          } catch (error) {
+            if (mentions(error, complaint)) {
+              return false
+            }
+            throw error
+          }
+        }
+        let isUnchanged = false
+        try {
+          await transaction(async (tx) => {
+            isUnchanged = (await countChanged(tx, first)) === 0
+            if (isUnchanged) {
+              throw new Error("The first write changed no row, so the transaction is undone.")
+            }
+            for (const query of rest) {
+              await (provider === "sqlite" ? tx.run!(query) : tx.execute!(query))
+            }
+            if (writes.length > 0) {
+              await createDriver(tx, true).batch(writes)
+            }
+          })
+          return true
+        } catch (error) {
+          if (isUnchanged) {
+            return false
+          }
+          throw error
+        }
+      },
+      withTransaction(tx) {
+        if (!isOpenTransaction(tx)) {
+          throw new TypeError("`tx` has to be the transaction that Drizzle hands to `db.transaction`.")
+        }
+        requireAsync(tx)
+        return createDriver(tx, true)
       }
     }
     return driver
@@ -1122,7 +1256,7 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
 
   const driver = createDriver(root, false)
   // A transaction of the app's own is over when the database ends it, with whatever else the app did in it.
-  const isTransaction = "rollback" in root
+  const isTransaction = isOpenTransaction(root)
 
   return createAdapterFactory(
     {
@@ -1160,7 +1294,8 @@ export function drizzleAdapter(db: DrizzleDatabase, config: DrizzleAdapterConfig
           updateMany: untilSaved(driver.updateMany),
           incrementOne: untilSaved(driver.incrementOne),
           deleteMany: untilSaved(driver.deleteMany),
-          batch: untilSaved(driver.batch)
+          batch: untilSaved(driver.batch),
+          batchWith: untilSaved(driver.batchWith)
         }
   )
 }
