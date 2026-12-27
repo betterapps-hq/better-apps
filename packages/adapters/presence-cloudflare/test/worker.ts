@@ -19,6 +19,7 @@ const app = createBetterApps({
 const { api } = app
 const rooms = roomsHandler({ secret })
 const unprotected = roomsHandler({ secret: "short" })
+const withoutSecret = roomsHandler({ secret: () => undefined })
 const unbound = roomsHandler({ secret, binding: "MISSING" })
 
 export default {
@@ -37,6 +38,9 @@ export default {
     }
     if (pathname.startsWith("/unprotected/")) {
       return unprotected(request)
+    }
+    if (pathname.startsWith("/without-secret/")) {
+      return withoutSecret(request)
     }
     return pathname.startsWith("/unbound/") ? unbound(request) : rooms(request)
   }

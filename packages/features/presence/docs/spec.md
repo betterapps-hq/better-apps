@@ -700,9 +700,9 @@ If Void's platform starts taking Durable Objects from framework apps, the rooms 
 
 ### What's been checked
 
-[`demos/collab-editor`](../../../../demos/collab-editor/README.md) and
-[`demos/presence-rooms`](../../../../demos/presence-rooms/README.md) are the two setups, built with Void 1.18.1. The
-local results are from one machine, on the runtime Cloudflare's local tools use.
+[`demos/collab-editor`](../../../../demos/collab-editor/README.md) has the rooms in the app itself. The other setup was
+run with a rooms app like the one above beside it. Both were built with Void 1.18.1, and the local results are from one
+machine, on the runtime Cloudflare's local tools use.
 
 **On the local runtime:**
 

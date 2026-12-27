@@ -1,5 +1,4 @@
-// The settings of the rooms that show who's here. The rooms app imports them too, so nothing here may use the app's
-// server.
+// The settings of the rooms that show who's here.
 import type { RoomSubjects } from "@better-apps/presence/room"
 import { z } from "zod"
 

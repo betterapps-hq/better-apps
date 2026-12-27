@@ -1,5 +1,5 @@
-// The Durable Object that keeps one page's text and passes changes between the tabs that have it open. The rooms app
-// imports it too. Only this file and `textLink.ts` know that the two sides speak y-partyserver.
+// The Durable Object that keeps one page's text and passes changes between the tabs that have it open. Only
+// this file and `textLink.ts` know that the two sides speak y-partyserver.
 import type { Connection, ConnectionContext } from "partyserver"
 import { YServer } from "y-partyserver"
 import { applyUpdate, encodeStateAsUpdate } from "yjs"
