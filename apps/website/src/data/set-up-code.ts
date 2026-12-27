@@ -80,6 +80,7 @@ model Comment {
 /** The same comment thread in the last step, whatever the database. */
 export const component = `const { threads, viewer } = useThreads(invoice)
 const createThread = useCreateThread()
-const post = (body) => createThread.mutate({ ...invoice, body })
+const post = (body) =>
+  createThread.mutate({ ...invoice, comment: { body } })
 
 return viewer?.canComment && <Composer onPost={post} />`
