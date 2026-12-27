@@ -30,8 +30,6 @@ type Story = StoryObj<PageArgs>
 
 export const SharedInThreePlaces: Story = {}
 
-export const OnASmallLaptop: Story = { globals: { viewport: { value: "smallLaptop" } } }
-
 export const NoLinks: Story = { args: { open: () => "/links" } }
 
 export const TakesAnotherAddressWhenOneIsTaken: Story = {

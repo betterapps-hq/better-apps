@@ -21,8 +21,6 @@ type Story = StoryObj<PageArgs>
 
 export const Upcoming: Story = {}
 
-export const OnASmallLaptop: Story = { globals: { viewport: { value: "smallLaptop" } } }
-
 export const NothingBooked: Story = { args: { open: () => "/bookings" } }
 
 export const OneBookingOpen: Story = {

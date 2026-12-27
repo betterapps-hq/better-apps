@@ -20,11 +20,6 @@ export const OneReadyAndOneToSetUp: Story = {
   }
 }
 
-export const OnASmallLaptop: Story = {
-  ...OneReadyAndOneToSetUp,
-  globals: { viewport: { value: "smallLaptop" } }
-}
-
 export const AddsADomainOnceItIsOne: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Add domain" }))
