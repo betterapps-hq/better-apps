@@ -16,8 +16,9 @@ async function start() {
   const { app } = await import("./better-apps.server")
   const { db } = await import("./db/database.server")
   const count = async (table: string) => (await db.all<[number]>(sql.raw(`SELECT count(*) FROM "${table}"`)))[0]![0]
-  const [person] = await db.all<[string]>(sql`SELECT id FROM user WHERE email = 'ada@example.com'`)
-  return { app, db, count, ada: { actor: { userId: person![0], orgId: null, roles: [] } } }
+  const people = await db.all<[string]>(sql`SELECT id FROM user ORDER BY name`)
+  const [ada, alan, grace] = people.map(([userId]) => ({ actor: { userId, orgId: null, roles: [] } }))
+  return { app, db, count, ada: ada!, alan: alan!, grace: grace! }
 }
 
 const samples = ["user", "invoice", "invoice_line", "invoice_event", "comment_thread", "comment", "workflow_run"]
@@ -66,17 +67,21 @@ it("puts a custom domain's records back, so its next checks still find it", asyn
   expect(checked.domain.status).toBe("active")
 })
 
-it("deletes uploads that never finished, once they're old", async () => {
+it("deletes every upload that never finished, once they're old", async () => {
   const first = await start()
-  const upload = async () =>
+  const upload = async (who: typeof first.ada) =>
     first.app.api.attachments.createUpload(
       { subjectType: "invoice", subjectId: "inv-1009", name: "a.txt", contentType: "text/plain", size: 4 },
-      first.ada
+      who
     )
-  await upload()
+  // One more than are deleted at a time. Nobody can have more than 50 on their way.
+  const everyone = [first.ada, first.alan, first.grace]
+  for (let count = 0; count < 101; count += 1) {
+    await upload(everyone[count % 3]!)
+  }
   vi.setSystemTime("2026-11-09T12:00:00Z")
-  await upload()
-  expect(await first.count("attachment_file")).toBe(2)
+  await upload(first.ada)
+  expect(await first.count("attachment_file")).toBe(102)
 
   const second = await start()
 

@@ -261,9 +261,30 @@ describe("when something goes wrong", () => {
     await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"))
     fireEvent.click(button)
     fireEvent.click(button)
+    // Nor can it be answered in another way meanwhile.
+    await press("Ask for changes")
+    await press("Reject")
+    expect(screen.queryByRole("dialog")).toBeNull()
     answers.letGo()
 
     expect(await screen.findByText("INV-1014 approved")).toBeDefined()
+    expect(answers.count).toBe(1)
+  })
+
+  it("sends a reason once, and looks busy until it's there, however often the button is pressed", async () => {
+    await openPage("/invoices/inv-1014", "ada")
+    await press("Reject")
+    await type("Why are you rejecting it?", "We lost the bid")
+    const answers = hold("PUT", /\/responses\/me$/)
+    const button = (await dialog("Reject INV-1014")).getByRole("button", { name: "Reject" })
+    for (let count = 0; count < 3; count += 1) {
+      // Waits for what the press leads to, so a second answer would have been sent by now.
+      await act(async () => click(button))
+      expect(button.getAttribute("aria-disabled")).toBe("true")
+    }
+    answers.letGo()
+
+    expect(await screen.findByText("INV-1014 rejected")).toBeDefined()
     expect(answers.count).toBe(1)
   })
 })

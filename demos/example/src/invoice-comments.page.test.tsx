@@ -160,6 +160,21 @@ describe("formatting", () => {
     await waitFor(async () => expect((await paragraphs("inv-1013"))[0].type).toBe(kind))
   })
 
+  it("keeps a line break inside a paragraph", async () => {
+    await openPage("/invoices/inv-1013", "alan")
+    const box = await write(composer, "Bill to:")
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true })
+    await write(composer, "Harbor Light")
+    click((await boxOf(composer)).getByRole("button", { name: "Comment" }))
+
+    const words = await screen.findByText(/^Bill to:/, { selector: ".comment-body p" })
+    expect([...words.childNodes].map((node) => node.textContent || node.nodeName)).toEqual([
+      "Bill to:",
+      "BR",
+      "Harbor Light"
+    ])
+  })
+
   it("makes a quote", async () => {
     await openPage("/invoices/inv-1013", "alan")
     await press("Quote")
@@ -300,6 +315,17 @@ describe("mentions", () => {
     expect(current()).toContain(people.at(-1))
     fireEvent.keyDown(box, { key: "Tab" })
     expect(boxText(composer)).toBe(`@${people.at(-1)} `)
+  })
+
+  it("follows the mouse, so Enter picks the one it's on", async () => {
+    await openPage("/invoices/inv-1013", "alan")
+    const box = await write(composer, "@")
+    await waitFor(async () => expect((await suggestions()).length).toBeGreaterThan(1))
+    const last = (await suggestions()).at(-1)
+    fireEvent.mouseEnter(await screen.findByRole("button", { name: new RegExp(`${last}$`) }))
+    fireEvent.keyDown(box, { key: "Enter" })
+
+    expect(boxText(composer)).toBe(`@${last} `)
   })
 
   it("takes the one that's clicked", async () => {
@@ -566,6 +592,23 @@ describe("reactions", () => {
     expect((await screen.findByText(/^Celebrate from/)).textContent).toMatch(
       /^Celebrate from (Ada Lovelace, Alan Turing|Alan Turing, Ada Lovelace)$/
     )
+  })
+
+  it("says when it can't tell who reacted", async () => {
+    await openPage("/invoices/inv-1012", "grace")
+    await waitFor(async () => expect(await reactions(text)).toBeDefined())
+    lose("GET", /\/reactors$/)
+    const chip = (await reactions(text)).getByRole("button", { name: "Celebrate, 2 reactions" })
+    act(() => chip.focus())
+
+    expect(await screen.findByText("Couldn’t load who reacted")).toBeDefined()
+  })
+
+  it("says when they couldn't load, and still shows the comment", async () => {
+    lose("GET", /\/api\/apps\/reactions$/)
+    await openPage("/invoices/inv-1012", "grace")
+
+    expect(await (await thread(text)).findByText("Reactions couldn’t load.")).toBeDefined()
   })
 
   /** Picks which of a comment's reactions Ada removes, and gives back the question about it. */

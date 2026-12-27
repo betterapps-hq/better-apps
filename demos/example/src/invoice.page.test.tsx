@@ -117,7 +117,7 @@ describe("payments", () => {
     expect(document.activeElement).toBe(title)
   })
 
-  it("records one payment when it's asked for again while the first is being saved", async () => {
+  it("takes no other change while a payment is being saved", async () => {
     await openPage("/invoices/inv-1009", "grace")
     const { promise: saving, resolve: finish } = Promise.withResolvers<void>()
     const save = db.batch.bind(db)
@@ -125,14 +125,25 @@ describe("payments", () => {
       await saving
       return save(queries)
     })
-    const record = async () => {
-      await press("Record payment")
-      click((await dialog("Record payment for INV-1009?")).getByRole("button", { name: "Record payment" }))
-      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    }
-    await record()
+    // A save that's never let go would hold up every test after this one.
+    onTestFinished(() => {
+      saves.mockRestore()
+      finish()
+    })
+    await press("Record payment")
+    click((await dialog("Record payment for INV-1009?")).getByRole("button", { name: "Record payment" }))
     await waitFor(() => expect(saves).toHaveBeenCalledTimes(1))
-    await record()
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+    const record = screen.getByRole("button", { name: "Record payment" })
+    expect(record.getAttribute("aria-disabled")).toBe("true")
+    click(record)
+    expect(screen.queryByRole("dialog")).toBeNull()
+    await press("More actions")
+    for (const item of await screen.findAllByRole("menuitem")) {
+      expect(item.getAttribute("aria-disabled")).toBe("true")
+      click(item)
+    }
     finish()
 
     expect(await screen.findByText("INV-1009 marked as paid")).toBeDefined()
@@ -268,6 +279,13 @@ describe("the timeline", () => {
         "ALAda LovelaceOwner approval"
       ])
     )
+  })
+
+  it("leaves out a step that a request would skip", async () => {
+    await openPage("/invoices/inv-1013", "grace")
+
+    // Ada checks what the accountant asks for, and doesn't approve it a second time.
+    expect(timeline()).toEqual(["Alan Turing created the invoiceNov 5", "ALAda LovelaceAccounts check"])
   })
 
   it("has nobody left to approve it once everyone has", async () => {

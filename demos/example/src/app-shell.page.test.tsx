@@ -1,10 +1,10 @@
 // What's around every page: the sidebar, the account menu, and the pages for what's missing or went wrong.
-import { screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { lose, replace } from "../test/network"
 import { click, openPage, pick, press, textOf, write } from "../test/page"
-import { askForApproval, visitorOf } from "../test/steps"
-import { call, currentVisitor, joinAs, type Someone } from "../test/visitor"
+import { answerApproval, askForApproval, visitorOf } from "../test/steps"
+import { call, currentVisitor, joinAs, settle } from "../test/visitor"
 import { identity } from "./better-apps.server"
 import { demoPassword } from "./demo-users"
 
@@ -20,16 +20,17 @@ const stopOf = async (text: string) => (await screen.findByText(text)).closest("
 
 describe("the sidebar", () => {
   it("counts the invoices that wait on whoever is looking", async () => {
-    const badge = async (who: Someone) => {
-      await openPage("/notes", who)
-      await screen.findByRole("heading", { name: "Notes" })
-      return screen.queryByText("waiting for you")?.parentElement?.textContent
-    }
+    const badge = async () => (await screen.findByText("waiting for you")).parentElement?.textContent
     await askForApproval("alan", "inv-1013")
+    await openPage("/notes", "grace")
+    expect(await badge()).toBe("1 waiting for you")
 
-    await waitFor(async () => expect(await badge("grace")).toBe("1 waiting for you"))
-    await waitFor(async () => expect(await badge("ada")).toBe("1 waiting for you"))
-    expect(await badge(await joinAs("Mary"))).toBeUndefined()
+    await answerApproval("grace", "inv-1013", "approve")
+    await openPage("/notes", "ada")
+    expect(await badge()).toBe("2 waiting for you")
+    await openPage("/notes", await joinAs("Mary"))
+    await act(settle)
+    expect(screen.queryByText("waiting for you")).toBeNull()
   })
 
   it("takes an invoice off the count once it's approved", async () => {

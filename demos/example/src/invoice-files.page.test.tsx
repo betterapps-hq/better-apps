@@ -86,6 +86,14 @@ describe("adding files to an invoice", () => {
     expect(button.textContent).toContain("Add files or drop them here")
   })
 
+  it("doesn't stand out for anything else that's dragged, such as words from the page", async () => {
+    await openPage("/invoices/inv-1013", "alan")
+    const button = await addButton()
+    fireEvent.dragOver(document.body, { dataTransfer: { files: [], types: ["text/plain"] } })
+
+    expect(button.textContent).not.toContain("Drop to add")
+  })
+
   it("ignores files dropped anywhere else, instead of leaving the page for them", async () => {
     await openPage("/invoices/inv-1013", "alan")
     await panel()
@@ -200,6 +208,20 @@ describe("an invoice's files", () => {
 
     expect(leave).toHaveBeenCalledWith(`${address}?download=true`)
     leave.mockRestore()
+  })
+
+  it("show a picture of an image that browsers can show", async () => {
+    await openWith(
+      new File(["png"], "photo.png", { type: "image/png" }),
+      new File(["tiff"], "scan.tiff", { type: "image/tiff" })
+    )
+    const [photo, scan] = [...screen.getByRole("list", { name: "Files on this invoice" }).children]
+
+    const address = within(photo as HTMLElement)
+      .getByRole("link")
+      .getAttribute("href")
+    expect(photo?.querySelector("img")?.getAttribute("src")).toBe(address)
+    expect(scan?.querySelector("img")).toBeNull()
   })
 
   it("are deleted by whoever added them, once they confirm", async () => {

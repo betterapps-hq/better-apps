@@ -1,9 +1,12 @@
 // The Notes page, as the people who write on it.
 import { screen, waitFor, within } from "@testing-library/react"
+import { eq } from "drizzle-orm"
 import { expect, it } from "vite-plus/test"
 import { hold, lose, replace } from "../test/network"
 import { itemsIn, openPage, press, type } from "../test/page"
-import { call } from "../test/visitor"
+import { call, joinAs } from "../test/visitor"
+import { db } from "../test/workspace"
+import { user } from "./db/auth-schema"
 
 const notes = async () =>
   itemsIn(
@@ -23,6 +26,14 @@ it("adds a note to the top of everyone's list, and empties the field", async () 
     ])
   )
   expect(screen.getByLabelText<HTMLTextAreaElement>("New note").value).toBe("")
+})
+
+it("keeps a note whose author has left", async () => {
+  await call(await joinAs("Kim"), "POST /notes", { text: "Close October" })
+  await db.delete(user).where(eq(user.email, "kim@example.com"))
+  await openPage("/notes", "alan")
+
+  expect(await notes()).toEqual(["Unknown authorClose OctoberNov 6, 2026, 12:00 PM UTC"])
 })
 
 it("says why a note can't be added, and keeps what was written", async () => {

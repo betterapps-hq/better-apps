@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { hold } from "../test/network"
 import { click, openPage, part, pick, press, type } from "../test/page"
-import { answerApproval, approve, askForApproval } from "../test/steps"
+import { answerApproval, approve } from "../test/steps"
 import { app, db } from "../test/workspace"
 import { invoice } from "./db/schema"
 
@@ -238,16 +238,6 @@ describe("an empty list", () => {
 
     expect(screen.getByText("Nothing paid yet")).toBeDefined()
   })
-})
-
-it("counts what waits for the reader beside Invoices, on every page", async () => {
-  await askForApproval("alan", "inv-1013")
-  await openPage("/notes", "grace")
-  expect((await screen.findByText("waiting for you")).parentElement?.textContent).toBe("1 waiting for you")
-
-  await answerApproval("grace", "inv-1013", "approve")
-  await openPage("/notes", "ada")
-  expect((await screen.findByText("waiting for you")).parentElement?.textContent).toBe("2 waiting for you")
 })
 
 it("still lists the invoices when their approvals and comments couldn't load, and gets those itself", async () => {

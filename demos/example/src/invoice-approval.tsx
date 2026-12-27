@@ -241,7 +241,6 @@ function ReasonDialog(props: ReasonDialogProps) {
     }
     setStatus("sending")
     if (await onAnswer(reason)) {
-      openerRef.current = null
       onOpenChange(false)
     } else {
       setStatus("failed")
@@ -349,11 +348,8 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
     )
   }
 
-  /** Makes a change, then says so. Whether it went through. */
+  /** Makes a change, then says so. Whether it went through. The panel's buttons are disabled meanwhile. */
   async function send(write: () => Promise<Run | null>, wordsFor: (written: Run) => string) {
-    if (busy) {
-      return false
-    }
     setBusy(true)
     const written = await write()
     setBusy(false)
@@ -434,19 +430,21 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
         <div className="next-actions">
           {canDecide && (
             <>
-              <Button className="next-main" aria-disabled={busy} onClick={() => void approve()}>
+              <Button className="next-main" disabled={busy} focusableWhenDisabled onClick={() => void approve()}>
                 Approve
               </Button>
               <Button
                 variant="outline"
-                aria-disabled={busy}
+                disabled={busy}
+                focusableWhenDisabled
                 onClick={() => setAsking({ answer: "requestChanges", open: true })}
               >
                 Ask for changes
               </Button>
               <Button
                 variant="outline"
-                aria-disabled={busy}
+                disabled={busy}
+                focusableWhenDisabled
                 onClick={() => setAsking({ answer: "reject", open: true })}
               >
                 Reject
@@ -454,7 +452,7 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
             </>
           )}
           {canAskAgain && (
-            <Button className="next-main" aria-disabled={busy} onClick={() => void approve()}>
+            <Button className="next-main" disabled={busy} focusableWhenDisabled onClick={() => void approve()}>
               Ask for approval again
             </Button>
           )}
@@ -463,14 +461,15 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
             <Button
               className="next-main"
               variant={standing === "rejected" ? "outline" : "default"}
-              aria-disabled={busy}
+              disabled={busy}
+              focusableWhenDisabled
               onClick={() => void start()}
             >
               {standing === "rejected" && isMine ? "Ask for approval again" : "Ask for approval"}
             </Button>
           )}
           {standing === "approved" && (
-            <Button className="next-main" aria-disabled={isSending} onClick={() => void onSend()}>
+            <Button className="next-main" disabled={isSending} focusableWhenDisabled onClick={() => void onSend()}>
               Mark as sent
             </Button>
           )}
@@ -482,7 +481,14 @@ export function ApprovalPanel({ invoice, isSending, onSend }: ApprovalPanelProps
         </p>
       )}
       {canWithdraw && (
-        <Button variant="link" size="sm" className="next-quiet" aria-disabled={busy} onClick={() => void withdraw()}>
+        <Button
+          variant="link"
+          size="sm"
+          className="next-quiet"
+          disabled={busy}
+          focusableWhenDisabled
+          onClick={() => void withdraw()}
+        >
           Withdraw request
         </Button>
       )}
