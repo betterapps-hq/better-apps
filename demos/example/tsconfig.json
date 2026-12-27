@@ -7,5 +7,5 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false
   },
-  "include": ["src", "vite.config.ts", "better-apps.config.ts", "drizzle.config.ts"]
+  "include": ["src", "test", "vite.config.ts", "vitest.config.ts", "better-apps.config.ts", "drizzle.config.ts"]
 }

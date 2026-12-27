@@ -5,11 +5,11 @@ import { memoryStorage } from "@better-apps/attachments"
 import { localHostnames, type Domain } from "@better-apps/domains"
 import { schedulingSubjectTypes, type WeeklyHours } from "@better-apps/scheduling"
 import { createTestApp, type TestUser } from "@better-apps/testing"
-import { afterEach, beforeEach, vi } from "vite-plus/test"
 import { handoutsType } from "../src/files/handoutsType"
 import { createFeatures } from "../src/server/features"
 import type { GuestEmail } from "../src/server/guestEmails"
 import { createRecords, type BookingApp } from "../src/server/records"
+import { setClock } from "./clock"
 
 const orgId = "hollis-street"
 /** As its pages and emails name it. */
@@ -36,11 +36,8 @@ export const timeZone = "Europe/London"
 /** A moment in London in the winter, such as `2027-01-11T09:30`, when its clocks show UTC. */
 export const at = (local: string) => new Date(`${local}:00.000Z`)
 
-/** Stops the clock on a Monday morning for each test in a file. Only `goTo` moves it. */
-export function stopTheClock(): void {
-  beforeEach(() => void vi.useFakeTimers({ now: at("2027-01-04T08:00"), toFake: ["Date"] }))
-  afterEach(() => void vi.useRealTimers())
-}
+/** When a test or a story starts: a Monday morning. */
+export const opening = at("2027-01-04T08:00")
 
 /** Someone who books on the site, with the address their emails go to. */
 export const guestCalled = (name: string) => ({
@@ -93,7 +90,7 @@ export function openEmptyStudio() {
     },
     /** Moves the clock, and lets what was waiting for that time happen. */
     async goTo(local: string) {
-      vi.setSystemTime(at(local))
+      setClock(at(local))
       await app.deliverEvents()
     },
     /** What the link in a guest's emails opens their booking with. */
@@ -180,7 +177,7 @@ export async function signUp(
   const signedUp = []
   for (const name of names) {
     // Nobody signs up at the very same moment.
-    vi.setSystemTime(Date.now() + 1000)
+    setClock(Date.now() + 1000)
     const { booking } = await scheduling.book({ eventId, ...guestCalled(name), waitlist: true }, as(null))
     signedUp.push({ bookingId: booking.id, key: await keyOf(booking.id), status: booking.status })
   }

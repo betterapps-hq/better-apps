@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: betterapps-hq/pipelines/github/actions/setup@main
       - name: Install the browser
-        run: pnpm --filter @better-apps/collab-editor-demo exec playwright install --with-deps --only-shell chromium
+        run: pnpm --filter @better-apps/booking exec playwright install --with-deps --only-shell chromium
       - name: Test the stories
         run: pnpm test:stories
   # Branch protection requires a check named verify, and a reusable workflow's checks are named after the calling job,

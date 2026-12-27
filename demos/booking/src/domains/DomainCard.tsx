@@ -98,15 +98,10 @@ export function DomainCard({ domain, address, domains, call, canManage, now }: D
             </Button>
           )}
           {!isReady && canManage && (
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={`Check now: ${hostname}`}
-              aria-disabled={call !== undefined}
-              onClick={() => void checkNow()}
-            >
-              {call === "check" ? <Spinner /> : <RefreshCwIcon />}
+            <Button variant="outline" size="sm" aria-disabled={call !== undefined} onClick={() => void checkNow()}>
+              {call === "check" ? <Spinner aria-hidden /> : <RefreshCwIcon />}
               {call === "check" ? "Checking" : "Check now"}
+              <span className="visually-hidden"> {hostname}</span>
             </Button>
           )}
           <DropdownMenu>

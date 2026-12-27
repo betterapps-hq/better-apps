@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
 import { refusalOf } from "../../test/refusals"
-import { at, guestCalled, openStudio, signUp, stopTheClock } from "../../test/studio"
+import { stopTheClock } from "../../test/stopTheClock"
+import { at, guestCalled, openStudio, signUp } from "../../test/studio"
 
 stopTheClock()
 

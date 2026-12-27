@@ -41,9 +41,8 @@ export function ClassDateCard({ dateId, waitingForClass, now }: ClassDateCardPro
   if (!event) {
     return state === "error" ? <LoadError of={date} /> : <Skeleton style={{ height: 320 }} />
   }
-  const { seriesId, status, reason, startTime, endTime, timeZone, coming } = event
+  const { status, reason, startTime, endTime, timeZone, coming } = event
   const day = formatLongDate(startTime, timeZone)
-  const waiting = waitingForClass ?? event.waitlisted
   const isCancelled = status === "cancelled"
   const isOver = new Date(endTime) <= now
   const canChange = viewer.canManage && new Date(startTime) > now
@@ -83,29 +82,13 @@ export function ClassDateCard({ dateId, waitingForClass, now }: ClassDateCardPro
       )}
       {!isCancelled && viewer.canManage && (
         <CardContent>
-          {/* A full date opens on who's waiting for it. */}
-          <Tabs key={dateId} defaultValue={waiting ? "waiting" : "coming"} className="class-people">
-            <TabsList>
-              <TabsTrigger value="coming">
-                {isOver ? "Signed up" : "Coming"} <Badge variant="secondary">{coming}</Badge>
-              </TabsTrigger>
-              {(event.waitlist !== null || waiting > 0) && (
-                <TabsTrigger value="waiting">
-                  Waitlist <Badge variant="secondary">{waiting}</Badge>
-                </TabsTrigger>
-              )}
-            </TabsList>
-            <TabsContent value="coming">
-              <ComingList eventId={dateId} />
-            </TabsContent>
-            <TabsContent value="waiting">
-              {waitingForClass !== null && seriesId ? (
-                <ClassWaitlist seriesId={seriesId} />
-              ) : (
-                <DateWaitlist eventId={dateId} canPromote={canChange} />
-              )}
-            </TabsContent>
-          </Tabs>
+          <DatePeople
+            key={dateId}
+            event={event}
+            waitingForClass={waitingForClass}
+            isOver={isOver}
+            canPromote={canChange}
+          />
         </CardContent>
       )}
       {canChange && (
@@ -131,5 +114,48 @@ export function ClassDateCard({ dateId, waitingForClass, now }: ClassDateCardPro
         <MoveDateDialog event={event} update={update} writeError={writeError} onClose={() => setMoving(false)} />
       )}
     </Card>
+  )
+}
+
+interface DatePeopleProps extends Pick<ClassDateCardProps, "waitingForClass"> {
+  event: NonNullable<ReturnType<typeof useEvent>["event"]>
+  isOver: boolean
+  canPromote: boolean
+}
+
+/** Who's coming to a date, and who's waiting for it. */
+function DatePeople({ event, waitingForClass, isOver, canPromote }: DatePeopleProps) {
+  const { id, seriesId, coming, waitlist, waitlisted } = event
+  const waiting = waitingForClass ?? waitlisted
+  // A full date opens on who's waiting for it, and stays there once they all have a seat.
+  const [picked, setPicked] = useState(waiting ? "waiting" : "coming")
+  const hasWaitlist = waitlist !== null || waiting > 0
+  return (
+    <Tabs
+      value={hasWaitlist ? picked : "coming"}
+      onValueChange={(next: string) => setPicked(next)}
+      className="class-people"
+    >
+      <TabsList>
+        <TabsTrigger value="coming">
+          {isOver ? "Signed up" : "Coming"} <Badge variant="secondary">{coming}</Badge>
+        </TabsTrigger>
+        {hasWaitlist && (
+          <TabsTrigger value="waiting">
+            Waitlist <Badge variant="secondary">{waiting}</Badge>
+          </TabsTrigger>
+        )}
+      </TabsList>
+      <TabsContent value="coming">
+        <ComingList eventId={id} />
+      </TabsContent>
+      <TabsContent value="waiting">
+        {waitingForClass !== null && seriesId ? (
+          <ClassWaitlist seriesId={seriesId} />
+        ) : (
+          <DateWaitlist eventId={id} canPromote={canPromote} />
+        )}
+      </TabsContent>
+    </Tabs>
   )
 }

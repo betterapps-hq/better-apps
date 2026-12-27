@@ -30,7 +30,7 @@ export async function postReason(
       { author: { type: "user", userId: person.userId }, createdAt }
     )
   } catch (error) {
-    // It's posted already, and has been edited or deleted since.
+    // It's posted already, and has been edited since.
     if (!(error instanceof CommentsError && error.code === "CONFLICT")) {
       throw error
     }

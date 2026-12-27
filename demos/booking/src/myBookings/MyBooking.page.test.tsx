@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
 import { choose, click, openPage, press, rowsOf } from "../../test/page"
-import { at, guestCalled, openStudio, signUp, stopTheClock } from "../../test/studio"
+import { stopTheClock } from "../../test/stopTheClock"
+import { at, guestCalled, openStudio, signUp } from "../../test/studio"
 import { refuse } from "../../test/visit"
 
 stopTheClock()
@@ -280,10 +281,10 @@ describe("a guest’s class", () => {
       const { attendees } = await studio.scheduling.listAttendees({ eventId: dates[1]! }, studio.as("grace"))
       return attendees[0]?.answer
     }
-    await press("Can’t make Tue, Jan 19")
+    await press("Can’t make it on Tue, Jan 19")
     await waitFor(async () => expect((await statuses())[1]).toEqual(["Tue, Jan 19", "You can’t make it"]))
     expect(await answerFor()).toBe("no")
-    await press("Can make Tue, Jan 19")
+    await press("I can make it on Tue, Jan 19")
     await waitFor(async () => expect((await statuses())[1]).toEqual(["Tue, Jan 19", "Booked"]))
     expect(await answerFor()).toBe("yes")
   })
