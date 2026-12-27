@@ -1,8 +1,8 @@
 // What links and files ask about event types, classes and bookings, and the addresses those get. Scheduling has the
 // answers.
 import { schedulingSubjectTypes } from "@better-apps/scheduling"
+import { deburr, kebabCase } from "@buildkitgg/typescript-utils"
 import type { ApiCallOptions, BetterApp, SubjectRef } from "better-apps"
-import { deburr, kebabCase } from "es-toolkit"
 import { handoutsType } from "../files/handoutsType"
 import { everyPage } from "./everyPage"
 import type { createFeatures, RecordRules } from "./features"

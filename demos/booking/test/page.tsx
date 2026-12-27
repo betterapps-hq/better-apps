@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, expect } from "vite-plus/test"
 import { getRouter } from "../src/router"
 import { forgetLastPage } from "./forgetLastPage"
+import { labelled } from "./labelled"
 import type { openEmptyStudio, UserId } from "./studio"
 import { startVisit, type Visit } from "./visit"
 
@@ -66,7 +67,7 @@ export const pick = async (label: string | RegExp, option: string | RegExp) => {
 
 /** Fills in the field with this label, in place of what it had. */
 export const type = async (label: string | RegExp, value: string) => {
-  const field = screen.getByLabelText(label)
+  const field = screen.getByLabelText(typeof label === "string" ? labelled(label) : label)
   await user.clear(field)
   if (value) {
     // These two start the name of a key, unless they're there twice.

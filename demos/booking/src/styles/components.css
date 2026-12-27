@@ -369,17 +369,11 @@
   background-color: var(--border);
 }
 
-/* A setting's name with its control at the end. */
-.setting {
-  display: flex;
+/* A setting, whose name has its control beside it. */
+[data-slot="field"][data-orientation="horizontal"] {
   align-items: center;
   gap: 1rem;
   min-height: 2.25rem;
-}
-
-.setting > :first-child {
-  flex: 1;
-  min-width: 0;
 }
 
 .setting-select {

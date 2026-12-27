@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
 import { addFiles, pdf, photo } from "../../test/files"
+import { labelled } from "../../test/labelled"
 import { click, follow, openPage, pickFrom, press, type, user, wordsIn } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { openStudio, type UserId } from "../../test/studio"
@@ -129,7 +130,7 @@ describe("the form for a new location", () => {
   async function openForm(who: UserId = "ada") {
     const studio = await openStudio()
     const router = await openPage(studio, "/locations/new", who)
-    await screen.findByLabelText("Name")
+    await screen.findByLabelText(labelled("Name"))
     const made = async () =>
       (await studio.app.api.locations.list({ orgId: studio.orgId }, studio.as("ada"))).locations[0]
     return { studio, router, made }
@@ -148,7 +149,7 @@ describe("the form for a new location", () => {
     await addFiles("Add a photo of Hall", photo("Hall.png"))
     await press("Add another room")
     // The keyboard goes on in the new line.
-    expect(document.activeElement).toBe(screen.getByLabelText("Name of room 2"))
+    expect(document.activeElement).toBe(screen.getByLabelText(labelled("Name of room 2")))
     await user.keyboard("Drum room")
     await type("How many people fit in Drum room", "4")
     await press("Add location")
@@ -168,6 +169,17 @@ describe("the form for a new location", () => {
       ]
     })
     expect(annex.schedule.hours.SU).toBeUndefined()
+  })
+
+  it("says which rooms have no name, or don’t fit a number of people", async () => {
+    const { made } = await openForm()
+    await type("Name", "The Annex")
+    await type("How many people fit in the room", "1001")
+    await press("Add location")
+    expect(await screen.findByText("Enter a name.")).toBeTruthy()
+    expect(screen.getByText("Enter 1 to 1,000.")).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(labelled("Name of the room"))))
+    expect(await made()).toBeUndefined()
   })
 
   it("takes a room or a photo off again before it’s added", async () => {
@@ -234,7 +246,7 @@ describe("the form for a new location", () => {
     await type("Name of the room", "Garage")
     await press("Add location")
     expect((await screen.findByRole("alert")).textContent).toBe("Only owners and admins can change locations.")
-    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Omar’s garage")
+    expect(screen.getByLabelText<HTMLInputElement>(labelled("Name")).value).toBe("Omar’s garage")
     expect(router.state.location.pathname).toBe("/locations/new")
     expect(await made()).toBeUndefined()
     expect(currentVisit().wentTo).toEqual([])

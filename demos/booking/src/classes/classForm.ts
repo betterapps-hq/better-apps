@@ -1,5 +1,5 @@
+import { uniqBy } from "@buildkitgg/typescript-utils"
 import { addDays, addWeeks, format, isAfter, isSameDay, startOfDay } from "date-fns"
-import { uniqBy } from "es-toolkit"
 import { isoDate } from "../lib/dates"
 import type { Series } from "../lib/scheduling"
 import { weekdayOf, type Weekday } from "../lib/weekdays"

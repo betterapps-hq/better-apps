@@ -1,5 +1,5 @@
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@buildkitgg/shadcn"
-import { baseUiComponents } from "@buildkitgg/shadcn-modals-manager"
+import { baseUiComponents, type ModalAdapter } from "@buildkitgg/shadcn-modals-manager"
 import type { ComponentProps } from "react"
 
 /**
@@ -12,7 +12,7 @@ function ModalContent({ finalFocus: _finalFocus, ...props }: ComponentProps<type
 }
 
 /** The dialog that confirmations show in. */
-export const modalDialog = baseUiComponents({
+export const modalDialog: ModalAdapter = baseUiComponents({
   Button,
   Dialog,
   DialogContent: ModalContent,

@@ -1,6 +1,6 @@
 // What keeps a room from being removed. It's whatever someone can still end up there for: an event type that people can
 // book, and every date to come.
-import { groupBy, partition } from "es-toolkit"
+import { groupBy, partition } from "@buildkitgg/typescript-utils"
 import type { Moment } from "../lib/dates.ts"
 import { everyPage } from "./everyPage.ts"
 import type { ReadApi } from "./locations.ts"

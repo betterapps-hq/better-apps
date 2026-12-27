@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor, within, type UserEventObject } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
+import { labelled } from "../../test/labelled"
 import { fillStudio } from "../../test/samples"
 
 const meta = {
@@ -26,7 +27,7 @@ export const AddARoom: Story = {
   play: async ({ userEvent }) => {
     await press(userEvent, "Add room")
     const dialog = await dialogCalled("Add a room")
-    await waitFor(async () => expect(dialog.getByLabelText("Name")).toHaveFocus())
+    await waitFor(async () => expect(dialog.getByLabelText(labelled("Name"))).toHaveFocus())
   }
 }
 
@@ -42,7 +43,7 @@ export const EditARoom: Story = {
     await press(userEvent, "More for Hall")
     await userEvent.click(await screen.findByRole("menuitem", { name: "Edit room" }))
     const dialog = await dialogCalled("Edit room")
-    await expect(dialog.getByLabelText("Name")).toHaveValue("Hall")
+    await expect(dialog.getByLabelText(labelled("Name"))).toHaveValue("Hall")
     await expect(await dialog.findByRole("button", { name: "Change photo" })).toBeVisible()
   }
 }
@@ -60,7 +61,7 @@ export const EditTheLocation: Story = {
   play: async ({ userEvent }) => {
     await press(userEvent, "Edit location")
     const dialog = await dialogCalled("Edit location")
-    await expect(dialog.getByLabelText("Name")).toHaveValue("The Annex")
+    await expect(dialog.getByLabelText(labelled("Name"))).toHaveValue("The Annex")
   }
 }
 
@@ -86,7 +87,7 @@ export const AddsAndRemovesARoomWithTheKeyboard: Story = {
     ;(await canvas.findByRole("button", { name: "Add room" })).focus()
     await userEvent.keyboard("{Enter}")
     const dialog = await dialogCalled("Add a room")
-    await waitFor(async () => expect(dialog.getByLabelText("Name")).toHaveFocus())
+    await waitFor(async () => expect(dialog.getByLabelText(labelled("Name"))).toHaveFocus())
     await userEvent.keyboard("Rehearsal room{Enter}")
     const more = await canvas.findByRole("button", { name: "More for Rehearsal room" })
     await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull())

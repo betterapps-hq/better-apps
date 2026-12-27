@@ -1,6 +1,8 @@
 import { Card, CardContent, CardFooter, CardHeader } from "@buildkitgg/shadcn"
+import { InputField } from "@buildkitgg/shadcn-tanstack-form"
 import { getRouteApi } from "@tanstack/react-router"
 import { useState } from "react"
+import { checkEmail, checkGiven } from "../forms/checks"
 import { useAppForm } from "../forms/useAppForm"
 import { formatShortDate, formatSpan } from "../lib/dates"
 import { hostNames } from "../lib/hosts"
@@ -98,19 +100,26 @@ export function JoinClass({ series: loaded, address }: JoinClassProps) {
               <h2>Your details</h2>
             </CardHeader>
             <CardContent className="stack gap-6">
-              <form.AppField name="name">
-                {({ Text }) => <Text label="Name" name="name" autoComplete="name" required maxLength={100} />}
-              </form.AppField>
-              <form.AppField name="email">
-                {({ Text }) => (
-                  <Text label="Email" name="email" type="email" autoComplete="email" required maxLength={200} />
-                )}
-              </form.AppField>
-              {metadata?.question && (
-                <form.AppField name="answer">
-                  {({ Text }) => <Text label={metadata.question} maxLength={500} />}
-                </form.AppField>
-              )}
+              <InputField
+                form={form}
+                name="name"
+                label="Name"
+                autoComplete="name"
+                required
+                validators={{ onSubmit: checkGiven("Enter your name.") }}
+                maxLength={100}
+              />
+              <InputField
+                form={form}
+                name="email"
+                label="Email"
+                type="email"
+                autoComplete="email"
+                required
+                maxLength={200}
+                validators={{ onSubmit: checkGiven("Enter your email.", checkEmail) }}
+              />
+              {metadata?.question && <InputField form={form} name="answer" label={metadata.question} maxLength={500} />}
               {isClosed && <p className="muted">{whyNotBook(place.viewer.cannotBookReason)}.</p>}
               <form.Refusal error={session.writeError ?? place.writeError} />
             </CardContent>

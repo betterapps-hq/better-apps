@@ -1,29 +1,16 @@
 import { Button, FieldError } from "@buildkitgg/shadcn"
+import { Form as BuildkitForm, type FormProps } from "@buildkitgg/shadcn-tanstack-form"
 import { useStore } from "@tanstack/react-form"
 import type { ReactNode } from "react"
 import { refusalWords } from "../lib/refusalWords"
 import { useFormContext } from "./formContext"
 
-interface FormProps {
-  className?: string
-  children: ReactNode
-}
-
-export function Form({ className, children }: FormProps) {
-  const form = useFormContext()
-  return (
-    <form
-      className={className}
-      onSubmit={(event) => {
-        event.preventDefault()
-        // A dialog's form is inside the page's in React's tree, so the page would save too.
-        event.stopPropagation()
-        void form.handleSubmit()
-      }}
-    >
-      {children}
-    </form>
-  )
+/**
+ * Buildkit's form, for the one it's in. Until the page is ready the browser sends the form itself. As a post, that keeps
+ * what's in it, such as a password, out of the address.
+ */
+export function Form(props: Omit<FormProps, "form">) {
+  return <BuildkitForm form={useFormContext()} method="post" {...props} />
 }
 
 interface SubmitProps {
@@ -39,7 +26,17 @@ export function Submit({ children, busy, isDisabled }: SubmitProps) {
   const isSubmitting = useStore(form.store, (state) => state.isSubmitting)
   return (
     // aria-disabled rather than disabled, so the button keeps focus while it works.
-    <Button type="submit" disabled={isDisabled} aria-disabled={isSubmitting}>
+    <Button
+      type="submit"
+      disabled={isDisabled}
+      aria-disabled={isSubmitting}
+      onClick={(event) => {
+        // The form would take a second press. Enter in a field presses the button too.
+        if (isSubmitting) {
+          event.preventDefault()
+        }
+      }}
+    >
       {isSubmitting && busy ? busy : children}
     </Button>
   )

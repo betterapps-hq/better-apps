@@ -1,5 +1,5 @@
+import { keyBy } from "@buildkitgg/typescript-utils"
 import { max, min, parseISO } from "date-fns"
-import { keyBy } from "es-toolkit"
 import { inZone, isoDate, midnightOf } from "../lib/dates"
 import { useBusyTimes, useEvents, type CalendarEvent } from "../lib/scheduling"
 import type { Location } from "../server/locations"

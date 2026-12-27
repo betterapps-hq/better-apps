@@ -1,5 +1,7 @@
 import { FieldGroup } from "@buildkitgg/shadcn"
+import { InputField } from "@buildkitgg/shadcn-tanstack-form"
 import { createFileRoute, Link, redirect } from "@tanstack/react-router"
+import { checkEmail, checkGiven } from "../forms/checks"
 import { useAppForm } from "../forms/useAppForm"
 import { useAction } from "../lib/useAction"
 import { authClient } from "../session/authClient"
@@ -53,14 +55,25 @@ function SignIn() {
       <form.AppForm>
         <form.Form>
           <FieldGroup>
-            <form.AppField name="email">
-              {({ Text }) => (
-                <Text label="Email" type="email" autoComplete="username" placeholder="you@example.com" required />
-              )}
-            </form.AppField>
-            <form.AppField name="password">
-              {({ Text }) => <Text label="Password" type="password" autoComplete="current-password" required />}
-            </form.AppField>
+            <InputField
+              form={form}
+              name="email"
+              label="Email"
+              type="email"
+              autoComplete="username"
+              placeholder="you@example.com"
+              required
+              validators={{ onSubmit: checkGiven("Enter your email.", checkEmail) }}
+            />
+            <InputField
+              form={form}
+              name="password"
+              label="Password"
+              type="password"
+              autoComplete="current-password"
+              required
+              validators={{ onSubmit: checkGiven("Enter your password.") }}
+            />
             <form.Refusal error={writeError} />
             <div className="stack gap-3">
               <form.Submit busy="Signing in">Sign in</form.Submit>

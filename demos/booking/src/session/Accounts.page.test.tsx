@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
+import { labelled } from "../../test/labelled"
 import { click, openPage, pickFrom, press, type } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { openStudio } from "../../test/studio"
@@ -12,7 +13,7 @@ const wentTo = async (path: string) => waitFor(() => expect(currentVisit().wentT
 
 describe("signing in", () => {
   async function signIn(email: string, password: string) {
-    await screen.findByLabelText("Email")
+    await screen.findByLabelText(labelled("Email"))
     await type("Email", email)
     await type("Password", password)
     await press("Sign in")
@@ -32,6 +33,28 @@ describe("signing in", () => {
     expect(currentVisit()).toMatchObject({ who: null, wentTo: [] })
   })
 
+  it("says what’s missing or wrong, starts there, and asks nobody else", async () => {
+    await openPage(await openStudio(), "/sign-in", null)
+    const email = await screen.findByLabelText<HTMLInputElement>(labelled("Email"))
+    await press("Sign in")
+    expect(await screen.findByText("Enter your email.")).toBeTruthy()
+    expect(screen.getByText("Enter your password.")).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(email))
+
+    await type("Email", "grace")
+    await press("Sign in")
+    expect(await screen.findByText("Enter an email address, such as alex@example.com.")).toBeTruthy()
+    await type("Email", "grace@example.com")
+    await waitFor(() => expect(email.getAttribute("aria-invalid")).toBeNull())
+    expect(currentVisit().accountCalls).toEqual([])
+  })
+
+  it("never puts a password in the address, also when it’s sent before the page is ready", async () => {
+    await openPage(await openStudio(), "/sign-in", null)
+    const password = await screen.findByLabelText<HTMLInputElement>(labelled("Password"))
+    expect(password.form?.method).toBe("post")
+  })
+
   it("takes one click with a sample account, where the demo is on", async () => {
     await openPage(await openStudio(), "/sign-in", null, { isDemo: true })
     await press("Sign in as Alan Turing")
@@ -41,7 +64,7 @@ describe("signing in", () => {
 
   it("offers no sample accounts anywhere else", async () => {
     await openPage(await openStudio(), "/sign-in", null)
-    await screen.findByLabelText("Email")
+    await screen.findByLabelText(labelled("Email"))
     expect(screen.queryByText("Or try a demo account")).toBeNull()
   })
 
@@ -54,7 +77,7 @@ describe("signing in", () => {
 describe("signing up", () => {
   it("makes one account and its organization, also when the organization was refused at first", async () => {
     await openPage(await openStudio(), "/sign-up", null)
-    await screen.findByLabelText("Your name")
+    await screen.findByLabelText(labelled("Your name"))
     await type("Your name", "Noor Khan")
     await type("Email", "noor@example.com")
     await type("Password", "a long password")
@@ -73,11 +96,23 @@ describe("signing up", () => {
     ])
   })
 
+  it("takes no short password", async () => {
+    await openPage(await openStudio(), "/sign-up", null)
+    await screen.findByLabelText(labelled("Your name"))
+    await type("Your name", "Noor Khan")
+    await type("Email", "noor@example.com")
+    await type("Password", "short")
+    await type("Organization name", "Café Mélodie")
+    await press("Create account")
+    expect(await screen.findByText("Use at least 8 characters.")).toBeTruthy()
+    expect(currentVisit().accountCalls).toEqual([])
+  })
+
   it("asks someone with an account only for their organization, whichever page they open", async () => {
     const router = await openPage(await openStudio(), "/bookings", "noor")
     await waitFor(() => expect(router.state.location.pathname).toBe("/sign-up"))
     expect(await screen.findByRole("heading", { name: "Name your organization" })).toBeTruthy()
-    expect(screen.queryByLabelText("Password")).toBeNull()
+    expect(screen.queryByLabelText(labelled("Password"))).toBeNull()
   })
 
   it("is skipped by someone who has an organization", async () => {

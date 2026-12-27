@@ -7,6 +7,8 @@ import {
   DialogHeader,
   DialogTitle
 } from "@buildkitgg/shadcn"
+import { InputField } from "@buildkitgg/shadcn-tanstack-form"
+import { checkEmail, checkGiven } from "../forms/checks"
 import { useAppForm } from "../forms/useAppForm"
 import { announce } from "../lib/announce"
 
@@ -38,12 +40,23 @@ export function AddPersonDialog({ onAdd, writeError, onClose }: AddPersonDialogP
         </DialogHeader>
         <form.AppForm>
           <form.Form className="stack gap-6">
-            <form.AppField name="name">{({ Text }) => <Text label="Name" required maxLength={100} />}</form.AppField>
-            <form.AppField name="email">
-              {({ Text }) => (
-                <Text label="Email" type="email" maxLength={200} hint="Optional. We’ll send them the details." />
-              )}
-            </form.AppField>
+            <InputField
+              form={form}
+              name="name"
+              label="Name"
+              required
+              validators={{ onSubmit: checkGiven("Enter their name.") }}
+              maxLength={100}
+            />
+            <InputField
+              form={form}
+              name="email"
+              label="Email"
+              type="email"
+              maxLength={200}
+              hint="Optional. We’ll send them the details."
+              validators={{ onSubmit: checkEmail }}
+            />
             <form.Refusal error={writeError} />
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>

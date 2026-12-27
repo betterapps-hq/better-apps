@@ -8,6 +8,8 @@ import {
   DialogHeader,
   DialogTitle
 } from "@buildkitgg/shadcn"
+import { InputField } from "@buildkitgg/shadcn-tanstack-form"
+import { checkGiven } from "../forms/checks"
 import { useAppForm } from "../forms/useAppForm"
 import { useAction } from "../lib/useAction"
 import { shownAddress } from "../lib/words"
@@ -74,9 +76,15 @@ export function LinkDialog({ link, client, targets, origin, onClose }: LinkDialo
                 )}
               </form.AppField>
             )}
-            <form.AppField name="sharedOn">
-              {({ Text }) => <Text label="Shared on" placeholder="Library poster" required maxLength={60} />}
-            </form.AppField>
+            <InputField
+              form={form}
+              name="sharedOn"
+              label="Shared on"
+              placeholder="Library poster"
+              required
+              validators={{ onSubmit: checkGiven("Enter where you’ll share it.") }}
+              maxLength={60}
+            />
             {!link && (
               <form.AppField name="code">
                 {({ Address }) => (

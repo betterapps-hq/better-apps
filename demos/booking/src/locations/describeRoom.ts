@@ -1,6 +1,6 @@
+import { groupBy, uniq } from "@buildkitgg/typescript-utils"
 // Where something is, in the words that emails and booking pages have for it.
 import { format } from "date-fns"
-import { groupBy, uniq } from "es-toolkit"
 import { formatLongDate, formatShortDate, formatTime, inZone } from "../lib/dates.ts"
 import { joinNames } from "../lib/words.ts"
 import type { RoomAddress } from "../server/locations.ts"

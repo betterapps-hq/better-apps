@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor } from "storybook/test"
 import { api } from "../../.storybook/network"
 import { page, type PageArgs } from "../../.storybook/page"
+import { labelled } from "../../test/labelled"
 import { fillStudio, fillWeek } from "../../test/samples"
 
 const meta = {
@@ -56,8 +57,8 @@ export const BooksWithTheKeyboard: Story = {
     await userEvent.keyboard("{Enter}")
     canvas.getByRole("button", { name: "Continue" }).focus()
     await userEvent.keyboard("{Enter}")
-    await userEvent.type(await canvas.findByLabelText("Name"), "Noor Khan")
-    await userEvent.type(canvas.getByLabelText("Email"), "noor@example.com{Enter}")
+    await userEvent.type(await canvas.findByLabelText(labelled("Name")), "Noor Khan")
+    await userEvent.type(canvas.getByLabelText(labelled("Email")), "noor@example.com{Enter}")
     await expect(await canvas.findByRole("heading", { name: "Monday, January 4, 9:45 to 10:30 AM" })).toBeVisible()
   }
 }
@@ -83,11 +84,11 @@ export const KeepsTheDetailsWhenItIsRefused: Story = {
     }
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(await canvas.findByLabelText("Name"), "Noor Khan")
-    await userEvent.type(canvas.getByLabelText("Email"), "noor@example.com")
+    await userEvent.type(await canvas.findByLabelText(labelled("Name")), "Noor Khan")
+    await userEvent.type(canvas.getByLabelText(labelled("Email")), "noor@example.com")
     await userEvent.click(canvas.getByRole("button", { name: "Book this time" }))
     await expect(await canvas.findByRole("alert")).toHaveTextContent("The calendar is down.")
-    await expect(canvas.getByLabelText("Email")).toHaveValue("noor@example.com")
+    await expect(canvas.getByLabelText(labelled("Email"))).toHaveValue("noor@example.com")
 
     api.reset()
     await userEvent.click(canvas.getByRole("button", { name: "Book this time" }))
