@@ -25,7 +25,8 @@ const answerPage: HttpResponseResolver = async ({ request }) => {
 
 /** Connects pages to the site. Everything else is Storybook's own. */
 export async function connectSite(): Promise<void> {
-  network.configure({ onUnhandledFrame: "bypass", handlers: [http.all(ofSite, answerPage)] })
+  // It would print each request with all that it has.
+  network.configure({ context: { quiet: true }, onUnhandledFrame: "bypass", handlers: [http.all(ofSite, answerPage)] })
   await network.enable()
   // The mocks put their own in its place.
   globalThis.WebSocket = StorySocket

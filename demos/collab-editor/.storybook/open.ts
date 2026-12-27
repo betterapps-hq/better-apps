@@ -9,6 +9,7 @@ import { startOpenDay, type OpenDay } from "../test/openDay"
 import { callFrom } from "../test/serverFunctions"
 import { siteUrl } from "../test/site"
 import { closeEverything, openWindow, windowOf } from "../test/window"
+import { counted } from "./settled"
 
 // Storybook has the document already, so the root only brings what's around a page.
 Object.assign(root.options, { shellComponent: AppFrame })
@@ -32,7 +33,7 @@ export async function startVisit({ who, prepare }: Visit): Promise<OpenDay> {
   const browser = who ? day[who] : new Browser()
   await prepare?.(day, browser)
   openWindow(browser)
-  callFrom(browser)
+  callFrom({ run: async (work) => counted(async () => browser.run(work)) })
   return day
 }
 

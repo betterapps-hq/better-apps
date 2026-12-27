@@ -22,9 +22,10 @@ export default defineConfig({
   },
   test: {
     fsModuleCachePath: "node_modules/.vitest-cache",
-    // No test here checks speed, so the limit only ends one that hangs. The default 5 seconds can run out on a busy
-    // computer.
-    testTimeout: 30_000,
+    // No test here checks speed, so the limits only end one that hangs. The first test in a file may also load the whole
+    // site, which takes a busy computer more than half a minute.
+    testTimeout: 120_000,
+    hookTimeout: 120_000,
     restoreMocks: true,
     setupFiles: "test/setup.ts",
     // These find `cloudflare:workers` or the app's own components only when they're loaded with the app.

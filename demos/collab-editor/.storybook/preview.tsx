@@ -2,13 +2,14 @@
 import "./site"
 import type { Preview } from "@storybook/react-vite"
 import { useEffect } from "react"
-import { configure } from "storybook/test"
+import { configure, expect, mocked, spyOn } from "storybook/test"
 import "../src/styles.css"
 import { theme } from "../src/ui"
 import { bringClock } from "../test/clock"
 import { storyClock } from "./clock"
 import { stayHere } from "./leaving"
 import { api, connectSite } from "./network"
+import { settled } from "./settled"
 
 // A busy computer can take longer than the second that a story waits for something.
 configure({ asyncUtilTimeout: 15_000 })
@@ -46,7 +47,17 @@ export default {
     stayHere()
     await connectSite()
   },
-  beforeEach: () => () => api.reset(),
+  beforeEach: () => {
+    spyOn(console, "error")
+    return () => api.reset()
+  },
+  afterEach: async () => {
+    // The accessibility check comes after this, so it sees what a page shows and not what stands in for it.
+    await settled()
+    // React and Base UI say what's wrong with a component. A request that failed is logged with its error.
+    const complaints = mocked(console.error).mock.calls.filter((said) => !said.some((part) => part instanceof Error))
+    expect(complaints).toEqual([])
+  },
   decorators: [
     (Story, { globals }) => {
       const chosen: unknown = globals["theme"]

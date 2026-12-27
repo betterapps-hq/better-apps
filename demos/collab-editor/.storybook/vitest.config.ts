@@ -18,7 +18,9 @@ export default mergeConfig(
             // Pages show times where their reader is, so every computer reads them from the same place.
             timezoneId: "Europe/London",
             locale: "en-US",
-            permissions: ["clipboard-read", "clipboard-write"]
+            permissions: ["clipboard-read", "clipboard-write"],
+            // Dialogs and menus come and go at once, so no story presses one that's on its way out.
+            reducedMotion: "reduce"
           }
         }),
         instances: [{ browser: "chromium" }]
