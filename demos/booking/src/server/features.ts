@@ -94,7 +94,7 @@ export function createFeatures(options: FeatureOptions) {
     features: [
       bookingScheduling(freeSlug),
       locations(readApi),
-      guestEmails(sendEmail, readApi, readRooms),
+      guestEmails(sendEmail, readRooms),
       // Anyone can see a public class, and only its people get what the teacher hands out. So that's a record of its own.
       defineFeature({
         id: "handouts",

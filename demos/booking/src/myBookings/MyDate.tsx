@@ -1,3 +1,4 @@
+import { hoursOn } from "@better-apps/scheduling/client"
 import { Button } from "@buildkitgg/shadcn"
 import { tzOffset } from "@date-fns/tz"
 import { kebabCase } from "es-toolkit"
@@ -8,7 +9,6 @@ import { formatLongDate, formatShortDate, formatTime, formatTimes, inZone, isoDa
 import type { BookingEvent, useBooking } from "../lib/scheduling"
 import { describeRoom } from "../locations/describeRoom"
 import { mapsAddress } from "../locations/mapsAddress"
-import { hoursOn } from "../locations/openingHours"
 import { PlacePhoto } from "../locations/PlacePhoto"
 import { roomAt, theRoom } from "../locations/roomNames"
 import { photoOf, type SiteRoom } from "../site/useSitePlaces"
@@ -40,8 +40,9 @@ export function MyDate({ event, open, room, place, usual, now, timeZone, onMove 
   const usualTime = open.events.every(
     (each) => formatTime(each.startTime, timeZone) === formatTime(startTime, timeZone)
   )
-  const hours = room && hoursOn(room.location.schedule, isoDate(inZone(startTime, room.location.schedule.timeZone)))
-  const zone = room?.location.schedule.timeZone ?? timeZone
+  const schedule = room?.location.schedule
+  const zone = schedule?.timeZone ?? timeZone
+  const hours = schedule && hoursOn(schedule, isoDate(inZone(startTime, zone))).hours
   const isFarAway = tzOffset(zone, new Date(startTime)) !== tzOffset(timeZone, new Date(startTime))
   const where = room ? describeRoom({ ...room, location: { ...room.location, address: address ?? "" } }) : location
   return (

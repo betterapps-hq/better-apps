@@ -7,17 +7,17 @@ import { StatusBadge } from "../components/StatusBadge"
 import { formatTimes } from "../lib/dates"
 import type { CalendarEvent } from "../lib/scheduling"
 import { describeSeats } from "../lib/seats"
-import type { Location } from "../server/locations"
+import type { Location, Room } from "../server/locations"
 import { PlacePhoto } from "./PlacePhoto"
 
 interface StillToComeProps {
   location: Location
   /** What its rooms have today that isn't over, the soonest first. */
-  events: readonly CalendarEvent[]
+  ahead: readonly { room: Room; event: CalendarEvent }[]
 }
 
 /** What a building's rooms still have today. */
-export function StillToCome({ location: { id, rooms, schedule }, events }: StillToComeProps) {
+export function StillToCome({ location: { id, schedule }, ahead }: StillToComeProps) {
   return (
     <section className="stack gap-4">
       <div className="row">
@@ -27,10 +27,9 @@ export function StillToCome({ location: { id, rooms, schedule }, events }: Still
           <ArrowRightIcon />
         </Button>
       </div>
-      {events.length ? (
+      {ahead.length ? (
         <ul className="lined still-to-come">
-          {events.map((event) => {
-            const room = rooms.find((each) => event.resourceIds.includes(each.id))!
+          {ahead.map(({ room, event }) => {
             const [host] = event.hosts
             return (
               <li key={event.id}>

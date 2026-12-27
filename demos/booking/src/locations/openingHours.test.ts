@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
 import { buildingCalled, weekdayHours } from "../../test/rooms"
-import { changesAhead, describeChange, describeClosed, describeWeek, hoursOn, openNow } from "./openingHours"
+import { changesAhead, describeChange, describeClosed, describeWeek, openNow } from "./openingHours"
 
 const halfTerm = { from: "2027-02-15", to: "2027-02-21", hours: [], note: "half-term" }
 const { schedule } = buildingCalled("Hollis Street", {
@@ -15,14 +15,6 @@ const at = (local: string) => new Date(`${local}:00Z`)
 const during = (local: string) => openNow(schedule, at(local))
 
 describe("a building’s opening hours", () => {
-  it("are its weekday’s, unless that date is different", () => {
-    expect(hoursOn(schedule, "2027-01-12")).toEqual([["09:00", "19:00"]])
-    expect(hoursOn(schedule, "2027-01-10")).toEqual([])
-    expect(hoursOn(schedule, "2027-01-23")).toEqual([["09:00", "13:00"]])
-    // It has hours of its own in a week that's off, and the week off goes first.
-    expect(hoursOn(schedule, "2027-02-16")).toEqual([])
-  })
-
   it("say until when it’s open, or when it opens again", () => {
     expect(during("2027-01-12T14:50")).toEqual({ isOpen: true, words: "Open until 7 PM" })
     expect(during("2027-01-12T08:00")).toEqual({ isOpen: false, words: "Opens at 9 AM" })

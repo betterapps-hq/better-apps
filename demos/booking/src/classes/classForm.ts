@@ -4,7 +4,7 @@ import { isoDate } from "../lib/dates"
 import type { Series } from "../lib/scheduling"
 import { weekdayOf, type Weekday } from "../lib/weekdays"
 import { placeOf, placeSettings } from "../locations/roomChoice"
-import { chooseRoom, type RoomChoice } from "./roomPlan"
+import { chooseRoom, roomSettings, type RoomChoice, type RoomPlan } from "./roomPlan"
 
 /** What a class's form holds. Its fields have text, so numbers are text here too. */
 export interface ClassValues {
@@ -55,14 +55,16 @@ export function valuesOf(series: Series | null, ownId: string): ClassValues {
   }
 }
 
-/** What scheduling keeps of it, for all of its dates. Its room is the one that was picked, or the one given here. */
-export function settingsOf(values: ClassValues, roomId = values.room.picked) {
+/** What scheduling keeps of it, with the room that each of its dates gets. */
+export function settingsOf(values: ClassValues, plan: Pick<RoomPlan, "dates" | "picked">) {
+  const { roomId = values.room.picked, ...rooms } = roomSettings(plan)
   const { title, description, hostId, isLocationPublic, capacity, question, hasWaitlist, confirmWithin } = values
   return {
     title,
     description: description || null,
     hosts: [{ userId: hostId }],
     ...placeSettings(roomId, values.location),
+    ...rooms,
     isLocationPublic,
     capacity: Number(capacity),
     // Whoever gets a seat hears it by email, and has a while to take it.

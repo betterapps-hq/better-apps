@@ -1,5 +1,6 @@
 // When a building is open, in words. Scheduling keeps the hours, and holds bookings to them.
 import type { Schedule } from "@better-apps/scheduling"
+import { hoursOn } from "@better-apps/scheduling/client"
 import { addDays, format, parseISO } from "date-fns"
 import { datesOf, type HoursChange } from "../availability/hoursForm"
 import type { TimeRange } from "../availability/moreHours"
@@ -9,20 +10,6 @@ import { joinNames } from "../lib/words"
 import { formatDayHours, formatShortClock } from "../times/clock"
 
 export type OpeningHours = Pick<Schedule, "timeZone" | "hours" | "overrides">
-
-/** What was changed for a date such as `2027-02-15`, if anything was. */
-export function changeOn({ overrides }: Pick<OpeningHours, "overrides">, date: string): HoursChange | undefined {
-  const changes = overrides.filter((change) => {
-    const { from, to } = datesOf(change)
-    return from <= date && date <= to
-  })
-  // A day off goes before other hours on the same day, like it does for scheduling.
-  return changes.find((change) => !change.hours.length) ?? changes[0]
-}
-
-/** When it's open on a date such as `2027-02-15`: what was changed for that date, or else its weekday's hours. */
-export const hoursOn = (place: OpeningHours, date: string): readonly TimeRange[] =>
-  changeOn(place, date)?.hours ?? place.hours[weekdayOf(parseISO(date))] ?? []
 
 /** How far ahead to look for when it opens again. */
 const daysAhead = 60
@@ -39,7 +26,7 @@ function whenIn(days: number, day: Date): string {
 export function openNow(place: OpeningHours, now: Date): { isOpen: boolean; words: string } {
   const local = inZone(now, place.timeZone)
   const time = format(local, "HH:mm")
-  const today = hoursOn(place, isoDate(local))
+  const { hours: today } = hoursOn(place, isoDate(local))
   const current = today.find(([from, to]) => from <= time && time < to)
   if (current) {
     const [from, to] = current
@@ -52,7 +39,7 @@ export function openNow(place: OpeningHours, now: Date): { isOpen: boolean; word
   }
   for (let days = 1; days < daysAhead; days++) {
     const day = addDays(local, days)
-    const [first] = hoursOn(place, isoDate(day))
+    const [first] = hoursOn(place, isoDate(day)).hours
     if (first) {
       return { isOpen: false, words: `Opens ${whenIn(days, day)} at ${formatShortClock(first[0])}` }
     }

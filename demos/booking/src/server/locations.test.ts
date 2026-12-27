@@ -136,6 +136,27 @@ describe("a room", () => {
   })
 })
 
+describe("the rooms of an organization", () => {
+  it("are up to a hundred, in all of its buildings together", async () => {
+    const { app, as, addLocation } = await openStudio()
+    const { locations } = app.api
+    const rooms = Array.from({ length: 49 }, (_, index) => ({ name: `${index + 1}`, people: 2 }))
+    const { locationId, roomIds } = await addLocation({ rooms })
+    await addLocation({ name: "Hollis Street", rooms: [...rooms, { name: "50", people: 2 }] })
+    const booth = { locationId, name: "Booth", people: 2 }
+    await locations.addRoom(booth, as("ada"))
+
+    const full = "You can have up to 100 rooms. Remove one that you don’t use first."
+    await expect(locations.addRoom(booth, as("ada"))).rejects.toThrow(full)
+    await expect(addLocation({ name: "The Yard", rooms: [{ name: "Barn", people: 9 }] })).rejects.toThrow(full)
+    const { locations: all } = await locations.list(undefined, as("ada"))
+    expect(all.map(({ rooms: { length } }) => length)).toEqual([50, 50])
+
+    await locations.removeRoom({ roomId: roomIds[0]! }, as("ada"))
+    await locations.addRoom(booth, as("ada"))
+  })
+})
+
 describe("what’s in the way of removing a room", () => {
   const weekly = { recurrence: "FREQ=WEEKLY", maxOccurrences: 12 }
 
@@ -195,30 +216,16 @@ describe("what’s in the way of removing a room", () => {
     expect(await usesOf(annex!.rooms[2]!.id)).toEqual([])
   })
 
-  it("counts in a building with more rooms than scheduling takes at once", async () => {
+  it("is only what’s in that building", async () => {
     const studio = await openStudio()
-    const { app, as } = studio
-    const { locations } = app.api
-    const roomsNamed = (count: number) => Array.from({ length: count }, (_, index) => ({ name: `${index}`, people: 2 }))
-    const { locationId } = await studio.addLocation({ rooms: roomsNamed(50) })
-    for (const room of roomsNamed(51)) {
-      await locations.addRoom({ locationId, ...room }, as("ada"))
-    }
+    const { locations } = studio.app.api
+    const { locationId } = await studio.addLocation()
     const { roomIds } = await studio.addLocation({ name: "Hollis Street", rooms: [{ name: "Studio", people: 12 }] })
     await studio.addClass({ ...guitar, resourceIds: roomIds })
-    // What's in another building doesn't keep this one.
-    expect(await locations.listUses({ locationId }, as("ada"))).toEqual({ uses: [] })
-
-    const large = (await locations.list(undefined, as("ada"))).locations.find(({ id }) => id === locationId)
-    expect(large!.rooms).toHaveLength(101)
-    await studio.addClass({ ...guitar, resourceIds: [large!.rooms[100]!.id] })
-    expect((await locations.listUses({ locationId }, as("ada"))).uses).toMatchObject([{ title: "Beginner guitar" }])
-    expect(await refusalOf(locations.remove({ locationId }, as("ada")))).toBe("CONFLICT")
-
-    // Both classes have their last date on January 19.
-    await studio.goTo("2027-01-20T09:00")
-    await locations.remove({ locationId }, as("ada"))
-    expect((await locations.list(undefined, as("ada"))).locations.map(({ name }) => name)).toEqual(["Hollis Street"])
+    expect(await locations.listUses({ locationId }, studio.as("ada"))).toEqual({ uses: [] })
+    await locations.remove({ locationId }, studio.as("ada"))
+    const left = (await locations.list(undefined, studio.as("ada"))).locations
+    expect(left.map(({ name }) => name)).toEqual(["Hollis Street"])
   })
 
   it("isn’t something that only still names it", async () => {

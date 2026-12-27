@@ -155,6 +155,10 @@ export async function addSampleSchedule(app: BookingApp, orgId: string, actorOf:
         capacity: entry.capacity,
         waitlist: entry.hasWaitlist ? { mustConfirm: true, confirmWithin: 10 } : null,
         resourceIds: roomOf(entry.room),
+        resourcesByDate: entry.elsewhere?.map(({ at: local, room }) => ({
+          date: dateOf(local),
+          resourceIds: roomOf(room)
+        })),
         isLocationPublic: true,
         isPublic: true,
         metadata: { question: entry.question }
@@ -164,9 +168,6 @@ export async function addSampleSchedule(app: BookingApp, orgId: string, actorOf:
     ids.set(entry.id, seriesId!)
     const { events } = await scheduling.listEvents({ orgId, seriesId: seriesId!, from: opened, limit: 100 })
     const dateAt = (local: string) => events.find(({ startTime }) => startTime.getTime() === at(local).getTime())!
-    for (const { at: local, room } of entry.elsewhere ?? []) {
-      await scheduling.updateEvent({ eventId: dateAt(local).id, resourceIds: roomOf(room) }, options(host, opened))
-    }
     for (const { at: local, reason } of entry.cancelled) {
       await scheduling.cancelEvent({ eventId: dateAt(local).id, reason }, options(host, subWeeks(at(entry.start), 2)))
     }

@@ -120,6 +120,15 @@ describe("the calendar by room", () => {
     expect(router.state.location.search).toMatchObject({ booking: bookingId })
   })
 
+  it("shows a colleague what a room is taken by, also when they aren’t told where that is", async () => {
+    const { studio } = await withBuildings()
+    const { events } = await studio.scheduling.listEvents({ orgId: studio.orgId, limit: 100 }, studio.as("omar"))
+    expect(events.find(({ title }) => title === "Beginner guitar")).toMatchObject({ resourceIds: [] })
+    await openPage(studio, "/?view=rooms&day=2027-01-05", "omar")
+    await screen.findByRole("link", { name: /Sam Okafor/ })
+    expect(roomsIn("The Annex")[0]).toEqual(["Hall", "Beginner guitar0 of 26:00 to 7:30 PM"])
+  })
+
   it("goes a day back and ahead, and to one building", async () => {
     const { studio, hollisId } = await withBuildings()
     const router = await openPage(studio, "/?view=rooms", "ada")

@@ -10,7 +10,6 @@ import { everyPage } from "../server/everyPage"
 import { nextDates } from "../server/nextDates"
 import { findOrganization } from "../server/organizations.server"
 import { orNotFound } from "../server/orNotFound"
-import { hasPlace } from "./hasPlace"
 
 /** An organization's domain or its short name, whichever is in the page's address. */
 const org = z.string().min(1).max(253)
@@ -53,10 +52,9 @@ export const getOffers = createServerFn({ method: "GET" })
       eventTypes: eventTypes.flatMap((page) => page.eventTypes),
       classes: classes.flatMap(({ series }) => series)
     }
-    const shown = [...offers.eventTypes, ...offers.classes].filter(({ isLocationPublic }) => isLocationPublic)
     const byDate = offers.classes.filter(({ bookedAsWhole }) => !bookedAsWhole).map(({ id }) => id)
     const [{ rooms }, dates] = await Promise.all([
-      app.api.locations.findRooms({ roomIds: roomIdsOf(shown) }),
+      app.api.locations.findRooms({ roomIds: roomIdsOf([...offers.eventTypes, ...offers.classes]) }),
       nextDates(byDate, (seriesId) => scheduling.listEvents({ orgId, seriesId, limit: 100 }, visitor))
     ])
     return {
@@ -75,9 +73,9 @@ export type OfferedEventType = Awaited<ReturnType<typeof getOffers>>["eventTypes
 
 export type OfferedClass = Awaited<ReturnType<typeof getOffers>>["classes"][number]
 
-/** Where a class or a lesson is, when everyone can know. */
-async function addressOf(offer: { isLocationPublic: boolean; resourceIds: readonly string[] }): Promise<string | null> {
-  const { rooms } = await app.api.locations.findRooms({ roomIds: offer.isLocationPublic ? offer.resourceIds : [] })
+/** Where a class or a lesson is, when whoever opens it can know. */
+async function addressOf({ resourceIds: roomIds }: { resourceIds: readonly string[] }): Promise<string | null> {
+  const { rooms } = await app.api.locations.findRooms({ roomIds })
   return Object.values(rooms)[0]?.location.address || null
 }
 
@@ -127,8 +125,7 @@ export const getBookingPage = createServerFn({ method: "POST" })
     const { eventType } = first?.eventTypeId
       ? await app.api.scheduling.getEventType({ eventTypeId: first.eventTypeId })
       : { eventType: null }
-    const known = events.filter(({ isLocationPublic, status }) => isLocationPublic || hasPlace(status))
-    const { rooms } = await app.api.locations.findRooms({ roomIds: roomIdsOf(known) })
+    const { rooms } = await app.api.locations.findRooms({ roomIds: roomIdsOf(events) })
     return {
       title: first?.title ?? "Your booking",
       /** Where the rooms of their dates are, by the rooms' ids. */

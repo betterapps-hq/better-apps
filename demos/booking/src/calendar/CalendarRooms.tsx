@@ -3,15 +3,16 @@ import { format } from "date-fns"
 import { Clock3Icon } from "lucide-react"
 import { LoadError } from "../components/LoadError"
 import { formatTimes, inZone, isoDate } from "../lib/dates"
+import type { CalendarEvent } from "../lib/scheduling"
 import { describeSeats } from "../lib/seats"
 import { streetOf } from "../locations/mapsAddress"
 import { PlacePhoto } from "../locations/PlacePhoto"
-import { useEventsOn } from "../locations/useEventsOn"
+import { useRoomsOn } from "../locations/useRoomsOn"
 import type { Location } from "../server/locations"
 import { formatDayHours } from "../times/clock"
 import { EventLink, lookOf, lookWords } from "./EventLink"
 import { layOutRooms, type PlaceOnDay } from "./roomsDay"
-import type { DayPart, PlacedEvent } from "./weekLayout"
+import type { DayPart, Placed } from "./weekLayout"
 
 interface CalendarRoomsProps {
   /** The buildings with rooms. */
@@ -29,10 +30,10 @@ const describeOpen = ({ open, note }: PlaceOnDay) =>
 
 /** A day of the rooms: a row for each by the hour, or on a phone a column. */
 export function CalendarRooms({ locations, shownId, date, now }: CalendarRoomsProps) {
-  const day = useEventsOn(locations, () => date)
+  const day = useRoomsOn(locations, () => date)
   const { first, last, places } = layOutRooms(
     locations.filter(({ id }) => !shownId || id === shownId),
-    day.events,
+    day.eventsIn,
     date
   )
   const hours = last - first
@@ -42,8 +43,8 @@ export function CalendarRooms({ locations, shownId, date, now }: CalendarRoomsPr
     "--from": (start - first) / hours,
     "--share": (end - start) / hours
   })
-  if (day.state === "error") {
-    return <LoadError of={day} />
+  if (day.hasFailed) {
+    return <LoadError of={day.loading} />
   }
   return (
     <>
@@ -168,7 +169,7 @@ function PlaceRooms({ item, isShown, isLoading, date, now, place, first, last }:
 }
 
 interface RoomEntryProps {
-  entry: PlacedEvent
+  entry: Placed<CalendarEvent>
   style: ReturnType<PlaceRoomsProps["place"]>
   now: Date
   timeZone: string

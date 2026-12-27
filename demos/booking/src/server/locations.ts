@@ -10,13 +10,13 @@ import {
   type BetterApp,
   type DatabaseAdapter
 } from "better-apps"
-import { chunk, groupBy, pick, uniq } from "es-toolkit"
+import { chunk, groupBy, keyBy, pick, uniq } from "es-toolkit"
 import { z } from "zod"
 // With their extensions, because generating the schema loads this file in Node without a bundler.
 import { weekdays } from "../lib/weekdays.ts"
 import { locationsHttp } from "../locations/locationsHttp.ts"
 import { locationType, roomType, type PlaceType } from "../locations/photoTypes.ts"
-import { findRoomUses, forgetRooms, type RoomUse } from "./roomUses.ts"
+import { findRoomUses, type RoomUse } from "./roomUses.ts"
 import { isManager, type bookingScheduling } from "./schedulingRules.ts"
 
 type LocationRow = {
@@ -85,6 +85,9 @@ const locationId = z.string().min(1).max(200)
 const roomId = z.string().min(1).max(200)
 /** Scheduling checks that they're times, and in order. */
 const hours = z.partialRecord(z.enum(weekdays), z.array(z.tuple([z.string(), z.string()]).readonly()).readonly())
+
+/** The most rooms that an organization can have, which is how many scheduling can say at once when each is taken. */
+const mostRooms = 100
 
 type Caller = Pick<ActionContext<unknown>, "actor" | "trusted">
 
@@ -167,19 +170,38 @@ export function locations(readApi: ReadApi) {
     return { id: resource.id, locationId: id, ...values, createdAt }
   }
 
+  /** Refuses more rooms than an organization can have. */
+  async function requireSpace(db: DatabaseAdapter, orgId: string, added: number): Promise<void> {
+    const buildings = await db.findMany<Pick<LocationRow, "id">>({
+      model: "location",
+      where: [{ field: "orgId", value: orgId }],
+      select: ["id"]
+    })
+    const locationIds = buildings.map(({ id }) => id)
+    const rooms = await db.count({
+      model: "room",
+      where: [{ field: "locationId", operator: "in", value: locationIds }]
+    })
+    if (rooms + added > mostRooms) {
+      throw new BetterAppsError(
+        "CONFLICT",
+        `You can have up to ${mostRooms} rooms. Remove one that you don’t use first.`
+      )
+    }
+  }
+
   /** Takes rooms away, or none of them while something still needs one. `title` is what they are together. */
   async function deleteRooms(
     db: DatabaseAdapter,
     { rooms, orgId, title }: { rooms: readonly RoomRow[]; orgId: string; title: string }
   ): Promise<void> {
     const { scheduling } = await readApi()
-    const asked = { orgId, roomIds: rooms.map(({ id }) => id) }
     const inUse = () =>
       new BetterAppsError("CONFLICT", `${title} is still in use. Give what’s in it another room first.`)
-    if ((await findRoomUses(scheduling, asked)).length) {
+    // Before any of them goes, since a building goes with all of its rooms or not at all.
+    if ((await findRoomUses(scheduling, { orgId, roomIds: rooms.map(({ id }) => id) })).length) {
       throw inUse()
     }
-    await forgetRooms(scheduling, asked)
     for (const { id } of rooms) {
       // Something can still have taken it a moment ago.
       await scheduling.deleteResource({ resourceId: id }).catch((error: unknown) => {
@@ -241,9 +263,10 @@ export function locations(readApi: ReadApi) {
         input: z.object({ orgId: z.string().optional() }).optional(),
         handler: async (context): Promise<{ locations: Location[] }> => {
           const { db, input } = context
+          const orgId = orgOf(context, input?.orgId)
           const rows = await db.findMany<LocationRow>({
             model: "location",
-            where: [{ field: "orgId", value: orgOf(context, input?.orgId) }],
+            where: [{ field: "orgId", value: orgId }],
             sortBy: inOrder
           })
           if (!rows.length) {
@@ -251,28 +274,30 @@ export function locations(readApi: ReadApi) {
           }
           const { scheduling } = await readApi()
           const ids = rows.map(({ id }) => id)
-          const [rooms, photos, schedules] = await Promise.all([
+          const [rooms, photos, { schedules }] = await Promise.all([
             db.findMany<RoomRow>({
               model: "room",
               where: [{ field: "locationId", operator: "in", value: ids }],
               sortBy: inOrder
             }),
             readPhotos(locationType, ids),
-            Promise.all(rows.map(async ({ scheduleId }) => scheduling.getSchedule({ scheduleId })))
+            // Every schedule without a person is a building's.
+            scheduling.listSchedules({ userId: null, orgId })
           ])
           const roomPhotos = await readPhotos(
             roomType,
             rooms.map(({ id }) => id)
           )
           const roomsIn = groupBy(rooms, (each) => each.locationId)
+          const hoursOf = keyBy(schedules, (each) => each.id)
           return {
-            locations: rows.map(({ id, name: title, address, directions }, index) => ({
+            locations: rows.map(({ id, name: title, address, directions, scheduleId }) => ({
               id,
               name: title,
               address,
               directions,
               photo: photos.get(id) ?? null,
-              schedule: schedules[index]!.schedule,
+              schedule: hoursOf[scheduleId]!,
               rooms: (roomsIn[id] ?? []).map((each) => ({
                 id: each.id,
                 name: each.name,
@@ -322,6 +347,7 @@ export function locations(readApi: ReadApi) {
           requireManager(context)
           const { orgId: asked, timeZone, hours: open, rooms, ...values } = context.input
           const orgId = orgOf(context, asked)
+          await requireSpace(context.db, orgId, rooms.length)
           const { scheduling } = await readApi()
           const { schedule } = await scheduling.createSchedule({
             userId: null,
@@ -385,7 +411,9 @@ export function locations(readApi: ReadApi) {
         input: room.extend({ locationId }),
         handler: async (context): Promise<{ roomId: string }> => {
           const { locationId: id, ...values } = context.input
-          const row = await newRoom(await findLocation(context, id), values, context.now)
+          const location = await findLocation(context, id)
+          await requireSpace(context.db, location.orgId, 1)
+          const row = await newRoom(location, values, context.now)
           await context.db.create({ model: "room", data: row })
           return { roomId: row.id }
         }

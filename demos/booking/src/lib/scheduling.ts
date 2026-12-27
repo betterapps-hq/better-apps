@@ -7,6 +7,7 @@ export const {
   useAvailability,
   useBooking,
   useBookings,
+  useBusyTimes,
   useEvent,
   useEvents,
   useSeries,
@@ -25,6 +26,8 @@ export type Booking = BookingEntry["booking"]
 export type BookingEvent = BookingEntry["events"][number]
 /** A booking on the calendar, or one date of a class. */
 export type CalendarEvent = OutputOf<App, "listEvents">["events"][number]
+/** A time that a room can't be had, because something is in it or its building is closed. */
+export type BusyTime = OutputOf<App, "listBusyTimes">["busyTimes"][number]
 export type EventType = OutputOf<App, "getEventType">["eventType"]
 /** The same in a list, with what the person looking can do. */
 export type EventTypeEntry = OutputOf<App, "listEventTypes">["eventTypes"][number]

@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
+import { sortBy } from "es-toolkit"
 import { LoadError } from "../../components/LoadError"
 import { useNow } from "../../lib/useNow"
 import { AddRoomButton } from "../../locations/AddRoomButton"
@@ -9,7 +10,7 @@ import { RoomCard } from "../../locations/RoomCard"
 import { placeDay } from "../../locations/roomDay"
 import { RoomMenu } from "../../locations/RoomMenu"
 import { StillToCome } from "../../locations/StillToCome"
-import { useTodaysEvents } from "../../locations/useEventsOn"
+import { useRoomsToday } from "../../locations/useRoomsOn"
 import { useRoomUses } from "../../locations/useRoomUses"
 import { useViewer } from "../../session/useViewer"
 
@@ -32,16 +33,16 @@ function LocationPage() {
   const { locations, isManager } = useViewer()
   const location = locations.find((each) => each.id === id)
   const now = useNow()
-  const today = useTodaysEvents(location ? [location] : [], now)
+  const today = useRoomsToday(location ? [location] : [], now)
   const usesOf = useRoomUses(now)
   if (!location) {
     return null
   }
   const { rooms, schedule } = location
-  const day = today.state === "ready" ? placeDay(location, today.events, now) : null
-  const ahead = today.events.filter(
-    ({ endTime, resourceIds }) => new Date(endTime) > now && rooms.some((room) => resourceIds.includes(room.id))
-  )
+  const day = today.isReady ? placeDay(location, today.busyTimes, now) : null
+  const ahead = rooms
+    .flatMap((room) => today.eventsIn(room.id).map((event) => ({ room, event })))
+    .filter(({ event }) => new Date(event.endTime) > now)
   return (
     <>
       <LocationHeader location={location} />
@@ -75,8 +76,8 @@ function LocationPage() {
               </ul>
             )}
           </section>
-          {today.state === "error" && <LoadError of={today} />}
-          {day && <StillToCome location={location} events={ahead} />}
+          <LoadError of={today.loading} />
+          {day && <StillToCome location={location} ahead={sortBy(ahead, [({ event }) => event.startTime])} />}
         </div>
         <div id="hours">
           <PlaceHours schedule={schedule} now={now} />

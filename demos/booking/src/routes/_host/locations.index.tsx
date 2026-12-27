@@ -6,7 +6,7 @@ import { PageHeader } from "../../components/PageHeader"
 import { useNow } from "../../lib/useNow"
 import { LocationCard } from "../../locations/LocationCard"
 import { NoLocations } from "../../locations/NoLocations"
-import { useTodaysEvents } from "../../locations/useEventsOn"
+import { useBusyToday } from "../../locations/useRoomsOn"
 import { useViewer } from "../../session/useViewer"
 
 export const Route = createFileRoute("/_host/locations/")({
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_host/locations/")({
 function LocationsPage() {
   const { locations, isManager } = useViewer()
   const now = useNow()
-  const today = useTodaysEvents(locations, now)
+  const today = useBusyToday(locations, now)
   return (
     <>
       <PageHeader title="Locations" about="Where you teach, when each place is open, and its rooms">
@@ -35,7 +35,7 @@ function LocationsPage() {
             <LocationCard
               key={location.id}
               location={location}
-              events={today.state === "ready" ? today.events : null}
+              busyTimes={today.state === "ready" ? today.busyTimes : null}
               now={now}
             />
           ))}

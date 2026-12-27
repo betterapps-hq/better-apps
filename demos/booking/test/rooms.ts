@@ -1,5 +1,5 @@
 // Buildings, rooms and what's in them, for tests of how the app reads those.
-import type { CalendarEvent } from "../src/lib/scheduling"
+import type { BusyTime, CalendarEvent } from "../src/lib/scheduling"
 import type { PlacedRoom } from "../src/locations/useLocations"
 import type { Location } from "../src/server/locations"
 
@@ -34,15 +34,29 @@ export function buildingCalled(
   return { ...location, placed: location.rooms.map((room) => ({ ...room, location })) }
 }
 
-/** Something in a room, between two times in winter in London, such as `2027-01-12T18:00`. */
-export const eventIn = (roomId: string, title: string, from: string, to: string) =>
-  ({
-    id: `${title}, ${from}`,
-    title,
-    resourceIds: [roomId],
-    startTime: `${from}:00.000Z`,
-    endTime: `${to}:00.000Z`
-  }) as unknown as CalendarEvent
+const between = (from: string, to: string) => ({ startTime: `${from}:00.000Z`, endTime: `${to}:00.000Z` })
+
+/** Something on the calendar, between two times in winter in London, such as `2027-01-12T18:00`. */
+export const eventAt = (title: string, from: string, to: string) =>
+  ({ id: `${title}, ${from}`, title, ...between(from, to) }) as CalendarEvent
+
+/** When a room is taken by something. */
+export const takenBy = (title: string | null, resourceId: string, from: string, to: string): BusyTime => ({
+  resourceId,
+  ...between(from, to),
+  reason: "taken",
+  eventId: title && `${title}, ${from}`,
+  title
+})
+
+/** When a room's building is closed. */
+export const closedIn = (resourceId: string, from: string, to: string): BusyTime => ({
+  resourceId,
+  ...between(from, to),
+  reason: "closed",
+  eventId: null,
+  title: null
+})
 
 /** A stretch of time, the same way. */
 export const stretch = (from: string, to: string) => ({

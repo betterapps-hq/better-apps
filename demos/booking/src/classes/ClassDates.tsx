@@ -31,14 +31,16 @@ interface ClassDatesProps {
   now: Date
   /** The date that's open beside the table, or under it where there's no room. */
   openId: string | null
+  /** Whether to say which room each date is in. */
+  hasRooms: boolean
 }
 
 /** A class's dates, with how full each one is. */
-export function ClassDates({ series, ahead, past, now, openId }: ClassDatesProps) {
+export function ClassDates({ series, ahead, past, now, openId, hasRooms }: ClassDatesProps) {
   const isOver = ahead.state === "ready" && !ahead.events.length
   const [picked, setPicked] = useState<string | null>(null)
   const list = (dates: Dates, empty: string) => (
-    <DatesTable series={series} dates={dates} now={now} openId={openId} empty={empty} />
+    <DatesTable series={series} dates={dates} now={now} openId={openId} hasRooms={hasRooms} empty={empty} />
   )
   return (
     <Tabs value={picked ?? (isOver ? "past" : "ahead")} onValueChange={(next: string) => setPicked(next)}>
@@ -52,17 +54,13 @@ export function ClassDates({ series, ahead, past, now, openId }: ClassDatesProps
   )
 }
 
-interface DatesTableProps {
-  series: Series
+interface DatesTableProps extends Omit<ClassDatesProps, "ahead" | "past"> {
   dates: Dates
-  now: Date
-  openId: string | null
   empty: string
 }
 
-function DatesTable({ series, dates, now, openId, empty }: DatesTableProps) {
-  const { rooms, roomOf } = useLocations()
-  const hasRooms = rooms.length > 0
+function DatesTable({ series, dates, now, openId, hasRooms, empty }: DatesTableProps) {
+  const { roomOf } = useLocations()
   if (dates.state === "error") {
     return <LoadError of={dates} />
   }

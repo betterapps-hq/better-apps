@@ -6,6 +6,7 @@ import { useState } from "react"
 import { PageHeader } from "../components/PageHeader"
 import { useAppForm } from "../forms/useAppForm"
 import { announce } from "../lib/announce"
+import { inZone, isoDate } from "../lib/dates"
 import { useEvents, type Series, type useSeries } from "../lib/scheduling"
 import { useEveryPage } from "../lib/useEveryPage"
 import { warnOverlaps } from "../lib/warnOverlaps"
@@ -15,9 +16,7 @@ import { useViewer } from "../session/useViewer"
 import { AboutCard } from "./AboutCard"
 import { settingsOf, valuesOf } from "./classForm"
 import { PlanCard } from "./PlanCard"
-import { usualRoom } from "./roomPlan"
 import { SignUpFields } from "./SignUpFields"
-import { useDateRooms } from "./useDateRooms"
 import { useRoomPlan } from "./useRoomPlan"
 import { WhereCard } from "./WhereCard"
 
@@ -32,20 +31,13 @@ export function EditClassForm({ series, update, writeError }: EditClassFormProps
   const { id, title, timeZone, resourceIds } = series
   const viewer = useViewer()
   const navigate = useNavigate()
-  const giveDatesRooms = useDateRooms()
   const [openedAt] = useState(() => new Date().toISOString())
   const { events } = useEveryPage(useEvents({ seriesId: id, from: openedAt, limit: 100 }))
   const form = useAppForm({
     defaultValues: valuesOf(series, viewer.id),
     onSubmit: async ({ value }) => {
-      const changed = await update({
-        ...settingsOf(value, usualRoom(plan)?.id),
-        allowConflicts: isMoving && plan.dates.some(({ inTheWay }) => inTheWay)
-      })
+      const changed = await update(settingsOf(value, plan))
       if (changed) {
-        if (isMoving) {
-          await giveDatesRooms(id, plan, value.room, changed.overlaps)
-        }
         announce("Changes saved")
         warnOverlaps(changed.overlaps, timeZone)
         await navigate({ to: "/classes/$id", params: { id } })
@@ -55,8 +47,13 @@ export function EditClassForm({ series, update, writeError }: EditClassFormProps
   const values = useStore(form.store, (state) => state.values)
   // A date that got a room of its own keeps it, and what's in the way of the others only matters once their room changes.
   const reached = events.filter((event) => isEqual(event.resourceIds, resourceIds))
-  const dates = reached.map(({ startTime, endTime }) => ({ start: new Date(startTime), end: new Date(endTime) }))
-  const plan = useRoomPlan(dates, values, { timeZone, seriesId: id })
+  const dates = reached.map(({ startTime, endTime, originalStartTime }) => ({
+    // One that moved is still known by the day it was planned on.
+    day: isoDate(inZone(originalStartTime ?? startTime, timeZone)),
+    start: new Date(startTime),
+    end: new Date(endTime)
+  }))
+  const plan = useRoomPlan(dates, values, { timeZone, own: events })
   const isMoving = plan.picked !== null && plan.picked.id !== placeOf(series)
   const own = events.length - reached.length
 

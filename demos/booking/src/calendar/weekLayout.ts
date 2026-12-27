@@ -1,5 +1,4 @@
 import { inZone, isoDate } from "../lib/dates"
-import type { CalendarEvent } from "../lib/scheduling"
 
 /** A part of a day, in hours after midnight. */
 export interface DayPart {
@@ -9,16 +8,22 @@ export interface DayPart {
 
 const hourOf = (local: Date) => local.getHours() + local.getMinutes() / 60
 
+/** What takes up some time: an event, or a time that a room can't be had. */
+interface Timed {
+  startTime: string
+  endTime: string
+}
+
 /** An event with its place in its day's column. */
-export interface PlacedEvent extends DayPart {
-  event: CalendarEvent
+export interface Placed<Event extends Timed> extends DayPart {
+  event: Event
   /** Which of the columns that events at the same time share. */
   lane: number
   lanes: number
 }
 
 /** The part of a day such as `2027-01-12` that an event is in, or `null` when it's on other days. */
-function partOn({ startTime, endTime }: CalendarEvent, date: string, timeZone: string): DayPart | null {
+function partOn({ startTime, endTime }: Timed, date: string, timeZone: string): DayPart | null {
   const [from, to] = [inZone(startTime, timeZone), inZone(endTime, timeZone)]
   const [first, last] = [isoDate(from), isoDate(to)]
   const start = first < date ? 0 : hourOf(from)
@@ -30,9 +35,13 @@ function partOn({ startTime, endTime }: CalendarEvent, date: string, timeZone: s
 }
 
 /** Places what's on during a day such as `2027-01-12`, side by side where it overlaps. The events are the soonest first. */
-export function placeEvents(events: readonly CalendarEvent[], date: string, timeZone: string): PlacedEvent[] {
-  const placed: PlacedEvent[] = []
-  let group: PlacedEvent[] = []
+export function placeEvents<Event extends Timed>(
+  events: readonly Event[],
+  date: string,
+  timeZone: string
+): Placed<Event>[] {
+  const placed: Placed<Event>[] = []
+  let group: Placed<Event>[] = []
   const closeGroup = () => {
     const lanes = Math.max(0, ...group.map(({ lane }) => lane)) + 1
     for (const item of group) {

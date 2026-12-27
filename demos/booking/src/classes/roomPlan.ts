@@ -1,7 +1,7 @@
 // Which room each date of a class gets, while a host is still picking.
 import { maxBy, sum, uniq } from "es-toolkit"
-import type { CalendarEvent } from "../lib/scheduling"
-import { inTheWay, usesOf, type InTheWay, type Stretch } from "../locations/roomUse"
+import type { BusyTime } from "../lib/scheduling"
+import { busyIn, inTheWay, type InTheWay, type Stretch } from "../locations/roomUse"
 import type { PlacedRoom } from "../locations/useLocations"
 
 /** What a host picked. */
@@ -22,9 +22,15 @@ export interface RoomOption {
   dates: (InTheWay | null)[]
 }
 
+/** One of a class's dates. */
+export interface ClassDate extends Stretch {
+  /** The day it was planned on where the class is, such as `2027-01-12`, which scheduling knows it by. */
+  day: string
+}
+
 /** A date with the room it gets. */
 export interface PlannedDate {
-  date: Stretch
+  date: ClassDate
   room: PlacedRoom | null
   /** Why it can't be in the room that was picked. */
   inTheWay: InTheWay | null
@@ -40,26 +46,26 @@ export interface RoomPlan {
   picked: PlacedRoom | null
   dates: PlannedDate[]
   /** The dates on which the room that was picked isn't free, and the host still has to say what happens. */
-  open: Stretch[]
+  open: ClassDate[]
   /** The room that's free on the most of those, and on how many. */
   offer: { room: PlacedRoom; dates: number } | null
 }
 
 interface PlanInput {
-  dates: readonly Stretch[]
+  dates: readonly ClassDate[]
   choice: RoomChoice
   rooms: readonly PlacedRoom[]
   /** How many people have to fit. */
   seats: number
-  /** What's in the rooms around these dates, other than this class. */
-  events: readonly CalendarEvent[]
+  /** When the rooms are taken or closed around these dates, by anything but this class. */
+  busyTimes: readonly BusyTime[]
 }
 
 /** Puts a class in the room that was picked, and says where that room isn't free. */
-export function planRooms({ dates, choice, rooms, seats, events }: PlanInput): RoomPlan {
+export function planRooms({ dates, choice, rooms, seats, busyTimes }: PlanInput): RoomPlan {
   const options = rooms.map((room) => {
-    const uses = usesOf(room, events)
-    return { room, dates: dates.map((date) => inTheWay(room, uses, date)) }
+    const busy = busyIn(room, busyTimes)
+    return { room, dates: dates.map((date) => inTheWay(room, busy, date)) }
   })
   const own = options.find(({ room }) => room.id === choice.picked)
   const fitting = options.filter((option) => option !== own && option.room.people >= seats)
@@ -101,6 +107,20 @@ export const isShared = ({ dates, picked }: RoomPlan) => dates.some(({ room }) =
  * The room that most of the dates are in, or the one that was picked when it has as many. It's the class's own, and only
  * the other dates have theirs from someone's choice for that date.
  */
-export const usualRoom = ({ dates, picked }: RoomPlan) =>
+const usualRoom = ({ dates, picked }: Pick<RoomPlan, "dates" | "picked">) =>
   maxBy(uniq([picked, ...dates.map(({ room }) => room)]), (each) => dates.filter(({ room }) => room === each).length) ??
   null
+
+/** What scheduling saves of a plan: the class's own room, and for the dates in another one, theirs. */
+export function roomSettings(plan: Pick<RoomPlan, "dates" | "picked">) {
+  const usual = usualRoom(plan)
+  return {
+    roomId: usual?.id,
+    resourcesByDate: plan.dates.flatMap(({ date, room }) =>
+      room && room !== usual ? [{ date: date.day, resourceIds: [room.id] }] : []
+    ),
+    // It counts for every date, so it's only for when the host said that one can stay where it isn't free. Without that,
+    // a room that someone just took keeps all of it from being saved.
+    allowConflicts: plan.dates.some(({ isKept }) => isKept)
+  }
+}

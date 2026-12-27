@@ -54,8 +54,46 @@ describe("emails about rooms", () => {
     const one = "On Tuesday, January 12, Beginner guitar is in the Studio at Hollis Street. Same time, 6:00 PM."
     expect((await studio.readEmails()).map(({ to, lines }) => [to, ...lines]).toSorted()).toEqual([
       ["kofi@example.com", one],
-      ["lena@example.com", "From now on, Beginner guitar is in the Studio at Hollis Street. The times stay the same."],
+      [
+        "lena@example.com",
+        "On Tue, Jan 12, Tue, Jan 19, Tue, Jan 26 and Tue, Feb 2, Beginner guitar is in the Studio at Hollis Street. The times stay the same."
+      ],
       ["robin@example.com", one]
+    ])
+  })
+
+  it("say where each date is when they’re in different rooms, in one email", async () => {
+    const { studio, seriesId, hall, studioRoom } = await withClass()
+    await studio.scheduling.book({ seriesId, ...guestCalled("Lena Fischer") }, studio.as(null))
+    const { roomIds: barn } = await studio.addLocation({
+      name: "The Yard",
+      address: "",
+      directions: "Past the gate",
+      rooms: [{ name: "Barn", people: 9 }]
+    })
+    await studio.readEmails()
+    await studio.scheduling.updateSeries(
+      {
+        seriesId,
+        resourceIds: [studioRoom],
+        resourcesByDate: [
+          { date: "2027-01-19", resourceIds: barn },
+          { date: "2027-02-02", resourceIds: [hall] }
+        ]
+      },
+      studio.as("grace")
+    )
+    expect((await studio.readEmails()).filter(({ to }) => to === "lena@example.com")).toEqual([
+      {
+        to: "lena@example.com",
+        subject: "New room: Beginner guitar",
+        // February 2 stays in the Hall, so it isn't in here.
+        lines: [
+          "On Tue, Jan 12 and Tue, Jan 26, Beginner guitar is in the Studio at Hollis Street. The times stay the same.",
+          "On Tuesday, January 19, Beginner guitar is in the Barn at The Yard. Same time, 6:00 PM.",
+          "Past the gate"
+        ]
+      }
     ])
   })
 

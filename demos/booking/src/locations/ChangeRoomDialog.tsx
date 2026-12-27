@@ -1,9 +1,10 @@
-import { Button, DialogFooter, FieldError } from "@buildkitgg/shadcn"
+import { Button, DialogFooter } from "@buildkitgg/shadcn"
 import { MailIcon } from "lucide-react"
 import { useState } from "react"
 import { LoadError } from "../components/LoadError"
 import { Panel } from "../components/Panel"
 import { StatusBadge } from "../components/StatusBadge"
+import { Refusal } from "../forms/formParts"
 import { announce } from "../lib/announce"
 import { formatLongDate, formatTimes, inZone, midnightOf } from "../lib/dates"
 import { useEvents, type CalendarEvent } from "../lib/scheduling"
@@ -13,10 +14,10 @@ import { describePlaceChange } from "./describeRoom"
 import { NotFree } from "./NotFree"
 import { theRoom } from "./roomNames"
 import { RoomPicker } from "./RoomPicker"
-import { inTheWay, usesOf } from "./roomUse"
+import { busyIn, inTheWay, takenIn } from "./roomUse"
 import { TimesBar } from "./TimesBar"
 import { useLocations } from "./useLocations"
-import { useRoomEvents } from "./useRoomEvents"
+import { useBusyRooms } from "./useRoomsOn"
 
 interface ChangeRoomDialogProps {
   event: Pick<CalendarEvent, "id" | "title" | "startTime" | "endTime" | "timeZone" | "resourceIds">
@@ -34,16 +35,18 @@ export function ChangeRoomDialog({ event, coming, who, onClose }: ChangeRoomDial
   const { update, writeError, isPending } = useEvents(null)
   const current = roomOf(event)
   const [pickedId, setPickedId] = useState(current?.id ?? "")
-  const inRooms = useRoomEvents(rooms, {
+  const inRooms = useBusyRooms(rooms, {
     from: midnightOf(inZone(startTime, timeZone), timeZone),
     to: midnightOf(inZone(endTime, timeZone), timeZone, 1)
   })
   const stretch = { start: new Date(startTime), end: new Date(endTime) }
-  const others = inRooms.events.filter((other) => other.id !== id)
-  const options = rooms.map((room) => {
-    const uses = usesOf(room, others)
-    return { room, reason: inTheWay(room, uses, stretch), times: timesAround(room, uses, stretch) }
-  })
+  const others = inRooms.busyTimes.filter(({ eventId }) => eventId !== id)
+  const options = rooms.map((room) => ({
+    room,
+    reason: inTheWay(room, busyIn(room, others), stretch),
+    times: timesAround(room, takenIn(room, others), stretch)
+  }))
+  const isReady = inRooms.state === "ready"
   const parts = options.flatMap(({ times: { open, taken, own } }) => [...(open ? [open] : []), ...taken, own])
   const day = { start: Math.min(...parts.map(({ start }) => start)), end: Math.max(...parts.map(({ end }) => end)) }
   const picked = options.find(({ room }) => room.id === pickedId && room !== current)
@@ -59,9 +62,6 @@ export function ChangeRoomDialog({ event, coming, who, onClose }: ChangeRoomDial
     if (changed) {
       announce(`${title} is in ${theRoom(picked.room)}`)
       onClose()
-    } else {
-      // Someone else may have just taken it. What's in it now says so.
-      await inRooms.refresh()
     }
   }
 
@@ -88,11 +88,9 @@ export function ChangeRoomDialog({ event, coming, who, onClose }: ChangeRoomDial
               room === current ? (
                 <StatusBadge tone="neutral">It’s here now</StatusBadge>
               ) : (
-                inRooms.isReady && (
-                  <StatusBadge tone={isFree ? "brand" : "warning"}>{isFree ? "Free" : "Not free"}</StatusBadge>
-                )
+                isReady && <StatusBadge tone={isFree ? "brand" : "warning"}>{isFree ? "Free" : "Not free"}</StatusBadge>
               ),
-            about: inRooms.isReady && <TimesBar times={times} day={day} />
+            about: isReady && <TimesBar times={times} day={day} />
           }
         }}
       </RoomPicker>
@@ -102,16 +100,16 @@ export function ChangeRoomDialog({ event, coming, who, onClose }: ChangeRoomDial
           <MailIcon aria-hidden="true" />
           <div>
             <strong>We’ll email {who}</strong>
-            <p className="muted">“{describePlaceChange({ title, startTime, timeZone, room: picked.room })}”</p>
+            <p className="muted">“{describePlaceChange({ title, dates: [startTime], timeZone, room: picked.room })}”</p>
           </div>
         </div>
       )}
-      {writeError && <FieldError role="alert">{writeError.message}</FieldError>}
+      <Refusal error={writeError} />
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           {current ? `Keep ${theRoom(current)}` : "Close"}
         </Button>
-        <Button disabled={!picked || !inRooms.isReady} aria-disabled={isPending()} onClick={() => void change()}>
+        <Button disabled={!picked || !isReady} aria-disabled={isPending()} onClick={() => void change()}>
           {picked
             ? `${current ? "Change to" : "Use"} ${theRoom(picked.room)}${picked.reason ? " anyway" : ""}`
             : "Change room"}

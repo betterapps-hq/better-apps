@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test"
-import { buildingCalled, eventIn } from "../../test/rooms"
+import { buildingCalled, eventAt } from "../../test/rooms"
 import { layOutRooms } from "./roomsDay"
 
 const hollis = buildingCalled("Hollis Street", {
@@ -15,15 +15,18 @@ const annex = buildingCalled("The Annex", {
   },
   rooms: { Hall: 16 }
 })
-const events = [
-  eventIn("Studio", "Kids’ choir", "2027-01-12T16:00", "2027-01-12T17:00"),
-  eventIn("Hall", "Samba band", "2027-01-12T16:30", "2027-01-12T17:30"),
-  eventIn("Studio", "Music theory", "2027-01-13T17:00", "2027-01-13T18:00")
-]
+const events: Record<string, ReturnType<typeof eventAt>[]> = {
+  Studio: [
+    eventAt("Kids’ choir", "2027-01-12T16:00", "2027-01-12T17:00"),
+    eventAt("Music theory", "2027-01-13T17:00", "2027-01-13T18:00")
+  ],
+  Hall: [eventAt("Samba band", "2027-01-12T16:30", "2027-01-12T17:30")]
+}
+const eventsIn = (roomId: string) => events[roomId] ?? []
 
 describe("the calendar by room", () => {
   it("puts every building on the same hours, and marks when each is closed", () => {
-    const { first, last, places } = layOutRooms([hollis, annex], events, "2027-01-12")
+    const { first, last, places } = layOutRooms([hollis, annex], eventsIn, "2027-01-12")
     expect([first, last]).toEqual([9, 22])
     expect(places.map(({ closed }) => closed)).toEqual([
       [{ start: 19, end: 22 }],
@@ -40,12 +43,12 @@ describe("the calendar by room", () => {
   })
 
   it("keeps what a closed building has in view, and says why it’s closed", () => {
-    const { first, last, places } = layOutRooms([hollis], events, "2027-01-13")
+    const { first, last, places } = layOutRooms([hollis], eventsIn, "2027-01-13")
     expect([first, last]).toEqual([17, 18])
     expect(places[0]).toMatchObject({ open: [], note: "Teacher training", closed: [{ start: 17, end: 18 }] })
   })
 
   it("has a working day’s hours when nothing is open or on", () => {
-    expect(layOutRooms([hollis], [], "2027-01-17")).toMatchObject({ first: 9, last: 17 })
+    expect(layOutRooms([hollis], () => [], "2027-01-17")).toMatchObject({ first: 9, last: 17 })
   })
 })

@@ -1,10 +1,10 @@
 // Lays out a day of the rooms, building by building, on hours that they all share.
+import { hoursOn } from "@better-apps/scheduling/client"
 import type { TimeRange } from "../availability/moreHours"
 import type { CalendarEvent } from "../lib/scheduling"
-import { changeOn, hoursOn } from "../locations/openingHours"
 import type { Location, Room } from "../server/locations"
 import { minutesOf } from "../times/clock"
-import { placeEvents, type DayPart, type PlacedEvent } from "./weekLayout"
+import { placeEvents, type DayPart, type Placed } from "./weekLayout"
 
 export interface PlaceOnDay {
   location: Location
@@ -13,7 +13,7 @@ export interface PlaceOnDay {
   note: string | null
   /** The parts of the shown hours that it's closed for. */
   closed: DayPart[]
-  rooms: { room: Room; placed: PlacedEvent[] }[]
+  rooms: { room: Room; placed: Placed<CalendarEvent>[] }[]
 }
 
 export interface RoomsDay {
@@ -32,22 +32,22 @@ function closedParts(open: readonly DayPart[], first: number, last: number): Day
   return starts.flatMap((start, index) => (start < ends[index]! ? [{ start, end: ends[index]! }] : []))
 }
 
-/** Each building's rooms on a day such as `2027-01-12`, with what they have then. The events are the soonest first. */
-export function layOutRooms(locations: readonly Location[], events: readonly CalendarEvent[], date: string): RoomsDay {
+/** Each building's rooms on a day such as `2027-01-12`, with what's in them then, by the room's id and the soonest first. */
+export function layOutRooms(
+  locations: readonly Location[],
+  eventsIn: (roomId: string) => readonly CalendarEvent[],
+  date: string
+): RoomsDay {
   const days = locations.map((location) => {
     const { schedule } = location
-    const { timeZone } = schedule
+    const { hours, note } = hoursOn(schedule, date)
     return {
       location,
-      open: hoursOn(schedule, date).toSorted(),
-      note: changeOn(schedule, date)?.note ?? null,
+      open: hours.toSorted(),
+      note,
       rooms: location.rooms.map((room) => ({
         room,
-        placed: placeEvents(
-          events.filter(({ resourceIds }) => resourceIds.includes(room.id)),
-          date,
-          timeZone
-        )
+        placed: placeEvents(eventsIn(room.id), date, schedule.timeZone)
       }))
     }
   })

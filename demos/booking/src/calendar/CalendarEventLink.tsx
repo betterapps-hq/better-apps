@@ -1,10 +1,11 @@
 import { formatTimes } from "../lib/dates"
+import type { CalendarEvent } from "../lib/scheduling"
 import { describeSeats } from "../lib/seats"
 import { EventLink, lookOf, lookWords } from "./EventLink"
-import type { PlacedEvent } from "./weekLayout"
+import type { Placed } from "./weekLayout"
 
 interface CalendarEventLinkProps {
-  placed: PlacedEvent
+  placed: Placed<CalendarEvent>
   /** The first hour the week shows. */
   firstHour: number
   now: Date

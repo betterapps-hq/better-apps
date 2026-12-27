@@ -1,3 +1,4 @@
+import { hoursOn } from "@better-apps/scheduling/client"
 import { Button, Card, CardAction, CardContent, CardDescription, CardHeader } from "@buildkitgg/shadcn"
 import { CalendarOffIcon, Clock3Icon, Trash2Icon } from "lucide-react"
 import type { ReactNode } from "react"
@@ -5,7 +6,7 @@ import { formatRange, inZone, isoDate } from "../lib/dates"
 import { weekdayName, weekdayOf, weekdays } from "../lib/weekdays"
 import { formatDayHours, minutesOf } from "../times/clock"
 import { timeZoneCity } from "../timeZones/TimeZoneField"
-import { changesAhead, hoursOn, type ComingChange, type OpeningHours } from "./openingHours"
+import { changesAhead, type ComingChange, type OpeningHours } from "./openingHours"
 
 interface HoursCardProps {
   hours: OpeningHours
@@ -28,7 +29,7 @@ export function HoursCard({ hours: place, now, change, add, onRemove }: HoursCar
   const today = weekdayOf(local)
   const week = weekdays.map((day) => ({
     day,
-    ranges: day === today ? hoursOn(place, isoDate(local)) : (hours[day] ?? [])
+    ranges: day === today ? hoursOn(place, isoDate(local)).hours : (hours[day] ?? [])
   }))
   const all = week.flatMap(({ ranges }) => ranges)
   const from = Math.min(shownMinutes.from, ...all.map(([opens]) => minutesOf(opens)))

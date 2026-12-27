@@ -1,7 +1,7 @@
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@buildkitgg/shadcn"
 import { Link } from "@tanstack/react-router"
 import { CalendarClockIcon, CalendarDaysIcon, CalendarOffIcon, EllipsisIcon, MapIcon } from "lucide-react"
-import type { CalendarEvent } from "../lib/scheduling"
+import type { BusyTime } from "../lib/scheduling"
 import type { Location } from "../server/locations"
 import { mapsAddress } from "./mapsAddress"
 import { OpenBadge } from "./OpenBadge"
@@ -12,16 +12,16 @@ import { placeDay } from "./roomDay"
 
 interface LocationCardProps {
   location: Location
-  /** Today's, or `null` until they're there. */
-  events: readonly CalendarEvent[] | null
+  /** When its rooms are taken or closed today, or `null` until that's there. */
+  busyTimes: readonly BusyTime[] | null
   now: Date
 }
 
 /** A building with when it's open, and what its rooms have today. */
-export function LocationCard({ location, events, now }: LocationCardProps) {
+export function LocationCard({ location, busyTimes, now }: LocationCardProps) {
   const { id, name, address, photo, schedule, rooms } = location
   const [change] = changesAhead(schedule, now)
-  const day = events && placeDay(location, events, now)
+  const day = busyTimes && placeDay(location, busyTimes, now)
   return (
     <li className="location-card">
       <PlacePhoto photo={photo} kind="location" className="location-photo" />
@@ -81,7 +81,7 @@ export function LocationCard({ location, events, now }: LocationCardProps) {
                   </div>
                   {day && today && (
                     <div className="grow room-today">
-                      <RoomBar uses={today.uses} first={day.first} last={day.last} time={day.time} />
+                      <RoomBar taken={today.taken} first={day.first} last={day.last} time={day.time} />
                       <p>
                         <span data-free={today.isFree || undefined}>{today.now}</span>
                         <span className="muted">{today.next}</span>
