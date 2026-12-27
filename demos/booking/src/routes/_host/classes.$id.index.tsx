@@ -74,7 +74,7 @@ function ClassPage() {
       </PageHeader>
       <div className="columns class-columns">
         <ClassDates key={id} series={series} ahead={ahead} past={past} now={now} openId={openId} />
-        <div className="stack gap-6">
+        <div id="date" className="stack gap-6">
           {openId && (
             <ClassDateCard
               key={openId}

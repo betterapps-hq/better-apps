@@ -107,7 +107,7 @@ async function addSampleStudio(): Promise<void> {
     orgId,
     roles: [sample.hosts.find((host) => host.id === id)!.role]
   })
-  const ids = await addSampleSchedule(orgId, actorOf)
+  const ids = await addSampleSchedule(app, orgId, actorOf)
   // Real domains need real DNS records, which the samples don't have.
   if (hasLocalDomains) {
     await addDomains(orgId)
