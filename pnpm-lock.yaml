@@ -717,12 +717,21 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@better-apps/testing':
+        specifier: workspace:*
+        version: link:../../packages/tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../internal/typescript-config
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
+      better-apps:
+        specifier: workspace:*
+        version: link:../../packages/core/better-apps
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -732,9 +741,15 @@ importers:
       vite-plus:
         specifier: 'catalog:'
         version: 1.11.1(@astrojs/compiler-rs@0.6.0)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@24.19.5)(@vitest/browser-preview@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1)
       void:
         specifier: 1.18.1
         version: 1.18.1(@neondatabase/serverless@1.2.2)(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(rollup@4.64.10)(supports-color@10.2.2))(@types/node@24.19.5)(@types/pg@8.23.1)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@7.1.2)(yaml@2.9.1))(arktype@3.0.11)(kysely@0.29.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(valibot@1.6.0(typescript@7.1.2))(vitest@5.1.2)(vue@3.5.44(typescript@7.1.2))(workerd@1.20261217.1)(zod@4.6.7)
+      yjs:
+        specifier: 13.6.33
+        version: 13.6.33
 
   internal/api-tools:
     devDependencies:
