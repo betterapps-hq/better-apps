@@ -172,3 +172,13 @@ button,
     scroll-behavior: smooth;
   }
 }
+
+/* None, rather than very short ones: a fade would keep a dialog out of sight until the first frame is drawn. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none;
+    transition: none;
+  }
+}

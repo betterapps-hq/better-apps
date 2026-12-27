@@ -40,6 +40,16 @@
   --mention-bg: oklch(0.7 0.16 285 / 18%);
 }
 
+/* None, rather than very short ones: a fade would keep a dialog out of sight until the first frame is drawn. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none;
+    transition: none;
+  }
+}
+
 body {
   font-feature-settings: "cv11", "ss01";
 }
