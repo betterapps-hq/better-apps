@@ -37,5 +37,5 @@ pnpm exec portless proxy stop
 ## Requests from a server
 
 Browsers send every name under `localhost` to your own machine. On Windows, Node and Cloudflare's runtime don't, so a
-server can't call a demo at its address. The [presence rooms app](../demos/presence-rooms/README.md), which another
-app's server calls, stays at `http://127.0.0.1:4210`.
+server can't call a demo at its address. An app that another app's server calls has to run at `http://127.0.0.1`, with a
+port of its own.
