@@ -93,8 +93,8 @@ export const AddsAndRemovesARoomWithTheKeyboard: Story = {
 
     more.focus()
     await userEvent.keyboard("{Enter}")
-    await waitFor(async () => expect(screen.getByRole("menuitem", { name: "Edit room" })).toHaveFocus())
-    await userEvent.keyboard("{ArrowDown}{Enter}")
+    await waitFor(async () => expect(screen.getByRole("menuitem", { name: "See its calendar" })).toHaveFocus())
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}")
     const question = within(await screen.findByRole("alertdialog", { name: "Remove Rehearsal room?" }))
     question.getByRole("button", { name: "Remove" }).focus()
     await userEvent.keyboard("{Enter}")
