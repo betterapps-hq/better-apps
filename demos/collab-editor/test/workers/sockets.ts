@@ -165,9 +165,13 @@ export class WebSocketRequestResponsePair {
 
 /** `Response`, which Workers also give one end of a WebSocket. Node refuses to make that one. */
 export const SocketResponse = new Proxy(Response, {
-  construct(NodeResponse, [body, init]: [BodyInit | null, (ResponseInit & { webSocket?: SocketEnd }) | undefined]) {
+  construct(
+    NodeResponse,
+    [body, init]: [BodyInit | null, (ResponseInit & { webSocket?: SocketEnd }) | undefined],
+    newTarget
+  ) {
     if (init?.status !== 101) {
-      return new NodeResponse(body, init)
+      return Reflect.construct(NodeResponse, [body, init], newTarget) as Response
     }
     const { webSocket, headers } = init
     const answer = new NodeResponse(null, headers ? { headers } : {})

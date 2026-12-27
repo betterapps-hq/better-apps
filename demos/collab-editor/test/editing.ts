@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react"
 // Writes in the page that's open, with the keyboard and the mouse.
 import type { Editor } from "@tiptap/core"
+import { rangeOf } from "./rangeOf"
 
 /** The text of the page that's open. */
 export const pageText = async () => screen.findByRole("textbox", { name: "Page" })
@@ -12,24 +13,6 @@ export function editorOf(element: HTMLElement): Editor {
     throw new Error("Nobody can write in this element.")
   }
   return editor
-}
-
-/** Where some words of a page are in its editor. */
-export function rangeOf({ state }: Editor, words: string): { from: number; to: number } {
-  let from = -1
-  state.doc.descendants((node, position) => {
-    const at = node.isTextblock ? node.textContent.indexOf(words) : -1
-    if (from < 0 && at >= 0) {
-      from = position + 1 + at
-    }
-    return from < 0
-  })
-  if (from < 0) {
-    throw new Error(
-      `The page doesn’t say “${words}”. It says: ${state.doc.textBetween(0, state.doc.content.size, " / ")}`
-    )
-  }
-  return { from, to: from + words.length }
 }
 
 /** Types letters where the caret is. A browser puts them in the page itself, and the editor then reads them there. */

@@ -8,7 +8,7 @@ import { alerts } from "../src/ui"
 import { Browser } from "./browser"
 import { pass } from "./clock"
 import { callFrom } from "./serverFunctions"
-import { leaveAfterTest, openWindow } from "./window"
+import { whenOver, openWindow } from "./window"
 
 configure({
   // A busy computer can take longer than the second that this library waits.
@@ -40,7 +40,7 @@ export async function openPage(path: string, browser = new Browser()) {
   // What another page said is gone with it.
   toast.close()
   alerts.dismissAll()
-  leaveAfterTest(leave)
+  whenOver(leave)
   const opened = openWindow(browser)
   callFrom(browser)
   window.history.pushState({}, "", path)

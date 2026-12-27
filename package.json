@@ -19,6 +19,7 @@
     "check:unused": "knip",
     "test": "pnpm build:packages && vp run -r test",
     "test:coverage": "pnpm build:packages && vp run -r test:coverage",
+    "test:stories": "pnpm build:packages && vp run -r test:stories",
     "prepare": "vp config --no-agent",
     "change": "beachball change",
     "check:change": "beachball check",

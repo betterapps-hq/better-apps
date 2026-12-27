@@ -12,9 +12,9 @@ import { outlineOf } from "../src/text/outline"
 import { connectText, type TextStatus } from "../src/text/textConnection"
 import type { Browser } from "./browser"
 import { clientOf } from "./client"
-import { rangeOf } from "./editing"
 import { openDay } from "./openDay"
-import { leaveAfterTest } from "./window"
+import { rangeOf } from "./rangeOf"
+import { whenOver } from "./window"
 
 /** Has someone open a page in another tab. Without a page, they're on another screen of the space. */
 export function openElsewhere(browser: Browser, pageId: string | null = null) {
@@ -54,7 +54,7 @@ export function openElsewhere(browser: Browser, pageId: string | null = null) {
     }
     editor.destroy()
   }
-  leaveAfterTest(() => {
+  whenOver(() => {
     close()
     browser.cookies.clear()
   })

@@ -1,11 +1,9 @@
-import { fileURLToPath } from "node:url"
 import type { IOptionalBrowserSettings } from "happy-dom"
 import { defineConfig } from "vite-plus"
+import { aliases } from "./test/aliases"
 
 const tests = "src/**/*.test.{ts,tsx}"
 const pageTests = "src/**/*.page.test.{ts,tsx}"
-
-const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
 // Pages show times where their reader is, so every computer reads them from the same place.
 process.env.TZ = "Europe/London"
@@ -18,15 +16,7 @@ const browserSettings: IOptionalBrowserSettings = {
 
 export default defineConfig({
   resolve: {
-    alias: [
-      { find: "@schema", replacement: fromHere("db/schema.ts") },
-      // What a Worker has and Node doesn't, in memory.
-      { find: "cloudflare:workers", replacement: fromHere("test/workers/index.ts") },
-      { find: "void/db", replacement: fromHere("test/workers/db.ts") },
-      // Void's part for the running app, without its build tools, as its plugin has it in `vite.config.ts`.
-      { find: /^void$/, replacement: fileURLToPath(new URL("../handler/index.mjs", import.meta.resolve("void/db"))) },
-      { find: /^void\/env$/, replacement: fileURLToPath(new URL("../env/public.mjs", import.meta.resolve("void/db"))) }
-    ],
+    alias: aliases,
     // The Buildkit packages find the app's own components the way they do in `vite.config.ts`.
     dedupe: ["@buildkitgg/shadcn"]
   },
@@ -45,7 +35,7 @@ export default defineConfig({
       provider: "v8",
       // All of the app, so a page that no test opens counts too.
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/**/*.test.{ts,tsx}", "src/routeTree.gen.ts"],
+      exclude: ["src/**/*.{test,stories}.{ts,tsx}", "src/routeTree.gen.ts"],
       thresholds: { lines: 90, statements: 90, functions: 90, branches: 90 }
     },
     projects: [

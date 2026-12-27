@@ -5,8 +5,9 @@ import { describe, expect, it, vi } from "vite-plus/test"
 import { commentOn } from "../../test/client"
 import { minute, now, pass } from "../../test/clock"
 import { openElsewhere } from "../../test/elsewhere"
-import { addPage, setUpOpenDay } from "../../test/openDay"
+import { addPage } from "../../test/openDay"
 import { click, findItem, follow, main, openPage, pickFrom, press, wordsIn } from "../../test/page"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { finishWork } from "../../test/site"
 import { network } from "../../test/workers/sockets"
 import { deletePage } from "../pages/pages.functions"
@@ -172,12 +173,12 @@ describe("the space's menu", () => {
   it("goes to another space, with a full load so nothing of this one stays", async () => {
     await day.grace.ask(() => createSpace({ data: { name: "Winter workshop" } }))
     const { wentTo } = await openPage("/", day.grace)
-    expect(screen.getAllByRole("button", { name: "Space: Winter workshop" }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole("button", { name: /^Space: Winter workshop/ }).length).toBeGreaterThan(0)
 
-    await press("Space: Winter workshop")
+    await press(/^Space: Winter workshop/)
     click(await findItem("Winter workshop"))
     expect(wentTo).toEqual([])
-    await press("Space: Winter workshop")
+    await press(/^Space: Winter workshop/)
     click(await findItem("Open day"))
 
     await waitFor(() => expect(wentTo).toEqual(["/"]))
@@ -186,12 +187,12 @@ describe("the space's menu", () => {
 
   it("starts a space for someone with an account, and not for a guest", async () => {
     const { path } = await openPage("/", day.ada)
-    await pickFrom("Space: Open day", "Start a space")
+    await pickFrom(/^Space: Open day/, "Start a space")
     await waitFor(() => expect(path()).toBe("/new-space"))
     expect(await screen.findByRole("link", { name: "Back to your pages" })).toBeDefined()
 
     await openPage("/", day.dorothy)
-    await press("Space: Open day")
+    await press(/^Space: Open day/)
     await findItem("Open day")
     expect(screen.queryByRole("menuitem", { name: "Start a space" })).toBeNull()
   })
@@ -201,7 +202,7 @@ describe("someone's own menu", () => {
   it("signs them out, with a full load", async () => {
     const { wentTo } = await openPage("/", day.ada)
 
-    await pickFrom("Account: Ada Lovelace", "Sign out")
+    await pickFrom(/^Account: Ada Lovelace/, "Sign out")
 
     await waitFor(() => expect(wentTo).toEqual(["/sign-in"]))
     expect(await day.ada.ask(() => getAccount())).toBeNull()
@@ -209,7 +210,7 @@ describe("someone's own menu", () => {
 
   it("says so when signing out didn't work, and they still are", async () => {
     const { wentTo } = await openPage("/", day.ada)
-    await press("Account: Ada Lovelace")
+    await press(/^Account: Ada Lovelace/)
     network.pullTheCable()
     click(await findItem("Sign out"))
 
@@ -222,7 +223,7 @@ describe("someone's own menu", () => {
   it("offers a guest an account", async () => {
     const { path } = await openPage("/", day.dorothy)
 
-    await pickFrom("Account: Dorothy Vaughan", "Create an account")
+    await pickFrom(/^Account: Dorothy Vaughan/, "Create an account")
 
     await waitFor(() => expect(path()).toBe("/sign-up"))
   })
@@ -234,8 +235,8 @@ describe("on a phone", () => {
     await follow(/You$/, tabs())
     expect(await main().findByRole("heading", { level: 1, name: "Dorothy Vaughan" })).toBeDefined()
     expect(main().getByText("Guest")).toBeDefined()
-    expect(main().getByRole("button", { name: "Space: Open day" })).toBeDefined()
-    expect(main().getByRole("button", { name: "Create an account" }).getAttribute("href")).toBe("/sign-up")
+    expect(main().getByRole("button", { name: /^Space: Open day/ })).toBeDefined()
+    expect(main().getByRole("link", { name: "Create an account" }).getAttribute("href")).toBe("/sign-up")
 
     await press("Sign out", main())
 
@@ -246,7 +247,7 @@ describe("on a phone", () => {
     await openPage("/you", day.ada)
 
     expect(main().getByText("ada@example.com")).toBeDefined()
-    expect(main().queryByRole("button", { name: "Create an account" })).toBeNull()
+    expect(main().queryByRole("link", { name: "Create an account" })).toBeNull()
   })
 })
 
@@ -300,7 +301,7 @@ describe("an address with nothing at it", () => {
     await openPage("/nowhere", day.ada)
 
     expect(screen.getByText("There’s no page here")).toBeDefined()
-    expect(screen.getByRole("button", { name: "Go to your pages" }).getAttribute("href")).toBe("/")
+    expect(screen.getByRole("link", { name: "Go to your pages" }).getAttribute("href")).toBe("/")
   })
 })
 

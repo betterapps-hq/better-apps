@@ -7,7 +7,8 @@ import deliverEvents, { cron as deliverCron } from "../../crons/deliver-events"
 import sweepFiles, { cron as sweepCron } from "../../crons/sweep-files"
 import { clientOf, commentOn } from "../../test/client"
 import { hour, minute } from "../../test/clock"
-import { addPage, setUpOpenDay } from "../../test/openDay"
+import { addPage } from "../../test/openDay"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { finishWork } from "../../test/site"
 
 const day = setUpOpenDay()

@@ -5,8 +5,9 @@ import { minute, second } from "../../test/clock"
 import { goAfter, pageText, select, type } from "../../test/editing"
 import { openElsewhere, type OtherTab } from "../../test/elsewhere"
 import { corner, letter } from "../../test/layout"
-import { addPage, setUpOpenDay } from "../../test/openDay"
+import { addPage } from "../../test/openDay"
 import { openPage, press, wait, wordsIn } from "../../test/page"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { isWriting } from "../people/person"
 
 const day = setUpOpenDay()

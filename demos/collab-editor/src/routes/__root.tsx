@@ -1,13 +1,10 @@
-import { Toaster, TooltipProvider } from "@buildkitgg/shadcn"
-import { ModalRenderer } from "@buildkitgg/shadcn-modals-manager"
 import { getThemeInitScript } from "@buildkitgg/shadcn-theme"
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router"
 import { useEffect, type ReactNode } from "react"
-import { modals, theme, themeOptions } from "../ui"
+import { AppFrame } from "../shell/AppFrame"
+import { fonts } from "../shell/fonts"
+import { theme, themeOptions } from "../ui"
 import styles from "../styles.css?url"
-
-const fonts =
-  "https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=Petrona:ital,wght@0,400..700;1,400..700&display=swap"
 
 export const Route = createRootRoute({
   head: () => ({
@@ -43,14 +40,7 @@ function RootDocument({ children }: RootDocumentProps) {
         <HeadContent />
       </head>
       <body>
-        <a className="skip-link" href="#main">
-          Skip to content
-        </a>
-        <TooltipProvider>
-          {children}
-          <ModalRenderer manager={modals} />
-          <Toaster />
-        </TooltipProvider>
+        <AppFrame>{children}</AppFrame>
         <Scripts />
       </body>
     </html>

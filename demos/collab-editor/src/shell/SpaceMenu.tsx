@@ -33,8 +33,9 @@ export function SpaceMenu() {
     <SidebarMenu>
       <SidebarMenuItem>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" aria-label={`Space: ${name}`} />}>
+          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
             <BrandMark />
+            <span className="sr-only">Space: </span>
             <span className="two-lines">
               <strong>{name}</strong>
               <span>Better Pages</span>

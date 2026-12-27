@@ -4,9 +4,10 @@ import { describe, expect, it, vi } from "vite-plus/test"
 import { Browser } from "../../test/browser"
 import { clientOf } from "../../test/client"
 import { openElsewhere } from "../../test/elsewhere"
-import { addPage, changeLinks, setUpOpenDay } from "../../test/openDay"
+import { addPage, changeLinks } from "../../test/openDay"
 import { fill, openPage, press, wordsIn } from "../../test/page"
 import { refusalOf } from "../../test/refusals"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { network } from "../../test/workers/sockets"
 import { getSpace, removePerson } from "../spaces/spaces.functions"
 import { pageSubject } from "../subjects"
@@ -140,9 +141,7 @@ describe("a visitor", () => {
     expect(await refusalOf(readComments(browser))).toBe("UNAUTHENTICATED")
 
     const back = encodeURIComponent(`/join/${day.spaceId}`)
-    expect(screen.getByRole("button", { name: "Sign in to join" }).getAttribute("href")).toBe(
-      `/sign-in?redirect=${back}`
-    )
+    expect(screen.getByRole("link", { name: "Sign in to join" }).getAttribute("href")).toBe(`/sign-in?redirect=${back}`)
     expect(screen.getByRole("link", { name: "Create an account" }).getAttribute("href")).toBe(
       `/sign-up?redirect=${back}`
     )
@@ -246,6 +245,6 @@ describe("a link that doesn't work", () => {
 
     expect(screen.queryByRole("main")).toBeNull()
     expect(screen.getByText("This link doesn’t work")).toBeDefined()
-    expect(screen.getByRole("button", { name: "Go to Better Pages" }).getAttribute("href")).toBe("/")
+    expect(screen.getByRole("link", { name: "Go to Better Pages" }).getAttribute("href")).toBe("/")
   })
 })

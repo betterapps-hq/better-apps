@@ -6,8 +6,9 @@ import { db, eq } from "void/db"
 import { day as oneDay, now, second } from "../../test/clock"
 import { goAfter, pageText, pressKey, select, type } from "../../test/editing"
 import { openElsewhere } from "../../test/elsewhere"
-import { addPage, signUp, setUpOpenDay } from "../../test/openDay"
+import { addPage, signUp } from "../../test/openDay"
 import { closePage, follow, main, openPage, pickFrom, press, wait } from "../../test/page"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { network } from "../../test/workers/sockets"
 import { createPage, deletePage } from "../pages/pages.functions"
 import { isWriting } from "../people/person"
@@ -381,7 +382,7 @@ describe("a page that isn't there", () => {
     await day.grace.ask(() => deletePage({ data: { pageId: "open-day-sign" } }))
 
     expect(await screen.findByText("You can’t open this page")).toBeDefined()
-    expect(screen.getByRole("button", { name: "Go to your pages" }).getAttribute("href")).toBe("/")
+    expect(screen.getByRole("link", { name: "Go to your pages" }).getAttribute("href")).toBe("/")
   })
 
   it("says so at an address without one", async () => {

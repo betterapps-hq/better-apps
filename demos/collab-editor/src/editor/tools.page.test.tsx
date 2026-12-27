@@ -4,8 +4,9 @@ import { describe, expect, it } from "vite-plus/test"
 import { editorOf, goAfter, pageText, pressKey, select, type } from "../../test/editing"
 import { openElsewhere } from "../../test/elsewhere"
 import { corner, letter, raiseKeyboard } from "../../test/layout"
-import { addPage, setUpOpenDay } from "../../test/openDay"
+import { addPage } from "../../test/openDay"
 import { click, fill, openPage, pickFrom, press, resizeTo, wait } from "../../test/page"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
 
 const day = setUpOpenDay()
 

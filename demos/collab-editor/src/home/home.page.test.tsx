@@ -5,8 +5,9 @@ import { describe, expect, it } from "vite-plus/test"
 import { commentOn } from "../../test/client"
 import { day as oneDay, hour, minute, now, pass } from "../../test/clock"
 import { openElsewhere } from "../../test/elsewhere"
-import { addPage, setUpOpenDay } from "../../test/openDay"
+import { addPage } from "../../test/openDay"
 import { click, main, openPage, press, wordsIn } from "../../test/page"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { finishWork } from "../../test/site"
 import { createPage } from "../pages/pages.functions"
 import { removePerson } from "../spaces/spaces.functions"
@@ -74,7 +75,7 @@ describe("the page at the top", () => {
     expect(titleIn(card)).toBe("The sign for the door")
     expect(await within(card).findByText("Welcome. Please don’t touch the big red switch.")).toBeDefined()
     expect(within(card).getByText(/^Alan changed this/).textContent).toBe("Alan changed this 4 hours ago")
-    expect(within(card).getByRole("button", { name: "Open" }).getAttribute("href")).toBe("/pages/open-day-sign")
+    expect(within(card).getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/pages/open-day-sign")
   })
 
   it("is the one that's being written, with each word as it's written", async () => {

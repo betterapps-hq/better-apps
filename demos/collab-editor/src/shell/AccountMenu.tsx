@@ -20,8 +20,9 @@ export function AccountMenu() {
     <SidebarMenu>
       <SidebarMenuItem>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" aria-label={`Account: ${viewer.name}`} />}>
+          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
             <Face person={{ userId: viewer.id, name: viewer.name }} />
+            <span className="sr-only">Account: </span>
             <span className="two-lines">
               <strong>{viewer.name}</strong>
               <span>{viewer.email ?? "Guest"}</span>

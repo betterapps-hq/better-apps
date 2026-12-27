@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vite-plus/test"
 import { Browser } from "../../test/browser"
 import { day as oneDay, hour, now } from "../../test/clock"
-import { password, setUpOpenDay } from "../../test/openDay"
+import { password } from "../../test/openDay"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { emails } from "../../test/site"
 import { getAccount } from "../session/account.functions"
 

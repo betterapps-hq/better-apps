@@ -1,20 +1,36 @@
-// What the app has in every test: a Worker's globals and settings, and server functions that run in this process.
-import { vi } from "vite-plus/test"
+// What the app has in every test: a clock that can skip ahead, a Worker's globals and settings, and server functions that
+// run in this process.
+import { afterEach, vi } from "vite-plus/test"
 import "../env"
-import { env } from "./workers"
-import { SocketEnd, SocketResponse, WebSocketPair, WebSocketRequestResponsePair } from "./workers/sockets"
+import { bringClock, now } from "./clock"
+import { closeEverything } from "./window"
+import { installWorker } from "./workers/install"
+import { SocketEnd } from "./workers/sockets"
 
-Object.assign(env, {
-  // Where the site answers.
-  VITE_PAGES_URL: "https://pages.localhost"
+bringClock({
+  start: () =>
+    void vi.useFakeTimers({
+      now,
+      shouldAdvanceTime: true,
+      toFake: [
+        "Date",
+        "performance",
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+        "requestAnimationFrame",
+        "cancelAnimationFrame"
+      ]
+    }),
+  set: (time) => void vi.setSystemTime(time),
+  pass: async (ms) => {
+    await vi.advanceTimersByTimeAsync(ms)
+  }
 })
-
-Object.assign(globalThis, {
-  Response: SocketResponse,
-  WebSocket: SocketEnd,
-  WebSocketPair,
-  WebSocketRequestResponsePair
-})
+installWorker()
+Object.assign(globalThis, { WebSocket: SocketEnd })
+afterEach(closeEverything)
 
 vi.mock("@tanstack/react-start", async (importActual) => {
   const { createServerFn } = await import("./serverFunctions")

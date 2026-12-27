@@ -1,5 +1,5 @@
-import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@buildkitgg/shadcn"
-import { Link } from "@tanstack/react-router"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@buildkitgg/shadcn"
+import { ButtonLink } from "./ButtonLink"
 
 /** What shows for an address with nothing at it. */
 export function NotFound() {
@@ -10,9 +10,7 @@ export function NotFound() {
         <EmptyDescription>Someone may have deleted it, or it’s in a space you’re not in.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <Button nativeButton={false} render={<Link to="/" />}>
-          Go to your pages
-        </Button>
+        <ButtonLink to="/">Go to your pages</ButtonLink>
       </EmptyContent>
     </Empty>
   )
