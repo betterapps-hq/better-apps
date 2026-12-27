@@ -35,6 +35,12 @@ const day: WeeklyHours["MO"] = [
 
 const open: [string, string] = ["10:00", "21:00"]
 
+export interface UploadedFile {
+  name: string
+  contentType: string
+  body: Uint8Array<ArrayBuffer>
+}
+
 /** The smallest picture there is. */
 const onePixel = Uint8Array.from(
   atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="),
@@ -88,7 +94,7 @@ export function openEmptyStudio() {
   async function addUpload(
     subjectType: AttachmentTypes["subjectType"],
     subjectId: string,
-    { body, ...file }: { name: string; contentType: string; body: Uint8Array<ArrayBuffer> },
+    { body, ...file }: UploadedFile,
     who: UserId = "grace"
   ): Promise<string> {
     const { attachments } = app.api
@@ -194,9 +200,9 @@ export function openEmptyStudio() {
         as("ada")
       )
     },
-    /** A photo of a location or a room. */
-    async addPhoto(of: PlaceType, id: string, name = "photo.png", who: UserId = "ada") {
-      return addUpload(of, id, { name, contentType: "image/png", body: onePixel }, who)
+    /** A photo of a location or a room: the smallest there is, or another one. */
+    async addPhoto(of: PlaceType, id: string, file: Partial<UploadedFile> = {}, who: UserId = "ada") {
+      return addUpload(of, id, { name: "photo.png", contentType: "image/png", body: onePixel, ...file }, who)
     }
   }
 }

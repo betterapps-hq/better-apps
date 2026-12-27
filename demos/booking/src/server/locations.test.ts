@@ -153,8 +153,8 @@ describe("photos", () => {
   it("are pictures, from owners and admins", async () => {
     const { app, as, addLocation, addPhoto } = await openStudio()
     const { locationId } = await addLocation()
-    expect(await refusalOf(addPhoto(locationType, locationId, "photo.png", "omar"))).toBe("FORBIDDEN")
-    expect(await refusalOf(addPhoto(locationType, locationId, "photo.png", "alan"))).toBe("FORBIDDEN")
+    expect(await refusalOf(addPhoto(locationType, locationId, {}, "omar"))).toBe("FORBIDDEN")
+    expect(await refusalOf(addPhoto(locationType, locationId, {}, "alan"))).toBe("FORBIDDEN")
     const pdf = { name: "plan.pdf", contentType: "application/pdf", size: 10, subjectType: locationType } as const
     expect(await refusalOf(app.api.attachments.createUpload({ ...pdf, subjectId: locationId }, as("ada")))).toBe(
       "INVALID_INPUT"

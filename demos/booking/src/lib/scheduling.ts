@@ -14,6 +14,7 @@ export const {
   useAttendees,
   useEventType,
   useEventTypes,
+  useSchedule,
   useSchedules
 } = createSchedulingHooks<App>()
 

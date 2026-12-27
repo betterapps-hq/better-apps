@@ -1,5 +1,10 @@
 // What stories show in the studio: enough of everything to look like one that's open.
-import { signUp, type openStudio } from "./studio"
+import { samplePhoto } from "../src/demo/samplePhotos"
+import { addSampleSchedule } from "../src/demo/sampleSchedule.server"
+import { locations } from "../src/demo/sampleStudio"
+import { locationType, roomType } from "../src/locations/photoTypes"
+import { setClock } from "./clock"
+import { at, signUp, type openStudio } from "./studio"
 
 type Studio = Awaited<ReturnType<typeof openStudio>>
 
@@ -54,4 +59,20 @@ export async function takeTimeOff({ scheduling, as }: Studio) {
     },
     as("ada")
   )
+}
+
+/**
+ * The studio that the demo starts with, on a Tuesday afternoon: two buildings with photos, and lessons and classes in
+ * their rooms. Gives back everything's id, by its name in the samples.
+ */
+export async function fillStudio({ app, orgId, identity, addPhoto }: Studio, now = "2027-01-12T14:50") {
+  setClock(at(now))
+  const ids = await addSampleSchedule(app, orgId, (host) => identity.actor(host))
+  await Promise.all(
+    locations.flatMap(({ id, rooms }) => [
+      samplePhoto(id).then(async (photo) => addPhoto(locationType, ids.get(id)!, photo)),
+      ...rooms.map(async (room) => addPhoto(roomType, ids.get(room.id)!, await samplePhoto(room.id)))
+    ])
+  )
+  return (name: string) => ids.get(name)!
 }

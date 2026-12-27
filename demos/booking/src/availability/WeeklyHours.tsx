@@ -1,8 +1,7 @@
 import type { WeeklyHours as Hours } from "@better-apps/scheduling"
 import { Card, CardContent, CardHeader } from "@buildkitgg/shadcn"
-import { weekdayName, weekdays } from "../lib/weekdays"
 import { TimeZoneField } from "../timeZones/TimeZoneField"
-import { DayHours } from "./DayHours"
+import { WeekHours } from "./WeekHours"
 
 interface WeeklyHoursProps {
   hours: Hours
@@ -21,17 +20,7 @@ export function WeeklyHours({ hours, onChange, timeZone, onTimeZoneChange, isDis
       </CardHeader>
       <CardContent className="stack gap-3">
         <TimeZoneField value={timeZone} onChange={onTimeZoneChange} isDisabled={isDisabled} />
-        <ul className="lined">
-          {weekdays.map((day) => (
-            <DayHours
-              key={day}
-              name={weekdayName(day)}
-              ranges={hours[day] ?? []}
-              onChange={(ranges) => onChange({ ...hours, [day]: ranges })}
-              isDisabled={isDisabled}
-            />
-          ))}
-        </ul>
+        <WeekHours hours={hours} onChange={onChange} isDisabled={isDisabled} />
       </CardContent>
     </Card>
   )

@@ -16,14 +16,22 @@ import { useNow } from "../../lib/useNow"
 import { useViewer } from "../../session/useViewer"
 import { useHostTimeZone } from "../../timeZones/useHostTimeZone"
 
+const isoDay = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .optional()
+  .catch(undefined)
+
 const search = z.object({
   /** A date in the week to show, or this week without one. */
-  week: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional()
-    .catch(undefined),
+  week: isoDay,
   host: z.string().optional().catch(undefined),
+  /** The day by room, in place of the week. */
+  view: z.literal("rooms").optional().catch(undefined),
+  /** The day that the rooms show, or today without one. */
+  day: isoDay,
+  /** The building whose rooms show, or every one without it. */
+  location: z.string().optional().catch(undefined),
   /** The booking that's open. */
   booking: z.string().optional().catch(undefined)
 })

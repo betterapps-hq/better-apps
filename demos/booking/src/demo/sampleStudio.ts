@@ -39,7 +39,7 @@ export const hours: Record<HostName, WeeklyHours> = {
   omar: weekdaysUntil("17:00")
 }
 
-const halfTerm: Changes = { from: "2027-02-15", to: "2027-02-21", hours: [], note: "Half-term" }
+const halfTerm: Changes = { from: "2027-02-15", to: "2027-02-21", hours: [], note: "half-term" }
 
 /** The days Ada works other hours. */
 export const adaChanges: Changes[] = [
@@ -85,7 +85,7 @@ export const locations = [
     directions: "Through the teal double doors",
     hours: open(["10:00", "21:00"], ["10:00", "18:00"]),
     changes: [
-      { from: "2027-01-23", to: "2027-01-23", hours: [["10:00", "13:00"]], note: "Student concert" },
+      { from: "2027-01-23", to: "2027-01-23", hours: [["10:00", "13:00"]], note: "student concert" },
       halfTerm,
       { from: "2027-03-26", to: "2027-03-30", hours: [], note: "Easter" }
     ],
