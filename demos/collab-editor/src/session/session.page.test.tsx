@@ -47,6 +47,23 @@ describe("signing in", () => {
     expect(await nameIn(browser)).toBe("Grace Hopper")
   })
 
+  it("says what's missing, and goes to the first field that is", async () => {
+    const { wentTo } = await openPage("/sign-in")
+    const email = screen.getByRole("textbox", { name: "Email" })
+
+    await press("Sign in")
+    expect(await screen.findByText("Enter your email.")).toBeDefined()
+    expect(screen.getByText("Enter your password.")).toBeDefined()
+    await waitFor(() => expect(document.activeElement).toBe(email))
+
+    await fill("Email", "grace")
+    await press("Sign in")
+    expect(await screen.findByText("Enter an email address, such as alex@example.com.")).toBeDefined()
+    await fill("Email", "grace@example.com")
+    await waitFor(() => expect(email.getAttribute("aria-invalid")).toBeNull())
+    expect(wentTo).toEqual([])
+  })
+
   it("says to check the connection when there is none", async () => {
     await openPage("/sign-in")
     network.pullTheCable()
@@ -131,6 +148,26 @@ describe("signing up", () => {
     await press("Create account")
 
     expect((await screen.findByRole("alert")).textContent).toBe("User already exists. Use another email.")
+  })
+
+  it("keeps a password out of the address when it's sent before the page is ready", async () => {
+    await openPage("/sign-in")
+
+    expect(screen.getByLabelText<HTMLInputElement>(/^Password/).form?.method).toBe("post")
+  })
+
+  it("asks for a longer password", async () => {
+    const { wentTo } = await openPage("/sign-up")
+    await fill("Your name", "Mary Jackson")
+    await fill("Email", "mary@example.com")
+    await fill("Password", "short")
+    await press("Create account")
+
+    expect(await screen.findByText("Use at least 8 characters.")).toBeDefined()
+    await fill("Password", "a long password")
+    await press("Create account")
+
+    await waitFor(() => expect(wentTo).toEqual(["/"]))
   })
 
   it("lets a guest keep the spaces they're in", async () => {

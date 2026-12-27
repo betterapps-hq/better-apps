@@ -28,7 +28,7 @@ export const ChoosesANewPassword: Story = {
     }
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(await canvas.findByLabelText("New password"), "another long one{Enter}")
+    await userEvent.type(await canvas.findByLabelText(/^New password/), "another long one{Enter}")
 
     expect(await canvas.findByRole("heading", { name: "Write it together" })).toBeVisible()
     expect(await screen.findByText("Password saved. Sign in with it.")).toBeVisible()
