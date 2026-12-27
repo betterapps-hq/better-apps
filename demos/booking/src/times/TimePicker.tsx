@@ -1,3 +1,4 @@
+import { LoadError } from "../components/LoadError"
 import { formatLongDate } from "../lib/dates"
 import { MonthCalendar } from "./MonthCalendar"
 import { TimeList } from "./TimeList"
@@ -26,9 +27,7 @@ export function TimePicker({ times }: { times: Times }) {
             <TimeList label={dayName} slots={day.slots} timeZone={timeZone} selected={startTime} onSelect={pickTime} />
           </>
         ) : (
-          <output className="muted">
-            {state === "error" ? "The times didn’t load. Try another month." : whyNoTimes}
-          </output>
+          (state === "error" && <LoadError of={times} />) || <output className="muted">{whyNoTimes}</output>
         )}
       </div>
     </div>

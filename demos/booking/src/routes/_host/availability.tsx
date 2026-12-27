@@ -21,14 +21,14 @@ function AvailabilityPage() {
   const { id: viewerId, people } = useViewer()
   const { person: userId = viewerId } = Route.useSearch()
   const list = useSchedules(userId)
-  const { schedules, state, error, refresh } = list
+  const { schedules, state } = list
   if (state !== "ready") {
     return (
       <>
         <PageHeader title="Availability">
           <PersonChoice userId={userId} />
         </PageHeader>
-        {state === "error" ? <LoadError error={error} onRetry={refresh} /> : <PageSkeleton />}
+        {state === "error" ? <LoadError of={list} /> : <PageSkeleton />}
       </>
     )
   }

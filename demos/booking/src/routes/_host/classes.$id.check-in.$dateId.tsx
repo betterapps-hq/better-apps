@@ -5,7 +5,7 @@ import { useState } from "react"
 import { AddPersonDialog } from "../../classes/AddPersonDialog"
 import { LoadError } from "../../components/LoadError"
 import { Person } from "../../components/Person"
-import { formatDay, formatTime } from "../../lib/dates"
+import { formatDay, formatShortDate, formatTime } from "../../lib/dates"
 import { useAttendees, useEvent, useSeries } from "../../lib/scheduling"
 import { getClassTitle } from "../../lib/titles.functions"
 import { useEveryPage } from "../../lib/useEveryPage"
@@ -31,15 +31,21 @@ function CheckInPage() {
   const { attendees, counts, mark, isPending } = people
   // Someone who walks in to a class that's signed up for as a whole joins the whole of it.
   const joined = event?.bookedAsWhole ? series : date
-  const error = date.error ?? people.error
+  const loaded = [date, series, people]
 
   /** Gives someone at the door a seat, also when it's full, and marks them as here. */
-  async function add(person: { name: string; email?: string }): Promise<boolean> {
+  async function add(person: { name: string; email?: string }) {
     const added = await joined.book({ person, allowConflicts: true, additionalFields: {} })
-    if (added) {
-      await mark({ bookingId: added.booking.id }, true)
+    const [first] = added?.events ?? []
+    if (!added || !first) {
+      return null
     }
-    return added !== null
+    // Once this date has started, joining the whole class is for the dates after it.
+    if (first.id !== dateId) {
+      return { from: `from ${formatShortDate(first.startTime, first.timeZone)}` }
+    }
+    await mark({ bookingId: added.booking.id }, true)
+    return { from: "today" }
   }
 
   return (
@@ -57,7 +63,7 @@ function CheckInPage() {
           </p>
         )}
       </header>
-      {error && <LoadError error={error} onRetry={people.refresh} />}
+      <LoadError of={loaded} />
       {attendees.length ? (
         <ul className="lined">
           {attendees.map((attendee) => {
@@ -82,7 +88,9 @@ function CheckInPage() {
           })}
         </ul>
       ) : (
-        !error && <p className="muted">{people.state === "ready" ? "Nobody has signed up yet." : "Loading"}</p>
+        loaded.every(({ error }) => !error) && (
+          <p className="muted">{people.state === "ready" ? "Nobody has signed up yet." : "Loading"}</p>
+        )
       )}
       {viewer.canManage && (
         <footer>
