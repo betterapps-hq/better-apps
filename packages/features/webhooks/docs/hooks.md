@@ -9,8 +9,9 @@ The app's client has to know the paths of the [API](api.md), as with every featu
 them when they're missing:
 
 ```tsx
-import { BetterAppsProvider } from "@better-apps/react"
 // src/client.tsx
+
+import { BetterAppsProvider } from "@better-apps/react"
 import { webhooksHttp } from "@better-apps/webhooks/http"
 import { createBetterAppsClient } from "better-apps/client"
 import type { ReactNode } from "react"
@@ -353,7 +354,7 @@ One that didn't work is `pending` for 3 days, with its last `error`, and only th
 
 ## Where the types come from
 
-Nobody writes down a list of events. The app's type has its features, and each of those has its events:
+Nobody writes down a list of events. The app's type has those of its features, and its own:
 
 ```ts
 import type { WebhookEventOf, WebhookEventType } from "@better-apps/webhooks"
@@ -426,5 +427,5 @@ A receiver without the app's code gets `data` as `unknown`, and checks it with a
 ## What was tested
 
 The examples on this page, the ones on the [other pages](spec.md) and these mistakes were compiled against the real
-comments and domains features and an app's own `invoices`, with the prototype's types. The hooks themselves weren't run:
-they're types until they're built.
+comments and domains features and an app's own `invoice.paid`, with the prototype's types. The hooks themselves weren't
+run: they're types until they're built.

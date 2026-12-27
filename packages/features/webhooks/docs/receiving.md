@@ -196,7 +196,7 @@ have.
   With `null`, it's about no organization, and only the app's own destinations get it.
 
 - **`forward` needs `events`**, so nothing goes out by surprise. The app doesn't start when one of those names is
-  already an event of a feature, or a customer could send something that looks like the app's own.
+  already an event of a feature or of the app, or a customer could send something that looks like the app's own.
 - **It works with and without `handle`.** What was handed on isn't handed on twice when `handle` fails after it.
 - **It can't go round in circles.** Each round makes the name longer, and a source only takes the names it lists. A
   destination can't be the address of one of the app's own connections either.

@@ -150,8 +150,8 @@ export const handle = (request: Request) => app.handler(request, { waitUntil: (w
 setInterval(() => app.deliverEvents().catch(console.error), 60_000)
 ```
 
-- **Server code that calls `app.api` passes `waitUntil` too**, next to its `request`. Otherwise what it does is sent by
-  the next run of the job.
+- **Server code that calls `app.api` or `app.emit` passes `waitUntil` too**, next to its `request`. Otherwise what it
+  does is sent by the next run of the job.
 - **The key** is made with `openssl rand -base64 32`. `better-apps generate` adds the [tables](tables.md).
 - **On Workers, add `"compatibility_flags": ["global_fetch_strictly_public"]`.** The app doesn't start without it, for
   [a reason](#where-requests-can-go), and the error says so. The flag also changes the app's other requests to its own
@@ -163,8 +163,8 @@ setInterval(() => app.deliverEvents().catch(console.error), 60_000)
 
 ## What happens to an event
 
-1. A feature is about to save a change with its event. Webhooks looks up whether a destination of that organization
-   chose it, with one small query. When none did, nothing is saved for it.
+1. A feature, or the app's own code, is about to save a change with its event. Webhooks looks up whether a destination
+   of that organization chose it, with one small query. When none did, nothing is saved for it.
 2. Otherwise the event is saved with the change, as [core](#what-core-needs) does today. So neither happens without the
    other. A few events are [saved right after it](events.md#saved-right-after-the-change) instead.
 3. After the page has its answer, webhooks saves the event once, and a delivery for each destination that chose it.
@@ -209,8 +209,8 @@ own timers and clean-up stay inside, and nobody can choose them.
   later, and never one that `isOffered` leaves out.
 - **`link.clicked` can't be chosen by default.** Otherwise anybody could open a link a million times and make the app
   send a million requests.
-- **A name belongs to one feature.** When two features send out an event with the same name, the app doesn't start, and
-  the error says which. In scheduling, `event.cancelled` is about an event in a calendar.
+- **A name belongs to one feature, or to the app.** When two of them send out an event with the same name, the app
+  doesn't start, and the error says which. In scheduling, `event.cancelled` is about an event in a calendar.
 - **A person's hours aren't in the list.** `schedule.updated` is about a person, who can be in several organizations, so
   it doesn't belong to one.
 - **A host who can't make it and asks to move** sends only `booking.rescheduleRequested`, with `answer: "no"`, although
@@ -245,20 +245,29 @@ Some records can only be seen by a few people. Nothing about those leaves the ap
 
 ### An app's own events
 
-An app that wants to send `invoice.paid` declares it like a feature does:
+An app that wants to send `invoice.paid` declares it, and says whose it is:
 
 ```ts
-const invoices = defineFeature({
-  id: "invoices",
+export const app = createBetterApps({
+  database,
+  identity,
+  features: [webhooks({ encryptionKey: env.WEBHOOKS_KEY })],
   events: {
     "invoice.paid": defineEvent<{ invoice: Invoice; cardFingerprint: string }>({
       getOrgId: ({ invoice }) => invoice.orgId,
       isRestricted: ({ invoice }) => invoice.isConfidential,
       omit: ["cardFingerprint"]
     })
-  },
-  actions: { pay }
+  }
 })
+```
+
+Then it [sends the event](../../../core/better-apps/docs/app-events.md) together with its own write:
+
+```ts
+const markAsPaid = db.update(invoices).set({ status: "paid" }).where(isSent)
+
+await app.emit("invoice.paid", { invoice, cardFingerprint }, { batch: [markAsPaid], request, waitUntil })
 ```
 
 **`getOrgId` is what lets an event leave.** Once it's there, customers can choose the event, and every destination with
@@ -384,8 +393,10 @@ one arrives, everything that waits is sent. So a dead receiver with 10,000 event
 Webhooks sends no emails. The app listens, and tells whoever added the destination in its own way:
 
 ```ts
-const webhookEmails = defineFeature({
-  id: "webhookEmails",
+export const app = createBetterApps({
+  database,
+  identity,
+  features: [webhooks({ encryptionKey: env.WEBHOOKS_KEY })],
   on: {
     webhooks: {
       "destination.failing": async ({ data: { destination } }) => {
@@ -393,7 +404,7 @@ const webhookEmails = defineFeature({
           await emailUser(destination.createdBy, notAnswering(destination))
         }
       }
-    } satisfies EventHandlers<WebhooksEventData>
+    }
   }
 })
 ```
@@ -540,7 +551,7 @@ could reach what only the server can, such as the cloud's metadata address, and 
 - **One customer can't stop the others.** There are [limits](receiving.md#limits) on what a connection sends in an hour,
   and on how much of the app's time one customer's events take, with all their connections together.
 - **What a customer sends can't pose as the app's own.** The app doesn't start when a source hands on an event under the
-  name of a feature's. A source that becomes the app's own no longer takes what customers send.
+  name of a feature's or of the app's. A source that becomes the app's own no longer takes what customers send.
 - **A destination can't be the address of one of the app's connections**, so events don't go round in circles that way.
   Through somebody else's system [they still can](receiving.md#what-isnt-covered).
 - **The app's own log is for the app's own people.** Nobody reads it until the app says who, with `canManageSources`,
@@ -648,9 +659,9 @@ An app that comes near D1's limit keeps a shorter log with `retentionDays`.
 
 Six changes, each for any feature and not only for this one:
 
-1. **An event says which organization it's about**, whether it's restricted, and which fields stay inside. An event that
-   doesn't say stays inside the app. An empty text counts as `null`, since that's how some features keep "no
-   organization".
+1. **An event says which organization it's about**, whether it's restricted, and which fields stay inside. That goes for
+   the events of features and for the app's own. An event that doesn't say stays inside the app. An empty text counts as
+   `null`, since that's how some features keep "no organization".
 
    ```ts
    const events = {
@@ -673,8 +684,8 @@ Six changes, each for any feature and not only for this one:
    `omit` can follow a feature's own options. Approvals leaves out a run's `step`, `response` and `votes` in an app with
    `canSeeStep`.
 
-2. **`onAny` on a feature hears every event that says whose it is**, whatever feature it's from. `wants` is asked once
-   for each write, before it, with the events of that write. Those that nobody wants aren't saved.
+2. **`onAny` on a feature hears every event that says whose it is**, whatever feature it's from, and the app's own.
+   `wants` is asked once for each write, before it, with the events of that write. Those that nobody wants aren't saved.
 
    ```ts
    type OnAny = {
@@ -683,21 +694,29 @@ Six changes, each for any feature and not only for this one:
    }
    ```
 
-   An action gets the list of these events as `context.eventTypes`. Without `onAny` in any feature, nothing changes.
+   `app.emit` asks it too. When the app passes its own transaction as `tx`, `wants` reads inside that transaction, so it
+   never waits for it. With `batch`, the app's writes are saved also when nobody wants the event.
+
+   An action gets the list of these events as `context.eventTypes`, with the app's own under `app`. Without `onAny` in
+   any feature, nothing changes.
 
 3. **`scheduled` on a feature is its own work in each `app.deliverEvents()`**, after the events. So an app needs one
    scheduled job for all its features. A feature does one part at a time and returns `{ hasMore: true }` when there's
    more to do now. Core then has the events of that part handled, and calls it again in the same run, until
-   `context.until`. So the 100,000 events of a long job don't pile up in front of everybody else's. It also runs when no
-   feature listens to events.
+   `context.until`. So the 100,000 events of a long job don't pile up in front of everybody else's. It also runs when
+   nobody listens to events.
+
+   An app that calls `app.deliverEvents()` right after a transaction of its own only wants its events to go out. It
+   passes `scheduled: false`. Otherwise somebody's page could wait 30 seconds for retries to other receivers, and a busy
+   app would start a job with every transaction.
 
 4. **`context.waitUntil` in an event handler and in an action**, so work that takes long doesn't hold up an answer or
    the other handlers. When that work fails, core gives the error to `onError`. Without that, it would stop a Node
    server.
 
 5. **Every handler of an event runs, also after one that fails.** Today the first that throws keeps the event from the
-   ones after it. An app whose emails fail would then send no webhooks either. The event is still kept and handed over
-   again, so a handler skips the ids it has handled, as core's documentation already asks.
+   ones after it. An app whose own handler fails to send an email would then send no webhooks either. The event is still
+   kept and handed over again, so a handler skips the ids it has handled, as core's documentation already asks.
 
 6. **An event can have an `example`**, of the type of its data. `context.eventTypes` has it, without the fields that
    stay inside. The features give one to each event that can leave. An app's own events can do without, and then there's
@@ -810,6 +829,8 @@ Small choices, made in this draft:
 - **The app's own data on a destination is one field, `metadata`**, with a schema and a filter as in scheduling. A
   destination could also be tied to a record, as comments are. But then each event has to say which record it's about,
   and that doesn't fit a booking at one location or an answer in one form.
+- **`app.deliverEvents()` does everything unless it's told not to.** The scheduled job is what every app needs, so
+  that's the short call, and `scheduled: false` is for right after a transaction.
 - **An address can't become a queue.** That's a new destination, so the log of one never mixes both.
 - **A source is in the app's code, and a connection in its tables.** The app wrote the code that handles a source, so a
   page couldn't add one.
@@ -911,6 +932,8 @@ A prototype ran in a copy of the repository and was thrown away.
 - **A long job in parts.** Core had the events of each part handled before it asked for the next.
 - **Tests with an example** arrived with `isTest`, without what never leaves, and in the shape that `transform` gives.
 - **Workers can see their own compatibility flags**, so refusing to start without the flag works.
+- **Events from the app's own code.** An invoice and its event were saved together, and a second click sent nothing. A
+  transaction that was undone left no event. The webhook went out although the app's own handler failed.
 - **Types**: the examples on these pages compile against the features and an app's own events, and
   [these mistakes](hooks.md#mistakes-the-compiler-catches) don't.
 

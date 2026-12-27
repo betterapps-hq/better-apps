@@ -39,7 +39,10 @@ export type WebhooksOptions = {
    * admin, by default.
    */
   canManage?: (args: { actor: Actor; orgId: string | null }) => boolean | Promise<boolean>
-  /** Which events a destination can choose. All that can leave the app except `link.clicked`, by default. */
+  /**
+   * Which events a destination can choose. All that can leave the app except `link.clicked`, by default. `feature` is
+   * `app` for the app's own.
+   */
   isOffered?: (args: { feature: string; type: string }) => boolean
   /** What the app keeps with a destination, checked by its own schema. Nothing, by default. */
   metadata?: StandardSchemaV1<unknown, Record<string, unknown>>

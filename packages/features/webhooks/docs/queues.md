@@ -120,12 +120,13 @@ It works for any other queue too, such as one at Amazon.
 
 ## The app's own queue
 
-An app that wants every event in a queue of its own doesn't need a destination. It listens, and writes to its own
-binding:
+An app that wants events in a queue of its own doesn't need a destination. It listens, and writes to its own binding:
 
 ```ts
-const warehouse = defineFeature({
-  id: "warehouse",
+export const app = createBetterApps({
+  database,
+  identity,
+  features: [scheduling()],
   on: {
     scheduling: {
       "booking.confirmed": async (event) => env.WAREHOUSE.send(event)

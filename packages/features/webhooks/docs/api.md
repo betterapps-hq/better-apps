@@ -276,10 +276,10 @@ type ReceivedEvent = {
 - **`getReceivedEvent` adds `payload`**, as the sender sent it.
 - **`getDelivery` adds `payload`**, the [body](spec.md#whats-sent) that's sent, after the app's `transform`.
 - `eventTypes` is a list of `{ feature, type, hasExample }`, such as
-  `{ feature: "scheduling", type: "booking.confirmed", hasExample: true }`, in the order of the app's features. A page
-  offers a test of those that have an example. `getEventType` has the `example` itself, which is what its `data` looks
-  like, or `null` for an event of the app's own without one. A page can group them by `feature`, with a label of its own
-  for each, since that's an id such as `workflows`.
+  `{ feature: "scheduling", type: "booking.confirmed", hasExample: true }`, in the order of the app's features. The
+  app's own come last, with `app` as their `feature`. A page offers a test of those that have an example. `getEventType`
+  has the `example` itself, which is what its `data` looks like, or `null` for an event of the app's own without one. A
+  page can group them by `feature`, with a label of its own for each, since that's an id such as `workflows`.
 - **`error` on Cloudflare Workers** is never `BLOCKED_ADDRESS`. Cloudflare answers for a private address itself, so that
   shows as a `statusCode` such as 403 or 530.
 - A successful attempt has a `responseBody` too, since some receivers answer 200 with an error in it.
