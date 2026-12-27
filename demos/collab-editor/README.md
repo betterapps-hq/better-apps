@@ -49,6 +49,23 @@ keeps the pages' text. It also changes `void.lock.json`, so leave that file out 
 Stop the server, delete `demos/collab-editor/.void/v3`, and start it again. That folder has the database, the pages'
 text and the files.
 
+## Tests
+
+`pnpm --filter @better-apps/collab-editor-demo test` applies every migration to your local database, then runs the
+tests.
+
+They run on the app's own features, rules, rooms and schema, with what Cloudflare gives a Worker kept in memory:
+[`test/workers`](test/workers) has the database, the files, the WebSockets and the Durable Objects. In
+[`test/openDay.ts`](test/openDay.ts) there's a space with people in every role, who came in through the app's own
+sign-up and invite links.
+
+- `.page.test.tsx` opens whole pages in that space with [`openPage`](test/page.tsx), and clicks and types in them as one
+  of those people. [`openElsewhere`](test/elsewhere.ts) has someone else write in the same page at the same time.
+- The other tests call the server functions and the smaller parts directly.
+
+`test:coverage` also measures how much of the app they run, and fails under 90% of its statements, branches, functions
+or lines. That counts every file in `src`, so a page without tests counts too. CI runs it.
+
 ## With rooms in an app of their own
 
 Some platforms don't run a framework app's own Durable Objects. For those,

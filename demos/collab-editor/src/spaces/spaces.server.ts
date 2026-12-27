@@ -10,10 +10,11 @@ import { spaceSubject } from "../subjects"
 import { addMember, findSpace, type SpaceSummary } from "./members.server"
 import { invitedRoles, type InvitedRole } from "./roles"
 
-/** A space's name as the start of its link, such as `open-day`. */
+/** A space's name as the start of its link, such as `open-day`, with the accents taken off its letters. */
 const slugOf = (name: string) =>
   name
     .normalize("NFKD")
+    .replace(/\p{Mark}+/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")

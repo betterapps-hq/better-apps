@@ -7,7 +7,7 @@ export interface Someone extends Pick<Person, "id" | "userId" | "name" | "status
   /** `null` until their tab has shared it. */
   metadata: {
     caret: Caret | null
-    /** The number Yjs gives what they write. */
+    /** The number Yjs gives what they write. `null` for someone who only reads. */
     writer: number | null
     isPointing?: boolean
   } | null
@@ -33,4 +33,4 @@ export const isMember = ({ type, metadata }: { type: string; metadata: object | 
 
 /** Whether someone is writing in the page they have open, and not only reading it. */
 export const isWriting = ({ status, metadata }: Pick<Someone, "status" | "metadata">) =>
-  status !== "away" && Boolean(metadata?.caret)
+  status !== "away" && Boolean(metadata?.caret) && metadata?.writer !== null

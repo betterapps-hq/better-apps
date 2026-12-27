@@ -30,8 +30,11 @@ export const roomRules = {
       caret: caret.nullable(),
       /** Whether they're using their mouse, not writing or selecting, so only one mark has their name. */
       isPointing: z.boolean(),
-      /** The number Yjs gives this tab's changes, so others can tell whose words are new. */
-      writer: z.number(),
+      /**
+       * The number Yjs gives this tab's changes, so others can tell whose words are new. `null` for someone who only
+       * reads, whose caret is where they are and not where they write.
+       */
+      writer: z.number().nullable(),
       /** Goes up each time they change the comments, so everyone else reads them again. */
       said: z.number()
     }),
@@ -48,7 +51,7 @@ export const roomRules = {
     metadata: z.object({
       /** The page they have open, or `null` on the other screens. */
       pageId: z.string().max(64).nullable(),
-      /** Their caret in it. Without one they're reading. */
+      /** Their caret in it, once they're writing. */
       caret: caret.nullable(),
       writer: z.number().nullable(),
       /** Goes up each time they change what the lists show, so everyone else reads them again. */

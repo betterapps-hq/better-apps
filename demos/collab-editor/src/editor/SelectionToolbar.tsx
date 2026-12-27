@@ -4,11 +4,11 @@ import { coveredAtTop } from "./coveredAtTop"
 import { FormatButtons } from "./FormatButtons"
 import { spotOf } from "./geometry"
 import { keepSelection } from "./keepSelection"
-import { useIsSelecting } from "./useIsSelecting"
 import { useOnPage } from "./useOnPage"
 
 interface SelectionToolbarProps {
   editor: Editor
+  isSelecting: boolean
   onComment(): void
 }
 
@@ -30,9 +30,9 @@ function placeToolbar({ state, view }: Editor) {
 }
 
 /** The format buttons, beside the selected words. */
-export function SelectionToolbar({ editor, onComment }: SelectionToolbarProps) {
+export function SelectionToolbar({ editor, isSelecting, onComment }: SelectionToolbarProps) {
   const place = useOnPage(editor, placeToolbar)
-  const isShown = !useIsSelecting(editor) && place !== null
+  const isShown = !isSelecting && place !== null
   const toolbar = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
