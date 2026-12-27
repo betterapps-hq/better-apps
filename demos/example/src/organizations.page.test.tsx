@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { hold, lose, replace } from "../test/network"
 import { addTo, bookkeeping, ownerOf, signInTo, studio, switchTo } from "../test/organizations"
-import { click, dialog, keys, openPage, pick, press, type } from "../test/page"
+import { click, dialog, keys, labeled, openPage, pick, press, type } from "../test/page"
 import { shareInvoice } from "../test/steps"
 import { currentVisitor, joinAs, settle } from "../test/visitor"
 import { db } from "../test/workspace"
@@ -93,14 +93,14 @@ describe("making an organization", () => {
     expect(await screen.findByText("Bluebird Coffee Roasters")).toBeDefined()
   })
 
-  it("needs a name, and says why it didn't work beside the field", async () => {
+  it("needs a name, and says why it didn't work", async () => {
     await openPage("/invoices", "ada")
     await pick(/^Organization/, "New organization")
     const form = await dialog("New organization")
     const create = form.getByRole("button", { name: "Create organization" })
     await click(create)
-    expect(form.getByRole("alert").textContent).toBe("Enter a name.")
-    expect(form.getByLabelText("Name").getAttribute("aria-invalid")).toBe("true")
+    expect((await form.findByRole("alert")).textContent).toBe("Enter a name.")
+    expect(form.getByLabelText(labeled("Name")).getAttribute("aria-invalid")).toBe("true")
 
     await type("Name", "Café Luna")
     let refusal = () =>
@@ -110,7 +110,7 @@ describe("making an organization", () => {
     await waitFor(() =>
       expect(form.getByRole("alert").textContent).toBe("You have reached the maximum number of organizations")
     )
-    expect(form.getByLabelText<HTMLInputElement>("Name").value).toBe("Café Luna")
+    expect(form.getByLabelText<HTMLInputElement>(labeled("Name")).value).toBe("Café Luna")
 
     refusal = () => new Response("", { status: 502 })
     await click(create)
