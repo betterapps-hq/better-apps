@@ -24,6 +24,8 @@ const desktop = { width: 1024, height: 768 }
 /** Makes the window another size, such as a phone's. It's a desktop's again for the next test. */
 export const resizeTo = ({ width = desktop.width, height = desktop.height }) =>
   act(() => {
+    // happy-dom takes every media query as false until the first resize, so it would miss one that stops being true.
+    window.dispatchEvent(new Event("resize"))
     Object.assign(window, { innerWidth: width, innerHeight: height })
     window.dispatchEvent(new Event("resize"))
   })

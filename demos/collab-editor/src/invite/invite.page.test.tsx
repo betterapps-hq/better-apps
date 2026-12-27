@@ -233,6 +233,21 @@ describe("on a phone", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
+
+  it("stays open with what's typed when the phone is turned, and then gives the focus back", async () => {
+    resizeTo({ width: 390 })
+    await openPage("/", day.ada)
+    await press("Invite")
+    await fill("Email address", "mary@example.com")
+
+    resizeTo({ width: 844, height: 390 })
+
+    expect(screen.getByRole("dialog", { name: "Invite to Open day" })).toBeDefined()
+    expect(screen.getByLabelText<HTMLInputElement>("Email address").value).toBe("mary@example.com")
+    await press("Close")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Invite" })))
+  })
 })
 
 it("says so when the link doesn't load", async () => {
