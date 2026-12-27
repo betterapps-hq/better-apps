@@ -195,6 +195,32 @@ describe("what’s in the way of removing a room", () => {
     expect(await usesOf(annex!.rooms[2]!.id)).toEqual([])
   })
 
+  it("counts in a building with more rooms than scheduling takes at once", async () => {
+    const studio = await openStudio()
+    const { app, as } = studio
+    const { locations } = app.api
+    const roomsNamed = (count: number) => Array.from({ length: count }, (_, index) => ({ name: `${index}`, people: 2 }))
+    const { locationId } = await studio.addLocation({ rooms: roomsNamed(50) })
+    for (const room of roomsNamed(51)) {
+      await locations.addRoom({ locationId, ...room }, as("ada"))
+    }
+    const { roomIds } = await studio.addLocation({ name: "Hollis Street", rooms: [{ name: "Studio", people: 12 }] })
+    await studio.addClass({ ...guitar, resourceIds: roomIds })
+    // What's in another building doesn't keep this one.
+    expect(await locations.listUses({ locationId }, as("ada"))).toEqual({ uses: [] })
+
+    const large = (await locations.list(undefined, as("ada"))).locations.find(({ id }) => id === locationId)
+    expect(large!.rooms).toHaveLength(101)
+    await studio.addClass({ ...guitar, resourceIds: [large!.rooms[100]!.id] })
+    expect((await locations.listUses({ locationId }, as("ada"))).uses).toMatchObject([{ title: "Beginner guitar" }])
+    expect(await refusalOf(locations.remove({ locationId }, as("ada")))).toBe("CONFLICT")
+
+    // Both classes have their last date on January 19.
+    await studio.goTo("2027-01-20T09:00")
+    await locations.remove({ locationId }, as("ada"))
+    expect((await locations.list(undefined, as("ada"))).locations.map(({ name }) => name)).toEqual(["Hollis Street"])
+  })
+
   it("isn’t something that only still names it", async () => {
     const { studio, locationId, hall, drums, dates, lessonId, booking, usesOf } = await withUses()
     const { app, as, scheduling } = studio

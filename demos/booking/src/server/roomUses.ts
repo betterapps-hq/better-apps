@@ -2,6 +2,7 @@
 // book, and every date to come.
 import { groupBy, partition } from "es-toolkit"
 import type { Moment } from "../lib/dates.ts"
+import { roomFilter } from "../locations/roomFilter.ts"
 import { everyPage } from "./everyPage.ts"
 import type { ReadApi } from "./locations.ts"
 
@@ -36,29 +37,33 @@ interface Asked {
   roomIds: readonly string[]
 }
 
-/** Reads what the rooms are named for, with the classes and bookings that repeat there. */
-async function readRooms(scheduling: Scheduling, { orgId, roomIds }: Asked) {
-  const list = { orgId, limit: 100 }
-  const isThere = ({ resourceIds }: { resourceIds: readonly string[] }) =>
+/** Whether something is in one of the rooms. */
+const isIn =
+  ({ roomIds }: Asked) =>
+  ({ resourceIds }: { resourceIds: readonly string[] }) =>
     resourceIds.some((id) => roomIds.includes(id))
+
+/** Reads what the rooms are named for, with the classes and bookings that repeat there. */
+async function readRooms(scheduling: Scheduling, asked: Asked) {
+  const list = { orgId: asked.orgId, limit: 100 }
   const [types, archived, series] = await Promise.all([
     everyPage((cursor) => scheduling.listEventTypes({ ...list, cursor })),
     everyPage((cursor) => scheduling.listEventTypes({ ...list, cursor, isArchived: true })),
-    everyPage((cursor) => scheduling.listSeries({ ...list, cursor, resourceId: [...roomIds] }))
+    everyPage((cursor) => scheduling.listSeries({ ...list, cursor, resourceId: roomFilter(asked.roomIds) }))
   ])
   return {
-    types: types.flatMap(({ eventTypes }) => eventTypes).filter(isThere),
-    archived: archived.flatMap(({ eventTypes }) => eventTypes).filter(isThere),
-    series: series.flatMap((page) => page.series)
+    types: types.flatMap(({ eventTypes }) => eventTypes).filter(isIn(asked)),
+    archived: archived.flatMap(({ eventTypes }) => eventTypes).filter(isIn(asked)),
+    series: series.flatMap((page) => page.series).filter(isIn(asked))
   }
 }
 
 /** Every date to come in some rooms, the soonest first. */
-async function readDates(scheduling: Scheduling, { orgId, roomIds }: Asked) {
+async function readDates(scheduling: Scheduling, asked: Asked) {
   const pages = await everyPage((cursor) =>
-    scheduling.listEvents({ orgId, limit: 100, cursor, resourceId: [...roomIds] })
+    scheduling.listEvents({ orgId: asked.orgId, limit: 100, cursor, resourceId: roomFilter(asked.roomIds) })
   )
-  return pages.flatMap(({ events }) => events)
+  return pages.flatMap(({ events }) => events).filter(isIn(asked))
 }
 
 /** What's still in some rooms: the event types, then the classes, and then the bookings, each the soonest first. */
