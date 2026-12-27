@@ -58,8 +58,7 @@ export const BooksWithTheKeyboard: Story = {
     await userEvent.keyboard("{Enter}")
     await userEvent.type(await canvas.findByLabelText("Name"), "Noor Khan")
     await userEvent.type(canvas.getByLabelText("Email"), "noor@example.com{Enter}")
-    await expect(await canvas.findByRole("table", { name: "Your dates" })).toBeVisible()
-    await expect(canvas.getByText("Mon, Jan 4")).toBeVisible()
+    await expect(await canvas.findByRole("heading", { name: "Monday, January 4, 9:45 to 10:30 AM" })).toBeVisible()
   }
 }
 
@@ -92,6 +91,6 @@ export const KeepsTheDetailsWhenItIsRefused: Story = {
 
     api.reset()
     await userEvent.click(canvas.getByRole("button", { name: "Book this time" }))
-    await expect(await canvas.findByRole("table", { name: "Your dates" })).toBeVisible()
+    await expect(await canvas.findByRole("heading", { name: /^Monday, January 4/ })).toBeVisible()
   }
 }

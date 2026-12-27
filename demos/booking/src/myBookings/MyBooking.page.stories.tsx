@@ -87,8 +87,7 @@ export const TakesTheTimeItsHostAsksFor: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText("Ada would like to move Mon, Jan 11")).toBeVisible()
     await userEvent.click(canvas.getByRole("button", { name: "Move to Tue, Jan 12, 2:15 PM" }))
-    const dates = canvas.getByRole("table", { name: "Your dates" })
-    await waitFor(() => expect(within(dates).getByText("Tue, Jan 12")).toBeVisible())
+    await expect(await canvas.findByRole("heading", { name: "Tuesday, January 12, 2:15 to 3:00 PM" })).toBeVisible()
     await waitFor(() => expect(canvas.queryByText("Ada would like to move Mon, Jan 11")).not.toBeInTheDocument())
   }
 }
@@ -109,8 +108,8 @@ export const TakesASeatThatOpenedUp: Story = {
   play: async ({ canvas, userEvent }) => {
     await expect(await canvas.findByText("Take it by 9:00 AM, or it goes to the next person.")).toBeVisible()
     await userEvent.click(canvas.getByRole("button", { name: "Take the seat" }))
-    const dates = canvas.getByRole("table", { name: "Your dates" })
-    await waitFor(() => expect(within(dates).getByText("Booked")).toBeVisible())
+    const date = canvas.getByRole("region", { name: /^Tuesday, January 12/ })
+    await waitFor(() => expect(within(date).getByText("Booked")).toBeVisible())
   }
 }
 
@@ -127,6 +126,6 @@ export const MovesALesson: Story = {
     await userEvent.click(button)
     await userEvent.click(await screen.findByRole("button", { name: "11:15 AM" }))
     await userEvent.click(screen.getByRole("button", { name: "Move to Mon, Jan 11, 11:15 AM" }))
-    await expect(await canvas.findByText("11:15 AM to 12:00 PM")).toBeVisible()
+    await expect(await canvas.findByRole("heading", { name: "Monday, January 11, 11:15 AM to 12:00 PM" })).toBeVisible()
   }
 }
