@@ -14,16 +14,16 @@ import {
   subHours,
   subWeeks
 } from "date-fns"
-import { app } from "../server/app.server"
+import type { BookingApp } from "../server/records"
 import * as sample from "./sampleStudio"
 
-const { scheduling } = app.api
 const inZone = { in: tz(sample.timeZone) }
 
 const personOf = (name: string) => ({ name, email: `${name.toLowerCase().split(" ")[0]}@example.com` })
 
 /** Adds hours, event types, bookings and classes. Gives back what links and files go on, by its name in the samples. */
-export async function addSampleSchedule(orgId: string, actorOf: (host: sample.HostName) => Actor) {
+export async function addSampleSchedule(app: BookingApp, orgId: string, actorOf: (host: sample.HostName) => Actor) {
+  const { scheduling } = app.api
   const now = new TZDate(new Date(), sample.timeZone)
   const weeks = differenceInCalendarWeeks(now, parseISO(sample.monday, inZone), { weekStartsOn: 1 })
   /** A moment in the samples, moved to this week. Its time of day stays when the clocks change. */
@@ -164,16 +164,12 @@ export async function addSampleSchedule(orgId: string, actorOf: (host: sample.Ho
     )
     const isCancelled = (id: string) => entry.cancelled.some((each) => dateAt(each.at).id === id)
     const dates = events.filter(({ id }) => !isCancelled(id))
-    await Promise.all(
-      dates.map(async ({ id: eventId, startTime }, index) => {
-        for (const { additionalFields, ...person } of people.slice(
-          entry.regulars,
-          entry.seats?.[index] ?? entry.regulars
-        )) {
-          await scheduling.book({ eventId, person, additionalFields }, options(host, before(startTime, 4)))
-        }
-      })
-    )
+    for (const [index, { id: eventId, startTime }] of dates.entries()) {
+      const others = people.slice(entry.regulars, entry.seats?.[index] ?? entry.regulars)
+      for (const { additionalFields, ...person } of others) {
+        await scheduling.book({ eventId, person, additionalFields }, options(host, before(startTime, 4)))
+      }
+    }
     for (const waiting of entry.waiting?.names ?? []) {
       const { id: eventId, startTime } = dateAt(entry.waiting!.at)
       await scheduling.book(
@@ -181,10 +177,19 @@ export async function addSampleSchedule(orgId: string, actorOf: (host: sample.Ho
         options(null, before(startTime, 3))
       )
     }
-    await Promise.all(dates.map(({ id, startTime }) => markCame(id, startTime)))
+    for (const { id, startTime } of dates) {
+      await markCame(id, startTime)
+    }
   }
 
-  // None of these are about the same people or times, so they don't wait for each other.
-  await Promise.all([...sample.bookings.map(addBooking), addWeekly(), ...sample.classes.map(addClass)])
+  // One after another: a call gives up when others are ahead of it for too long, and D1 does one thing at a time, so
+  // together they'd take as long.
+  for (const booking of sample.bookings) {
+    await addBooking(booking)
+  }
+  await addWeekly()
+  for (const entry of sample.classes) {
+    await addClass(entry)
+  }
   return ids
 }

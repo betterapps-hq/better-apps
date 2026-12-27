@@ -138,7 +138,7 @@ main:focus {
   overflow-wrap: anywhere;
 }
 
-/* Two columns that become one on a narrow screen. */
+/* Two columns that become one where the page has too little room for both. */
 .columns {
   display: flex;
   align-items: flex-start;
@@ -159,7 +159,7 @@ main:focus {
   border-block-start: 1px solid var(--border);
 }
 
-@media (max-width: 63.99rem) {
+@container page (max-width: 55.99rem) {
   .columns {
     flex-direction: column;
     align-items: stretch;

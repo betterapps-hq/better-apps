@@ -1,0 +1,143 @@
+// A music studio on the app's own features, rules and emails, with its database in memory. Ada owns it, Grace helps run
+// it and Omar only teaches. Alan has a studio of his own, and Robin books without an account.
+import { memoryStorage } from "@better-apps/attachments"
+import { localHostnames } from "@better-apps/domains"
+import { schedulingSubjectTypes, type WeeklyHours } from "@better-apps/scheduling"
+import { createTestApp, type TestUser } from "@better-apps/testing"
+import { afterEach, beforeEach, vi } from "vite-plus/test"
+import { createFeatures } from "../src/server/features"
+import type { GuestEmail } from "../src/server/guestEmails"
+import { createRecords, type BookingApp } from "../src/server/records"
+
+const orgId = "hollis-street"
+
+const users = [
+  { id: "ada", name: "Ada Lovelace", email: "ada@example.com", orgId, roles: ["owner"] },
+  { id: "grace", name: "Grace Hopper", email: "grace@example.com", orgId, roles: ["admin"] },
+  { id: "omar", name: "Omar Haddad", email: "omar@example.com", orgId, roles: ["member"] },
+  { id: "alan", name: "Alan Turing", email: "alan@example.com", orgId: "globex", roles: ["owner"] },
+  { id: "robin", anonymous: true, orgId: null, roles: [] }
+] as const satisfies readonly TestUser[]
+
+export type UserId = (typeof users)[number]["id"]
+
+const day: WeeklyHours["MO"] = [
+  ["09:00", "12:30"],
+  ["13:30", "17:00"]
+]
+
+export const timeZone = "Europe/London"
+
+/** A moment in London in the winter, such as `2027-01-11T09:30`, when its clocks show UTC. */
+export const at = (local: string) => new Date(`${local}:00.000Z`)
+
+/** Stops the clock on a Monday morning for each test in a file. Only `goTo` moves it. */
+export function stopTheClock(): void {
+  beforeEach(() => void vi.useFakeTimers({ now: at("2027-01-04T08:00"), toFake: ["Date"] }))
+  afterEach(() => void vi.useRealTimers())
+}
+
+/** Someone who books on the site, with the address their emails go to. */
+export const guestCalled = (name: string) => ({
+  name,
+  email: `${name.toLowerCase().split(" ")[0]}@example.com`,
+  timeZone
+})
+
+/** The studio before anyone has added anything. */
+export function openEmptyStudio() {
+  const url = new URL("http://booking.localhost")
+  const emails: GuestEmail[] = []
+  const { records, freeSlug } = createRecords({
+    readApp: async (): Promise<BookingApp> => app,
+    siteOf: async (id) => `${url.origin}/book/${id}`
+  })
+  const { features, linkHosts } = createFeatures({
+    url,
+    zone: null,
+    hostnames: localHostnames({ target: "customers.example.com" }),
+    storage: memoryStorage(),
+    secret: "a".repeat(32),
+    records,
+    freeSlug,
+    sendEmail: async (email) => void emails.push(email)
+  })
+  const { app, identity } = createTestApp({ users, features })
+  linkHosts.connect(app.api.domains)
+  const { scheduling } = app.api
+
+  /** Who makes a call. `null` is a visitor who isn't signed in, and has only what a key or a link gives them. */
+  const as = (who: UserId | null) =>
+    who === null ? { request: new Request(url) } : { actor: identity.actor(who), silent: false }
+
+  return {
+    app,
+    scheduling,
+    records,
+    orgId,
+    url,
+    as,
+    /** The emails since the last time, and no others. */
+    async readEmails() {
+      await app.deliverEvents()
+      return emails.splice(0).map(({ to, subject, lines }) => ({ to: to.email, subject, lines }))
+    },
+    /** Moves the clock, and lets what was waiting for that time happen. */
+    async goTo(local: string) {
+      vi.setSystemTime(at(local))
+      await app.deliverEvents()
+    },
+    /** What the link in a guest's emails opens their booking with. */
+    async keyOf(bookingId: string) {
+      const link = await records.urlOf({ subjectType: schedulingSubjectTypes.booking, subjectId: bookingId })
+      return new URL(link).hash.slice("#key=".length)
+    },
+    /** A lesson people can book with someone. */
+    async addLesson(settings: Partial<Parameters<typeof scheduling.createEventType>[0]> = {}, who: UserId = "ada") {
+      const { eventType } = await scheduling.createEventType(
+        {
+          title: "Piano lesson",
+          durationMinutes: 45,
+          hosts: [{ userId: who }],
+          isPublic: true,
+          metadata: {},
+          ...settings
+        },
+        as("ada")
+      )
+      return eventType
+    },
+    /** A class on Tuesdays at six, with its dates. */
+    async addClass(settings: Partial<Parameters<typeof scheduling.createEvent>[0]> = {}, who: UserId = "grace") {
+      const { seriesId } = await scheduling.createEvent(
+        {
+          title: "Beginner guitar",
+          startTime: "2027-01-12T18:00",
+          timeZone,
+          durationMinutes: 90,
+          recurrence: "FREQ=WEEKLY;BYDAY=TU;COUNT=4",
+          capacity: 2,
+          waitlist: { mustConfirm: true, confirmWithin: 60 },
+          isPublic: true,
+          metadata: { question: "Do you have a guitar?" },
+          ...settings
+        },
+        as(who)
+      )
+      const { events } = await scheduling.listEvents({ orgId, seriesId: seriesId!, limit: 100 })
+      return { seriesId: seriesId!, dates: events.map(({ id }) => id) }
+    }
+  }
+}
+
+/** Opens the studio, with everyone's working hours. */
+export async function openStudio() {
+  const studio = openEmptyStudio()
+  for (const who of ["ada", "grace", "omar"] as const) {
+    await studio.scheduling.createSchedule(
+      { name: "Working hours", timeZone, hours: { MO: day, TU: day, WE: day, TH: day, FR: day }, isDefault: true },
+      studio.as(who)
+    )
+  }
+  return studio
+}

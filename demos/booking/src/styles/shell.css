@@ -22,12 +22,18 @@
   color: var(--muted-foreground);
 }
 
+/* Takes the room beside the sidebar and no more, so a wide table scrolls by itself. */
+[data-slot="sidebar-inset"] {
+  min-width: 0;
+}
+
 /* Takes no room until it has an alert. */
 .page > :first-child:empty {
   margin-block-end: -1.5rem;
 }
 
 .page {
+  container: page / inline-size;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
