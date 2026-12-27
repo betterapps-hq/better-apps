@@ -6,7 +6,7 @@ import { clientOf, commentOn, replyIn } from "../../test/client"
 import { second } from "../../test/clock"
 import { goToEnd, pressKey, type } from "../../test/editing"
 import { addPage, joinAsGuest } from "../../test/openDay"
-import { click, findItem, openPage, press, wait, wordsIn } from "../../test/page"
+import { click, findItem, openPage, press, resizeTo, wait, wordsIn } from "../../test/page"
 import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { finishWork } from "../../test/site"
 import { user } from "../../test/user"
@@ -42,6 +42,52 @@ const choices = () =>
   within(people() ?? document.createElement("ul"))
     .queryAllByRole("button")
     .map((choice) => `${choice.getAttribute("aria-current") ? "*" : ""}${wordsIn(choice)}`)
+
+const plan = () => new File(["x".repeat(2048)], "plan.pdf", { type: "application/pdf" })
+
+const chosen = () => screen.queryByRole("list", { name: "Files to send" })
+
+describe("what isn't sent yet", () => {
+  it.each([
+    ["a window gets as narrow as a phone", { width: 1024 }, { width: 390 }],
+    ["a phone is turned on its side", { width: 390 }, { width: 844, height: 390 }]
+  ])("stays when %s, and back", async (_, before, after) => {
+    resizeTo(before)
+    const { thread, field, form } = await openReply()
+    const film = new File(["film"], "film.mp4", { type: "video/mp4" })
+    fireEvent.drop(form, { dataTransfer: { files: [plan(), film] } })
+    await waitFor(() => expect(chosen()?.textContent).toContain("plan.pdf2 KB"))
+    await type(field, "Half a reply")
+    const files = chosen()?.textContent
+
+    for (const size of [after, before]) {
+      resizeTo(size)
+      expect(screen.getByRole("textbox", { name: "Reply" })).toBe(field)
+      expect(field.textContent).toBe("Half a reply")
+      expect(chosen()?.textContent).toBe(files)
+    }
+
+    await pressKey(field, "Control+Enter")
+    await waitFor(async () => expect(await lastBody(thread.id)).toBe("Half a reply"))
+    expect((await screen.findByRole("list", { name: "Files" })).textContent).toBe("plan.pdf2 KB")
+  })
+
+  it("stays when it changes a comment", async () => {
+    const { thread } = await openReply()
+    await replyIn(day.ada, thread.id, "Ham")
+    await openPage(`/pages/${pageId}?thread=${thread.id}`, day.ada)
+    await screen.findByText("Ham")
+    await click(screen.getAllByRole("button", { name: "More" }).at(-1) as HTMLElement)
+    await click(await findItem("Edit"))
+    const field = await screen.findByRole("textbox", { name: "Edit comment" })
+    await goToEnd(field)
+    await type(field, " and cheese")
+
+    resizeTo({ width: 390 })
+
+    expect(screen.getByRole("textbox", { name: "Edit comment" }).textContent).toBe("Ham and cheese")
+  })
+})
 
 describe("mentioning someone", () => {
   it("lists people after @, narrowed by what's typed, and Enter picks one", async () => {
@@ -235,9 +281,7 @@ describe("what people type", () => {
 })
 
 describe("files with a comment", () => {
-  const plan = () => new File(["x".repeat(2048)], "plan.pdf", { type: "application/pdf" })
   const photo = () => new File(["a photo"], "photo.png", { type: "image/png" })
-  const chosen = () => screen.queryByRole("list", { name: "Files to send" })
 
   it("go along with it, and open for everyone in the space", async () => {
     const { field, form } = await openReply()
