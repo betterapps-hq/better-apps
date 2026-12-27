@@ -2,6 +2,21 @@
   "name": "better-apps",
   "entries": [
     {
+      "date": "Sun, 27 Dec 2026 23:44:49 GMT",
+      "version": "0.15.0",
+      "tag": "better-apps_v0.15.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "better-apps",
+            "commit": "f387ab049d398a27afe96ce7c3f6f3c947d6bd7e",
+            "comment": "Lets an app send its own events without a feature: declare them in `events` and send one with `app.emit`, which saves it together with the app's own writes in `batch` or in its transaction `tx`. The app listens to its own and its features' events with `on`. Every app gets the `betterAppsEvent` table, so run `better-apps generate` when yours doesn't have it"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sun, 27 Dec 2026 20:51:40 GMT",
       "version": "0.14.0",
       "tag": "better-apps_v0.14.0",

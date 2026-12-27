@@ -2,6 +2,27 @@
   "name": "@better-apps/database-drizzle",
   "entries": [
     {
+      "date": "Sun, 27 Dec 2026 23:44:49 GMT",
+      "version": "0.15.0",
+      "tag": "@better-apps/database-drizzle_v0.15.0",
+      "comments": {
+        "minor": [
+          {
+            "author": "ajcraswell@gmail.com",
+            "package": "@better-apps/database-drizzle",
+            "commit": "f387ab049d398a27afe96ce7c3f6f3c947d6bd7e",
+            "comment": "Saves an app's own Drizzle writes together with its events, in `batchWith`, and events in a transaction of the app's own, with `withTransaction`. A batch of several writes on a synchronous SQLite driver fails before it saves anything"
+          },
+          {
+            "author": "beachball",
+            "package": "@better-apps/database-drizzle",
+            "comment": "Bump better-apps to v0.15.0",
+            "commit": "not available"
+          }
+        ]
+      }
+    },
+    {
       "date": "Sun, 27 Dec 2026 20:51:40 GMT",
       "version": "0.14.0",
       "tag": "@better-apps/database-drizzle_v0.14.0",
