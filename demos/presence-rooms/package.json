@@ -28,7 +28,7 @@
     "vite": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:",
-    "void": "1.18.1",
+    "void": "1.20.0",
     "yjs": "13.6.33"
   }
 }
