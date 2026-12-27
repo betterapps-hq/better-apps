@@ -1,0 +1,468 @@
+/* What an organization offers, on its booking page. */
+.site-main:has(> .site-home) {
+  max-width: 73rem;
+  padding-block: 3.25rem 4rem;
+}
+
+.site-home {
+  display: flex;
+  flex-direction: column;
+  gap: 3.5rem;
+}
+
+.site-home > .site-title h1 {
+  font-size: 2.25rem;
+  line-height: 2.75rem;
+  letter-spacing: -0.03em;
+}
+
+.site-home h2 {
+  font-size: var(--text-lg);
+  line-height: 1.75rem;
+}
+
+.site-offers {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.site-picked {
+  margin-block-end: -2.5rem;
+}
+
+/* The buildings, over their photos. */
+.site-locations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1.5rem;
+}
+
+.site-location {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  overflow: hidden;
+  height: 15rem;
+  padding: 1.5rem;
+  border-radius: 1rem;
+  color: white;
+}
+
+.site-location > .place-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+.site-location > .place-photo:not(:has(img)) {
+  background-color: var(--primary);
+}
+
+.site-location > .place-photo > svg {
+  display: none;
+}
+
+.site-location::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: linear-gradient(transparent 40%, rgb(0 0 0 / 0.75));
+}
+
+.site-location .place-photo img {
+  transition: scale 0.4s ease;
+}
+
+a.site-location:hover .place-photo img {
+  scale: 1.02;
+}
+
+.site-location > .grow {
+  display: flex;
+  flex-direction: column;
+}
+
+.site-location strong {
+  font-size: var(--text-xl);
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+
+.site-location-address {
+  font-size: var(--text-sm);
+  line-height: 1.25rem;
+}
+
+.site-location .open-badge {
+  position: static;
+  color: var(--foreground);
+}
+
+a.site-location:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.site-location[aria-current] {
+  outline: 3px solid var(--primary);
+  outline-offset: -3px;
+}
+
+.site-location-check {
+  position: absolute;
+  inset-block-start: 0.75rem;
+  inset-inline-end: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.site-location-check svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* Lessons, as cards with the room they're in. */
+.offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1.25rem;
+}
+
+.offer {
+  position: relative;
+  background-color: var(--card);
+}
+
+.offers > .offer {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  box-shadow:
+    0 0 0 1px var(--border),
+    var(--shadow-sm);
+}
+
+.offers .place-photo {
+  height: 9.25rem;
+}
+
+.offers .place-photo img {
+  object-position: center 60%;
+}
+
+.offer h3 {
+  font-size: var(--text-base);
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+
+.offers .offer-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1rem 1rem 0.75rem;
+}
+
+.offer-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-block-start: auto;
+  padding-block-start: 0.5rem;
+}
+
+.offers .offer-link {
+  margin: 0 1rem 1rem;
+}
+
+.offer:has(.offer-link:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Something that isn't in a room. */
+.call-offer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 4rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.875rem;
+  background-color: var(--muted);
+}
+
+.call-offer > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--muted-foreground);
+}
+
+.call-offer p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+
+.call-offer strong {
+  font-weight: 600;
+}
+
+/* Classes, on a line each. */
+.class-offers {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background-color: var(--card);
+}
+
+.class-offers > .offer {
+  display: grid;
+  grid-template-columns: 1fr 9rem 9.5rem 6.5rem;
+  align-items: center;
+  gap: 1rem;
+  min-height: 5.25rem;
+  padding: 0.75rem 1rem;
+}
+
+.class-offers > .offer[data-room] {
+  grid-template-columns: 4.5rem 1fr 9rem 9.5rem 6.5rem;
+}
+
+.class-offers > .offer + .offer {
+  border-block-start: 1px solid var(--border);
+}
+
+.class-offers .place-photo {
+  width: 4.5rem;
+  height: 3.5rem;
+  border-radius: 0.5rem;
+}
+
+.class-offers .offer-next {
+  grid-column: -3;
+  text-align: end;
+  color: var(--muted-foreground);
+}
+
+.class-offers .offer-link {
+  grid-column: -2;
+  justify-self: end;
+}
+
+@media (max-width: 47.99rem) {
+  .site-main:has(> .site-home) {
+    padding: 1.25rem 1rem 2rem;
+  }
+
+  .site-home {
+    gap: 1.5rem;
+  }
+
+  .site-home > .site-title h1 {
+    font-size: 1.375rem;
+    line-height: 1.75rem;
+    letter-spacing: -0.02em;
+  }
+
+  .site-home h2 {
+    font-size: var(--text-base);
+    line-height: 1.5rem;
+  }
+
+  .site-offers {
+    gap: 0.75rem;
+  }
+
+  .site-picked {
+    margin-block-end: -0.75rem;
+  }
+
+  .site-locations {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.75rem;
+  }
+
+  .site-location {
+    height: 8.25rem;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 0;
+    padding: 0.75rem;
+    border-radius: 0.75rem;
+  }
+
+  .site-location > .grow {
+    flex: none;
+  }
+
+  .site-location strong {
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
+  }
+
+  .site-locations > li:not(:only-child) .site-location-address,
+  .site-location .open-badge svg {
+    display: none;
+  }
+
+  .site-location .open-badge {
+    height: auto;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    font-weight: 400;
+    line-height: 1.125rem;
+  }
+
+  /* Each is a line with its room's photo, and opens as a whole. */
+  .offers,
+  .class-offers {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    overflow: visible;
+    border: 0;
+    background: none;
+  }
+
+  .offers > .offer,
+  .class-offers > .offer[class] {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    align-content: center;
+    gap: 0 0.75rem;
+    min-height: 0;
+    padding: 0.625rem;
+    border: 0;
+    border-radius: 0.75rem;
+    box-shadow:
+      0 0 0 1px var(--border),
+      var(--shadow-sm);
+  }
+
+  .offers > .offer[data-room],
+  .class-offers > .offer[data-room] {
+    grid-template-columns: 5.25rem 1fr auto;
+  }
+
+  .offer:not([data-room]) {
+    padding-inline-start: 1rem;
+  }
+
+  .class-offers .place-photo,
+  .class-offers .offer-link {
+    grid-row: 1 / span 2;
+  }
+
+  .class-offers .offer-body {
+    align-self: end;
+  }
+
+  .class-offers .offer-next {
+    grid-column: -3;
+    align-self: start;
+    text-align: start;
+  }
+
+  .offer .place-photo {
+    width: 5.25rem;
+    height: 5.25rem;
+    border-radius: 0.5rem;
+  }
+
+  .offer h3 {
+    font-size: var(--text-sm);
+    line-height: 1.25rem;
+  }
+
+  .offer .offer-body {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .offers .offer-about,
+  .class-offers .detail,
+  .offer-details svg {
+    display: none;
+  }
+
+  .offer-details {
+    display: block;
+    padding: 0;
+    color: var(--muted-foreground);
+  }
+
+  .offer-details > .detail {
+    display: inline;
+  }
+
+  .offer-details > .detail + .detail::before {
+    content: ", ";
+  }
+
+  .site-home[data-picked] .site-offers + .site-offers {
+    margin-block-start: -0.75rem;
+  }
+
+  .offer .offer-next {
+    min-height: 1.25rem;
+    color: var(--brand-soft-foreground);
+  }
+
+  .offer .offer-next[data-closed] {
+    color: var(--muted-foreground);
+  }
+
+  .offer .offer-link[class] {
+    flex: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--muted-foreground);
+  }
+
+  .offer .offer-link > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .offer .offer-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .call-offer {
+    flex-wrap: wrap;
+  }
+
+  .call-offer .offer-link > .phone-only {
+    display: none;
+  }
+}

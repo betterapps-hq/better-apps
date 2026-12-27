@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, waitFor } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
-import { fillWeek } from "../../test/samples"
+import { fillStudio, fillWeek } from "../../test/samples"
 
 const meta = {
   title: "Pages/Join a class",
@@ -25,6 +25,16 @@ export const TheWholeClass: Story = {
     open: async (studio) => {
       await studio.addClass({ bookedAsWhole: true, description: "Four weeks, from first chords to a song." })
       return "/book/hollis-street/beginner-guitar"
+    }
+  }
+}
+
+/** One of its dates is in another building. */
+export const InTwoBuildings: Story = {
+  args: {
+    open: async (studio) => {
+      await fillStudio(studio)
+      return "/book/hollis-street/music-theory"
     }
   }
 }

@@ -65,6 +65,17 @@ describe("the list of event types", () => {
     ])
   })
 
+  it("names the room that a lesson is in, with its building", async () => {
+    const studio = await openStudio()
+    const { roomIds } = await studio.addLocation()
+    await studio.addLesson({ title: "Drum lesson", resourceIds: [roomIds[1]!] })
+    await openPage(studio, "/event-types", "ada")
+    await screen.findByRole("link", { name: "Drum lesson" })
+    expect((await rowsOf("One-on-one")).map(([title, , , where]) => [title, where])).toEqual([
+      ["Drum lesson", "Drum room, The Annex"]
+    ])
+  })
+
   it("says what to do when there are none", async () => {
     await openPage(await openStudio(), "/event-types", "ada")
     expect(await screen.findByText("Nothing to book yet. Make an event type, such as a trial lesson.")).toBeTruthy()

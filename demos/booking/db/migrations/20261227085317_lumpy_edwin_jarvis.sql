@@ -1,0 +1,1 @@
+ALTER TABLE `demo_seed` ADD `alive_at` integer;

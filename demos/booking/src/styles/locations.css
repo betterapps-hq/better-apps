@@ -1,0 +1,836 @@
+/* Buildings and rooms: the list, one building's page, and the form for a new one. */
+.place-photo {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.place-photo img,
+.photo-field > img,
+.room-photo-button img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.place-photo svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.section-heading {
+  font-size: var(--text-base);
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+
+/* The list, two buildings beside each other where there's room. */
+.location-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+  gap: 1.5rem;
+}
+
+.location-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background-color: var(--card);
+  box-shadow: var(--shadow-xs);
+  transition: box-shadow 150ms;
+}
+
+.location-card:hover {
+  box-shadow: var(--shadow-md);
+}
+
+.location-card:has(.row-link:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.location-card button {
+  position: relative;
+  z-index: 1;
+}
+
+.location-photo {
+  height: 18.75rem;
+}
+
+.location-photo svg {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.open-badge {
+  position: absolute;
+  inset-block-start: 1rem;
+  inset-inline-end: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.75rem;
+  padding-inline: 0.625rem;
+  border-radius: 999px;
+  background-color: var(--background);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.open-badge svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.open-badge[data-open] svg {
+  color: var(--primary);
+}
+
+.location-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.25rem 1.5rem 1.5rem;
+}
+
+.location-title {
+  align-items: flex-start;
+}
+
+.location-title h2 {
+  font-size: var(--text-xl);
+  line-height: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.0125rem;
+}
+
+.location-hours {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.location-hours li {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.location-hours svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-block-start: 0.125rem;
+  color: var(--muted-foreground);
+}
+
+.location-rooms {
+  border-block-start: 1px solid var(--border);
+  margin-block-end: -1rem;
+}
+
+.location-rooms li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 1rem;
+}
+
+.room-thumbnail {
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 0.5rem;
+}
+
+.location-room {
+  width: 7.25rem;
+}
+
+.location-room p,
+.room-today p {
+  font-size: var(--text-xs);
+  line-height: 1.125rem;
+}
+
+.room-today p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  margin-block-start: 0.375rem;
+}
+
+[data-free] {
+  color: var(--brand-soft-foreground);
+}
+
+.room-today p > :first-child {
+  font-weight: 500;
+}
+
+/* Today in a room, with a mark at the time it is. */
+.room-bar {
+  position: relative;
+  display: block;
+  height: 0.5rem;
+  border-radius: 0.25rem;
+  background-color: var(--muted);
+}
+
+.room-bar > span {
+  position: absolute;
+  inset-block: 0;
+  border-radius: inherit;
+  background-color: var(--primary);
+}
+
+.room-bar > [data-over] {
+  background-color: color-mix(in oklab, var(--muted-foreground) 55%, var(--muted));
+}
+
+.room-bar > .room-bar-now {
+  inset-block: -0.1875rem;
+  width: 2px;
+  margin-inline-start: -1px;
+  border-radius: 1px;
+  background-color: var(--destructive);
+  box-shadow: 0 0 0 1.5px var(--card);
+}
+
+/* Before there are any. */
+.no-locations {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 32rem;
+  padding: 2.5rem 1.5rem;
+  border: 1px dashed var(--input);
+  border-radius: 0.875rem;
+  text-align: center;
+}
+
+.no-locations h2 {
+  margin-block-start: 2.5rem;
+  font-size: var(--text-xl);
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+
+.no-locations p {
+  max-width: 27rem;
+  text-wrap: balance;
+}
+
+.no-locations [data-slot="button"] {
+  margin-block-start: 1.25rem;
+}
+
+.photo-stack {
+  position: relative;
+  width: 27.75rem;
+  max-width: 100%;
+  height: 12.5rem;
+}
+
+.photo-stack img {
+  position: absolute;
+  width: 47%;
+  aspect-ratio: 4 / 3;
+  border: 0.3125rem solid var(--background);
+  border-radius: 0.875rem;
+  object-fit: cover;
+  box-shadow: var(--shadow-lg);
+}
+
+.photo-stack :nth-child(1) {
+  inset-block-start: 1.25rem;
+  inset-inline-start: 0;
+  rotate: -6deg;
+}
+
+.photo-stack :nth-child(2) {
+  inset-block-start: 2.125rem;
+  inset-inline-end: 0;
+  rotate: 6deg;
+}
+
+.photo-stack :nth-child(3) {
+  inset-block-start: 0;
+  inset-inline-start: 26.5%;
+}
+
+/* One building's page. Its photo goes from edge to edge, however wide the window is. */
+.page:has(> .location-header) {
+  max-width: none;
+}
+
+.page:has(> .location-header) > :not(.location-header) {
+  width: 100%;
+  max-width: 77rem;
+}
+
+.location-header {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.5rem;
+  min-height: 18.75rem;
+  margin: -1.5rem -1.5rem 0;
+  padding: 1.5rem;
+  isolation: isolate;
+}
+
+.location-header > .place-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.location-header > .place-photo > svg {
+  display: none;
+}
+
+/* Darker at the bottom, so white words on it are easy to read whatever the photo. */
+.location-header[data-photo] > .place-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(to top, rgb(0 0 0 / 0.8), rgb(0 0 0 / 0.45) 45%, rgb(0 0 0 / 0.05));
+}
+
+.location-header[data-photo] :is(h1, p) {
+  color: white;
+}
+
+.location-back[data-slot="button"] {
+  align-self: flex-start;
+  border-radius: 999px;
+}
+
+.location-header [data-slot="button"] {
+  border-color: transparent;
+  background-color: var(--background);
+  box-shadow: var(--shadow-sm);
+}
+
+.location-header [data-slot="button"]:hover {
+  background-color: var(--muted);
+}
+
+.location-header-line {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.location-header h1 {
+  font-size: var(--text-3xl);
+  line-height: 2.25rem;
+}
+
+.location-header p {
+  display: flex;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+  color: var(--muted-foreground);
+}
+
+.location-header p > svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-block-start: 0.125rem;
+}
+
+.location-columns {
+  --first-column: 1 1 0;
+}
+
+.location-columns > #hours {
+  flex: 0 0 23.25rem;
+  scroll-margin-block-start: 4.5rem;
+}
+
+.location-main {
+  gap: 2.5rem;
+}
+
+.room-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+.room-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background-color: var(--card);
+  box-shadow: var(--shadow-xs);
+}
+
+.room-card:has(.row-link:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.room-card button {
+  position: relative;
+  z-index: 1;
+}
+
+.room-card > .place-photo {
+  aspect-ratio: 14 / 9;
+}
+
+.room-card > .place-photo > svg {
+  width: 2rem;
+  height: 2rem;
+}
+
+.room-card > .stack {
+  padding: 0.875rem 1rem 1.25rem;
+}
+
+.room-card h3 {
+  font-size: var(--text-base);
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+
+.room-now {
+  margin-block-end: 0.25rem;
+}
+
+.room-now[data-free] {
+  font-weight: 500;
+}
+
+.still-to-come {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background-color: var(--card);
+}
+
+.still-to-come > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 7.75rem 2.25rem 5.75rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.75rem;
+  padding: 0.5rem 1rem;
+}
+
+.still-to-come > li:hover {
+  background-color: color-mix(in oklab, var(--muted) 50%, transparent);
+}
+
+.still-to-come > li:has(.row-link:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.still-to-come [class*="avatar-"] {
+  grid-column: -2;
+}
+
+.event-times {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.event-room-photo {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.375rem;
+}
+
+.event-room,
+.event-what > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.event-what {
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.event-what > a {
+  flex: none;
+  max-width: 100%;
+  font-weight: 500;
+}
+
+/* When a building is open. */
+.hours-week {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin-inline: -0.625rem;
+}
+
+.hours-week li {
+  display: grid;
+  grid-template-columns: 5.25rem 5.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.5rem;
+}
+
+.hours-week li > :first-child {
+  font-weight: 500;
+}
+
+.hours-week li > :last-child {
+  text-align: end;
+}
+
+.hours-week [aria-current] {
+  background-color: var(--brand-soft);
+  color: var(--brand-soft-foreground);
+  font-weight: 600;
+}
+
+.hours-bar {
+  position: relative;
+  height: 0.375rem;
+  border-radius: 0.1875rem;
+  background-color: var(--muted);
+}
+
+[aria-current] > .hours-bar {
+  background-color: var(--card);
+}
+
+.hours-bar > span {
+  position: absolute;
+  inset-block: 0;
+  border-radius: inherit;
+  background-color: var(--primary);
+}
+
+.hours-changes {
+  padding-block-start: 1.5rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.hours-changes li {
+  gap: 0.75rem;
+}
+
+.hours-change-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.5rem;
+  background-color: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.hours-change-mark svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.open-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background-color: var(--brand-soft);
+  color: var(--brand-soft-foreground);
+}
+
+.open-notice > svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.open-notice > .grow > * {
+  display: block;
+}
+
+.open-notice strong {
+  font-weight: 600;
+}
+
+/* The form for a new one. */
+.location-form-columns {
+  --first-column: 0 1 41.75rem;
+}
+
+.location-form-columns .lined > * + * {
+  border: 0;
+}
+
+.location-form-columns .day-hours,
+.location-form-columns .lined > .day-hours + .day-hours {
+  min-height: 2.875rem;
+  padding-block: 0.3125rem;
+}
+
+.location-form-columns :is(.day-ranges, .time-choice[data-slot="select-trigger"]) {
+  flex: 1;
+}
+
+.photo-field {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  height: 13.75rem;
+  border-radius: 0.875rem;
+  background-color: var(--muted);
+}
+
+.photo-drop {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  padding: 1rem;
+  border: 1px dashed var(--input);
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.photo-drop:hover {
+  border-color: var(--primary);
+}
+
+.photo-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-block-end: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background-color: var(--background);
+  color: var(--brand-soft-foreground);
+}
+
+.photo-mark svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.photo-actions {
+  position: absolute;
+  inset-block-end: 0.75rem;
+  inset-inline-end: 0.75rem;
+}
+
+.photo-actions [data-slot="button"] {
+  border-color: transparent;
+  background-color: var(--background);
+  box-shadow: var(--shadow-sm);
+}
+
+.photo-progress {
+  position: absolute;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  background-color: var(--background);
+  box-shadow: var(--shadow-sm);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.photo-progress:empty {
+  display: none;
+}
+
+.room-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.room-line > [role="alert"] {
+  order: 1;
+  flex-basis: 100%;
+}
+
+.room-photo-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  width: 4.5rem;
+  height: 3.5rem;
+  border-radius: 0.5rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.room-photo-button:not(:has(img)) {
+  border: 1px dashed var(--input);
+}
+
+.room-photo-button[aria-busy="true"] img {
+  opacity: 0.5;
+}
+
+.room-photo-button svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.room-photo-button:hover {
+  color: var(--foreground);
+  filter: brightness(0.95);
+}
+
+.photo-drop:focus-visible,
+.room-photo-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.room-line > .room-name {
+  flex: 1 1 8rem;
+  width: auto;
+}
+
+.room-people > input {
+  width: 4.5rem;
+}
+
+@container page (max-width: 47.99rem) {
+  .still-to-come {
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  /* A photo beside two lines: what it is, and when and where. */
+  .still-to-come > li {
+    grid-template-columns: 2.5rem auto minmax(0, 1fr) auto;
+    gap: 0 0.75rem;
+    min-height: 4.25rem;
+    padding: 0.875rem 0;
+  }
+
+  .event-room-photo {
+    grid-row: 1 / span 2;
+    grid-column: 1;
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .event-what {
+    grid-row: 1;
+    grid-column: 2 / span 2;
+  }
+
+  .event-times {
+    grid-row: 2;
+    grid-column: 2;
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+
+  .event-room {
+    grid-row: 2;
+    grid-column: 3;
+  }
+
+  .still-to-come [class*="avatar-"] {
+    display: none;
+  }
+
+  .still-to-come > li > [data-slot="badge"] {
+    grid-row: 1 / span 2;
+    grid-column: 4;
+  }
+}
+
+@container page (max-width: 55.99rem) {
+  .location-columns > #hours {
+    flex: none;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .location-photo {
+    height: 13rem;
+  }
+
+  .location-body {
+    padding: 1rem;
+  }
+
+  .location-header {
+    min-height: 16rem;
+    margin: -1rem -1rem 0;
+    padding: 1rem;
+  }
+
+  .location-back[data-slot="button"] {
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+  }
+
+  .location-back > span {
+    display: none;
+  }
+
+  .location-header-line {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* The next room peeks in from the side. */
+  .room-cards {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: 74%;
+    gap: 0.75rem;
+    overflow-x: auto;
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    scroll-padding-inline: 1rem;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .room-card {
+    scroll-snap-align: start;
+  }
+}

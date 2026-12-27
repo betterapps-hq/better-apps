@@ -10,6 +10,8 @@ import { describeHosts } from "../lib/hosts"
 import { count } from "../lib/words"
 import { Detail } from "../site/Detail"
 import type { BookableEventType } from "../site/site.functions"
+import { useSitePlaces } from "../site/useSitePlaces"
+import { formatLength } from "../times/clock"
 import { MonthCalendar } from "../times/MonthCalendar"
 import { repeatChoices } from "../times/repeatChoices"
 import { TimeList } from "../times/TimeList"
@@ -18,6 +20,8 @@ import { GuestTimeZone } from "../timeZones/GuestTimeZone"
 
 interface PickTimeProps {
   eventType: BookableEventType
+  /** Its room's, when everyone can know. */
+  address: string | null
   times: Times
   occurrences: number
   maxOccurrences: number
@@ -26,7 +30,7 @@ interface PickTimeProps {
 const route = getRouteApi("/book/$org/$slug")
 
 /** A month and a day's free times, and what's being booked beside them. */
-export function PickTime({ eventType, times, occurrences, maxOccurrences }: PickTimeProps) {
+export function PickTime({ eventType, address, times, occurrences, maxOccurrences }: PickTimeProps) {
   const { title, description, durationMinutes, location, hosts, availabilityMethod } = eventType
   const { state, isRefreshing, timeZone, month, showMonth, freeDates, day, startTime } = times
   const navigate = route.useNavigate()
@@ -35,6 +39,9 @@ export function PickTime({ eventType, times, occurrences, maxOccurrences }: Pick
   const dayName = day?.slots[0] && formatLongDate(day.slots[0].startTime, timeZone)
   const whyNoTimes = isLoading ? "Loading times" : "No free times this month."
   const people = describeHosts(hosts, availabilityMethod)
+  const room = useSitePlaces().roomOf(eventType)
+  const place = room ? `${room.name}, ${room.location.name}` : location
+  const length = formatLength(durationMinutes)
 
   // The picked time is in the page's address, so it's still there after a reload.
   const pick = (next: { time?: string | undefined; weeks?: number | undefined }) =>
@@ -53,14 +60,15 @@ export function PickTime({ eventType, times, occurrences, maxOccurrences }: Pick
             <p className="muted desktop-only">{people}</p>
             <h1>{title}</h1>
             <p className="muted phone-only">
-              {durationMinutes} min with {people}
+              {length} with {people}
             </p>
-            {location && <p className="muted phone-only">{location}</p>}
+            {place && <p className="muted phone-only">{[place, address].filter(Boolean).join(". ")}</p>}
             {description && <p className="muted">{description}</p>}
           </div>
           <div className="picker-details desktop-only">
-            <Detail icon={Clock3Icon}>{`${durationMinutes} min`}</Detail>
-            {location && <Detail icon={MapPinIcon}>{location}</Detail>}
+            <Detail icon={Clock3Icon}>{length}</Detail>
+            {place && <Detail icon={MapPinIcon}>{place}</Detail>}
+            {address && <p className="muted picker-address">{address}</p>}
           </div>
           {maxOccurrences > 1 && (
             <Field className="picker-repeat">
@@ -121,9 +129,7 @@ export function PickTime({ eventType, times, occurrences, maxOccurrences }: Pick
               <strong>
                 {formatLongDate(startTime, timeZone)} at {formatTime(startTime, timeZone)}
               </strong>
-              <p className="muted">
-                {occurrences > 1 ? `The same time each week, ${occurrences} times` : `${durationMinutes} min`}
-              </p>
+              <p className="muted">{occurrences > 1 ? `The same time each week, ${occurrences} times` : length}</p>
             </>
           ) : (
             <p className="muted">Pick a time to go on.</p>

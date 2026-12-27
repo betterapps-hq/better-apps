@@ -344,6 +344,34 @@ export const eventLog = sqliteTable(
   ]
 )
 
+export const location = sqliteTable(
+  "location",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").notNull(),
+    name: text("name").notNull(),
+    address: text("address").notNull(),
+    directions: text("directions").notNull(),
+    scheduleId: text("schedule_id").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [index("location_orgId_idx").on(table.orgId)]
+)
+
+export const room = sqliteTable(
+  "room",
+  {
+    id: text("id").primaryKey(),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => location.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    people: integer("people").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull()
+  },
+  (table) => [index("room_locationId_idx").on(table.locationId)]
+)
+
 export const domain = sqliteTable(
   "domain",
   {
@@ -667,6 +695,17 @@ export const eventLogRelations = relations(eventLog, ({ one }) => ({
   booking: one(booking, {
     fields: [eventLog.bookingId],
     references: [booking.id]
+  })
+}))
+
+export const locationRelations = relations(location, ({ many }) => ({
+  rooms: many(room)
+}))
+
+export const roomRelations = relations(room, ({ one }) => ({
+  location: one(location, {
+    fields: [room.locationId],
+    references: [location.id]
   })
 }))
 

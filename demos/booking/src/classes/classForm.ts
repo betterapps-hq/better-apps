@@ -1,13 +1,18 @@
-import { addDays, addWeeks, format, isAfter, startOfDay } from "date-fns"
+import { addDays, addWeeks, format, isAfter, isSameDay, startOfDay } from "date-fns"
+import { uniqBy } from "es-toolkit"
 import { isoDate } from "../lib/dates"
 import type { Series } from "../lib/scheduling"
 import { weekdayOf, type Weekday } from "../lib/weekdays"
+import { placeOf, placeSettings } from "../locations/roomChoice"
+import { chooseRoom, type RoomChoice } from "./roomPlan"
 
 /** What a class's form holds. Its fields have text, so numbers are text here too. */
 export interface ClassValues {
   title: string
   description: string
   hostId: string
+  room: RoomChoice
+  /** Where it is when that's not in a room. */
   location: string
   isLocationPublic: boolean
   capacity: string
@@ -33,6 +38,7 @@ export function valuesOf(series: Series | null, ownId: string): ClassValues {
     title: series?.title ?? "",
     description: series?.description ?? "",
     hostId: series?.hosts[0]?.userId ?? ownId,
+    room: chooseRoom(placeOf(series)),
     location: series?.location ?? "",
     isLocationPublic: series?.isLocationPublic ?? false,
     capacity: String(series?.capacity ?? 10),
@@ -49,15 +55,14 @@ export function valuesOf(series: Series | null, ownId: string): ClassValues {
   }
 }
 
-/** What scheduling keeps of it, for all of its dates. */
-export function settingsOf(values: ClassValues) {
-  const { title, description, hostId, location, isLocationPublic, capacity, question, hasWaitlist, confirmWithin } =
-    values
+/** What scheduling keeps of it, for all of its dates. Its room is the one that was picked, or the one given here. */
+export function settingsOf(values: ClassValues, roomId = values.room.picked) {
+  const { title, description, hostId, isLocationPublic, capacity, question, hasWaitlist, confirmWithin } = values
   return {
     title,
     description: description || null,
     hosts: [{ userId: hostId }],
-    location: location || null,
+    ...placeSettings(roomId, values.location),
     isLocationPublic,
     capacity: Number(capacity),
     // Whoever gets a seat hears it by email, and has a while to take it.
@@ -80,3 +85,19 @@ export const datesOf = ({ daysOff, startsAt, durationMinutes, ...days }: ClassVa
   excludedDates: daysOff.filter((day) => canSkip(day, days)).map(isoDate),
   recurrence: `FREQ=WEEKLY;BYDAY=${[weekdayOf(days.first), ...days.otherDays].join(",")};UNTIL=${format(days.last, "yyyyMMdd")}`
 })
+
+/** The same class without some of its days, or `null` when that leaves none. */
+export function withoutDays(
+  { first, last, otherDays, daysOff }: Pick<ClassValues, "first" | "last" | "otherDays" | "daysOff">,
+  days: readonly Date[],
+  skipped: readonly Date[]
+): Pick<ClassValues, "first" | "otherDays" | "daysOff"> | null {
+  const next = days.find((day) => !skipped.some((other) => isSameDay(other, day)))
+  if (!next) {
+    return null
+  }
+  // A class can't skip its first date, so it starts on the first one that stays, and still repeats on the same days.
+  const others = [weekdayOf(first), ...otherDays].filter((day) => day !== weekdayOf(next))
+  const isOff = (day: Date) => canSkip(day, { first: next, last, otherDays: others })
+  return { first: next, otherDays: others, daysOff: uniqBy([...daysOff, ...skipped], isoDate).filter(isOff) }
+}

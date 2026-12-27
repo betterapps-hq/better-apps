@@ -29,6 +29,20 @@
       "when": 1798293597474,
       "tag": "20261226135957_wandering_stryfe",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798356081081,
+      "tag": "20261227072121_cold_molten_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798361597967,
+      "tag": "20261227085317_lumpy_edwin_jarvis",
+      "breakpoints": true
     }
   ]
 }

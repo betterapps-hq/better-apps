@@ -14,6 +14,14 @@
   width: 9.375rem;
 }
 
+.calendar-place {
+  width: 11.25rem;
+}
+
+.calendar[data-slot="tabs"] {
+  gap: 1.5rem;
+}
+
 .week {
   --hour: 3.4375rem;
   --day-header: 2.75rem;
@@ -23,6 +31,26 @@
   border: 1px solid var(--border);
   border-radius: 0.625rem;
   background-color: var(--card);
+}
+
+/* A day that isn't here yet shouldn't look free. This only shows when it takes a while. */
+.week[aria-busy="true"] .week-entries::after,
+.rooms-day[aria-busy="true"] .rooms-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--muted);
+  animation: calendar-loading 1.6s ease-in-out 0.3s infinite alternate both;
+}
+
+@keyframes calendar-loading {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .week-hours {
@@ -147,6 +175,45 @@
   height: 2px;
   background-color: var(--destructive);
   pointer-events: none;
+}
+
+.calendar-title > .on-phone {
+  display: none;
+}
+
+@media (max-width: 47.99rem) {
+  .calendar-title > .on-wide {
+    display: none;
+  }
+
+  .calendar-title > .on-phone {
+    display: inline;
+  }
+
+  /* The days that show are the page's title. */
+  .calendar-header h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .calendar-title {
+    order: -1;
+    flex: 1;
+    font-size: var(--text-lg);
+    line-height: 1.5rem;
+  }
+
+  .calendar-tools {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .calendar-tools > :last-child {
+    margin-inline-start: auto;
+  }
 }
 
 @media (max-width: 63.99rem) {
@@ -396,8 +463,12 @@
   --first-column: 0 1 34.25rem;
 }
 
+.class-columns[data-rooms] {
+  --first-column: 0 1 44.25rem;
+}
+
 .class-form-columns {
-  --first-column: 0 1 37.5rem;
+  --first-column: 0 1 44.25rem;
 }
 
 /* A click on the bar goes to the row's link under it. */
@@ -457,31 +528,8 @@ tr[data-selected] .seats-bar [data-slot="progress-track"] {
   border-color: var(--primary);
   background-color: var(--primary);
   color: var(--primary-foreground);
-}
-
-.new-dates {
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--border);
-}
-
-.new-dates > output {
-  font-weight: 500;
-}
-
-.new-dates > dl {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.25rem 1rem;
-  margin-top: 0.5rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.new-dates > dl > div {
-  display: contents;
-}
-
-.new-dates dt {
-  color: var(--muted-foreground);
+  /* The first date's day can't be taken away, but it's as much a part of the class as the others. */
+  opacity: 1;
 }
 
 .picker-button[data-slot] {

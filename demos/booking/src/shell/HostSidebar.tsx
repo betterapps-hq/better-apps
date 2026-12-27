@@ -11,7 +11,7 @@ import {
   useSidebar
 } from "@buildkitgg/shadcn"
 import { Link, useLocation } from "@tanstack/react-router"
-import { CalendarDaysIcon, Clock3Icon, GlobeIcon, InboxIcon, LinkIcon, ShapesIcon } from "lucide-react"
+import { CalendarDaysIcon, Clock3Icon, GlobeIcon, InboxIcon, LinkIcon, MapPinIcon, ShapesIcon } from "lucide-react"
 import { useToConfirm } from "../bookings/useToConfirm"
 import { AccountMenu } from "./AccountMenu"
 import { OrganizationMenu } from "./OrganizationMenu"
@@ -20,6 +20,7 @@ const pages = [
   { to: "/", title: "Calendar", icon: CalendarDaysIcon, under: [] },
   { to: "/bookings", title: "Bookings", icon: InboxIcon, under: ["/bookings"] },
   { to: "/event-types", title: "Event types", icon: ShapesIcon, under: ["/event-types", "/classes"] },
+  { to: "/locations", title: "Locations", icon: MapPinIcon, under: ["/locations"] },
   { to: "/availability", title: "Availability", icon: Clock3Icon, under: ["/availability"] },
   { to: "/links", title: "Links", icon: LinkIcon, under: ["/links"] },
   { to: "/domains", title: "Domains", icon: GlobeIcon, under: ["/domains"] }

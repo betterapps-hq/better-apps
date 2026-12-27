@@ -38,6 +38,8 @@ const { features, linkHosts } = createFeatures({
   storage: r2Storage({ bucket: storage }),
   secret: env.ATTACHMENTS_SECRET ?? localSecret("attachments"),
   records,
+  readApi: async () => app.api,
+  readRooms: async (roomIds) => (await app.api.locations.findRooms({ roomIds })).rooms,
   freeSlug,
   sendEmail: sendGuestEmail
 })

@@ -33,7 +33,7 @@ export function SiteHeader({ name, org }: SiteHeaderProps) {
         >
           <MenuIcon />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="site-menu">
+        <DropdownMenuContent align="end">
           <DropdownMenuItem render={<Link to="/book/$org" params={{ org }} />}>
             <CalendarPlusIcon />
             Book

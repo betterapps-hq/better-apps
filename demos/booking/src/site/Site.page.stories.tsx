@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
-import { fillWeek } from "../../test/samples"
+import { fillStudio, fillWeek } from "../../test/samples"
 import { guestCalled } from "../../test/studio"
 
 const meta = {
@@ -20,6 +20,25 @@ export default meta
 type Story = StoryObj<PageArgs>
 
 export const LessonsAndAClass: Story = {}
+
+export const InTwoBuildings: Story = {
+  args: {
+    open: async (studio) => {
+      await fillStudio(studio)
+      return "/book/hollis-street"
+    }
+  }
+}
+
+export const OnlyWhatsInOneBuilding: Story = {
+  ...InTwoBuildings,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("link", { name: /^The Annex/ }))
+    await expect(await canvas.findByRole("heading", { name: "At The Annex" })).toBeVisible()
+    await expect(canvas.queryByRole("heading", { name: "Piano lesson" })).not.toBeInTheDocument()
+    await expect(canvas.getByRole("heading", { name: "Trial lesson" })).toBeVisible()
+  }
+}
 
 export const NothingToBook: Story = { args: { open: () => "/book/hollis-street" } }
 

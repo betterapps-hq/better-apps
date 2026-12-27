@@ -11,10 +11,12 @@ interface DayRangesProps {
   ranges: readonly TimeRange[]
   onChange: (ranges: TimeRange[]) => void
   isDisabled?: boolean
+  /** What it says without any hours. */
+  off?: string
 }
 
 /** The parts of a day someone can be booked in. Any of them can be removed while there are others. */
-export function DayRanges({ day, ranges, onChange, isDisabled }: DayRangesProps) {
+export function DayRanges({ day, ranges, onChange, isDisabled, off = "Unavailable" }: DayRangesProps) {
   const list = useRef<HTMLDivElement>(null)
   const label = day ?? "Hours"
   return (
@@ -47,7 +49,7 @@ export function DayRanges({ day, ranges, onChange, isDisabled }: DayRangesProps)
           )}
         </div>
       ))}
-      {!ranges.length && <span className="muted">Unavailable</span>}
+      {!ranges.length && <span className="muted">{off}</span>}
     </div>
   )
 }

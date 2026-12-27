@@ -8,9 +8,6 @@ export const SignUpFields = withForm({
   render: function SignUpFields({ form }) {
     return (
       <>
-        <form.AppField name="capacity">
-          {({ Text }) => <Text label="Seats" type="number" min={1} required />}
-        </form.AppField>
         <form.AppField name="question">
           {({ Text }) => (
             <Text

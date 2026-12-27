@@ -13,6 +13,7 @@ import { formatSpan, formatTime } from "../../lib/dates"
 import { useEventTypes, useSeriesList, type EventType, type Series } from "../../lib/scheduling"
 import { useEveryPage } from "../../lib/useEveryPage"
 import { useRefusal } from "../../lib/useRefusal"
+import { useLocations, type PlacedRoom } from "../../locations/useLocations"
 import { useViewer } from "../../session/useViewer"
 
 export const Route = createFileRoute("/_host/event-types/")({
@@ -44,6 +45,18 @@ function seatWords({ capacity }: Series): string {
   return capacity === 1 ? "seat" : "seats"
 }
 
+/** Where a lesson is: its room and that room's building, or what the host wrote. */
+function whereWords(room: PlacedRoom | undefined, location: string | null): ReactNode {
+  return room ? (
+    <span key="where">
+      {room.name}
+      <span className="muted">, {room.location.name}</span>
+    </span>
+  ) : (
+    location
+  )
+}
+
 interface EventTypesTableProps {
   list: ReturnType<typeof useEventTypes>
   label: string
@@ -52,6 +65,7 @@ interface EventTypesTableProps {
 
 function EventTypesTable({ list, label, empty }: EventTypesTableProps) {
   const { eventTypes, state } = list
+  const { roomOf } = useLocations()
   if (state === "error") {
     return <LoadError of={list} />
   }
@@ -68,7 +82,7 @@ function EventTypesTable({ list, label, empty }: EventTypesTableProps) {
           </Link>,
           formatMinutes(eventType.durationMinutes),
           <HostNames key="host" hosts={eventType.hosts} method={eventType.availabilityMethod} />,
-          eventType.location,
+          whereWords(roomOf(eventType), eventType.location),
           bookingWords(eventType),
           <EventTypeActions key="actions" eventType={eventType} list={list} />
         ]

@@ -33,6 +33,8 @@ describe("every page", () => {
     [({ seriesId }) => `/classes/${seriesId}/edit`, "Edit Beginner guitar"],
     [({ seriesId, dateId }) => `/classes/${seriesId}/check-in/${dateId}`, "Beginner guitar"],
     ["/availability", "Availability"],
+    ["/locations", "Locations"],
+    ["/locations/new", "New location"],
     ["/links", "Links"],
     ["/domains", "Domains"]
   ])("opens for a host: %s", async (path, heading) => {
@@ -43,7 +45,7 @@ describe("every page", () => {
   })
 
   it.each<[path: string | ((ids: Ids) => string), heading: string]>([
-    ["/book/hollis-street", "Book a time or join a class"],
+    ["/book/hollis-street", "Book a lesson or join a class"],
     ["/book/hollis-street/piano-lesson", "Piano lesson"],
     ["/book/hollis-street/beginner-guitar", "Beginner guitar"],
     ["/book/hollis-street/bookings", "Your bookings"],

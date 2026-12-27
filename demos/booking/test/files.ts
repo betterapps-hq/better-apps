@@ -30,3 +30,4 @@ export async function addFiles(button: string, ...files: File[]) {
   await user.upload(input, files)
   return { accepted: input.accept }
 }
+export const photo = (name: string, size?: number) => file(name, "image/png", size)

@@ -1,0 +1,216 @@
+/* A guest's own booking: the date that's open, and the others beside it. */
+.site-main:has(> .my-booking) {
+  max-width: 51rem;
+  padding-block: 3.25rem 4rem;
+}
+
+.site-main:has(> [data-many]) {
+  max-width: 73rem;
+}
+
+.my-booking {
+  display: grid;
+  grid-template-columns: minmax(0, 48rem);
+  gap: 2rem;
+}
+
+.my-booking[data-many] {
+  grid-template-areas:
+    "title title"
+    "main side"
+    "files side";
+  grid-template-columns: minmax(0, 41.75rem) minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+}
+
+.my-booking[data-many] > .site-title {
+  grid-area: title;
+}
+
+.my-booking > .site-title h1 {
+  font-size: 2.25rem;
+  line-height: 2.75rem;
+  letter-spacing: -0.03em;
+}
+
+.my-booking-main,
+.my-booking-side,
+.my-booking-files {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.my-booking[data-many] > .my-booking-main {
+  grid-area: main;
+}
+
+.my-booking[data-many] > .my-booking-side {
+  grid-area: side;
+}
+
+.my-booking[data-many] > .my-booking-files {
+  grid-area: files;
+}
+
+.my-booking-files {
+  gap: 2rem;
+}
+
+.my-booking-side h2 {
+  font-size: var(--text-lg);
+  line-height: 1.75rem;
+}
+
+.my-date {
+  overflow: hidden;
+  border-radius: 1rem;
+  background-color: var(--card);
+  box-shadow:
+    0 0 0 1px var(--border),
+    var(--shadow-sm);
+}
+
+.my-date-photo {
+  position: relative;
+}
+
+.my-date-photo .place-photo {
+  height: 18.75rem;
+}
+
+.my-date-photo .place-photo:not(:has(img)) {
+  height: 8rem;
+}
+
+.my-date-photo .open-badge {
+  inset-inline: 1.25rem auto;
+  inset-block-start: 1.25rem;
+}
+
+.my-date-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.5rem;
+}
+
+.my-date-body h2 {
+  font-size: var(--text-xl);
+  line-height: 1.75rem;
+  letter-spacing: -0.0125em;
+}
+
+.my-date-body h2 + p,
+.my-date-body .row + p {
+  margin-block-start: 0.25rem;
+}
+
+.my-date-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem 1.5rem;
+}
+
+.my-date-facts > li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.my-date-facts svg {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0.5625rem;
+  border-radius: 0.5rem;
+  background-color: var(--brand-soft);
+  color: var(--brand-soft-foreground);
+}
+
+.my-date-facts strong {
+  font-weight: 600;
+}
+
+.my-dates {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background-color: var(--card);
+}
+
+.my-dates > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 4rem;
+  padding: 0.6875rem 0.9375rem;
+}
+
+.my-dates .place-photo {
+  width: 3rem;
+  height: 2.5rem;
+  border-radius: 0.375rem;
+}
+
+.my-dates .row-link {
+  font-weight: 500;
+}
+
+.my-dates > li:has([aria-current]) {
+  background-color: color-mix(in oklab, var(--brand-soft) 60%, transparent);
+  box-shadow: inset 2px 0 var(--primary);
+}
+
+.my-dates > li:has(.row-link:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.my-dates > li[data-over] .place-photo {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+@media (max-width: 63.99rem) {
+  .my-booking[data-many] {
+    grid-template-areas: "title" "main" "side" "files";
+    grid-template-columns: minmax(0, 48rem);
+    grid-template-rows: none;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .site-main:has(> .my-booking) {
+    padding: 1.25rem 1rem 2rem;
+  }
+
+  .my-booking {
+    gap: 1.25rem;
+  }
+
+  .my-booking > .site-title h1 {
+    font-size: 1.375rem;
+    line-height: 1.75rem;
+    letter-spacing: -0.02em;
+  }
+
+  .my-date-photo .place-photo {
+    height: 11rem;
+  }
+
+  .my-date-photo .open-badge {
+    inset-inline-start: 0.75rem;
+    inset-block-start: 0.75rem;
+  }
+
+  .my-date-body {
+    padding: 1rem;
+  }
+
+  .my-date-body h2 {
+    font-size: var(--text-lg);
+    line-height: 1.5rem;
+  }
+}

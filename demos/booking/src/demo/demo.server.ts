@@ -1,14 +1,20 @@
 import { schedulingSubjectTypes } from "@better-apps/scheduling"
-import { demoSeed, domain, member, organization, user } from "@schema"
+import { attachmentFile, demoSeed, domain, location, member, organization, shortLink, user } from "@schema"
 import type { Actor } from "better-apps"
-import { db, eq, inArray } from "void/db"
+import { subMilliseconds } from "date-fns"
+import { delay } from "es-toolkit"
+import { waitUntil } from "void"
+import { and, db, eq, inArray, isNull, lt, or } from "void/db"
 import { env } from "void/env"
+import type { AttachmentTypes } from "../appTypes"
 import { handoutsType } from "../files/handoutsType"
+import { locationType, roomType } from "../locations/photoTypes"
 import { app, hasLocalDomains, restoreLocalDomains } from "../server/app.server"
 import { auth } from "../server/auth.server"
 import { optimizeDatabase } from "../server/optimizeDatabase.server"
 import { demoPassword, demoPeople } from "./demoPeople"
 import { samplePdf } from "./samplePdf"
+import { samplePhoto, type PhotoName } from "./samplePhotos"
 import { addSampleSchedule } from "./sampleSchedule.server"
 import * as sample from "./sampleStudio"
 
@@ -18,41 +24,79 @@ export const isDemo = import.meta.env.DEV || env.BOOKING_DEMO
 /** Another organization, with nothing in it yet. */
 const other = { name: "Globex", slug: "globex" }
 
-let ready: Promise<void> | undefined
+/** How often whatever adds the studio says that it still does, and how long after the last time it's gone. */
+const [beat, silence] = [1000, 15_000]
 
-/** Adds the sample studio to an empty database, once. Requests wait for it, so nobody sees half of it. */
-export function demoReady(): Promise<void> {
-  ready ??= prepare().catch((error: unknown) => {
-    console.error("The sample studio couldn’t be added", error)
-    ready = undefined
-    throw error
-  })
-  return ready
-}
+let isReady = false
 
-async function prepare(): Promise<void> {
-  if (isDemo) {
-    const [started] = await db
-      .insert(demoSeed)
-      .values({ id: "studio", startedAt: new Date() })
-      .onConflictDoNothing()
-      .returning()
-    if (started) {
-      try {
-        await addSampleStudio()
-        await optimizeDatabase()
-        await db.update(demoSeed).set({ finishedAt: new Date() }).where(eq(demoSeed.id, "studio"))
-      } catch (error) {
-        await clearSamples()
-        throw error
-      }
+/**
+ * Waits until the sample studio is in the database, so nobody sees half of it. Whoever comes first adds it.
+ *
+ * Each request looks in the database for itself, and none waits for another one's promise. Cloudflare can end what a
+ * request does once its visitor leaves, and then that promise never settles.
+ */
+export async function demoReady(): Promise<void> {
+  while (!isReady) {
+    if (!isDemo || (await hasStudio())) {
+      const organizations = await db.select({ id: organization.id }).from(organization)
+      await restoreLocalDomains(organizations.map(({ id }) => id))
+      isReady = true
+    } else {
+      await delay(250)
     }
   }
-  const organizations = await db.select({ id: organization.id }).from(organization)
-  await restoreLocalDomains(organizations.map(({ id }) => id))
 }
 
-/** Takes out what a failed start added, so the next request starts over. */
+/** Whether the studio is there. Adds it, unless something else is doing that. */
+async function hasStudio(): Promise<boolean> {
+  const now = new Date()
+  const goneBefore = subMilliseconds(now, silence)
+  const [seed] = await db.select().from(demoSeed)
+  if (seed?.finishedAt) {
+    return true
+  }
+  const [claimed] = await db
+    .insert(demoSeed)
+    .values({ id: "studio", startedAt: now, aliveAt: now })
+    .onConflictDoUpdate({
+      target: demoSeed.id,
+      set: { startedAt: now, aliveAt: now },
+      setWhere: and(isNull(demoSeed.finishedAt), or(isNull(demoSeed.aliveAt), lt(demoSeed.aliveAt, goneBefore)))
+    })
+    .returning()
+  if (!claimed) {
+    return false
+  }
+  const adding = addStudio({ isHalfThere: seed !== undefined })
+  // Goes on when this visitor leaves. What goes wrong is told to whoever waits below.
+  waitUntil(adding.catch(() => undefined))
+  await adding
+  return true
+}
+
+async function addStudio({ isHalfThere }: { isHalfThere: boolean }): Promise<void> {
+  const beating = setInterval(async () => {
+    await db.update(demoSeed).set({ aliveAt: new Date() }).where(eq(demoSeed.id, "studio"))
+  }, beat)
+  try {
+    if (isHalfThere) {
+      await clearSamples()
+    }
+    await addSampleStudio()
+    await optimizeDatabase()
+    await db.update(demoSeed).set({ finishedAt: new Date() }).where(eq(demoSeed.id, "studio"))
+  } catch (error) {
+    console.error("The sample studio couldn’t be added", error)
+    await clearSamples()
+    // The next request starts over.
+    await db.delete(demoSeed)
+    throw error
+  } finally {
+    clearInterval(beating)
+  }
+}
+
+/** Takes out what was added by a start that didn't finish. */
 async function clearSamples(): Promise<void> {
   const slugs = [sample.studio.slug, other.slug]
   const emails = [...sample.hosts, ...demoPeople].map(({ email }) => email)
@@ -62,12 +106,14 @@ async function clearSamples(): Promise<void> {
     while (!isDone) {
       isDone = (await app.api.scheduling.removeOrganization({ orgId: id })).done
     }
+    await db.batch([
+      db.delete(shortLink).where(eq(shortLink.orgId, id)),
+      db.delete(attachmentFile).where(eq(attachmentFile.orgId, id)),
+      db.delete(location).where(eq(location.orgId, id)),
+      db.delete(organization).where(eq(organization.id, id))
+    ])
   }
-  await db.batch([
-    db.delete(organization).where(inArray(organization.slug, slugs)),
-    db.delete(user).where(inArray(user.email, emails)),
-    db.delete(demoSeed)
-  ])
+  await db.delete(user).where(inArray(user.email, emails))
 }
 
 async function addPerson(name: string, email: string): Promise<string> {
@@ -115,10 +161,25 @@ async function addSampleStudio(): Promise<void> {
   await addLinks(ids, actorOf("ada"))
 
   const guitar = ids.get("beginner-guitar")!
-  await addFile(actorOf("ada"), schedulingSubjectTypes.booking, ids.get("weekly")!, "Scales in C and G.pdf", 120)
-  await addFile(actorOf("grace"), handoutsType, guitar, "Chord sheet, week 1.pdf", 84)
-  await addFile(actorOf("grace"), handoutsType, guitar, "Tuning your guitar.pdf", 210)
+  const grace = actorOf("grace")
+  await addFile(actorOf("ada"), schedulingSubjectTypes.booking, ids.get("weekly")!, pdf("Scales in C and G", 120))
+  await addFile(grace, handoutsType, guitar, pdf("Chord sheet, week 1", 84))
+  await addFile(grace, handoutsType, guitar, pdf("Tuning your guitar", 210))
+  const addPhoto = async (type: typeof locationType | typeof roomType, name: PhotoName) =>
+    addFile(grace, type, ids.get(name)!, await samplePhoto(name))
+  for (const { id, rooms } of sample.locations) {
+    await addPhoto(locationType, id)
+    for (const each of rooms) {
+      await addPhoto(roomType, each.id)
+    }
+  }
 }
+
+const pdf = (name: string, kilobytes: number) => ({
+  name: `${name}.pdf`,
+  contentType: "application/pdf",
+  body: samplePdf(name, kilobytes * 1024)
+})
 
 async function addDomains(orgId: string): Promise<void> {
   const { domains } = app.api
@@ -166,17 +227,15 @@ async function addLinks(ids: ReadonlyMap<string, string>, actor: Actor): Promise
   }
 }
 
-/** Uploads a small PDF the way a browser would. */
+/** Uploads a file the way a browser would. */
 async function addFile(
   actor: Actor,
-  subjectType: typeof schedulingSubjectTypes.booking | typeof handoutsType,
+  subjectType: AttachmentTypes["subjectType"],
   subjectId: string,
-  name: string,
-  kilobytes: number
+  { name, contentType, body }: { name: string; contentType: string; body: Uint8Array<ArrayBuffer> }
 ): Promise<void> {
-  const body = samplePdf(name.replace(/\.pdf$/, ""), kilobytes * 1024)
   const { file, upload } = await app.api.attachments.createUpload(
-    { name, contentType: "application/pdf", size: body.length, subjectType, subjectId },
+    { name, contentType, size: body.length, subjectType, subjectId },
     { actor }
   )
   const url = new URL(upload.url, env.VITE_BOOKING_URL)

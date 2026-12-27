@@ -5,6 +5,7 @@ import { demoPassword, demoPeople } from "../demo/demoPeople"
 import { api } from "../server/app.server"
 import { auth } from "../server/auth.server"
 import { bookingSite } from "../server/records.server"
+import { isManager } from "../server/schedulingRules"
 
 /** Reads who's signed in and what's theirs, or `null` for a visitor or a guest without an account. */
 export const getViewer = createServerFn({ method: "GET" }).handler(async () => {
@@ -14,10 +15,12 @@ export const getViewer = createServerFn({ method: "GET" }).handler(async () => {
     return null
   }
   const { id, name, email } = session.user
-  const [organizations, organization, { schedules }] = await Promise.all([
+  const isInOrganization = Boolean(session.session.activeOrganizationId)
+  const [organizations, organization, { schedules }, { locations }] = await Promise.all([
     auth.api.listOrganizations({ headers }),
-    session.session.activeOrganizationId ? auth.api.getFullOrganization({ headers }) : null,
-    api.scheduling.listSchedules()
+    isInOrganization ? auth.api.getFullOrganization({ headers }) : null,
+    api.scheduling.listSchedules(),
+    isInOrganization ? api.locations.list() : { locations: [] }
   ])
   const people = organization?.members.map(({ userId, role, user }) => ({ ...user, id: userId, role })) ?? []
   return {
@@ -34,6 +37,10 @@ export const getViewer = createServerFn({ method: "GET" }).handler(async () => {
     },
     organizations: organizations.map((each) => ({ id: each.id, name: each.name, slug: each.slug })),
     people,
+    /** Whether they run the organization, so they can change its locations and everyone's hours. */
+    isManager: isManager({ roles: people.find((person) => person.id === id)?.role.split(",") ?? [] }),
+    /** Where the organization teaches, with each place's hours and rooms. */
+    locations,
     /** The time zone of their hours, or `null` before they have any. */
     timeZone: schedules.find(({ isDefault }) => isDefault)?.timeZone ?? null
   }

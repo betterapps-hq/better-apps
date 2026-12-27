@@ -18,8 +18,8 @@ export function DateChoice({ value, children, about, isDisabled }: DateChoicePro
     <li className="date-choice" data-disabled={isDisabled || undefined}>
       <RadioGroupItem id={id} value={value} disabled={isDisabled} />
       <label htmlFor={id}>
-        {children}
-        <span className="muted push">{about}</span>
+        <span className="date-choice-words">{children}</span>
+        <span className="date-choice-about muted">{about}</span>
       </label>
     </li>
   )

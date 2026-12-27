@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
+import { fillStudio } from "../../test/samples"
 
 const meta = {
   title: "Pages/Event type",
@@ -53,4 +54,8 @@ export const NeedsAName: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Create event type" }))
     await expect(await canvas.findByRole("heading", { level: 1, name: "Singing lesson" })).toBeVisible()
   }
+}
+
+export const InOneOfTheRooms: Story = {
+  args: { open: async (studio) => `/event-types/${(await fillStudio(studio))("piano-lesson")}` }
 }

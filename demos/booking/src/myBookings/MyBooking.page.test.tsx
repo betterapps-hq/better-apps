@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
-import { choose, click, openPage, press, rowsOf } from "../../test/page"
+import { choose, click, follow, myDates, openDate, openPage, press } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { at, guestCalled, openStudio, signUp } from "../../test/studio"
 import { refuse } from "../../test/visit"
@@ -29,7 +29,7 @@ describe("a guest's booking page", () => {
     await press("11:15 AM")
     await press("Move to Mon, Jan 11, 11:15 AM")
 
-    await waitFor(async () => expect((await rowsOf("Your dates"))[0]?.[1]).toBe("11:15 AM to 12:00 PM"))
+    await waitFor(async () => expect(await openDate()).toBe("Monday, January 11, 11:15 AM to 12:00 PM"))
     // They moved it themselves, so there's nothing to tell them.
     expect(await studio.readEmails()).toEqual([])
   })
@@ -45,7 +45,7 @@ describe("a guest's booking page", () => {
 
     await press("Cancel Mon, Jan 11")
     await press("Cancel booking")
-    await waitFor(async () => expect((await rowsOf("Your dates"))[0]?.[2]).toBe("Cancelled"))
+    await waitFor(async () => expect(await myDates()).toEqual([["Monday, January 11", "Cancelled"]]))
     expect(await statusOf()).toBe("cancelled")
   })
 
@@ -58,11 +58,12 @@ describe("a guest's booking page", () => {
     )
     await openPage(studio, `/book/hollis-street/bookings/${booking.id}`, "robin")
 
+    await follow("Mon, Jan 18")
     await press("Cancel Mon, Jan 18")
     await press("Cancel booking")
 
     await waitFor(async () =>
-      expect((await rowsOf("Your dates")).map(([day, , status]) => [day, status])).toEqual([
+      expect(await myDates()).toEqual([
         ["Mon, Jan 11", "Booked"],
         ["Mon, Jan 18", "Cancelled"],
         ["Mon, Jan 25", "Booked"]
@@ -87,9 +88,7 @@ describe("a guest's booking page", () => {
     expect(await screen.findByText("Ada would like to move Mon, Jan 11")).toBeTruthy()
     await press("Move to Tue, Jan 12, 2:15 PM")
 
-    await waitFor(async () =>
-      expect((await rowsOf("Your dates"))[0]?.slice(0, 2)).toEqual(["Tue, Jan 12", "2:15 to 3:00 PM"])
-    )
+    await waitFor(async () => expect(await openDate()).toBe("Tuesday, January 12, 2:15 to 3:00 PM"))
   })
 
   it("takes a seat that opened up, and the class’s files come with it", async () => {
@@ -109,7 +108,7 @@ describe("a guest's booking page", () => {
     expect(screen.queryByText("Chords.pdf")).toBeNull()
     await press("Take the seat")
 
-    await waitFor(async () => expect((await rowsOf("Your dates"))[0]?.[2]).toBe("Booked"))
+    await waitFor(async () => expect(await myDates()).toEqual([["Tuesday, January 12", "Booked"]]))
     expect(await screen.findByText("Chords.pdf")).toBeTruthy()
   })
 
@@ -121,9 +120,6 @@ describe("a guest's booking page", () => {
   })
 })
 
-/** Each of a guest's dates with its status. */
-const statuses = async () => (await rowsOf("Your dates")).map(([day, , status]) => [day, status])
-
 describe("a guest’s weekly lesson", () => {
   async function withWeeks(recurrenceCount: number) {
     const studio = await openStudio()
@@ -132,17 +128,17 @@ describe("a guest’s weekly lesson", () => {
     return { studio, address: `/book/hollis-street/bookings/${booking.id}` }
   }
 
-  it("folds away the weeks that are over, but for the last", async () => {
+  it("folds away the weeks that are over", async () => {
     const { studio, address } = await withWeeks(5)
     await studio.goTo("2027-01-26T09:00")
     await openPage(studio, address, "robin")
-    expect(await statuses()).toEqual([
-      ["Mon, Jan 25", "Done"],
+    expect(await myDates()).toEqual([
       ["Mon, Feb 1", "Booked"],
       ["Mon, Feb 8", "Booked"]
     ])
-    await press("Show 2 earlier dates")
-    expect((await statuses()).map(([day]) => day)).toEqual([
+    expect(screen.getByText("2 of 5 dates")).toBeTruthy()
+    await press("Show all")
+    expect((await myDates()).map(([day]) => day)).toEqual([
       "Mon, Jan 11",
       "Mon, Jan 18",
       "Mon, Jan 25",
@@ -158,8 +154,9 @@ describe("a guest’s weekly lesson", () => {
     await press("Cancel every date that’s left")
     expect((await screen.findByRole("alertdialog")).textContent).toContain("Cancel every date that’s left?")
     await press("Cancel booking")
+    await press("Show all")
     await waitFor(async () =>
-      expect(await statuses()).toEqual([
+      expect(await myDates()).toEqual([
         ["Mon, Jan 11", "Done"],
         ["Mon, Jan 18", "Cancelled"],
         ["Mon, Jan 25", "Cancelled"]
@@ -175,9 +172,9 @@ describe("what a host asks of a guest", () => {
     await studio.scheduling.requestReschedule({ bookingId, eventId, answer: "maybe" }, studio.as("ada"))
     await openPage(studio, address, null)
     expect(await screen.findByText("It stays where it is until you answer.")).toBeTruthy()
-    expect(await statuses()).toEqual([["Mon, Jan 11", "Ada asked to move"]])
+    expect(await myDates()).toEqual([["Monday, January 11", "Ada asked to move"]])
     await press("Keep Mon, Jan 11")
-    await waitFor(async () => expect(await statuses()).toEqual([["Mon, Jan 11", "Booked"]]))
+    await waitFor(async () => expect(await myDates()).toEqual([["Monday, January 11", "Booked"]]))
     expect(screen.queryByText("Ada would like to move Mon, Jan 11")).toBeNull()
   })
 
@@ -193,7 +190,7 @@ describe("what a host asks of a guest", () => {
     await press(/January 13/)
     await press("9:00 AM")
     await press("Move to Wed, Jan 13, 9:00 AM")
-    await waitFor(async () => expect(await statuses()).toEqual([["Wed, Jan 13", "Booked"]]))
+    await waitFor(async () => expect(await myDates()).toEqual([["Wednesday, January 13", "Booked"]]))
   })
 
   it("says why a time can’t be moved to, and leaves the dialog open", async () => {
@@ -207,7 +204,7 @@ describe("what a host asks of a guest", () => {
     const dialog = screen.getByRole("dialog", { name: "Move Monday, January 11" })
     expect((await within(dialog).findByRole("alert")).textContent).toBe("The calendar is down.")
     await click(within(dialog).getAllByRole("button", { name: "Close" })[0]!)
-    await waitFor(async () => expect((await rowsOf("Your dates"))[0]?.[1]).toBe("9:45 to 10:30 AM"))
+    await waitFor(async () => expect(await openDate()).toBe("Monday, January 11, 9:45 to 10:30 AM"))
   })
 
   it("shows a request that the host said no to", async () => {
@@ -219,7 +216,7 @@ describe("what a host asks of a guest", () => {
       studio.as("ada")
     )
     await openPage(studio, `/book/hollis-street/bookings/${booking.id}`, "robin")
-    expect(await statuses()).toEqual([["Mon, Jan 11", "Declined"]])
+    expect(await myDates()).toEqual([["Monday, January 11", "Declined"]])
   })
 })
 
@@ -254,7 +251,7 @@ describe("a guest’s class", () => {
     expect(screen.getByRole("button", { name: "Pick a date first" })).toHaveProperty("disabled", true)
     await choose(/Jan 26/)
     await press("Move to Tue, Jan 26, 6:00 PM")
-    await waitFor(async () => expect(await statuses()).toEqual([["Tue, Jan 26", "Booked"]]))
+    await waitFor(async () => expect(await myDates()).toEqual([["Tuesday, January 26", "Booked"]]))
   })
 
   it("isn’t offered the date it’s on, also not to someone who opens the link in their email", async () => {
@@ -281,11 +278,12 @@ describe("a guest’s class", () => {
       const { attendees } = await studio.scheduling.listAttendees({ eventId: dates[1]! }, studio.as("grace"))
       return attendees[0]?.answer
     }
-    await press("Can’t make it on Tue, Jan 19")
-    await waitFor(async () => expect((await statuses())[1]).toEqual(["Tue, Jan 19", "You can’t make it"]))
+    await follow("Tue, Jan 19")
+    await press("I can’t make this one")
+    await waitFor(async () => expect((await myDates())[1]).toEqual(["Tue, Jan 19", "You can’t make it"]))
     expect(await answerFor()).toBe("no")
-    await press("I can make it on Tue, Jan 19")
-    await waitFor(async () => expect((await statuses())[1]).toEqual(["Tue, Jan 19", "Booked"]))
+    await press("I can make it after all")
+    await waitFor(async () => expect((await myDates())[1]).toEqual(["Tue, Jan 19", "Booked"]))
     expect(await answerFor()).toBe("yes")
   })
 
@@ -294,28 +292,26 @@ describe("a guest’s class", () => {
     await openPage(studio, await robin(), "robin")
     await press("Leave the class")
     await press("Cancel booking")
-    await waitFor(async () =>
-      expect((await statuses()).map(([, status]) => status)).toEqual(Array(4).fill("Cancelled"))
-    )
+    await waitFor(async () => expect((await myDates()).map(([, status]) => status)).toEqual(Array(4).fill("Cancelled")))
   })
 
   it("lets someone leave its waitlist, for all of it or for a date", async () => {
     const { studio, seriesId, robin } = await withClass({ bookedAsWhole: true, capacity: 1 })
     await studio.scheduling.book({ seriesId, ...guestCalled("Kofi Mensah") }, studio.as(null))
     await openPage(studio, await robin(), "robin")
-    expect((await statuses())[0]).toEqual(["Tue, Jan 12", expect.stringMatching(/waitlist/i)])
+    expect((await myDates())[0]).toEqual(["Tue, Jan 12", expect.stringMatching(/waitlist/i)])
     await press("Leave the waitlist")
     expect((await screen.findByRole("alertdialog")).textContent).toContain("You lose your place in line.")
     await press("Leave waitlist")
-    await waitFor(async () => expect((await statuses())[0]).toEqual(["Tue, Jan 12", "Cancelled"]))
+    await waitFor(async () => expect((await myDates())[0]).toEqual(["Tue, Jan 12", "Cancelled"]))
 
     const byDate = await withClass({ capacity: 1 })
     await signUp(byDate.studio, byDate.dates[0]!, "Kofi Mensah")
     await openPage(byDate.studio, await byDate.robin(), "robin")
-    expect(await statuses()).toEqual([["Tue, Jan 12", "Waitlist, number 1"]])
+    expect(await myDates()).toEqual([["Tuesday, January 12", "Waitlist, number 1"]])
     await press("Leave the waitlist for Tue, Jan 12")
     await press("Leave waitlist")
-    await waitFor(async () => expect(await statuses()).toEqual([["Tue, Jan 12", "Cancelled"]]))
+    await waitFor(async () => expect(await myDates()).toEqual([["Tuesday, January 12", "Cancelled"]]))
   })
 
   it("takes a held seat for every date of the whole class", async () => {
@@ -327,7 +323,7 @@ describe("a guest’s class", () => {
     // One seat is held, so it’s asked about once.
     expect(await screen.findAllByText("A seat is yours if you want it: Beginner guitar")).toHaveLength(1)
     await press("Take the seat")
-    await waitFor(async () => expect((await statuses()).map(([, status]) => status)).toEqual(Array(4).fill("Booked")))
+    await waitFor(async () => expect((await myDates()).map(([, status]) => status)).toEqual(Array(4).fill("Booked")))
   })
 
   it("gives a held seat to the next person when someone doesn’t want it", async () => {

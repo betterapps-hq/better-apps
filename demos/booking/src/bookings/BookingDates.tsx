@@ -1,8 +1,10 @@
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@buildkitgg/shadcn"
-import { CalendarClockIcon, CalendarXIcon, EllipsisIcon } from "lucide-react"
+import { isEqual } from "es-toolkit"
+import { CalendarClockIcon, CalendarXIcon, DoorOpenIcon, EllipsisIcon } from "lucide-react"
 import { StatusBadge } from "../components/StatusBadge"
 import { formatDateOf } from "../lib/dates"
 import type { BookingEntry, BookingEvent } from "../lib/scheduling"
+import { useLocations } from "../locations/useLocations"
 import { bookingStatus } from "./bookingStatus"
 
 interface BookingDatesProps {
@@ -12,11 +14,15 @@ interface BookingDatesProps {
   /** What the person looking can do with the booking. */
   viewer: BookingEntry["viewer"]
   onMove: (event: BookingEvent) => void
+  onChangeRoom: (event: BookingEvent) => void
   onCancel: (event: BookingEvent) => void
 }
 
 /** Every date in a booking, with how it went or what's up with it. */
-export function BookingDates({ events, now, timeZone, viewer, onMove, onCancel }: BookingDatesProps) {
+export function BookingDates({ events, now, timeZone, viewer, onMove, onChangeRoom, onCancel }: BookingDatesProps) {
+  const { rooms, roomOf } = useLocations()
+  // The sheet says where they are when that's the same for all of them.
+  const isSameRoom = events.every(({ resourceIds }) => isEqual(resourceIds, events[0]!.resourceIds))
   return (
     <ul className="booking-dates lined" aria-label="Dates">
       {events.map((event) => {
@@ -29,7 +35,10 @@ export function BookingDates({ events, now, timeZone, viewer, onMove, onCancel }
         const canChange = !viewer.canDecide && (canAsk || event.canCancel)
         return (
           <li key={event.id} data-off={event.status === "cancelled" || event.status === "declined" || undefined}>
-            <span className="grow">{day}</span>
+            <span className="grow">
+              {day}
+              {!isSameRoom && <span className="muted">, {roomOf(event)?.name ?? event.location ?? "no room yet"}</span>}
+            </span>
             <StatusBadge tone={tone}>{label}</StatusBadge>
             {canChange ? (
               <DropdownMenu>
@@ -41,6 +50,12 @@ export function BookingDates({ events, now, timeZone, viewer, onMove, onCancel }
                     <DropdownMenuItem onClick={() => onMove(event)}>
                       <CalendarClockIcon />
                       Ask to move
+                    </DropdownMenuItem>
+                  )}
+                  {canAsk && events.length > 1 && rooms.length > 0 && (
+                    <DropdownMenuItem onClick={() => onChangeRoom(event)}>
+                      <DoorOpenIcon />
+                      Change room
                     </DropdownMenuItem>
                   )}
                   {event.canCancel && (

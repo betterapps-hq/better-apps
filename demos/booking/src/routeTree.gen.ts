@@ -23,6 +23,9 @@ import { Route as HostClassesNewRouteImport } from "./routes/_host/classes.new"
 import { Route as HostEventTypesIndexRouteImport } from "./routes/_host/event-types.index"
 import { Route as HostEventTypesIdRouteImport } from "./routes/_host/event-types.$id"
 import { Route as HostEventTypesNewRouteImport } from "./routes/_host/event-types.new"
+import { Route as HostLocationsIndexRouteImport } from "./routes/_host/locations.index"
+import { Route as HostLocationsIdRouteImport } from "./routes/_host/locations.$id"
+import { Route as HostLocationsNewRouteImport } from "./routes/_host/locations.new"
 import { Route as ApiAppsSplatRouteImport } from "./routes/api/apps/$"
 import { Route as ApiAuthSplatRouteImport } from "./routes/api/auth/$"
 import { Route as BookOrgIndexRouteImport } from "./routes/book/$org.index"
@@ -102,6 +105,21 @@ const HostEventTypesNewRoute = HostEventTypesNewRouteImport.update({
   path: "/event-types/new",
   getParentRoute: () => HostRoute,
 } as any)
+const HostLocationsIndexRoute = HostLocationsIndexRouteImport.update({
+  id: "/locations/",
+  path: "/locations/",
+  getParentRoute: () => HostRoute,
+} as any)
+const HostLocationsIdRoute = HostLocationsIdRouteImport.update({
+  id: "/locations/$id",
+  path: "/locations/$id",
+  getParentRoute: () => HostRoute,
+} as any)
+const HostLocationsNewRoute = HostLocationsNewRouteImport.update({
+  id: "/locations/new",
+  path: "/locations/new",
+  getParentRoute: () => HostRoute,
+} as any)
 const ApiAppsSplatRoute = ApiAppsSplatRouteImport.update({
   id: "/api/apps/$",
   path: "/api/apps/$",
@@ -162,10 +180,13 @@ export interface FileRoutesByFullPath {
   "/classes/new": typeof HostClassesNewRoute
   "/event-types/$id": typeof HostEventTypesIdRoute
   "/event-types/new": typeof HostEventTypesNewRoute
+  "/locations/$id": typeof HostLocationsIdRoute
+  "/locations/new": typeof HostLocationsNewRoute
   "/api/apps/$": typeof ApiAppsSplatRoute
   "/api/auth/$": typeof ApiAuthSplatRoute
   "/book/$org/$slug": typeof BookOrgSlugRoute
   "/event-types/": typeof HostEventTypesIndexRoute
+  "/locations/": typeof HostLocationsIndexRoute
   "/book/$org/": typeof BookOrgIndexRoute
   "/classes/$id/edit": typeof HostClassesIdEditRoute
   "/book/$org/bookings/$id": typeof BookOrgBookingsIdRoute
@@ -185,10 +206,13 @@ export interface FileRoutesByTo {
   "/classes/new": typeof HostClassesNewRoute
   "/event-types/$id": typeof HostEventTypesIdRoute
   "/event-types/new": typeof HostEventTypesNewRoute
+  "/locations/$id": typeof HostLocationsIdRoute
+  "/locations/new": typeof HostLocationsNewRoute
   "/api/apps/$": typeof ApiAppsSplatRoute
   "/api/auth/$": typeof ApiAuthSplatRoute
   "/book/$org/$slug": typeof BookOrgSlugRoute
   "/event-types": typeof HostEventTypesIndexRoute
+  "/locations": typeof HostLocationsIndexRoute
   "/book/$org": typeof BookOrgIndexRoute
   "/classes/$id/edit": typeof HostClassesIdEditRoute
   "/book/$org/bookings/$id": typeof BookOrgBookingsIdRoute
@@ -211,10 +235,13 @@ export interface FileRoutesById {
   "/_host/classes/new": typeof HostClassesNewRoute
   "/_host/event-types/$id": typeof HostEventTypesIdRoute
   "/_host/event-types/new": typeof HostEventTypesNewRoute
+  "/_host/locations/$id": typeof HostLocationsIdRoute
+  "/_host/locations/new": typeof HostLocationsNewRoute
   "/api/apps/$": typeof ApiAppsSplatRoute
   "/api/auth/$": typeof ApiAuthSplatRoute
   "/book/$org/$slug": typeof BookOrgSlugRoute
   "/_host/event-types/": typeof HostEventTypesIndexRoute
+  "/_host/locations/": typeof HostLocationsIndexRoute
   "/book/$org/": typeof BookOrgIndexRoute
   "/_host/classes/$id/edit": typeof HostClassesIdEditRoute
   "/book/$org/bookings/$id": typeof BookOrgBookingsIdRoute
@@ -237,10 +264,13 @@ export interface FileRouteTypes {
     | "/classes/new"
     | "/event-types/$id"
     | "/event-types/new"
+    | "/locations/$id"
+    | "/locations/new"
     | "/api/apps/$"
     | "/api/auth/$"
     | "/book/$org/$slug"
     | "/event-types/"
+    | "/locations/"
     | "/book/$org/"
     | "/classes/$id/edit"
     | "/book/$org/bookings/$id"
@@ -260,10 +290,13 @@ export interface FileRouteTypes {
     | "/classes/new"
     | "/event-types/$id"
     | "/event-types/new"
+    | "/locations/$id"
+    | "/locations/new"
     | "/api/apps/$"
     | "/api/auth/$"
     | "/book/$org/$slug"
     | "/event-types"
+    | "/locations"
     | "/book/$org"
     | "/classes/$id/edit"
     | "/book/$org/bookings/$id"
@@ -285,10 +318,13 @@ export interface FileRouteTypes {
     | "/_host/classes/new"
     | "/_host/event-types/$id"
     | "/_host/event-types/new"
+    | "/_host/locations/$id"
+    | "/_host/locations/new"
     | "/api/apps/$"
     | "/api/auth/$"
     | "/book/$org/$slug"
     | "/_host/event-types/"
+    | "/_host/locations/"
     | "/book/$org/"
     | "/_host/classes/$id/edit"
     | "/book/$org/bookings/$id"
@@ -407,6 +443,27 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof HostEventTypesNewRouteImport
       parentRoute: typeof HostRoute
     }
+    "/_host/locations/": {
+      id: "/_host/locations/"
+      path: "/locations"
+      fullPath: "/locations/"
+      preLoaderRoute: typeof HostLocationsIndexRouteImport
+      parentRoute: typeof HostRoute
+    }
+    "/_host/locations/$id": {
+      id: "/_host/locations/$id"
+      path: "/locations/$id"
+      fullPath: "/locations/$id"
+      preLoaderRoute: typeof HostLocationsIdRouteImport
+      parentRoute: typeof HostRoute
+    }
+    "/_host/locations/new": {
+      id: "/_host/locations/new"
+      path: "/locations/new"
+      fullPath: "/locations/new"
+      preLoaderRoute: typeof HostLocationsNewRouteImport
+      parentRoute: typeof HostRoute
+    }
     "/api/apps/$": {
       id: "/api/apps/$"
       path: "/api/apps/$"
@@ -482,7 +539,10 @@ interface HostRouteChildren {
   HostClassesNewRoute: typeof HostClassesNewRoute
   HostEventTypesIdRoute: typeof HostEventTypesIdRoute
   HostEventTypesNewRoute: typeof HostEventTypesNewRoute
+  HostLocationsIdRoute: typeof HostLocationsIdRoute
+  HostLocationsNewRoute: typeof HostLocationsNewRoute
   HostEventTypesIndexRoute: typeof HostEventTypesIndexRoute
+  HostLocationsIndexRoute: typeof HostLocationsIndexRoute
   HostClassesIdEditRoute: typeof HostClassesIdEditRoute
   HostClassesIdIndexRoute: typeof HostClassesIdIndexRoute
   HostClassesIdCheckInDateIdRoute: typeof HostClassesIdCheckInDateIdRoute
@@ -497,7 +557,10 @@ const HostRouteChildren: HostRouteChildren = {
   HostClassesNewRoute: HostClassesNewRoute,
   HostEventTypesIdRoute: HostEventTypesIdRoute,
   HostEventTypesNewRoute: HostEventTypesNewRoute,
+  HostLocationsIdRoute: HostLocationsIdRoute,
+  HostLocationsNewRoute: HostLocationsNewRoute,
   HostEventTypesIndexRoute: HostEventTypesIndexRoute,
+  HostLocationsIndexRoute: HostLocationsIndexRoute,
   HostClassesIdEditRoute: HostClassesIdEditRoute,
   HostClassesIdIndexRoute: HostClassesIdIndexRoute,
   HostClassesIdCheckInDateIdRoute: HostClassesIdCheckInDateIdRoute,

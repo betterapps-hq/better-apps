@@ -1,7 +1,6 @@
-import { TZDate } from "@date-fns/tz"
-import { startOfMonth } from "date-fns"
+import { addMonths, startOfMonth } from "date-fns"
 import { useState } from "react"
-import { inZone, isoDate } from "../lib/dates"
+import { inZone, isoDate, midnightOf } from "../lib/dates"
 import { useAvailability } from "../lib/scheduling"
 
 interface TimesOptions {
@@ -23,8 +22,7 @@ export function useTimes({ eventType, timeZone, picked, near = picked, ...moving
   const [pickedDay, setPickedDay] = useState<string | null>(null)
   const [startTime, setStartTime] = useState(picked ?? null)
   // The calendar has a month's days, and this is when they start and end where the times are shown.
-  const startOf = (monthsLater: number) =>
-    new Date(new TZDate(month.getFullYear(), month.getMonth() + monthsLater, 1, timeZone).getTime()).toISOString()
+  const startOf = (monthsLater: number) => midnightOf(addMonths(month, monthsLater), timeZone).toISOString()
   const availability = useAvailability(
     eventType && {
       ...moving,

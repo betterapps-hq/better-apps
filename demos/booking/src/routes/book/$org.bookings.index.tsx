@@ -8,10 +8,12 @@ import { StatusBadge } from "../../components/StatusBadge"
 import { formatLongDate, formatTimes } from "../../lib/dates"
 import { useBookings } from "../../lib/scheduling"
 import { useNow } from "../../lib/useNow"
+import { roomAt } from "../../locations/roomNames"
 import { myStatus } from "../../myBookings/myStatus"
 import { authClient } from "../../session/authClient"
 import { pageTitle } from "../../site/pageTitle"
 import { SiteTitle } from "../../site/SiteTitle"
+import { useSitePlaces } from "../../site/useSitePlaces"
 import { useGuestTimeZone } from "../../timeZones/useGuestTimeZone"
 
 export const Route = createFileRoute("/book/$org/bookings/")({
@@ -77,6 +79,7 @@ interface MyBookingsProps {
 
 function MyBookings({ title, list, org, empty }: MyBookingsProps) {
   const { bookings, hasMore, loadMore } = list
+  const { roomOf } = useSitePlaces()
   const { timeZone } = useGuestTimeZone()
   const now = useNow()
   const id = useId()
@@ -91,6 +94,7 @@ function MyBookings({ title, list, org, empty }: MyBookingsProps) {
               return null
             }
             const { label, tone } = myStatus(event, now)
+            const room = roomOf(event)
             return (
               <li key={booking.id}>
                 <div className="stack grow">
@@ -103,6 +107,7 @@ function MyBookings({ title, list, org, empty }: MyBookingsProps) {
                     {formatLongDate(event.startTime, timeZone)}, {formatTimes(event.startTime, event.endTime, timeZone)}
                     {others.length > 0 && ", and other dates"}
                   </p>
+                  {room && <p className="muted">In {roomAt(room)}</p>}
                 </div>
                 <StatusBadge tone={tone}>{label}</StatusBadge>
                 <ChevronRightIcon aria-hidden="true" />

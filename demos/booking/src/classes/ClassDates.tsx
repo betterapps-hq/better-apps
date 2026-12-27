@@ -5,12 +5,21 @@ import { DataTable, type Column } from "../components/DataTable"
 import { LoadError } from "../components/LoadError"
 import { formatDateOf } from "../lib/dates"
 import type { Series, useEvents } from "../lib/scheduling"
+import { DateRoom } from "../locations/DateRoom"
+import { useLocations } from "../locations/useLocations"
 import { DateStatus } from "./DateStatus"
 
 const columns: Column[] = [
   { title: "Date", width: 190 },
   { title: "Coming", width: 210 },
   { title: "Status", width: 146, align: "end", isTitleHidden: true }
+]
+
+const columnsWithRooms: Column[] = [
+  { title: "Date", width: 130 },
+  { title: "Room", width: 220 },
+  { title: "Coming", width: 190 },
+  { title: "Status", width: 110, align: "end", isTitleHidden: true }
 ]
 
 type Dates = ReturnType<typeof useEvents>
@@ -52,6 +61,8 @@ interface DatesTableProps {
 }
 
 function DatesTable({ series, dates, now, openId, empty }: DatesTableProps) {
+  const { rooms, roomOf } = useLocations()
+  const hasRooms = rooms.length > 0
   if (dates.state === "error") {
     return <LoadError of={dates} />
   }
@@ -59,8 +70,8 @@ function DatesTable({ series, dates, now, openId, empty }: DatesTableProps) {
     <div className="stack gap-3">
       <DataTable
         label={`Dates of ${series.title}`}
-        columns={columns}
-        rowHeight={48}
+        columns={hasRooms ? columnsWithRooms : columns}
+        rowHeight={hasRooms ? 57 : 48}
         empty={dates.state === "ready" ? empty : "Loading dates"}
         rows={dates.events.map((event) => ({
           id: event.id,
@@ -79,6 +90,7 @@ function DatesTable({ series, dates, now, openId, empty }: DatesTableProps) {
             >
               {formatDateOf(event.startTime, series.startTime, now, series.timeZone)}
             </Link>,
+            ...(hasRooms ? [<DateRoom key="room" room={roomOf(event)} location={event.location} />] : []),
             event.status !== "cancelled" && (
               <span key="seats" className="row">
                 {event.capacity !== null && (

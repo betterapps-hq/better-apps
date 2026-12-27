@@ -11,9 +11,11 @@ import { formatLongDate, formatTime } from "../lib/dates"
 import { describeHosts } from "../lib/hosts"
 import { useAction } from "../lib/useAction"
 import { count } from "../lib/words"
+import { roomAt } from "../locations/roomNames"
 import { startGuestSession } from "../session/guestSession"
 import type { BookableEventType } from "../site/site.functions"
 import { SiteTitle } from "../site/SiteTitle"
+import { useSitePlaces } from "../site/useSitePlaces"
 import { OtherWeeks } from "../times/OtherWeeks"
 import { takenDates } from "../times/takenDates"
 import type { Times } from "../times/useTimes"
@@ -86,12 +88,13 @@ export function GuestDetails({ eventType, times, startTime, occurrences }: Guest
     }
   }
 
+  const room = useSitePlaces().roomOf(eventType)
   const when = `${formatLongDate(startTime, timeZone)} at ${formatTime(startTime, timeZone)}`
   return (
     <div className="guest-details">
       <SiteTitle
         title={title}
-        about={`${when}${occurrences > 1 ? ` and the same time each week, ${occurrences} times` : ""}, with ${describeHosts(hosts, availabilityMethod)}.`}
+        about={`${when}${occurrences > 1 ? ` and the same time each week, ${occurrences} times` : ""}, with ${describeHosts(hosts, availabilityMethod)}.${room ? ` In ${roomAt(room)}.` : ""}`}
       />
       <form.AppForm>
         <form.Form>

@@ -25,6 +25,9 @@ const timeZones = Intl.supportedValuesOf("timeZone")
 /** Such as "America/New York". */
 export const timeZoneName = (timeZone: string) => timeZone.replaceAll("_", " ")
 
+/** The part that people say, such as "New York". */
+export const timeZoneCity = (timeZone: string) => timeZoneName(timeZone).split("/").at(-1)!
+
 /** A time zone to search for by its city. */
 export function TimeZoneField({ label = "Time zone", value, onChange, isDisabled }: TimeZoneFieldProps) {
   const id = useId()

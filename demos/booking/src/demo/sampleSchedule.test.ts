@@ -29,12 +29,24 @@ describe("the sample studio", () => {
     ["the Sunday the clocks go forward", "2027-03-28T00:59:00Z"],
     ["the week they go back", "2026-10-22T12:00:00Z"],
     ["a leap day", "2028-02-29T10:00:00Z"]
-  ])("fills up on %s", async (_name, now) => {
-    const { scheduling, orgId, as, ids, readEmails } = await fill(now)
+  ])("fills up on %s", async (_name, moment) => {
+    const now = new Date(moment)
+    const { app, scheduling, orgId, as, ids, readEmails } = await fill(moment)
     const { bookings } = await scheduling.listBookings({ hasEventType: true, from: new Date(0), limit: 100 }, as("ada"))
     expect(bookings).toHaveLength(sample.bookings.length + 1)
     const { series } = await scheduling.listSeries({ orgId, hasEventType: false })
-    expect(series.map(({ title }) => title).toSorted()).toEqual(["Beginner guitar", "Drum circle", "Music theory"])
+    expect(series.map(({ title }) => title).toSorted()).toEqual(sample.classes.map(({ title }) => title).toSorted())
+
+    // Each has its room, and nothing is in one that's taken or closed.
+    const { locations } = await app.api.locations.list({}, as("omar"))
+    expect(locations.map(({ name, rooms }) => [name, rooms.map((room) => room.name)])).toEqual([
+      ["Hollis Street", ["Piano room", "Studio", "Practice room"]],
+      ["The Annex", ["Hall", "Drum room", "Booth"]]
+    ])
+    expect(series.every(({ resourceIds }) => resourceIds.length === 1)).toBe(true)
+    const theory = await scheduling.listEvents({ orgId, seriesId: ids.get("music-theory")!, from: now, limit: 100 })
+    const rooms = Object.groupBy(theory.events, ({ resourceIds }) => resourceIds[0]!)
+    expect(rooms[ids.get("hall")!]).toHaveLength(1)
 
     const { waiting } = sample.classes[0]!
     const { events } = await scheduling.listEvents({

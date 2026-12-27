@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
 import { addFiles, pdf, program } from "../../test/files"
-import { choose, click, openPage, pick, press, rowsOf, type } from "../../test/page"
+import { choose, click, myDates, openDate, openPage, pick, press, type } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { at, guestCalled, openEmptyStudio, openStudio, signUp } from "../../test/studio"
 import { allow, currentVisit, refuse } from "../../test/visit"
@@ -25,7 +25,8 @@ describe("booking a lesson on its page", () => {
     await fillIn("Robin Vale")
     await press("Book this time")
 
-    expect(await rowsOf("Your dates")).toEqual([["Mon, Jan 4", "9:45 to 10:30 AM", "Booked", "MoveCancel"]])
+    expect(await openDate()).toBe("Monday, January 4, 9:45 to 10:30 AM")
+    expect(await myDates()).toEqual([["Monday, January 4", "Booked"]])
     expect(await studio.readEmails()).toMatchObject([
       { to: "robin@example.com", subject: "You’re booked: Piano lesson" }
     ])
@@ -46,7 +47,7 @@ describe("booking a lesson on its page", () => {
     await press("Book 3 dates")
     await press("Book the other 2")
 
-    expect((await rowsOf("Your dates")).map(([day]) => day)).toEqual(["Mon, Jan 4", "Mon, Jan 18"])
+    expect((await myDates()).map(([day]) => day)).toEqual(["Today", "Mon, Jan 18"])
   })
 
   it("asks the host first when the lesson says so", async () => {
@@ -113,7 +114,7 @@ describe("finding a time for a lesson", () => {
     await press("Continue")
     await fillIn("Robin Vale")
     await press("Book 3 dates")
-    expect((await rowsOf("Your dates")).map(([day]) => day)).toEqual(["Mon, Jan 4", "Mon, Jan 11", "Mon, Jan 18"])
+    expect((await myDates()).map(([day]) => day)).toEqual(["Today", "Mon, Jan 11", "Mon, Jan 18"])
   })
 
   it("says when there are none", async () => {
@@ -158,7 +159,7 @@ describe("files for a lesson", () => {
     await screen.findByRole("button", { name: "Remove Etude.pdf" })
     await press("Book this time")
 
-    await screen.findByRole("table", { name: "Your dates" })
+    await openDate()
     expect(await screen.findByText("2KB, from you")).toBeTruthy()
     await press("Download Etude.pdf")
     expect(currentVisit().wentTo).toEqual([expect.stringMatching(/download/)])
@@ -203,7 +204,7 @@ describe("files for a lesson", () => {
 
     await press("Stop uploading Etude.pdf")
     await press("Book this time")
-    expect(await rowsOf("Your dates")).toHaveLength(1)
+    expect(await myDates()).toHaveLength(1)
   })
 
   it("leave the booking as it is when they don’t get onto it", async () => {
@@ -215,7 +216,7 @@ describe("files for a lesson", () => {
     expect(
       await screen.findByText("Your files weren’t added to the booking. Add them again on this page.")
     ).toBeTruthy()
-    expect((await rowsOf("Your dates"))[0]?.[2]).toBe("Booked")
+    expect((await myDates())[0]?.[1]).toBe("Booked")
 
     allow()
     await addFiles("Add file", pdf("Etude.pdf"))
@@ -247,7 +248,7 @@ describe("signing up for a class on its page", () => {
     await press("Join the waitlist for Tue, Jan 12")
 
     expect(await screen.findByText("You’re on the waitlist")).toBeTruthy()
-    expect((await rowsOf("Your dates"))[0]?.slice(0, 2)).toEqual(["Tue, Jan 12", "6:00 to 7:30 PM"])
+    expect(await openDate()).toBe("Tuesday, January 12, 6:00 to 7:30 PM")
   })
 
   it("signs someone up for the whole class", async () => {
@@ -259,12 +260,7 @@ describe("signing up for a class on its page", () => {
     await type("Do you have a guitar?", "Yes, an old one")
     await press("Sign up for the whole class")
 
-    expect((await rowsOf("Your dates")).map(([day]) => day)).toEqual([
-      "Tue, Jan 12",
-      "Tue, Jan 19",
-      "Tue, Jan 26",
-      "Tue, Feb 2"
-    ])
+    expect((await myDates()).map(([day]) => day)).toEqual(["Tue, Jan 12", "Tue, Jan 19", "Tue, Jan 26", "Tue, Feb 2"])
     expect(screen.getByRole("button", { name: "Leave the class" })).toBeTruthy()
   })
 
@@ -297,7 +293,7 @@ describe("signing up for a class on its page", () => {
     await choose(/Every date/)
     await fillIn("Robin Vale")
     await press("Sign up for every date")
-    expect((await rowsOf("Your dates")).map(([day]) => day)).toEqual(["Tue, Jan 12", "Tue, Jan 26", "Tue, Feb 2"])
+    expect((await myDates()).map(([day]) => day)).toEqual(["Tue, Jan 12", "Tue, Jan 26", "Tue, Feb 2"])
   })
 
   it("puts someone on the waitlist where it’s full, when they want every date", async () => {
@@ -315,7 +311,7 @@ describe("signing up for a class on its page", () => {
     await choose(/Every date/)
     await fillIn("Robin Vale")
     await press("Sign up for every date")
-    expect((await rowsOf("Your dates")).map(([day, , status]) => [day, status])).toEqual([
+    expect(await myDates()).toEqual([
       ["Tue, Jan 12", "Booked"],
       ["Tue, Jan 19", "Waitlist, number 1"],
       ["Tue, Jan 26", "Booked"],

@@ -19,6 +19,8 @@ const { features } = createFeatures({
     isGuest: async () => false,
     urlOf: async () => ""
   },
+  readApi: async () => Promise.reject(new Error("There’s no app yet.")),
+  readRooms: async () => Promise.reject(new Error("There’s no app yet.")),
   freeSlug: async (_orgId, title) => title,
   sendEmail: async () => undefined
 })

@@ -253,6 +253,13 @@
   line-height: 1.25rem;
 }
 
+/* A menu's items stay on one line, however small the button it opens from. */
+[data-slot="dropdown-menu-content"] {
+  width: max-content;
+  min-width: max(8rem, var(--anchor-width));
+  max-width: calc(100vw - 16px);
+}
+
 /* A long list, such as the times in a day, scrolls instead of filling the window. */
 [data-slot="select-content"] {
   max-height: min(var(--available-height), 20rem);

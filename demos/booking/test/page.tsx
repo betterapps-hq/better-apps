@@ -91,3 +91,25 @@ export const rowsOf = async (name: string | RegExp) => {
     .slice(1)
     .map((row) => within(row).getAllByRole("cell").map(wordsIn))
 }
+
+/** Opens what a link with this name leads to, once it's there. */
+export const follow = async (name: string | RegExp) => click(await screen.findByRole("link", { name }))
+
+/** Each of a guest's dates with its status, on the page of their booking. With one date there's no list, only its card. */
+export async function myDates(): Promise<[day: string, status: string][]> {
+  const card = await screen.findByRole("region", { name: /^\w+day, / })
+  const list = screen.queryByRole("list", { name: "Your dates" })
+  if (!list) {
+    const [day] = wordsIn(within(card).getByRole("heading")).split(/, (?=\d+:)/)
+    return [[day!, wordsIn(card.querySelector("[data-slot=badge]")!)]]
+  }
+  return within(list)
+    .getAllByRole("listitem")
+    .map((item) => {
+      const statuses = [...item.querySelectorAll("[data-slot=badge], .visually-hidden")].map(wordsIn)
+      return [wordsIn(within(item).getByRole("link")), statuses.at(-1)!]
+    })
+}
+
+/** When the date that's open on a guest's booking is, such as "Monday, January 11, 9:45 to 10:30 AM". */
+export const openDate = async () => wordsIn(await screen.findByRole("heading", { level: 2, name: /^\w+day, .+ to / }))

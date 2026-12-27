@@ -290,7 +290,7 @@ describe("what a host does with a booking", () => {
     await openPage(studio, "/bookings", "ada")
     await pickFrom("More for Robin Vale", "Open")
     expect(await screen.findByText(/3 dates, 9:45 to 10:30 AM\. Studio 2/)).toBeTruthy()
-    expect(screen.getByText("4:45 AM for Robin, in America/New York")).toBeTruthy()
+    expect(screen.getByText("4:45 AM for Robin, in New York")).toBeTruthy()
   })
 
   it("copies the link that opens it for the guest", async () => {

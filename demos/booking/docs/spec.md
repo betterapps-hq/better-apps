@@ -7,20 +7,27 @@ People who teach, coach or advise use it to offer two things:
 - **One-on-one meetings.** A guest picks a time that suits them, once or every week.
 - **Classes.** A host sets the dates, and guests sign up for some of them or the whole course.
 
+Both can be in a room at one of the places an organization teaches. The app keeps two things out of the same room at
+once.
+
 ## What's real and what isn't
 
 | Part                                     | Now                                                                      |
 | ---------------------------------------- | ------------------------------------------------------------------------ |
 | Accounts, organizations and roles        | Real, with [Better Auth](https://www.better-auth.com)                    |
 | Event types, classes, bookings and hours | The scheduling feature                                                   |
+| Rooms, and when each is free             | The scheduling feature, as resources with their location's hours         |
+| Names, addresses and photos of locations | The app's own tables, with photos in the attachments feature             |
 | Domains                                  | The domains feature, with a pretend DNS provider on your machine         |
 | Short links and clicks                   | The short links feature                                                  |
 | Files                                    | The attachments feature, in R2                                           |
 | Emails to guests                         | Sent with Void's email, which keeps them in a local inbox in development |
 
-The app doesn't work out anything about scheduling itself. Open times, seats, turns, waitlists and who can change what
-all come from the feature, and the pages show its answers. The app adds three things of its own to it:
+Open times, seats, turns, waitlists and who can change what all come from the scheduling feature, and the pages show its
+answers. So does whether something can be saved in a room. While a host still picks one, the app compares the room's
+hours and events with the dates itself, to show what's in the way. The app adds four things of its own to the feature:
 
+- which location a room is in, and how many people it fits
 - the last part of each booking page's address, which it makes from the name
 - a class's question with its answers, and the short link that someone came from
 - who can open a class's files, since scheduling can't say yet who has a place in a class
@@ -31,11 +38,11 @@ People belong to organizations, and everything belongs to one organization. Some
 from the menu at the top of the sidebar, and makes another there. Someone new names their organization when they create
 an account. Whoever makes an organization owns it.
 
-| Who             | Can                                                                                                          |
-| --------------- | ------------------------------------------------------------------------------------------------------------ |
-| Owner and admin | Change everything                                                                                            |
-| Member          | See everything but who's in other people's classes. Change what they alone host, their hours and their links |
-| Guest           | Book without an account. See and change their own bookings, on the browser they booked in or from the email  |
+| Who             | Can                                                                                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Owner and admin | Change everything                                                                                                                                                  |
+| Member          | See everything but who's in other people's classes. Change what they alone host, their hours and their links. Pick rooms for what they host, but not add locations |
+| Guest           | Book without an account. See and change their own bookings, on the browser they booked in or from the email                                                        |
 
 A guest's browser gets an anonymous session when they book, which lasts 30 days. Each booking's email has a short link
 that opens it anywhere, and whoever has the link can change the booking.
@@ -46,6 +53,7 @@ that opens it anywhere, and whoever has the link can change the booking.
 | -------------------------------------------- | -------------------------------------------------- |
 | `/`                                          | The calendar                                       |
 | `/bookings`, `/event-types`, `/availability` | The other host pages, with `/links` and `/domains` |
+| `/locations`, `/locations/{id}`              | Where the organization teaches                     |
 | `/classes/{id}/check-in/{dateId}`            | Check-in, for a phone at the door                  |
 | `/sign-in`, `/sign-up`                       | For hosts                                          |
 | `/book/{organization}`                       | An organization's booking page                     |
@@ -59,24 +67,48 @@ Those domains serve only that organization's booking pages and links. Host pages
 On your machine, a custom domain such as `book.example.com` opens at `book.example.com.booking.localhost`, and
 `btap.app` opens at `btap.app.booking.localhost`.
 
+## Locations and rooms
+
+A location is a building with a name, an address, a line about how to find it, a photo and opening hours. Its rooms each
+have a name, a photo and how many people they fit, not counting whoever teaches. Owners and admins add them.
+
+- A room holds one thing at a time. When a location is closed, so are its rooms.
+- **Guests can never book a room that's taken or closed.** They only see times when it's free.
+- **Hosts are warned, and can go on.** The page says what's in the way, such as another class or the hour the building
+  closes, and the button then ends in "anyway".
+- A class can be in a room that fits its seats. Smaller ones are left out until the host asks to see them.
+- A new class shows on how many of its dates each room is free. Where the picked one isn't, the host puts those dates in
+  another room, skips them or keeps the room anyway. The class itself goes by the room that most of its dates are in.
+- One date of a class, or one lesson, can move to another room without changing the others.
+- Everyone coming gets an email when the place changes, whether that's another room, an address or a video link.
+
+The calendar shows a day of all rooms next to the week of all hosts. A location's page shows what its rooms have today,
+its hours and the days it's closed. Without any locations, none of this shows, and event types and classes only have a
+place to type.
+
+The booking page shows the locations that something public is at, with their photos and whether they're open. With
+several, picking one shows only what's there. A guest's booking says which room each date is in, marks the dates that
+are in another one than usual, and has the address, a map and a calendar file.
+
 ## Event types
 
 An event type is something people book one-on-one.
 
-| Setting                | Choices                                                                               |
-| ---------------------- | ------------------------------------------------------------------------------------- |
-| Where                  | An address or a call. Guests see it once they've booked, or before when it's public.  |
-| Hosts                  | One person, or several who take turns, share evenly or attend together                |
-| Length and break after | In minutes. The break keeps the host free after each booking.                         |
-| Notice                 | How long before the start people can still book                                       |
-| How far ahead          | Up to a year. In a weekly booking, only the first date has to be within it.           |
-| Most in a day          | For each host, or no limit                                                            |
-| Host confirms each one | A booking waits for a host's answer, and holds its time until then                    |
-| Can repeat weekly      | The most weeks in one booking. When some weeks are taken, the page offers the others. |
-| Guests can add files   | When they book. They can add files to a booking later either way.                     |
+| Setting                | Choices                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| Room or where          | A room, or an address or a call. Guests see it once they've booked, or before when it's public. |
+| Hosts                  | One person, or several who take turns, share evenly or attend together                          |
+| Length and break after | In minutes. The break keeps the host free after each booking.                                   |
+| Notice                 | How long before the start people can still book                                                 |
+| How far ahead          | Up to a year. In a weekly booking, only the first date has to be within it.                     |
+| Most in a day          | For each host, or no limit                                                                      |
+| Host confirms each one | A booking waits for a host's answer, and holds its time until then                              |
+| Can repeat weekly      | The most weeks in one booking. When some weeks are taken, the page offers the others.           |
+| Guests can add files   | When they book. They can add files to a booking later either way.                               |
 
-**Open times** are inside the host's hours, clear of everything else they host, and within the notice and how far ahead.
-Hosts and whoever runs the organization can book past those two limits, for themselves and for others.
+**Open times** are inside the host's hours, clear of everything else they host, when the room is free, and within the
+notice and how far ahead. Hosts and whoever runs the organization can book past those two limits, for themselves and for
+others.
 
 - **Taking turns:** whoever was booked longest ago is next, of those who are free.
 - **Sharing evenly:** the half who were booked most recently show no times until it's their turn.
@@ -98,9 +130,9 @@ can pick another on the booking page. Emails use the one they booked in.
 ## Classes
 
 A class repeats on days of the week until a date, without the days off that the host picks when making it. The form
-shows every date it gets, before anything is saved. It has a host, a place, a number of seats and, if the host likes, a
-question for people to answer. The host sees each person's answer beside their name. The place shows on the booking page
-when the host says so, and otherwise once people have a seat.
+shows every date it gets, before anything is saved. It has a host, a room or another place, a number of seats and, if
+the host likes, a question for people to answer. The host sees each person's answer beside their name. The place shows
+on the booking page when the host says so, and otherwise once people have a seat.
 
 - People sign up for any of its dates, or for the whole class. The host picks which when making it.
 - A date that someone can't sign up for says why, such as that sign-up has closed or that they're already in it.
@@ -110,7 +142,8 @@ when the host says so, and otherwise once people have a seat.
 - A host can move or cancel one date without changing the others, and bring a cancelled one back. Everyone on it gets an
   email when it moves, is cancelled or comes back. Whoever was still waiting for a seat on that date isn't on it when it
   comes back. People waiting for a whole class still are.
-- Editing a class changes its details on every date ahead, and leaves the dates where they are.
+- Editing a class changes its details on every date ahead, and leaves the dates where they are. Another room is for all
+  of them too, except the ones that were given a room of their own.
 - Someone in the whole class can say that they can't make one of its dates, and keeps their seat.
 - On the day, a host marks who came and can add someone who walks in.
 
@@ -124,6 +157,7 @@ when the host says so, and otherwise once people have a seat.
 | Host  | Asks to move a date  | It stays where it is. The guest can accept, pick another time or keep it.                        |
 | Host  | Cancels dates        | The guest gets an email with the host's reason, if there is one.                                 |
 | Host  | Confirms or declines | The guest gets an email.                                                                         |
+| Host  | Changes the place    | Everyone coming gets an email that says where it is. The time stays the same.                    |
 
 Guests also get an email when they book, sign up, join a waitlist, are offered a seat or miss it. A booking counts even
 if its email fails, which is only logged. Hosts don't get emails: they see changes in the calendar and in their
@@ -161,7 +195,10 @@ can copy its link.
 | A booking | Its guest, its host, owners and admins | Its guest and everyone in the organization |
 | A class   | Its host, owners and admins            | Anyone with a seat and the organization    |
 
-Files can be PDFs, pictures, audio and plain text, up to 10 MB each. They go through the app and never straight to
+A location and its rooms have one photo each. Owners and admins add them, and anyone can see them, since they're on the
+booking page. A photo can be a JPG, PNG, WebP or AVIF of up to 10 MB.
+
+Other files can be PDFs, pictures, audio and plain text, up to 10 MB each. They go through the app and never straight to
 storage. Uploads that never finish are removed.
 
 ## Look
@@ -177,9 +214,9 @@ it affects.
 
 ## Sample data
 
-The sample organization is Hollis Street Music, with Ada as owner, Grace as admin and Omar as member. It has four event
-types, three classes, a few months of bookings, five short links with a month of clicks, two domains of its own and a
-free one. Alan's organization, Globex, is empty.
+The sample organization is Hollis Street Music, with Ada as owner, Grace as admin and Omar as member. It teaches at two
+locations with three rooms each, and has seven event types, seven classes, a few months of bookings, five short links
+with a month of clicks, two domains of its own and a free one. Alan's organization, Globex, is empty.
 
 The samples load once, into an empty database, in development or when `BOOKING_DEMO` is `true`. Their dates move by
 whole weeks to the week the app first starts in. A deployed app with real domains leaves the sample ones out. They're in
@@ -193,6 +230,7 @@ Left out because the features don't have it yet:
 
 - how many bookings each list or link has
 - which host is next
+- another room for some dates of a new class in the same save, so the app changes those dates right after
 - signing up for some of a class's dates at once, and not all of them
 - a booking opened from its email in the list of that browser
 - adding files to a booking from another device than the one that booked it

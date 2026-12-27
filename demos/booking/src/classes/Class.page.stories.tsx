@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor, within } from "storybook/test"
 import { page, type PageArgs } from "../../.storybook/page"
-import { fillWeek } from "../../test/samples"
+import { fillStudio, fillWeek } from "../../test/samples"
 
 const meta = {
   title: "Pages/Class",
@@ -65,5 +65,20 @@ export const MovesADate: Story = {
     await userEvent.click(again.getByRole("button", { name: /January 7/ }))
     await userEvent.click(again.getByRole("button", { name: "Move date" }))
     await expect(await canvas.findByRole("heading", { name: "Thursday, January 7" })).toBeVisible()
+  }
+}
+
+export const InTheStudiosRooms: Story = {
+  args: { open: async (studio) => `/classes/${(await fillStudio(studio))("music-theory")}` }
+}
+
+export const ChangesTheRoomOfADate: Story = {
+  args: InTheStudiosRooms.args!,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Change room" }))
+    const dialog = within(await screen.findByRole("dialog", { name: "Change the room" }))
+    await userEvent.click(await dialog.findByRole("radio", { name: "Hall" }))
+    await expect(await dialog.findByText("Free")).toBeVisible()
+    await expect(dialog.getByRole("button", { name: "Change to the Hall" })).toBeEnabled()
   }
 }

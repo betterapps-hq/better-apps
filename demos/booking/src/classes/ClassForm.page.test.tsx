@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it } from "vite-plus/test"
-import { click, openPage, pick, press, type } from "../../test/page"
+import { click, openPage, pick, press, type, wordsIn } from "../../test/page"
 import { stopTheClock } from "../../test/stopTheClock"
 import { openStudio, signUp } from "../../test/studio"
 import { refuse } from "../../test/visit"
@@ -48,9 +48,9 @@ describe("the form for a new class", () => {
     await pick("Starts", "7:30 PM")
     await pick("Length", "90 minutes")
     // The dates show before it's made.
-    const dates = screen.getByRole("region", { name: "Dates of this class" })
-    expect(within(dates).getByRole("status").textContent).toBe("2 dates")
-    expect(within(dates).getByRole("definition").textContent).toBe("12, 21")
+    const dates = within(screen.getByRole("region", { name: "Dates of this class" }))
+    expect(dates.getByRole("heading", { name: "2 dates" })).toBeTruthy()
+    expect(dates.getAllByRole("listitem").map(wordsIn)).toEqual(["Tue, Jan 12", "Thu, Jan 21"])
     await press("Create class")
 
     const { series, starts } = await made()
@@ -102,7 +102,7 @@ describe("the form for a new class", () => {
     await openForm()
     await pickDays(/^Until/, /January 22/)
     await pickDays(/^First date/, /January 25/)
-    expect(screen.getByRole("button", { name: /^Until/ }).textContent).toContain("January 25, 2027")
+    expect(screen.getByRole("button", { name: /^Until/ }).textContent).toContain("Mon, Jan 25")
     expect(screen.getByRole("button", { name: "Monday" })).toHaveProperty("disabled", true)
     expect(screen.getByRole("button", { name: /^Days off/ }).textContent).toContain("None")
   })

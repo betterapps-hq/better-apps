@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vite-plus/test"
-import { formatDateOf, formatDay, formatRange, formatSpan, formatTimes, formatWeek, isoDate, mondayOf } from "./dates"
+import {
+  formatDateOf,
+  formatDay,
+  formatPicked,
+  formatRange,
+  formatSpan,
+  formatTimes,
+  formatWeek,
+  inZone,
+  isoDate,
+  midnightOf,
+  mondayOf
+} from "./dates"
 
 const london = "Europe/London"
 const newYork = "America/New_York"
@@ -19,6 +31,12 @@ describe("dates in words", () => {
     expect(formatDay("2027-01-12T18:00:00Z", now, newYork)).toBe("Tue, Jan 12")
   })
 
+  it("has the year only where it could be another one", () => {
+    const today = new Date(2026, 11, 27)
+    expect(formatPicked(new Date(2027, 0, 3), today)).toBe("Sun, Jan 3")
+    expect(formatPicked(new Date(2027, 11, 26), today)).toBe("Dec 26, 2027")
+  })
+
   it("adds the time of a date that moved away from the usual one", () => {
     const now = new Date("2027-01-01T00:00:00Z")
     const usual = "2027-01-11T11:30:00Z"
@@ -35,11 +53,18 @@ describe("dates in words", () => {
     expect(formatSpan("2027-01-11T17:00:00Z", "2027-03-22T17:00:00Z", london)).toBe("Jan 11 to Mar 22")
   })
 
+  it("ends a day at its next midnight, also when the clocks change", () => {
+    const day = new Date(2027, 2, 28)
+    expect(midnightOf(day, london).toISOString()).toBe("2027-03-28T00:00:00.000Z")
+    expect(midnightOf(day, london, 1).toISOString()).toBe("2027-03-28T23:00:00.000Z")
+    expect(midnightOf(day, newYork, 7).toISOString()).toBe("2027-04-04T04:00:00.000Z")
+  })
+
   it("starts a week on the Monday someone is in", () => {
     const sundayNight = "2027-01-18T02:00:00Z"
-    expect(isoDate(mondayOf(sundayNight, london))).toBe("2027-01-18")
-    expect(isoDate(mondayOf(sundayNight, newYork))).toBe("2027-01-11")
-    expect(formatWeek(mondayOf(sundayNight, newYork))).toBe("January 11 to 17, 2027")
-    expect(formatWeek(mondayOf("2026-12-30T12:00:00Z", london))).toBe("December 28 to January 3, 2027")
+    expect(isoDate(mondayOf(inZone(sundayNight, london)))).toBe("2027-01-18")
+    expect(isoDate(mondayOf(inZone(sundayNight, newYork)))).toBe("2027-01-11")
+    expect(formatWeek(mondayOf(inZone(sundayNight, newYork)))).toBe("January 11 to 17, 2027")
+    expect(formatWeek(mondayOf(inZone("2026-12-30T12:00:00Z", london)))).toBe("December 28 to January 3, 2027")
   })
 })
