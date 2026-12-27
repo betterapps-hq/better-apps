@@ -27,7 +27,7 @@ const columns: Column[] = [
   { title: "Shared on", width: 166 },
   { title: "Clicks", width: 86, align: "end" },
   { title: "Bookings", width: 130 },
-  { title: "Actions", align: "end", isTitleHidden: true }
+  { title: "Actions", width: 112, align: "end", isTitleHidden: true }
 ]
 
 function LinksPage() {
@@ -70,7 +70,7 @@ function LinksPage() {
               titleOf(link),
               sharedOnOf(link.metadata),
               <span key="clicks" className="number">
-                {link.clicks} <span className="phone-only">{link.clicks === 1 ? "click" : "clicks"}</span>
+                {link.clicks} <span className="card-only">{link.clicks === 1 ? "click" : "clicks"}</span>
               </span>,
               <Link key="bookings" to="/bookings" search={{ via: link.code ?? undefined }} className="text-link">
                 See bookings<span className="visually-hidden"> from /s/{link.code}</span>

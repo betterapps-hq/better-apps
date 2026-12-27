@@ -41,6 +41,12 @@ describe("the list of event types", () => {
       bookedAsWhole: true,
       capacity: 20
     })
+    await studio.addClass({
+      title: "Harp",
+      startTime: "2027-01-14T18:00",
+      recurrence: "FREQ=WEEKLY;COUNT=4",
+      capacity: 1
+    })
     await openPage(studio, "/event-types", "ada")
     await screen.findByRole("link", { name: "Trial lesson" })
 
@@ -53,8 +59,9 @@ describe("the list of event types", () => {
       Coaching: ["45 minutes", "", "Once or weekly"]
     })
     expect((await rowsOf("Classes")).map(([title, seats, , , signUpFor]) => [title, seats, signUpFor])).toEqual([
-      ["Beginner guitar", "No limit", "Any date"],
-      ["Choir", "20", "Whole class"]
+      ["Beginner guitar", "No limit on seats", "Any date"],
+      ["Choir", "20 seats", "Whole class"],
+      ["Harp", "1 seat", "Any date"]
     ])
   })
 

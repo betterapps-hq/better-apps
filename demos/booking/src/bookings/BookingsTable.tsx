@@ -20,7 +20,7 @@ const columns: Column[] = [
   { title: "Booked", width: 136 },
   { title: "When", width: 290 },
   { title: "Host", width: 110 },
-  { title: "Status", align: "end" }
+  { title: "Status", width: 244, align: "end" }
 ]
 
 interface BookingsTableProps {

@@ -95,6 +95,7 @@ pnpm --filter @better-apps/booking exec playwright install chromium
 
 A new page or part gets its story beside it, in a `.stories.tsx` file. [`.storybook/page.tsx`](.storybook/page.tsx)
 opens a page, and [`.storybook/section.tsx`](.storybook/section.tsx) gives a part what it finds around it in the app.
+Every page's story also checks, at several widths, that no table cuts off a button or a status.
 
 ## Timed jobs
 
