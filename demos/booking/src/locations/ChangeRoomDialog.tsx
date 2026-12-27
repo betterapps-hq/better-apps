@@ -1,16 +1,8 @@
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  FieldError
-} from "@buildkitgg/shadcn"
+import { Button, DialogFooter, FieldError } from "@buildkitgg/shadcn"
 import { MailIcon } from "lucide-react"
 import { useState } from "react"
 import { LoadError } from "../components/LoadError"
+import { Panel } from "../components/Panel"
 import { StatusBadge } from "../components/StatusBadge"
 import { announce } from "../lib/announce"
 import { formatLongDate, formatTimes, inZone, midnightOf } from "../lib/dates"
@@ -74,61 +66,58 @@ export function ChangeRoomDialog({ event, coming, who, onClose }: ChangeRoomDial
   }
 
   return (
-    <Dialog open onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="room-dialog">
-        <DialogHeader>
-          <DialogTitle>{current ? "Change the room" : "Pick a room"}</DialogTitle>
-          <DialogDescription>
-            {title} on {formatLongDate(startTime, timeZone)}, {formatTimes(startTime, endTime, timeZone)}
-          </DialogDescription>
-        </DialogHeader>
-        <LoadError of={inRooms} />
-        <RoomPicker
-          label="Room"
-          value={pickedId}
-          onChange={setPickedId}
-          rooms={rooms.filter((room) => room.people >= coming || room === current)}
-          tooSmall={{ rooms: rooms.filter((room) => room.people < coming && room !== current), words: who }}
-        >
-          {(room) => {
-            const { reason, times } = options.find((option) => option.room === room)!
-            const isFree = reason === null
-            return {
-              status:
-                room === current ? (
-                  <StatusBadge tone="neutral">It’s here now</StatusBadge>
-                ) : (
-                  inRooms.isReady && (
-                    <StatusBadge tone={isFree ? "brand" : "warning"}>{isFree ? "Free" : "Not free"}</StatusBadge>
-                  )
-                ),
-              about: inRooms.isReady && <TimesBar times={times} day={day} />
-            }
-          }}
-        </RoomPicker>
-        {picked?.reason && <NotFree room={picked.room} reason={picked.reason} />}
-        {picked && coming > 0 && (
-          <div className="plan-notice room-email">
-            <MailIcon aria-hidden="true" />
-            <div>
-              <strong>We’ll email {who}</strong>
-              <p className="muted">“{describePlaceChange({ title, startTime, timeZone, room: picked.room })}”</p>
-            </div>
+    <Panel
+      title={current ? "Change the room" : "Pick a room"}
+      about={`${title} on ${formatLongDate(startTime, timeZone)}, ${formatTimes(startTime, endTime, timeZone)}`}
+      size="wide"
+      onClose={onClose}
+    >
+      <LoadError of={inRooms} />
+      <RoomPicker
+        label="Room"
+        value={pickedId}
+        onChange={setPickedId}
+        rooms={rooms.filter((room) => room.people >= coming || room === current)}
+        tooSmall={{ rooms: rooms.filter((room) => room.people < coming && room !== current), words: who }}
+      >
+        {(room) => {
+          const { reason, times } = options.find((option) => option.room === room)!
+          const isFree = reason === null
+          return {
+            status:
+              room === current ? (
+                <StatusBadge tone="neutral">It’s here now</StatusBadge>
+              ) : (
+                inRooms.isReady && (
+                  <StatusBadge tone={isFree ? "brand" : "warning"}>{isFree ? "Free" : "Not free"}</StatusBadge>
+                )
+              ),
+            about: inRooms.isReady && <TimesBar times={times} day={day} />
+          }
+        }}
+      </RoomPicker>
+      {picked?.reason && <NotFree room={picked.room} reason={picked.reason} />}
+      {picked && coming > 0 && (
+        <div className="plan-notice room-email">
+          <MailIcon aria-hidden="true" />
+          <div>
+            <strong>We’ll email {who}</strong>
+            <p className="muted">“{describePlaceChange({ title, startTime, timeZone, room: picked.room })}”</p>
           </div>
-        )}
-        {writeError && <FieldError role="alert">{writeError.message}</FieldError>}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            {current ? `Keep ${theRoom(current)}` : "Close"}
-          </Button>
-          <Button disabled={!picked || !inRooms.isReady} aria-disabled={isPending()} onClick={() => void change()}>
-            {picked
-              ? `${current ? "Change to" : "Use"} ${theRoom(picked.room)}${picked.reason ? " anyway" : ""}`
-              : "Change room"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      )}
+      {writeError && <FieldError role="alert">{writeError.message}</FieldError>}
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          {current ? `Keep ${theRoom(current)}` : "Close"}
+        </Button>
+        <Button disabled={!picked || !inRooms.isReady} aria-disabled={isPending()} onClick={() => void change()}>
+          {picked
+            ? `${current ? "Change to" : "Use"} ${theRoom(picked.room)}${picked.reason ? " anyway" : ""}`
+            : "Change room"}
+        </Button>
+      </DialogFooter>
+    </Panel>
   )
 }
 

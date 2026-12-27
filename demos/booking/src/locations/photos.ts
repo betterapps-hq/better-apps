@@ -25,14 +25,14 @@ export function whyNotAPhoto({ type, size }: Pick<File, "type" | "size">): strin
 export async function savePhoto(
   client: AttachmentsClient<AttachmentTypes>,
   subject: { subjectType: PlaceType; subjectId: string },
-  { saved, value }: { saved: Photo | null; value: PhotoValue }
+  { saved, value }: { saved: PhotoValue; value: PhotoValue }
 ): Promise<void> {
   if (value && "file" in value) {
     const { id } = await value.file
     await client.attach(subject, [id])
   }
   // The new one is on by now, so the place is never without.
-  if (saved && value !== saved) {
+  if (saved && "id" in saved && value !== saved) {
     await client.detach(subject, saved.id)
   }
 }

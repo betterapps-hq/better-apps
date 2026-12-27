@@ -1,11 +1,11 @@
-import { Card, CardAction, CardContent, CardDescription, CardHeader } from "@buildkitgg/shadcn"
-import { CalendarOffIcon, Clock3Icon } from "lucide-react"
+import { Button, Card, CardAction, CardContent, CardDescription, CardHeader } from "@buildkitgg/shadcn"
+import { CalendarOffIcon, Clock3Icon, Trash2Icon } from "lucide-react"
 import type { ReactNode } from "react"
 import { formatRange, inZone, isoDate } from "../lib/dates"
 import { weekdayName, weekdayOf, weekdays } from "../lib/weekdays"
 import { formatDayHours, minutesOf } from "../times/clock"
 import { timeZoneCity } from "../timeZones/TimeZoneField"
-import { changesAhead, hoursOn, type OpeningHours } from "./openingHours"
+import { changesAhead, hoursOn, type ComingChange, type OpeningHours } from "./openingHours"
 
 interface HoursCardProps {
   hours: OpeningHours
@@ -14,13 +14,15 @@ interface HoursCardProps {
   change?: ReactNode
   /** What adds a closed day. */
   add?: ReactNode
+  /** Takes one of the days that differ off again. */
+  onRemove?: (change: ComingChange) => void
 }
 
 /** Every day's bar shows the same part of a day, longer where a building opens earlier or closes later. */
 const shownMinutes = { from: 8 * 60, to: 22 * 60 }
 
 /** When a building is open: its usual week with today's hours in it, and the days that differ. */
-export function HoursCard({ hours: place, now, change, add }: HoursCardProps) {
+export function HoursCard({ hours: place, now, change, add, onRemove }: HoursCardProps) {
   const { hours, timeZone } = place
   const local = inZone(now, timeZone)
   const today = weekdayOf(local)
@@ -70,16 +72,28 @@ export function HoursCard({ hours: place, now, change, add }: HoursCardProps) {
               {changes.map((each) => {
                 const { hours: open, note } = each.change
                 const what = open.length ? formatDayHours(open) : "Closed"
+                const dates = formatRange(each.from, each.to)
                 const Icon = open.length ? Clock3Icon : CalendarOffIcon
                 return (
                   <li key={`${each.from} ${each.to}`} className="row">
                     <span className="hours-change-mark">
                       <Icon aria-hidden="true" />
                     </span>
-                    <div>
-                      <strong>{formatRange(each.from, each.to)}</strong>
+                    <div className="grow">
+                      <strong>{dates}</strong>
                       <p className="muted">{note ? `${what}, ${note}` : what}</p>
                     </div>
+                    {onRemove && (
+                      <Button
+                        className="remove-hours"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Remove ${dates}`}
+                        onClick={() => onRemove(each)}
+                      >
+                        <Trash2Icon />
+                      </Button>
+                    )}
                   </li>
                 )
               })}

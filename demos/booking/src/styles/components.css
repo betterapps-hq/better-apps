@@ -271,8 +271,13 @@
 }
 
 /* An icon at the start of a choice stays quieter than what's chosen. */
-[data-slot="select-trigger"] > svg:first-child {
+[data-slot="select-trigger"] > svg:first-child,
+.combobox-button > svg:first-child {
   color: var(--muted-foreground);
+}
+
+.combobox-button > .grow {
+  text-align: start;
 }
 
 /* A list with a search looks like the lists without one. */
@@ -303,6 +308,65 @@
 [data-slot="sheet-content"] > [data-slot="sheet-close"] {
   inset-block-start: 1.5rem;
   inset-inline-end: 1.5rem;
+}
+
+/* Something to fill in or read over the page. */
+.panel[data-slot="dialog-content"] {
+  max-width: 32.5rem;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.panel[data-size="narrow"] {
+  max-width: 30rem;
+}
+
+.panel[data-size="wide"] {
+  max-width: 35rem;
+}
+
+/* What ends something for good stays away from what saves it. */
+.panel-start[data-slot="button"] {
+  margin-inline: -0.625rem auto;
+}
+
+/* On a phone it comes up from the bottom, near a thumb, with what to press as wide as it is. */
+.panel-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  overflow-y: auto;
+  padding: 1.25rem 1rem max(1.5rem, env(safe-area-inset-bottom));
+}
+
+.panel-scroll [data-slot="drawer-title"] {
+  font-size: var(--text-xl);
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+
+.panel-scroll [data-slot="drawer-description"] {
+  text-wrap: pretty;
+}
+
+.panel-scroll [data-slot="dialog-footer"] {
+  flex-direction: column-reverse;
+}
+
+.panel-scroll [data-slot="dialog-footer"] > [data-slot="button"] {
+  height: 2.75rem;
+  margin-inline: 0;
+}
+
+/* A swipe down does the same. */
+.panel-scroll .panel-cancel {
+  display: none;
+}
+
+.panel-sheet [data-slot="drawer-swipe-handle"]::after {
+  width: 2.25rem;
+  height: 0.25rem;
+  background-color: var(--border);
 }
 
 /* A setting's name with its control at the end. */

@@ -1,10 +1,11 @@
 import { useEvents } from "../lib/scheduling"
 import { useEveryPage } from "../lib/useEveryPage"
+import { roomFilter } from "./roomFilter"
 
-/** The most that one call can ask about. With more rooms than that, it has everything that's on then. */
-const roomsPerCall = 100
-
-/** Everything that some rooms have in a stretch of time, the soonest first. `isReady` once all of it is there. */
+/**
+ * Everything that some rooms have in a stretch of time, the soonest first. `isReady` once all of it is there. With more
+ * rooms than one call can name, it has what's in the others too.
+ */
 export function useRoomEvents(rooms: readonly { id: string }[], time: { from: Date; to: Date } | null) {
   const ids = rooms.map(({ id }) => id)
   const events = useEveryPage(
@@ -13,7 +14,7 @@ export function useRoomEvents(rooms: readonly { id: string }[], time: { from: Da
         ? {
             from: time.from.toISOString(),
             to: time.to.toISOString(),
-            resourceId: ids.length > roomsPerCall ? undefined : ids,
+            resourceId: roomFilter(ids),
             limit: 100
           }
         : null

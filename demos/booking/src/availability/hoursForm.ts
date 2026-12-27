@@ -13,6 +13,9 @@ const usualWeek: WeeklyHours = {
 /** Dates that differ from someone's usual week, such as a day off. */
 export type HoursChange = DateOverride
 
+/** The same for one day or several in a row, from the first to the last. */
+export type ChangedDays = Extract<HoursChange, { from: string }>
+
 /** What the hours page's form holds. */
 export interface HoursValues {
   timeZone: string
@@ -31,3 +34,9 @@ export function valuesOf(schedule: Schedule | null, timeZone: string): HoursValu
 /** The first and last dates of a change. */
 export const datesOf = ({ date, from, to }: HoursChange) =>
   date === undefined ? { from, to } : { from: date, to: date }
+
+/** The changes with another one. The same dates again replace what was there. */
+export function withChange(changes: readonly HoursChange[], added: ChangedDays): HoursChange[] {
+  const same = changes.map(datesOf).findIndex(({ from, to }) => from === added.from && to === added.to)
+  return same === -1 ? [...changes, added] : changes.with(same, added)
+}

@@ -263,12 +263,6 @@
 }
 
 /* A room's day in the dialog that changes it. */
-.room-dialog[data-slot="dialog-content"] {
-  max-width: 35rem;
-  max-height: calc(100dvh - 2rem);
-  overflow-y: auto;
-}
-
 .times-bar-line {
   position: relative;
   height: 0.5rem;
@@ -431,19 +425,6 @@
   /* The word beside a room's name says as much. */
   .times-bar {
     display: none;
-  }
-}
-
-@media (max-width: 47.99rem) {
-  /* Comes up from the bottom, near a thumb. */
-  .room-dialog[data-slot="dialog-content"] {
-    inset-block: auto 0;
-    inset-inline: 0;
-    translate: none;
-    width: 100%;
-    max-width: none;
-    border-end-start-radius: 0;
-    border-end-end-radius: 0;
   }
 }
 

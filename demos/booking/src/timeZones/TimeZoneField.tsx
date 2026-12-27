@@ -11,13 +11,16 @@ import {
   Field,
   FieldLabel
 } from "@buildkitgg/shadcn"
-import { useId } from "react"
+import { useId, type ReactNode } from "react"
 
 interface TimeZoneFieldProps {
   label?: string
   value: string
   onChange: (timeZone: string) => void
   isDisabled?: boolean
+  icon?: ReactNode
+  /** What the picked one is called, if that's not its whole name. */
+  nameOf?: (timeZone: string) => string
 }
 
 const timeZones = Intl.supportedValuesOf("timeZone")
@@ -29,7 +32,14 @@ export const timeZoneName = (timeZone: string) => timeZone.replaceAll("_", " ")
 export const timeZoneCity = (timeZone: string) => timeZoneName(timeZone).split("/").at(-1)!
 
 /** A time zone to search for by its city. */
-export function TimeZoneField({ label = "Time zone", value, onChange, isDisabled }: TimeZoneFieldProps) {
+export function TimeZoneField({
+  label = "Time zone",
+  value,
+  onChange,
+  isDisabled,
+  icon,
+  nameOf = timeZoneName
+}: TimeZoneFieldProps) {
   const id = useId()
   return (
     <Field>
@@ -45,7 +55,10 @@ export function TimeZoneField({ label = "Time zone", value, onChange, isDisabled
         autoHighlight
       >
         <ComboboxTrigger render={<Button id={id} variant="outline" className="combobox-button" />}>
-          <ComboboxValue />
+          {icon}
+          <span className="grow">
+            <ComboboxValue>{nameOf}</ComboboxValue>
+          </span>
         </ComboboxTrigger>
         <ComboboxContent>
           <ComboboxInput showTrigger={false} aria-label="Search time zones" placeholder="Search for a city" />

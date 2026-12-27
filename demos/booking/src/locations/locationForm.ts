@@ -1,5 +1,6 @@
 import type { WeeklyHours } from "@better-apps/scheduling"
 import type { TimeRange } from "../availability/moreHours"
+import type { Location, Room } from "../server/locations"
 import type { PhotoValue } from "./photos"
 
 /** One of a new location's rooms. A form's fields have text, so numbers are text here too. */
@@ -11,12 +12,16 @@ export interface RoomValues {
   photo: PhotoValue
 }
 
-/** What the form for a new location holds. */
-export interface LocationValues {
+/** What a building is called, where it is and how it looks. */
+export interface PlaceFormValues {
   name: string
   address: string
   directions: string
   photo: PhotoValue
+}
+
+/** What the form for a new location holds. */
+export interface LocationValues extends PlaceFormValues {
   hours: WeeklyHours
   rooms: RoomValues[]
 }
@@ -33,4 +38,19 @@ export const newLocation = (): LocationValues => ({
   photo: null,
   hours: { MO: [usual], TU: [usual], WE: [usual], TH: [usual], FR: [usual] },
   rooms: [newRoom()]
+})
+
+/** What the dialog for one room starts from: the room as it is, or a new one. */
+export const roomFormOf = (room: Room | null) => ({
+  name: room?.name ?? "",
+  people: String(room?.people ?? 10),
+  photo: room?.photo ?? (null as PhotoValue)
+})
+
+/** What the dialog that changes a location starts from. */
+export const placeFormOf = ({ name, address, directions, photo }: Location): PlaceFormValues => ({
+  name,
+  address,
+  directions,
+  photo
 })

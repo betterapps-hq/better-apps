@@ -38,11 +38,11 @@ People belong to organizations, and everything belongs to one organization. Some
 from the menu at the top of the sidebar, and makes another there. Someone new names their organization when they create
 an account. Whoever makes an organization owns it.
 
-| Who             | Can                                                                                                                                                                |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Owner and admin | Change everything                                                                                                                                                  |
-| Member          | See everything but who's in other people's classes. Change what they alone host, their hours and their links. Pick rooms for what they host, but not add locations |
-| Guest           | Book without an account. See and change their own bookings, on the browser they booked in or from the email                                                        |
+| Who             | Can                                                                                                                                                                   |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owner and admin | Change everything                                                                                                                                                     |
+| Member          | See everything but who's in other people's classes. Change what they alone host, their hours and their links. Pick rooms for what they host, but not change locations |
+| Guest           | Book without an account. See and change their own bookings, on the browser they booked in or from the email                                                           |
 
 A guest's browser gets an anonymous session when they book, which lasts 30 days. Each booking's email has a short link
 that opens it anywhere, and whoever has the link can change the booking.
@@ -70,7 +70,8 @@ On your machine, a custom domain such as `book.example.com` opens at `book.examp
 ## Locations and rooms
 
 A location is a building with a name, an address, a line about how to find it, a photo and opening hours. Its rooms each
-have a name, a photo and how many people they fit, not counting whoever teaches. Owners and admins add them.
+have a name, a photo and how many people they fit, not counting whoever teaches. Owners and admins add, change and
+remove them.
 
 - A room holds one thing at a time. When a location is closed, so are its rooms.
 - **Guests can never book a room that's taken or closed.** They only see times when it's free.
@@ -81,6 +82,11 @@ have a name, a photo and how many people they fit, not counting whoever teaches.
   another room, skips them or keeps the room anyway. The class itself goes by the room that most of its dates are in.
 - One date of a class, or one lesson, can move to another room without changing the others.
 - Everyone coming gets an email when the place changes, whether that's another room, an address or a video link.
+- A day can have more than one part, such as before and after lunch, and some dates can have other hours or be closed.
+  What's booked by then stays.
+- **A room can't be removed while someone is still expected in it.** The page shows what's in the way, each with a link
+  to where it gets another room. A location goes with all its rooms, or not at all.
+- What was in a removed room before stays on the calendar, without a room.
 
 The calendar shows a day of all rooms next to the week of all hosts. A location's page shows what its rooms have today,
 its hours and the days it's closed. Without any locations, none of this shows, and event types and classes only have a

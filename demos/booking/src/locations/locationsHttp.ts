@@ -6,6 +6,7 @@ export const locationsHttp = {
   add: { method: "POST", path: "/" },
   update: { method: "PATCH", path: "/:locationId" },
   remove: { method: "DELETE", path: "/:locationId" },
+  listUses: { method: "GET", path: "/:locationId/uses" },
   addRoom: { method: "POST", path: "/:locationId/rooms" },
   updateRoom: { method: "PATCH", path: "/rooms/:roomId" },
   removeRoom: { method: "DELETE", path: "/rooms/:roomId" }
