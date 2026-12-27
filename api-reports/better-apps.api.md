@@ -79,6 +79,54 @@ export interface ApiCallOptions {
 export type ApiMethod<Input, Output> = undefined extends Input ? (input?: Input, options?: ApiCallOptions) => Promise<Output> : (input: Input, options?: ApiCallOptions) => Promise<Output>;
 
 // @public
+export type AppEmit<Events extends AppEvents> = <const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: AppEmitOptions) => Promise<boolean>;
+
+// @public
+export type AppEmitOptions = Omit<ApiCallOptions, "author" | "request" | "waitUntil"> & Omit<EmitOptions, "author"> & {
+    author?: Author | null | undefined;
+} & ({
+    batch?: readonly [PromiseLike<unknown>, ...PromiseLike<unknown>[]] | undefined;
+    tx?: undefined;
+    request?: Request | undefined;
+    waitUntil?: ((promise: Promise<unknown>) => void) | undefined;
+} | {
+    tx: object;
+    batch?: undefined;
+    request?: undefined;
+    waitUntil?: undefined;
+});
+
+// Warning: (ae-forgotten-export) The symbol "Serialized" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type AppEvent<Events extends AppEvents> = {
+    [Type in keyof Events & string]: BetterAppsEvent<Serialized<EventData<Events[Type]>>> & {
+        feature: "app";
+        type: Type;
+    };
+}[keyof Events & string];
+
+// @public
+export interface AppEventContext<Events extends AppEvents = AppEvents> extends Omit<EventContext, "emit"> {
+    emit<const Type extends keyof Events & string>(type: Type, data: EventData<Events[Type]>, options?: EmitOptions): void;
+}
+
+// Warning: (ae-forgotten-export) The symbol "HandlersOf" needs to be exported by the entry point index.d.ts
+// Warning: (ae-forgotten-export) The symbol "EventsOf" needs to be exported by the entry point index.d.ts
+//
+// @public
+export type AppEventHandlers<Features extends readonly BetterAppsFeature[], Events extends AppEvents> = {
+    readonly [Id in Features[number]["id"]]?: HandlersOf<EventsOf<Extract<Features[number], {
+        id: Id;
+    }>>, Events> | undefined;
+} & {
+    readonly app?: HandlersOf<Events, Events> | undefined;
+};
+
+// @public
+export type AppEvents = Readonly<Record<string, EventDefinition>>;
+
+// @public
 export type Author = {
     type: "user";
     userId: string;
@@ -97,17 +145,18 @@ export type Author = {
 };
 
 // @public
-export interface BetterApp<Features extends readonly BetterAppsFeature[] = readonly BetterAppsFeature[]> {
+export interface BetterApp<Features extends readonly BetterAppsFeature[] = readonly BetterAppsFeature[], Events extends AppEvents = any> {
     $Infer: {
         Api: BetterAppsApi<Features>;
-        Events: BetterAppsEvents<Features>;
+        Events: BetterAppsEvents<Features> | AppEvent<Events>;
     };
     api: BetterAppsApi<Features>;
     db: DatabaseAdapter;
     deliverEvents(options?: DeliverOptions): Promise<DeliveryReport>;
+    emit: AppEmit<Events>;
     handler(request: Request, context?: HandlerContext): Promise<Response>;
     // (undocumented)
-    options: CreateBetterAppsOptions<Features>;
+    options: CreateBetterAppsOptions<Features, Events>;
     subjects: Subjects;
 }
 
@@ -158,7 +207,7 @@ export interface BetterAppsFeature {
     grants?: SubjectGrants | undefined;
     http?: FeatureHttp | undefined;
     id: string;
-    on?: Readonly<Record<string, Readonly<Record<string, EventHandler>>>> | undefined;
+    on?: Readonly<Record<string, Readonly<Record<string, EventHandler | undefined>> | undefined>> | undefined;
     options?: unknown;
     routes?: Readonly<Record<string, RouteDefinition>> | undefined;
     schema?: FeatureSchema | undefined;
@@ -192,15 +241,17 @@ export interface CountGroup {
 }
 
 // @public
-export function createBetterApps<const Features extends readonly BetterAppsFeature[]>(options: CreateBetterAppsOptions<Features>): BetterApp<Features>;
+export function createBetterApps<const Features extends readonly BetterAppsFeature[], const Events extends AppEvents = Record<never, never>>(options: CreateBetterAppsOptions<Features, Events>): BetterApp<Features, Events>;
 
 // @public
-export interface CreateBetterAppsOptions<Features extends readonly BetterAppsFeature[] = readonly BetterAppsFeature[]> extends BetterAppsOptions {
+export interface CreateBetterAppsOptions<Features extends readonly BetterAppsFeature[] = readonly BetterAppsFeature[], Events extends AppEvents = Record<never, never>> extends BetterAppsOptions {
     basePath?: string | undefined;
+    events?: Events | undefined;
     // (undocumented)
     features: Features;
     identity: Identity;
     maxBodySize?: number | undefined;
+    on?: AppEventHandlers<Features, Events> | undefined;
     onError?: ((error: unknown, context: ErrorContext) => void | Promise<void>) | undefined;
     subjects?: Readonly<Record<string, SubjectDefinition>> | undefined;
 }
@@ -211,6 +262,10 @@ export function createDatabaseAdapter(input: BetterAppsOptions): DatabaseAdapter
 // @public
 export interface DatabaseAdapter {
     batch(operations: readonly WriteOperation[]): Promise<WriteResult[]>;
+    batchWith(input: {
+        queries: readonly unknown[];
+        operations: readonly WriteOperation[];
+    }): Promise<boolean>;
     // (undocumented)
     count(input: {
         model: string;
@@ -271,6 +326,7 @@ export interface DatabaseAdapter {
         where: readonly Where[];
         update: Row;
     }): Promise<number>;
+    withTransaction(tx: object): DatabaseAdapter;
 }
 
 // @public
@@ -328,7 +384,6 @@ export interface ErrorContext {
     action?: string | undefined;
     // (undocumented)
     event?: BetterAppsEvent | undefined;
-    // (undocumented)
     feature?: string | undefined;
     route?: string | undefined;
 }
@@ -343,6 +398,9 @@ export interface EventContext {
 }
 
 // @public
+export type EventData<Definition> = Definition extends EventDefinition<infer Data> ? Data : unknown;
+
+// @public
 export interface EventDefinition<Data = unknown> {
     readonly "~data"?: Data | undefined;
 }
@@ -354,7 +412,7 @@ export type EventHandler<Data = unknown> = {
 
 // @public
 export type EventHandlers<EventData> = {
-    readonly [Type in keyof EventData]?: EventHandler<EventData[Type]>;
+    readonly [Type in keyof EventData]?: EventHandler<EventData[Type]> | undefined;
 };
 
 // @public
@@ -372,7 +430,7 @@ export type FeatureEvent<Feature> = Feature extends {
     id: infer Id extends string;
     events: infer Events;
 } ? {
-    [Type in keyof Events & string]: BetterAppsEvent<Events[Type] extends EventDefinition<infer Data> ? Data : unknown> & {
+    [Type in keyof Events & string]: BetterAppsEvent<EventData<Events[Type]>> & {
         feature: Id;
         type: Type;
     };

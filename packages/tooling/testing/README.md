@@ -34,7 +34,9 @@ database.sqlite.prepare("SELECT COUNT(*) AS count FROM note").get()
 
 - `testDatabase()` creates a fresh database for each app, with every feature table and index, foreign keys enforced and
   batches that commit or roll back together. Columns use the same SQLite types as `better-apps generate`. `sqlite` gives
-  the `node:sqlite` database for assertions once the app exists.
+  the `node:sqlite` database for assertions once the app exists, and `db` the Drizzle one, for the app's own tables and
+  the writes it passes to [`app.emit`](../../core/better-apps/docs/app-events.md). Create those tables with
+  `sqlite.exec` first.
 - `testIdentity(users)` acts as the user a request's `x-better-apps-test-user` header names, and as nobody without one.
   `identity.headers(userId)` sets it, and `identity.actor(userId)` returns the actor for `app.api` calls. Each user
   belongs to at most one organization, and `getActorsFor`, `getUsers`, `searchUsers` and `listMembers` follow it. It

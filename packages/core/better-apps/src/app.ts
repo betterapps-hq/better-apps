@@ -1,8 +1,16 @@
 import type { ActionDefinition, CallInput, CallOutput } from "./action.js"
 import { featureSegment } from "./address.js"
+import {
+  appId,
+  type AppEmit,
+  type AppEvent,
+  type AppEventHandlers,
+  type AppEvents,
+  type EventData
+} from "./app-events.js"
 import { createDatabaseAdapter, type DatabaseAdapter } from "./database.js"
 import { BetterAppsError } from "./errors.js"
-import type { BetterAppsEvent, EventDefinition } from "./events.js"
+import type { BetterAppsEvent } from "./events.js"
 import type { BetterAppsFeature } from "./feature.js"
 import { answer, compileActions, readInput, type ActionTarget } from "./http.js"
 import type { Actor, Author, Identity } from "./identity.js"
@@ -14,7 +22,8 @@ import { createSubjects, type SubjectDefinition, type Subjects } from "./subject
 
 /** Options for `createBetterApps`. */
 export interface CreateBetterAppsOptions<
-  Features extends readonly BetterAppsFeature[] = readonly BetterAppsFeature[]
+  Features extends readonly BetterAppsFeature[] = readonly BetterAppsFeature[],
+  Events extends AppEvents = Record<never, never>
 > extends BetterAppsOptions {
   features: Features
   /** Reads the signed-in user, such as `localIdentity()` or a provider's adapter. */
@@ -24,6 +33,16 @@ export interface CreateBetterAppsOptions<
    * that attach to records check these rules, so each subject type is declared once for all of them.
    */
   subjects?: Readonly<Record<string, SubjectDefinition>> | undefined
+  /**
+   * Events of the app's own code, keyed by type, such as `invoice.paid`. Declare each with `defineEvent`, and send it
+   * with `app.emit`.
+   */
+  events?: Events | undefined
+  /**
+   * The app's handlers for events, keyed by the emitting feature's id, then the event type. Its own events are under
+   * `app`. A handler that throws is tried again later.
+   */
+  on?: AppEventHandlers<Features, Events> | undefined
   /** The path `app.handler` is mounted on. The default is `/api/apps`. */
   basePath?: string | undefined
   /** The largest request body `app.handler` reads, in bytes. The default is 1 MiB. */
@@ -87,9 +106,7 @@ export type BetterAppsApi<Features extends readonly BetterAppsFeature[]> = {
 /** The events one feature declares, as subscribers receive them. */
 export type FeatureEvent<Feature> = Feature extends { id: infer Id extends string; events: infer Events }
   ? {
-      [Type in keyof Events & string]: BetterAppsEvent<
-        Events[Type] extends EventDefinition<infer Data> ? Data : unknown
-      > & {
+      [Type in keyof Events & string]: BetterAppsEvent<EventData<Events[Type]>> & {
         feature: Id
         type: Type
       }
@@ -100,9 +117,20 @@ export type FeatureEvent<Feature> = Feature extends { id: infer Id extends strin
 export type BetterAppsEvents<Features extends readonly BetterAppsFeature[]> = FeatureEvent<Features[number]>
 
 /** A running app: its features' actions for server code and over HTTP, and its event outbox. */
-export interface BetterApp<Features extends readonly BetterAppsFeature[] = readonly BetterAppsFeature[]> {
+export interface BetterApp<
+  Features extends readonly BetterAppsFeature[] = readonly BetterAppsFeature[],
+  // Whoever only needs the features, such as the hooks, takes an app with any events of its own.
+  // oxlint-disable-next-line typescript/no-explicit-any
+  Events extends AppEvents = any
+> {
   /** Calls actions from server code, typed per feature, with options a browser can't send. */
   api: BetterAppsApi<Features>
+  /**
+   * Sends one of the app's own events, saved together with the app's own writes in `batch`, or in its transaction
+   * `tx`. It returns `false` when the first write in `batch` changed no row, and then nothing was saved. An event that
+   * nobody listens to isn't saved, but what's in `batch` is.
+   */
+  emit: AppEmit<Events>
   /**
    * Answers the features' actions, at the method and path each feature's `http` gives them, and the features' routes,
    * such as `GET /s/:code`. Works on any runtime with the Fetch API, such as Cloudflare Workers and Node.
@@ -114,9 +142,9 @@ export interface BetterApp<Features extends readonly BetterAppsFeature[] = reado
   db: DatabaseAdapter
   /** Who can see the app's subjects, so server code checks access the way features do. */
   subjects: Subjects
-  options: CreateBetterAppsOptions<Features>
+  options: CreateBetterAppsOptions<Features, Events>
   /** Types for the client and for subscribers. Use them with `typeof app.$Infer`; the values are empty. */
-  $Infer: { Api: BetterAppsApi<Features>; Events: BetterAppsEvents<Features> }
+  $Infer: { Api: BetterAppsApi<Features>; Events: BetterAppsEvents<Features> | AppEvent<Events> }
 }
 
 interface RouteTarget {
@@ -205,9 +233,10 @@ function declareSubjects(options: CreateBetterAppsOptions): Map<string, SubjectD
 }
 
 /** Creates an app from a database adapter, an identity adapter and the features it enables. */
-export function createBetterApps<const Features extends readonly BetterAppsFeature[]>(
-  options: CreateBetterAppsOptions<Features>
-): BetterApp<Features> {
+export function createBetterApps<
+  const Features extends readonly BetterAppsFeature[],
+  const Events extends AppEvents = Record<never, never>
+>(options: CreateBetterAppsOptions<Features, Events>): BetterApp<Features, Events> {
   const { identity, features } = options
   const db = createDatabaseAdapter(options)
   const basePath = `/${(options.basePath ?? "/api/apps").replace(/^\/+|\/+$/g, "")}`.replace(/^\/$/, "")
@@ -250,9 +279,14 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
         requests.map((request) => waitUntils.get(request)).find((waitUntil) => waitUntil !== undefined)
       )
   })
-  const outbox = createOutbox({ db, features, identity, subjects, onError })
+  // The app sends and hears events the way a feature does.
+  const own: BetterAppsFeature = { id: appId, events: options.events, on: options.on as BetterAppsFeature["on"] }
+  const outbox = createOutbox({ db, features: [...features, own], identity, subjects, onError })
 
   for (const feature of features) {
+    if (feature.id === appId) {
+      throw new Error(`No feature can have the id "${appId}", since the app's own events are under it.`)
+    }
     if (!urlSafeName.test(feature.id)) {
       throw new Error(`The feature id "${feature.id}" must start with a letter and use only letters, digits, _ and -.`)
     }
@@ -326,23 +360,75 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
       return output
     } finally {
       // Events written before a failure belong to changes that committed, so they're delivered either way.
-      if (events.written.length > 0) {
-        const delivery = outbox.deliver(events.written, call.waitUntil)
-        let handedOff = false
-        if (call.waitUntil) {
-          try {
-            call.waitUntil(delivery)
-            handedOff = true
-          } catch (error) {
-            // The runtime refused it, such as after its context ended, so the call waits for delivery instead.
-            onError(error, { feature: feature.id })
-          }
-        }
-        if (!handedOff) {
-          await delivery
-        }
+      await deliverWritten(events.written, feature, call.waitUntil)
+    }
+  }
+
+  /** Delivers events a call wrote, in its `waitUntil` when it has one. */
+  async function deliverWritten(
+    written: readonly string[],
+    feature: BetterAppsFeature,
+    waitUntil: ((promise: Promise<unknown>) => void) | undefined
+  ): Promise<void> {
+    if (written.length === 0) {
+      return
+    }
+    const delivery = outbox.deliver(written, waitUntil)
+    if (waitUntil) {
+      try {
+        waitUntil(delivery)
+        return
+      } catch (error) {
+        // The runtime refused it, such as after its context ended, so the call waits for delivery instead.
+        onError(error, { feature: feature.id })
       }
     }
+    await delivery
+  }
+
+  /** Who a call from server code is for: the actor it names, or the one its request is from. */
+  async function findActor({ actor, request }: Pick<ApiCallOptions, "actor" | "request">): Promise<Actor | null> {
+    if (actor !== undefined) {
+      return actor
+    }
+    return request ? identity.getActor(request) : null
+  }
+
+  const emit: AppEmit<AppEvents> = async (type, data, emitOptions = {}) => {
+    const { batch, tx, request, waitUntil, createdAt, silent, author, later, availableAt } = emitOptions
+    // Types say these too, but a mistake here would lose an event or hang, so untyped callers hear about it as well.
+    if (batch && tx) {
+      throw new TypeError("Pass either `batch` or `tx` to `app.emit`, not both.")
+    }
+    if (batch?.length === 0) {
+      throw new TypeError("`batch` needs at least one write. Leave it out to save only the event.")
+    }
+    if (tx && request) {
+      throw new TypeError("`app.emit` can't read the actor inside a transaction. Read it before, and pass `actor`.")
+    }
+    const target = tx ? db.withTransaction(tx) : db
+    // Looking up who's signed in can take a query, so it's left out when nobody hears the event.
+    const actor = outbox.isHeard(appId, type) ? await findActor(emitOptions) : null
+    const scope = {
+      actor,
+      author: actor ? ({ type: "user", userId: actor.userId } as const) : null,
+      now: createdAt ?? new Date(),
+      silent: silent ?? false
+    }
+    const events = outbox.track(own, scope, { db: target })
+    events.emit(type, data, { author, later, availableAt })
+    if (batch) {
+      if (!(await events.saveWith(batch))) {
+        return false
+      }
+    } else {
+      await events.flush()
+    }
+    // Only the app knows when its own transaction is done, so its events wait for the next `deliverEvents`.
+    if (!tx) {
+      await deliverWritten(events.written, own, waitUntil)
+    }
+    return true
   }
 
   const api: Record<string, Record<string, (input?: unknown, options?: ApiCallOptions) => Promise<unknown>>> = {}
@@ -350,16 +436,11 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
     const methods: (typeof api)[string] = {}
     for (const [name, action] of Object.entries(feature.actions ?? {})) {
       methods[name] = async (input, callOptions = {}) => {
-        const { request, actor: given, author, createdAt, silent, waitUntil } = callOptions
+        const { request, author, createdAt, silent, waitUntil } = callOptions
         if (request && waitUntil) {
           waitUntils.set(request, waitUntil)
         }
-        let actor: Actor | null = null
-        if (given !== undefined) {
-          actor = given
-        } else if (request) {
-          actor = await identity.getActor(request)
-        }
+        const actor = await findActor(callOptions)
         return run({ feature, action, name }, input, {
           actor,
           author: author ?? (actor ? { type: "user", userId: actor.userId } : null),
@@ -368,7 +449,7 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
           source: "api",
           request: request ?? null,
           // `actor: null` names a signed-out visitor, so only a call that leaves the actor out can be trusted.
-          trusted: given === undefined && !request,
+          trusted: callOptions.actor === undefined && !request,
           waitUntil
         })
       }
@@ -523,11 +604,12 @@ export function createBetterApps<const Features extends readonly BetterAppsFeatu
 
   return {
     api: api as BetterAppsApi<Features>,
+    emit: emit as AppEmit<Events>,
     handler,
     deliverEvents: outbox.deliverPending,
     db,
     subjects,
     options,
-    $Infer: {} as BetterApp<Features>["$Infer"]
+    $Infer: {} as BetterApp<Features, Events>["$Infer"]
   }
 }

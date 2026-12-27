@@ -23,7 +23,7 @@ those files too.
 - Better Apps' own types replace Better Auth's, so no Better Auth package is needed at runtime.
 - The factory maps model and field names and converts values. The Drizzle code only builds queries.
 - `findMany` sorts on several fields and takes an `after` cursor.
-- `countGroups`, `batch` and `createMany` are new.
+- `countGroups`, `batch`, `batchWith`, `withTransaction` and `createMany` are new.
 - `update` changes the first matching row only, the way `incrementOne` already did.
 - `contains`, `starts_with` and `ends_with` escape `%`, `_` and `\` in the value, and don't use `LIKE` on SQLite.
 - A `where` can compare a value inside a `json` field, look at another row, and have several lists with `anyOf`.

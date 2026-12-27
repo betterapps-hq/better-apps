@@ -1,0 +1,7 @@
+{
+  "type": "minor",
+  "comment": "Saves an app's own Drizzle writes together with its events, in `batchWith`, and events in a transaction of the app's own, with `withTransaction`. A batch of several writes on a synchronous SQLite driver fails before it saves anything",
+  "packageName": "@better-apps/database-drizzle",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}

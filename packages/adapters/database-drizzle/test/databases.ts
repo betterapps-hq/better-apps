@@ -70,7 +70,20 @@ const reaction = sqliteTable("reaction", {
   emoji: text("emoji").notNull(),
   place: integer("place")
 })
-export const sqliteSchema = { comment, reaction }
+const betterAppsEvent = sqliteTable("better_apps_event", {
+  id: text("id").primaryKey(),
+  feature: text("feature").notNull(),
+  type: text("type").notNull(),
+  data: text("data", { mode: "json" }),
+  actor: text("actor", { mode: "json" }),
+  author: text("author", { mode: "json" }),
+  silent: integer("silent", { mode: "boolean" }).default(false).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  availableAt: integer("available_at", { mode: "timestamp_ms" }).notNull(),
+  attempts: integer("attempts").default(0).notNull(),
+  lastError: text("last_error")
+})
+export const sqliteSchema = { comment, reaction, betterAppsEvent }
 
 const pgComment = pgCore.pgTable("comment", {
   id: pgCore.text("id").primaryKey(),
@@ -94,9 +107,23 @@ const pgReaction = pgCore.pgTable("reaction", {
   emoji: pgCore.text("emoji").notNull(),
   place: pgCore.integer("place")
 })
-const pgSchema = { comment: pgComment, reaction: pgReaction }
+const pgBetterAppsEvent = pgCore.pgTable("better_apps_event", {
+  id: pgCore.text("id").primaryKey(),
+  feature: pgCore.text("feature").notNull(),
+  type: pgCore.text("type").notNull(),
+  data: pgCore.jsonb("data"),
+  actor: pgCore.jsonb("actor"),
+  author: pgCore.jsonb("author"),
+  silent: pgCore.boolean("silent").default(false).notNull(),
+  createdAt: pgCore.timestamp("created_at").notNull(),
+  availableAt: pgCore.timestamp("available_at").notNull(),
+  attempts: pgCore.integer("attempts").default(0).notNull(),
+  lastError: pgCore.text("last_error")
+})
+const pgSchema = { comment: pgComment, reaction: pgReaction, betterAppsEvent: pgBetterAppsEvent }
 
-function defineMysqlSchema(metadata: "json" | "text") {
+function defineMysqlSchema(jsonType: "json" | "text") {
+  const jsonColumn = (name: string) => (jsonType === "json" ? json(name) : mysqlText(name))
   const comment = mysqlTable("comment", {
     id: varchar("id", { length: 36 }).primaryKey(),
     subjectId: mysqlText("subject_id").notNull(),
@@ -106,7 +133,7 @@ function defineMysqlSchema(metadata: "json" | "text") {
     views: bigint("views", { mode: "number" }),
     pinned: boolean("pinned").default(false).notNull(),
     tags: mysqlText("tags"),
-    metadata: metadata === "json" ? json("metadata") : mysqlText("metadata"),
+    metadata: jsonColumn("metadata"),
     createdAt: timestamp("created_at", { fsp: 3 }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { fsp: 3 }).$onUpdate(() => new Date())
   })
@@ -118,10 +145,23 @@ function defineMysqlSchema(metadata: "json" | "text") {
     emoji: mysqlText("emoji").notNull(),
     place: int("place")
   })
-  return { comment, reaction }
+  const betterAppsEvent = mysqlTable("better_apps_event", {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    feature: mysqlText("feature").notNull(),
+    type: mysqlText("type").notNull(),
+    data: jsonColumn("data"),
+    actor: jsonColumn("actor"),
+    author: jsonColumn("author"),
+    silent: boolean("silent").default(false).notNull(),
+    createdAt: timestamp("created_at", { fsp: 3 }).notNull(),
+    availableAt: timestamp("available_at", { fsp: 3 }).notNull(),
+    attempts: int("attempts").default(0).notNull(),
+    lastError: mysqlText("last_error")
+  })
+  return { comment, reaction, betterAppsEvent }
 }
 const mysqlSchema = defineMysqlSchema("json")
-// MySQL drivers such as mysql2 parse a json column, and the SQLite stand-in can't, so it stores metadata as text.
+// MySQL drivers such as mysql2 parse a json column, and the SQLite stand-in can't, so it stores JSON as text.
 const mysqlStandInSchema = defineMysqlSchema("text")
 
 const sqliteTables = [
@@ -134,11 +174,16 @@ const sqliteTables = [
     id TEXT PRIMARY KEY, comment_id TEXT NOT NULL REFERENCES comment(id) ON DELETE CASCADE, emoji TEXT NOT NULL,
     place INTEGER
   )`,
-  `CREATE UNIQUE INDEX reaction_place ON reaction (comment_id, place)`
+  `CREATE UNIQUE INDEX reaction_place ON reaction (comment_id, place)`,
+  `CREATE TABLE better_apps_event (
+    id TEXT PRIMARY KEY, feature TEXT NOT NULL, type TEXT NOT NULL, data TEXT, actor TEXT, author TEXT,
+    silent INTEGER DEFAULT false NOT NULL, created_at INTEGER NOT NULL, available_at INTEGER NOT NULL,
+    attempts INTEGER DEFAULT 0 NOT NULL, last_error TEXT
+  )`
 ]
 
 const postgresTables = `
-  DROP TABLE IF EXISTS reaction, comment;
+  DROP TABLE IF EXISTS reaction, comment, better_apps_event;
   CREATE TABLE comment (
     id text PRIMARY KEY, subject_id text NOT NULL, body text NOT NULL, author text, score integer DEFAULT 0 NOT NULL,
     views bigint, pinned boolean DEFAULT false NOT NULL, tags text[], metadata jsonb,
@@ -149,10 +194,15 @@ const postgresTables = `
     place integer
   );
   CREATE UNIQUE INDEX reaction_place ON reaction (comment_id, place);
+  CREATE TABLE better_apps_event (
+    id text PRIMARY KEY, feature text NOT NULL, type text NOT NULL, data jsonb, actor jsonb, author jsonb,
+    silent boolean DEFAULT false NOT NULL, created_at timestamp NOT NULL, available_at timestamp NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL, last_error text
+  );
 `
 
 const mysqlTables = `
-  DROP TABLE IF EXISTS reaction, comment;
+  DROP TABLE IF EXISTS reaction, comment, better_apps_event;
   CREATE TABLE comment (
     id varchar(36) PRIMARY KEY, subject_id text NOT NULL, body text NOT NULL, author text, score int DEFAULT 0 NOT NULL,
     views bigint, pinned boolean DEFAULT false NOT NULL, tags text, metadata json,
@@ -161,6 +211,11 @@ const mysqlTables = `
   CREATE TABLE reaction (
     id varchar(36) PRIMARY KEY, comment_id varchar(36) NOT NULL, emoji text NOT NULL, place int,
     UNIQUE KEY reaction_place (comment_id, place), FOREIGN KEY (comment_id) REFERENCES comment(id) ON DELETE CASCADE
+  );
+  CREATE TABLE better_apps_event (
+    id varchar(36) PRIMARY KEY, feature text NOT NULL, type text NOT NULL, data json, actor json, author json,
+    silent boolean DEFAULT false NOT NULL, created_at timestamp(3) NOT NULL, available_at timestamp(3) NOT NULL,
+    attempts int DEFAULT 0 NOT NULL, last_error text
   );
 `
 
@@ -226,7 +281,7 @@ async function openD1() {
     ]
   })
   const d1 = await miniflare.getD1Database("DB")
-  const drop = ["DROP TABLE IF EXISTS reaction", "DROP TABLE IF EXISTS comment"]
+  const drop = ["reaction", "comment", "better_apps_event"].map((table) => `DROP TABLE IF EXISTS ${table}`)
   await d1.batch([...drop, ...sqliteTables].map((sql) => d1.prepare(sql)))
   return d1
 }
@@ -256,6 +311,10 @@ export interface TestDatabase {
   db: DrizzleDatabase
   provider: "pg" | "mysql" | "sqlite"
   schema: Record<string, unknown>
+  /** Whether it has one connection, which can't have two transactions open at once. */
+  isSingleConnection?: boolean
+  /** Whether the database has no transactions that stay open between queries. */
+  hasNoTransactions?: boolean
   /** Adapter settings the database needs. */
   config?: Partial<DrizzleAdapterConfig>
   /** Closes the connection, for a driver that holds one. */
@@ -282,7 +341,13 @@ export const databases: DatabaseTarget[] = [
         (queries) => atomic(() => queries.map(({ sql, params, method }) => query(sql, params, method))),
         { schema: sqliteSchema }
       )
-      return { db, provider: "sqlite", schema: sqliteSchema, close: async () => sqlite.close() }
+      return {
+        db,
+        provider: "sqlite",
+        schema: sqliteSchema,
+        isSingleConnection: true,
+        close: async () => sqlite.close()
+      }
     }
   },
   {
@@ -296,6 +361,7 @@ export const databases: DatabaseTarget[] = [
         provider: "sqlite",
         schema: sqliteSchema,
         config: { batch: false },
+        isSingleConnection: true,
         close: async () => sqlite.close()
       }
     }
@@ -304,7 +370,7 @@ export const databases: DatabaseTarget[] = [
     name: "Cloudflare D1",
     async connect() {
       const db = drizzleD1(await openD1(), { schema: sqliteSchema })
-      return { db, provider: "sqlite", schema: sqliteSchema }
+      return { db, provider: "sqlite", schema: sqliteSchema, hasNoTransactions: true }
     },
     async dispose() {
       await miniflare?.dispose()
@@ -323,6 +389,7 @@ export const databases: DatabaseTarget[] = [
             sql
               .replaceAll(/\bdefault\b/g, "null")
               .replace(/ for update$/, "")
+              .replace(/^insert ignore /, "insert or ignore ")
               // SQLite has no JSON type to cast to. Its -> returns JSON text, which compares the same way.
               .replaceAll(/JSON_EXTRACT\(([^,]+), \?\) = CAST\(\? AS JSON\)/g, "$1 -> ? = ?"),
             params.map((value) => (typeof value === "boolean" ? Number(value) : value)),
@@ -331,8 +398,15 @@ export const databases: DatabaseTarget[] = [
         { schema: mysqlStandInSchema }
       )
       // Drizzle's MySQL proxy driver has no transactions, so the test supplies them.
-      Object.defineProperty(db, "transaction", { value: (run: (tx: unknown) => unknown) => atomic(() => run(db)) })
-      return { db, provider: "mysql", schema: mysqlStandInSchema, close: async () => sqlite.close() }
+      const tx: unknown = Object.create(db, { rollback: { value: () => undefined } })
+      Object.defineProperty(db, "transaction", { value: (run: (tx: unknown) => unknown) => atomic(() => run(tx)) })
+      return {
+        db,
+        provider: "mysql",
+        schema: mysqlStandInSchema,
+        isSingleConnection: true,
+        close: async () => sqlite.close()
+      }
     }
   },
   {
@@ -353,7 +427,7 @@ export const databases: DatabaseTarget[] = [
     async connect() {
       await resetPostgres()
       const db = drizzleNeonHttp({ client: neon(neonUrl), schema: pgSchema })
-      return { db, provider: "pg", schema: pgSchema }
+      return { db, provider: "pg", schema: pgSchema, hasNoTransactions: true }
     }
   },
   {

@@ -1,3 +1,4 @@
+import { appId } from "./app-events.js"
 import type { DatabaseAdapter, Row, WriteOperation, WriteResult } from "./database.js"
 import { eventModel, type BetterAppsEvent, type EmitOptions, type EventHandler } from "./events.js"
 import type { BetterAppsFeature } from "./feature.js"
@@ -22,6 +23,7 @@ export interface DeliverOptions {
 
 /** Where an error the caller doesn't see came from. */
 export interface ErrorContext {
+  /** The feature's id, or `app` for the app's own events. */
   feature?: string | undefined
   action?: string | undefined
   /** The route whose handler, or work it kept running, failed. */
@@ -83,18 +85,27 @@ export function createOutbox(options: {
     for (const [emitter, handlers] of Object.entries(feature.on ?? {})) {
       const byType = subscribers.get(emitter) ?? new Map()
       subscribers.set(emitter, byType)
-      for (const [type, handle] of Object.entries(handlers)) {
-        byType.set(type, [...(byType.get(type) ?? []), { feature, handle }])
+      // A handler can be left out with `undefined`, such as when a setting turns it off.
+      for (const [type, handle] of Object.entries(handlers ?? {})) {
+        if (handle) {
+          byType.set(type, [...(byType.get(type) ?? []), { feature, handle }])
+        }
       }
     }
   }
   const subscribersOf = (feature: string, type: string) => subscribers.get(feature)?.get(type) ?? []
+  const isHeard = (feature: string, type: string) => subscribersOf(feature, type).length > 0
 
   /**
    * Collects one action's or subscriber's events. Its `db` adds them to the next `batch`, so they commit with the
-   * change; `flush` writes any left over. `written` lists the ids that reached the outbox.
+   * change; `flush` writes any left over, and `saveWith` writes them with the app's own queries. `written` lists the
+   * ids that reached the outbox.
    */
-  function track(feature: BetterAppsFeature, scope: EventScope, { holdLater = false } = {}) {
+  function track(
+    feature: BetterAppsFeature,
+    scope: EventScope,
+    { holdLater = false, db = options.db }: { holdLater?: boolean; db?: DatabaseAdapter } = {}
+  ) {
     const pending: Row[] = []
     const written: string[] = []
     // Events left for the next `deliverEvents`, which this run doesn't deliver once written.
@@ -108,13 +119,17 @@ export function createOutbox(options: {
     }
     const emit = (type: string, data: unknown, options?: EmitOptions) => {
       if (!feature.events || !Object.hasOwn(feature.events, type)) {
-        throw new Error(`The "${feature.id}" feature doesn't declare a "${type}" event.`)
+        throw new Error(
+          feature.id === appId
+            ? `The app doesn't declare a "${type}" event. Add it to the \`events\` of \`createBetterApps\`.`
+            : `The "${feature.id}" feature doesn't declare a "${type}" event.`
+        )
       }
       const due = options?.availableAt
       if (due !== undefined && !(due instanceof Date && Number.isFinite(due.getTime()))) {
         throw new TypeError(`The "${type}" event's \`availableAt\` must be a valid Date.`)
       }
-      if (subscribersOf(feature.id, type).length === 0) {
+      if (!isHeard(feature.id, type)) {
         return
       }
       const row: Row = {
@@ -156,7 +171,15 @@ export function createOutbox(options: {
         written.push(...ids)
       }
     }
-    return { db: scoped, emit, flush, written, held }
+    const saveWith = async (queries: readonly unknown[]) => {
+      const { events, ids } = take()
+      const isSaved = await db.batchWith({ queries, operations: events })
+      if (isSaved) {
+        written.push(...ids)
+      }
+      return isSaved
+    }
+    return { db: scoped, emit, flush, saveWith, written, held }
   }
 
   /** Writes event rows, many with one createMany, so a bulk job's page of them takes a few statements. */
@@ -299,7 +322,7 @@ export function createOutbox(options: {
     )
   }
 
-  return { track, deliver, deliverPending }
+  return { isHeard, track, deliver, deliverPending }
 }
 
 /**

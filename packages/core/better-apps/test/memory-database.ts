@@ -39,11 +39,20 @@ function matches(row: Row, where: readonly Where[] = []): boolean {
   })
 }
 
+/** A write of the app's own, as an ORM's query stands for one: it returns how many rows it changed. */
+export function memoryWrite(run: (rows: (model: string) => Row[]) => number) {
+  // Awaiting an ORM's query runs it, and this one is only for the adapter to run.
+  const notAwaited = Promise.resolve()
+  return Object.assign(notAwaited, { run })
+}
+
 /** The memory database, with its tables and every batch it ran, for assertions. */
 export interface MemoryDatabase {
   database: DatabaseAdapterFactory
   tables: Map<string, Row[]>
   batches: WriteOperation[][]
+  /** The transactions of the app's own that events were saved in. */
+  transactions: object[]
   /** Makes the next write fail, to test what a failure leaves behind. */
   failNextWrite(error?: Error): void
 }
@@ -51,6 +60,7 @@ export interface MemoryDatabase {
 export function memoryDatabase(): MemoryDatabase {
   const tables = new Map<string, Row[]>()
   const batches: WriteOperation[][] = []
+  const transactions: object[] = []
   let nextFailure: Error | undefined
   const rows = (model: string) => {
     const table = tables.get(model) ?? []
@@ -180,6 +190,33 @@ export function memoryDatabase(): MemoryDatabase {
         }
         throw error
       }
+    },
+    async batchWith({ queries, operations }) {
+      const snapshot = new Map([...tables].map(([model, table]) => [model, table.map((row) => ({ ...row }))]))
+      const undo = () => {
+        tables.clear()
+        for (const [model, table] of snapshot) {
+          tables.set(model, table)
+        }
+      }
+      try {
+        for (const [index, query] of queries.entries()) {
+          const changed = (query as ReturnType<typeof memoryWrite>).run(rows)
+          if (index === 0 && changed === 0) {
+            undo()
+            return false
+          }
+        }
+        await adapter.batch(operations)
+        return true
+      } catch (error) {
+        undo()
+        throw error
+      }
+    },
+    withTransaction(tx) {
+      transactions.push(tx)
+      return adapter
     }
   }
 
@@ -187,6 +224,7 @@ export function memoryDatabase(): MemoryDatabase {
     database: () => adapter,
     tables,
     batches,
+    transactions,
     failNextWrite(error = new Error("The write failed.")) {
       nextFailure = error
     }
