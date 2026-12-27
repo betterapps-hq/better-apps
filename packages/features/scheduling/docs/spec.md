@@ -1454,8 +1454,9 @@ its rule, its first and last date, and its seats when it's booked as a whole. Bo
   needs an earlier `from`. `hostId` and `mine` find it for whoever hosts one of its dates, so a stand-in sees it too.
   They don't become a host of the series, and their `role` in it is `null`.
 - **They come soonest first**, a page at a time, and only what the caller can see is found. A page has 50, or as many as
-  `limit` says, up to 100. It's only shorter when there's nothing more to find, since
-  [what someone can see](#what-someone-can-see) is part of what the database is asked.
+  `limit` says, up to 100. It's only shorter, and only has no `cursor`, when there's nothing more to find. Both go by
+  what the caller gets, so neither gives away that there's something they [can't see](#what-someone-can-see), or that's
+  [in a room they aren't told about](#the-apps-rules).
 - **`sort: "startTime"` with `direction: "desc"` has the latest first**, such as for a "Past" tab with a `to` of now.
   `from` is then as far back as there is, unless it's given. The pair works as in GitHub's API. The start is all they
   sort by for now, so `sort` can be left out.

@@ -9410,7 +9410,7 @@
               "string",
               "null"
             ],
-            "description": "The event that uses it. `null` when it's closed, and for an event that the caller can't see."
+            "description": "The event that uses it. `null` when it's closed, and when the caller can't see it or know where it is."
           },
           "title": {
             "type": [
