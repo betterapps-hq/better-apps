@@ -1,0 +1,7 @@
+{
+  "type": "patch",
+  "comment": "Parts of a page that need the same file limits share one request for them",
+  "packageName": "@better-apps/attachments",
+  "email": "ajcraswell@gmail.com",
+  "dependentChangeType": "patch"
+}
