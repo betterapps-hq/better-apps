@@ -122,8 +122,8 @@ for worktrees.
   workspace owns the domain and the one after finds it ready. The provider and its DNS forget everything when the server
   restarts, so the server puts the domains' records back on start, and the next check registers them again. The UI is in
   `src/domain-settings.tsx`, on `useDomains` from `@better-apps/domains/react`.
-- Node has no cron trigger, so `src/better-apps.server.ts` calls `app.deliverEvents()` every minute, which runs domains'
-  scheduled checks.
+- Node has no cron trigger, so `src/event-delivery.server.ts` calls `app.deliverEvents()` every minute, which runs
+  domains' scheduled checks.
 - Pages render on the server with their comments and approvals. Loaders call server functions in
   `src/comments.functions.ts` and `src/approvals.functions.ts`, which load a store through the bound `client()` and
   return its snapshot, and the router in `src/router.tsx` carries the stores to the browser, so the first paint has the
@@ -193,6 +193,24 @@ all of that back as the first start left it, at noon on November 6, 2026.
   someone with a link. [`test/network.ts`](test/network.ts) can lose a page's requests, or hold them back.
 - Every other `.test.ts` calls the features' actions and the app's server functions as one of those people, or checks a
   single function.
+
+## Stories
+
+`pnpm --filter @better-apps/example stories` opens [Storybook](https://storybook.js.org) with every page and the parts
+that pages are made of. It needs no server or database: the app's own server runs in the browser too, with SQLite and
+the files in memory. A page's story opens the page at its address as Ada, Grace, Alan or someone with a link. What you
+do in a story lasts until you open another one.
+
+`test:stories` opens every story in Chromium, checks its accessibility, and clicks and types through the ones with a
+`play`. CI does that for each pull request. To run it yourself, install the browser once:
+
+```sh
+pnpm --filter @better-apps/example exec playwright install chromium
+```
+
+A new page or part gets its story beside it, in a `.stories.tsx` file. [`.storybook/page.tsx`](.storybook/page.tsx)
+opens a page at its address, and [`.storybook/section.tsx`](.storybook/section.tsx) gives a part what it finds around it
+in the app.
 
 ## Times and dates
 

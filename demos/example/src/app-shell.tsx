@@ -62,11 +62,20 @@ export function initials(name: string | null | undefined) {
 
 /** What every page sits in. */
 export function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <AppProviders>
+      <Frame>{children}</Frame>
+    </AppProviders>
+  )
+}
+
+/** What every part of a page needs around it: the appearance, tooltips, dialogs and short messages. */
+export function AppProviders({ children }: { children: ReactNode }) {
   // Applies the saved appearance to the document, and follows the system's while that's the choice.
   useEffect(() => theme.start(), [])
   return (
     <TooltipProvider>
-      <Frame>{children}</Frame>
+      {children}
       <ModalRenderer manager={modals} />
       <Toaster />
     </TooltipProvider>
@@ -97,7 +106,7 @@ function WorkspaceFrame({ viewer, children }: { viewer: Viewer; children: ReactN
           <BackLink />
         </header>
         <div className="page">
-          <AlertRegion manager={alerts} label="Notifications" />
+          <AlertRegion manager={alerts} label="Messages" />
           {children}
         </div>
       </SidebarInset>
@@ -123,7 +132,7 @@ function VisitorFrame({ children }: { children: ReactNode }) {
         </Button>
       </header>
       <main id="main" tabIndex={-1} className="page">
-        <AlertRegion manager={alerts} label="Notifications" />
+        <AlertRegion manager={alerts} label="Messages" />
         {children}
       </main>
     </div>
@@ -257,14 +266,15 @@ function AccountMenu({ viewer }: { viewer: Viewer }) {
     <SidebarMenu>
       <SidebarMenuItem>
         <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<SidebarMenuButton size="lg" aria-label={`Account: ${viewer.name ?? "Signed in"}`} />}
-          >
-            <Avatar size="sm">
+          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
+            <Avatar size="sm" aria-hidden="true">
               <AvatarFallback>{initials(viewer.name)}</AvatarFallback>
             </Avatar>
             <span className="brand-text">
-              <strong>{viewer.name ?? "Signed in"}</strong>
+              <strong>
+                <span className="visually-hidden">Account: </span>
+                {viewer.name ?? "Signed in"}
+              </strong>{" "}
               <span>{viewer.isOwner ? "Workspace owner" : (viewer.role ?? "Member")}</span>
             </span>
             <ChevronsUpDownIcon className="account-chevron" />

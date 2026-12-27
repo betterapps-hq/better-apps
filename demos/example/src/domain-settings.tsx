@@ -335,38 +335,23 @@ function DomainItem({ domain, canManage, call }: DomainItemProps) {
         {canManage && (
           <div className="domain-actions">
             {domain.kind === "custom" && (
-              <Button
-                variant="outline"
-                size="sm"
-                aria-disabled={busy}
-                aria-label={`Check ${hostname} now`}
-                onClick={() => !busy && void checkNow()}
-              >
+              <Button variant="outline" size="sm" aria-disabled={busy} onClick={() => !busy && void checkNow()}>
                 {call === "check" ? <Spinner /> : <RefreshCwIcon />}
                 {call === "check" ? "Checking" : "Check now"}
+                <span className="visually-hidden">{hostname}</span>
               </Button>
             )}
             {domain.status === "active" && !domain.primary && (
-              <Button
-                variant="outline"
-                size="sm"
-                aria-disabled={busy}
-                aria-label={`Make ${hostname} primary`}
-                onClick={() => !busy && void makePrimary()}
-              >
+              <Button variant="outline" size="sm" aria-disabled={busy} onClick={() => !busy && void makePrimary()}>
                 <StarIcon />
                 Make primary
+                <span className="visually-hidden">{hostname}</span>
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-disabled={busy}
-              aria-label={`Remove ${hostname}`}
-              onClick={() => !busy && void removeDomain()}
-            >
+            <Button variant="ghost" size="sm" aria-disabled={busy} onClick={() => !busy && void removeDomain()}>
               <Trash2Icon />
               Remove
+              <span className="visually-hidden">{hostname}</span>
             </Button>
           </div>
         )}
