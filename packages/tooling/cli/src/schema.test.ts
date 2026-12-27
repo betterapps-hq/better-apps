@@ -183,6 +183,7 @@ describe("the generated schema", () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%' ORDER BY name")
       .all()
     expect(indexes.map(({ name }) => name)).toEqual([
+      "betterAppsEvent_availableAt_idx",
       "project_name_unique",
       "project_ownerId_idx",
       "project_ownerId_status_idx",

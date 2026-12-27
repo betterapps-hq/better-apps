@@ -139,8 +139,8 @@ that its move still holds the place, so a newer move that lands while a page run
 older move stop, rather than undo the newer one's work. The thread's deletion takes the place, which stops a move even
 to no organization, for as long as the row is kept. Two moves to the same organization share the place. A comment
 deleted during a move doesn't stop it: the move carries on with the thread's other comments, and the comment's own
-deletion takes its reactions. Subject types reactions are no longer set up on are skipped. Subscribing to events needs
-the core's outbox table, which `better-apps generate` adds.
+deletion takes its reactions. Subject types reactions are no longer set up on are skipped. The events it listens to are
+kept in the core's outbox table, which `better-apps generate` adds.
 
 ## Events
 

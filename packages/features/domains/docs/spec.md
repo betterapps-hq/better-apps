@@ -329,7 +329,7 @@ it's deleted. Cloudflare stops validating a hostname after 7 days as well.
 
 Checks happen only when `app.deliverEvents()` runs, so call it from a scheduled job, such as a Worker's cron trigger
 every minute. A check that throws, such as when the provider can't be reached, leaves its event in the outbox for the
-core's retry. Subscribing to its own event needs the core's outbox table, which `better-apps generate` adds.
+core's retry. Its events are kept in the core's outbox table, which `better-apps generate` adds.
 
 ## Removing a domain
 

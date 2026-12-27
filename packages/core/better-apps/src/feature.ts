@@ -23,9 +23,9 @@ export interface BetterAppsFeature {
   events?: Readonly<Record<string, EventDefinition>> | undefined
   /**
    * Handlers for other features' events, keyed by the emitting feature's id, then the event type. Check each feature's
-   * handlers with `satisfies EventHandlers<…>`, which types their events' data.
+   * handlers with `satisfies EventHandlers<…>`, which types their events' data. One that's `undefined` is left out.
    */
-  on?: Readonly<Record<string, Readonly<Record<string, EventHandler>>>> | undefined
+  on?: Readonly<Record<string, Readonly<Record<string, EventHandler | undefined>> | undefined>> | undefined
   /**
    * Subject types for the feature's own records, keyed by name, such as `comments.comment`, so other features can
    * attach to them with the same access rules.
