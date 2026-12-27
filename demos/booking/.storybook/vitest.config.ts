@@ -16,7 +16,10 @@ export default mergeConfig(
       browser: {
         enabled: true,
         headless: true,
-        provider: playwright({ contextOptions: { timezoneId: "Europe/London", locale: "en-GB" } }),
+        // Dialogs and menus come and go at once, so no story clicks on one that's on its way out.
+        provider: playwright({
+          contextOptions: { timezoneId: "Europe/London", locale: "en-GB", reducedMotion: "reduce" }
+        }),
         instances: [{ browser: "chromium" }]
       }
     }

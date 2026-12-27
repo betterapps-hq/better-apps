@@ -37,12 +37,14 @@ export const ConfirmsARequest: Story = {
 
 export const AsksBeforeItCancels: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "More for Kofi Mensah" }))
+    const more = await canvas.findByRole("button", { name: "More for Kofi Mensah" })
+    await userEvent.click(more)
     await userEvent.click(await screen.findByRole("menuitem", { name: "Cancel booking" }))
     const question = await screen.findByRole("alertdialog")
     await waitFor(() => expect(question).toContainElement(document.activeElement as HTMLElement))
     await userEvent.keyboard("{Escape}")
     await waitFor(() => expect(question).not.toBeInTheDocument())
+    await waitFor(() => expect(more).toHaveFocus())
     await expect(canvas.getByRole("link", { name: "Kofi Mensah" })).toBeVisible()
   }
 }

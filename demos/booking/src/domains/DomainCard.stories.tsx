@@ -1,6 +1,6 @@
 import type { Domain } from "@better-apps/domains/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, fn, screen, within } from "storybook/test"
+import { expect, fn, screen, waitFor, within } from "storybook/test"
 import { inApp } from "../../.storybook/section"
 import { DomainCard } from "./DomainCard"
 
@@ -113,6 +113,10 @@ export const IsRemovedOnlyAfterAYes: Story = {
       return within(await screen.findByRole("alertdialog", { name: "Remove book.hollisstreet.com?" }))
     }
     await userEvent.click((await removeIt()).getByRole("button", { name: "Keep it" }))
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument()
+    })
     await expect(args.domains.remove).not.toHaveBeenCalled()
 
     await userEvent.click((await removeIt()).getByRole("button", { name: "Remove domain" }))
