@@ -6,7 +6,7 @@ import { theme } from "../src/ui"
 import { setClock, startClock } from "../test/clock"
 import { forgetLastPage } from "../test/forgetLastPage"
 import { opening } from "../test/studio"
-import { answerRequests } from "./network"
+import { answerRequests, api } from "./network"
 import { stayHere } from "./stayHere"
 
 export default {
@@ -36,7 +36,10 @@ export default {
       forgetLastPage()
     }
   ],
-  beforeEach: () => startClock,
+  beforeEach: () => () => {
+    api.reset()
+    startClock()
+  },
   decorators: [
     (Story, { globals }) => {
       const chosen: unknown = globals["theme"]

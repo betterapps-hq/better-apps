@@ -12,7 +12,7 @@
     "build": "vp build",
     "test": "void db migrate && vp test run",
     "test:coverage": "void db migrate && vp test run --coverage",
-    "stories": "storybook dev --port 6007 --no-open",
+    "stories": "storybook dev --port 6007",
     "stories:build": "storybook build",
     "test:stories": "vp test run --config .storybook/vitest.config.ts",
     "db:generate": "better-apps generate --output db/betterAppsSchema.ts && void db generate && vp fmt db",
@@ -53,6 +53,7 @@
   "devDependencies": {
     "@better-apps/cli": "workspace:*",
     "@better-apps/testing": "workspace:*",
+    "@buildkitgg/api-mocker": "0.1.1",
     "@buildkitgg/shadcn-sync": "0.2.0",
     "@repo/typescript-config": "workspace:*",
     "@sqlite.org/sqlite-wasm": "3.55.0-build1",

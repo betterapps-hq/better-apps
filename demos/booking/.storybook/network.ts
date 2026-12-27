@@ -1,4 +1,5 @@
-import { http } from "msw/http"
+import { createApiMock } from "@buildkitgg/api-mocker"
+import { http } from "msw"
 import { network } from "virtual:msw"
 import { answer } from "../test/answer"
 import { currentVisit } from "../test/visit"
@@ -12,6 +13,9 @@ async function toStudio(request: Pick<Request, "url" | "method" | "headers" | "a
     body: ["GET", "HEAD"].includes(request.method) ? null : await request.arrayBuffer()
   })
 }
+
+/** Answers some of a story's requests in the studio's place, such as one that fails. The next story starts without it. */
+export const api = createApiMock(network)
 
 /** Answers what pages ask the site for with the open studio. Everything else is Storybook's own. */
 export async function answerRequests(): Promise<void> {
