@@ -1,3 +1,4 @@
+/// <reference types="msw/vite/client" />
 import { createApiMock } from "@buildkitgg/api-mocker"
 import { http } from "msw"
 import { network } from "virtual:msw"
@@ -17,11 +18,14 @@ async function toStudio(request: Pick<Request, "url" | "method" | "headers" | "a
 /** Answers some of a story's requests in the studio's place, such as one that fails. The next story starts without it. */
 export const api = createApiMock(network)
 
+// From the start of the address: the app's own `src/routes/api` files come over the network here too.
+const calls = new RegExp(`^${location.origin}/api/(?:apps|auth)/`)
+
 /** Answers what pages ask the site for with the open studio. Everything else is Storybook's own. */
 export async function answerRequests(): Promise<void> {
   network.configure({
     onUnhandledFrame: "bypass",
-    handlers: [http.all(/\/api\/(?:apps|auth)\//, async ({ request }) => answer(await toStudio(request)))]
+    handlers: [http.all(calls, async ({ request }) => answer(await toStudio(request)))]
   })
   await network.enable()
 }

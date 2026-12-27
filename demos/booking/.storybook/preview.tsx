@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import type { Preview } from "@storybook/react-vite"
 import { useEffect } from "react"
-import { configure } from "storybook/test"
+import { configure, expect, spyOn } from "storybook/test"
 import "../src/styles.css"
 import { theme } from "../src/ui"
 import { setClock, startClock } from "../test/clock"
@@ -54,10 +54,15 @@ export default {
       forgetLastPage()
     }
   ],
-  beforeEach: () => () => {
-    api.reset()
-    startClock()
+  beforeEach: () => {
+    spyOn(console, "error")
+    return () => {
+      api.reset()
+      startClock()
+    }
   },
+  // React and Base UI log what's wrong with a component here, where nobody reads it.
+  afterEach: () => expect(console.error).not.toHaveBeenCalled(),
   decorators: [
     (Story, { globals }) => {
       const chosen: unknown = globals["theme"]

@@ -69,6 +69,10 @@ export const OneRecordFound: Story = {
       records: [{ ...ownership, found: true }, routing],
       lastCheckedAt: new Date("2027-01-04T07:58:00Z")
     }
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("row", { name: /^TXT/ })).toHaveTextContent(/Found$/)
+    await expect(canvas.getByRole("row", { name: /^CNAME/ })).toHaveTextContent(/Not found$/)
   }
 }
 
