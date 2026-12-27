@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/react"
 import { useEffect, useId, useRef } from "react"
 import type { BlockKind } from "./blocks"
+import { keepSelection } from "./keepSelection"
 import { useSlash } from "./useSlash"
 
 interface BlockMenuProps {
@@ -79,8 +80,7 @@ export function BlockMenu({ editor }: BlockMenuProps) {
             role="option"
             aria-selected={index === active}
             tabIndex={-1}
-            // Keeps the caret in the page.
-            onPointerDown={(event) => event.preventDefault()}
+            onMouseDown={keepSelection}
             onPointerMove={() => choose(index)}
             onClick={() => insert(block)}
           >

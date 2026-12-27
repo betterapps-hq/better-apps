@@ -3,6 +3,7 @@
 import { createServerEntry } from "@tanstack/react-start/server"
 import { withFrameworkRequest } from "void/_env"
 import { createEmailTestHarness } from "void/email/testing"
+import { underWay } from "./underWay"
 import { env } from "./workers"
 import { createD1 } from "./workers/d1"
 import { createNamespace } from "./workers/durableObjects"
@@ -24,29 +25,33 @@ const unfinished = new Set<Promise<unknown>>()
 
 /** Runs something on the server while it handles a request. */
 export async function during<Result>(request: Request, work: () => Promise<Result>): Promise<Result> {
-  let result: Promise<Result> | undefined
-  const host = { waitUntil: (promise: Promise<unknown>) => void unfinished.add(promise) }
-  await createServerEntry({
-    async fetch() {
-      result = Promise.resolve(withFrameworkRequest(env, work, host as never))
-      await result.catch(() => undefined)
-      return new Response(null, { status: 204 })
-    }
-  }).fetch(request)
-  return result as Promise<Result>
+  return underWay(async () => {
+    let result: Promise<Result> | undefined
+    const host = { waitUntil: (promise: Promise<unknown>) => void unfinished.add(promise) }
+    await createServerEntry({
+      async fetch() {
+        result = Promise.resolve(withFrameworkRequest(env, work, host as never))
+        await result.catch(() => undefined)
+        return new Response(null, { status: 204 })
+      }
+    }).fetch(request)
+    return result as Promise<Result>
+  })
 }
 
 /** Answers a request the way the site does. */
 export async function answer(request: Request): Promise<Response> {
-  const { pathname } = new URL(request.url)
-  const load = routes.find(([start]) => pathname.startsWith(start))?.[1]
-  if (!load) {
-    return new Response(null, { status: 404 })
-  }
-  const { options } = (await load()).Route
-  const { handlers } = (options as { server: { handlers: Handlers } }).server
-  const handle = handlers[request.method] ?? handlers.ANY
-  return handle ? during(request, async () => handle({ request, context: {} })) : new Response(null, { status: 405 })
+  return underWay(async () => {
+    const { pathname } = new URL(request.url)
+    const load = routes.find(([start]) => pathname.startsWith(start))?.[1]
+    if (!load) {
+      return new Response(null, { status: 404 })
+    }
+    const { options } = (await load()).Route
+    const { handlers } = (options as { server: { handlers: Handlers } }).server
+    const handle = handlers[request.method] ?? handlers.ANY
+    return handle ? during(request, async () => handle({ request, context: {} })) : new Response(null, { status: 405 })
+  })
 }
 
 /** Waits for what the server still does after its answers, such as telling features about each other's events. */

@@ -2,9 +2,11 @@
 import { screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vite-plus/test"
 import { Browser } from "../../test/browser"
-import { password, setUpOpenDay } from "../../test/openDay"
-import { click, fill, follow, openPage, press } from "../../test/page"
+import { password } from "../../test/openDay"
+import { fill, follow, openPage, press } from "../../test/page"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { emails } from "../../test/site"
+import { user } from "../../test/user"
 import { network } from "../../test/workers/sockets"
 import { getSpace } from "../spaces/spaces.functions"
 
@@ -169,8 +171,7 @@ describe("starting a space", () => {
     await fill(/^Name/, "Night school")
     const button = screen.getByRole("button", { name: "Start space" })
 
-    click(button)
-    click(button)
+    await user.dblClick(button)
 
     await waitFor(() => expect(wentTo).toEqual(["/"]))
     expect(await day.noor.ask(() => getSpace())).toMatchObject({ space: { spaces: [{ name: "Night school" }] } })
@@ -204,7 +205,7 @@ describe("a forgotten password", () => {
     expect(
       screen.getByText("If grace@example.com has an account, a link to choose a new password is on its way.")
     ).toBeDefined()
-    await press("Back to sign in")
+    await follow("Back to sign in")
     await waitFor(() => expect(path()).toBe("/sign-in"))
 
     const link = /https:\S+/.exec(emails.messages[0]?.text ?? "")?.[0] ?? ""
@@ -223,7 +224,7 @@ describe("a forgotten password", () => {
   it("needs a new link once the last one was used or has expired", async () => {
     await openPage("/reset-password")
     expect(screen.getByRole("heading", { name: "This link has expired" })).toBeDefined()
-    expect(screen.getByRole("button", { name: "Send a new link" }).getAttribute("href")).toBe("/forgot-password")
+    expect(screen.getByRole("link", { name: "Send a new link" }).getAttribute("href")).toBe("/forgot-password")
 
     await openPage("/reset-password?token=used")
     await fill(/^New password/, "another long one")

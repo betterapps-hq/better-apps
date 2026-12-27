@@ -1,10 +1,10 @@
 import { usePresence, useTyping } from "@better-apps/presence/react"
-import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@buildkitgg/shadcn"
-import { Link } from "@tanstack/react-router"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@buildkitgg/shadcn"
 import { useCallback, useEffect, useRef } from "react"
 import type { PageRoomTypes } from "../appTypes"
 import { CommentsPanel } from "../comments/CommentsPanel"
 import { usePageComments } from "../comments/usePageComments"
+import { ButtonLink } from "../components/ButtonLink"
 import { useSavePage } from "../pages/useSavePage"
 import { styleOf } from "../people/inks"
 import { isMember } from "../people/person"
@@ -59,9 +59,7 @@ export function PageView({ pageId, threadId }: PageViewProps) {
           <EmptyDescription>Someone deleted it, or you’re not in its space anymore.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button nativeButton={false} render={<Link to="/" />}>
-            Go to your pages
-          </Button>
+          <ButtonLink to="/">Go to your pages</ButtonLink>
         </EmptyContent>
       </Empty>
     )

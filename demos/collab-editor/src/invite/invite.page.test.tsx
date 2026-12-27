@@ -5,8 +5,9 @@ import { describe, expect, it, vi } from "vite-plus/test"
 import { db, eq } from "void/db"
 import { day as oneDay, now } from "../../test/clock"
 import { openElsewhere } from "../../test/elsewhere"
-import { addPage, changeLinks, joinAsGuest, setUpOpenDay } from "../../test/openDay"
+import { addPage, changeLinks, joinAsGuest } from "../../test/openDay"
 import { click, fill, openPage, pick, pickFrom, press, resizeTo, wordsIn } from "../../test/page"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { emails } from "../../test/site"
 import { network } from "../../test/workers/sockets"
 import { getSpace } from "../spaces/spaces.functions"
@@ -101,7 +102,7 @@ describe("the invite link", () => {
     const guests = screen.getByRole("switch", { name: "People can join without an account" })
     expect(guests.getAttribute("aria-checked")).toBe("true")
 
-    click(guests)
+    await click(guests)
 
     await waitFor(async () => expect((await savedLinks()).writer?.guests).toBe(false))
     await waitFor(() => expect(guests.getAttribute("aria-checked")).toBe("false"))

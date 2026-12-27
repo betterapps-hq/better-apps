@@ -1,9 +1,8 @@
 // The site with a space in it, "Open day", and the people who write there. They all came in the way anyone does.
 import { page, shortLink } from "@schema"
-import { beforeEach, vi } from "vite-plus/test"
 import type { InvitedRole } from "../src/spaces/roles"
 import { Browser } from "./browser"
-import { hour, now, startClock } from "./clock"
+import { hour, now, setTime, startClock } from "./clock"
 import { openSite, type Site } from "./site"
 import { db, eq } from "./workers/db"
 import { network } from "./workers/sockets"
@@ -49,7 +48,7 @@ export async function changeLinks(changes: Partial<typeof shortLink.$inferInsert
 async function start() {
   const { createSpace, getSpace, joinSpace } = await import("../src/spaces/spaces.functions")
   // An hour before any test, so everything here is older than what a test does.
-  vi.setSystemTime(now.getTime() - hour)
+  setTime(now.getTime() - hour)
   const site = await openSite()
   const ada = await signUp("Ada Lovelace", "ada@example.com")
   await ada.ask(() => createSpace({ data: { name: "Open day" } }))
@@ -62,7 +61,7 @@ async function start() {
 
   const join = async (browser: Browser, role: InvitedRole, name?: string) => {
     // Everyone joins a second after the one before, so they're always in the same order.
-    vi.setSystemTime(Date.now() + 1000)
+    setTime(Date.now() + 1000)
     await browser.fetch(links[role])
     const problem = await browser.ask(() => joinSpace({ data: { spaceId, name } }))
     if (problem) {
@@ -85,7 +84,7 @@ async function start() {
   return { site, spaceId, links, people: { ada, grace, alan, katherine, dorothy, noor } }
 }
 
-/** What each test file starts from, made once, since hashing everyone's password takes a while. */
+/** What every test and story starts from, made once, since hashing everyone's password takes a while. */
 let started: ReturnType<typeof start> | undefined
 
 type People = Awaited<ReturnType<typeof start>>["people"]
@@ -102,18 +101,15 @@ export interface OpenDay extends People {
 
 export const openDay = {} as OpenDay
 
-/** Starts the site afresh before each test of a file, with everyone in the space and no pages. */
-export function setUpOpenDay(): OpenDay {
-  beforeEach(async () => {
-    startClock()
-    network.putTheCableBack()
-    started ??= start()
-    const { site, people, ...space } = await started
-    vi.setSystemTime(now)
-    const own = Object.fromEntries(Object.entries(people).map(([name, person]) => [name, person.again()]))
-    Object.assign(openDay, { ...space, ...own, site: await openSite(site) })
-  })
-  return openDay
+/** Starts the site afresh, with everyone in the space and no pages. */
+export async function startOpenDay(): Promise<OpenDay> {
+  startClock()
+  network.putTheCableBack()
+  started ??= start()
+  const { site, people, ...space } = await started
+  setTime(now)
+  const own = Object.fromEntries(Object.entries(people).map(([name, person]) => [name, person.again()]))
+  return Object.assign(openDay, { ...space, ...own, site: await openSite(site) })
 }
 
 /** Has a new guest give their name and come in through a link. */

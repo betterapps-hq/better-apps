@@ -60,7 +60,8 @@ export function SelectionToolbar({ editor, isSelecting, onComment }: SelectionTo
       ref={toolbar}
       className="selection-toolbar machine"
       style={{ left: `min(${place.x}px, 100% - 28rem)`, top: place.y }}
-      onPointerDown={keepSelection}
+      role="presentation"
+      onMouseDown={keepSelection}
     >
       <FormatButtons editor={editor} onComment={onComment} />
     </div>

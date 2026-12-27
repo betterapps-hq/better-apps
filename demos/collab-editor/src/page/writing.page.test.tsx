@@ -6,8 +6,9 @@ import { db, eq } from "void/db"
 import { day as oneDay, now, second } from "../../test/clock"
 import { goAfter, pageText, pressKey, select, type } from "../../test/editing"
 import { openElsewhere } from "../../test/elsewhere"
-import { addPage, signUp, setUpOpenDay } from "../../test/openDay"
+import { addPage, signUp } from "../../test/openDay"
 import { closePage, follow, main, openPage, pickFrom, press, wait } from "../../test/page"
+import { setUpOpenDay } from "../../test/setUpOpenDay"
 import { network } from "../../test/workers/sockets"
 import { createPage, deletePage } from "../pages/pages.functions"
 import { isWriting } from "../people/person"
@@ -56,7 +57,7 @@ describe("two people in a page", () => {
     const { text, grace } = await openTogether()
 
     await select(text, "Welcome. ")
-    pressKey(text, "Backspace")
+    await pressKey(text, "Backspace")
     grace.erase("big red ")
 
     await waitFor(() => expect(text.textContent).toContain("Please don’t touch the switch."))
@@ -72,7 +73,7 @@ describe("two people in a page", () => {
     grace.write(", please")
     await waitFor(() => expect(text.textContent).toContain("switch, please."))
 
-    pressKey(text, "z", { ctrlKey: true, code: "KeyZ" })
+    await pressKey(text, "Control+z")
 
     await waitFor(() =>
       expect(grace.sees().words).toMatch(/^Welcome\. Please don’t touch the big red switch, please\./)
@@ -253,7 +254,7 @@ describe("a new page", () => {
     expect(document.title).toBe("Untitled page | Better Pages")
 
     await type(text, "Who brings what")
-    pressKey(text, "Enter")
+    await pressKey(text, "Enter")
     await type(text, "Ada brings the cake.")
     await wait(3000)
 
@@ -381,7 +382,7 @@ describe("a page that isn't there", () => {
     await day.grace.ask(() => deletePage({ data: { pageId: "open-day-sign" } }))
 
     expect(await screen.findByText("You can’t open this page")).toBeDefined()
-    expect(screen.getByRole("button", { name: "Go to your pages" }).getAttribute("href")).toBe("/")
+    expect(screen.getByRole("link", { name: "Go to your pages" }).getAttribute("href")).toBe("/")
   })
 
   it("says so at an address without one", async () => {
