@@ -512,9 +512,10 @@ function createFeature<TypeData extends MaybeSchema, Data extends MaybeSchema, F
        */
       promoteBookingEvent: action("promoteBookingEvent", inputs.promoteBookingEvent, promoteBookingEvent),
       /**
-       * Lists someone's schedules, the default one first: the caller's own, unless it names someone else.
+       * Lists someone's schedules, the default one first: the caller's own, unless it names someone else. With a
+       * `userId` of `null` it lists when each location of the organization is open.
        * @throws UNAUTHENTICATED The caller isn't signed in.
-       * @throws FORBIDDEN They can't see this person's hours.
+       * @throws FORBIDDEN They can't see these hours.
        */
       listSchedules: action("listSchedules", inputs.listSchedules, listSchedules),
       /**

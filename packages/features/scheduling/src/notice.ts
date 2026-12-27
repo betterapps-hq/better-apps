@@ -33,6 +33,8 @@ export type Asking = {
   isStaff: boolean
 }
 
+export const notOpen: Refusal = { code: "TAKEN", message: "That time isn't open. Pick another one." }
+
 export const full: BookRefusal = { code: "FULL", reason: "full", message: "This is full." }
 
 const closed = (reason: CannotBookReason, message: string): BookRefusal => ({ code: "CLOSED", reason, message })

@@ -34,7 +34,7 @@ export async function canManage(
 }
 
 /** Someone's hours, or with a `userId` of `null` those of a location in an organization. A new one has no id yet. */
-type AboutSchedule =
+export type AboutSchedule =
   | { userId: string; orgId: null; id: string | null }
   | { userId: null; orgId: string; id: string | null }
 
@@ -85,6 +85,13 @@ export async function scheduleStanding(
 ): Promise<{ canView: boolean; canManage: boolean }> {
   const canManage = await canManageSchedule(engine, about)
   return { canManage, canView: canManage || (await passes(engine, about, engine.config.options.canViewSchedules)) }
+}
+
+/** Refuses an organization that someone names themselves. They act in the one that they're signed in to. */
+export function refuseOrgOfOthers({ trusted }: Engine, { orgId }: { orgId?: string | null | undefined }): void {
+  if (!trusted && orgId !== undefined) {
+    refuseInput("Only the app's server can say which organization it's for.", ["orgId"])
+  }
 }
 
 /** Refuses someone who asks for more than their part, such as another person's name on a booking. */

@@ -556,6 +556,9 @@ export type Slot = {
   seatsLeft: number | null
 }
 
+/** Why a resource can't be used at a time: something else has it then, or it's closed. */
+export type TakenReason = "taken" | "closed"
+
 /** What a host or a resource already has at a time, or when a resource is closed. */
 export type Overlap = {
   /** The host who has it. `null` when it's about a resource. */

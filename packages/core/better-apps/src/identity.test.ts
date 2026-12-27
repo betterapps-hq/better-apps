@@ -90,6 +90,13 @@ describe("BetterAppsError", () => {
     expect(error.issues).toEqual([{ message: "Required" }, { message: "Too long", path: ["items", 2, "Symbol(note)"] }])
   })
 
+  it("keeps the reason a feature gives an issue", () => {
+    const error = new BetterAppsError("TAKEN", undefined, {
+      issues: [{ message: "Someone has this room then.", path: ["hall"], reason: "taken" }]
+    })
+    expect(error.issues).toEqual([{ message: "Someone has this room then.", path: ["hall"], reason: "taken" }])
+  })
+
   it("defaults to 400 for codes it doesn't know, even ones named like object members", () => {
     expect(new BetterAppsError("PAYMENT_REQUIRED").status).toBe(400)
     expect(new BetterAppsError("constructor").status).toBe(400)

@@ -3,6 +3,7 @@ import { logResource, rowsIn, type Draft, type UsesResources } from "./change.js
 import { unique } from "./engine.js"
 import { SchedulingError } from "./errors.js"
 import { setResources } from "./eventResources.js"
+import { notOpen, refuse } from "./notice.js"
 import type { Overlap } from "./records.js"
 import { endUnanswered } from "./requests.js"
 import {
@@ -38,11 +39,17 @@ const usedBy = (event: EventRow): ResourceUse => ({
 })
 
 /** Refuses a time at which some resources aren't free, and says which they are. */
-export function refuseTaken(dates: readonly { date: string; inTheWay: readonly InTheWay[] }[]): never {
-  const issues = dates.flatMap(({ date, inTheWay }) => issuesOf(date, inTheWay))
+export function refuseTaken(
+  draft: Pick<Draft, "by">,
+  dates: readonly { date: string; inTheWay: readonly InTheWay[] }[]
+): never {
+  const issues = dates.flatMap(({ date, inTheWay }) => issuesOf(date, inTheWay, draft))
   const [first] = issues
+  if (!first) {
+    return refuse(notOpen)
+  }
   const message =
-    issues.length === 1 && first
+    issues.length === 1
       ? first.message
       : "Some of these resources are taken or closed at that time. Pick others, or another time."
   throw new SchedulingError("TAKEN", message, { issues })
@@ -189,6 +196,7 @@ export async function settleResources(
   if (whenTaken === "refuse" && hits.length > 0) {
     const isNew = (event: EventRow) => draft.created.get(eventModel)?.has(event) === true
     refuseTaken(
+      draft,
       hits.map(({ event, ...inTheWay }) => ({
         date: isNew(event) ? event.startTime.toISOString() : event.id,
         inTheWay: [inTheWay]

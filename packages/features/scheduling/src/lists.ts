@@ -9,6 +9,7 @@ import {
   ownPlacesIn,
   showBooking,
   showEvent,
+  showsOneOf,
   standingsIn,
   waysToSee,
   withSeries,
@@ -25,17 +26,9 @@ import type { Parsed } from "./inputs.js"
 import { longestEvent } from "./limits.js"
 import { isWhole, loadAround, loadListed, notRunOut, partOfIt, peopleIn, readDirectory } from "./load.js"
 import { minute } from "./localTime.js"
+import { namedIn, withOrgOfNamed } from "./namedOrg.js"
 import type { BookingStatus, EventSeries, EventStatus, ScheduledEvent, Viewer } from "./records.js"
-import {
-  attendeeModel,
-  eventModel,
-  eventTypeModel,
-  resourceModel,
-  seriesModel,
-  type AttendeeRow,
-  type EventRow,
-  type SeriesRow
-} from "./schema.js"
+import { attendeeModel, seriesModel, type AttendeeRow, type EventRow, type SeriesRow } from "./schema.js"
 import { showSeries } from "./seriesAccess.js"
 import { statusInSeries, toPlaceStatus } from "./views.js"
 
@@ -144,34 +137,7 @@ const whereListed = ({ search, updatedAfter }: Searched, status: readonly EventS
   ...(search ? containsIn(["title", "description"], search) : [])
 ]
 
-/** What a list is about, when that's named. Each of these is in one organization. */
-function namedIn(input: ListInput): { model: string; ids: string[] } | null {
-  const named = [
-    { model: seriesModel, value: input.seriesId },
-    { model: eventModel, value: "eventId" in input ? input.eventId : undefined },
-    { model: eventTypeModel, value: input.eventTypeId },
-    { model: resourceModel, value: input.resourceId }
-  ]
-  const [first] = named.flatMap(({ model, value }) => (value === undefined ? [] : [{ model, ids: asList(value) }]))
-  return first ? { model: first.model, ids: unique(first.ids) } : null
-}
-
-/**
- * Finds the organization of what a list is about, for whoever leaves out the `orgId`. A visitor and the app's own
- * server aren't in any, and someone who's signed in can look at another one's. When it's about things of several, it
- * stays the caller's own.
- */
-async function withOrgOfNamed<Input extends ListInput>({ db }: Engine, input: Input): Promise<Input> {
-  const named = input.orgId === undefined ? namedIn(input) : null
-  const found = named ? await findIn<{ orgId: string }>(db, named.model, "id", named.ids, [], ["orgId"]) : []
-  const [orgId, another] = unique(found.map((row) => row.orgId))
-  return orgId === undefined || another !== undefined ? input : { ...input, orgId }
-}
-
-/**
- * The same for events and series. A visitor can look at what an organization has for everyone, and has nothing of their
- * own.
- */
+/** Finds the organization of a list of events or series. A visitor has nothing of their own, so they have to name one. */
 async function withOrg<Input extends Searched>(engine: Engine, input: Input): Promise<Input> {
   if (!engine.trusted && input.orgId === undefined && !namedIn(input)) {
     requireActor(engine)
@@ -213,7 +179,7 @@ export async function listEvents(config: Config, context: Context, asked: Parsed
       return { ...showEvent(event, directory, opened.standing), viewer }
     })
   )
-  return { events, canCreate, cursor }
+  return { events: events.filter((event) => showsOneOf(event, input.resourceId)), canCreate, cursor }
 }
 
 export type SeriesPage = { series: (EventSeries & { viewer: Viewer })[]; cursor: string | null }
@@ -237,7 +203,8 @@ export async function listSeries(config: Config, context: Context, asked: Parsed
     ...whereListed(input, status)
   ])
   const shown = await showSeries(engine, orgId, page)
-  return { series: shown.map(({ series, viewer }) => ({ ...series, viewer })), cursor }
+  const listed = shown.filter(({ series }) => showsOneOf(series, input.resourceId))
+  return { series: listed.map(({ series, viewer }) => ({ ...series, viewer })), cursor }
 }
 
 const ofBooking = (...matches: Where[]): RelatedWhere => ({ field: "bookingId", matches })
@@ -468,5 +435,8 @@ export async function listBookings(
     })),
     directory
   )
-  return { bookings: opened.map((booking) => showBooking(engine, booking)), cursor }
+  const bookings = opened
+    .map((booking) => showBooking(engine, booking))
+    .filter(({ events }) => events.some((event) => showsOneOf(event, input.resourceId)))
+  return { bookings, cursor }
 }

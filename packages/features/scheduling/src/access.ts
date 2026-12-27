@@ -1,6 +1,7 @@
 // Who can see and change events and bookings. A list and a page ask the same way, so they never disagree.
 import type { Where } from "better-apps"
 import { byStaff, type Draft } from "./change.js"
+import type { OneOrMore } from "./data.js"
 import {
   findIn,
   isPresent,
@@ -14,6 +15,7 @@ import {
 } from "./engine.js"
 import { notFound } from "./errors.js"
 import {
+  asList,
   hostedBy,
   inSomeOf,
   isNewBooking,
@@ -399,15 +401,31 @@ function showEndedBy(
   return endedBy && isHidden ? { ...endedBy, userId: null, name: null } : endedBy
 }
 
-type Shown = Pick<ScheduledEvent, "hosts" | "location" | "isLocationPublic" | "endedBy" | "hideHostEmail">
+/** Where something is: the place as text, and what it uses, such as a room. */
+type Placement = Pick<ScheduledEvent, "location" | "resourceIds">
+
+/** Where something is, for someone who's told that: whoever has a place in it, or everyone when it `isLocationPublic`. */
+export const placementFor = (
+  { location, resourceIds, isLocationPublic }: Placement & Pick<ScheduledEvent, "isLocationPublic">,
+  hasPlace = false
+): Placement => (hasPlace || isLocationPublic ? { location, resourceIds } : { location: null, resourceIds: [] })
+
+/**
+ * Whether something belongs in a list of what uses some resources. What the caller isn't told doesn't, or they could
+ * find out where something is by asking for each room.
+ */
+export const showsOneOf = ({ resourceIds }: Pick<Placement, "resourceIds">, asked: OneOrMore<string> | undefined) =>
+  asked === undefined || asList(asked).some((id) => resourceIds.includes(id))
+
+type Shown = Placement & Pick<ScheduledEvent, "hosts" | "isLocationPublic" | "endedBy" | "hideHostEmail">
 
 /** Takes out where something is and how to reach its hosts, for someone who has no place in it. */
 export function hideFor(
-  { hosts, location, isLocationPublic, hideHostEmail }: Omit<Shown, "endedBy">,
+  { hosts, hideHostEmail, ...where }: Omit<Shown, "endedBy">,
   hasPlace: boolean
-): Pick<ScheduledEvent, "hosts" | "location"> {
+): Placement & Pick<ScheduledEvent, "hosts"> {
   return {
-    location: hasPlace || isLocationPublic ? location : null,
+    ...placementFor(where, hasPlace),
     hosts: hosts.map((host) => ({
       ...host,
       email: hasPlace && !hideHostEmail ? host.email : null,

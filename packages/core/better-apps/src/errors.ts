@@ -28,22 +28,30 @@ const statuses: Readonly<Record<string, number>> = {
 export interface InputIssue {
   message: string
   path?: (string | number)[] | undefined
+  /** The kind of problem, such as `taken`, for code to act on. A feature sets it where a message isn't enough. */
+  reason?: string | undefined
 }
 
-function toInputIssue({ message, path }: StandardSchemaIssue): InputIssue {
-  if (!path) {
-    return { message }
-  }
-  const keys = path.map((segment) => (typeof segment === "object" ? segment.key : segment))
-  return { message, path: keys.map((key) => (typeof key === "number" ? key : String(key))) }
+/** What an error is made with: a validator's issue, or a feature's own with a `reason`. */
+type OwnIssue = StandardSchemaIssue & Pick<InputIssue, "reason">
+
+const toKey = (segment: PropertyKey | { readonly key: PropertyKey }): string | number => {
+  const key = typeof segment === "object" ? segment.key : segment
+  return typeof key === "number" ? key : String(key)
 }
+
+const toInputIssue = ({ message, path, reason }: OwnIssue): InputIssue => ({
+  message,
+  ...(path && { path: path.map(toKey) }),
+  ...(reason !== undefined && { reason })
+})
 
 /** An error an action throws on purpose. Its code and message reach the caller; any other error is hidden. */
 export class BetterAppsError extends Error {
   readonly code: ErrorCode
   /** The HTTP status the handler responds with. */
   readonly status: number
-  /** What's wrong with the input, for `INVALID_INPUT`. */
+  /** What's wrong with the input, for `INVALID_INPUT`, or whatever else a feature has one issue each for. */
   readonly issues: InputIssue[] | undefined
   /** How many seconds to wait before trying again, for `RATE_LIMITED`. The handler sends it as `Retry-After`. */
   readonly retryAfter: number | undefined
@@ -53,7 +61,7 @@ export class BetterAppsError extends Error {
     message: string = code,
     options: {
       status?: number | undefined
-      issues?: readonly StandardSchemaIssue[] | undefined
+      issues?: readonly OwnIssue[] | undefined
       retryAfter?: number | undefined
       cause?: unknown
     } = {}

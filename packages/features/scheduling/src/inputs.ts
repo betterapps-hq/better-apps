@@ -38,6 +38,17 @@ const recurrence = z.string().trim().min(1).max(1000)
 
 /** Which organization something is for, when the app's own server says so. */
 const serverOrgId = id.nullish().meta({ serverOnly: true })
+const isOrgOfLocation = ({
+  userId,
+  orgId
+}: {
+  userId?: string | null | undefined
+  orgId?: string | null | undefined
+}) => userId === null || orgId === undefined
+const whoHasNoOrg = {
+  message: "Someone has the same hours in every organization. Only a location is in one.",
+  path: ["orgId"]
+}
 // Their types come from the app's own schemas, which leave no room for a comment, so the spec's text is here.
 const metadata = z.unknown().optional().describe("The app's own data, as its schema takes it.")
 const additionalFields = z.unknown().optional().describe("What the app's own form asks, as its schema takes it.")
@@ -277,7 +288,10 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
   return {
     eventTypeDefaults: z.strictObject(eventTypeDefaults),
     eventDefaults: z.strictObject({ ...sharedDefaults, waitlist: waitlistDefaults.nullish() }),
-    listSchedules: z.strictObject({ userId: id.optional() }).default({}),
+    listSchedules: z
+      .strictObject({ userId: id.nullish(), orgId: serverOrgId })
+      .refine(isOrgOfLocation, whoHasNoOrg)
+      .default({}),
     schedule: z.strictObject({ scheduleId: id }),
     createSchedule: z
       .strictObject({
@@ -290,12 +304,16 @@ export function createInputs(limits: SchedulingLimits, usual?: unknown) {
         message: "Say whether it's their default schedule.",
         path: ["isDefault"]
       })
-      .refine(({ userId, orgId }) => userId === null || orgId === undefined, {
-        message: "Someone has the same hours in every organization. Only a location is in one.",
-        path: ["orgId"]
-      }),
+      .refine(isOrgOfLocation, whoHasNoOrg),
     updateSchedule: z.strictObject({ ...z.object(schedule).partial().shape, scheduleId: id }),
-    listEventTypes: z.strictObject({ ...page, isArchived: z.boolean().optional(), orgId: id.optional() }).default({}),
+    listEventTypes: z
+      .strictObject({
+        ...page,
+        isArchived: z.boolean().optional(),
+        resourceId: oneOrMore(id).optional(),
+        orgId: id.optional()
+      })
+      .default({}),
     eventType: z.strictObject({ eventTypeId: id }),
     createEventType: z.strictObject({ ...eventType, orgId: serverOrgId }),
     updateEventType: z.strictObject({

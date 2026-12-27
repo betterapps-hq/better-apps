@@ -1,4 +1,5 @@
 // When resources are open, and which events have them on.
+import type { Draft } from "./change.js"
 import { findIn, groupsOf, isPresent, unique, type Engine } from "./engine.js"
 import { refuseInput } from "./errors.js"
 import { ofEvent } from "./filters.js"
@@ -6,6 +7,7 @@ import { openRanges } from "./hours.js"
 import { longestEvent } from "./limits.js"
 import { minute } from "./localTime.js"
 import { intersect, merge, overlaps, subtract, type Range } from "./ranges.js"
+import type { TakenReason } from "./records.js"
 import { usesOneOf } from "./resourceLinks.js"
 import {
   attendeeModel,
@@ -226,10 +228,19 @@ export function inTheWayOf({ resourceId, schedule, uses }: Omit<ResourceDays, "t
   return closed.length + others.length === 0 ? null : { resourceId, closed, uses: others }
 }
 
-/** Says which resources aren't free for a date, by its event or its start, so an app can offer others. */
-export const issuesOf = (date: string, inTheWay: readonly InTheWay[]) =>
-  inTheWay.map(({ resourceId, uses }) => ({
-    message:
-      uses.length > 0 ? "Another event has this resource at that time." : "This resource is closed at that time.",
-    path: [date, resourceId]
-  }))
+const whyTaken: { [Reason in TakenReason]: string } = {
+  taken: "Another event has this resource at that time.",
+  closed: "This resource is closed at that time."
+}
+
+/**
+ * Says which resources aren't free for a date, by its event or its start, so an app can offer others. Someone who only
+ * books can't pick any, and may not know where it is, so they're told nothing about them.
+ */
+export const issuesOf = (date: string, inTheWay: readonly InTheWay[], { by }: Pick<Draft, "by">) =>
+  by.changedBy === "attendee"
+    ? []
+    : inTheWay.map(({ resourceId, uses }) => {
+        const reason: TakenReason = uses.length > 0 ? "taken" : "closed"
+        return { message: whyTaken[reason], path: [date, resourceId], reason }
+      })

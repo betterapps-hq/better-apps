@@ -57,10 +57,18 @@ export type ScheduleRef = {
   scheduleId: string
 }
 
-export type ListSchedulesInput = {
-  /** Whose to list. The caller's own, unless it's given. */
-  userId?: string | undefined
-}
+export type ListSchedulesInput =
+  | {
+      /** Whose to list: the caller's own, unless it's given, and with `null` those of an organization's locations. */
+      userId?: string | undefined
+      orgId?: undefined
+    }
+  | {
+      /** Whose to list: the caller's own, unless it's given, and with `null` those of an organization's locations. */
+      userId: null
+      /** Which organization they're in. Only for the app's own server code. */
+      orgId?: string | null | undefined
+    }
 
 /** `isDefault` and `maxPerDay` are about a person, so a location's hours have neither. */
 export type UpdateScheduleInput = ScheduleRef & Partial<Omit<PersonScheduleInput, "userId" | "orgId">>
@@ -174,6 +182,8 @@ export type PageInput = {
 export type ListEventTypesInput = PageInput & {
   /** `true` lists the archived ones, in place of the others. */
   isArchived?: boolean | undefined
+  /** Only those that use this resource, such as a room, or one of these. */
+  resourceId?: OneOrMore<string> | undefined
   /**
    * Whose to list. The caller's own organization's, unless it's given. In an app with organizations, someone who isn't
    * signed in has to name one, or the list is empty.

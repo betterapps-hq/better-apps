@@ -15,7 +15,7 @@ import { addEvent, emptyEvent, eventRow, type NewEvent } from "./newEvent.js"
 import { refuse } from "./notice.js"
 import { readNumbers } from "./numbers.js"
 import type { Overlap, ScheduledEvent, Viewer } from "./records.js"
-import { canManage, requireMembers, runHook } from "./rules.js"
+import { canManage, refuseOrgOfOthers, requireMembers, runHook } from "./rules.js"
 import { addSeries, newSeries, overlapsAmong, planSeries } from "./series.js"
 import { readStart } from "./seriesStart.js"
 import { overlapsOfResources } from "./settleResources.js"
@@ -150,9 +150,7 @@ export async function createEvent(
 ): Promise<{ event: ScheduledEvent; seriesId: string | null; viewer: Viewer; overlaps: Overlap[] }> {
   const engine = engineOf(config, context)
   const actor = engine.trusted ? null : requireActor(engine)
-  if (!engine.trusted && asked.orgId !== undefined) {
-    refuseInput("Only the app's server can say which organization it's for.", ["orgId"])
-  }
+  refuseOrgOfOthers(engine, asked)
   const metadata = await checkData(config.options.metadata?.event, asked.metadata, "metadata")
   const checked = { ...asked, metadata: metadata ?? undefined }
   if (!(await canMake(engine, await prepare(engine, checked, actor)))) {

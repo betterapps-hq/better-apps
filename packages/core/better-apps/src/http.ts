@@ -5,8 +5,11 @@ import { BetterAppsError } from "./errors.js"
 import type { BetterAppsFeature } from "./feature.js"
 import { compileEndpoints, type Endpoint, type RouteMethod } from "./route.js"
 
-/** What a field of a query carries when it isn't text. A `list` holds text, and is sent by repeating the field. */
-export type QueryKind = "boolean" | "number" | "list" | "json"
+/**
+ * What a field of a query carries when it isn't text. A `list` holds text, and is sent by repeating the field. One that's
+ * `nullable` is text or `null`, which is sent as an empty value.
+ */
+export type QueryKind = "boolean" | "number" | "list" | "nullable" | "json"
 
 /** The header a field of the input travels in: its name when the field is text, or its name and `json` when it isn't. */
 export type HeaderField = string | { name: string; kind: "json" }
@@ -188,6 +191,8 @@ function readField(field: string, texts: readonly string[], kind: QueryKind | un
       return /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(text) ? Number(text) : text
     case "boolean":
       return text === "true" || text === "false" ? text === "true" : text
+    case "nullable":
+      return text === "" ? null : text
     case "json":
       return parseField(field, text)
     default:

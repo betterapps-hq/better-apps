@@ -72,6 +72,10 @@ export const components = {
                     type: "array",
                     description: 'Where the problem is, such as `["hosts", 0, "userId"]`.',
                     items: { type: ["string", "integer"] }
+                  },
+                  reason: {
+                    type: "string",
+                    description: "The kind of problem, for code to act on, where the call's errors name them."
                   }
                 },
                 required: ["message"]

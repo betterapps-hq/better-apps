@@ -238,7 +238,8 @@ unchecked. Optional `listMembers({ orgId, role, limit })` lists an organization'
 - Unknown and server-only actions get 404.
 - A `BetterAppsError` returns its code and message: `UNAUTHENTICATED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404,
   `INVALID_INPUT` 400 with the schema's issues, `CONFLICT` 409, `RATE_LIMITED` 429, and 400 for other codes unless the
-  error names a status. One with `retryAfter`, in seconds, also sends `Retry-After`. Any other error returns 500
+  error names a status. Its `issues` go with it, each with a `message`, a `path` and the `reason` a feature gives it for
+  code to act on. One with `retryAfter`, in seconds, also sends `Retry-After`. Any other error returns 500
   `INTERNAL_ERROR` without details and goes to `onError`.
 
 ### RESTful calls
@@ -268,9 +269,10 @@ export const events = defineFeature({ id: "events", http: eventsHttp, actions: {
 - **`/` is the feature's own address**, for a feature named after its one main thing: with the paths `/` and `/:linkId`,
   short links answer at `GET /api/apps/short-links` and `GET /api/apps/short-links/l1`.
 - **`GET` and `DELETE` take the rest of their input from the query, and the others from a JSON body.** An address only
-  carries text, so `query` names the fields that aren't: `number`, `boolean`, `list`, sent by repeating the field, and
-  `json`. Dates travel as ISO text. A `PUT` or `PATCH` with nothing for its body can leave it out. Input in the other
-  place gets 400, so a filter or a version check never goes unread.
+  carries text, so `query` names the fields that aren't: `number`, `boolean`, `list`, sent by repeating the field,
+  `nullable`, for text or a `null` that's sent as an empty value, and `json`. Dates travel as ISO text. A `PUT` or
+  `PATCH` with nothing for its body can leave it out. Input in the other place gets 400, so a filter or a version check
+  never goes unread.
 - **`headers` are fields that travel in a header**, as the header's name by field. Use them for secrets, since an
   address ends up in logs and in the browser's history. A field that isn't text travels as JSON, as in
   `headers: { author: { name: "shown-author", kind: "json" } }`. The client writes characters outside printable ASCII as

@@ -310,7 +310,7 @@ async function move(
           const whyNot = then.whyNotOpen()
           const inTheWay = whyNot?.code === "TAKEN" ? places.inTheWay(time) : []
           if (inTheWay.length > 0) {
-            refuseTaken([{ date: isAlone ? event.id : startTime.toISOString(), inTheWay }])
+            refuseTaken(draft, [{ date: isAlone ? event.id : startTime.toISOString(), inTheWay }])
           }
           if (whyNot) {
             refuse(whyNot)
@@ -442,7 +442,7 @@ export async function requestReschedule(
         }
         const inTheWay = places.inTheWay(proposed)
         if (inTheWay.length > 0) {
-          refuseTaken([{ date: event.id, inTheWay }])
+          refuseTaken(draft, [{ date: event.id, inTheWay }])
         }
       }
       clearRequest(draft, loaded)
