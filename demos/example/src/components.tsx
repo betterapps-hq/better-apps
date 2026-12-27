@@ -1,5 +1,5 @@
 import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@buildkitgg/shadcn"
-import { Link, type ErrorComponentProps } from "@tanstack/react-router"
+import { Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router"
 import { FileQuestionIcon, TriangleAlertIcon } from "lucide-react"
 import type { InvoiceStatus } from "./db/schema"
 
@@ -40,7 +40,9 @@ export function NotFound() {
   )
 }
 
-export function ErrorMessage({ error, reset }: ErrorComponentProps) {
+/** Shows instead of a page that failed, on any route. */
+export function ErrorMessage({ error }: ErrorComponentProps) {
+  const router = useRouter()
   return (
     <Empty role="alert">
       <EmptyHeader>
@@ -53,7 +55,8 @@ export function ErrorMessage({ error, reset }: ErrorComponentProps) {
         <EmptyDescription>{error instanceof Error ? error.message : "The page couldn’t load."}</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <Button onClick={reset}>Try again</Button>
+        {/* The router's `reset` only shows the same failed load again, so this loads the page's data again too. */}
+        <Button onClick={() => void router.invalidate()}>Try again</Button>
       </EmptyContent>
     </Empty>
   )

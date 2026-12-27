@@ -42,15 +42,15 @@ export interface SummarizedInvoice extends Invoice {
 
 type MoveTo = (status: InvoiceStatus, message: string) => Promise<void>
 
-/** Changes an invoice's status, then says so. Focus moves to the page's title, since the button may be gone. */
+/**
+ * Changes an invoice's status, then says so. Focus moves to the page's title, since the button may be gone. Whatever
+ * starts a change is disabled while it's `busy` with one.
+ */
 function useMoveInvoice(invoice: Invoice, titleRef: RefObject<HTMLHeadingElement | null>) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
 
   const moveTo: MoveTo = async (status, message) => {
-    if (busy) {
-      return
-    }
     setBusy(true)
     try {
       await setInvoiceStatus({ data: { id: invoice.id, status } })
@@ -79,7 +79,7 @@ export function InvoiceSummary({ invoice }: { invoice: SummarizedInvoice }) {
   const { status } = invoice
   return (
     <>
-      <InvoiceHeader invoice={invoice} titleRef={titleRef} moveTo={moveTo} />
+      <InvoiceHeader invoice={invoice} titleRef={titleRef} busy={busy} moveTo={moveTo} />
       <section className="invoice-summary side-card" aria-label="Summary">
         <div>
           <p className="label">{{ draft: "Total", sent: "Amount due", overdue: "Amount due", paid: "Paid" }[status]}</p>
@@ -118,11 +118,12 @@ function Standing({ invoice }: { invoice: SummarizedInvoice }) {
 interface InvoiceHeaderProps {
   invoice: SummarizedInvoice
   titleRef: RefObject<HTMLHeadingElement | null>
+  busy: boolean
   moveTo: MoveTo
 }
 
 /** The invoice's number, where it stands and who it's for, with what's done to it less often. */
-function InvoiceHeader({ invoice, titleRef, moveTo }: InvoiceHeaderProps) {
+function InvoiceHeader({ invoice, titleRef, busy, moveTo }: InvoiceHeaderProps) {
   const viewer = useViewer()
   const { status, number } = invoice
   return (
@@ -151,16 +152,16 @@ function InvoiceHeader({ invoice, titleRef, moveTo }: InvoiceHeaderProps) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" style={{ width: "auto" }}>
               {status === "sent" && (
-                <DropdownMenuItem onClick={() => void moveTo("overdue", `${number} marked as overdue`)}>
+                <DropdownMenuItem disabled={busy} onClick={() => void moveTo("overdue", `${number} marked as overdue`)}>
                   Mark as overdue
                 </DropdownMenuItem>
               )}
               {status === "paid" && (
-                <DropdownMenuItem onClick={() => void moveTo("sent", `Payment for ${number} removed`)}>
+                <DropdownMenuItem disabled={busy} onClick={() => void moveTo("sent", `Payment for ${number} removed`)}>
                   Undo payment
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onClick={() => void moveTo("draft", `${number} moved back to drafts`)}>
+              <DropdownMenuItem disabled={busy} onClick={() => void moveTo("draft", `${number} moved back to drafts`)}>
                 Move back to drafts
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -191,7 +192,7 @@ function RecordPayment({ invoice, busy, moveTo }: RecordPaymentProps) {
   }
   return (
     <div className="next-actions">
-      <Button className="next-main" aria-disabled={busy} onClick={() => void recordPayment()}>
+      <Button className="next-main" disabled={busy} focusableWhenDisabled onClick={() => void recordPayment()}>
         Record payment
       </Button>
     </div>

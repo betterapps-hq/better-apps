@@ -36,9 +36,9 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 type Access = "sign-in" | "view" | "comment"
 
 /**
- * The invoice's short links, in a dialog: make one, optionally for anyone who has it to see the invoice or comment on
- * it, copy it, turn it off or on, and delete it. Each shows how often it was opened, and the links' activity shows where
- * they were opened.
+ * The short links someone made to an invoice, in a dialog: make one, optionally for anyone who has it to see the invoice
+ * or comment on it, copy it, turn it off or on, and delete it. Each shows how often it was opened, and the links'
+ * activity shows where they were opened.
  */
 export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number: string }) {
   const subject = { subjectType: "invoice", subjectId: invoiceId } as const
@@ -95,9 +95,11 @@ export function ShareInvoice({ invoiceId, number }: { invoiceId: string; number:
             Create link
           </Button>
         </div>
-        <section aria-label="Links to this invoice">
+        <section aria-label="Your links to this invoice">
           {state === "error" && <p className="form-error">Links couldn’t load. {error?.message}</p>}
-          {state === "ready" && links.length === 0 && <p className="muted">No links yet.</p>}
+          {state === "ready" && links.length === 0 && (
+            <p className="muted">You haven’t made a link to this invoice yet.</p>
+          )}
           <ItemGroup className="share-links">
             {links.map((link) => (
               <LinkRow key={link.id} link={link} />

@@ -76,13 +76,13 @@ for worktrees.
   can remove a comment's reactions, all of them or one emoji's, from the comment's menu. The UI is in
   `src/comment-reactions.tsx`; a thread's comments load their reactions in one call.
 - **Short links** from [`@better-apps/short-links`](../../packages/features/short-links/README.md) share invoices. The
-  invoice's **Share** button opens a dialog that creates a link at `/s/{code}` and lists the invoice's links with how
-  often each was opened. Two switches say whether anyone with the link can view the invoice, and whether they can also
-  comment. With both off, people sign in to see it. The dialog stores the second as the link's `metadata`,
-  `{ canComment }`, which comments' `canCommentWhenShared` reads in `src/features.ts`. Each link can be copied, turned
-  off and on, or deleted. Under them, the last 30 days show on which domain the links were opened, from which country
-  and referring site, and whether they gave access, through `clicksBy`. Countries come from Cloudflare, so they show as
-  unknown on your machine. Links are shared on the workspace's primary domain once it's ready, such as
+  invoice's **Share** button opens a dialog that creates a link at `/s/{code}` and lists the ones you made to the
+  invoice, with how often each was opened. Two switches say whether anyone with the link can view the invoice, and
+  whether they can also comment. With both off, people sign in to see it. The dialog stores the second as the link's
+  `metadata`, `{ canComment }`, which comments' `canCommentWhenShared` reads in `src/features.ts`. Each link can be
+  copied, turned off and on, or deleted. Under them, the last 30 days show on which domain the links were opened, from
+  which country and referring site, and whether they gave access, through `clicksBy`. Countries come from Cloudflare, so
+  they show as unknown on your machine. Links are shared on the workspace's primary domain once it's ready, such as
   `acme.better-invoices.localhost/s/{code}`, or else on its first ready domain, and on `btap.app` while none is ready.
   On your machine `btap.app` opens at `btap.app.better-invoices.localhost`, which is what **Copy** copies. A ready
   domain opens the workspace's links, and any other host, such as a pending domain, opens none. The example has no
@@ -179,6 +179,20 @@ pnpm --filter @better-apps/example db:generate
 
 It regenerates the features' schema from `better-apps.config.ts`, then writes a new migration with `drizzle-kit`. Commit
 both.
+
+## Tests
+
+`pnpm --filter @better-apps/example test` runs the tests. CI runs `test:coverage`, which also fails when they cover less
+than 90% of the app's lines, statements, functions or branches.
+
+They run the app itself, in memory. [`test/workspace.ts`](test/workspace.ts) starts its server on a SQLite database made
+with its migrations, with the sample data in it and Ada, Grace and Alan signed in through Better Auth. Every test gets
+all of that back as the first start left it, at noon on November 6, 2026.
+
+- `.page.test.tsx` opens whole pages with [`openPage`](test/page.tsx) and clicks through them as Ada, Grace, Alan or
+  someone with a link. [`test/network.ts`](test/network.ts) can lose a page's requests, or hold them back.
+- Every other `.test.ts` calls the features' actions and the app's server functions as one of those people, or checks a
+  single function.
 
 ## Times and dates
 
