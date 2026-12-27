@@ -1,119 +1,110 @@
 # Patterns to examine
 
-Use these as diagnostic questions, not a blacklist. Establish a pattern's actual effect on this passage before
-suggesting a change. A single conventional phrase may be natural; a whole page built from the same devices can be tiring.
-The examples below are illustrative, not claims to insert into a real draft.
-
-For the exact words and phrases to check, read [SKILL.md](../SKILL.md). Apply those checks alongside this broader catalog.
-
-## Meaning and emphasis
-
-| Pattern | What to examine | Useful correction |
-| --- | --- | --- |
-| Stage-setting opener | Does the opening announce importance before supplying information? | Start with the event, decision or answer the reader came for. |
-| Manufactured reversal | Does a negation introduce an alternative nobody raised? | State the useful claim directly. Keep contrasts that clarify a real misunderstanding. |
-| Question answered by its author | Does the question organize an actual reader concern, or just manufacture suspense? | Give the answer directly when the question adds no value. Keep genuine FAQs. |
-| Importance without consequence | Is a routine fact described as historic or transformative without evidence? | Explain the supported consequence at its actual scale. |
-| Empty conclusion | Does the ending add a decision or action, or repeat the thesis at greater emotional volume? | Finish at the last useful point. Retain a recap when readers need one to act. |
-| Invented conceptual label | Does an impressive name add a useful distinction or merely rename an ordinary problem? | Describe the mechanism; keep established domain vocabulary. |
-| Hollow range | Are the endpoints comparable and informative? | Name the actual cases or scope instead of implying breadth. |
-| False balance | Are two positions made to sound equally supported just for symmetry? | Preserve the actual evidence and uncertainty. |
+Read for effects on meaning and rhythm. Try removing the suspect wording. What information, emphasis or personality
+would the reader lose? Check variants as well as the phrases here. Examples are illustrative only.
 
 ## Evidence and specificity
 
-| Pattern | What to examine | Useful correction |
-| --- | --- | --- |
-| Unnamed authority | Who supports the claim, and is the attribution available? | Name an existing source or flag the missing evidence. Don't invent an expert. |
-| Floating statistic | Does a number have a source, denominator and relevant period? | Preserve verified context; request missing context before presenting it as evidence. |
-| Empty modifier | Does a word describe a measurable feature or just praise it? | State the feature when known; delete unsupported praise. |
-| Inflated certainty | Does the claim actually support words such as every, guaranteed or never? | Restore the supported scope without weakening genuine requirements. |
-| Abstract actor | Can the reader tell who performs the action? | Name the actor if known. Keep passive voice when the actor is unknown or irrelevant. |
-| Decorative explanation | Does a trailing clause explain a causal link or merely announce significance? | State the link explicitly when supported; otherwise cut the empty commentary. |
-| Ambiguous reference | Does this, it or they have more than one possible antecedent? | Name the object once where ambiguity arises. |
+- **E1 Interchangeable claims.** Could a different company or topic use the whole claim unchanged? For a promise,
+  look for a supported detail about the user, task or mechanism. “Save time with every order” gives no reason to
+  believe it. If the only fact is that the store remembers addresses, say “Use a saved address at checkout.”
+  Familiar labels like “Save address” and shared requirements need no distinct brand language.
+- **E2 Detail lost in revision.** Compare the draft with its source. Restoring “flags duplicate invoice numbers”
+  in place of “improves accuracy” recovers the mechanism and avoids promising a result. Keep a shorter summary
+  when the details are irrelevant or private. Preserve any limit the reader needs to decide.
+- **E3 Authority and numbers.** Check “experts agree,” “research shows,” “widely recognized” and claims of press
+  coverage against available sources. For a statistic, look for the relevant period, population, denominator
+  and comparison. Name a verified source or flag what is missing. Keep hypothetical examples clearly hypothetical.
+- **E4 Certainty and hedges.** Check “every,” “guaranteed,” “never” and promises of mastery against the evidence.
+  Remove double hedges only when the two words do the same job. “Refunds may potentially take a week” can lose
+  “potentially.” In “Some refunds may take a week,” the subset and uncertainty differ. Preserve both.
+  Keep requirements firm.
+- **E5 Advice without a step.** Can a reader carry out “optimize,” “be strategic” or “stay consistent” using the
+  surrounding text? Give the known next action or identify the missing instruction. A heading can name a goal
+  if the steps follow. Keep a goal as a goal when no procedure is promised.
+- **E6 Actor and reference.** Name the actor when responsibility matters and is known. Resolve “this,” “it” or
+  “they” if more than one referent fits. Keep a useful passive such as “The manuscript was damaged in the flood.”
+  Check for rotating names. If “the importer,” “the service” and “the tool” are one actor, use its name consistently.
+  Verify identity before merging distinct components, roles or states.
+- **E7 Scope and counts.** Test “Whether you're X or Y,” “from X to Y” and “everything you need” against the
+  actual cases covered. Keep meaningful endpoints, eligibility and audience distinctions. Check whether “one”
+  imposes a real limit, recommends a deliberate first step or merely adds emphasis. “Select one warehouse” can
+  prevent a mistake. “Under 100 MB” excludes exactly 100 MB. “Up to 100 MB” changes the limit.
+- **E8 False balance.** Look for a routine “however” after every point. Give each view the weight its evidence
+  supports. “There are pros and cons” can go when the text names none. Keep tradeoffs that affect a decision.
 
-## Rhythm and structure
+## Words and images
 
-| Pattern | What to examine | Useful correction |
-| --- | --- | --- |
-| Repeated opening | Do nearby sentences all begin with the same phrase without a rhetorical purpose? | Combine related points or vary structure around their meaning. |
-| Forced enumeration | Are items present because they are distinct, or because the sentence wants three beats? | Keep the actual set; don't add or remove substance to satisfy a rhythm. |
-| Uniform sentence shape | Does each paragraph use the same setup, elaboration and punchline? | Let the information determine sentence and paragraph length. |
-| Fragmented drama | Do isolated words or tiny sentences create emphasis without information? | Reconnect the thought when fragmentation makes it harder to follow. |
-| Nested digressions | Do parentheses, dashes and qualifiers interrupt the main point repeatedly? | Move essential qualifications beside the claim; remove only irrelevant detours. |
-| Mechanical transitions | Does each paragraph open by announcing an addition or a conclusion? | Show the relationship through the substance when it is already clear. |
-| Repeated summary | Is the same point previewed, explained and restated without a reader need? | Keep the form that best serves this reader. |
+- **W1 Empty praise.** Examine “renowned,” “vibrant,” “transformative,” “powerful,” “game-changing,” “rich,”
+  “evolving,” “seamless,” “robust,” “world-class,” “intricate,” “meticulously crafted” and “truly remarkable.”
+  Identify the property or remove the praise. Keep precise terms such as “rich text” or “robust regression.”
+- **W2 Abstract verbs.** Check “elevate your workflow,” “elevate the experience,” “empower,” “streamline,”
+  “foster,” “leverage,” “utilize,” “align with,” “resonate,” “plays a role,” “serves as” and “boasts.”
+  What changes, for whom, and how? “Utilize the filter” can become “Use the filter.” Keep technical uses
+  like “elevate privileges” and limited causal claims when a stronger verb would overstate the evidence.
+- **W3 Manufactured subtlety.** “Quietly transformed,” “quietly reshaped,” “quietly redefined,” “quietly became,”
+  “silently revolutionized,” “subtly reshaped” and “unassumingly became” can imply hidden significance. Check
+  the verb too. Describe the change. Keep supported discretion, volume or lack of attention when relevant.
+  See [judgments on quietly](examples.md#manufactured-subtlety-with-quietly).
+- **W4 Borrowed images and invented labels.** Check “landscape,” “journey,” “unlock,” “navigate,” “tapestry,”
+  “roadmap,” “growth engine,” “secret sauce,” “X is just Y” and grand names for ordinary steps. Untangle mixed images.
+  Keep established terms and analogies that explain something unfamiliar. If an image needs its own explanation,
+  try stating the mechanism directly.
+- **W5 Human traits and location.** When a dashboard “gets honest” or data “speaks,” ask what readers can now
+  see. If data “lives” somewhere, distinguish storage, display and access when it matters. “Your files live here”
+  may work in a tour. A storage disclosure needs the verified location. Preserve deliberate personification
+  when it makes a point without implying a false capability.
 
-## Voice and presentation
+## Setups and conclusions
 
-- Check for an unexplained register shift within a passage. Formal, academic, promotional or intimate language can
-  be appropriate when it fits the genre, audience and author's established voice.
-- Look for generic empathy, false vulnerability and invented personal experience. Keep sincere acknowledgments that
-  fit the situation, but never manufacture a story or emotion for the writer.
-- Consider whether an analogy explains an unfamiliar idea or patronizes a knowledgeable reader. Preserve useful ones.
-- Examine dense bolding, heading-heavy short replies and bullets that all start with labels. Keep formatting when it
-  helps navigation; use paragraphs when the ideas depend on one another.
-- Remove leftover drafting instructions, assistant introductions and offers to continue from a finished deliverable.
-- Watch repeated stock metaphors and fashionable verbs, but keep words used in their precise literal or technical sense.
-  A geographic landscape or an ecosystem in an ecology report needs no replacement.
+- **D1 Delayed opening.** Try starting after “In today's fast-paced world,” “When it comes to,” “Look no further,”
+  “Say goodbye to,” “X, reimagined,” “Unlock the power of,” “Imagine a world,” “Let's dive in” or “delve into.”
+  Keep a scenario when it helps readers make a decision or follow a story.
+- **D2 Staged discovery.** Inspect “at its core,” “what really matters,” “the deeper issue,” “the real challenge,”
+  “the hard truth,” “the key takeaway,” “pivotal,” “It is crucial to note,” “it is important to remember” and
+  “it bears mentioning.” Try stating the fact directly. If a polished maxim leaves no claim to examine, ask what
+  it means here. Keep a warning that helps readers notice a real risk.
+- **D3 Manufactured suspense.** Check “What does this mean for you?” and “The result?” Ask whether
+  “You might be wondering” reflects a real reader concern.
+  Look for setups such as “The real question is …” or “The best part:” before a simple fact. Try cutting
+  “One thing is clear:” or “Here’s what nobody tells you:” as well as “this is where it gets interesting”
+  and “the useful part is.” Give the answer directly when the setup only delays it. Keep genuine FAQs and
+  questions that invite reflection or structure a real choice.
+- **D4 Manufactured reversal.** Test “It's not X, it's Y,” “Not because X. Because Y,” “not just X but also Y,”
+  “the question isn't whether,” “Not X. Not Y. Z.” and “No X, no Y, no Z.” Does anyone need the contrast?
+  Keep actual defaults, corrected misunderstandings and material absences such as “No credit card required.”
+- **D5 Performed conversation.** Examine “Here's the thing,” “Let’s unpack that,” “Let that sink in,” “And honestly?”
+  and “let me rephrase that.” Watch for instructions about how to react. Start at the explanation or correction.
+  Preserve real invitations, meaningful self-correction, dialogue and deliberate spoken beats.
+- **D6 Significance without evidence.** “This speaks volumes,” “This underscores the importance of,” “serves as
+  a powerful reminder” and “marks a significant step” can replace analysis. Inspect tails like “ensuring,”
+  “highlighting,” “showcasing,” “paving the way for,” “ushering in a new era,” “shaping the future of” and
+  “a testament to its …” for empty commentary. End at the useful fact or explain the supported consequence
+  at its actual scale. Keep real enabling relationships and justified historical interpretation.
+- **D7 Canned ending.** Question “In conclusion,” “Hope this helps,” “only time will tell,” a generic optimistic outlook
+  or a sudden lesson about trust, partnership or the future. End with the last useful point. Keep recaps people
+  need to act, closing cues in long talks and sincere sign-offs appropriate to the relationship.
 
-## What to build toward
+## Rhythm, structure and voice
 
-Give each paragraph a clear job. Put related conditions and actions together. Choose verbs that reveal what happens.
-Use concrete nouns where the facts permit them. Retain enough context for a first-time reader while avoiding a repeat
-of what this audience already knows. Prefer ordinary words when they express the same meaning; don't replace precise
-technical language with vague simplicity.
-
-Let purpose determine the structure: instructions need usable steps, an argument needs evidence and reasoning, and
-a narrative may need pacing or suspense. Don't force every piece into a direct-answer template or add a call to action
-when none is needed.
-
-## Example judgments
-
-- "The archive opened on Tuesday, marking a pivotal step in our shared journey."
-  The second clause adds unsupported ceremony. Suggest "The archive opened on Tuesday."
-- "It's not enabled by default; turn it on in Settings."
-  Keep the negation: it states a real default and the action needed to change it.
-- "The result holds for positive integers if the sequence is finite."
-  Keep both conditions. Shortening this to "The result holds for integers" changes the claim.
-- "The manuscript was damaged in the flood."
-  Passive voice is reasonable when the responsible actor is unknown. Don't invent one to make the sentence active.
-- "The draft feels bloated."
-  In a review, identify the passage and what can be removed. A taste judgment alone doesn't help the author edit.
-
-## Additional recurring constructions
-
-| Signal | What to assess | Useful correction |
-| --- | --- | --- |
-| "It's not X, it's Y" or "Not because X. Because Y." | Does it clarify a real distinction or invent an alternative for drama? | State the supported point directly when the reversal adds nothing. |
-| "No X, no Y, no Z" | Do the absences help a decision or substitute rhythm for an explanation? | Explain what actually happens. Keep material terms such as "No credit card required" when true. |
-| "The result?" or "The best part:" | Does the setup delay a straightforward fact? | Give the result directly when the question or reveal adds nothing. |
-| "In today's fast-paced world," "Whether you're X or Y," "Here's the thing," "Say goodbye to," "X, reimagined," "Unlock the power of" | Could the opening introduce almost any subject unchanged? | Open with this subject's event, problem, mechanism or supported possibility. Keep audience distinctions when they explain a real difference. |
-| "Seamless," "robust," "streamline," "empower" | Does the word name an actual property or hide missing information? | State the relevant setup, failure behavior, removed step or capability when known. Keep precise domain meanings. |
-| A claim followed by "..., ensuring ..." or a pile of comma clauses | Does the tail add information or overstate and repeat the claim? | Keep new facts and their conditions. Remove empty commentary or separate a distinct thought. |
-
-## Marketing copy editing checks
-
-Apply these additional editing conventions to marketing copy. The punctuation and frequency limits are house-style
-constraints for this placement, not evidence of AI authorship or universal rules for prose.
-
-- Avoid em dashes in headlines, subheads, calls to action, ads, social posts, and subject lines. Use a period, comma,
-  or colon where appropriate. Limit em dashes in long marketing copy to one or two per page.
-- Limit decorative sentence fragments and rhetorical lists of three to one of each per section, such as a hero,
-  page section, or short post. CTA microcopy and actual sets of three features are exempt. Don't remove factual items
-  to meet the limit.
-- Treat “seamless,” “robust,” “powerful,” “streamline,” and “empower” as placeholders when they supply vague praise.
-  Replace them with the supported capability or mechanism. If two such placeholders appear in one paragraph,
-  rewrite the paragraph from its facts. Preserve precise technical meanings.
-- Apply the recurring-construction checks above to every edit. For “It's not X, it's Y” and “Not because X. Because Y,”
-  state the useful point and reason directly when the contrast is manufactured. For “No setup call, no templates,
-  no waiting on IT,” explain what happens; retain a material absence such as “No card required” when true.
-- Remove self-answered setups such as “The result? 3x faster” and colon reveals such as “The best part: it learns”
-  when they merely delay the statement. Retain any numerical claim only if supported. Genuine FAQs and questions
-  the reader actually needs answered are exempt.
-- Cut trailing restatements such as “…the data you already have, no exports, no spreadsheets” or “…ensuring nothing
-  slips.” End at the claim or give a distinct benefit its own sentence. Keep clauses that add a supported new fact,
-  such as “Imports run nightly, keeping your existing IDs.”
-
-Rebuild weak copy from the mechanism, customer, action, or supported result rather than swapping synonyms. When a
-needed fact is missing, identify the gap; an editorial draft can use `[NEED: ...]` rather than inventing evidence.
-Keep the requested register: a formal sentence that makes a specific claim does not need artificial informality.
+- **R1 Repeated frames.** Listen for repeated openings, identical sentence lengths, one-line paragraphs,
+  decorative fragments and the same setup and punchline. Combine related ideas where the rhythm distracts.
+  Keep a deliberate refrain or a pause that changes the meaning.
+- **R2 Repeated meaning.** Compare neighboring claims even when the words differ. “Orders update automatically.
+  You don't have to update them by hand.” Keep the clearer line. Save a second sentence if it adds a condition,
+  example or consequence. Check for a preview, explanation and recap that all do the same job.
+- **R3 Lists and digressions.** Question padding for three beats, long inventories and strings of comma clauses,
+  dashes or parentheses. Keep actual sets, required options and meaningful accumulation. Put each condition next
+  to its claim. Keep a paragraph focused on what the reader needs to understand or do.
+- **R4 Transitions and formatting.** Examine repeated “Additionally,” “Furthermore” or “Notably,” dense bolding,
+  a bold label and colon on every bullet, headings over tiny replies and tables for a single comparison.
+  Let the relationship between ideas guide the structure. Keep helpful navigation, term lists and parallel steps.
+  Use prose when bullets split a single thought. Keep enough context for a first-time reader.
+- **R5 Assumed experience.** Check abrupt shifts into academic, promotional or intimate language, automatic
+  agreement, generic empathy and invented vulnerability. “You've spent hours matching receipts” assumes a history.
+  If the task is known, “When you match receipts …” avoids that assumption. Acknowledge experiences people
+  actually shared. Preserve a requested voice, appropriate warmth and humor.
+- **R6 Repetition across pieces.** Read the headings, openings, claims and endings in sequence. Compare the
+  information each adds. Three cards ending “with confidence” may hide three different actions. Use each known
+  action and group the repeated issue once. Preserve consistent feature names, parallel navigation, input-neutral
+  instructions and campaign lines intended to recur. Respect pieces that must stand alone.

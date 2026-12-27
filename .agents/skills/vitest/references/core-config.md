@@ -11,12 +11,12 @@ Vitest reads configuration from `vitest.config.ts` or `vite.config.ts`. It share
 
 ```ts
 // vitest.config.ts
-import { defineConfig } from 'vitest/config'
+import { defineConfig } from "vitest/config"
 
 export default defineConfig({
   test: {
     // test options
-  },
+  }
 })
 ```
 
@@ -27,13 +27,13 @@ Add Vitest types reference and use the `test` property:
 ```ts
 // vite.config.ts
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite'
+import { defineConfig } from "vite"
 
 export default defineConfig({
   test: {
     globals: true,
-    environment: 'jsdom',
-  },
+    environment: "jsdom"
+  }
 })
 ```
 
@@ -43,14 +43,17 @@ If you have separate config files, use `mergeConfig`:
 
 ```ts
 // vitest.config.ts
-import { defineConfig, mergeConfig } from 'vitest/config'
-import viteConfig from './vite.config'
+import { defineConfig, mergeConfig } from "vitest/config"
+import viteConfig from "./vite.config"
 
-export default mergeConfig(viteConfig, defineConfig({
-  test: {
-    environment: 'jsdom',
-  },
-}))
+export default mergeConfig(
+  viteConfig,
+  defineConfig({
+    test: {
+      environment: "jsdom"
+    }
+  })
+)
 ```
 
 ## Common Options
@@ -60,60 +63,60 @@ defineConfig({
   test: {
     // Enable global APIs (describe, it, expect) without imports
     globals: true,
-    
+
     // Test environment: 'node', 'jsdom', 'happy-dom'
-    environment: 'node',
-    
+    environment: "node",
+
     // Setup files to run before each test file
-    setupFiles: ['./tests/setup.ts'],
-    
+    setupFiles: ["./tests/setup.ts"],
+
     // Include patterns for test files
-    include: ['**/*.{test,spec}.{js,ts,jsx,tsx}'],
-    
+    include: ["**/*.{test,spec}.{js,ts,jsx,tsx}"],
+
     // Exclude patterns
-    exclude: ['**/node_modules/**', '**/dist/**'],
-    
+    exclude: ["**/node_modules/**", "**/dist/**"],
+
     // Limit test discovery to a directory (faster than broad excludes)
-    dir: './src',
+    dir: "./src",
 
     // Test timeout in ms
     testTimeout: 5000,
-    
+
     // Hook timeout in ms
     hookTimeout: 10000,
-    
+
     // Coverage configuration (v4+: define `include`, no more `all`)
     coverage: {
-      provider: 'v8', // or 'istanbul'
-      reporter: ['text', 'html'],
-      include: ['src/**/*.ts'],
+      provider: "v8", // or 'istanbul'
+      reporter: ["text", "html"],
+      include: ["src/**/*.ts"]
     },
-    
+
     // Run each file in an isolated module graph (threads/forks pools only)
     isolate: true,
-    
+
     // Pool: 'forks' (default), 'threads', 'vmForks', 'vmThreads'
-    pool: 'forks',
-    
+    pool: "forks",
+
     // v4+: pool options are top-level (poolOptions was removed)
     maxWorkers: 4,
     fileParallelism: true,
-    
+
     // Clear mock call history before each test (v5: defaults to true)
     clearMocks: true,
-    
+
     // Restore spies created with vi.spyOn between tests
     restoreMocks: true,
-    
+
     // Retry failed tests
     retry: 0,
-    
+
     // Stop after first failure
     bail: 0,
 
     // v5: repeat every test N times regardless of result (flaky-hunting)
-    repeats: 0,
-  },
+    repeats: 0
+  }
 })
 ```
 
@@ -137,36 +140,50 @@ defineConfig({
     injectCjsGlobals: false,
 
     // Detect async resources leaking past a test file (slow; debugging only)
-    detectAsyncLeaks: false,
-  },
+    detectAsyncLeaks: false
+  }
 })
 ```
 
 ## v4/v5 Config Changes
 
-- **v5 requires Vite >= 6.4.0 and Node >= 22.12.0.** `vite` is now a required peer dependency (Yarn users must `yarn add -D vite`).
-- **`clearMocks` defaults to `true`** in v5 — `vi.clearAllMocks()` runs before every test (history cleared, implementations kept). Set `clearMocks: false` for the old behavior.
-- **Inline projects inherit the root config by default** (`extends` defaults to `true`) — including Vite `plugins`/`resolve.alias`. Set `extends: false` to opt out. See [advanced-projects](advanced-projects.md).
+- **v5 requires Vite >= 6.4.0 and Node >= 22.12.0.** `vite` is now a required peer dependency (Yarn users must
+  `yarn add -D vite`).
+- **`clearMocks` defaults to `true`** in v5 — `vi.clearAllMocks()` runs before every test (history cleared,
+  implementations kept). Set `clearMocks: false` for the old behavior.
+- **Inline projects inherit the root config by default** (`extends` defaults to `true`) — including Vite
+  `plugins`/`resolve.alias`. Set `extends: false` to opt out. See [advanced-projects](advanced-projects.md).
 - **`testNamePattern` (`-t`) matches the `>`-joined full name** (`'math > adds'`), not the space-joined Jest form.
-- **`vi.mock`/`vi.unmock`/`vi.hoisted` must be at the top level** — nested calls now throw (they were only warned before).
+- **`vi.mock`/`vi.unmock`/`vi.hoisted` must be at the top level** — nested calls now throw (they were only warned
+  before).
 - **Pool default is `forks`** (child processes), not `threads`.
-- **`poolOptions` removed** — `maxThreads`/`maxForks` are now top-level `maxWorkers`; `singleThread`/`singleFork` become `maxWorkers: 1, isolate: false`; VM `memoryLimit` is `vmMemoryLimit`. `minWorkers` was removed.
+- **`poolOptions` removed** — `maxThreads`/`maxForks` are now top-level `maxWorkers`; `singleThread`/`singleFork` become
+  `maxWorkers: 1, isolate: false`; VM `memoryLimit` is `vmMemoryLimit`. `minWorkers` was removed.
 - **`workspace` removed** — use [`projects`](advanced-projects.md). `vitest.workspace.ts` no longer supported.
-- **`coverage.all` and `coverage.extensions` removed** — by default only covered files are reported; set `coverage.include` explicitly.
-- **Simplified `exclude`** — only `node_modules`/`.git` excluded by default. Use `test.dir` to scope discovery, or spread `configDefaults.exclude`.
+- **`coverage.all` and `coverage.extensions` removed** — by default only covered files are reported; set
+  `coverage.include` explicitly.
+- **Simplified `exclude`** — only `node_modules`/`.git` excluded by default. Use `test.dir` to scope discovery, or
+  spread `configDefaults.exclude`.
 - **Config not looked up from parent dirs** — pass `--config` explicitly when running from a subdirectory.
-- **`.vitest` artifact dir** — blob reports (`.vitest/blob/`), attachments (`.vitest/attachments/`), and the `html`/`json`/`junit` reporters now all live under a single `.vitest/` directory; add one entry to `.gitignore`.
+- **`.vitest` artifact dir** — blob reports (`.vitest/blob/`), attachments (`.vitest/attachments/`), and the
+  `html`/`json`/`junit` reporters now all live under a single `.vitest/` directory; add one entry to `.gitignore`.
 - **`test.sequential`/`describe.sequential`/`sequential` removed** — use `{ concurrent: false }`.
 - `deps.optimizer.web` renamed to `deps.optimizer.client`; `deps.inline`/`deps.external` moved under `server.deps`.
 
 ## v5.1 Additions
 
-- **`cache`** (default `true`) stores per-file results (failed/duration/last run) used to run failed and slow files first and by `--last-failed`; `cache.dir` is a no-op — use `cacheDir`.
-- **`experimental.recordDependencies`** + **`experimental.vcsProvider: 'mtime'`** back `--since-last-run` (see [features-filtering](features-filtering.md)). `vcsProvider` also accepts `'git'` or a custom `VCSProvider`, whose `findChangedFiles` now receives `resolver.getDependencies()`.
-- **`ui: { enabled, theme: 'auto' | 'light' | 'dark' }`** — `ui: true` is shorthand for `{ enabled: true }`; `theme` also applies to the Browser Mode UI.
+- **`cache`** (default `true`) stores per-file results (failed/duration/last run) used to run failed and slow files
+  first and by `--last-failed`; `cache.dir` is a no-op — use `cacheDir`.
+- **`experimental.recordDependencies`** + **`experimental.vcsProvider: 'mtime'`** back `--since-last-run` (see
+  [features-filtering](features-filtering.md)). `vcsProvider` also accepts `'git'` or a custom `VCSProvider`, whose
+  `findChangedFiles` now receives `resolver.getDependencies()`.
+- **`ui: { enabled, theme: 'auto' | 'light' | 'dark' }`** — `ui: true` is shorthand for `{ enabled: true }`; `theme`
+  also applies to the Browser Mode UI.
 - **`fakeTimers.fakeNodeBuiltins`** fakes `node:timers` and `node:timers/promises`.
-- **`coverage.ignoreNode(node, type)`** (v8) skips generated code by AST node; return `true`, or `'ignore-this-and-nested-nodes'`.
-- In multi-project runs `process.cwd()` stays where Vitest started, regardless of project `root`; use `pool: 'forks'` plus a project `setupFiles` calling `process.chdir()` if tests need it.
+- **`coverage.ignoreNode(node, type)`** (v8) skips generated code by AST node; return `true`, or
+  `'ignore-this-and-nested-nodes'`.
+- In multi-project runs `process.cwd()` stays where Vitest started, regardless of project `root`; use `pool: 'forks'`
+  plus a project `setupFiles` calling `process.chdir()` if tests need it.
 - In Browser Mode each browser instance counts as a worker for `maxWorkers`.
 
 ## Conditional Configuration
@@ -175,10 +192,10 @@ Use `mode` or `process.env.VITEST` for test-specific config:
 
 ```ts
 export default defineConfig(({ mode }) => ({
-  plugins: mode === 'test' ? [] : [myPlugin()],
+  plugins: mode === "test" ? [] : [myPlugin()],
   test: {
     // test options
-  },
+  }
 }))
 ```
 
@@ -190,23 +207,23 @@ Run different configurations in the same Vitest process:
 defineConfig({
   test: {
     projects: [
-      'packages/*',
+      "packages/*",
       {
         test: {
-          name: 'unit',
-          include: ['tests/unit/**/*.test.ts'],
-          environment: 'node',
-        },
+          name: "unit",
+          include: ["tests/unit/**/*.test.ts"],
+          environment: "node"
+        }
       },
       {
         test: {
-          name: 'integration',
-          include: ['tests/integration/**/*.test.ts'],
-          environment: 'jsdom',
-        },
-      },
-    ],
-  },
+          name: "integration",
+          include: ["tests/integration/**/*.test.ts"],
+          environment: "jsdom"
+        }
+      }
+    ]
+  }
 })
 ```
 
@@ -219,7 +236,7 @@ defineConfig({
 - Test config uses `test` property, rest is Vite config
 - v5 requires **Vite >= 6.4.0** and **Node >= 22.12.0**; `vite` is a required peer dependency
 
-<!-- 
+<!--
 Source references:
 - https://vitest.dev/guide/#configuring-vitest
 - https://vitest.dev/config/

@@ -1,8 +1,10 @@
 # Procedures, UI references and input methods
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [Describing alternative input methods](#describing-alternative-input-methods)
 - [Describing interactions with the UI](#describing-interactions-with-the-ui)
 - [Formatting text in instructions](#formatting-text-in-instructions)

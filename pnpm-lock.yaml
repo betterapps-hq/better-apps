@@ -195,7 +195,7 @@ importers:
     devDependencies:
       '@betterapps/playbook':
         specifier: github:betterapps-hq/playbook
-        version: https://codeload.github.com/betterapps-hq/playbook/tar.gz/40ccb9deb67454660c1b85dfe24578e91be8ebc3(@types/node@24.19.5)(supports-color@10.2.2)
+        version: https://codeload.github.com/betterapps-hq/playbook/tar.gz/2b8c8ca7de52f41e498d077fa08194781afb04eb(@types/node@24.19.5)(supports-color@10.2.2)
       '@buildkitgg/dev-domains':
         specifier: 0.1.4
         version: 0.1.4(magicast@0.5.5)
@@ -2294,8 +2294,8 @@ packages:
   '@better-fetch/fetch@1.3.3':
     resolution: {integrity: sha512-U6SlDt/GUWtK2JAxS/NhdoYTEim+EL1G5byz2TUj83KjLZBUpYzb5SmX0aXaCnbGkAjFKnV/o/0+cyXMbEcqqg==}
 
-  '@betterapps/playbook@https://codeload.github.com/betterapps-hq/playbook/tar.gz/40ccb9deb67454660c1b85dfe24578e91be8ebc3':
-    resolution: {gitHosted: true, integrity: sha512-0WZk9fxvMSDaIrIf9/BfUfUgZ6dxgRbAVtBRzYSrQLhQmfQxTAQFQtfVhLJZFZzMfEHH329G6RPeXlqOz4XeqA==, tarball: https://codeload.github.com/betterapps-hq/playbook/tar.gz/40ccb9deb67454660c1b85dfe24578e91be8ebc3}
+  '@betterapps/playbook@https://codeload.github.com/betterapps-hq/playbook/tar.gz/2b8c8ca7de52f41e498d077fa08194781afb04eb':
+    resolution: {gitHosted: true, integrity: sha512-ZteIHdxsDCEHOvvkZMXVQqxRtaWTu33hF+TNNj9p+lWP1LmcseJGytCuhcEKFedwlCEB/smisyDjkYD6uAoQaw==, tarball: https://codeload.github.com/betterapps-hq/playbook/tar.gz/2b8c8ca7de52f41e498d077fa08194781afb04eb}
     version: 0.0.0
     engines: {node: ^24.20.0 || >=26.0.0}
     hasBin: true
@@ -9944,7 +9944,7 @@ snapshots:
 
   '@better-fetch/fetch@1.3.3': {}
 
-  '@betterapps/playbook@https://codeload.github.com/betterapps-hq/playbook/tar.gz/40ccb9deb67454660c1b85dfe24578e91be8ebc3(@types/node@24.19.5)(supports-color@10.2.2)':
+  '@betterapps/playbook@https://codeload.github.com/betterapps-hq/playbook/tar.gz/2b8c8ca7de52f41e498d077fa08194781afb04eb(@types/node@24.19.5)(supports-color@10.2.2)':
     dependencies:
       rulesync: 43.5.0(@types/node@24.19.5)(supports-color@10.2.2)
     transitivePeerDependencies:

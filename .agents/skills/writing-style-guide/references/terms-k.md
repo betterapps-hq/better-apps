@@ -1,8 +1,10 @@
 # Terminology: K
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [Kerberos protocol](#kerberos-protocol)
 - [key combination](#key-combination)
 - [key performance indicator (KPI)](#key-performance-indicator-kpi)

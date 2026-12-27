@@ -1,8 +1,10 @@
 # Terminology: SYMBOLS
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [24/7](#24-7)
 - [2D, two-dimensional](#2d-two-dimensional)
 - [3D, three-dimensional](#3d-three-dimensional)

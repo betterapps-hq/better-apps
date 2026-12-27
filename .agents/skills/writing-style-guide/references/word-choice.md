@@ -1,8 +1,10 @@
 # Word choice and acronyms
 
-Search the headings or contents below and read the relevant sections, including their exceptions and examples. All detailed article text is retained here.
+Search the headings or contents below and read the relevant sections, including their exceptions and examples. All
+detailed article text is retained here.
 
 ## Contents
+
 - [Acronyms](#acronyms)
 - [Avoid jargon](#avoid-jargon)
 - [Don't use common words in new ways](#don-t-use-common-words-in-new-ways)
