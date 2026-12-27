@@ -23,7 +23,7 @@ export function useMentionChoice(editor: Editor | null, target: MentionTarget) {
   const query = typed && typed.from !== closedAt ? typed : null
   const term = query?.term
   const find = useEffectEvent(async (name: string) => {
-    const people = await search(name).catch(() => [])
+    const people = await search(name)
     return people.filter(({ id }) => id !== viewer.id).slice(0, mostShown)
   })
 

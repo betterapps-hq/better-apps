@@ -1,7 +1,7 @@
 import { usePresence, useTyping } from "@better-apps/presence/react"
 import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@buildkitgg/shadcn"
 import { Link } from "@tanstack/react-router"
-import { useCallback, useRef } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import type { PageRoomTypes } from "../appTypes"
 import { CommentsPanel } from "../comments/CommentsPanel"
 import { usePageComments } from "../comments/usePageComments"
@@ -35,12 +35,15 @@ export function PageView({ pageId, threadId }: PageViewProps) {
   const { doc, status, canWrite } = usePageText(pageId, save)
   const subject = pageSubject(pageId)
   const { update, ...here } = usePresence<PageRoomTypes>(subject, {
-    metadata: { caret: null, isPointing: false, writer: doc.clientID, said: 0 }
+    metadata: { caret: null, isPointing: false, writer: null, said: 0 }
   })
+  // Everyone's caret shows, and only the ones of people who may write count as writing.
+  const writer = canWrite ? doc.clientID : null
+  useEffect(() => update({ writer }), [update, writer])
   const others = here.others.filter(isMember)
   const { people: typing, onInput } = useTyping<PageRoomTypes>(subject)
   const comments = usePageComments({ pageId, threadId, others, share: update })
-  const shareInSpace = useShareInSpace({ pageId, writer: doc.clientID, isWriter: canWrite })
+  const shareInSpace = useShareInSpace({ pageId, writer })
   const shareCaret = (caret: Caret) => {
     update({ caret, isPointing: false })
     shareInSpace(caret)

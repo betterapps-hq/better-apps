@@ -7,30 +7,34 @@ const waitMs = 250
 
 interface PlaceInSpace {
   pageId: string
-  /** The number Yjs gives what this tab writes. */
-  writer: number
-  /** Whether the viewer may write, and not only read along. */
-  isWriter: boolean
+  /** The number Yjs gives what this tab writes, or `null` for someone who only reads. */
+  writer: number | null
 }
 
 /** Tells the space which page the viewer has open, and returns what shares where they're writing in it. */
-export function useShareInSpace({ pageId, writer, isWriter }: PlaceInSpace): (caret: Caret) => void {
+export function useShareInSpace({ pageId, writer }: PlaceInSpace): (caret: Caret) => void {
   const { share } = useSpaceRoom()
   const latest = useRef<Caret | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   useEffect(() => {
-    share({ pageId, writer, caret: null })
+    share({ pageId })
+    return () => share({ pageId: null })
+  }, [share, pageId])
+
+  useEffect(() => {
+    share({ writer })
+    // Someone who may not write anymore has no caret there either.
     return () => {
       clearTimeout(timer.current)
       timer.current = undefined
-      share({ pageId: null, writer: null, caret: null })
+      share({ writer: null, caret: null })
     }
-  }, [share, pageId, writer])
+  }, [share, writer])
 
   return (caret) => {
     latest.current = caret
-    if (isWriter) {
+    if (writer !== null) {
       timer.current ??= setTimeout(() => {
         timer.current = undefined
         share({ caret: latest.current })

@@ -92,7 +92,13 @@ export function CommentForm(props: CommentFormProps) {
     }
   }
 
-  const add = (picked: Iterable<File>) => void files.add(picked)
+  /** Adds as many files as a comment takes, and says so when there are more. */
+  function add(picked: readonly File[]) {
+    const most = settings?.maxFiles ?? Infinity
+    const room = most - files.uploads.filter(({ state }) => state !== "error").length
+    void files.add(picked.slice(0, room))
+    setError(picked.length > room ? `A comment can have up to ${most} files, so the rest weren’t added.` : null)
+  }
 
   function drop(event: DragEvent) {
     if (isNew && event.dataTransfer.files.length > 0) {
@@ -133,7 +139,7 @@ export function CommentForm(props: CommentFormProps) {
         onCancel={onCancel}
         onFiles={(pasted) => isNew && add(pasted)}
       />
-      <DraftFiles uploads={files.uploads} onRemove={files.remove} />
+      <DraftFiles uploads={files.uploads} maxSize={settings?.maxSize} onRemove={files.remove} />
       {error && <FieldError role="alert">{error}</FieldError>}
       <div className="comment-form-foot">
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Mention someone" onClick={mention}>
